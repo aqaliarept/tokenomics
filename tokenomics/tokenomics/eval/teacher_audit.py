@@ -411,6 +411,7 @@ def run_teacher_episode(job: Job, *, max_search_actions: int | None = None
     from .baselines import PRODUCING_BASELINES
     from .bounded_rollout_orderer import (
         BoundedScenarioOrderer,
+        CappedWholeOrderCandidates,
         ClairvoyantSource,
         DeterministicSource,
         PosteriorSource,
@@ -440,7 +441,9 @@ def run_teacher_episode(job: Job, *, max_search_actions: int | None = None
     if arm == FLOOR:
         prod_policy, order_policy = prod, floor
     else:
-        candidates = WholeOrderCandidates(trained_policy(job, "orderer"))
+        caps = {k: job[k] for k in ("candidate_cap", "stream_cap") if job.get(k) is not None}
+        candidates = (CappedWholeOrderCandidates(trained_policy(job, "orderer"), **caps) if caps
+                      else WholeOrderCandidates(trained_policy(job, "orderer")))
         recorder = None
         if arm == UB:
             scenarios: object = ClairvoyantSource()
@@ -1825,6 +1828,319 @@ def _csv_strs(s: str | None) -> list[str] | None:
     return None if s is None else [x for x in s.split(",") if x]
 
 
+# --- the 42-producer teacher read (add-gate-v3 task 5.3, design D7) ---
+
+SIZE_42 = 42
+# D7's pre-registered sample: atlas v2 42-producer train worlds, sparse_f14, hard or open, not
+# hit / switch, each at the confirm's first episode seed (class, shocks from the atlas).
+SAMPLE_42 = ("ws-atlas-v1-42-0054", "ws-atlas-v1-42-0076", "ws-atlas-v1-42-0073",
+             "ws-atlas-v1-42-0126", "ws-atlas-v1-42-0113", "ws-atlas-v1-42-0122")
+HARD_42 = SAMPLE_42[:4]
+POC_42 = ("ws-atlas-v1-42-0054", "ws-atlas-v1-42-0076", "ws-atlas-v1-42-0113")
+# The reduction ladder (D7), cumulative: each step = the previous one plus its change.
+# name -> (sample, PoC-C worlds, candidate cap K, stream cap S, the step's change).
+LADDER_42: dict[str, tuple[tuple[str, ...], tuple[str, ...], int | None, int | None, str]] = {
+    "42-L0": (SAMPLE_42, POC_42, None, None, "the full design"),
+    "42-L1": (HARD_42, POC_42[:2], None, None, "sample -> the 4 hard worlds; PoC-C on 0054, 0076"),
+    "42-L2": (HARD_42, POC_42[:2], 4, None, "candidate cap K = 4"),
+    "42-L3": (HARD_42, POC_42[:2], 4, 8, "stream cap S = 8"),
+    "42-L4": (HARD_42, (), 4, 8, "PoC-C dropped"),
+    "42-L5": (("ws-atlas-v1-42-0054", "ws-atlas-v1-42-0126"), (), 4, 8,
+              "sample -> 0054 and 0126"),
+}
+CELL_42 = "42/sparse_f14"  # atlas spread cell of the one-episode floor
+EP_FLOOR_SIGMAS = 3.0  # D7: the one-episode floor 3·σ_ep of the 42 f14 cell
+ABOVE, WITHIN, BELOW = "above_bar", "within_floor", "below_bar"
+REFERENCE_ARMS_42 = {"mww": f"{PRODUCER}/makeable_weighted_whole",
+                     "rr": f"{PRODUCER}/{FLOOR_ROUTER}", "tr": f"{PRODUCER}/{TRAINED_ORDERER}"}
+RATIO42_COLUMNS = (
+    "world", "class", "shocks", "pattern", "episode", "steps", "teacher", "d2_bound",
+    "one_episode_floor", "bar_arm", "bar", "d2_units", "floor_units", "d2_minus_bar",
+    "d2_vs_bar", "mww", "d2_vs_mww", "rr", "d2_vs_rr", "tr", "d2_vs_tr", "ceiling_C", "b2",
+    "b_lp", "d2_room_closed", "d2_unresolved_fraction", "d2_mean_acceptance_rate", "d2_dead")
+
+
+def ladder_steps(reduction: str) -> list[str]:
+    """The applied steps up to `reduction` (D7: each applied in order)."""
+    names = list(LADDER_42)
+    if reduction not in LADDER_42:
+        raise ValueError(f"unknown 42-producer reduction {reduction!r}; known: {names}")
+    return names[1:names.index(reduction) + 1]
+
+
+def steps_tag(candidate_cap: int | None, stream_cap: int | None) -> str:
+    """The teacher's label in every reading: `d2`, `d2@K4`, `d2@K4S8` (D7)."""
+    caps = (f"K{candidate_cap}" if candidate_cap else "") + (f"S{stream_cap}" if stream_cap else "")
+    return f"{D2}@{caps}" if caps else D2
+
+
+def three_way(diff: float | None, floor: float) -> str | None:
+    """`above_bar` / `within_floor` / `below_bar` of a difference against the floor."""
+    if diff is None:
+        return None
+    return ABOVE if diff > floor else BELOW if diff < -floor else WITHIN
+
+
+def ratios_42(dicts: Sequence[Mapping[str, str]], views: Mapping[str, Mapping],
+              baseline: Sequence[Mapping], sigma_ep: float, steps: Sequence[str], tag: str
+              ) -> list[dict]:
+    """Per sampled world-episode (D7 readings): `d2` against the bar, MWW, `round_robin` and TR,
+    each three-way against the one-episode floor 3·σ_ep; the share of room `d2` closes; the
+    in-run ceilings C, B2 and B_lp beside `d2`, which is a lower bound on lookahead."""
+    base_subjects = {a["subject"] for a in baseline}
+    base_vals = episode_values([d for d in dicts if d["subject"] in base_subjects])
+    all_vals = episode_values(dicts)
+    floor = EP_FLOOR_SIGMAS * sigma_ep
+    out = []
+    for w, view in views.items():
+        for ep in sorted(all_vals.get(w, {})):
+            arms = all_vals[w][ep].arms
+            m = measures(w, {ep: base_vals[w][ep]}, baseline) if w in base_vals else None
+
+            def unit(subject: str) -> float | None:
+                return fmean(arms[subject].units) if subject in arms else None
+
+            d2, bar = unit(SUBJECT[D2]), (m.bar if m else None)
+            refs = {k: unit(s) for k, s in REFERENCE_ARMS_42.items()}
+            ceiling = m.ceiling if m else None
+            d2_rows = [d for d in dicts if d["world"] == w and int(d["episode"]) == ep
+                       and d["subject"] == SUBJECT[D2]]
+            uf = d2_rows[0].get("unresolved_fraction") if d2_rows else None
+            ar = d2_rows[0].get("mean_acceptance_rate") if d2_rows else None
+
+            def diff(ref: float | None) -> float | None:
+                return d2 - ref if d2 is not None and ref is not None else None
+
+            out.append({
+                "world": w, "class": view["class"], "shocks": view["shocks"],
+                "pattern": view["pattern"], "episode": ep, "steps": ",".join(steps) or "none",
+                "teacher": tag, "d2_bound": "lower bound on lookahead (not a ceiling)",
+                "one_episode_floor": floor, "bar_arm": m.bar_arm if m else None, "bar": bar,
+                "d2_units": d2, "floor_units": unit(SUBJECT[FLOOR]),
+                "d2_minus_bar": diff(bar), "d2_vs_bar": three_way(diff(bar), floor),
+                **{k: v for k, v in refs.items()},
+                **{f"d2_vs_{k}": three_way(diff(v), floor) for k, v in refs.items()},
+                "ceiling_C": ceiling, "b2": m.b2 if m else None, "b_lp": m.lp if m else None,
+                "d2_room_closed": ((d2 - bar) / (ceiling - bar)
+                                   if d2 is not None and bar is not None and ceiling
+                                   and ceiling > bar else None),
+                "d2_unresolved_fraction": float(uf) if uf not in (None, "") else None,
+                "d2_mean_acceptance_rate": float(ar) if ar not in (None, "") else None,
+                "d2_dead": any(arms[SUBJECT[D2]].dead) if SUBJECT[D2] in arms else None,
+            })
+    return out
+
+
+def summary_42(ratios: Sequence[Mapping], attribution: Mapping | None, steps: Sequence[str],
+               tag: str) -> dict:
+    """D7's summary: `teacher_headroom_42` iff `d2` is above the bar on >= 2 of the hard worlds
+    played; PoC-C's closures with the 0.15 band, `to_user` when c_P >= c_O or a tie (it would
+    question M4's role choice at 42; it never changes M4 automatically)."""
+    hard = [r for r in ratios if r["class"] == HARD and r["d2_units"] is not None]
+    above = [r["world"] for r in hard if r["d2_vs_bar"] == ABOVE]
+    out: dict = {"steps": list(steps), "teacher": tag,
+                 "teacher_is": "a reference for the orderer at 42: d2 is a lower bound on what "
+                               "lookahead reaches, never a ceiling, a label or a gate input",
+                 "hard_worlds_played": len(hard), "d2_above_bar_hard": above,
+                 "reading": ("teacher_headroom_42" if len(above) >= 2
+                             else "no_teacher_headroom_42"),
+                 "below_bar": [r["world"] for r in ratios if r["d2_vs_bar"] == BELOW]}
+    if attribution is not None:
+        c_o, c_p = attribution.get("c_O"), attribution.get("c_P")
+        to_user = (attribution.get("reading") in ("tie", "undefined", "incomplete")
+                   or (c_o is not None and c_p is not None and c_p >= c_o))
+        out["attribution"] = {**attribution, "to_user": to_user}
+    return out
+
+
+RESULT42_SKELETON = """# {title}
+
+{banner}**Status: {status}.** The 42-producer teacher read (add-gate-v3 design D7): a reference
+for the orderer at 42, never an acceptance read, a label source, a training target or a gate
+input. `{tag}` is a lower bound on what lookahead reaches, not a ceiling. Applied ladder steps:
+{steps}. {n_rows} episode rows over {n_worlds} world-episodes, horizon {horizon}. Produced by
+`python -m {driver} --size 42` (see `spec.json`).
+
+## Result
+
+TODO: `ratios_42.csv` per world (`d2` against the bar, MWW, `round_robin` and TR, three-way
+against the one-episode floor 3·σ_ep), the share of room closed against the ceilings,
+`teacher_headroom_42`, and `attribution.csv` (c_O / c_P, 0.15 band, to the user when c_P >= c_O
+or tied) where PoC-C ran.
+
+## Conclusions
+
+TODO.
+"""
+
+
+def run_teacher_audit_42(*, atlas_path: str | Path, out_dir: str | Path, orderer_ckpt: str,
+                         roster: Roster, prod_ckpt: str | None = None, workers: int = 1,
+                         horizon: int = HORIZON, reduction: str = "42-L0",
+                         worlds: Sequence[str] | None = None, max_worlds: int | None = None,
+                         baseline: Sequence[str] | None = None,
+                         replicates: int | None = None, shock_profile: str | None = None,
+                         max_search_actions: int | None = None,
+                         candidate_cap: int | None = None, stream_cap: int | None = None,
+                         source_commit: str = "", dry_run: bool = False,
+                         run_job_fn: Callable[[Job], dict[str, str]] = run_audit_job,
+                         log: Callable[[str], None] = print) -> int:
+    """The 42-producer teacher read (`--size 42`, design D7): `floor` and `d2` (no `ub`), the
+    bar and reach arms rerun, and PoC-C S / A on the step's shocked worlds (B = the TR reach arm,
+    T = this run's `d2` row), under the ladder step `reduction`. A real run takes the step's
+    sample and caps as registered (`--candidate-cap` / `--stream-cap` only at those values),
+    the packaged roster v2, the registered atlas and checkpoints, horizon 100 and a 40-hex
+    commit; anything else needs `--dry-run`. Exit 0 or `CONTRACT_INVALID`."""
+    from .roster import ROSTER_V2
+
+    if shock_profile not in (None, SHOCKS_I_SMOKE):
+        raise ValueError(f"--shock-profile takes {SHOCKS_I_SMOKE} only (a dry run's window)")
+    steps = ladder_steps(reduction)
+    sample, poc_registered, k_reg, s_reg, _ = LADDER_42[reduction]
+    atlas_path = Path(atlas_path)
+    atlas = load_atlas(atlas_path)
+    all_views = {v["world"]: v for v in map(world_view, atlas["worlds"])}
+    ids = list(worlds) if worlds else list(sample)
+    unknown = sorted(set(ids) - set(all_views))
+    if unknown:
+        raise ValueError(f"worlds {unknown} are not in the atlas")
+    views = [all_views[w] for w in ids]
+    for v in views:
+        why = refusal(v) or (None if v["size"] == SIZE_42 else
+                             f"{v['world']} has {v['size']} producers; --size 42 reads 42")
+        if why:
+            raise ValueError(f"refused: {why}")
+    views = views[:max_worlds] if max_worlds is not None else views
+    k_cap = candidate_cap if candidate_cap is not None else k_reg
+    s_cap = stream_cap if stream_cap is not None else s_reg
+    poc_worlds = [v["world"] for v in views
+                  if v["shocks"] and (v["world"] in poc_registered if not worlds
+                                      else bool(poc_registered))]
+    if not dry_run:
+        problems = real_run_problems(
+            atlas=atlas, roster=roster, horizon=horizon, source_commit=source_commit,
+            filters={"worlds": worlds, "max_worlds": max_worlds, "baseline": baseline,
+                     "replicates": replicates, "shock_profile": shock_profile,
+                     "max_search_actions": max_search_actions})
+        problems += [f"--{name} {got} is not step {reduction}'s registered {want}"
+                     for name, got, want in (("candidate-cap", candidate_cap, k_reg),
+                                             ("stream-cap", stream_cap, s_reg))
+                     if got is not None and got != want]
+        if roster.version != load_roster(ROSTER_V2).version:
+            problems.append("the 42-producer read pins the packaged roster v2 (D7)")
+        if poc_worlds and not prod_ckpt:
+            problems.append(f"step {reduction} runs PoC-C: --prod-ckpt is needed")
+        if problems:
+            raise ValueError("not a valid 42-producer teacher read (" + "; ".join(problems)
+                             + "); pass --dry-run for a smoke run")
+    if poc_worlds and not prod_ckpt:
+        poc_worlds = []  # a dry run without the portable producer runs no PoC-C arm
+    base_table = ([] if baseline is not None and not list(baseline)
+                  else baseline_arms(roster, baseline or None, replicates))
+    out = Path(out_dir)
+    paths = {"orderer": orderer_ckpt} | ({"producer": prod_ckpt} if poc_worlds else {})
+    checkpoints = checked_inputs(out, paths, log)
+    if not dry_run and poc_worlds:
+        bad = [f"{r} checkpoint {checkpoints[r]['sha256'][:12]} is not the registered "
+               f"{ROLE_CHECKPOINTS[r][:12]}" for r in checkpoints
+               if checkpoints[r]["sha256"] != ROLE_CHECKPOINTS[r]]
+        if bad:
+            raise ValueError("not a valid 42-producer teacher read (" + "; ".join(bad) + ")")
+    entries = [world_entry(v, shock_profile) for v in views]
+    tables = {v["world"]: list(base_table) + [teacher_arm(FLOOR), teacher_arm(D2)]
+              + ([role_arm(ROLE_S), role_arm(ROLE_A)] if v["world"] in poc_worlds else [])
+              for v in views}
+    grid = job_grid(entries, None)
+    expected: set[Key] = set()
+    for e in entries:
+        expected |= expected_keys({e.id: grid[e.id]}, tables[e.id], 1)
+    sigma = atlas["spreads"][CELL_42]["sigma_ep"]
+    tag = steps_tag(k_cap, s_cap)
+    source = source_fingerprint(source_commit or None)
+    pins = {
+        "driver": DRIVER, "size": SIZE_42, "horizon": horizon, "dry_run": dry_run,
+        "depth": DEPTH,
+        "atlas": {"path": str(atlas_path), "sha256": sha256_file(atlas_path),
+                  "content_hash": atlas["content_hash"]},
+        "roster_version": roster.version,
+        "checkpoints": {r: c["sha256"] for r, c in checkpoints.items()},
+        "producer": PRODUCER, "floor": FLOOR_ROUTER, "teacher_arms": [FLOOR, D2],
+        "baseline_arms": base_table, "shock_profile": shock_profile,
+        "max_search_actions": max_search_actions, "reduction": reduction, "steps": steps,
+        "candidate_cap": k_cap, "stream_cap": s_cap, "teacher": tag, "poc_worlds": poc_worlds,
+        "one_episode_floor": {"cell": CELL_42, "sigma_ep": sigma, "sigmas": EP_FLOOR_SIGMAS},
+        "sample": [{"world": v["world"], "class": v["class"], "shocks": v["shocks"],
+                    "pattern": v["pattern"], "pre_registered": v["world"] in SAMPLE_42,
+                    "arms": [a["subject"] for a in tables[v["world"]]]} for v in views],
+        "worlds": [v["record"] for v in views],
+        "source": {"tree_sha256": source["tree_sha256"], "commit": source["commit"]},
+        "grid": grid,
+    }
+    old_spec, done = _prepare_resume(out, pins, grid, expected)
+    spec = _open_spec(out, old_spec, workers, {
+        "experiment": out.name, "driver": DRIVER, "kind": "dry-run" if dry_run else "audit",
+        "acceptance_read": False, "pins": pins, "inputs": checkpoints, "source": source,
+        "pre_registered": {
+            "design": "add-gate-v3 D7", "sample": list(SAMPLE_42), "ladder": {
+                n: {"sample": list(v[0]), "poc_c": list(v[1]), "candidate_cap": v[2],
+                    "stream_cap": v[3], "change": v[4]} for n, v in LADDER_42.items()},
+            "no_ub": "DIAGNOSTICS 23: ub is no upper bound for this search",
+            "poc_c": {"S": "portable", "A": "portable producer + d2", "B": "the TR reach arm",
+                      "T": "this run's d2 row"},
+            "readings": "three-way vs bar / MWW / RR / TR against 3·σ_ep; teacher_headroom_42 "
+                        "iff above the bar on >= 2 hard worlds; c_O / c_P with the 0.15 band, "
+                        "to the user when c_P >= c_O or tied"},
+    })
+    ensure_failures_file(out)
+    jobs: list[Job] = []
+    for e in entries:
+        jobs += build_jobs([e], tables[e.id], 1, horizon, None, checkpoints)
+    by_world_subject = {(w, a["subject"]): a for w, t in tables.items() for a in t}
+    for j in jobs:
+        arm = by_world_subject[(j["world"], j["subject"])]
+        if arm.get("teacher"):
+            j["teacher"] = arm["teacher"]
+            j["max_search_actions"] = max_search_actions
+            j["decisions_file"] = str(decisions_path(out, j))
+            if arm["teacher"] == D2:  # the search arms (d2 and PoC-C's A) take the caps
+                j.update({k: v for k, v in (("candidate_cap", k_cap), ("stream_cap", s_cap))
+                          if v is not None})
+    if lp_available():
+        flag_lp_jobs(jobs)
+    rows, dicts, missing, merged, failures = _run_jobs(out, spec, jobs, grid, expected, done,
+                                                       workers, run_job_fn, log)
+    vmap = {v["world"]: v for v in views}
+    ratios = ratios_42(dicts, vmap, base_table, sigma, steps, tag)
+    write_csv(out / "ratios_42.csv", RATIO42_COLUMNS, ratios)
+    attribution = None
+    if poc_worlds:
+        att_rows = attribution_rows(dicts, {w: vmap[w] for w in poc_worlds})
+        write_csv(out / "attribution.csv", ATTRIBUTION_COLUMNS, att_rows)
+        attribution = next((r for r in att_rows if r["scope"] == "size"), None)
+    if failures or missing:
+        spec["status"] = INVALID
+        spec["result"] = {"status": INVALID, "contract_failures": len(failures),
+                          "missing_rows": len(missing)}
+        status, code = (f"INVALID ({len(failures)} contract failure(s), {len(missing)} missing "
+                        "row(s))"), CONTRACT_INVALID
+    else:
+        spec["status"] = "complete"
+        spec["result"] = {"status": "complete", "rows": len(rows), "contract_failures": 0,
+                          "acceptance_read": False,
+                          "readings": summary_42(ratios, attribution, steps, tag),
+                          "teacher_decisions": len(merged)}
+        status, code = "complete", 0
+    _write_spec(out, spec)
+    if not (out / "RESULT.md").exists():
+        (out / "RESULT.md").write_text(RESULT42_SKELETON.format(
+            title=out.name, banner=DRY_BANNER if dry_run else "", status=status, tag=tag,
+            steps=", ".join(steps) or "none (the full design)", n_rows=len(rows),
+            n_worlds=sum(len(g["episodes"]) for g in grid.values()), horizon=horizon,
+            driver=DRIVER))
+    log(f"[teacher_audit] 42-producer read {'DRY RUN ' if dry_run else ''}{status}")
+    return code
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--atlas", required=True, help="atlas_v2.json (EXP-0052 reclassified)")
@@ -1854,12 +2170,41 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--replicates", type=int, help="dry run: R of every stochastic arm")
     p.add_argument("--horizon", type=int, default=HORIZON)
     p.add_argument("--shock-profile", choices=(SHOCKS_I_SMOKE,))
-    p.add_argument("--reduction", choices=sorted(REDUCTIONS),
-                   help="a pre-registered smaller sample (allowed in a real run)")
+    p.add_argument("--reduction", choices=sorted(REDUCTIONS) + sorted(LADDER_42),
+                   help="a pre-registered smaller sample (allowed in a real run); with "
+                        "--size 42 the D7 ladder step 42-L0 ... 42-L5")
+    p.add_argument("--size", type=int, choices=(SAMPLE_PRODUCERS, SIZE_42),
+                   default=SAMPLE_PRODUCERS,
+                   help="42 = the 42-producer teacher read (add-gate-v3 D7)")
+    p.add_argument("--candidate-cap", type=int,
+                   help="--size 42: K (a real run only at the step's registered value)")
+    p.add_argument("--stream-cap", type=int,
+                   help="--size 42: S (a real run only at the step's registered value)")
     p.add_argument("--max-search-actions", type=int,
                    help="dry run: search at most N decisions per teacher episode")
     a = p.parse_args(argv)
     commit = resolve_verified_commit() if a.verify_source_commit else a.source_commit
+    if a.size == SIZE_42:
+        if a.poc != POC_A or a.reuse_t or a.reference or a.arms:
+            p.error("--size 42 runs its own arms (floor, d2, bar / reach, PoC-C S / A); "
+                    "--poc, --reuse-t, --reference and --arms do not apply")
+        if a.reduction is not None and a.reduction not in LADDER_42:
+            p.error(f"--size 42 takes a ladder step {sorted(LADDER_42)}")
+        try:
+            return run_teacher_audit_42(
+                atlas_path=a.atlas, out_dir=a.out_dir, orderer_ckpt=a.orderer_ckpt,
+                roster=load_roster(a.roster), prod_ckpt=a.prod_ckpt, workers=a.workers,
+                horizon=a.horizon, reduction=a.reduction or "42-L0",
+                worlds=_csv_strs(a.worlds), max_worlds=a.max_worlds,
+                baseline=_csv_strs(a.baseline), replicates=a.replicates,
+                shock_profile=a.shock_profile, max_search_actions=a.max_search_actions,
+                candidate_cap=a.candidate_cap, stream_cap=a.stream_cap, source_commit=commit,
+                dry_run=a.dry_run)
+        except ContractRunError:
+            return CONTRACT_INVALID
+    if a.candidate_cap is not None or a.stream_cap is not None or (
+            a.reduction is not None and a.reduction in LADDER_42):
+        p.error("--candidate-cap, --stream-cap and the 42-L* ladder are --size 42 options")
     if a.reference and a.poc != POC_SPLIT:
         p.error("--reference is a split-check option (--poc split)")
     if a.poc == POC_SPLIT:

@@ -1535,14 +1535,26 @@ def attainability(scope: Registry, worlds: Mapping[str, tuple[WorldEntry, Roster
                   rows: Sequence[EpisodeRow], excluded: Collection[tuple[str, int]]
                   ) -> dict[str, list[dict[str, object]]]:
     """Perfect-fill ratios (D3 step 4, gate-harness "Attainable margins are reported"): per final
-    world, 1 / (mean over its episodes of the argmax member's fill); per (size, regime) over the
-    admitted worlds and per (family, size, regime) over all final worlds, the mean against the
-    regime's margin, flagged `unattainable` below it. Reported, never gating."""
+    world, the sum over its episodes of the ordered units over the sum of the hindsight baseline
+    (per episode the argmax member's replicate-mean units, and the ordered units of that member's
+    rows), i.e. what a candidate completing every order reaches against the bar; per (size,
+    regime) over the admitted worlds and per (family, size, regime) over all final worlds, the
+    mean against the regime's margin, flagged `unattainable` below it. Reported, never gating.
+    (add-gate-v3 task 5.1: the definition that reproduces the design's review table; the
+    offline `probes/attainability_v3.py` computes the same.)"""
     per_world: dict[str, float | None] = {}
     for w, (e, ros) in worlds.items():
-        fills = [b.fill for b in episode_bests(_rows_by(rows, {w}, set(ros.member_ids)), ros)]
-        per_world[w] = (None if not fills or any(f is None or f == 0 for f in fills)
-                        else 1.0 / fmean(fills))  # type: ignore[arg-type]
+        mine = _rows_by(rows, {w}, set(ros.member_ids))
+        ordered = base = 0.0
+        ok = True
+        for b in episode_bests(mine, ros):
+            got = [r.ordered_units for r in mine if r.episode == b.episode and r.subject == b.member]
+            if not got or any(o is None for o in got):
+                ok = False
+                break
+            ordered += fmean(got)  # type: ignore[arg-type]
+            base += b.units
+        per_world[w] = ordered / base if ok and base > 0 else None
 
     def cell(ids: list[str], regime: str) -> dict[str, object]:
         vals = [per_world[w] for w in ids if per_world[w] is not None]

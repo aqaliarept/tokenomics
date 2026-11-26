@@ -502,6 +502,93 @@ class WholeOrderCandidates:
         return streams
 
 
+@dataclass
+class CappedWholeOrderCandidates(WholeOrderCandidates):
+    """`WholeOrderCandidates` under add-gate-v3 D7's 42-producer caps (ladder L2 / L3).
+
+    - `candidate_cap` K: per searched stream, the trained orderer's row plus the whole order to
+      each of the K - 1 eligible producers with the largest `makeable_qty_now` (ties by producer
+      id), the floor's receiver excluded (its whole order is the floor's own row). K counts the
+      trained row; without a trained policy the K largest are kept.
+    - `stream_cap` S: per cycle, only the S contested consumer-order streams with the largest
+      quantity (ties by order id) are searched; the floor routes every other stream. The ranking
+      reads every ordering agent's incoming orders, which stay fixed through a cycle's ordering
+      phase (cleared at `complete_cycle`), so it does not depend on which agent acts first.
+    Either cap may be None (no cap). With both None it searches exactly what
+    `WholeOrderCandidates` searches."""
+
+    candidate_cap: int | None = None
+    stream_cap: int | None = None
+    name: str = "whole_order_capped"
+    _ranking: tuple[int, frozenset[str]] | None = field(default=None, repr=False, compare=False)
+
+    def allowed_streams(self, env: TokenomicsAECEnv) -> frozenset[str]:
+        """The order ids of this cycle's S searched streams (cached per cycle)."""
+        cycle = int(env.current_cycle)
+        if self._ranking is None or self._ranking[0] != cycle:
+            ranked: list[tuple[int, str]] = []
+            sysm = env.system
+            for agent in sysm.ordering_agents.values():
+                view = agent.view(sysm.producer_infos)
+                for k, oid in enumerate(sorted(view.incoming)):
+                    if k >= env.spec_.k_stream:
+                        break
+                    if sysm.orders[oid].consumer_request is None or len(view.eligible[oid]) < 2:
+                        continue
+                    ranked.append((-int(view.incoming[oid].quantity), str(oid)))
+            ranked.sort()
+            self._ranking = (cycle, frozenset(o for _, o in ranked[: self.stream_cap]))
+        return self._ranking[1]
+
+    def capped(self, env: TokenomicsAECEnv, oid: str, elig: tuple[int, ...],
+               rows: list[np.ndarray], labels: list[str], floor_row: np.ndarray
+               ) -> tuple[list[np.ndarray], list[str]]:
+        """The K candidates of one stream (class docstring), whole rows in rank order first."""
+        from .routing_diagnostics import _makeables
+
+        pids = env.spec_.producer_ids
+        receiver = max(elig, key=lambda c: (float(floor_row[c]), -c))
+        made = dict(zip(elig, _makeables(env, oid, elig)))
+        trained = [(r, lab) for r, lab in zip(rows, labels) if lab == "trained"]
+        n_whole = self.candidate_cap - len(trained)  # type: ignore[operator]
+        order = sorted((c for c in elig if c != receiver), key=lambda c: (-made[c], pids[c]))
+        whole = {lab: r for r, lab in zip(rows, labels) if lab != "trained"}
+        keep = [(whole[f"whole:{c}"], f"whole:{c}") for c in order[: max(n_whole, 0)]]
+        keep += trained
+        return [r for r, _ in keep], [lab for _, lab in keep]
+
+    def __call__(self, env: TokenomicsAECEnv, agent: str, mat: np.ndarray,
+                 telemetry: SearchTelemetry, record: DecisionRecord | None
+                 ) -> list[StreamCandidate]:
+        if record is not None:
+            record.slots += min(len(env.system.ordering_agents[env._role[agent][1]].view(
+                env.system.producer_infos).incoming), env.spec_.k_stream)
+        allowed = self.allowed_streams(env) if self.stream_cap is not None else None
+        streams: list[StreamCandidate] = []
+        for k, oid, elig, rows, labels in self.candidates(env, agent):
+            telemetry.contested_streams += 1
+            if record is not None:
+                record.contested += 1
+            if allowed is not None and oid not in allowed:
+                continue  # the floor routes it
+            if self.candidate_cap is not None:
+                rows, labels = self.capped(env, oid, elig, rows, labels,
+                                           np.asarray(mat[k], dtype=np.float32))
+            seen = [np.asarray(mat[k], dtype=np.float32).tobytes()]
+            keep_rows, keep_labels = [], []
+            for row, label in zip(rows, labels):
+                b = row.tobytes()
+                if b in seen:
+                    continue
+                seen.append(b)
+                keep_rows.append(row)
+                keep_labels.append(label)
+            if keep_rows:
+                streams.append(StreamCandidate(k, oid, elig, tuple(keep_rows),
+                                               tuple(keep_labels)))
+        return streams
+
+
 class BoundedScenarioOrderer:
     """Callable order policy implementing the registered adaptive rollout rule."""
 

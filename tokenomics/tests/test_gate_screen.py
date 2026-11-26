@@ -995,7 +995,10 @@ def test_v3_attainability_flag_is_reported_only() -> None:
     """gate-harness "Shocked margin out of reach": a perfect-fill ratio below the margin is
     flagged unattainable, in the report only."""
     fill = _fill_by_family({("sparse_wide", 12): 0.94})  # 1 / 0.94 = 1.064: calm ok, shocked not
-    out, _ = _outcome(_stub(fill=fill))
+    # units = fulfilled units for the argmax (makeable_split), lower for the rest, so ordered
+    # units over the hindsight baseline = 100 / (100 * fill) = 1 / fill
+    rank = {EP_MS: 1.0, EP_RR: 0.9, EP_MWW: 0.8, AR: 0.5, SA: 0.7}
+    out, _ = _outcome(_stub(lambda j: 100.0 * fill(j) * rank[j["subject"]], fill=fill))
     cells = {(c["size"], c["regime"]): c for c in out.tables["attainability"]["by_size_regime"]}
     by_fam = {(c["family"], c["size"], c["regime"]): c
               for c in out.tables["attainability"]["by_family"]}

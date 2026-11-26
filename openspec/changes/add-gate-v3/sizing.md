@@ -243,3 +243,79 @@ separate from M4's tranche A; run order unchanged. Pilot on cpu32 (stop 27.0), s
 with D3 reductions 1 + 2 (stop 37.59). tasks.md 6.1 / 7.1 Resources lines are re-sized to these
 rows in the next gate-v3 plan pass (carry-forward). Recorded in
 add-m4-orderer-redesign/notes/user-decisions.md as D10 requires.
+
+## §attainability (task 5.1)
+
+**Question.** Does the offline script `probes/attainability_v3.py` reproduce the review's numbers
+behind design D3 / Context (headroom, perfect-fill) on the recorded gate rows, and the D3
+routing-rule table on EXP-0051's screen rows?
+
+**Inputs.**
+- **Gate rows:** EXP-0047 `episodes.csv` (v2 screen, 48 draft members), with the frozen v2 roster's
+  six `entity_planner` members kept. For "v3" they are joined by EXP-0048's `entity_planner` rows
+  for `round_robin`, `even_split_rotating` and `random_whole` (EXP-0048 reproduces EXP-0047's
+  shared members exactly), as in the review's `sw_headroom.py` / `sw_maxratio.py`.
+- **Screen rows:** EXP-0051 `artifacts/episodes.csv`, grouped by `worlds.csv`'s (size, choice) in
+  ρ ∈ (0.28, 3.1], anchors excluded.
+
+### Headroom (median over worlds of the argmax member's fill)
+
+| Member set | sparse_wide / 12 | sparse_wide / 42 | Design |
+|---|---|---|---|
+| v2 (frozen roster v2) | **0.9037** | **0.8749** | 0.9037 / 0.8749 ✓ |
+| v3 (+ RR, ESR, RW) | **0.9414** | **0.8921** | 0.9414 / 0.8921 ✓ |
+
+### Perfect-fill ratio (Σ ordered units / Σ hindsight baseline per world, mean over worlds)
+
+| Member set | 12 calm | 12 shocked | 42 calm | 42 shocked |
+|---|---|---|---|---|
+| v3, this script | **1.0519** | **1.0988** | **1.0972** | **1.1445** |
+| v3, design Context | 1.052 | 1.099 | 1.097 | 1.137 |
+| v2, this script | **1.0841** | **1.1886** | 1.1210 | 1.1790 |
+| v2, design Context | 1.084 | 1.189 | – | – |
+
+- **Five of the six design numbers reproduce to 3 decimals.**
+- **v3 42 shocked: 1.1445, not 1.137.** The review's `sw_maxratio.py`, rerun, prints 1.1368 (and v2
+  42 shocked 1.1712). It takes each episode's ordered units from whichever frozen member's row
+  comes first in EXP-0047's CSV. On 1 of the 40 42-producer shocked episodes that row is a member
+  that died, whose `ordered_units` count only the cycles it played. That truncated count pulls the
+  world's ratio down.
+- **The sensible definitions all give 1.144:**
+  - the argmax member's ordered units: 1.1445;
+  - the largest ordered units over members: 1.1445;
+  - 1 / argmax fill: 1.1442;
+  - a per-episode mean: 1.1444.
+- So 1.137 is an artifact of the review's row choice. The conclusion stands either way: 42 shocked
+  is attainable against its 1.10 margin, and 12 shocked is not (1.0988 < 1.10).
+
+### Routing rule (EXP-0051 screen rows, one episode per world, `--floor cut-only`)
+
+| Slice, ρ in (0.28, 3.1] | Worlds | Share with reach_gain ≥ 0.05 | Reading | `routing_rule_check.py` / D3 |
+|---|---|---|---|---|
+| 42 sparse_f14 | 16 | **0.75** | routing_matters | 0.75 matters ✓ |
+| 42 dense | 18 | **0.39** | routing_matters | 0.39 matters ✓ |
+| 12 dense | 107 | **0.21** | routing_flat | 0.21 flat ✓ |
+| 12 sparse_f4 | 111 | **0.21** | routing_flat | 0.21 flat ✓ |
+| 12 sparse_f2 | 97 | **0.05** | routing_flat | 0.05 flat ✓ |
+| 42 sparse_f2 | 16 | **0.00** | routing_flat | 0.00 flat ✓ |
+| 42 sparse_f4 | 11 | 0.09 | routing_flat | (not in D3's table) |
+| 42 sparse_f7 | 16 | 0.31 | routing_flat | (not in D3's table) |
+
+- `cut-only` is the reading D3's table used: one episode per world, so the 0.05 cut stands in for
+  the floor.
+- EXP-0051 has no `even_split_rotating` rows, so 8 of the 9 blind routers enter.
+- The pre-registered floors are the default and apply to the screen's own rows (task 3.1).
+- The review's independent `routing_rule_mine.py`, which reads `worlds.csv` and not the episode
+  rows, gives the same eight shares.
+
+**Commands** (from the repo root, each under 2 s):
+
+```
+python3 openspec/changes/add-gate-v3/probes/attainability_v3.py headroom \
+  --episodes experiments/EXP-0047-registry-v2-calibration/episodes.csv@<6 frozen v2 members> \
+  --episodes experiments/EXP-0048-random-routing-diagnosis/artifacts/episodes.csv@entity_planner/round_robin,entity_planner/even_split_rotating,entity_planner/random_whole
+python3 openspec/changes/add-gate-v3/probes/attainability_v3.py routing \
+  --episodes experiments/EXP-0051-headroom-atlas-screen/artifacts/episodes.csv \
+  --worlds-csv experiments/EXP-0051-headroom-atlas-screen/worlds.csv --rho-band 0.28,3.1 \
+  --slice choice --floor cut-only
+```

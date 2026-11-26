@@ -1398,3 +1398,282 @@ def test_manipulation_rows() -> None:
     assert by["TW"]["held_by_construction"].startswith("receiver rule")
     assert by["RS"]["held_by_construction"].startswith("split rule")
     assert by["TR"]["d_trace_split_share_consumer"] == 0.0
+
+
+# --- the 42-producer teacher read (add-gate-v3 task 5.3, design D7) ---
+
+EXP0012_ORDERER = REPO / "experiments/EXP-0012-portable-orderer-scorer/artifacts/orderer_scorer.pt"
+# Digest of the 12-producer dry run below at base a4d8f09 (before task 5.3): episode rows, teacher
+# decisions, ratios, pins (minus source / atlas path / world records) and result, timing columns
+# left out. The 12-producer path must stay byte-identical.
+BASE_12_DIGEST = "923c7ca65fe9262e9103492e7b77c4e5790acab97ca991d9a856b5874b9a2ea2"
+TIMING = {"search_seconds", "seconds", "base_seconds", "stream_seconds",
+          "seconds_per_searched_stream"}
+
+
+@needs_atlas
+def test_sample_42_is_d7s_pre_registered_sample() -> None:
+    """D7's table: train, 42 producers, sparse_f14, hard / open, no hit / switch, the confirm's
+    first episode seed; the ladder's samples nest as registered."""
+    atlas = _atlas()
+    want = {"ws-atlas-v1-42-0054": ("hard", True, "cyclic"),
+            "ws-atlas-v1-42-0076": ("hard", True, "burst"),
+            "ws-atlas-v1-42-0073": ("hard", False, "iid"),
+            "ws-atlas-v1-42-0126": ("hard", False, "iid"),
+            "ws-atlas-v1-42-0113": ("open", True, "burst"),
+            "ws-atlas-v1-42-0122": ("open", False, "seasonal")}
+    assert ta.SAMPLE_42 == tuple(want)
+    for w, (cls, shocks, pattern) in want.items():
+        v = ta.world_view(_entry(atlas, w))
+        assert (v["split"], v["size"], v["choice"]) == ("train", 42, "sparse_f14")
+        assert (v["class"], v["shocks"], v["pattern"]) == (cls, shocks, pattern)
+        assert ta.refusal(v) is None
+        assert ta.world_entry(v).episode_seeds == (ta.first_confirm_seed(v),)
+    assert ta.LADDER_42["42-L1"][0] == ta.HARD_42 == ta.SAMPLE_42[:4]
+    assert ta.LADDER_42["42-L1"][1] == ("ws-atlas-v1-42-0054", "ws-atlas-v1-42-0076")
+    assert ta.LADDER_42["42-L4"][1] == () and ta.LADDER_42["42-L5"][0] == (
+        "ws-atlas-v1-42-0054", "ws-atlas-v1-42-0126")
+    assert [ta.LADDER_42[n][2:4] for n in ta.LADDER_42] == [
+        (None, None), (None, None), (4, None), (4, 8), (4, 8), (4, 8)]
+    assert ta.ladder_steps("42-L0") == [] and ta.ladder_steps("42-L3") == [
+        "42-L1", "42-L2", "42-L3"]
+    assert ta.steps_tag(4, 8) == "d2@K4S8" and ta.steps_tag(None, None) == "d2"
+
+
+@needs_atlas
+@pytest.mark.parametrize("world, why", [
+    ("ws-atlas-v1-42-0066", "validation split"),
+    ("ws-atlas-v1-42-0005", "held-out split"),
+    ("ws-atlas-v1-42-0000", "hidden state"),
+    ("ws-atlas-v1-12-0060", "--size 42 reads 42"),
+])
+def test_42_refusals(tmp_path: Path, world: str, why: str) -> None:
+    """A validation world is refused; the existing refusals (non-train, hit / switch) hold at
+    42; a 12-producer world is refused by `--size 42`. Refused before any file is written."""
+    with pytest.raises(ValueError, match=why):
+        ta.run_teacher_audit_42(atlas_path=ATLAS_V2, out_dir=tmp_path / "r", orderer_ckpt="x",
+                                roster=load_roster(str(ta.DEFAULT_ROSTER)), worlds=[world],
+                                dry_run=True, log=lambda s: None)
+    assert not (tmp_path / "r").exists()
+
+
+@needs_atlas
+def test_42_real_run_takes_only_the_registered_caps(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="--candidate-cap 3 is not step 42-L3's registered 4"):
+        ta.run_teacher_audit_42(atlas_path=ATLAS_V2, out_dir=tmp_path / "r", orderer_ckpt="x",
+                                roster=load_roster(str(ta.DEFAULT_ROSTER)), reduction="42-L3",
+                                candidate_cap=3, log=lambda s: None)
+    with pytest.raises(ValueError, match="--stream-cap 8 is not step 42-L2's registered None"):
+        ta.run_teacher_audit_42(atlas_path=ATLAS_V2, out_dir=tmp_path / "r", orderer_ckpt="x",
+                                roster=load_roster(str(ta.DEFAULT_ROSTER)), reduction="42-L2",
+                                stream_cap=8, log=lambda s: None)
+    assert not (tmp_path / "r").exists()
+
+
+def _consumer_streams(env) -> list[tuple[int, str]]:
+    """(-quantity, order id) of every contested consumer-order slot, independently of the cap
+    code: all ordering agents' incoming orders in slot order, k < k_stream."""
+    out = []
+    for oa in env.system.ordering_agents.values():
+        view = oa.view(env.system.producer_infos)
+        for k, oid in enumerate(sorted(view.incoming)[: env.spec_.k_stream]):
+            if env.system.orders[oid].consumer_request is not None and \
+                    len(view.eligible[oid]) >= 2:
+                out.append((-view.incoming[oid].quantity, str(oid)))
+    return sorted(out)
+
+
+@needs_atlas
+def test_caps_select_the_documented_candidates_and_streams() -> None:
+    """On a 42 f14 fixture state: K = 4 keeps the trained row plus the whole order to the 3
+    eligible producers with the largest makeable_qty_now (ties by producer id), the floor's
+    receiver excluded; S = 8 searches only the 8 largest contested consumer-order streams of the
+    cycle (ties by order id), counting every contested stream."""
+    from tokenomics.eval.bounded_rollout_orderer import (CappedWholeOrderCandidates,
+                                                         SearchTelemetry)
+    from tokenomics.eval.routing_diagnostics import _makeables
+
+    view = ta.world_view(_entry(_atlas(), "ws-atlas-v1-42-0054"))
+    env = joint_stack_env(config_from_record(view["record"]), 12)
+    env.reset(seed=ta.first_confirm_seed(view))
+    trained_row = np.full(env.spec_.k_stream * env.spec_.num_producers, 0.5, dtype=np.float32)
+    caps = CappedWholeOrderCandidates(trained=lambda e, a: trained_row, candidate_cap=4,
+                                      stream_cap=8)
+    k_only = CappedWholeOrderCandidates(trained=lambda e, a: trained_row, candidate_cap=4)
+    pids = env.spec_.producer_ids
+    checked = searched = discriminating = 0
+
+    def top3(env_, k: int, oid: str, elig: tuple, floor_: np.ndarray) -> tuple[list, list]:
+        receiver = max(elig, key=lambda c: (float(floor_[k][c]), -c))
+        made = dict(zip(elig, _makeables(env_, oid, elig)))
+        rest = [c for c in elig if c != receiver]
+        return (sorted(rest, key=lambda c: (-made[c], pids[c]))[:3],
+                sorted(rest, key=lambda c: pids[c])[:3])
+    for agent in env.agent_iter(max_iter=100_000):
+        if env.terminations[agent] or env.truncations[agent]:
+            env.step(None)
+            continue
+        if env._role[agent][0] == "prod":
+            env.step(PROD(env, agent))
+            continue
+        floor = ROUND_ROBIN(env, agent).reshape(env.spec_.k_stream, env.spec_.num_producers)
+        ranked = _consumer_streams(env)
+        allowed = {o for _, o in ranked[:8]}
+        assert caps.allowed_streams(env) == frozenset(allowed)
+        tel = SearchTelemetry()
+        got = caps(env, agent, floor.copy(), tel, None)
+        contested = [x for x in caps.candidates(env, agent)]
+        assert tel.contested_streams == len(contested)
+        assert {s.order_id for s in got} <= allowed
+        for k, oid, elig, rows, labels in contested:
+            if oid not in allowed:
+                assert all(s.order_id != oid for s in got)
+                continue
+            top, _ = top3(env, k, oid, elig, floor)
+            s = next(s for s in got if s.order_id == oid)
+            assert s.labels == tuple([f"whole:{c}" for c in top] + ["trained"])
+            assert len(s.rows) <= 4
+            checked += 1
+        # K alone searches every contested stream (producers' input streams too, whose
+        # makeable_qty_now differs from the first cycles): its labels follow makeable_qty_now
+        for s in k_only(env, agent, floor.copy(), SearchTelemetry(), None):
+            elig = s.eligible_cols
+            top, by_id = top3(env, s.stream_index, s.order_id, elig, floor)
+            assert s.labels == tuple([f"whole:{c}" for c in top] + ["trained"])
+            discriminating += top != by_id
+        searched += len(got)
+        env.step(ROUND_ROBIN(env, agent))
+        if checked >= 6 and len(ranked) > 8 and discriminating >= 3:
+            break
+    assert checked >= 6 and searched >= 6
+    assert discriminating >= 3  # states where makeable order and id order pick different top-3
+
+
+def test_summary_42_readings() -> None:
+    hard = [{"world": w, "class": "hard", "d2_units": 1.0, "d2_vs_bar": r}
+            for w, r in (("a", "above_bar"), ("b", "above_bar"), ("c", "within_floor"))]
+    out = ta.summary_42(hard + [{"world": "o", "class": "open", "d2_units": 1.0,
+                                 "d2_vs_bar": "below_bar"}], None, ["42-L1"], "d2")
+    assert out["reading"] == "teacher_headroom_42" and out["below_bar"] == ["o"]
+    one = ta.summary_42(hard[1:], {"c_O": 0.8, "c_P": 0.2, "reading": "orderer"}, [], "d2")
+    assert one["reading"] == "no_teacher_headroom_42"
+    assert one["attribution"]["to_user"] is False
+    for att in ({"c_O": 0.3, "c_P": 0.5, "reading": "producer"},
+                {"c_O": 0.5, "c_P": 0.4, "reading": "tie"},
+                {"c_O": None, "c_P": None, "reading": "undefined"}):
+        assert ta.summary_42(hard, att, [], "d2")["attribution"]["to_user"] is True
+    assert ta.three_way(10.0, 5.0) == "above_bar" and ta.three_way(-10.0, 5.0) == "below_bar"
+    assert ta.three_way(5.0, 5.0) == "within_floor" and ta.three_way(None, 5.0) is None
+
+
+def test_size_42_cli_option_guards() -> None:
+    with pytest.raises(SystemExit):
+        ta.main(["--atlas", "a", "--orderer-ckpt", "o", "--out-dir", "x", "--candidate-cap", "4"])
+    with pytest.raises(SystemExit):
+        ta.main(["--atlas", "a", "--orderer-ckpt", "o", "--out-dir", "x", "--size", "42",
+                 "--poc", "c"])
+    with pytest.raises(SystemExit):
+        ta.main(["--atlas", "a", "--orderer-ckpt", "o", "--out-dir", "x", "--size", "42",
+                 "--reduction", "step2"])
+
+
+@needs_atlas
+@pytest.mark.skipif(not EXP0012_ORDERER.exists(), reason="EXP-0012 orderer absent")
+def test_12_producer_defaults_byte_identical(tmp_path: Path) -> None:
+    """The 12-producer path (no --size, no caps) gives the base commit's rows, decisions, ratios,
+    pins and result on a horizon-6 smoke of 12-0060 (`BASE_12_DIGEST`)."""
+    out = tmp_path / "ident"
+    code = ta.run_teacher_audit(atlas_path=ATLAS_V2, out_dir=out, orderer_ckpt=str(EXP0012_ORDERER),
+                                roster=load_roster(str(ta.DEFAULT_ROSTER)),
+                                worlds=[SHOCKED_WORLD], arms=["floor", "d2"],
+                                baseline=["round_robin"], horizon=6,
+                                shock_profile="shocks-i-smoke", max_search_actions=2,
+                                dry_run=True, log=lambda s: None)
+
+    def rows(p: Path) -> list[dict]:  # the ADR-0061 `declined` columns postdate the golden
+        with p.open(newline="") as fh:
+            return [{k: v for k, v in d.items() if k not in TIMING and "declined" not in k}
+                    for d in csv.DictReader(fh)]
+
+    spec = json.loads((out / "spec.json").read_text())
+    pins = {k: v for k, v in spec["pins"].items() if k not in ("source", "atlas", "worlds")}
+    pins["atlas_hash"] = spec["pins"]["atlas"]["content_hash"]
+    blob = json.dumps({"code": code, "episodes": rows(out / "episodes.csv"),
+                       "decisions": rows(out / "teacher_decisions.csv"),
+                       "ratios": rows(out / "ratios.csv"), "pins": pins,
+                       "result": spec.get("result")}, sort_keys=True)
+    assert hashlib.sha256(blob.encode()).hexdigest() == BASE_12_DIGEST
+
+
+EXP0035_PRODUCER = REPO / "experiments/EXP-0035-distill-epochs/replay/artifacts/producer_candidate.pt"
+
+
+@needs_atlas
+@pytest.mark.skipif(not (EXP0012_ORDERER.exists() and EXP0035_PRODUCER.exists()),
+                    reason="EXP-0012 / EXP-0035 checkpoints absent")
+def test_42_driver_caps_reach_both_search_arms(tmp_path: Path) -> None:
+    """Under 42-L3 the search arms `d2` and PoC-C's A carry K = 4 / S = 8 into their search (no
+    decision has more than 4 candidates); `floor` and S carry none; PoC-C runs S and A on the
+    shocked world, with B = the TR arm and T = the d2 row."""
+    seen: list[dict] = []
+
+    def run(job: dict) -> dict:
+        seen.append(dict(job))
+        return ta.run_audit_job(job)
+
+    code = ta.run_teacher_audit_42(
+        atlas_path=ATLAS_V2, out_dir=tmp_path / "s", orderer_ckpt=str(EXP0012_ORDERER),
+        prod_ckpt=str(EXP0035_PRODUCER), roster=load_roster(str(ta.DEFAULT_ROSTER)),
+        reduction="42-L3", worlds=["ws-atlas-v1-42-0054"], baseline=["trained_orderer"],
+        horizon=3, shock_profile="shocks-i-smoke", max_search_actions=2, dry_run=True,
+        run_job_fn=run, log=lambda s: None)
+    assert code == 0
+    caps = {j["subject"]: (j.get("candidate_cap"), j.get("stream_cap")) for j in seen}
+    assert caps == {"teacher/floor": (None, None), "teacher/d2": (4, 8),
+                    "teacher/d2_portable": (4, 8), "portable": (None, None),
+                    "entity_planner/trained_orderer": (None, None)}
+    with (tmp_path / "s" / "teacher_decisions.csv").open(newline="") as fh:
+        dec = [d for d in csv.DictReader(fh) if d["candidates"] not in ("", None)]
+    assert dec and {d["subject"] for d in dec} == {"teacher/d2", "teacher/d2_portable"}
+    # `candidates` sums over a decision's searched streams: at most K = 4 per stream, S <= 8
+    assert all(int(d["candidates"]) <= 4 * int(d["searched_streams"]) for d in dec)
+    assert all(int(d["searched_streams"]) <= 8 for d in dec)
+    assert any(int(d["searched_streams"]) >= 1 for d in dec)
+    spec = json.loads((tmp_path / "s" / "spec.json").read_text())
+    att = spec["result"]["readings"]["attribution"]
+    assert att["missing_arms"] == "" and att["worlds"] == 1 and "to_user" in att
+    assert spec["pins"]["teacher"] == "d2@K4S8" and spec["pins"]["steps"] == [
+        "42-L1", "42-L2", "42-L3"]
+
+
+@needs_atlas
+@pytest.mark.parametrize("caps, want", [({}, "WholeOrderCandidates"),
+                                        ({"candidate_cap": 4, "stream_cap": 8},
+                                         "CappedWholeOrderCandidates")])
+def test_run_teacher_episode_hands_the_job_caps_to_the_search(
+        monkeypatch: pytest.MonkeyPatch, caps: dict, want: str) -> None:
+    """A teacher job's caps reach the search's candidate generator; a job without caps builds
+    exactly `WholeOrderCandidates` (the 12-producer path)."""
+    import tokenomics.eval.bounded_rollout_orderer as bro
+
+    seen: dict = {}
+
+    class Stop(Exception):
+        pass
+
+    class Spy:
+        def __init__(self, **kw: object) -> None:
+            seen.update(kw)
+            raise Stop
+
+    if not EXP0012_ORDERER.exists():
+        pytest.skip("EXP-0012 orderer absent")
+    monkeypatch.setattr(bro, "BoundedScenarioOrderer", Spy)
+    view = ta.world_view(_entry(_atlas(), CYCLIC_WORLD))
+    job = _job(view, "d2", str(EXP0012_ORDERER), 2, smoke=False) | caps
+    with pytest.raises(Stop):
+        ta.run_teacher_episode(job)
+    cands = seen["candidates"]
+    assert type(cands).__name__ == want
+    if caps:
+        assert (cands.candidate_cap, cands.stream_cap) == (4, 8)
