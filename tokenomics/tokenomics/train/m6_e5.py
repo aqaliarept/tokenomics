@@ -455,8 +455,17 @@ def reproduction(rec: Mapping[str, Any], reg: Mapping[str, Any]) -> dict:
 
 
 def analyse_experiment(name: str, meta: Sequence[dict], prows: Sequence[dict], *, dry_run: bool = False) -> dict:
-    from . import m6_power as pw
-    from . import m6_stage0 as s0
+    """E3's reproduction, then (only if it holds) E5 on one experiment."""
+    doc, grad_norm = reproduce_experiment(name, meta, prows, dry_run=dry_run)
+    if doc.get("status") == "invalid":
+        return doc
+    return e5_experiment(name, meta, doc, grad_norm, dry_run=dry_run)
+
+
+def reproduce_experiment(name: str, meta: Sequence[dict], prows: Sequence[dict], *, dry_run: bool = False
+                         ) -> tuple[dict, float]:
+    """Phase 1: E3's recorded n80 and |∇J| re-run on the recorded rows (status `invalid` on a mismatch). The
+    driver runs it for every experiment before any E5 (review ruling 5, 2026-11-26)."""
     from . import m6_stage0b as sb
 
     reg = EXPERIMENTS[name]
@@ -475,14 +484,23 @@ def analyse_experiment(name: str, meta: Sequence[dict], prows: Sequence[dict], *
         doc["reproduction"] = reproduction(rec, reg)
         if not dry_run and not doc["reproduction"]["match"]:
             doc["status"] = "invalid"
-            return doc
+            return doc, float("nan")
         grad_norm = rec["gradient"].get(f"12/{ROLE}", {}).get("grad_norm")
     if grad_norm is None or not np.isfinite(grad_norm):
         if not dry_run:
             raise ValueError("no measured |grad J| for 12/producer")
         grad_norm = float(np.sqrt(reg["grad_norm_sq"]))  # dry run: one seed cannot measure it
         doc["grad_norm_source"] = "registered (dry run)"
-    # 2. E5
+    return doc, float(grad_norm)
+
+
+def e5_experiment(name: str, meta: Sequence[dict], doc: dict, grad_norm: float, *, dry_run: bool = False) -> dict:
+    """Phase 2: E5 (after every experiment's reproduction held)."""
+    from . import m6_power as pw
+    from . import m6_stage0 as s0
+    from . import m6_stage0b as sb
+
+    doc = dict(doc)
     rows = sb._load(meta)
     rs = [r for r in rows.values() if r["size"] == 12]
     seeds = s0._by_seed(rs)
@@ -661,15 +679,17 @@ def run(dirs: Mapping[str, str], npz_dirs: Mapping[str, str], out_dir: str, *, d
             print(f"[e5] refused: {p}", file=sys.stderr)
         return 2
     out.mkdir(parents=True, exist_ok=True)
-    docs = {}
     order = [n for n in ("exp0130", "exp0129") if n in loaded]
-    for name in order:
-        docs[name] = analyse_experiment(name, *loaded[name], dry_run=dry_run)
-        if docs[name].get("status") == "invalid":
-            doc = {"status": "invalid", "reading": None, "experiments": docs, "prereg_sha256": PREREG_V22_SHA256}
-            (out / "reading.json").write_text(json.dumps(doc, indent=1, default=float) + "\n")
-            print(f"[e5] INVALID: {name}'s E3 n80 / |grad J| did not reproduce", file=sys.stderr)
-            return 2
+    # phase 1: every experiment's E3 reproduction before any E5 number exists (review ruling 5)
+    repro = {name: reproduce_experiment(name, *loaded[name], dry_run=dry_run) for name in order}
+    bad = [n for n, (d, _g) in repro.items() if d.get("status") == "invalid"]
+    if bad:
+        doc = {"status": "invalid", "reading": None, "prereg_sha256": PREREG_V22_SHA256,
+               "experiments": {n: d for n, (d, _g) in repro.items()}, "failed_reproduction": bad}
+        (out / "reading.json").write_text(json.dumps(doc, indent=1, default=float) + "\n")
+        print(f"[e5] INVALID: E3 n80 / |grad J| did not reproduce for {bad}; no E5 computed", file=sys.stderr)
+        return 2
+    docs = {name: e5_experiment(name, loaded[name][0], *repro[name], dry_run=dry_run) for name in order}
     doc: dict[str, Any] = {"format": "m6-e5", "prereg": "m6_prereg_v22", "prereg_sha256": PREREG_V22_SHA256,
                            "source_commit": source_commit or None, "dry_run": dry_run,
                            "status": "not a reading" if dry_run else "reading", "experiments": docs}

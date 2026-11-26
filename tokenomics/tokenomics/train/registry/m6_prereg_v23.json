@@ -1,0 +1,744 @@
+{
+ "atlas_content_hash": "220886a7cf12aaac0cc0a48dc03c57f2dc2484bb2af6185a6160ec509c8a2a23",
+ "change": "add-rl-fork-audit",
+ "checkpoints_sha256": {
+  "start_models (EXP-0110 artifacts/start_models.pt)": "697d94c08321fffe08cb6a44bfeaba14988da21821cbed502ec78d54fb528d2c",
+  "turn_models (EXP-0126 artifacts/models.pt)": "c62a3ce88befa54754cfe7407aebd0c2b3b12209ec7208d33fa9cf2674cbb2d8"
+ },
+ "config": {
+  "base_replicate": 100,
+  "control_quotas": {
+   "expand": 22,
+   "restore": 22,
+   "upgrade": 22
+  },
+  "control_seeds": 12,
+  "coord_hold_cycles": 5,
+  "coord_min": 8,
+  "coord_min_effective": 2,
+  "coord_per_episode": 15,
+  "coord_sf_share": 0.4,
+  "f_ref": 83.7,
+  "knn_ks": [
+   5,
+   10,
+   20,
+   40
+  ],
+  "nonzero": 1.0,
+  "null_per_episode": 3,
+  "null_per_episode_other": 1,
+  "p42_episodes": 3,
+  "p42_quotas": {
+   "expand": 6,
+   "restore": 7,
+   "routing": 20,
+   "upgrade": 7
+  },
+  "pod_workers": 16,
+  "probe_min_nonzero": 30,
+  "probe_se": 2.0,
+  "probe_share": 0.25,
+  "quotas": {
+   "accept_bit": 30,
+   "expand": 22,
+   "fund_order": 5,
+   "priority_swap": 14,
+   "replenish": 5,
+   "restore": 22,
+   "routing": 30,
+   "upgrade": 22
+  },
+  "replenish_delta": 0.1,
+  "ridge_alphas": [
+   0.01,
+   0.1,
+   1.0,
+   10.0,
+   100.0,
+   1000.0,
+   10000.0,
+   100000.0
+  ],
+  "sample_seed": 2026112611,
+  "seeds_12": 24,
+  "segments": 6,
+  "setup_seconds": 240.0,
+  "sf_classes": [
+   "restore",
+   "upgrade",
+   "expand",
+   "accept_bit",
+   "priority_swap",
+   "routing"
+  ],
+  "sf_excluded_12": [
+   [
+    "ws-atlas-v1-12-0321",
+    1658267042
+   ],
+   [
+    "ws-atlas-v1-12-0365",
+    35744542
+   ],
+   [
+    "ws-m4-es-train-v1-12-0014",
+    226572137
+   ],
+   [
+    "ws-m4-es-train-v1-12-0021",
+    987311617
+   ],
+   [
+    "ws-m4-es-train-v1-12-0033",
+    680765608
+   ],
+   [
+    "ws-atlas-v1-12-0005",
+    78907865
+   ],
+   [
+    "ws-atlas-v1-12-0094",
+    329380138
+   ],
+   [
+    "ws-atlas-v1-12-0176",
+    434046227
+   ],
+   [
+    "ws-m4-es-train-v1-12-0000",
+    1901237609
+   ]
+  ],
+  "sf_floor": 250,
+  "sf_share": 0.4,
+  "sign_agreement": 0.7,
+  "stop_factor": 1.5,
+  "train_draws": 2,
+  "train_share": 0.03,
+  "tranche_vcpu_h": 10.0,
+  "worlds_12": [
+   [
+    "ws-atlas-v1-12-0005",
+    78907865
+   ],
+   [
+    "ws-atlas-v1-12-0094",
+    329380138
+   ],
+   [
+    "ws-atlas-v1-12-0139",
+    1722148477
+   ],
+   [
+    "ws-atlas-v1-12-0176",
+    434046227
+   ],
+   [
+    "ws-atlas-v1-12-0302",
+    1504978459
+   ],
+   [
+    "ws-atlas-v1-12-0321",
+    1658267042
+   ],
+   [
+    "ws-atlas-v1-12-0344",
+    1362234023
+   ],
+   [
+    "ws-atlas-v1-12-0365",
+    35744542
+   ],
+   [
+    "ws-atlas-v1-12-0392",
+    1170551273
+   ],
+   [
+    "ws-atlas-v1-12-0436",
+    1177397051
+   ],
+   [
+    "ws-m4-es-train-v1-12-0000",
+    1901237609
+   ],
+   [
+    "ws-m4-es-train-v1-12-0004",
+    1697262129
+   ],
+   [
+    "ws-m4-es-train-v1-12-0006",
+    884936205
+   ],
+   [
+    "ws-m4-es-train-v1-12-0008",
+    764830141
+   ],
+   [
+    "ws-m4-es-train-v1-12-0011",
+    1606396417
+   ],
+   [
+    "ws-m4-es-train-v1-12-0014",
+    226572137
+   ],
+   [
+    "ws-m4-es-train-v1-12-0017",
+    541812697
+   ],
+   [
+    "ws-m4-es-train-v1-12-0021",
+    987311617
+   ],
+   [
+    "ws-m4-es-train-v1-12-0023",
+    2093456601
+   ],
+   [
+    "ws-m4-es-train-v1-12-0025",
+    2859859
+   ],
+   [
+    "ws-m4-es-train-v1-12-0030",
+    13822738
+   ],
+   [
+    "ws-m4-es-train-v1-12-0033",
+    680765608
+   ],
+   [
+    "ws-m4-es-train-v1-12-0036",
+    1529919415
+   ],
+   [
+    "ws-m4-es-train-v1-12-0040",
+    1096523584
+   ]
+  ],
+  "worlds_42": [
+   [
+    "ws-atlas-v1-42-0000",
+    1568564090
+   ],
+   [
+    "ws-atlas-v1-42-0031",
+    95235004
+   ],
+   [
+    "ws-atlas-v1-42-0037",
+    659197871
+   ]
+  ]
+ },
+ "control": "EXP-0110 start_models.pt for both model files, default turns, gates only, every other main world-episode (12)",
+ "format": "m6-prereg-v23",
+ "policy": "F40 + v15 turn heads through m6_onpolicy.deployed_policies, greedy; orderer EXP-0100's keyed draw (DrawKey replicate 100 = EXP-0130 sibling 0)",
+ "readings": {
+  "H1": "sum over the group's classes of the Hajek mean over second-future forks of delta2 * 1[delta1 > 0], times the class's feasible decisions per episode (census mean)",
+  "clairvoyant_bound": "the same with delta1 on the realised future; reported, never read",
+  "coordinated_only": "every group exhausted, coordinated H1 > f_ref, coordinated sign agreement >= 0.7",
+  "deciding_rows": "main arm, 12 producers, single forks, status ok, no death flag, not scripted_demand",
+  "floor": "a group with fewer than sf_floor realised second-future forks (after the death and scripted exclusions) reads inconclusive, flagged below_floor",
+  "groups": {
+   "accept_turn": [
+    "accept_bit",
+    "priority_swap"
+   ],
+   "gates": [
+    "restore",
+    "upgrade",
+    "expand"
+   ],
+   "routing": [
+    "routing"
+   ]
+  },
+  "nonzero": "|delta units| >= nonzero",
+  "probes": "local (own features) and global (+ mean / max pooled producer embeddings); ridge and kNN, leave-one-world-out, hyper-parameters by grouped CV inside the training worlds; rule change iff predicted delta > 0; passes iff Hajek mean realised delta1 > probe_se x SE clustered by world-episode and per-episode gain >= probe_share x H1",
+  "regime_guard": "a headroom-type reading becomes inconclusive only when the calm subset shows no headroom: >= probe_min_nonzero non-zero (|delta1| >= nonzero) calm second-future forks and calm H1 <= f_ref / 2; fewer such forks keep the pooled reading, flagged calm_underpowered",
+  "reported": "H1 with decisions per episode over the 15 forkable main episodes beside the registered census mean over all 24; realised second-future forks per group",
+  "sign_agreement": "weighted share sign(delta1) = sign(delta2) among forks with |delta1|, |delta2| >= nonzero",
+  "table": {
+   "exhausted": "H1 <= f_ref / 2, probes testable, no probe passes",
+   "global_only": "H1 > f_ref, sign agreement >= 0.7, only the global probe passes",
+   "hidden_headroom": "H1 > f_ref, sign agreement >= 0.7, the local probe passes",
+   "inconclusive": "anything else",
+   "unstable": "H1 > f_ref, and sign agreement < 0.7 or (testable and no probe passes)"
+  }
+ },
+ "sample": {
+  "preflight_12": {
+   "ws-atlas-v1-12-0005|78907865": [
+    0,
+    4,
+    null,
+    null,
+    false,
+    true,
+    false
+   ],
+   "ws-atlas-v1-12-0094|329380138": [
+    0,
+    2,
+    null,
+    null,
+    true,
+    true,
+    false
+   ],
+   "ws-atlas-v1-12-0139|1722148477": [
+    3,
+    3,
+    "burst",
+    null,
+    false,
+    true,
+    true
+   ],
+   "ws-atlas-v1-12-0176|434046227": [
+    0,
+    3,
+    null,
+    null,
+    false,
+    true,
+    false
+   ],
+   "ws-atlas-v1-12-0302|1504978459": [
+    19,
+    19,
+    "burst",
+    null,
+    true,
+    true,
+    true
+   ],
+   "ws-atlas-v1-12-0321|1658267042": [
+    5,
+    5,
+    "hit",
+    null,
+    false,
+    false,
+    false
+   ],
+   "ws-atlas-v1-12-0344|1362234023": [
+    19,
+    19,
+    "burst",
+    null,
+    true,
+    true,
+    true
+   ],
+   "ws-atlas-v1-12-0365|35744542": [
+    5,
+    5,
+    "switch",
+    null,
+    false,
+    false,
+    false
+   ],
+   "ws-atlas-v1-12-0392|1170551273": [
+    9,
+    9,
+    null,
+    0.34,
+    false,
+    true,
+    true
+   ],
+   "ws-atlas-v1-12-0436|1177397051": [
+    7,
+    7,
+    null,
+    0.34,
+    true,
+    true,
+    true
+   ],
+   "ws-m4-es-train-v1-12-0000|1901237609": [
+    0,
+    10,
+    null,
+    null,
+    false,
+    true,
+    false
+   ],
+   "ws-m4-es-train-v1-12-0004|1697262129": [
+    12,
+    12,
+    null,
+    null,
+    true,
+    true,
+    true
+   ],
+   "ws-m4-es-train-v1-12-0006|884936205": [
+    10,
+    10,
+    null,
+    0.34,
+    false,
+    true,
+    true
+   ],
+   "ws-m4-es-train-v1-12-0008|764830141": [
+    8,
+    8,
+    "seasonal",
+    null,
+    true,
+    true,
+    true
+   ],
+   "ws-m4-es-train-v1-12-0011|1606396417": [
+    6,
+    6,
+    "burst",
+    null,
+    false,
+    true,
+    true
+   ],
+   "ws-m4-es-train-v1-12-0014|226572137": [
+    9,
+    9,
+    "switch",
+    null,
+    false,
+    false,
+    false
+   ],
+   "ws-m4-es-train-v1-12-0017|541812697": [
+    5,
+    5,
+    null,
+    null,
+    true,
+    true,
+    true
+   ],
+   "ws-m4-es-train-v1-12-0021|987311617": [
+    13,
+    13,
+    "hit",
+    null,
+    true,
+    false,
+    false
+   ],
+   "ws-m4-es-train-v1-12-0023|2093456601": [
+    3,
+    3,
+    "burst",
+    null,
+    false,
+    true,
+    true
+   ],
+   "ws-m4-es-train-v1-12-0025|2859859": [
+    20,
+    20,
+    null,
+    null,
+    true,
+    true,
+    true
+   ],
+   "ws-m4-es-train-v1-12-0030|13822738": [
+    9,
+    9,
+    null,
+    null,
+    true,
+    true,
+    true
+   ],
+   "ws-m4-es-train-v1-12-0033|680765608": [
+    20,
+    20,
+    "switch",
+    null,
+    false,
+    false,
+    false
+   ],
+   "ws-m4-es-train-v1-12-0036|1529919415": [
+    6,
+    6,
+    "seasonal",
+    null,
+    true,
+    true,
+    true
+   ],
+   "ws-m4-es-train-v1-12-0040|1096523584": [
+    15,
+    15,
+    "seasonal",
+    null,
+    true,
+    true,
+    true
+   ]
+  },
+  "preflight_12_columns": [
+   "randomized",
+   "consumers",
+   "pattern",
+   "drift_j",
+   "shocked",
+   "fork_rule_accepts",
+   "resample_changes_demand"
+  ],
+  "sampling": "stratified by class x (taken action, cycle tercile), equal allocation, uniform over agents, without replacement; Hajek weight N / n; rng default_rng([sample_seed, sha256(arm|world|episode)])",
+  "scripted_demand": "single forks of the 4 scripted-only world-episodes play the realised future, flagged scripted_demand; reported (clairvoyant bound, D9) and never in H1, sign agreement or the probes",
+  "second_future_excluded_12": [
+   [
+    "ws-atlas-v1-12-0321",
+    1658267042
+   ],
+   [
+    "ws-atlas-v1-12-0365",
+    35744542
+   ],
+   [
+    "ws-m4-es-train-v1-12-0014",
+    226572137
+   ],
+   [
+    "ws-m4-es-train-v1-12-0021",
+    987311617
+   ],
+   [
+    "ws-m4-es-train-v1-12-0033",
+    680765608
+   ],
+   [
+    "ws-atlas-v1-12-0005",
+    78907865
+   ],
+   [
+    "ws-atlas-v1-12-0094",
+    329380138
+   ],
+   [
+    "ws-atlas-v1-12-0176",
+    434046227
+   ],
+   [
+    "ws-m4-es-train-v1-12-0000",
+    1901237609
+   ]
+  ],
+  "second_future_rule": "share x each sf class's singles over all 24 main world-episodes (sizing.md counts 634 / 422 / 288, floor 250), drawn by seeded hash rank only from the 15 world-episodes where the fork rule accepts the pattern and a resample changes demand; the 5 refused and 4 scripted-only ones get no second-future forks",
+  "worlds_12": [
+   [
+    "ws-atlas-v1-12-0005",
+    78907865
+   ],
+   [
+    "ws-atlas-v1-12-0094",
+    329380138
+   ],
+   [
+    "ws-atlas-v1-12-0139",
+    1722148477
+   ],
+   [
+    "ws-atlas-v1-12-0176",
+    434046227
+   ],
+   [
+    "ws-atlas-v1-12-0302",
+    1504978459
+   ],
+   [
+    "ws-atlas-v1-12-0321",
+    1658267042
+   ],
+   [
+    "ws-atlas-v1-12-0344",
+    1362234023
+   ],
+   [
+    "ws-atlas-v1-12-0365",
+    35744542
+   ],
+   [
+    "ws-atlas-v1-12-0392",
+    1170551273
+   ],
+   [
+    "ws-atlas-v1-12-0436",
+    1177397051
+   ],
+   [
+    "ws-m4-es-train-v1-12-0000",
+    1901237609
+   ],
+   [
+    "ws-m4-es-train-v1-12-0004",
+    1697262129
+   ],
+   [
+    "ws-m4-es-train-v1-12-0006",
+    884936205
+   ],
+   [
+    "ws-m4-es-train-v1-12-0008",
+    764830141
+   ],
+   [
+    "ws-m4-es-train-v1-12-0011",
+    1606396417
+   ],
+   [
+    "ws-m4-es-train-v1-12-0014",
+    226572137
+   ],
+   [
+    "ws-m4-es-train-v1-12-0017",
+    541812697
+   ],
+   [
+    "ws-m4-es-train-v1-12-0021",
+    987311617
+   ],
+   [
+    "ws-m4-es-train-v1-12-0023",
+    2093456601
+   ],
+   [
+    "ws-m4-es-train-v1-12-0025",
+    2859859
+   ],
+   [
+    "ws-m4-es-train-v1-12-0030",
+    13822738
+   ],
+   [
+    "ws-m4-es-train-v1-12-0033",
+    680765608
+   ],
+   [
+    "ws-m4-es-train-v1-12-0036",
+    1529919415
+   ],
+   [
+    "ws-m4-es-train-v1-12-0040",
+    1096523584
+   ]
+  ],
+  "worlds_42": [
+   [
+    "ws-atlas-v1-42-0000",
+    1568564090
+   ],
+   [
+    "ws-atlas-v1-42-0031",
+    95235004
+   ],
+   [
+    "ws-atlas-v1-42-0037",
+    659197871
+   ]
+  ]
+ },
+ "size_rule": {
+  "steps": [
+   "billed = (CPU-s / pod_workers + setup_seconds) x pod_workers / 3600 from the timing seed at the default sizes",
+   "limit = (tranche - billed so far) / stop_factor",
+   "cut in order until it fits: training-policy subsample; fund-order + replenish forks; the 42-producer sample; coordinated moves down to coord_min per episode; one common factor on the single quotas (and so their second-future count)",
+   "never cut: null forks, control, second-future share",
+   "floor: each reading group >= sf_floor second-future forks, else the audit does not run (exit 3) and the shortfall goes to the user",
+   "stop = min(stop_factor x estimate, tranche - billed so far)"
+  ]
+ },
+ "supervisor_rulings_2026_11_26": [
+  "1. Routing alternative = the highest-ranked eligible producer other than the one the deployed orderer chose.",
+  "2. Sizing charges the coordinated moves' matching single flips, their second future (share 0.4) and the census / per-segment base replays; the size rule then cuts mechanically.",
+  "3. Where sizing.md and design.md conflict, sizing.md wins: training-policy subsample 3%; 42-producer sample 3 world-episodes, quotas restore 7 / upgrade 7 / expand 6 + routing 20.",
+  "4. Analysis: Hajek (stratum) weights; the probe is scored on the realised future (delta-1) of held-out worlds; >= 30 non-zero forks (and >= 2 worlds) to fit a probe, else the probe is untestable and the reading `inconclusive`; a headroom-type reading that holds on shocked worlds only is `inconclusive`; forks with a death in either branch (either future) are excluded from the deciding reading and reported with them included. The probe's 2 standard errors use the SE of the Hajek mean clustered by world-episode (G / (G - 1) small-sample factor); the per-fork SE is reported beside it.",
+  "5. Infeasible = the decoded command equals the base's, or the decision falls in a producer outage.",
+  "6. The pre-flight lists per world randomized consumers, pattern, drift, shocks, whether the fork rule accepts it and whether a resample changes demand (rows carry `sf_changed_demand`).",
+  "7. (second ruling, on the 6.6 report) The second future keeps sizing.md's absolute counts (634 / 422 / 288) and the 250 floor, drawn only from the 15 world-episodes where the fork rule accepts the pattern AND a resample changes demand. The 4 scripted-only world-episodes get no second-future forks (identical futures agree in sign trivially); their single forks play the realised future, flagged `scripted_demand`, are reported (clairvoyant bound, D9) and never enter H1, sign agreement or the probes. Sizing.md's cost cuts follow mechanically from the measured timing; the hard stop is the experiment task's watchdog.",
+  "8. (review rulings) Timing: each 12-producer arm on its median-cost and slowest forkable world-episode by EXP-0130's recorded per-episode time, costs scaled by (arm sample mean / world time), the larger estimate taken; the 42-producer arm keeps one world; the picks, scaling and recorded inputs are frozen here and written into timing.json.",
+  "9. (review) Realised second-future forks per group are reported; below sf_floor a group reads inconclusive (below_floor). --mode size refuses a timing.json with inexact null forks. Every refusal exits 2.",
+  "10. (review) The shocked-only guard turns a headroom reading inconclusive only when calm shows no headroom (calm H1 <= f_ref / 2 on >= 30 non-zero calm forks); fewer calm forks keep the pooled reading, flagged calm_underpowered. H1's decisions per episode over the 15 forkable episodes is reported beside the registered one. The probe's >= 2 worlds clause is approved."
+ ],
+ "task": "6.6 / 7.1 / 8.1 (stage 1, the fork audit)",
+ "timing": {
+  "picks": {
+   "control": [
+    [
+     "ws-m4-es-train-v1-12-0017",
+     541812697
+    ],
+    [
+     "ws-atlas-v1-12-0302",
+     1504978459
+    ]
+   ],
+   "main": [
+    [
+     "ws-atlas-v1-12-0436",
+     1177397051
+    ],
+    [
+     "ws-m4-es-train-v1-12-0040",
+     1096523584
+    ]
+   ],
+   "p42": [
+    [
+     "ws-atlas-v1-42-0000",
+     1568564090
+    ]
+   ]
+  },
+  "recorded_seconds": {
+   "ws-atlas-v1-12-0005|78907865": 18.771553294500336,
+   "ws-atlas-v1-12-0094|329380138": 15.205172565496468,
+   "ws-atlas-v1-12-0139|1722148477": 14.685238713740546,
+   "ws-atlas-v1-12-0176|434046227": 17.909983562240086,
+   "ws-atlas-v1-12-0302|1504978459": 30.111537952747312,
+   "ws-atlas-v1-12-0321|1658267042": 19.71421223150537,
+   "ws-atlas-v1-12-0344|1362234023": 27.379386513748614,
+   "ws-atlas-v1-12-0365|35744542": 22.977028042500024,
+   "ws-atlas-v1-12-0392|1170551273": 29.45606025775487,
+   "ws-atlas-v1-12-0436|1177397051": 24.151421001493873,
+   "ws-m4-es-train-v1-12-0000|1901237609": 24.90987966600369,
+   "ws-m4-es-train-v1-12-0004|1697262129": 29.51135375774902,
+   "ws-m4-es-train-v1-12-0006|884936205": 25.811021701505524,
+   "ws-m4-es-train-v1-12-0008|764830141": 23.17520605350728,
+   "ws-m4-es-train-v1-12-0011|1606396417": 20.076960028498434,
+   "ws-m4-es-train-v1-12-0014|226572137": 19.569460754508327,
+   "ws-m4-es-train-v1-12-0017|541812697": 23.800589414495334,
+   "ws-m4-es-train-v1-12-0021|987311617": 30.04226633700455,
+   "ws-m4-es-train-v1-12-0023|2093456601": 16.526900414995907,
+   "ws-m4-es-train-v1-12-0025|2859859": 30.381893277757626,
+   "ws-m4-es-train-v1-12-0030|13822738": 22.890740180497232,
+   "ws-m4-es-train-v1-12-0033|680765608": 29.712057025746617,
+   "ws-m4-es-train-v1-12-0036|1529919415": 18.55574517025525,
+   "ws-m4-es-train-v1-12-0040|1096523584": 32.091520604000834
+  },
+  "recorded_sha256": "b43152139839a5ba1b5757d7f5b4b2e8893e08ec10192b92675676edf97f51b8",
+  "recorded_source": "experiments/EXP-0130-m6-power-f40-gates/artifacts/episode_rows.jsonl",
+  "recorded_statistic": "per world-episode, the mean of its 4 siblings' recorded seconds",
+  "refusals": "--mode size refuses a timing.json whose null forks were not exact or that was not timed on these picks (exit 2)",
+  "rule": "each 12-producer arm (main, control) is timed on two forkable world-episodes of its own sample: the median-cost one (index n // 2 of its forkable world-episodes sorted by recorded time) and the slowest; the 42-producer arm on its first world-episode",
+  "scaling": "every measured seconds field x (the arm sample's recorded mean / that world's recorded time); per arm the estimate takes the larger of its two scaled costs"
+ },
+ "training_dir": "EXP-0058-es-gradient-probe/bar (the 12-producer train list = m6_imitation._training)",
+ "validity": [
+  "null forks exact in units and reward (else invalid, exit 2)",
+  "every planned fork has a row",
+  "every segment's base equals its census base",
+  "train-split world-episodes only",
+  "the pinned pre-registration, the checkpoint SHA-256s, a 40-hex source commit"
+ ]
+}

@@ -239,3 +239,37 @@ def test_registered_prereg_carries_the_d3_rule() -> None:
 def test_live_pre_registration_is_frozen_and_pinned() -> None:
     assert e5.PREREG_V22_SHA256 is not None
     assert e5.prereg_problems() == []
+
+
+def test_both_reproductions_run_before_any_e5(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review ruling 5 (2026-11-26): EXP-0130's and EXP-0129's E3 reproductions both run before any E5; if either
+    fails, reading.json is `invalid` with no E5 number, even when the other one held."""
+    from tokenomics.train import m6_stage0b as sb
+
+    seeds, _u = _seeds(n_seeds=6, t_n=8, emb_dim=4)
+    exp, npz = _write_experiment(tmp_path, seeds, _prows(seeds))
+    meta, prows = e5.load_rows(exp, npz)
+    rec = sb.analyse(meta, prows, {"producer": 10, "orderer": 0})
+    good = {"params": 10, "n80_E3": rec["seeds_needed"]["12/producer"]["E3"]["n80"],
+            "grad_norm_sq": rec["gradient"]["12/producer"]["grad_norm_sq"]}
+    calls: list[str] = []
+    orig_e5 = e5.e5_experiment
+    monkeypatch.setattr(e5, "e5_experiment", lambda *a, **k: calls.append(a[0]) or orig_e5(*a, **k))
+    monkeypatch.setattr(e5, "input_problems", lambda *a: [])
+    monkeypatch.setattr(e5, "prereg_problems", lambda: [])
+    for bad in ("exp0130", "exp0129"):  # the first or the second experiment fails its reproduction
+        for n in ("exp0130", "exp0129"):
+            monkeypatch.setitem(e5.EXPERIMENTS, n, {**e5.EXPERIMENTS[n], **good,
+                                                    **({"n80_E3": 7} if n == bad else {})})
+        out = tmp_path / f"o_{bad}"
+        rc = e5.run({"exp0130": str(exp), "exp0129": str(exp)}, {}, str(out), dry_run=False, source_commit="a" * 40)
+        doc = json.loads((out / "reading.json").read_text())
+        assert rc == 2 and doc["status"] == "invalid" and doc["reading"] is None and doc["failed_reproduction"] == [bad]
+        assert calls == [] and not (out / "advantage_moments.json").exists()
+        assert all("E5" not in d and "n80_E5" not in d for d in doc["experiments"].values())
+        assert set(doc["experiments"]) == {"exp0130", "exp0129"}  # both reproductions ran
+    for n in ("exp0130", "exp0129"):
+        monkeypatch.setitem(e5.EXPERIMENTS, n, {**e5.EXPERIMENTS[n], **good})
+    assert e5.run({"exp0130": str(exp), "exp0129": str(exp)}, {}, str(tmp_path / "ok"), dry_run=False,
+                  source_commit="a" * 40) == 0
+    assert calls == ["exp0130", "exp0129"]

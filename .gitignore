@@ -22,6 +22,8 @@ tokenomics/parallel_runs/
 
 # staged pod-input checkpoints (run_pod_training syncs the inner pkg dir; delete after runs)
 tokenomics/_pod_ckpts/
+# staged pod inputs (add-rl-fork-audit 3.1 / 5.1 / 7.1 / 8.1): ignored so --verify-source-commit sees a clean tree
+tokenomics/_pod_inputs/
 .claude/lsp-usage.log
 
 # crash debris (qemu/runpodctl core dumps)
