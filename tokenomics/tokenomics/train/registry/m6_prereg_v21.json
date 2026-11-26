@@ -1,0 +1,180 @@
+{
+ "change": "add-rl-fork-audit",
+ "consequence": "usable admits the averaged expected outcome as a target form (D12 branch 2A), sized by the K curve; it reopens nothing and EXP-0040's registered SEARCH_ONLY stands",
+ "descriptive": {
+  "jsd_log_base": 2,
+  "jsd_softmax_taus": [
+   1.0,
+   2.0,
+   4.0
+  ],
+  "k_curve_halves": [
+   2,
+   4,
+   8,
+   16
+  ],
+  "pearson_centred_means": true,
+  "regret_vs_b_best_mean": true,
+  "winner_overlap_confident": "top-two margin of the full means > 2 x paired SE (ddof 1)"
+ },
+ "format": "m6-prereg-v21",
+ "input": {
+  "continuations": 32,
+  "control": "continuation_id -1 = original suffix, not used",
+  "file": "EXP-0040 artifacts/continuation_labels.csv",
+  "rows": 36828,
+  "sha256": "20aa37136dd8933cac96228540dfa60bafc13dcdc8a30847060231c956c30c9e"
+ },
+ "metric": "cross-half regret: winner set (tol 1e-9) of A's candidate means scored on B as EXP-0040 regret (each continuation's own best minus the selected mean, averaged over B); actor and uniform random scored on the same B; per decision mean over splits; decision-weighted per task / seed",
+ "parity": {
+  "definition": "archive-1 eval/rollout_target_stability.py _decision_summary / _aggregate_scope: all 32 continuations, winner sets of the full means (tol 1e-9), per continuation oracle minus selected mean, decision-weighted per task / seed",
+  "on_mismatch": "invalid, exit 2, no new metric",
+  "reference": [
+   [
+    "s45",
+    null,
+    85,
+    2.3099264705882354,
+    3.7819852941176473,
+    4.176838235294118,
+    0.38922912413726063
+   ],
+   [
+    "s77",
+    null,
+    120,
+    2.91953125,
+    5.271614583333333,
+    5.186458333333333,
+    0.4461789260485106
+   ],
+   [
+    "s29",
+    null,
+    120,
+    2.0927083333333334,
+    3.4518229166666665,
+    4.094661458333333,
+    0.3937382119954734
+   ],
+   [
+    "s45",
+    45,
+    5,
+    0.4375,
+    0.71875,
+    3.45625,
+    0.391304347826087
+   ],
+   [
+    "s45",
+    46,
+    40,
+    2.82734375,
+    4.01328125,
+    4.666927083333333,
+    0.2955032119914348
+   ],
+   [
+    "s45",
+    47,
+    40,
+    2.0265625,
+    3.93359375,
+    3.7768229166666667,
+    0.4848063555114201
+   ],
+   [
+    "s77",
+    77,
+    40,
+    2.81328125,
+    4.6875,
+    4.811458333333333,
+    0.3998333333333333
+   ],
+   [
+    "s77",
+    78,
+    40,
+    3.3234375,
+    6.0109375,
+    5.835677083333334,
+    0.4471016376397193
+   ],
+   [
+    "s77",
+    79,
+    40,
+    2.621875,
+    5.11640625,
+    4.912239583333333,
+    0.48755535196213157
+   ],
+   [
+    "s29",
+    29,
+    40,
+    2.12265625,
+    3.16328125,
+    4.4375,
+    0.32897011607804394
+   ],
+   [
+    "s29",
+    30,
+    40,
+    2.35390625,
+    3.82109375,
+    3.994921875,
+    0.3839705581680638
+   ],
+   [
+    "s29",
+    31,
+    40,
+    1.8015625,
+    3.37109375,
+    3.8515625,
+    0.46558516801854
+   ]
+  ],
+  "tolerance": 1e-06
+ },
+ "rule": {
+  "not_usable": "otherwise",
+  "seed_reduction": 0.1,
+  "task_reduction": 0.25,
+  "usable": "on all 3 tasks (actor_regret_b - cross_half_regret) / actor_regret_b >= 0.25, and >= 0.10 on every trajectory seed (9)"
+ },
+ "scope": {
+  "decisions": 325,
+  "sample_class": "signal",
+  "tasks": {
+   "mine-build_scale_config-capacity_scale0.6-depth3-primal_capacity_scale0.22-producers_per_layer3-quantity_max14-s45": [
+    45,
+    46,
+    47
+   ],
+   "mine-build_scale_config-capacity_scale0.6-depth3-primal_capacity_scale0.22-producers_per_layer3-quantity_max14-s77": [
+    77,
+    78,
+    79
+   ],
+   "mine-build_scale_config-capacity_scale0.6-depth3-primal_capacity_scale0.3-producers_per_layer2-quantity_max14-s29": [
+    29,
+    30,
+    31
+   ]
+  }
+ },
+ "splits": {
+  "derivation": "per decision: numpy default_rng(int(sha256('<seed>|task|seed|cycle|order|half'))), A = permutation[:half], B = permutation[half:2 half]",
+  "half": 16,
+  "repeats": 100,
+  "seed": "add-rl-fork-audit|m6_prereg_v21|cross-half"
+ },
+ "stage": "artifact-only re-read of EXP-0040's continuation labels by cross-half regret (design.md D2)",
+ "task": "2.2 / 3.1 (stage 0a)"
+}

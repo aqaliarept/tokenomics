@@ -117,3 +117,8 @@
   - One final read, EXP-0131, on M6-A (≤ 8 vCPU-h): F40 + v15 heads against k5_rf5 + MWWk, with EXP-0102's rule on
     the held-out set, 12 producers deciding and 42 reported, through `deployed_policies` only, pre-registered before
     data. The roster, registry and champion files stay the user's gates.
+- 2026-11-26 (user, in chat): **the RL track is reopened for the fork audit only.** The tranche (a new
+  10 vCPU-h, not M6-A's), its ledger and the decisions live in the change add-rl-fork-audit:
+  `/srv/research/tokenomics/openspec/changes/add-rl-fork-audit/notes/user-decisions.md` and
+  `/srv/research/tokenomics/openspec/changes/add-rl-fork-audit/notes/tranche-ledger.md`. No training is licensed;
+  M6's result (F40 + v15 turn heads) and the 2026-11-08 closure otherwise stand.

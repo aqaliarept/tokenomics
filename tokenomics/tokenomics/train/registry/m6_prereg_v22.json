@@ -1,0 +1,88 @@
+{
+ "change": "add-rl-fork-audit",
+ "crossfit": {
+  "halves": "numpy default_rng(seed).permutation(sorted seeds), even / odd positions; each half's value applied only to the other half",
+  "seed": 2026112602
+ },
+ "definition": "A5 = (G_t^i - mean_{j!=i} G_t^j) - (V(x^i) - mean_{j!=i} V(x^j)), x^j = the matching decision (same cycle, agent, occurrence) of sibling j; V = w . phi(x); role producer (the gates)",
+ "format": "m6-prereg-v22",
+ "inputs": {
+  "names": [
+   "own_emb",
+   "pool_prev_mean",
+   "pool_prev_max",
+   "t_over_h"
+  ],
+  "pre_action": "own embedding = pm0.embed(f) with f built before the gate draw (m6_onpolicy.OnPolicy.producing / _score); pools over cycle t-1; t / H; each input also checked behaviourally (invariant to its decision's score and later records)"
+ },
+ "inputs_sha256": {
+  "exp0129": {
+   "episode_rows_sha256": "afb71bf4a66cc23a96a8c88bda672a776856042222bc4195cf1922616145de2a",
+   "npz_list_sha256": "c1c42ba155a7f115edac4c039abf0e670f8ecb1713be03f94aba9c03b23b8a18",
+   "reading_sha256": "87328ddda4544fcc70912e48acabe610b5200185c5b78461fa94db26fa84b351"
+  },
+  "exp0130": {
+   "episode_rows_sha256": "b43152139839a5ba1b5757d7f5b4b2e8893e08ec10192b92675676edf97f51b8",
+   "npz_list_sha256": "6991e5aa930741d0b93afde31cf33297ef53645aef8c8fbe7a5317cf06bffd43",
+   "reading_sha256": "f56a49b3d1be15eb0b76ef3a4c23da0e22c36ccb29ff6ed05fc5ddb895da7365"
+  }
+ },
+ "models": {
+  "alpha_choice": "grouped (by seed) 4-fold CV SSE inside the fitting half only",
+  "alphas": [
+   0.01,
+   0.1,
+   1.0,
+   10.0,
+   100.0,
+   1000.0,
+   10000.0,
+   100000.0
+  ],
+  "fit": "ridge without intercept of the centred return-to-go on z = phi(x^i) - mean_j phi(x^j)",
+  "nonlinear": "phi = [standardised x, relu(z W / sqrt(d) + b)], 512 features, W, b ~ N(0, 1), seed 2026112601",
+  "ridge": "phi = x standardised on the fitting half"
+ },
+ "n80": {
+  "grid": [
+   12,
+   24,
+   48,
+   96,
+   192,
+   384
+  ],
+  "machinery": "m6_power.n80 at the reproduced |grad J| of m6_stage0b.analyse (12/producer)",
+  "rng_seed": 2026112603
+ },
+ "npz": "each main score npz (not _norep: identical under gates only) must hash to its line in the experiment's artifacts/npz_sha256.txt",
+ "on_reproduction_mismatch": "invalid, exit 2, no E5",
+ "reported": [
+  "held-out explained variance of both models",
+  "per-seed noise RMS of E3 and E5",
+  "cosine of the pooled E3 and E5 gradients",
+  "m6_power planted-signal sweep for E5",
+  "advantage second moments E[A^2] (E3, E5 per model)",
+  "E3's n80 under the fresh rng"
+ ],
+ "reproduction": {
+  "exp0129": {
+   "grad_norm_sq": 208774.70290166748,
+   "n80_E3": 96
+  },
+  "exp0130": {
+   "grad_norm_sq": 39904.08384558472,
+   "n80_E3": 384
+  }
+ },
+ "rule": {
+  "deciding": "exp0130 (F40's start)",
+  "helps": "<= 96",
+  "no_help": ">= 192 or None",
+  "partial": "between, no licence",
+  "positive_control": "exp0129 (reported)",
+  "statistic": "min over the two models of E5's n80 (None = not reached by 384)"
+ },
+ "stage": "E5 = E3 plus a cross-fitted within-seed state control variate on the recorded EXP-0129 / EXP-0130 score files (design.md D3)",
+ "task": "4.2 / 5.1 (stage 0b)"
+}
