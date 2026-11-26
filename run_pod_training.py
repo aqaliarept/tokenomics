@@ -57,7 +57,9 @@ Pod target (exactly one):
                        AND terminate the created pod. Only a pod created here is ever
                        removed. --keep-pod stops but keeps it for inspection.
   * --clone-from <id>: same lifecycle, but seed the spec from an existing pod via
-                       `runpodctl pod get` instead of the explicit flags.
+                       REST v2 `GET /v2/pods/{id}` instead of the explicit flags.
+  Pod create / clone / image lookups use RunPod REST API v2 (https://api.runpod.io/v2);
+  start / stop / delete / ssh info use runpodctl.
 """
 
 from __future__ import annotations
@@ -75,10 +77,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-RUNPOD_REST = "https://rest.runpod.io/v1"
-# An explicit User-Agent on every REST call (task 11.2): Cloudflare in front of rest.runpod.io
-# rejects Python-urllib's default signature with 403 "error code: 1010" (EXP-0044 attempt 1).
+# RunPod REST API v2 (https://docs.runpod.io/api-reference-v2/overview). REST v1
+# (https://rest.runpod.io/v1) was retired on 2026-11-15 and its host no longer resolves
+# (https://docs.runpod.io/api-reference-v2/migrate-from-v1; add-rl-fork-audit notes/infra-1.md).
+RUNPOD_REST = "https://api.runpod.io/v2"
+# An explicit User-Agent on every REST call (task 11.2): Cloudflare in front of the RunPod REST
+# host rejected Python-urllib's default signature with 403 "error code: 1010" (EXP-0044 attempt 1).
 RUNPOD_USER_AGENT = "tokenomics-run-pod/1.0"
+# The CPU flavor of a created CPU pod when neither --cpu-flavor nor the cloned pod names one:
+# v2 requires `cpu.id` on every CPU pod create.
+DEFAULT_CPU_FLAVOR = "cpu5c"
 
 
 def _rest_headers(**extra: str) -> dict[str, str]:
@@ -245,7 +253,7 @@ def remove_pod(pod_id: str) -> None:
 
 @dataclass
 class PodSpec:
-    """The cloneable characteristics of a pod, normalized from `runpodctl pod get`."""
+    """The cloneable characteristics of a pod, normalized from REST v2 `GET /v2/pods/{id}`."""
 
     image: str
     compute_type: str = "GPU"          # "GPU" | "CPU"
@@ -272,51 +280,75 @@ def _first(*values, default=None):
 
 
 def pod_spec_from_json(raw: dict) -> PodSpec:
-    """Extract cloneable characteristics from a `runpodctl pod get` JSON blob.
+    """Extract cloneable characteristics from a REST v2 `GET /v2/pods/{id}` Pod.
 
-    Tolerant of field-name / nesting variants across runpodctl versions: GPU type, cloud
-    and datacenter live under `machine` on some versions and top-level on others, so both
-    are checked. `computeType` is derived from the GPU count when absent — a 0-GPU pod is a
-    CPU pod. The derived spec is logged by `fetch_pod_spec`, so a wrong mapping is visible
-    (and the create command is printed) before any billable pod is created."""
+    v2 shape (https://docs.runpod.io/api-reference-v2/pods/get-a-pod): `image`, `disk`,
+    `ports`, `cloud` (SECURE / COMMUNITY), `dataCenterId`, a `cpu` block (`id` = flavor,
+    `vcpuCount`, `memory`) on CPU pods or a `gpu` block (`id`, `count`) on GPU pods, and
+    `mounts` (`persistent` {size, path} or `network` [{volumeId, path}]). The legacy v1 /
+    runpodctl field names stay as fallbacks. The derived spec is logged by `fetch_pod_spec`,
+    so a wrong mapping is visible before any billable pod is created."""
     m = raw.get("machine") or {}
-    gpu_count = int(_first(raw.get("gpuCount"), m.get("gpuCount"), default=0) or 0)
-    compute = _first(raw.get("computeType"), default=("GPU" if gpu_count else "CPU"))
+    cpu = raw.get("cpu") or {}
+    gpu = raw.get("gpu") or {}
+    mounts = raw.get("mounts") or {}
+    persistent = mounts.get("persistent") or {}
+    network = (mounts.get("network") or [{}])[0] or {}
+    if cpu:
+        compute = "CPU"
+    elif gpu:
+        compute = "GPU"
+    else:
+        legacy_gpus = int(_first(raw.get("gpuCount"), m.get("gpuCount"), default=0) or 0)
+        compute = _first(raw.get("computeType"), default=("GPU" if legacy_gpus else "CPU"))
+    gpu_count = int(_first(gpu.get("count"), raw.get("gpuCount"), m.get("gpuCount"),
+                           default=0) or 0)
+    cloud = raw.get("cloud")
+    secure = (cloud != "COMMUNITY" if cloud else
+              bool(_first(raw.get("secureCloud"), m.get("secureCloud"), default=True)))
     return PodSpec(
-        image=_first(raw.get("imageName"), raw.get("image"), default=""),
+        image=_first(raw.get("image"), raw.get("imageName"), default=""),
         compute_type=compute,
-        gpu_type=(_first(raw.get("gpuTypeId"), m.get("gpuTypeId"),
+        gpu_type=(_first(gpu.get("id"), raw.get("gpuTypeId"), m.get("gpuTypeId"),
                          raw.get("gpuDisplayName"), m.get("gpuDisplayName"))
                   if compute == "GPU" else None),
         gpu_count=gpu_count or 1,
-        vcpu=_first(raw.get("vcpuCount"), raw.get("vcpu"), m.get("vcpuCount")),
-        mem_gb=_first(raw.get("memoryInGb"), raw.get("mem")),
-        container_disk_gb=int(_first(raw.get("containerDiskInGb"),
+        vcpu=_first(cpu.get("vcpuCount"), raw.get("vcpuCount"), raw.get("vcpu"),
+                    m.get("vcpuCount")),
+        mem_gb=_first(cpu.get("memory"), raw.get("memoryInGb"), raw.get("mem")),
+        container_disk_gb=int(_first(raw.get("disk"), raw.get("containerDiskInGb"),
                                      raw.get("containerDiskSize"), default=20)),
-        volume_gb=int(_first(raw.get("volumeInGb"), raw.get("volumeSize"), default=1)),
-        volume_path=_first(raw.get("volumeMountPath"), raw.get("volumePath"),
+        volume_gb=int(_first(persistent.get("size"), raw.get("volumeInGb"),
+                             raw.get("volumeSize"),
+                             default=(0 if "mounts" in raw else 1))),
+        volume_path=_first(network.get("path"), persistent.get("path"),
+                           raw.get("volumeMountPath"), raw.get("volumePath"),
                            default="/workspace"),
-        network_volume_id=_first(raw.get("networkVolumeId"),
+        network_volume_id=_first(network.get("volumeId"), raw.get("networkVolumeId"),
                                  (raw.get("networkVolume") or {}).get("id")),
         ports=_first(raw.get("ports")),
-        secure_cloud=bool(_first(raw.get("secureCloud"), m.get("secureCloud"), default=True)),
+        secure_cloud=secure,
         data_center_id=_first(raw.get("dataCenterId"), m.get("dataCenterId")),
-        cpu_flavor=_first(raw.get("cpuFlavorId"),
-                          (raw.get("cpuFlavorIds") or [None])[0], m.get("cpuFlavorId")),
+        cpu_flavor=(_first(cpu.get("id"), raw.get("cpuFlavorId"),
+                           (raw.get("cpuFlavorIds") or [None])[0], m.get("cpuFlavorId"))
+                    if compute == "CPU" else None),
     )
 
 
 def build_create_body(spec: PodSpec, name: str) -> dict:
-    """The REST `POST /v1/pods` JSON body that reproduces `spec` under a new `name`.
+    """The REST v2 `POST /v2/pods` JSON body (`CreatePodRequest`) that reproduces `spec`
+    under a new `name` (https://docs.runpod.io/api-reference-v2/pods/create-a-pod).
 
-    Pure (no IO) so the exact request is unit-tested before a billable create. We POST to
-    the REST API instead of `runpodctl pod create` because the CLI has NO vCPU flag — a CPU
-    pod created via CLI gets the smallest (2 vCPU) flavor. REST honours `vcpuCount` +
-    `cpuFlavorIds` (verified: 16 vCPU / cpu5c comes up as asked). `22/tcp` is always exposed
-    so the driver can reach the pod over SSH (RunPod injects the account's SSH keys). A
-    network-volume pod attaches the volume + its datacenter and omits a per-pod
-    `volumeInGb`; otherwise a per-pod volume is requested only when sized."""
-    # spec.ports may be a REST JSON list (['8888/http', '22/tcp'] — the common cloned shape)
+    Pure (no IO) so the exact request is unit-tested before a billable create. REST, not
+    `runpodctl pod create`, because the CLI has NO vCPU flag (a CPU pod would come up at
+    2 vCPU); v2 sizes a CPU pod by `cpu: {id: <flavor>, vcpuCount}` and derives its memory
+    from the flavor's RAM multiplier (so `mem_gb` is not sent). v2 rejects unknown fields
+    (422) and has no defaults the launcher relied on in v1: `ports` must list `22/tcp`
+    (always first here) and `startSsh: true` injects the account's SSH keys, both needed
+    for the driver's direct SSH. Storage goes under `mounts`: a network volume at
+    `volume_path`, else a per-pod persistent volume only when sized and only on a GPU pod
+    (v2 refuses `mounts.persistent` on CPU pods; v1 silently gave CPU pods none)."""
+    # spec.ports may be a JSON list (['8888/http', '22/tcp'] — the common cloned shape)
     # or a comma/space string; normalize both to a de-duped list that always exposes 22/tcp.
     if isinstance(spec.ports, (list, tuple)):
         extra = [str(p) for p in spec.ports]
@@ -327,28 +359,29 @@ def build_create_body(spec: PodSpec, name: str) -> dict:
     ports = ["22/tcp"] + [p for p in extra if p and p != "22/tcp"]
     body: dict = {
         "name": name,
-        "imageName": spec.image,
-        "computeType": spec.compute_type,
-        "containerDiskInGb": spec.container_disk_gb,
-        "volumeMountPath": spec.volume_path,
-        "cloudType": "SECURE" if spec.secure_cloud else "COMMUNITY",
+        "image": spec.image,
+        "disk": spec.container_disk_gb,
+        "cloud": "SECURE" if spec.secure_cloud else "COMMUNITY",
         "ports": ports,
+        "startSsh": True,
     }
     if spec.compute_type == "CPU":
+        cpu: dict = {"id": spec.cpu_flavor or DEFAULT_CPU_FLAVOR}
         if spec.vcpu:
-            body["vcpuCount"] = spec.vcpu
-        if spec.cpu_flavor:
-            body["cpuFlavorIds"] = [spec.cpu_flavor]
+            cpu["vcpuCount"] = int(spec.vcpu)
+        body["cpu"] = cpu
     else:
+        gpu: dict = {"count": spec.gpu_count}
         if spec.gpu_type:
-            body["gpuTypeIds"] = [spec.gpu_type]
-        body["gpuCount"] = spec.gpu_count
+            gpu["id"] = spec.gpu_type
+        body["gpu"] = gpu
     if spec.network_volume_id:
-        body["networkVolumeId"] = spec.network_volume_id
-    elif spec.volume_gb > 0:
+        body["mounts"] = {"network": [{"volumeId": spec.network_volume_id,
+                                       "path": spec.volume_path}]}
+    elif spec.volume_gb > 0 and spec.compute_type != "CPU":
         # per-pod persistent volume only when asked; volume_gb == 0 keeps /workspace on the
         # container disk (fine for an ephemeral pod we terminate after pulling results).
-        body["volumeInGb"] = spec.volume_gb
+        body["mounts"] = {"persistent": {"size": spec.volume_gb, "path": spec.volume_path}}
     if spec.data_center_id:
         body["dataCenterIds"] = [spec.data_center_id]
     return body
@@ -368,7 +401,7 @@ def _runpod_api_key() -> str:
 
 
 def parse_created_pod_id(output: str) -> str:
-    """The new pod's id from a `POST /v1/pods` JSON response (`id`), tolerant of a legacy
+    """The new pod's id from a `POST /v2/pods` JSON response (`id`), tolerant of a legacy
     `pod "<id>" created ...` human line."""
     output = output.strip()
     try:
@@ -409,9 +442,10 @@ def pod_spec_from_args(args: argparse.Namespace) -> PodSpec:
 
 
 def fetch_pod_spec(template_id: str) -> PodSpec:
-    """Read the template pod's cloneable spec via REST `GET /v1/pods/<id>` (works while it is
-    stopped). REST, not `runpodctl pod get`, because only REST returns `cpuFlavorId` — the
-    CLI blob omits it, so a CLI-seeded clone would drop the flavor and mis-size vCPU."""
+    """Read the template pod's cloneable spec via REST v2 `GET /v2/pods/{id}` (works while it
+    is stopped; https://docs.runpod.io/api-reference-v2/pods/get-a-pod). REST, not
+    `runpodctl pod get`, because only REST returns the CPU flavor (`cpu.id`) — the CLI blob
+    omits it, so a CLI-seeded clone would drop the flavor and mis-size vCPU."""
     req = urllib.request.Request(f"{RUNPOD_REST}/pods/{template_id}", headers=_rest_headers())
     try:
         with urllib.request.urlopen(req, timeout=60) as resp:
@@ -424,7 +458,7 @@ def fetch_pod_spec(template_id: str) -> PodSpec:
 
 
 def resolve_pod_image(pod_id: str) -> str:
-    """Best-effort pod image identifier via REST `GET /v1/pods/<id>` -> `imageName` (Finding-10.2).
+    """Best-effort pod image identifier via REST v2 `GET /v2/pods/{id}` -> `image` (Finding-10.2).
     Exported as `EXP0039_POD_IMAGE` into the remote run so its `env` manifest records the image the
     code actually ran under. Returns "" on any failure — the manifest then records `image: null`
     rather than aborting the run (the source/version gates remain the hard controls)."""
@@ -439,12 +473,16 @@ def resolve_pod_image(pod_id: str) -> str:
 
 
 def create_pod(spec: PodSpec, name: str) -> str:
-    """Create a fresh pod from `spec` via REST `POST /v1/pods`; return its id. Prints the
+    """Create a fresh pod from `spec` via REST v2 `POST /v2/pods`
+    (https://docs.runpod.io/api-reference-v2/pods/create-a-pod); return its id. Prints the
     request body first (never the API key), and surfaces the API error body on failure (so a
     bad spec isn't an opaque HTTP code). REST is used, not `runpodctl pod create`, because
     the CLI cannot set vCPU (a CPU pod would come up at 2 vCPU)."""
     body = build_create_body(spec, name)
-    log("creating pod: POST /v1/pods " + json.dumps(body))
+    if spec.compute_type == "CPU" and spec.volume_gb > 0 and not spec.network_volume_id:
+        log(f"note: CPU pods take no per-pod persistent volume in REST v2; volume of "
+            f"{spec.volume_gb} GB dropped (/workspace lives on the container disk)")
+    log("creating pod: POST /v2/pods " + json.dumps(body))
     req = urllib.request.Request(
         f"{RUNPOD_REST}/pods", method="POST",
         data=json.dumps(body).encode(),
@@ -987,8 +1025,10 @@ def main() -> int:
     ap.add_argument("--compute-type", default="CPU", choices=("CPU", "GPU"),
                     help="created-pod compute type (default CPU)")
     ap.add_argument("--vcpu", type=int, default=16, help="created CPU pod: vCPUs (default 16)")
-    ap.add_argument("--mem", type=int, default=32, help="created CPU pod: system memory GB (default 32)")
-    ap.add_argument("--cpu-flavor", default="cpu5c",
+    ap.add_argument("--mem", type=int, default=32,
+                    help="created CPU pod: system memory GB (default 32). Informational: REST v2 "
+                         "derives a CPU pod's memory from the flavor (cpu5c: 2 GB per vCPU)")
+    ap.add_argument("--cpu-flavor", default=DEFAULT_CPU_FLAVOR,
                     help="created CPU pod: RunPod cpu flavor id (default cpu5c = the 16 vCPU shape)")
     ap.add_argument("--disk", type=int, default=30, help="created pod: container disk GB (default 30)")
     ap.add_argument("--volume-size", type=int, default=0,

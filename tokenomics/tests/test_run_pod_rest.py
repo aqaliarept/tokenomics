@@ -1,5 +1,5 @@
 """run_pod_training.py REST and SSH-discovery fixes (task 11.2): an explicit User-Agent on every
-RunPod REST call (Cloudflare blocks Python-urllib's default with 403 / error 1010), and SSH
+RunPod REST call (REST v2 host since infra-1) (Cloudflare blocks Python-urllib's default with 403 / error 1010), and SSH
 discovery that falls back to `runpodctl pod get` when `ssh info` misreports a running CPU pod.
 No network and no runpodctl: urlopen and `run` are stubbed."""
 
@@ -36,7 +36,7 @@ def captured(monkeypatch: pytest.MonkeyPatch) -> list:
 
     def fake_urlopen(req: object, timeout: float = 0) -> _Resp:
         seen.append(req)
-        return _Resp(json.dumps({"id": "pod123", "imageName": "img:1"}).encode())
+        return _Resp(json.dumps({"id": "pod123", "image": "img:1"}).encode())
 
     monkeypatch.setattr(rpt.urllib.request, "urlopen", fake_urlopen)
     monkeypatch.setattr(rpt, "_runpod_api_key", lambda: "SECRET-KEY-123")
@@ -61,6 +61,14 @@ def test_every_rest_call_sends_the_explicit_user_agent(captured: list) -> None:
         assert "python-urllib" not in rpt.RUNPOD_USER_AGENT.lower()
         assert req.get_header("Authorization") == "Bearer SECRET-KEY-123"
     assert reqs[0].get_header("Content-type") == "application/json"
+    # REST v2 host and paths (v1 rest.runpod.io was retired 2026-11-15; notes/infra-1.md)
+    assert rpt.RUNPOD_REST == "https://api.runpod.io/v2"
+    assert [(r.get_method(), r.full_url) for r in reqs] == [
+        ("POST", "https://api.runpod.io/v2/pods"),
+        ("GET", "https://api.runpod.io/v2/pods/pod123"),
+        ("GET", "https://api.runpod.io/v2/pods/pod123"),
+    ]
+    assert json.loads(reqs[0].data) == rpt.build_create_body(spec, "n")
     assert logs and not any("SECRET-KEY-123" in m for m in logs)  # the key is never logged
 
 
