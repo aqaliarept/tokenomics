@@ -82,3 +82,53 @@ after the full registered continuation budget. Direct GNN imitation is therefore
 and EXP-0041 is cancelled by its own prerequisite contract. The surviving use of this signal is
 online rollout/search, where future-demand uncertainty can be sampled at decision time; the next
 bounded experiment is a search-depth comparison over {1, 2, 3}.
+
+## Addendum (2026-11-26): cross-half regret re-read (add-rl-fork-audit task 3.1)
+
+**In plain language.** EXP-0040 asked whether the averaged rollout label is stable, and it
+required the *same winner* in two halves of the continuations. A winner can flip between two
+nearly equal candidates without costing anything, so this re-read asked a softer and more
+practical question instead: if you pick the best candidate using one half of the 32 sampled
+futures, how good is that pick when it is scored on the other half? It is compared with the
+actor's own choice on that same other half. The pre-registered rule (prereg v21, `90f2f7dc…`)
+called the label **usable** as a target only if the pick cut the actor's regret by at least
+25% on every one of the 3 tasks and by at least 10% on every one of the 9 trajectory seeds.
+
+The answer is **`not_usable`**, by a small margin. The pick from one half cut the actor's
+regret by 24.2% (s45), 31.7% (s77) and 28.3% (s29). Every seed cleared its 10% bar (lowest
+13.4%, s45 seed 46), but s45 missed the 25% task bar by 0.8 points. So the averaged label
+holds real decision value that carries over to unseen futures, roughly a quarter to a third
+of the actor's regret. That is about half of what EXP-0040's oracle measured (38.9–44.6%),
+because that oracle chose and scored on the same continuations. Under the registered rule
+this is not enough to admit the label as a target form for design D12's branch 2A. The
+registered **`SEARCH_ONLY`** classification stands and no arc reopens.
+
+**Parity first.** Before the new metric, the analyzer reproduced EXP-0040's
+`metrics_by_task.csv` exactly (max abs difference 0.0, tolerance 1e-6), so the regret
+definition is the registered one.
+
+| Task | Cross-half regret | Actor regret (half B) | Random regret (half B) | Reduction vs actor | Rule (≥ 25%) |
+|---|---:|---:|---:|---:|---|
+| s45 | 2.864 | 3.778 | 4.172 | 24.2% | fail |
+| s77 | 3.603 | 5.276 | 5.194 | 31.7% | pass |
+| s29 | 2.474 | 3.450 | 4.089 | 28.3% | pass |
+
+Per trajectory seed (rule ≥ 10%): s45 16.3 / 13.4 / 35.4%; s77 28.0 / 31.6 / 35.2%;
+s29 21.9 / 26.8 / 36.0%. All nine pass.
+
+**Descriptive only (never deciding).**
+- Regret against half B's own best mean candidate: 0.72 / 0.90 / 0.53.
+- Pearson correlation of the centred candidate means between halves: 0.40 / 0.46 / 0.49.
+- Jensen–Shannon divergence between the halves' softmax(mean/τ) at τ = 1: 0.16 / 0.20 / 0.12.
+- Winner overlap is 0.99–1.00 on decisions whose top-two margin exceeds twice its standard
+  error (17 / 18 / 49 decisions), and 0.60 / 0.59 / 0.74 over all decisions. Where one
+  candidate clearly leads, the winner is stable; the flips are among near-ties.
+- K curve (reduction vs actor at 2 / 4 / 8 / 16 continuations per half): s45 10.8 / 16.2 /
+  21.1 / 24.2%, s77 20.7 / 23.7 / 27.7 / 31.7%, s29 14.2 / 18.3 / 23.7 / 28.3%. It is still
+  rising at 16, so more continuations per label would buy more. This is reported only and
+  licenses nothing.
+
+Run: commit `4cb207cf`, fresh 2-vCPU RunPod CPU pod (EUR-IS-1), job about 7 s, pod lifetime
+about 53 s. Artifacts are in [artifacts/reread/](artifacts/reread/): `reading.json`,
+`spec.json`, `parity_by_scope.csv`, `crosshalf_by_task.csv`, `crosshalf_by_seed.csv` and
+`k_curve.csv`.

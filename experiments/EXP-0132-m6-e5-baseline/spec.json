@@ -1,0 +1,15 @@
+{
+ "prereg_sha256": "bbb004500aeee596abefa67cd04c86de6161f396003d9b28f90e0940e79ab84d",
+ "dirs": {
+  "exp0130": "/workspace/tokenomics/_pod_inputs/exp0130",
+  "exp0129": "/workspace/tokenomics/_pod_inputs/exp0129"
+ },
+ "npz_dirs": {
+  "exp0130": "/workspace/tokenomics/_pod_inputs/exp0130/npz",
+  "exp0129": "/workspace/tokenomics/_pod_inputs/exp0129/npz"
+ },
+ "dry_run": false,
+ "dry_seed": null,
+ "source_commit": "4cb207cf45df2d8ddee67f136ea6a70637d8f764",
+ "status": "reading"
+}

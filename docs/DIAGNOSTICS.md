@@ -1701,3 +1701,15 @@ n80, the seeds per half needed for power 0.8 at the measured gradient.
 
 **Evidence:** `m6_diag_start` (gates only, full λ). EXP-0129, EXP-0100's start: CI [4.9e4, 5.8e5], E3 n80 96, reproducing
 EXP-0112. EXP-0130, F40's start: CI [2.2e1, 2.0e5], E3 n80 384, `absent`. The CIs overlap; n80 is what separates them.
+
+**Follow-up: can a state baseline rescue the flat start? No (EXP-0132, 2026-11-26, add-rl-fork-audit 5.1).** Estimator
+E5 keeps E3's sibling mean and also subtracts a cross-fitted value baseline. The baseline predicts, from pre-action
+inputs (own embedding, the previous cycle's pooled producer embeddings, t/H), how far one sibling's state has drifted
+from the others'. On F40's start it predicts nothing on held-out seeds: explained variance is −0.063 (ridge) and −0.082
+(non-linear). Noise falls only 3%, and E5's n80 stays at 384 for both models, so the reading is `no_help` (prereg v22:
+`helps` ≤ 96). The case is "the state fails to predict the drift": the sibling differences that make the gradient
+look flat are not visible in the pre-action state, so a value critic of any form cannot remove them. On EXP-0100's
+start (EXP-0129, the positive control) the state predicts a little (EV +0.09 / +0.02) and E5's n80 moves 96 → 48, a
+grid-edge change (power at 48: 0.76 → 0.81). Check for a future flat reading: run `train/m6_e5.py` on the power run's
+recorded rows. Held-out EV ≤ 0 means no critic helps. Clearly positive EV with n80 falling across the 96 line means a
+critic is worth building.

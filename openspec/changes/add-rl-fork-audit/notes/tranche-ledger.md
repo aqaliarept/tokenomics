@@ -2,3 +2,10 @@
 
 | run | date | pod | billed vCPU-h | cumulative |
 |---|---|---|---|---|
+| 3.1 EXP-0040 re-read (prereg v21) | 2026-11-26 | jffvoj7wo7233d, secure cpu5c 2 vCPU, EUR-IS-1; created 23:04:33, SSH +11 s, upload 2 s, install 26 s, job 7 s (23:05:13–23:05:20), terminated 23:05:24; lifetime ≈ 53 s | 0.03 | 0.03 |
+| 5.1 E5 (prereg v22, EXP-0132) | 2026-11-26 | p7scledu5kdxsl, secure cpu5c 4 vCPU, EUR-IS-1; created 23:06:03, SSH +12 s, upload 45 s (1.14 GB staged, ≈ 21 MB/s), install 27 s, job 51 s (23:07:27–23:08:18), terminated 23:08:23; lifetime ≈ 141 s | 0.16 | 0.19 |
+
+Notes: an earlier 3.1 attempt the same day (22:40) created no pod. REST v1 (`rest.runpod.io`) had been retired
+(infra-1), so it billed 0. Durations come from the timestamped launcher logs
+(`experiments/EXP-0040-rollout-target-stability/artifacts/reread/launch.log`,
+`experiments/EXP-0132-m6-e5-baseline/artifacts/launch.log`). Billed = lifetime × vCPU, rounded up.

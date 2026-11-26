@@ -20,7 +20,7 @@ free on 2026-11-26). Reports to the user are in plain language first.
 
 ## 3. Stage 0a: the read
 
-- [ ] 3.1 [experiment][remote:cpu2] Run the re-read on the full `continuation_labels.csv`. Write the outputs to `/srv/research/tokenomics/experiments/EXP-0040-rollout-target-stability/artifacts/reread/`, add the addendum to that experiment's `RESULT.md` (plain language first; the registered `SEARCH_ONLY` stands and no arc reopens), a note on its row in `/srv/research/tokenomics/experiments/README.md`, one sentence in HISTORY §9, and the ledger row. After 2.2. Verify: the run reproduces `metrics_by_task.csv` within 1e-6 before the new metric, and `reading.json` holds `usable` or `not_usable` with the per-task and per-trajectory-seed tables.
+- [x] 3.1 [experiment][remote:cpu2] Run the re-read on the full `continuation_labels.csv`. Write the outputs to `/srv/research/tokenomics/experiments/EXP-0040-rollout-target-stability/artifacts/reread/`, add the addendum to that experiment's `RESULT.md` (plain language first; the registered `SEARCH_ONLY` stands and no arc reopens), a note on its row in `/srv/research/tokenomics/experiments/README.md`, one sentence in HISTORY §9, and the ledger row. After 2.2. Verify: the run reproduces `metrics_by_task.csv` within 1e-6 before the new metric, and `reading.json` holds `usable` or `not_usable` with the per-task and per-trajectory-seed tables.
   - Resources: cpu2 fresh pod (--create-pod --cpu --python python3.12 --vcpu 2 --mem 4), ~6 min, ~0.2 vCPU-h (stop 0.4); runs commit after 2.2; stage `continuation_labels.csv` under `tokenomics/_pod_inputs/exp0040/`; pull the reread directory; --verify-source-commit yes.
 
 ## 4. Stage 0b: the E5 estimator
@@ -30,7 +30,7 @@ free on 2026-11-26). Reports to the user are in plain language first.
 
 ## 5. Stage 0b: the read
 
-- [ ] 5.1 [experiment][remote:cpu4] Run E5 on EXP-0130's rows (deciding) and on EXP-0129's (the positive control). Write a fresh `/srv/research/tokenomics/experiments/EXP-NNNN-m6-e5-baseline/` with `spec.json`, `reading.json`, `advantage_moments.json` and `RESULT.md` (plain language first; for `no_help`, which case of D3 holds), the README row, a paragraph in DIAGNOSTICS 39 and the ledger row; delete the staged inputs. After 4.2. Verify: E3's n80 reproduces 384 (EXP-0130) and 96 (EXP-0129) before E5 is computed, and `reading.json` is `helps`, `partial` or `no_help` with the held-out explained variance of both models.
+- [x] 5.1 [experiment][remote:cpu4] Run E5 on EXP-0130's rows (deciding) and on EXP-0129's (the positive control). Write a fresh `/srv/research/tokenomics/experiments/EXP-NNNN-m6-e5-baseline/` with `spec.json`, `reading.json`, `advantage_moments.json` and `RESULT.md` (plain language first; for `no_help`, which case of D3 holds), the README row, a paragraph in DIAGNOSTICS 39 and the ledger row; delete the staged inputs. After 4.2. Verify: E3's n80 reproduces 384 (EXP-0130) and 96 (EXP-0129) before E5 is computed, and `reading.json` is `helps`, `partial` or `no_help` with the held-out explained variance of both models.
   - Resources: cpu4 fresh pod (--create-pod --cpu --python python3.12 --vcpu 4 --mem 8), ~8 min, ~0.5 vCPU-h (stop 1.0); runs commit after 4.2; stage the npz of `EXP-0129-m6-power-start/artifacts/local/npz/` and `EXP-0130-m6-power-f40-gates/artifacts/local/` (about 2.2 GB, hashes checked first) with both experiments' `episode_rows.jsonl`, `eps_rows.jsonl` and `reading.json` under `tokenomics/_pod_inputs/`; pull the EXP directory; --verify-source-commit yes.
 
 ## 6. Stage 1: the fork audit driver

@@ -362,7 +362,10 @@ approximately a function of the observation. Recorded as DIAGNOSTICS #12.*
   usefulness check. But its action ranking did not converge. At the final estimator K=16,
   task winner overlap was only 0.599 / 0.602 / 0.743 against the registered 0.80 minimum;
   all three task aggregates and all nine task/seed cells failed stability. K-prefix convergence
-  was false at 4, 8, and 16. Mechanical classification: **SEARCH_ONLY**.
+  was false at 4, 8, and 16. Mechanical classification: **SEARCH_ONLY**. A 2026-11-26 re-read
+  by cross-half regret (choose on 16 continuations, score on the other 16; add-rl-fork-audit
+  3.1) read **`not_usable`**: it cut the actor's regret by 24.2 / 31.7 / 28.3% against a
+  pre-registered 25% bar, so SEARCH_ONLY stands and nothing reopens.
 - **EXP-0041 — pooled MPNN as a bounded confidence-gated residual. CANCELLED, NOT RUN.**
   Fully built and locally tested, but its own prerequisite contract maps EXP-0040
   `SEARCH_ONLY` to cancellation. It carries a heavily hardened protocol:
