@@ -502,3 +502,457 @@ def test_calibration_digest_identifies_the_set(run: dict[str, Any]) -> None:
     g = run["sibs"][0]["decisions"]["gates"][:30]
     assert ch.calibration_digest("gates", g) != ch.calibration_digest(
         "gates", g, op.Temps(replenish_sigma=0.0, explore_turns=False, gates=(1.0, 1.0, 1.0)))
+
+
+# --- 1.3: the fresh lists, the job layer, timing / size (design.md D6, D9; sizing.md) ---
+
+ATLAS = E / "EXP-0052-headroom-atlas-confirm/reclassified/atlas_v2.json"
+needs_inputs = pytest.mark.skipif(not (_lfs(TURNS) and _lfs(START) and CAL.exists() and ATLAS.exists()
+                                       and (TRAINING / "training_worlds.json").exists()), reason="records absent")
+WORLDS = [f"ws-test-12-{i:04d}" for i in range(10)]
+
+
+def test_same_seed_gives_the_same_lists() -> None:
+    cfg = ch.CHConfig(grad_episodes=6, eval_episodes=25)
+    a, b = ch.fresh_lists(WORLDS, cfg), ch.fresh_lists(list(reversed(WORLDS)), cfg)
+    assert a == b and len(a["grad"]) == 6 and len(a["eval"]) == 25
+    other = ch.fresh_lists(WORLDS, ch.CHConfig(grad_episodes=6, eval_episodes=25, sample_seed=1))
+    assert other["grad"] != a["grad"]  # the seed orders the worlds
+    assert {w for w, _ in other["eval"]} == set(WORLDS)
+    # the evaluation set's episode j of every world precedes episode j + 1: a cut keeps a balanced prefix
+    cut = ch.fresh_lists(WORLDS, ch.CHConfig(grad_episodes=6, eval_episodes=20))["eval"]
+    assert cut == a["eval"][:20] and sorted(w for w, _ in cut) == sorted(WORLDS * 2)
+    # its own stages: disjoint from each other and from the dry-run salts
+    assert not ch.seed_problems(a, ch.earlier_stages())
+    dry = ch.fresh_lists(WORLDS, cfg, dry_run=True)
+    assert not set(map(tuple, dry["eval"])) & set(map(tuple, a["eval"]))
+
+
+def test_an_overlap_or_an_earlier_episode_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tokenomics.eval.world_space import episode_seeds
+
+    cfg = ch.CHConfig(grad_episodes=4, eval_episodes=10)
+    lists = ch.fresh_lists(WORLDS, cfg)
+    clash = {"grad": lists["grad"], "eval": lists["eval"] + [lists["grad"][0]]}
+    p = ch.seed_problems(clash, ch.earlier_stages())
+    assert any("overlap" in x and lists["grad"][0][0] in x for x in p)
+    # the same salt for both sets overlaps by construction
+    monkeypatch.setattr(ch, "GRAD_STAGE", ch.EVAL_STAGE)
+    same = ch.fresh_lists(WORLDS, ch.CHConfig(grad_episodes=10, eval_episodes=10, sample_seed=5))
+    assert any("overlap" in x for x in ch.seed_problems(same, ch.earlier_stages()))
+    # an episode an earlier M6 stage played (m6-final-read's 5th) is named with its stage
+    w = WORLDS[3]
+    old = int(episode_seeds(w, 5, "m6-final-read")[4])
+    p = ch.seed_problems({"eval": [[w, old]]}, ch.earlier_stages())
+    assert p == [f"eval: {w}|{old} was played by stage 'm6-final-read'"]
+    assert ch.seed_problems({"eval": [[w, old], [w, old]]}, [])[0].startswith("eval: duplicate")
+
+
+def test_a_world_outside_the_train_split_is_refused() -> None:
+    views = {"ws-atlas-v1-12-0049": {"split": "validation"}, "ws-atlas-v1-12-0060": {"split": "train"}}
+    train = {"ws-atlas-v1-12-0049", "ws-atlas-v1-12-0060", "ws-m4-es-train-v1-12-0000"}
+    ok = {"eval": [["ws-atlas-v1-12-0060", 1], ["ws-m4-es-train-v1-12-0000", 2]]}
+    assert ch.split_problems(ok, train, views) == []
+    p = ch.split_problems({"eval": [["ws-atlas-v1-12-0049", 1], ["ws-atlas-v1-12-0999", 3]]}, train, views)
+    assert p == ["eval: ws-atlas-v1-12-0049 is not a train-split world (split validation)",
+                 "eval: ws-atlas-v1-12-0999 is not a training world"]
+
+
+def test_fresh_unit_scale_is_the_worlds_mean_bar() -> None:
+    cal = {"bar": {"w-a|1": 100.0, "w-a|2": 300.0, "w-b|5": 50.0}}
+    assert ch.fresh_unit_scale(cal, "w-a", 100, False) == (0.5, True)
+    assert ch.bar_problems({"eval": [["w-a", 9], ["w-c", 1]]}, cal) == ["no recorded EXP-0110 bar for ['w-c']"]
+    with pytest.raises(ch.Refused):
+        ch.fresh_unit_scale(cal, "w-c", 100, False)
+    assert ch.fresh_unit_scale(cal, "w-c", 100, True) == (1.0, False)
+
+
+def test_arms_follow_the_design_and_the_cuts() -> None:
+    cfg = ch.CHConfig()
+    arms = ch.stepped_arms(cfg)
+    assert len(arms) == 24 and len({a["arm"] for a in arms}) == 24
+    assert len(ch.calibrations(cfg)) == 24  # the tempered + 0.3 steps are the deployed arms' own
+    steps = {c["arm"]: {"void": c["arm"] == "gates:g0.5:-0.3", "step": 0.1} for c in ch.calibrations(cfg)}
+    e0 = ch.episode_arms(cfg, 0, steps)
+    kinds = [a["kind"] for a in e0]
+    assert kinds.count("base") == 1 and kinds.count("stepped") == 23 and kinds.count("zero") == 2
+    assert kinds.count("tempered") == 9  # the tempered base + 8 directions at + 0.3
+    assert [a["kind"] for a in ch.episode_arms(cfg, 8, steps)].count("zero") == 0
+    assert [a["kind"] for a in ch.episode_arms(cfg, 48, steps)].count("tempered") == 0
+    cut = replace_cfg(cfg, minus_arms=False, random_plus01=False, tempered=False)
+    names = {a["arm"] for a in ch.stepped_arms(cut)}
+    assert len(names) == 14 and "gates:random:+0.1" not in names and "gates:random:+0.3" in names
+    assert all(not n.endswith("-0.3") for n in names)
+
+
+def replace_cfg(cfg: Any, **kw: Any) -> Any:
+    from dataclasses import replace
+
+    return replace(cfg, **kw)
+
+
+TIMING = {"scale": 1.0, "zero_exact": True, "gradient": {"seed_seconds": 60.0}, "tempered_episode_seconds": 8.0,
+          "deployed": {"base": 8.0, "gates": 8.0, "orderer": 8.0},
+          "calibration": {r: {"search_seconds": 15.0, "set_seconds_per_seed": 0.0} for r in ch.ROLES}}
+
+
+def test_estimate_reproduces_sizing_md_at_its_rates() -> None:
+    est = ch.estimate(TIMING, ch.CHConfig())
+    c = est["cpu_seconds"]
+    assert c["gradient"] == 2880 and c["eval_base"] == 1536 and c["eval_arms"] == 36864 and c["zero"] == 128
+    assert c["tempered"] == 48 * 9 * 8  # sizing.md's 8 x 48 plus the paired tempered base
+    assert c["calibration"] == 24 * 15
+    # 32 workers: the gradient set in 2 rounds, the calibrations in 1, the arms by CPU-s / workers
+    w = est["wall_seconds"]
+    assert w["gradient"] == 120 and w["calibration"] == 15
+    assert w["eval"] == pytest.approx((1536 + 36864 + 128 + 3456) / 32)
+    assert 13 <= est["billed_vcpu_h"] <= 17  # sizing.md: 13 to 17 billed vCPU-h
+
+
+def _limit_between(timing: dict[str, Any], hi: Any, lo: Any) -> float:
+    """A billed-so-far that puts the limit between the two configs' estimates."""
+    a, b = ch.estimate(timing, hi)["billed_vcpu_h"], ch.estimate(timing, lo)["billed_vcpu_h"]
+    assert a > b
+    return 30.0 - 1.5 * (a + b) / 2
+
+
+def test_size_rule_cuts_in_the_registered_order_and_refuses_below_the_floor() -> None:
+    cfg = ch.CHConfig()
+    doc = ch.size_rule(TIMING, cfg, 0.0)
+    assert doc["run"] and doc["cuts"] == [] and doc["limit_vcpu_h"] == 20.0
+    t1 = replace_cfg(cfg, tempered=False)
+    t2 = replace_cfg(t1, minus_arms=False)
+    t3 = replace_cfg(t2, random_plus01=False)
+    for hi, lo, want in ((cfg, t1, ["tempered_subsample"]), (t1, t2, ["tempered_subsample", "minus_arms"]),
+                         (t2, t3, ["tempered_subsample", "minus_arms", "random_plus_0.1"])):
+        slow = {**TIMING, "deployed": {k: 20.0 for k in TIMING["deployed"]}}
+        doc = ch.size_rule(slow, cfg, _limit_between(slow, hi, lo))
+        assert doc["run"] and doc["cuts"] == want, doc["cuts"]
+    # then the evaluation set, down to the largest size that fits and never below 128
+    slow = {**TIMING, "deployed": {k: 30.0 for k in TIMING["deployed"]}}
+    lim = _limit_between(slow, t3, replace_cfg(t3, eval_episodes=160))
+    doc = ch.size_rule(slow, cfg, lim)
+    n = doc["config"]["eval_episodes"]
+    assert doc["run"] and doc["cuts"][:3] == want and doc["cuts"][3] == f"eval_episodes:192->{n}" and 160 <= n < 192
+    assert ch.estimate(slow, replace_cfg(t3, eval_episodes=n + 1))["billed_vcpu_h"] > doc["limit_vcpu_h"]
+    # never cut: the base, the gradient directions' + arms, the zero steps, the gradient set
+    kept = ch.CHConfig.from_dict(doc["config"])
+    assert kept.grad_episodes == 48 and kept.zero_episodes == 8 and kept.roles == list(ch.ROLES)
+    assert {a["arm"] for a in ch.stepped_arms(kept)} >= {ch.arm_id(r, f"g{gm}", 1, t) for r in ch.ROLES
+                                                          for gm in ch.GAMMAS for t in (0.1, 0.3)}
+    # below the floor: no run, the shortfall and the default cost named
+    lim = _limit_between(slow, replace_cfg(t3, eval_episodes=128), replace_cfg(t3, eval_episodes=100))
+    doc = ch.size_rule(slow, cfg, lim)
+    assert not doc["run"] and doc["config"]["eval_episodes"] == 128
+    assert doc["shortfall"]["vcpu_h_over_limit"] > 0
+    assert doc["shortfall"]["default_vcpu_h"] == ch.estimate(slow, cfg)["billed_vcpu_h"]
+    assert "does not fit" in doc["reason"]
+    # a timing seed whose zero steps were not exact sizes nothing
+    assert not ch.size_rule({**TIMING, "zero_exact": False}, cfg, 0.0)["run"]
+
+
+def test_real_run_refuses_without_the_pin(tmp_path: Path) -> None:
+    assert ch.prereg_problems() == ["no pinned m6_prereg_v24.json (task 1.5)"]
+    with pytest.raises(SystemExit) as e:
+        ch.registered_config(dry_run=False)
+    assert e.value.code == 2
+    p = tmp_path / "p.json"
+    p.write_text(json.dumps({"format": ch.PREREG_FORMAT, "config": {}}))
+    from tokenomics.eval.provenance import sha256_file
+
+    assert ch.prereg_problems(p, sha256_file(str(p))) == []
+    assert ch.prereg_problems(p, "0" * 64) == ["p.json does not match its pinned SHA-256"]
+    # a dry-run filter without --dry-run is refused before anything loads
+    with pytest.raises(SystemExit) as e:
+        ch.main(["--mode", "run", "--horizon", "3"])
+    assert e.value.code == 2
+
+
+@pytest.fixture(scope="module")
+def inputs() -> Any:
+    return ch.load_inputs(str(TRAINING), str(ATLAS), str(CAL.parent), str(TURNS), str(START))
+
+
+@needs_inputs
+def test_real_run_problems_name_every_guard(inputs: Any) -> None:
+    lists = ch.fresh_lists(inputs.train_worlds, ch.CHConfig())
+    assert ch.list_problems(inputs, lists, dry_run=False) == []
+    good = ch.real_run_problems(prereg=[], inp=inputs, source_commit="a" * 40, lists=lists)
+    assert good == []
+    bad = copy.copy(inputs)
+    bad.turn_models = str(START)
+    bad.cal = {"bar": {}}
+    views = dict(inputs.views)
+    views["ws-atlas-v1-12-0060"] = {**views["ws-atlas-v1-12-0060"], "split": "validation"}
+    bad.views = views
+    p = ch.real_run_problems(prereg=["unpinned"], inp=bad, source_commit="abc", lists=lists)
+    assert p[0] == "unpinned" and "--turn-models is not EXP-0126's models.pt" in p
+    assert "--source-commit is not a 40-hex commit" in p
+    assert any("ws-atlas-v1-12-0060 is not a train-split world" in x for x in p)
+    assert any(x.startswith("no recorded EXP-0110 bar") for x in p)
+
+
+TINY = dict(horizon=3, grad_episodes=1, calibration_seeds=1, eval_episodes=2, zero_episodes=1, tempered_episodes=1,
+            directions=["g0.5"], steps=[[1, 0.3]], kl_decisions=20)
+
+
+def _rows(out: Path) -> list[dict[str, Any]]:
+    return [{k: v for k, v in r.items() if k != "seconds"} for r in ch.collect(out)[0]]
+
+
+@pytest.fixture(scope="module")
+def tiny_run(inputs: Any, tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
+    cfg = ch.CHConfig(**TINY)
+    lists = ch.fresh_lists(inputs.train_worlds, cfg, dry_run=True)
+    assert ch.list_problems(inputs, lists, dry_run=True) == []
+    out = tmp_path_factory.mktemp("run")
+    ch.run(inputs, cfg, lists, out, 1, True)
+    code = ch.finalize(out, {"dry_run": True})
+    return {"cfg": cfg, "lists": lists, "out": out, "code": code}
+
+
+@needs_inputs
+def test_dry_run_is_valid_and_zero_steps_equal_the_base(tiny_run: dict[str, Any]) -> None:
+    out = tiny_run["out"]
+    assert tiny_run["code"] == 0
+    spec = json.loads((out / "spec.json").read_text())
+    assert spec["status"] == "valid" and spec["reading"] == "not a reading (dry run)"
+    rows = ch.collect(out)[0]
+    by = {(r["world"], r["episode"], r["arm"]): r for r in rows}
+    (w, e) = tiny_run["lists"]["eval"][0]
+    base = by[(w, e, "base")]
+    for r in ("gates", "orderer"):
+        z = by[(w, e, f"zero:{r}")]
+        assert ch.signature(z) == ch.signature(base) and z["differ"][0] == 0 and z["differ"][1] > 0
+    assert len(rows) == 1 + 2 + 2 + 3 + (1 + 2)  # ep 0: base, 2 stepped, 2 zero, 3 tempered; ep 1: base, 2 stepped
+    keys = {"units", "reward", "dead", "r_end", "rundown", "starved", "differ_share"}
+    assert all(keys <= set(r) for r in rows)
+    assert {r["kind"] for r in rows} == {"base", "stepped", "zero", "tempered"}
+    # the stepped arms play their own policy: some arm leaves the base episode, and every one counts decisions
+    st = [r for r in rows if r["kind"] == "stepped"]
+    for role in ch.ROLES:
+        assert any(ch.signature(r) != ch.signature(by[(r["world"], r["episode"], "base")])
+                   for r in st if r["role"] == role), role
+    assert all(r["differ"][1] > 0 for r in st) and any(r["differ"][0] > 0 for r in st)
+    # turn decisions: counted on every stepped and zero row; a gates step moves them, an orderer step cannot
+    for r in rows:
+        if r["kind"] in ("stepped", "zero"):
+            assert set(r["differ_turns"]) == {"fund", "accept"} and r["differ_turns"]["accept"][1] > 0
+        if r["kind"] == "zero" or (r["kind"] == "stepped" and r["role"] == "orderer"):
+            assert all(c[0] == 0 for c in r["differ_turns"].values()), r["arm"]
+    assert any(sum(c[0] for c in r["differ_turns"].values()) > 0 for r in st if r["role"] == "gates")
+    assert by[(w, e, "zero:gates")]["params_digest"] == base["params_digest"] != by[(w, e, "gates:g0.5:+0.3")][
+        "params_digest"]
+
+
+@needs_inputs
+def test_resumed_run_completes_to_identical_rows(tiny_run: dict[str, Any], inputs: Any, tmp_path: Path) -> None:
+    import shutil
+
+    out = tmp_path / "run"
+    shutil.copytree(tiny_run["out"], out)
+    before = _rows(out)
+    seg = sorted((out / "segments").glob("*.json"))
+    seg[0].unlink()
+    next((out / "calibration").glob("orderer*.json")).unlink()
+    (out / "grad" / next(p.name for p in (out / "grad").glob("*.json"))).unlink()
+    assert ch.collect(out)[3]  # a missing row (and seed, calibration) makes it invalid
+    ch.run(inputs, tiny_run["cfg"], tiny_run["lists"], out, 1, True)
+    assert ch.finalize(out, {"dry_run": True}) == 0
+    assert _rows(out) == before
+    # a resume with another config or other lists is refused
+    with pytest.raises(ch.Refused):
+        ch.run(inputs, replace_cfg(tiny_run["cfg"], kl_decisions=21), tiny_run["lists"], out, 1, True)
+
+
+@needs_inputs
+def test_zero_step_difference_or_missing_row_is_invalid(tiny_run: dict[str, Any], tmp_path: Path) -> None:
+    import shutil
+
+    out = tmp_path / "run"
+    shutil.copytree(tiny_run["out"], out)
+    p = next(q for q in (out / "segments").glob("*.json") if "zero" in q.read_text())
+    doc = json.loads(p.read_text())
+    for r in doc["rows"]:
+        if r["arm"] == "zero:orderer":
+            r["units"] += 1.0
+    p.write_text(json.dumps(doc))
+    assert ch.finalize(out, {"dry_run": True}) == 2
+    spec = json.loads((out / "spec.json").read_text())
+    assert spec["status"] == "invalid" and any("zero-step arm zero:orderer differs" in x for x in spec["problems"])
+    for r in doc["rows"]:
+        if r["arm"] == "zero:orderer":
+            r["units"] -= 1.0
+        if r["arm"] == "zero:gates":
+            r["differ_turns"]["fund"][0] = 1  # same outcome, one turn decision differs
+    p.write_text(json.dumps(doc))
+    probs = ch.collect(out)[3]
+    assert any("zero:gates differs" in x for x in probs) and not any("zero:orderer" in x for x in probs)
+    doc["rows"] = [r for r in doc["rows"] if r["arm"] != "base"]
+    p.write_text(json.dumps(doc))
+    assert any("planned rows are missing" in x for x in ch.collect(out)[3])
+
+
+def test_differ_observer_plays_the_arm_and_counts_against_the_base(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from tokenomics.eval import rotation_routers as rr
+
+    env = SimpleNamespace(spec_=SimpleNamespace(num_inputs=2, k_stream=3, num_producers=4))
+    arm_a = np.array([0.5, 0.5, 1.0, -1.0, 1.0], np.float32)
+    base_a = np.array([0.1, 0.2, 1.0, 1.0, -1.0], np.float32)
+    pols = {"producing": lambda e, ag: arm_a, "ordering": lambda e, ag: np.zeros(12, np.float32), "fund": 1,
+            "accept": 2}
+    base = {"producing": lambda e, ag: base_a, "ordering": lambda e, ag: np.zeros(12, np.float32)}
+    c = [0, 0]
+    w = ch._role_differ(pols, base, "gates", c)
+    assert w["producing"](env, "p") is arm_a and c == [2, 3]  # bits 2 and 3 differ; replenish ignored
+    assert w["ordering"] is pols["ordering"] and w["fund"] == 1 and w["accept"] == 2
+    om_arm = np.zeros((3, 4), np.float32)
+    om_arm[0, 1], om_arm[1, 2], om_arm[2, 0] = 1, 1, 1
+    om_base = om_arm.copy()
+    om_base[0] = 0
+    om_base[0, 3] = 1  # slot 0 routed elsewhere; slot 2 has one eligible producer (not a decision)
+    monkeypatch.setattr(rr, "_slots", lambda e, ag: [(0, "o0", 2, [1, 3]), (1, "o1", 1, [0, 2]), (2, "o2", 1, [0])])
+    c = [0, 0]
+    w = ch._role_differ({**pols, "ordering": lambda e, ag: om_arm.flatten()},
+                        {**base, "ordering": lambda e, ag: om_base.flatten()}, "orderer", c)
+    assert np.array_equal(w["ordering"](env, "o"), om_arm.flatten()) and c == [1, 2]
+    assert w["producing"] is pols["producing"]
+
+
+@needs_inputs
+def test_timing_seed_records_every_cost_and_sizes(inputs: Any, tmp_path: Path) -> None:
+    cfg = ch.CHConfig(horizon=3, kl_decisions=20)
+    picks, scale = ch.timing_list(inputs.ts.costs, inputs.train_worlds, dry_run=True)
+    assert len(picks) == 5 and ch.list_problems(inputs, {"timing": picks}, dry_run=True) == []
+    doc = ch.run_timing(inputs, cfg, picks, scale, tmp_path, 1, True)
+    assert doc["zero_exact"] is True and doc["scale"] == scale
+    assert doc["gradient"]["seed_seconds"] > 0 and len(doc["gradient"]["per_sibling_seconds"]) == 4
+    assert set(doc["deployed"]) == {"base", "gates", "orderer"} and all(v > 0 for v in doc["deployed"].values())
+    assert all(doc["calibration"][r]["search_seconds"] > 0 and doc["calibration"][r]["set_seconds_per_seed"] > 0
+               for r in ch.ROLES)
+    kinds = [r["kind"] for r in doc["rows"]]
+    assert kinds.count("base") == 4 and kinds.count("stepped") == 8 and kinds.count("zero") == 2
+    assert ch.main(["--mode", "size", "--dry-run", "--timing", str(tmp_path / "timing.json"), "--billed-vcpu-h", "0",
+                    "--out-dir", str(tmp_path)]) == 0
+    sizes = json.loads((tmp_path / "sizes.json").read_text())
+    assert sizes["run"] and sizes["config"] == json.loads(json.dumps(ch.size_rule(doc, ch.CHConfig(), 0.0)["config"]))
+
+
+@needs_inputs
+def test_a_real_list_is_checked_against_this_changes_other_stages(inputs: Any) -> None:
+    """A real evaluation list must not hold an episode the timing seed (or a dry run) played."""
+    lists = ch.fresh_lists(inputs.train_worlds, ch.CHConfig(grad_episodes=4, eval_episodes=4))
+    assert ch.list_problems(inputs, lists, dry_run=False) == []
+    for stage in (ch.TIMING_STAGE, ch.EVAL_STAGE + ch.DRY_SUFFIX):
+        played = ch.round_robin(inputs.train_worlds, stage, 2, 0, "x")
+        p = ch.list_problems(inputs, {"grad": lists["grad"], "eval": played}, dry_run=False)
+        assert len(p) == 2 and all(f"was played by stage {stage!r}" in x for x in p), p
+
+
+@needs_inputs
+def test_a_zero_step_off_by_1e7_is_not_exact(tiny_run: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review round 1: a stepping error that flips no decision still breaks the zero step's exactness."""
+    cfg, (w, e) = tiny_run["cfg"], tiny_run["lists"]["eval"][0]
+    inp = ch.load_inputs(str(TRAINING), str(ATLAS), str(CAL.parent), str(TURNS), str(START))
+    job = ch.world_job(inp, w, e, cfg, "credit_horizon_eval", True)
+    model, om = ch._models(job)
+    dirs = ch.load_directions(tiny_run["out"] / "directions.npz")
+    base = ch.play_arm(job, {"arm": "base", "kind": "base", "role": None}, model, om, dirs)
+    zero = {"arm": "zero:gates", "kind": "zero", "role": "gates", "direction": "random", "step": 0.0}
+    assert ch.signature(ch.play_arm(job, zero, model, om, dirs)) == ch.signature(base)
+    stepped = ch.stepped
+
+    def off(m: Any, o: Any, role: str, d: np.ndarray, eps: float) -> Any:
+        m1, o1 = stepped(m, o, role, d, eps)
+        with torch.no_grad():
+            for p in ch.role_params(m1, o1, role):
+                p.add_(1e-7)
+        return m1, o1
+
+    monkeypatch.setattr(ch, "stepped", off)
+    bad = ch.play_arm(job, zero, model, om, dirs)
+    assert bad["params_digest"] != base["params_digest"] and ch.signature(bad) != ch.signature(base)
+    assert {"params_digest", "actions_digest"} <= set(ch.ZERO_SIGNATURE)
+
+
+def test_a_real_run_refuses_a_dry_or_inconsistent_sizes_json() -> None:
+    """Review round 1: sizes.json must come from a real size on a real, exact timing under the pin."""
+    real_t = {**TIMING, "dry_run": False}
+    good = {**ch.size_rule(real_t, ch.CHConfig(), 0.0), "dry_run": False, "prereg_sha256": "p" * 64}
+    good = json.loads(json.dumps(good))
+    assert ch.sizes_problems(good, ch.CHConfig(), pinned="p" * 64) == []
+    dry = json.loads(json.dumps({**ch.size_rule({**TIMING, "dry_run": True}, ch.CHConfig(), 0.0), "dry_run": True,
+                                 "prereg_sha256": None}))
+    p = ch.sizes_problems(dry, ch.CHConfig(), pinned="p" * 64)
+    assert "sizes.json comes from a dry --mode size" in p and "its timing.json comes from a dry run" in p
+    assert "it was not sized under the pinned v24" in p
+    assert ch.sizes_problems(good, ch.CHConfig()) == ["it was not sized under the pinned v24"]  # no pin yet
+    inexact = json.loads(json.dumps({**good, "timing": {**good["timing"], "zero_exact": False}}))
+    assert "its timing.json's zero-step arms were not exact" in ch.sizes_problems(inexact, ch.CHConfig(), "p" * 64)
+    # hand-set run: true over a timing whose estimate does not fit
+    slow = {**real_t, "deployed": {k: 100.0 for k in TIMING["deployed"]}}
+    forged = json.loads(json.dumps({**ch.size_rule(slow, ch.CHConfig(), 0.0), "run": True, "dry_run": False,
+                                    "prereg_sha256": "p" * 64}))
+    assert ch.sizes_problems(forged, ch.CHConfig(), "p" * 64) == [
+        "the registered rule on its timing says the test must not run"]
+
+
+def test_turn_decisions_compare_decisions_not_scores() -> None:
+    """Review round 1: a turn counts as differing only when what it decides differs (fund order; accept bits and
+    run order), not when a score moves."""
+    from types import SimpleNamespace
+
+    from tokenomics.env.producer_turns import ACCEPT_ACTION_DIM, K_BID, K_RES
+
+    lists = SimpleNamespace(bids=[0, 1], reservations=[0], pending=[])
+    system = SimpleNamespace(funding_requests=lambda pid: [0, 1, 2], producer_turn_lists=lambda pid: lists)
+    env = SimpleNamespace(system=system, _role={"a": ("producing", "p0")})
+    f = lambda *x: np.array(list(x) + [-10.0] * 5, np.float32)  # noqa: E731
+    d = ch.turn_decision(env, "a", "fund", f(1, 2, 3))
+    assert d == (2, 1, 0) and ch.turn_decision(env, "a", "fund", f(1.1, 2.5, 3.9)) == d
+    assert ch.turn_decision(env, "a", "fund", f(3, 2, 1)) != d
+
+    def acc(bits: tuple[float, float], bp: tuple[float, float], rp: float) -> np.ndarray:
+        a = np.full(ACCEPT_ACTION_DIM, -10.0, np.float32)
+        a[0], a[1], a[K_BID], a[K_BID + 1], a[2 * K_BID] = *bits, *bp, rp
+        return a
+
+    a0 = ch.turn_decision(env, "a", "accept", acc((1, -1), (0.5, 0.2), 0.9))
+    assert a0 == ((True, False), (("res", 0), ("bid", 0)))
+    assert ch.turn_decision(env, "a", "accept", acc((1, -1), (0.6, 0.9), 0.95)) == a0  # scores moved, same order
+    assert ch.turn_decision(env, "a", "accept", acc((1, 1), (0.5, 0.2), 0.9)) != a0  # a bit flipped
+    assert ch.turn_decision(env, "a", "accept", acc((1, -1), (0.95, 0.2), 0.9)) != a0  # run order changed
+    assert K_RES >= 1
+    system.funding_requests = lambda pid: [0]
+    assert ch.turn_decision(env, "a", "fund", f(1)) is None  # one request: nothing to order
+
+
+def test_differ_observer_counts_turn_decisions() -> None:
+    """Review round 2: `_role_differ` counts a turn whose decision differs from the base's, and only that."""
+    from types import SimpleNamespace
+
+    from tokenomics.env.producer_turns import ACCEPT_ACTION_DIM
+
+    lists = SimpleNamespace(bids=[0], reservations=[], pending=[])
+    env = SimpleNamespace(system=SimpleNamespace(funding_requests=lambda pid: [0, 1, 2],
+                                                 producer_turn_lists=lambda pid: lists),
+                          _role={"a": ("producing", "p0")})
+    f = lambda *x: np.array(list(x) + [-10.0] * 5, np.float32)  # noqa: E731
+    acc = np.full(ACCEPT_ACTION_DIM, -10.0, np.float32)
+    acc[0] = 1.0
+    acc2 = acc.copy()
+    acc2[0] = 2.0  # a score moved, the decision did not
+    arm = {"producing": None, "ordering": None, "fund": lambda e, ag: f(1, 2, 3), "accept": lambda e, ag: acc}
+    base = {"producing": None, "ordering": None, "fund": lambda e, ag: f(3, 2, 1), "accept": lambda e, ag: acc2}
+    c, turns = [0, 0], {}
+    w = ch._role_differ(arm, base, "orderer", c, turns)
+    assert np.array_equal(w["fund"](env, "a"), f(1, 2, 3)) and w["accept"](env, "a") is acc
+    w["fund"](env, "a")
+    assert turns == {"fund": [2, 2], "accept": [0, 1]}
+    same = ch._role_differ({**arm, "fund": lambda e, ag: f(1.5, 2.5, 3.5)}, base | {"fund": arm["fund"]}, "gates",
+                           [0, 0], t2 := {})
+    same["fund"](env, "a")
+    assert t2["fund"] == [0, 1]
+    assert ch._role_differ(arm, base, "gates", [0, 0], None)["fund"] is arm["fund"]  # no counters, no wrap

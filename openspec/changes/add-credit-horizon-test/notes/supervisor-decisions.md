@@ -14,3 +14,7 @@
   stream; putting the world in the key stops two worlds that share an episode seed from sharing draws. It changes
   which draws are taken, not their distribution (the reviewer showed that with tag 44 and no world the module
   reproduces EXP-0130's episodes bit for bit). Task 1.5 freezes the key in pre-registration v24.
+- 2026-11-27, task 1.3 (tempered subsample base). Approved: the tempered subsample gets its own tempered base arm
+  on the same 48 episodes with paired draws (D6's "with paired draws" needs a tempered reference; Δ against the
+  greedy deployed base would mix the temperature with the step). Its 48 episodes are in the estimate and are the
+  first thing cut with the subsample under sizing.md's rule.
