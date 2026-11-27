@@ -79,6 +79,15 @@ cuts and a common factor of 0.929 (gates 20 each, accept bits 27, priority swaps
 coordinated 8); second-future forks gates 576 / accept turn 374 / routing 259 (all ≥ 250); estimate **8.37 vCPU-h**
 (limit 8.39), hard stop **12.56 vCPU-h**. The tranche-10 output is kept as `artifacts/sizes_tranche10.json`.
 
+**8.1 attempt 1 aborted in setup; tranche raised again (user, 2026-11-27; before any audit data): 15.5 vCPU-h.** The
+first audit launch's env install printed nothing for 5 min and the watchdog killed it (1.56 vCPU-h billed, no job
+started; 2.47 billed in all), after which a retry no longer fit (routing 202 < 250). Rerun of `--mode size` with
+2.47 billed (prereg v23 `9f917115…`) → `artifacts/sizes.json`, **`run: true`**: the same four cuts, then the common
+factor just below 1 (printed `1.0000`; the floored quotas are gates 21 each, accept bits 29, priority swaps 13,
+routing 29 per episode, coordinated 8); second-future forks gates 605 / accept turn 403 / routing 278; estimate
+**8.68 vCPU-h** (limit 8.69), hard stop **13.03 vCPU-h**. The tranche-13.5 output is kept as
+`artifacts/sizes_tranche13_5.json`.
+
 ## Run
 
 - Code `51b5f1be`, `python -m tokenomics.train.m6_fork_audit --mode timing --workers 4`.

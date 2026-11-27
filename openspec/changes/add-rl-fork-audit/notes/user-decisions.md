@@ -22,3 +22,9 @@
   changed: the floor, the cut order, the thresholds and the sample stay as registered (prereg v23 re-frozen with
   only `tranche_vcpu_h` 13.5 and this decision added to its rulings list). Made after the timing seed and before
   any audit data.
+- 2026-11-27 (user, later the same day): **the tranche is raised from 13.5 to 15.5 vCPU-h.** Task 8.1's first launch
+  aborted in setup: the env install printed nothing for 5 minutes and the watchdog killed it, billing 1.56 vCPU-h with
+  no job started (2.47 vCPU-h billed in all). At 13.5 the registered size rule refused a retry (routing 202 < 250).
+  Nothing else changed: the floor, the cut order, the thresholds and the sample stay as registered; the rule applies
+  mechanically from the new limit (15.5 − 2.47) / 1.5. Prereg v23 re-frozen with only `tranche_vcpu_h` 15.5 and this
+  decision added to its rulings list. Made after a setup-only failure and before any audit data.

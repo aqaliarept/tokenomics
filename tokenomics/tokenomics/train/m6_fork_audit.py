@@ -46,7 +46,7 @@ B = float(ACTION_LOGIT_BOUND)
 TAG = "add-rl-fork-audit"
 PREREG_V23_PATH = Path(__file__).resolve().parent / "registry" / "m6_prereg_v23.json"
 _PREREG_V23_REGISTRY = PREREG_V23_PATH  # the packaged file (compared with the code; tests patch PREREG_V23_PATH)
-PREREG_V23_SHA256: str | None = "dcaf3f653c64004df51f581005b8d90f8d433ad2bbb5f0de8b6ba1bac382d48b"  # v23, task 6.6, frozen before any audit data
+PREREG_V23_SHA256: str | None = "9f917115a5ed96b28d407f9ad2d40e8fbe052ac5b930629c85ba0bc94245418b"  # v23, task 6.6, frozen before any audit data
 PREREG_FORMAT = "m6-prereg-v23"
 TURN_MODELS_SHA256 = "c62a3ce88befa54754cfe7407aebd0c2b3b12209ec7208d33fa9cf2674cbb2d8"  # EXP-0126 models.pt
 START_MODELS_SHA256 = "697d94c08321fffe08cb6a44bfeaba14988da21821cbed502ec78d54fb528d2c"  # EXP-0110 start_models.pt
@@ -117,7 +117,7 @@ class AuditConfig:
     ridge_alphas: list[float] = field(default_factory=lambda: [1e-2, 1e-1, 1.0, 1e1, 1e2, 1e3, 1e4, 1e5])
     knn_ks: list[int] = field(default_factory=lambda: [5, 10, 20, 40])
     # sizing.md's size rule
-    tranche_vcpu_h: float = 13.5  # user 2026-11-27 (was 10.0): after EXP-0133's timing seed, before audit data
+    tranche_vcpu_h: float = 15.5  # user 2026-11-27: 10 -> 13.5 after EXP-0133's timing, -> 15.5 after 8.1's setup-only abort
     stop_factor: float = 1.5
     sf_floor: int = 250
     coord_min: int = 8
@@ -2348,7 +2348,11 @@ SUPERVISOR_RULINGS_V23 = [
     "(EXP-0133: a 12-producer fork costs about 3.3 s, about 1.6x sizing.md's assumed 2.0 s; at 10 vCPU-h every "
     "registered cut left the second future at 288 / 192 / 134, below the 250 floor, run false) and before any "
     "audit data. The user chose it from three options (raise the tranche / drop routing / stop). Nothing else "
-    "changes: the floor, the cut order, the thresholds and the sample stay as registered."]
+    "changes: the floor, the cut order, the thresholds and the sample stay as registered.",
+    "12. (user decision, 2026-11-27) The tranche is raised from 13.5 to 15.5 vCPU-h. Made after task 8.1's first "
+    "launch aborted in setup (the env install printed nothing for 5 minutes and the watchdog killed it, billing "
+    "1.56 vCPU-h with no job started; billed 2.47 in all), which left a retry outside the size rule (routing 202 "
+    "< 250), and before any audit data. Nothing else changes; the rule applies mechanically from the new limit."]
 
 
 def registered_prereg_v23() -> dict[str, Any]:
