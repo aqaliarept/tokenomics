@@ -1508,3 +1508,23 @@ across agents (≈ 1.1 orders per agent turn), so own-turn features cannot fix i
   gain is concentrated (three of eight worlds carry most of it, two are level).
 - **Cost.** EXP-0127 to EXP-0131 on M6-A; the tranche stands at 64.7 of 70 vCPU-h.
 - **Not changed.** Roster, registry and champion files; those are the user's gates.
+
+### Why F40's gradient is flat: the fork audit (add-rl-fork-audit, EXP-0040 re-read, EXP-0132, EXP-0133)
+- **The question.** RL was reopened for a diagnosis only (user, 2026-11-26). Was F40's flat gradient (EXP-0130) a
+  start with nothing left to gain, or gains hidden by noise?
+- **Stage 0.**
+  - EXP-0040's averaged rollout labels, re-read by cross-half regret, are `not_usable` (24.2 / 31.7 / 28.3% against
+    a 25% bar).
+  - A state baseline (E5, EXP-0132) is `no_help`: n80 stays 384, held-out explained variance below zero. The
+    pre-action state does not predict the sibling drift.
+- **Stage 1 (EXP-0133).** 6,489 forks change one decision at a time and play to the end, on the real future and on
+  a fresh second future.
+  - Readings: gates `unstable`, accept turn `unstable`, routing `exhausted`; `coordinated_only` false.
+  - Single changes matter: about 72 units RMS, as much as from the control start.
+  - Their direction is a coin flip between futures: sign agreement 0.49 / 0.57 / 0.49, cross-future correlation
+    about 0.09. No local or global probe predicts them, and joint changes do not add up.
+- **Consequence.** "Flat" = large, future-dependent, non-additive effects (DIAGNOSTICS 40). No D12 branch is
+  licensed; RL from F40 at 12 producers stays closed with this measured reason. The proposed next step for the user
+  is D12's "all exhausted" choice: an independent 42-producer read, or training over a wider world space.
+- **Cost.** 20.07 of the change's 25 vCPU-h. That includes 4.44 lost to two setup aborts on one slow host
+  (infra-2).

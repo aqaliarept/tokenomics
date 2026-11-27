@@ -1,8 +1,154 @@
 # EXP-0133: M6 fork audit from F40 (add-rl-fork-audit stage 1)
 
-**Status:** IN PROGRESS — timing seed done (task 7.1); **the size rule says the audit must not run inside the
-tranche** (`sizes.json` `run: false`, exit 3). Task 8.1 is not launched; the shortfall goes to the user.
+**Status:** COMPLETE — readings **gates `unstable`, accept turn `unstable`, routing `exhausted`**,
+`coordinated_only` false (prereg v23 `87553a68…`, code 8ff2010, 2026-11-27). `--mode recompute` → MATCH; 87 of 87
+null forks exact; no missing rows; every group above the 250 second-future floor.
 
+## The fork audit (task 8.1)
+
+**The question, in plain language.** EXP-0130 found that, from F40's start, the policy gradient of the investment
+gates is too weak to detect with an affordable number of seeds ("flat"). Two very different worlds give that reading:
+- **Insensitive:** the decisions hardly matter, so there is nothing left to gain.
+- **Unpredictable:** the decisions matter a lot, but whether a different choice helps depends on things the agent
+  cannot see yet (the future demand and shocks), so the gains average out.
+
+The audit tells these apart directly. It takes F40's real episodes (24 world-episodes at 12 producers), changes one
+decision at a time to its alternative ("a fork"), plays both versions to the end with the same F40 policy, and
+records the difference in consumer units (Δ).
+
+On about 40% of the forks it does this twice: once on the episode's real future, and once on a freshly drawn future
+shared by both branches (the "second future"). A fork whose gain is real should gain in both futures.
+
+Three summary numbers decide each group (design D8, frozen before the data):
+- **H1, the single-change headroom.** Take the forks that gained in the first future and average their Δ in the
+  second future. That is what a selector would gain if it could spot good changes from the state alone, without
+  seeing the future. H1 multiplies it by how many such decisions an episode holds, assuming the gains add up.
+- **Sign agreement.** Among forks that changed the outcome in both futures, the share where the change went the
+  same way. A share of 0.5 is a coin flip.
+- **Probes.** Can a simple model (ridge or nearest neighbours), trained on other worlds, predict from the agent's
+  own features ("local") or from all agents' features ("global") which changes help?
+
+**What it measured.** 6,489 forks:
+- **main (F40 + v15):** 5,562 forks, including 1,343 second-future pairs and 300 coordinated moves (several
+  decisions changed together);
+- **control start (EXP-0100's):** 804 forks;
+- **42 producers:** 123 forks, reported only.
+
+| Group | Reading | H1 (units / episode) | Sign agreement (n) | Local probe | Global probe | Second-future forks |
+|---|---|---:|---:|---|---|---:|
+| gates (restore, upgrade, expand) | **`unstable`** | 947 | 0.489 (338) | fails | fails | 633 |
+| accept turn (accept bits, priority swaps) | **`unstable`** | 17,710 | 0.570 (185) | fails | fails | 422 |
+| routing | **`exhausted`** | −2,354 | 0.492 (152) | fails | fails | 288 |
+
+Coordinated moves: H1 12,438, sign agreement 0.558 (104). `coordinated_only` needs every single group `exhausted`,
+so it is false.
+
+**Why each group reads what it does.**
+
+- **Gates, `unstable`.**
+  - H1 (947) is above the registered bar of 83.7 units (EXP-0131's floor).
+  - Sign agreement is 0.49, a coin flip, against the 0.7 the rule needs, and no probe passes.
+  - Per class: restore H1 2,969 (`unstable`), upgrade −2,060 and expand 38 (both `exhausted` alone).
+  - On calm worlds gates' H1 is +18,944 with sign agreement 0.45; on shocked worlds it is −9,509.
+- **Accept turn, `unstable`.** H1 is large, but sign agreement is 0.57 and no probe passes (best: local ridge,
+  +6.6 ± 3.7 units per fork, under 2 SE).
+- **Routing, `exhausted`.** H1 is negative (−2,354). A selector that picks routing changes that helped once would,
+  on average, lose units in a fresh future. Sign agreement is 0.49 and no probe passes.
+
+**What "flat" turned out to mean.** The decisions are not insensitive.
+- **Size:** a single gate change moves the episode by about 72 units RMS. That is as much as from the control start
+  (RMS ratio 1.11; D9 reads ≥ 0.7 as "EXP-0130's flat reading was not low sensitivity").
+- **Zero forks:** only 39–50% of gate, accept-bit and routing forks change nothing.
+- **Direction:** which way the change goes depends on the future:
+  - in a second future, a fork's Δ correlates with its first-future Δ at only 0.08–0.09 (all three groups);
+  - forks that gained about +62 to +70 units in one future gain −2 to +10 in another;
+  - per-world means flip sign between worlds (world sign consistency 0.50–0.63).
+- **Additivity:** H1's assumption that gains add up fails. A coordinated move of several changes gains 1.6 units on
+  average, while its single changes sum to 38.1 (non-additivity −36.5).
+
+So "flat" means **large, future-dependent and non-additive effects whose average is near zero**. A gradient sees
+the average; neither the agent's own features nor the global state predict the rest.
+
+The 0.08–0.09 correlation and the conditional means come from my own descriptive count over `fork_rows.jsonl`:
+main arm, second-future singles, no death flags. They are not registered statistics.
+
+**What changes.** No registered reading licenses a stage-2 branch:
+- no group is `hidden_headroom` or `global_only`;
+- `coordinated_only` is false;
+- not every group is `exhausted`.
+
+RL from F40 at 12 producers stays closed, now with a measured reason (below, "Proposal").
+
+### Reported statistics (D9, never deciding)
+
+- **RMS Δ of the gates:** main 72.0, main on the control's seeds 66.5, control 59.9. Ratio main / control 1.11.
+- **Zero forks and concentration** (main):
+
+  | Class | Forks | Zero share | Top 5% of forks' share of Σ\|Δ\| | Mean Δ units | World sign consistency |
+  |---|---:|---:|---:|---:|---:|
+  | restore | 528 | 0.44 | 0.42 | +5.6 | 0.50 |
+  | upgrade | 528 | 0.47 | 0.41 | +2.8 | 0.50 |
+  | expand | 528 | 0.50 | 0.46 | +3.4 | 0.50 |
+  | accept bit | 720 | 0.39 | 0.39 | +5.1 | 0.54 |
+  | priority swap | 336 | 0.94 | 1.00 | +0.2 | 0.62 |
+  | routing | 720 | 0.47 | 0.44 | +4.8 | 0.63 |
+  | fund order | 120 | 0.81 | 0.66 | +0.6 | 0.53 |
+  | replenish | 120 | 0.47 | 0.50 | +13.1 | 0.57 |
+
+  Priority swaps almost never matter (94% zero). The other classes change the outcome about half the time.
+- **Control start:** restore −14.0, upgrade −3.3, expand −5.0 mean Δ units (264 forks each).
+- **42 producers** (reported only, small): restore +10.2 (21 forks), upgrade +7.6 (21), expand +7.4 (18), routing
+  −2.8 (60).
+- **Side effects:** no fork killed the system (0 death flags). The mean Δ of run-down (`r_end`), holding and
+  starvation is near zero in every class.
+- **Forks against E3 at equal compute** (derivation from the driver, with EXP-0132's moments):
+  - One E3 scored sibling episode costs c_scored = 10.2 s and gives m = 1,200 advantage labels. Their second moment
+    is E[A²] = 12.30 (EXP-0132, `advantage_moments.json`, F40's start).
+  - The same compute buys k = c_scored / c_fork = 10.2 / 4.12 = 2.48 full-horizon forks, deep copy included. Each
+    gives one Δ label of variance Var(Δ).
+  - Equal information per second needs k / Var(Δ) = m / E[A²]. So forks win only if
+    Var(Δ) < E[A²] · k / m = 12.30 × 2.48 / 1,200 = **0.025**.
+  - Var(Δ) under the tempered training policy (2 paired draws on 108 forks, within-fork variance) is **7.51**, about
+    300× the line. Full-horizon forks are far less informative per second than E3 on these worlds.
+  - The user's E[A²] / 15 line was for 20-cycle forks; this is the full-horizon line D9 asked for.
+- **Second future:** 1,350 singles fell in episodes excluded from it: 9 main episodes (4 scripted-demand,
+  2 moving-hit, 3 regime-switch, which the fork rule refuses) and 2 scripted-demand control episodes. Two
+  hit-pattern 42-producer episodes were excluded as well. On 15 forks the resampled future happened to equal the
+  real one. 0 forks were refused, 0 infeasible.
+
+### Proposal for the user (one stage-2 branch; licenses nothing)
+
+None of D12's trigger readings occurred. The closest D12 outcome is its "all exhausted" path. My one proposal:
+**treat RL from F40 at 12 producers as closed on this measured reason.** Single changes have large effects whose
+direction depends on the unseen future; they do not add up; no local or global probe predicts them. Then the user
+chooses between D12's two follow-ups: an independent 42-producer read, or training over a wider world space.
+- **Cost of the closure itself:** 0 vCPU-h.
+- **Why not 2A** ("search, then distil" with expected-Δ labels): a single future's Δ has a between-future reliability of only
+  about 0.09 (the correlation above). A label reliable to 0.8 would need about 40 futures per state, about
+  40 × 2 branches × 4.1 s ≈ 0.09 vCPU-h per labelled decision. Thousands of labels would cost hundreds of vCPU-h,
+  and EXP-0040's re-read (3.1) found averaged labels short of the bar even at 32 futures.
+
+### Run (task 8.1)
+
+- **Attempts 1 and 2 aborted in setup** (no data). Both landed on host 185.226.156.244, where the env install
+  crawled (about 2 MB/s effective). They billed 1.56 + 2.88 vCPU-h. The infra-2 probes showed the slowness is that
+  host's, not the 16-vCPU shape's.
+- **Attempt 3:** `--mode size --billed-vcpu-h 5.72` (tranche 25, prereg v23 `87553a68…`) → `sizes.json` `run: true`
+  at default sizes, no cuts:
+  - second-future forks 634 / 422 / 288;
+  - estimate 11.05 vCPU-h, hard stop 16.58.
+  - The tranche-15.5 output is kept as `artifacts/sizes_tranche15_5.json`.
+- **Pod:** fresh secure 16-vCPU cpu5c pod t7qt4hpv0v33np on host 185.226.156.232 (EUR-IS-1), code 8ff2010.
+  - Created 07:33:17, SSH +48 s, upload 1 s, install 28 s.
+  - Job 07:34:35–08:26:56 (52.4 min, against a stop of 62.2 min). Segments were pulled every 6 min.
+  - Pulled, stopped and terminated 08:27:01; lifetime ≈ 53.8 min, **≈ 14.35 vCPU-h**.
+  - No guard fired; no create was refused.
+- The run cost about 1.3× the timing-based estimate. Segments ran about 1.6× slower per fork than the 4-worker timing
+  seed, probably because 16 workers shared 16 vCPU.
+- **Validity:** `--mode recompute` (local, 86 s) → **MATCH**; 87 null forks, all exact; status `reading`.
+- **Artifacts** (`artifacts/audit/`): `reading.json`, `fork_rows.jsonl`, `census/`, `segments/`, `plan.json`,
+  `census_summary.json`, `spec.json`, `RESULT.md` (the driver's skeleton). Launch logs:
+  `artifacts/launch_audit_attempt{1,2,3}.log`.
 ## Timing seed (task 7.1, 2026-11-26)
 
 **In plain language.** The fork audit will replay F40's episodes many times, each time changing one decision and
@@ -88,7 +234,7 @@ routing 29 per episode, coordinated 8); second-future forks gates 605 / accept t
 **8.68 vCPU-h** (limit 8.69), hard stop **13.03 vCPU-h**. The tranche-13.5 output is kept as
 `artifacts/sizes_tranche13_5.json`.
 
-## Run
+## Run (task 7.1)
 
 - Code `51b5f1be`, `python -m tokenomics.train.m6_fork_audit --mode timing --workers 4`.
 - Fresh secure 4-vCPU CPU pod t8509bdwgn4cbu (EUR-IS-1):

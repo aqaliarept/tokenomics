@@ -1713,3 +1713,56 @@ start (EXP-0129, the positive control) the state predicts a little (EV +0.09 / +
 grid-edge change (power at 48: 0.76 → 0.81). Check for a future flat reading: run `train/m6_e5.py` on the power run's
 recorded rows. Held-out EV ≤ 0 means no critic helps. Clearly positive EV with n80 falling across the 96 line means a
 critic is worth building.
+
+**What "flat" means, measured per class (EXP-0133 fork audit, 2026-11-27, add-rl-fork-audit 8.1).** Single
+decisions from F40 are *not* insensitive. A gate change moves the episode by about 72 consumer units RMS, as much as
+from the control start (ratio 1.11), and only 39–50% of gate, accept-bit and routing changes leave the outcome
+unchanged. But the direction of the effect depends on the unseen future, so its average is near zero:
+- **gates:** `unstable`. H1 947, sign agreement 0.49 between two futures, no probe passes. Restore alone is
+  `unstable`; upgrade and expand alone are `exhausted`.
+- **accept turn:** `unstable`. Sign agreement 0.57, no probe. Priority swaps almost never matter (94% zero forks);
+  accept bits do.
+- **routing:** `exhausted`. H1 −2,354: changes that helped once lose on average in a fresh future.
+
+Coordinated moves gain far less than their singles sum to (1.6 against 38.1). So the flat gradient is the average of
+large, future-dependent, non-additive effects, not a policy at a local optimum with nothing to gain. That is a new
+cause; see entry 40.
+
+## 40. Single decisions matter a lot, but whether a change helps depends on the unseen future
+
+_Status: diagnosed for F40's start at 12 producers (2026-11-27, EXP-0133), on the pre-registered readings._
+
+**Problem (plain English):**
+- A policy gradient, or any learner averaging over futures, reads "flat", yet the decisions clearly change outcomes.
+- Changing one decision moves the episode by tens of units, but in a different draw of future demand and shocks the
+  same change helps about as often as it hurts. The effect is real, but its direction cannot be known when the
+  decision is made.
+- Gains from single changes also do not add up: several changes made together gain much less than their sum.
+- Then no per-decision label (fork outcome, rollout value, advantage) carries a learnable signal. A critic or a
+  search-then-distil target would fit noise.
+
+**Discriminating check:** a fork audit with a second future (`train/m6_fork_audit.py`, design D8). For each sampled
+decision, change it, play both branches to the end on the real future and again on one freshly drawn future shared
+by both branches. Measure:
+- the sign agreement of Δ between the two futures;
+- the correlation of Δ between futures;
+- H1 (the second-future gain of the forks that gained in the first future, times decisions per episode);
+- local and global probes, leave-one-world-out;
+- the RMS of Δ against a start known to have a gradient;
+- coordinated moves against the sum of their singles.
+
+**Outcome branches:**
+- Sign agreement ≥ 0.7 and a local probe passes (`hidden_headroom`): the signal is predictable. Search-then-distil
+  on expected-Δ labels (D12 2A).
+- Sign agreement ≥ 0.7 and only the global probe passes (`global_only`): the agent lacks an observation (D12 2B).
+- Sign agreement < 0.7 with a large RMS Δ (`unstable`): this entry. Per-decision labels need many futures per state
+  (reliability ≈ cross-future correlation r; K ≈ 4 (1 − r) / r futures for reliability 0.8). Treat that class as
+  closed for learning unless a cheaper decision-time search is in scope.
+- H1 ≤ F_ref / 2 and no probe (`exhausted`): no single-change headroom.
+
+**Evidence (EXP-0133, F40 + v15, 24 world-episodes, 6,489 forks):**
+- Sign agreement 0.49 / 0.57 / 0.49 (gates / accept turn / routing).
+- Cross-future correlation of Δ 0.08–0.09 (descriptive count over `fork_rows.jsonl`); no probe passes.
+- RMS Δ ratio F40 / control 1.11.
+- Coordinated moves +1.6 against a singles sum of +38.1.
+- Full-horizon forks are also about 300× less informative per second than E3 (break-even Var(Δ) 0.025 against 7.5).
