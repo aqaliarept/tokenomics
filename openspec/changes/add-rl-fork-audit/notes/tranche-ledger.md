@@ -1,4 +1,4 @@
-# Tranche ledger: add-rl-fork-audit (15.5 vCPU-h, billed; user 2026-11-26 at 10, raised 2026-11-27 to 13.5, then 15.5)
+# Tranche ledger: add-rl-fork-audit (25 vCPU-h (supervisor 2026-11-27 under the user's 100 vCPU-h/day authority); billed)
 
 | run | date | pod | billed vCPU-h | cumulative |
 |---|---|---|---|---|
@@ -6,8 +6,14 @@
 | 5.1 E5 (prereg v22, EXP-0132) | 2026-11-26 | p7scledu5kdxsl, secure cpu5c 4 vCPU, EUR-IS-1; created 23:06:03, SSH +12 s, upload 45 s (1.14 GB staged, ≈ 21 MB/s), install 27 s, job 51 s (23:07:27–23:08:18), terminated 23:08:23; lifetime ≈ 141 s | 0.16 | 0.19 |
 | 7.1 timing seed (prereg v23, EXP-0133) | 2026-11-26 | t8509bdwgn4cbu, secure cpu5c 4 vCPU, EUR-IS-1; created 23:12:23, SSH +26 s, upload 2 s, install 24 s, job 9 min 47 s (23:13:16–23:23:03), terminated 23:23:08; lifetime ≈ 10.8 min; hard stop 15 min = 1.0 vCPU-h, above sizing.md's 0.5 because the upper estimate was ≈ 10 min (42-producer task at H 200 dominates: EXP-0131's 24.2 s/episode × up to 2.6×; `timing.json` is written only at the end) | 0.72 | 0.91 |
 | 8.1 audit, attempt 1: ABORTED in setup, no data (EXP-0133) | 2026-11-27 | 112kspjqxf8zb4, secure cpu5c 16 vCPU, EUR-IS-1. Created 01:41:55, SSH +41 s, upload 4 s. The env install (venv + `pip install -e .[train]`) printed nothing for 5 min, and the watchdog's 5-min install bound killed it at 01:47:41 (earlier installs took 24–27 s). Stopped and terminated 01:47:43; lifetime ≈ 5.8 min; no job started. A retry does not fit the registered size rule: `--mode size --billed-vcpu-h 2.47` gives `run: false`, routing 202 < 250 | 1.56 | 2.47 |
+| 8.1 audit, attempt 2: ABORTED in setup, no data (EXP-0133) | 2026-11-27 | r5ymxx4qupmx7w, secure cpu5c 16 vCPU, EUR-IS-1. Created 07:07:34, SSH +41 s, upload 4 s. The env install passed its 10-min bound (supervisor ruling) at 07:18:20 with pip still running; stopped and terminated 07:18:21; lifetime ≈ 10.8 min; no job started. Not a hang: SSH probes every 30 s showed the torch wheel downloaded in about 1 min (215 MB received by 07:09:25), then `.venv` grew only 12 → 937 MB over 8 min while unpacking (≈ 2 MB/s disk writes); the second pip step (rest of `[train,lp]`) had just started (991 MB, 267 MB received) | 2.88 | 5.35 |
+| infra-2 probe (a): cpu5c 8 vCPU, base image, `--cpu` install | 2026-11-27 | gpblbnvy0h4v46 on host 185.226.156.235, EUR-IS-1. Created 07:20:52, SSH +39 s, upload 2 s, install 27 s, trivial job + dd, terminated 07:22:07; lifetime ≈ 76 s. dd 512 MiB `oflag=direct` 797 MB/s at SSH time, 700 MB/s after the install | 0.17 | 5.52 |
+| infra-2 probe (b): cpu5c 16 vCPU, base image, `--cpu` install | 2026-11-27 | Creates at 07:22, 07:23, 07:26 and 07:28 refused (400 "no longer any instances available": no 16-vCPU cpu5c stock in EUR-IS-1; no pod, 0 billed; orphan list empty). Fifth create: cv1f4us5u74jxr on host 157.157.221.30, created 07:30:27, SSH +11 s, upload 2 s, install 25 s, terminated 07:31:11; lifetime ≈ 45 s. dd 4.2 GB/s at SSH time, 3.6 GB/s after the install | 0.20 | 5.72 |
+| infra-2 probe (c): runpod/pytorch:2.2.0-cu1320-torch2150-ubuntu2404 (no `--cpu`) | 2026-11-27 | Creates at 16 and 8 vCPU (07:23:56, 07:24:07) refused, out of stock; not re-tried because (a) and (b) were fast (the brief runs (c) only if one is slow). 0 billed | 0.00 | 5.72 |
 
 Notes: an earlier 3.1 attempt the same day (22:40) created no pod. REST v1 (`rest.runpod.io`) had been retired
 (infra-1), so it billed 0. Durations come from the timestamped launcher logs
 (`experiments/EXP-0040-rollout-target-stability/artifacts/reread/launch.log`,
 `experiments/EXP-0132-m6-e5-baseline/artifacts/launch.log`). Billed = lifetime × vCPU, rounded up.
+
+infra-2 finding: both aborted 8.1 attempts landed on host 185.226.156.244 (slow unpack, ≈ 2 MB/s effective). Every fast pod ran elsewhere: 3.1 157.157.221.29, 5.1 157.157.221.30, 7.1 157.157.221.30, probe (a) 185.226.156.235, probe (b) 157.157.221.30. The slowness is host-specific, not tied to the 16-vCPU shape.
