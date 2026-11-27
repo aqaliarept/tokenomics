@@ -1,0 +1,162 @@
+# Design: add-credit-horizon-test
+
+## Context
+
+See proposal.md for the motivation and `probes/README.md` for the post-hoc numbers. What shapes the approach:
+
+- **The policy** is M6's result: F40 + v15 turn heads
+  (`/srv/research/tokenomics/experiments/EXP-0126-m6-turn-imitation-v15/artifacts/models.pt`) with EXP-0100's
+  orderer, which samples by a keyed softmax draw also when deployed.
+- **E3** scores each of 4 same-seed siblings by its per-cycle return-to-go against the mean of the other three.
+  M6 read it at discount γ = 0.99.
+- **Recorded score files cannot be reused.** They hold each decision's score projected onto 256 random
+  directions, so they give no step in the model's parameters; and the post-hoc analysis has already read them.
+- **Paired episodes are noisy.** Any change of policy that flips a decision re-rolls the rest of the episode: a
+  single flip moves consumer units by about 72 RMS (EXP-0133). A PPO-sized step is expected to move the mean by
+  a few units, so the test needs steps larger than one PPO step and about 200 paired episodes per arm.
+- **Code that exists:** `m6_onpolicy.OnPolicy` records every producer decision with what
+  `decision_logp` needs to recompute its log-probability; `m6_mappo.orderer_logp` does the same for the orderer;
+  `m6_stage0.advantages` gives E3's advantages for any γ; `m6_stage0c.perturbed` / `eps_for` step a model along
+  a direction and calibrate the step by mean per-decision KL (random directions only, today);
+  `m6_onpolicy.deployed_policies` is the deployed path.
+
+## Goals / Non-Goals
+
+**Goals:**
+- Confirm or refute, on fresh seeds, that E3's gradient is reproducible at a short credit horizon, for the
+  gates and for the orderer.
+- Decide per role whether a step along that gradient improves the whole episode.
+- Leave per-seed full-parameter gradients on disk for later sizing.
+
+**Non-Goals:**
+- Training, a new estimator, a new policy, or any promoted checkpoint.
+- The turn heads and replenish (with every producer head noisy the short-horizon signal is not visible;
+  `probes/README.md`).
+- 42 producers.
+- Tuning γ. The test reads two short discounts fixed in advance.
+
+## Decisions
+
+### D1. One run, two readings, two roles
+- **Part A, reproducibility:** is the short-horizon gradient the same on two halves of fresh seeds?
+- **Part B, direction:** does a step along it change the full-episode outcome of the deployed policy?
+- Roles: **gates** (F40's investment gates; replenish and the turn heads greedy and frozen, as EXP-0130) and
+  **orderer** (EXP-0100's orderer, all its parameters).
+- **Alternative rejected:** a short training pilot at a small γ. It confounds the direction's quality with the
+  optimiser, the clip and the KL anchor, and costs more. The direction test asks one question.
+
+### D2. The gradient set
+- 48 fresh world-episodes × 4 siblings at 12 producers, exploring exactly as EXP-0130: gates tempered at the v9
+  temperatures, the orderer's own draw, full λ with EXP-0110's calibration.
+- Both roles' decisions are random in the same rollouts, so one rollout set serves both.
+- Per seed s, role and γ ∈ {0.5, 0.8, 0.99}: g_s(γ) = (1 / 4) Σ_siblings Σ_decisions A_t(γ) · ∇ log π(a), in
+  the role's full parameter space. A_t(γ) is E3's leave-one-out advantage on the γ-discounted return-to-go. The
+  log-probability is recomputed at the unstepped weights, so this is the plain score-function gradient.
+- The three discounts share the rollouts and the forward passes; only the advantage weights differ.
+- Per-seed gradients are saved (npz), with every sibling's per-cycle rewards.
+- **Why 0.5 and 0.8:** about 2 and 5 cycles of credit, the range in which a decision's effect is still
+  predictable. γ = 0 is the most reproducible and the most short-sighted; 0.5 stands in for it. 0.99 is the
+  objective's own discount and the control.
+
+### D3. Part A reading
+- Per role and γ: the median cosine between the mean gradients of two halves, over 2,000 random equal splits of
+  the 48 seeds, against the 95th percentile of `m6_power.detection`'s zero-signal null at 24 seeds per half.
+- `reproducible` if the median exceeds that percentile, else `not_reproducible`.
+
+### D4. Directions
+- Per role, four unit directions: the mean gradient at γ 0.5, at 0.8, at 0.99, and one seeded random direction
+  (`m6_power.direction`).
+- The random direction calibrates what a matched step in an arbitrary direction does. The γ 0.99 direction
+  shows what the long-horizon estimate gives at this sample size.
+
+### D5. Matched steps
+- For each direction, the step ε is found by bisection (as `m6_stage0c.eps_for`) so that the mean per-decision
+  KL between the unstepped and the stepped policy, on a calibration set of the start's decisions, equals the
+  target: **0.1 and 0.3 on the + side, 0.3 on the − side**. Tolerance 5%. A direction that reaches the search
+  bound is void at that step.
+- Gates: `m6_onpolicy.decision_kl` under the training temperatures. Orderer: the KL of its routing softmax.
+- **Why larger than a PPO step (0.01):** the expected gain of one PPO step is far below the paired noise. A
+  line search along a fixed direction at 10 and 30 times that policy change is what 192 episodes can resolve.
+- **Why KL and not parameter norm:** a gradient direction changes decisions at a far smaller norm than a random
+  one, so equal norms would compare unequal policy changes.
+
+### D6. The evaluation set
+- 192 fresh world-episodes on train-split worlds, under a stage name of their own; the gradient set uses
+  another. A real run checks both against each other and against every earlier M6 stage, as
+  `m6_final_read.seed_problems` does.
+- Every arm plays `m6_onpolicy.deployed_policies`: producer heads greedy, the orderer's keyed draw with the same
+  draw key in every arm.
+- Arms: the unstepped base; per role and direction, + at KL 0.1, + at 0.3 and − at 0.3 (24 arms); and one
+  zero-step arm per role on 8 episodes, which must reproduce the base exactly.
+- Per arm and episode: consumer units, the training reward, death, the end capacity ratio and the run-down and
+  starvation flags (side-effect parameters v2), and the share of greedy decisions that differ from the base.
+- **Reported subsample:** the tempered training policy at + KL 0.3 on 48 episodes, with paired draws. It shows
+  whether the objective the gradient belongs to moved, when the deployed policy did not.
+
+### D7. Statistics
+- Δ_e = units of the stepped arm − units of the base, per episode e.
+- **P** (per direction) = the mean over episodes of the average of Δ_e at + 0.1 and + 0.3. Its standard error
+  is taken over episodes, after averaging the two steps inside each episode.
+- Reported: each arm's mean Δ; the slope [Δ(+0.3) − Δ(−0.3)] / 2; the contrast P(short) − P(0.99), paired by
+  episode (`horizon_matters` when it is ≥ 2 SE); the same on the training reward.
+
+### D8. Part B reading, per role
+
+| Reading | Rule |
+|---|---|
+| `aligned` | P ≥ 3 SE for γ 0.8 or γ 0.5, and at that direction's + arms deaths are not above the base's and the run-down share is not above the base's |
+| `myopic_trap` | P < 0 for both short discounts, and P ≤ −3 SE for at least one |
+| `flat` | anything else; if only a side-effect clause failed, the result names it |
+
+- **Why 3 SE:** two short discounts are two looks. At 3 SE each, a false `aligned` stays under 0.3%.
+- **What it can resolve:** with 192 episodes and 72 units of paired noise, one SE is about 4 to 5 units, so
+  3 SE is 11 to 16 units, 0.3–0.4% of an episode.
+- **How Part A enters:** it does not change the reading. `flat` with a `reproducible` gradient means "real, and
+  it does not convert at these steps"; `flat` with `not_reproducible` means the post-hoc finding did not
+  replicate.
+- These are the defaults; the pre-registration freezes them. A change before data goes to the user.
+
+### D9. Validity guards
+- The zero-step arms equal the base exactly, or the run is `invalid` (exit 2).
+- A real run refuses without the pre-registration pin, the checkpoint SHA-256s, a 40-hex source commit, or with
+  a world outside the train split, or with an overlap between the two sets.
+- Segments are saved and pulled as they finish; the run resumes; `--mode recompute` rebuilds the readings from
+  the pulled rows.
+- No checkpoint is written to a place a later run could load as a candidate.
+
+### D10. Where things live
+- Driver `tokenomics/tokenomics/train/m6_credit_horizon.py`, tests `tokenomics/tests/test_m6_credit_horizon.py`,
+  pre-registration `tokenomics/tokenomics/train/registry/m6_prereg_v24.json`.
+- Sizes, the size rule and the tranche are in sizing.md; decisions and the ledger in `notes/`.
+
+### D11. What each outcome leads to (not tasked)
+- **`aligned` for the gates:** a proposal for a short-horizon E3 pilot. Its best use is where RL has not run
+  (42 producers, after a power check there), because from F40 at 12 the remaining gradient is 28–58% of the one
+  that earned +230 units.
+- **`aligned` for the orderer:** the first usable learning signal for the role; a proposal to train it.
+- **`myopic_trap`:** short-horizon credit is closed for that role, and DIAGNOSTICS 40 gains the mechanism.
+- **`flat`:** RL of that role from this policy at 12 producers stays closed, now also at short horizons.
+- In every case the independent read of F40 + v15 on fresh worlds at 12 and 42 producers remains open; it is
+  not part of this change.
+
+## Risks / Trade-offs
+
+- [A line search along one fixed direction understates what iterated updates could reach] → `flat` is worded
+  "does not convert at the tested steps", and the per-step table is reported.
+- [The direction from 48 seeds is itself noisy, most at γ 0.8] → Part A measures it, and the saved per-seed
+  gradients give the direction's own split-half agreement next to each P.
+- [KL-matched steps may flip few greedy decisions along the random direction] → the share of differing greedy
+  decisions is reported per arm.
+- [Paired noise may exceed the 72 units assumed] → the realised SE is reported; a `flat` reading whose SE is
+  above 8 units is marked underpowered.
+- [The producer's exploration adds noise to the orderer's estimate, since they share rollouts] → that is how the
+  recorded runs were made, and the orderer's estimate was reproducible there; Part A reads it again.
+- [A gain on fresh episodes of training worlds may not hold on other worlds] → the test asks only whether the
+  direction is an ascent direction; generalisation belongs to a later validation read.
+- [The thresholds were written after the post-hoc analysis] → all data of this run are fresh episodes, and the
+  recorded rows are cited as motivation only.
+
+## Open Questions
+
+- How many fresh episodes per training world the stage seeding offers without colliding with earlier stages.
+  Task 1.3 lists them before the pre-registration; it changes which world-episodes are named, not the design.
