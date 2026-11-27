@@ -155,6 +155,29 @@ def test_disjoint_seed_stream(atlas: dict, reserved: dict[str, set[int]]) -> Non
     assert again[0].screened == ow.SKIPPED_SEED
 
 
+def test_m6_indep_confirmation_set_reserved(reserved: dict[str, set[int]],
+                                           monkeypatch: pytest.MonkeyPatch) -> None:
+    """add-m6-independent-read task 1.4: the `m6-indep-v1` pool and timing worlds with their
+    `m6-indep-read` / timing episode seeds are a reserved source (key `m6_indep`, the one the read's
+    own reserved set leaves out); a training draw on one of them is skipped; the real set changes
+    no draw of the training pool (no collision)."""
+    from tokenomics.eval.world_space import sample_worlds
+    from tokenomics.train import m6_indep_read as mi
+
+    real = mi.confirmation_seeds()
+    assert reserved[mi.RESERVED_SOURCE] == real == reserved["m6_indep"]
+    p = sample_worlds(mi.ATLAS_NAME, 12, mi.POOL[12])[0]
+    assert {int(p.seed), *episode_seeds(p.world_id, 2, mi.STAGE)} <= real <= ow.reserved_union()
+    fresh = ow.fresh_candidates(23, pool=4)
+    for seed in (fresh[0].point.seed, fresh[0].episodes[1]):  # a world seed, an episode seed
+        monkeypatch.setattr(mi, "confirmation_seeds", lambda s=seed: real | {int(s)})
+        again = ow.fresh_candidates(23, pool=4)
+        assert again[0].screened == ow.SKIPPED_SEED and again[1].world == fresh[1].world
+    without = set().union(*(v for k, v in reserved.items() if k != mi.RESERVED_SOURCE))
+    assert not real & {s for c in ow.fresh_candidates(23, reserved=without)
+                       for s in (c.point.seed, *c.episodes)}
+
+
 def test_reserved_sources_complete(reserved: dict[str, set[int]]) -> None:
     """Every source's world and episode seeds are in the reserved set (review round 1)."""
     from tokenomics.eval.registry import REGISTRY_V1, REGISTRY_V2, load_registry

@@ -283,3 +283,487 @@ def test_resume_with_gap_never_replays_a_played_world() -> None:
     assert m.exit_status(sels) == 0
     assert not any(k[0] in (ws[0], ws[5]) for k in keys) and len(keys) == len(set(keys))
     assert [d.world for d in sels[12].kept] == [ws[0], ws[2], ws[3], ws[4], ws[5]]
+
+
+# --- task 1.2: arms, jobs, segments, blind resume, timing, size, refusals ---
+
+TARGETS = {12: 2, 42: 1}
+FLOORS = {12: 1, 42: 1}
+TURN = "/srv/research/tokenomics/experiments/EXP-0126-m6-turn-imitation-v15/artifacts/models.pt"
+START = "/srv/research/tokenomics/experiments/EXP-0110-m6-stage0/artifacts/start_models.pt"
+
+
+class Crash(BaseException):
+    """A pod dying mid-run: escapes the job's failure handling."""
+
+
+def _fake(*, crash_after: int | None = None, calls: list | None = None, digest: Mapping[tuple, str] | None = None,
+          fail: set | None = None, dead: set | None = None) -> m.JobFn:
+    """A deterministic fake episode for every arm (bar rows as `_row`); `digest` overrides a (world, arm)'s demand
+    digest, `fail` makes a (world, arm) job a failure row."""
+    n = [0]
+
+    def fake(job: Mapping[str, Any]) -> dict[str, str]:
+        n[0] += 1
+        if crash_after is not None and n[0] > crash_after:
+            raise Crash()
+        if calls is not None:
+            calls.append(m.job_key(job))
+        if fail and (job["world"], job["arm"]) in fail:
+            from tokenomics.eval.contract import ContractViolation, job_failure
+
+            return job_failure(job, ContractViolation("action_space", "NaN")).to_dict()
+        if job["arm"] == m.BAR:
+            row = _row(job, fill=0.8, dead=bool(dead) and job["world"] in dead and job["replicate"] == 1)
+        else:
+            row = {**_row(job, fill=0.9), "arm": job["arm"], "subject": f"{job['arm']}@h{job['horizon']}"}
+        if digest and (job["world"], job["arm"]) in digest:
+            row["demand_digest"] = digest[(job["world"], job["arm"])]
+        row["seconds"] = "0.1"
+        return row
+
+    fake.__name__ = "fake"
+    return fake
+
+
+def _run(out: Path, job_fn: m.JobFn, **kw: Any) -> int:
+    args = dict(turn_models=TURN, start_models=START, ledger=out / "no_ledger.json", dry_run=True, pools=POOLS,
+                targets=TARGETS, floors=FLOORS, horizons=H, reserved=NO_RESERVED, job_fn=job_fn, segment_rows=2,
+                log=lambda s: None)
+    args.update(kw)
+    return m.run(out, **args)
+
+
+def test_registered_checkpoints_match_exp0131() -> None:
+    from tokenomics.train import m6_final_read as fr
+
+    assert m.TURN_MODELS_SHA256 == fr.TURN_MODELS_SHA256 and m.START_MODELS_SHA256 == fr.REPLENISH_MODELS_SHA256
+    assert m.arm_models(m.IMIT, "T", "S") == {"turn_models": "S", "replenish_models": "S", "models": "S"}
+    assert m.arm_models(m.F40_DEF, "T", "S")["turn_models"] == "T"
+
+
+def test_candidate_jobs_need_the_selection_hash(tmp_path: Path) -> None:
+    plan = m.Plan({12: [m.DECIDING, m.IMIT], 42: [m.DECIDING]}, {12: 1, 42: 1})
+    sel = tmp_path / m.SELECTION_FILE
+    with pytest.raises(ValueError, match="no recorded selection"):
+        m.candidate_jobs(sel, "", plan, H, TURN, START)
+    with pytest.raises(FileNotFoundError):
+        m.candidate_jobs(sel, "0" * 64, plan, H, TURN, START)  # no selection file yet
+    doc, sha, _ = m.run_screen(tmp_path, _player(), dry_run=True, pools=POOLS, horizons=H, targets=TARGETS,
+                               floors=FLOORS, reserved=NO_RESERVED)
+    with pytest.raises(ValueError, match="SHA-256"):
+        m.candidate_jobs(sel, "0" * 64, plan, H, TURN, START)
+    jobs = m.candidate_jobs(sel, sha, plan, H, TURN, START)
+    kept12 = doc["sizes"]["12"]["kept"]
+    assert {j["world"] for j in jobs} == {kept12[0], doc["sizes"]["42"]["kept"][0]}  # the first n kept only
+    assert [j["size"] for j in jobs] == sorted((j["size"] for j in jobs), reverse=True)  # longest first
+    assert len(jobs) == 2 * 2 * 2 + 2 * 2 * 1
+    assert {(j["world"], j["episode"], j["replicate"]) for j in jobs if j["arm"] == m.IMIT} == \
+        {(j["world"], j["episode"], j["replicate"]) for j in jobs if j["arm"] == m.DECIDING and j["size"] == 12}
+    # a screen that stops (below the floor) yields no candidate job
+    doc3, sha3, _ = m.run_screen(tmp_path / "x", _player(dead=set(_playable(_pools(), 12))), dry_run=True,
+                                 pools=POOLS, horizons=H, targets=TARGETS, floors=FLOORS, reserved=NO_RESERVED)
+    assert doc3["exit_status"] == m.NO_ELIGIBLE_EXIT
+    with pytest.raises(ValueError, match="exit 3"):
+        m.candidate_jobs(tmp_path / "x" / m.SELECTION_FILE, sha3, plan, H, TURN, START)
+
+
+def test_run_lock_precedes_learned_rows(tmp_path: Path) -> None:
+    calls: list = []
+    assert _run(tmp_path, _fake(calls=calls)) == 0
+    lock = json.loads((tmp_path / m.LOCK_FILE).read_text())
+    sel = (tmp_path / m.SELECTION_FILE).read_bytes()
+    assert lock["selection_sha256"] == hashlib.sha256(sel).hexdigest()
+    first_learned = next(i for i, k in enumerate(calls) if k[3] != m.BAR)
+    assert all(k[3] != m.BAR for k in calls[first_learned:])  # no bar job after the first learned one
+    rows = [json.loads(x) for x in (tmp_path / m.ROWS_FILE).read_text().splitlines()]
+    assert {r["arm"] for r in rows} == set(m.ARMS)
+    assert len(rows) == (2 + 1) * 2 * 2 * 4  # read worlds × episodes × replicates × arms
+    reading = json.loads((tmp_path / m.READING_FILE).read_text())
+    assert reading["invalid"] == [] and reading["not_a_reading"] is True
+    # learned segments without the lock: invalid
+    (tmp_path / m.LOCK_FILE).unlink()
+    assert _run(tmp_path, _fake()) == m.INVALID_EXIT
+    assert json.loads((tmp_path / m.READING_FILE).read_text())["invalid"] == [
+        "learned rows exist without a selection lock"]
+
+
+def test_digest_difference_invalidates(tmp_path: Path) -> None:
+    w = _playable(_pools(), 12)[0]
+    assert _run(tmp_path, _fake(digest={(w, m.F40_DEF): "other"})) == m.INVALID_EXIT
+    reading = json.loads((tmp_path / m.READING_FILE).read_text())
+    assert reading["reading"] == m.INVALID and "digests differ" in reading["invalid"][0]
+
+
+def test_failed_job_invalidates(tmp_path: Path) -> None:
+    w = _playable(_pools(), 12)[1]
+    assert _run(tmp_path, _fake(fail={(w, m.DECIDING)})) == m.INVALID_EXIT
+    reading = json.loads((tmp_path / m.READING_FILE).read_text())
+    assert any("failed jobs" in p for p in reading["invalid"])
+
+
+def test_rows_problems_missing_foreign_horizon() -> None:
+    job = {"world": "w", "episode": 1, "replicate": 0, "arm": m.DECIDING, "horizon": 6}
+    row = {**_row(job), "arm": m.DECIDING}
+    exp = {m.job_key(job): 6}
+    assert m.rows_problems([row], exp) == []
+    assert any("no row" in p for p in m.rows_problems([], exp))
+    assert any("not jobs" in p for p in m.rows_problems([row, {**row, "world": "v"}], exp))
+    assert any("duplicate" in p for p in m.rows_problems([row, row], exp))
+    assert any("horizon" in p for p in m.rows_problems([{**row, "horizon": "7"}], exp))
+
+
+def _rows(d: Path, drop: tuple[str, ...] = (m.FINISHED_AT,)) -> list[dict[str, Any]]:
+    return [{k: v for k, v in json.loads(x).items() if k not in drop} for x in (d / m.ROWS_FILE).read_text().splitlines()]
+
+
+def _cmp_dirs(a: Path, b: Path) -> None:
+    assert _rows(a) == _rows(b)  # identical but for the learned rows' wall-clock stamps
+    for name in (m.SELECTION_FILE, m.LOCK_FILE):
+        if name == m.LOCK_FILE:
+            assert json.loads((a / name).read_text())["selection_sha256"] == \
+                json.loads((b / name).read_text())["selection_sha256"]
+        else:
+            assert (a / name).read_bytes() == (b / name).read_bytes(), name
+
+
+@pytest.mark.parametrize("crash_after", [3, 14, 40])  # first wave; second wave; inside the learned arms
+def test_resumed_run_completes_to_identical_rows(tmp_path: Path, crash_after: int) -> None:
+    dead = {_playable(_pools(), 12)[0]}  # one dropped world: the screen takes a second wave (12 + 4 bar jobs)
+    assert _run(tmp_path / "a", _fake(dead=dead)) == 0
+    with pytest.raises(Crash):
+        _run(tmp_path / "b", _fake(crash_after=crash_after, dead=dead))
+    saved = {m.job_key(r) for kind in ("bar", "arms") for r in m.load_segments(tmp_path / "b", kind)}
+    calls: list = []
+    assert _run(tmp_path / "b", _fake(calls=calls, dead=dead)) == 0
+    _cmp_dirs(tmp_path / "a", tmp_path / "b")
+    assert bool(saved) == (crash_after > 12) and not saved & set(calls)  # nothing saved is played again
+    if crash_after > 16:
+        assert {k for k in saved if k[3] != m.BAR}  # learned segments were saved before the crash
+    again: list = []
+    before = (tmp_path / "b" / m.ROWS_FILE).read_bytes()
+    assert _run(tmp_path / "b", _fake(calls=again, dead=dead)) == 0 and again == []  # complete: plays nothing
+    assert (tmp_path / "b" / m.ROWS_FILE).read_bytes() == before  # a resume reuses the saved rows byte for byte
+
+
+def test_resume_refuses_other_pins(tmp_path: Path) -> None:
+    with pytest.raises(Crash):
+        _run(tmp_path, _fake(crash_after=30))
+    with pytest.raises(ValueError, match="reserved_sha256"):
+        _run(tmp_path, _fake(), reserved={"other": {123}})  # another reserved-seed digest
+    with pytest.raises(ValueError, match="source_commit"):
+        _run(tmp_path, _fake(), source_commit="b" * 40)
+    with pytest.raises(ValueError, match="plan"):
+        _run(tmp_path, _fake(), arms=[m.DECIDING])
+    with pytest.raises(ValueError, match="job_fingerprint"):
+        other = _fake()
+        other.__name__ = "other"
+        _run(tmp_path, other)
+    # learned rows that are not jobs of this read
+    seg = tmp_path / m.SEGMENTS / "arms_0099.jsonl"
+    seg.write_text(json.dumps({**_row({"world": "ws-x", "episode": 1, "replicate": 0, "horizon": 6}),
+                               "arm": m.DECIDING}) + "\n")
+    with pytest.raises(ValueError, match="not jobs of this read"):
+        _run(tmp_path, _fake())
+
+
+def test_partial_bar_wave_on_resume_is_invalid(tmp_path: Path) -> None:
+    with pytest.raises(Crash):
+        _run(tmp_path, _fake(crash_after=30))
+    seg = sorted((tmp_path / m.SEGMENTS).glob("bar_*.jsonl"))[0]
+    lines = seg.read_text().splitlines()
+    seg.write_text("\n".join(lines[:-1]) + "\n")  # a world with only some of its bar rows
+    assert _run(tmp_path, _fake()) == m.INVALID_EXIT
+    assert json.loads((tmp_path / m.READING_FILE).read_text())["reading"] == m.INVALID
+
+
+def _real_refusal_setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: str) -> dict[str, Any]:
+    from tokenomics.eval.provenance import sha256_file
+
+    pre = tmp_path / "prereg.json"
+    pre.write_text("{}\n")
+    t, s = tmp_path / "t.pt", tmp_path / "s.pt"
+    t.write_bytes(b"t")
+    s.write_bytes(b"s")
+    monkeypatch.setattr(m, "PREREG_V27_PATH", pre)
+    monkeypatch.setattr(m, "PREREG_V27_SHA256", sha256_file(str(pre)))
+    monkeypatch.setattr(m, "TURN_MODELS_SHA256", sha256_file(str(t)))
+    monkeypatch.setattr(m, "START_MODELS_SHA256", sha256_file(str(s)))
+    ledger = tmp_path / "ledger.json"
+    entry = {"key": m.LEDGER_KEY, "status": status, "prereg": m.PREREG_V27_SHA256,
+             "turn_models_sha256": m.TURN_MODELS_SHA256, "replenish_models_sha256": m.START_MODELS_SHA256}
+    ledger.write_text(json.dumps({"entries": [entry]}))
+    sizes = tmp_path / "sizes.json"
+    sizes.write_text(json.dumps({"format": m.SIZES_FORMAT, "dry_run": False, "run": True,
+                                 "plan": m.default_plan().to_dict()}))
+    return {"turn_models": str(t), "start_models": str(s), "ledger": ledger, "sizes_path": sizes,
+            "source_commit": "a" * 40}
+
+
+def test_closed_ledger_entry_refuses_a_launch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    kw = _real_refusal_setup(tmp_path, monkeypatch, "done")
+    assert m.ledger_problems(kw["ledger"])
+    with pytest.raises(ValueError, match="ledger"):
+        m.run(tmp_path / "out", **kw, reserved=NO_RESERVED, job_fn=_fake(), log=lambda s: None)
+    assert not (tmp_path / "out" / m.RUN_FILE).exists()  # refused before anything is written
+    kw = _real_refusal_setup(tmp_path, monkeypatch, "pending")
+    assert m.ledger_problems(kw["ledger"]) == []
+    led = json.loads(kw["ledger"].read_text())
+    led["entries"].append({**led["entries"][0], "status": "done"})  # a closed entry beside the pending one
+    kw["ledger"].write_text(json.dumps(led))
+    assert m.ledger_problems(kw["ledger"])
+
+
+def test_real_run_refusals(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    kw = _real_refusal_setup(tmp_path, monkeypatch, "pending")
+
+    def refused(match: str, **over: Any) -> None:
+        with pytest.raises(ValueError, match=match):
+            m.run(tmp_path / "out", **{**kw, **over}, reserved=NO_RESERVED, job_fn=_fake(), log=lambda s: None)
+
+    refused("40-hex", source_commit="abc")
+    refused("--turn-models SHA-256", turn_models=kw["start_models"])
+    refused("filter", pools=POOLS)
+    refused("--sizes", sizes_path=None)
+    monkeypatch.setattr(m, "PREREG_V27_SHA256", "0" * 64)
+    refused("pinned SHA-256")
+    monkeypatch.setattr(m, "PREREG_V27_SHA256", None)
+    refused("no pinned")
+    # a collision with a reserved seed names the seed (the screen's skip keeps it from happening by construction)
+    e = {"id": "w", "world_seed": 5, "episode_seeds": [6, 7]}
+    assert m.collision_problems([e], {"src": {7}}) == ["w: episode seed 7 is reserved (src)"]
+
+
+LOADED = {12: 137, 42: 63}  # 1.1's offline load-filter counts
+
+
+def _timing(seconds: Mapping[int, Mapping[str, float]], **kw: Any) -> dict[str, Any]:
+    return {"format": m.TIMING_FORMAT, "dry_run": False, "invalid": [],
+            "seconds": {str(s): dict(a) for s, a in seconds.items()},
+            "load_filter": {str(s): {"pass_rho": n} for s, n in LOADED.items()}, **kw}
+
+
+SEC = {12: {m.BAR: 1.0, m.DECIDING: 8.0, m.F40_DEF: 8.0, m.IMIT: 8.0},
+       42: {m.BAR: 15.0, m.DECIDING: 47.0, m.F40_DEF: 47.0, m.IMIT: 47.0}}
+
+
+def test_size_rule_default_fits_sizing_md() -> None:
+    d = m.size_rule(_timing(SEC), 0.0)
+    assert d["run"] and d["cuts"] == [] and d["plan"] == m.default_plan().to_dict()
+    # the screen at its upper bound (every loaded draw), sizing.md's 80 / 40 reported beside it
+    assert d["screen_draws_upper_bound"] == {"12": 137, "42": 63}
+    assert d["estimate"]["cpu_seconds_total"] == pytest.approx(137 * 4 * 1 + 63 * 4 * 15 + 4608 + 13536)
+    assert d["estimate_sizing_md_screen"]["cpu_seconds_total"] == pytest.approx(320 + 2400 + 4608 + 13536)
+    with pytest.raises(ValueError, match="load-filter"):
+        m.size_rule({**_timing(SEC), "load_filter": {}}, 0.0)
+    assert d["stop_vcpu_h"] == pytest.approx(1.5 * d["estimate"]["billed_vcpu_h"])
+
+
+def test_size_rule_cuts_in_registered_order_and_refuses_below_floors() -> None:
+    t = _timing(SEC)
+    est = m.estimate
+
+    def cfg_after(cuts: list[str], w42: int = 24) -> m.SizeConfig:
+        c = m.SizeConfig(worlds={12: 48, 42: w42}, screen_draws=dict(LOADED))
+        for name in cuts:
+            m._cut(c, name)
+        return c
+
+    seen = []
+    for cuts in (["imit@42"], ["imit@42", "f40_def@42"]):
+        # a budget that fits exactly after these cuts
+        bill = est(t, cfg_after(cuts))["billed_vcpu_h"]
+        d = m.size_rule(t, 15.0 - 1.5 * bill - 1e-9)
+        assert d["run"] and d["cuts"] == cuts
+        seen.append(d["plan"])
+    assert seen[1]["arms"]["42"] == [m.DECIDING] and seen[1]["arms"]["12"] == list(m.LEARNED_ARMS)
+    # then the worlds at 42, one at a time
+    bill = est(t, cfg_after(["imit@42", "f40_def@42"], 20))["billed_vcpu_h"]
+    d = m.size_rule(t, 15.0 - 1.5 * bill - 1e-9)
+    assert d["run"] and d["cuts"] == ["imit@42", "f40_def@42", "worlds@42:24->20"] and d["plan"]["worlds"]["42"] == 20
+    # then imit at 12, the worlds at 42 held at the floor
+    bill = est(t, cfg_after(["imit@42", "f40_def@42", "imit@12"], 16))["billed_vcpu_h"]
+    d = m.size_rule(t, 15.0 - 1.5 * bill - 1e-9)
+    assert d["run"] and d["cuts"] == ["imit@42", "f40_def@42", "worlds@42:24->16", "imit@12"]
+    assert d["plan"]["arms"]["12"] == [m.DECIDING, m.F40_DEF] and d["plan"]["worlds"] == {"12": 48, "42": 16}
+    # nothing more to cut: the read does not run, with the shortfall and the default sizes' cost
+    d = m.size_rule(t, 15.0 - 1.5 * bill + 0.01)
+    assert not d["run"] and d["reason"].startswith("the estimate after every cut")
+    assert d["shortfall"]["default_vcpu_h"] == pytest.approx(d["default_estimate"]["billed_vcpu_h"])
+    assert d["plan"]["arms"]["42"] == [m.DECIDING] and m.BAR not in str(d["cuts"])  # never the deciding arm / bar
+    # below the floors (a configuration holding fewer worlds than the floor)
+    d = m.size_rule(t, 0.0, m.SizeConfig(worlds={12: 30, 42: 24}))
+    assert not d["run"] and d["reason"].startswith("below the floors")
+    # an invalid timing never sizes a run
+    assert not m.size_rule(_timing(SEC, invalid=["x"]), 0.0)["run"]
+
+
+def test_run_size_refuses_dry_timing_and_exits_3(tmp_path: Path) -> None:
+    p = tmp_path / "timing.json"
+    p.write_text(json.dumps(_timing(SEC, dry_run=True)))
+    with pytest.raises(ValueError, match="real timing"):
+        m.run_size(p, 0.0, tmp_path, log=lambda s: None)
+    assert m.run_size(p, 0.0, tmp_path, dry_run=True, log=lambda s: None) == 0
+    p.write_text(json.dumps(_timing(SEC)))
+    assert m.run_size(p, 14.9, tmp_path, log=lambda s: None) == m.SIZE_EXIT
+    sizes = json.loads((tmp_path / "sizes.json").read_text())
+    assert sizes["run"] is False and sizes["dry_run"] is False
+    assert _run(tmp_path / "r", _fake(), sizes_path=tmp_path / "sizes.json") == m.SIZE_EXIT  # never plays
+
+
+def test_play_job_arms_and_contract(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every arm on one real world-episode (horizon 6): equal digests, the reward's terms, `imit` without turns; an
+    action outside its space or untracked reward terms -> a failure row."""
+    pools = m.build_pools(dry_run=True, pools={12: 3}, reserved=NO_RESERVED)
+    d = next(x for x in pools[12] if x.screened is None)
+    e = d.entry()
+    ent = {"id": e.id, "size": e.size, "regime": e.regime, "world_seed": e.world_seed,
+           "episode_seeds": [d.episodes[0]], "generator": e.generator}
+    jobs = [j for j in m.learned_jobs(ent, m.LEARNED_ARMS, 6, TURN, START) if j["replicate"] == 0]
+    rows = [m.play_job(j) for j in [*jobs, m.bar_jobs(d, 6)[0]]]
+    assert not any(m.is_failure(r) for r in rows), rows
+    assert [r["arm"] for r in rows] == [*m.LEARNED_ARMS, m.BAR]
+    assert len({(r["demand_digest"], r["shock_digest"]) for r in rows}) == 1
+    for r in rows:
+        assert float(r["term_units"]) == float(r["units"]) and r["flag_dead"] == r["dead"]
+        assert {"term_rundown", "term_starving", "term_death", "flag_rundown", "flag_starved",
+                "holding_units_per_cycle"} <= set(r)
+    assert m.digest_problems(rows) == []
+    # an action outside its space: the contract monitor's failure row
+    from tokenomics.train import m6_onpolicy as op
+
+    import numpy as np
+
+    real = op.deployed_policies
+
+    def nan_action(env: Any, agent: str) -> Any:
+        return np.full(env.spec_.producing_action_dim, np.nan, dtype=np.float32)
+
+    def bad(model: Any, om: Any) -> dict[str, Any]:
+        return {**real(model, om), "producing": nan_action}
+
+    monkeypatch.setattr(op, "deployed_policies", bad)
+    r = m.play_job(jobs[0])
+    assert m.is_failure(r) and r["subject"] == m.DECIDING and r["check"] != "exception", r
+    monkeypatch.setattr(op, "deployed_policies", real)
+    # reward terms that are not tracked
+    monkeypatch.setattr(m, "_reward_terms", lambda tracker: __import__("contextlib").nullcontext())
+    r = m.play_job(jobs[1])
+    assert m.is_failure(r) and "reward terms" in r["message"]
+
+
+def test_timing_dry_run(tmp_path: Path) -> None:
+    """--mode timing at horizon 6 on tiny pools: every arm per size, the timing worlds outside the pool, the
+    load-filter counts computed."""
+    assert m.run_timing(tmp_path, turn_models=TURN, start_models=START, workers=1, dry_run=True,
+                        horizons={12: 6, 42: 6}, pools={12: 6, 42: 4}, reserved=NO_RESERVED,
+                        log=lambda s: None) == 0
+    t = json.loads((tmp_path / "timing.json").read_text())
+    assert t["invalid"] == [] and set(t["seconds"]) == {"12", "42"}
+    assert all(set(t["seconds"][s]) == set(m.ARMS) for s in ("12", "42"))
+    pools = m.build_pools(dry_run=True, pools={12: 6, 42: 4}, reserved=NO_RESERVED)
+    assert t["load_filter"]["12"] == m.pool_summary(pools[12])
+    pool_worlds = {d.world for ds in pools.values() for d in ds}
+    for s in ("12", "42"):
+        assert t["worlds"][s]["world"].startswith(f"ws-{m.TIMING_ATLAS}-{s}-")
+        assert t["worlds"][s]["world"] not in pool_worlds and t["worlds"][s]["rho"] > m.RHO_LOADED
+    assert int(t["worlds"]["12"]["world_seed"]) not in m.pool_seeds(pools)
+    sizes = m.size_rule(t, 0.0)
+    assert sizes["dry_run"] is True
+
+
+def test_confirmation_seeds_cover_the_set() -> None:
+    from tokenomics.eval.world_space import episode_seeds, sample_worlds
+
+    seeds = m.confirmation_seeds()
+    p = sample_worlds(m.ATLAS_NAME, 42, m.POOL[42])[-1]
+    assert int(p.seed) in seeds and set(episode_seeds(p.world_id, 2, m.STAGE)) <= seeds
+    t = sample_worlds(m.TIMING_ATLAS, 12, m.TIMING_POOL)[0]
+    assert int(t.seed) in seeds and set(episode_seeds(t.world_id, 2, m.TIMING_STAGE)) <= seeds
+    assert len(seeds) == (192 + 96 + 2 * m.TIMING_POOL) * 3
+
+
+def test_dry_filters_one_size_one_episode(tmp_path: Path) -> None:
+    """Task 1.5's dry shape: 12 producers only, one episode per world, the bar and f40_v15."""
+    assert _run(tmp_path, _fake(), pools={12: 6}, episodes=1, arms=[m.DECIDING]) == 0
+    rows = [json.loads(x) for x in (tmp_path / m.ROWS_FILE).read_text().splitlines()]
+    assert len(rows) == 2 * 1 * 2 * 2 and {r["arm"] for r in rows} == {m.BAR, m.DECIDING}
+    sel = json.loads((tmp_path / m.SELECTION_FILE).read_text())
+    assert set(sel["sizes"]) == {"12"} and sel["inputs"]["episodes_per_world"] == 1
+    assert json.loads((tmp_path / m.RUN_FILE).read_text())["plan"] == {"arms": {"12": [m.DECIDING]},
+                                                                       "worlds": {"12": 48}}
+
+
+def test_resume_with_another_selection_is_invalid(tmp_path: Path) -> None:
+    """After the lock, a resumed screen must rebuild the locked selection: an edited bar row is invalid."""
+    with pytest.raises(Crash):
+        _run(tmp_path, _fake(crash_after=30))
+    assert (tmp_path / m.LOCK_FILE).exists()
+    seg = sorted((tmp_path / m.SEGMENTS).glob("bar_*.jsonl"))[0]
+    rows = [json.loads(x) for x in seg.read_text().splitlines()]
+    rows[0]["units"] = "1.0"  # same keys, another value
+    seg.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    locked = (tmp_path / m.SELECTION_FILE).read_bytes()
+    assert _run(tmp_path, _fake()) == m.INVALID_EXIT
+    assert "the lock holds" in json.loads((tmp_path / m.READING_FILE).read_text())["invalid"][0]
+    assert (tmp_path / m.SELECTION_FILE).read_bytes() == locked  # the locked selection is never overwritten
+
+
+def test_lock_predates_every_learned_row(tmp_path: Path) -> None:
+    assert _run(tmp_path, _fake()) == 0
+    lock = json.loads((tmp_path / m.LOCK_FILE).read_text())
+    learned = [r for r in _rows(tmp_path, ()) if r["arm"] != m.BAR]
+    assert learned and all(m.FINISHED_AT in r for r in learned)
+    assert lock["locked"] <= min(float(r[m.FINISHED_AT]) for r in learned)
+    assert all(m.FINISHED_AT not in r for r in _rows(tmp_path, ()) if r["arm"] == m.BAR)
+    assert m.lock_order_problems(lock, learned) == []
+    assert m.lock_order_problems({"locked": 1e12}, learned)  # a lock after the rows
+    assert m.lock_order_problems(lock, [{k: v for k, v in learned[0].items() if k != m.FINISHED_AT}])
+
+
+def test_run_plays_the_sizes_plan(tmp_path: Path) -> None:
+    """A sizes.json with cuts (imit@42, fewer worlds at 42) is what the run plays."""
+    plan = {"arms": {"12": list(m.LEARNED_ARMS), "42": [m.DECIDING, m.F40_DEF]}, "worlds": {"12": 2, "42": 1}}
+    sizes = tmp_path / "sizes.json"
+    sizes.write_text(json.dumps({"format": m.SIZES_FORMAT, "dry_run": True, "run": True, "plan": plan}))
+    assert _run(tmp_path / "r", _fake(), sizes_path=sizes, targets={12: 2, 42: 2}) == 0
+    sel = json.loads((tmp_path / "r" / m.SELECTION_FILE).read_text())
+    assert len(sel["sizes"]["42"]["kept"]) == 2  # the screen still keeps its target (never cut)
+    rows = _rows(tmp_path / "r")
+    r42 = [r for r in rows if r["world"] in sel["sizes"]["42"]["kept"]]
+    assert {r["world"] for r in r42} == {sel["sizes"]["42"]["kept"][0]}
+    assert {r["arm"] for r in r42} == {m.BAR, m.DECIDING, m.F40_DEF}
+    assert {r["arm"] for r in rows if r["world"] in sel["sizes"]["12"]["kept"]} == set(m.ARMS)
+    assert json.loads((tmp_path / "r" / m.RUN_FILE).read_text())["plan"] == plan
+
+
+def test_collision_refuses_before_any_learned_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(m, "collision_problems", lambda entries, reserved: ["w: world seed 5 is reserved (src)"])
+    calls: list = []
+    with pytest.raises(ValueError, match="world seed 5"):
+        _run(tmp_path, _fake(calls=calls))
+    assert not (tmp_path / m.LOCK_FILE).exists() and not m.load_segments(tmp_path, "arms")
+    assert all(k[3] == m.BAR for k in calls)
+
+
+def test_invalid_screen_writes_invalid_reading(tmp_path: Path) -> None:
+    w = _playable(_pools(), 12)[0]
+    calls: list = []
+    assert _run(tmp_path, _fake(calls=calls, fail={(w, m.BAR)})) == m.INVALID_EXIT
+    reading = json.loads((tmp_path / m.READING_FILE).read_text())
+    assert reading["reading"] == m.INVALID and reading["invalid"] == ["the bar screen is invalid"]
+    assert all(k[3] == m.BAR for k in calls) and not (tmp_path / m.LOCK_FILE).exists()
+
+
+def test_run_invalid_when_lock_is_later_than_a_learned_row(tmp_path: Path) -> None:
+    """`run` wires the lock-order check: a lock stamped after the first learned row makes the re-run invalid."""
+    assert _run(tmp_path, _fake()) == 0
+    lock_path = tmp_path / m.LOCK_FILE
+    lock = json.loads(lock_path.read_text())
+    first = min(float(r[m.FINISHED_AT]) for r in _rows(tmp_path, ()) if r["arm"] != m.BAR)
+    lock_path.write_text(json.dumps({**lock, "locked": first + 1.0}))  # selection_sha256 unchanged
+    calls: list = []
+    assert _run(tmp_path, _fake(calls=calls)) == m.INVALID_EXIT and calls == []
+    reading = json.loads((tmp_path / m.READING_FILE).read_text())
+    assert reading["reading"] == m.INVALID and "selection lock" in reading["invalid"][0]
+    assert "later than the first learned row" in reading["invalid"][0]
