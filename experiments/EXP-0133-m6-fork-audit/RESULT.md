@@ -73,6 +73,12 @@ common factor of 0.90. Routing is the binding group: it needs 27 of its 30 forks
 For comparison, the four cuts with the single forks at full default size (factor 1.0) would estimate 8.91, and the
 full default sizes 11.05 (stop 16.6).
 
+**Tranche raised (user, 2026-11-27; after this timing, before any audit data): 13.5 vCPU-h.** Rerun of `--mode size`
+on this `timing.json` with 0.91 billed (prereg v23 `dcaf3f65…`) → `artifacts/sizes.json`, **`run: true`**: same four
+cuts and a common factor of 0.929 (gates 20 each, accept bits 27, priority swaps 12, routing 27 per episode,
+coordinated 8); second-future forks gates 576 / accept turn 374 / routing 259 (all ≥ 250); estimate **8.37 vCPU-h**
+(limit 8.39), hard stop **12.56 vCPU-h**. The tranche-10 output is kept as `artifacts/sizes_tranche10.json`.
+
 ## Run
 
 - Code `51b5f1be`, `python -m tokenomics.train.m6_fork_audit --mode timing --workers 4`.

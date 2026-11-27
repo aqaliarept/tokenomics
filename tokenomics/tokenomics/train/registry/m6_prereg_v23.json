@@ -116,7 +116,7 @@
   "stop_factor": 1.5,
   "train_draws": 2,
   "train_share": 0.03,
-  "tranche_vcpu_h": 10.0,
+  "tranche_vcpu_h": 13.5,
   "worlds_12": [
    [
     "ws-atlas-v1-12-0005",
@@ -668,7 +668,8 @@
   "7. (second ruling, on the 6.6 report) The second future keeps sizing.md's absolute counts (634 / 422 / 288) and the 250 floor, drawn only from the 15 world-episodes where the fork rule accepts the pattern AND a resample changes demand. The 4 scripted-only world-episodes get no second-future forks (identical futures agree in sign trivially); their single forks play the realised future, flagged `scripted_demand`, are reported (clairvoyant bound, D9) and never enter H1, sign agreement or the probes. Sizing.md's cost cuts follow mechanically from the measured timing; the hard stop is the experiment task's watchdog.",
   "8. (review rulings) Timing: each 12-producer arm on its median-cost and slowest forkable world-episode by EXP-0130's recorded per-episode time, costs scaled by (arm sample mean / world time), the larger estimate taken; the 42-producer arm keeps one world; the picks, scaling and recorded inputs are frozen here and written into timing.json.",
   "9. (review) Realised second-future forks per group are reported; below sf_floor a group reads inconclusive (below_floor). --mode size refuses a timing.json with inexact null forks. Every refusal exits 2.",
-  "10. (review) The shocked-only guard turns a headroom reading inconclusive only when calm shows no headroom (calm H1 <= f_ref / 2 on >= 30 non-zero calm forks); fewer calm forks keep the pooled reading, flagged calm_underpowered. H1's decisions per episode over the 15 forkable episodes is reported beside the registered one. The probe's >= 2 worlds clause is approved."
+  "10. (review) The shocked-only guard turns a headroom reading inconclusive only when calm shows no headroom (calm H1 <= f_ref / 2 on >= 30 non-zero calm forks); fewer calm forks keep the pooled reading, flagged calm_underpowered. H1's decisions per episode over the 15 forkable episodes is reported beside the registered one. The probe's >= 2 worlds clause is approved.",
+  "11. (user decision, 2026-11-27) The tranche is raised from 10 to 13.5 vCPU-h. Made after the timing seed (EXP-0133: a 12-producer fork costs about 3.3 s, about 1.6x sizing.md's assumed 2.0 s; at 10 vCPU-h every registered cut left the second future at 288 / 192 / 134, below the 250 floor, run false) and before any audit data. The user chose it from three options (raise the tranche / drop routing / stop). Nothing else changes: the floor, the cut order, the thresholds and the sample stay as registered."
  ],
  "task": "6.6 / 7.1 / 8.1 (stage 1, the fork audit)",
  "timing": {

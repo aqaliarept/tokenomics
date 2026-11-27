@@ -1,9 +1,17 @@
 # Sizing
 
-**Tranche: 10 vCPU-h for the whole change** (user, 2026-11-26). Billed spend counts, setup included. Ask the
-user before exceeding it.
+**Tranche: 13.5 vCPU-h for the whole change** (user, 2026-11-27; was 10 vCPU-h, user 2026-11-26, raised after
+EXP-0133's timing seed and before any audit data: `notes/user-decisions.md`). Billed spend counts, setup included.
+Ask the user before exceeding it.
 
-## Rates
+**Measured rates (EXP-0133 timing seed, 2026-11-26; supersede the assumptions below).** 12 producers, scaled to the
+arm's recorded mean episode: fork 3.15–3.53 s (main), 2.80–3.46 s (control), about 1.6× the assumed 2.0 s; unscored
+base replay 5.8–8.2 s (assumed 4.0 s), base + census 13–16 s; deep copy 7–12 ms. 42 producers (H 200): fork 24.3 s
+(assumed 20 s), base replay 47 s (assumed 40 s), deep copy 23 ms. With these rates the default sizes estimate
+11.05 vCPU-h; at 0.91 billed and tranche 13.5 the registered rule gives `run: true` at 8.37 vCPU-h, stop 12.56
+(EXP-0133 `artifacts/sizes.json`).
+
+## Rates (original planning assumptions, superseded by EXP-0133's timing above)
 - Unscored 12-producer episode of F40 + v15, greedy: 4.0 s (EXP-0130 `timing.json`). Scored: 10.2 s.
 - A full-horizon fork from a uniformly sampled cycle: about 2.0 s at 12 producers, plus the deep copy
   (**unmeasured**).

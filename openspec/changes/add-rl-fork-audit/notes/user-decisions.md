@@ -15,3 +15,10 @@
   - 42 producers is a small reported sample, not a deciding read.
 - **Not decided, and outside this change:** any training (design.md D12). Each branch needs its own proposal
   and tranche.
+- 2026-11-27 (user, answering the supervisor's question after task 7.1): **the tranche is raised from 10 to 13.5
+  vCPU-h.** The timing seed (EXP-0133) measured a 12-producer fork at about 3.3 s, about 1.6× sizing.md's assumed
+  2.0 s, so at 10 vCPU-h every registered cut left the second future at 288 / 192 / 134, below the 250 floor
+  (`run: false`). The user chose this from three options: raise the tranche / drop routing / stop. Nothing else
+  changed: the floor, the cut order, the thresholds and the sample stay as registered (prereg v23 re-frozen with
+  only `tranche_vcpu_h` 13.5 and this decision added to its rulings list). Made after the timing seed and before
+  any audit data.

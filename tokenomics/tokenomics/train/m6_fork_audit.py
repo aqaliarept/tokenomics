@@ -46,7 +46,7 @@ B = float(ACTION_LOGIT_BOUND)
 TAG = "add-rl-fork-audit"
 PREREG_V23_PATH = Path(__file__).resolve().parent / "registry" / "m6_prereg_v23.json"
 _PREREG_V23_REGISTRY = PREREG_V23_PATH  # the packaged file (compared with the code; tests patch PREREG_V23_PATH)
-PREREG_V23_SHA256: str | None = "9e773fc57f187562971f950317ff8842d8d494834e847c5a120b07e4d0ec9003"  # v23, task 6.6, frozen before any audit data
+PREREG_V23_SHA256: str | None = "dcaf3f653c64004df51f581005b8d90f8d433ad2bbb5f0de8b6ba1bac382d48b"  # v23, task 6.6, frozen before any audit data
 PREREG_FORMAT = "m6-prereg-v23"
 TURN_MODELS_SHA256 = "c62a3ce88befa54754cfe7407aebd0c2b3b12209ec7208d33fa9cf2674cbb2d8"  # EXP-0126 models.pt
 START_MODELS_SHA256 = "697d94c08321fffe08cb6a44bfeaba14988da21821cbed502ec78d54fb528d2c"  # EXP-0110 start_models.pt
@@ -117,7 +117,7 @@ class AuditConfig:
     ridge_alphas: list[float] = field(default_factory=lambda: [1e-2, 1e-1, 1.0, 1e1, 1e2, 1e3, 1e4, 1e5])
     knn_ks: list[int] = field(default_factory=lambda: [5, 10, 20, 40])
     # sizing.md's size rule
-    tranche_vcpu_h: float = 10.0
+    tranche_vcpu_h: float = 13.5  # user 2026-11-27 (was 10.0): after EXP-0133's timing seed, before audit data
     stop_factor: float = 1.5
     sf_floor: int = 250
     coord_min: int = 8
@@ -2343,7 +2343,12 @@ SUPERVISOR_RULINGS_V23 = [
     "10. (review) The shocked-only guard turns a headroom reading inconclusive only when calm shows no headroom "
     "(calm H1 <= f_ref / 2 on >= 30 non-zero calm forks); fewer calm forks keep the pooled reading, flagged "
     "calm_underpowered. H1's decisions per episode over the 15 forkable episodes is reported beside the "
-    "registered one. The probe's >= 2 worlds clause is approved."]
+    "registered one. The probe's >= 2 worlds clause is approved.",
+    "11. (user decision, 2026-11-27) The tranche is raised from 10 to 13.5 vCPU-h. Made after the timing seed "
+    "(EXP-0133: a 12-producer fork costs about 3.3 s, about 1.6x sizing.md's assumed 2.0 s; at 10 vCPU-h every "
+    "registered cut left the second future at 288 / 192 / 134, below the 250 floor, run false) and before any "
+    "audit data. The user chose it from three options (raise the tranche / drop routing / stop). Nothing else "
+    "changes: the floor, the cut order, the thresholds and the sample stay as registered."]
 
 
 def registered_prereg_v23() -> dict[str, Any]:
