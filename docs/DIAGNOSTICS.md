@@ -1745,7 +1745,7 @@ cause; see entry 40.
 
 ## 40. Single decisions matter a lot, but whether a change helps depends on the unseen future
 
-_Status: diagnosed for F40's start at 12 producers (2026-11-27, EXP-0133), on the pre-registered readings. Credit horizon measured 2026-11-27 (EXP-0134). Random-control branch checked 2026-11-27 (EXP-0135): `no_general_gain`._
+_Status: diagnosed for F40's start at 12 producers (2026-11-27, EXP-0133), on the pre-registered readings. Credit horizon measured 2026-11-27 (EXP-0134). Random-control branch checked 2026-11-27 (EXP-0135): `no_general_gain`. Fresh contrast 2026-11-27 (EXP-0136): `gradient_beats_random`, rank clause narrow._
 
 **Problem (plain English):**
 - A policy gradient, or any learner averaging over futures, reads "flat", yet the decisions clearly change outcomes.
@@ -1828,4 +1828,17 @@ by both branches. Measure:
     0.08–0.18.
   - Reported only (re-uses the rows that produced `aligned`): D = P(γ 0.5) − R = +35.3 ± 8.3 (t 4.24). **Before a
     pilot cites "gradient beats random", measure D on fresh evaluation episodes** against ≥ 4 random directions.
+- **That contrast, measured (EXP-0136, design D13; γ 0.5 vs the 5 random gates directions on 192 fresh evaluation
+  world-episodes, directions and ε byte copies of EXP-0134 / EXP-0135; prereg v26): `gradient_beats_random`.**
+  - D = P(γ 0.5) − R5 = +33.1 ± 9.2 units (t 3.60; drop 1 / 2 t 3.47 / 3.33; world-clustered t 2.50). No deaths;
+    run-down 0.401 → 0.21 / 0.12 at γ 0.5's arms (random arms 0.32–0.55).
+  - **The rank clause held by 0.4 units** against random k = 0 (+35.4 vs +35.0, paired t 0.03) and by 7.1 against
+    random1 (t 0.67). On consumer units the gradient beats the *average* random nudge, not the best ones; its
+    distinct, consistent edge is run-down relief (and training reward, D +9.0 ± 0.5).
+  - Each direction's P reproduced across episode sets (r 0.98 over six directions, post hoc): a nudge's effect is a
+    stable property of its direction. **A random control needs several directions and a per-direction (rank)
+    comparison**; a mean over directions alone hides that some random directions match the gradient.
+  - Branch outcome: a short-horizon gates pilot may be proposed (D11: 42 producers after a power check), carrying
+    the rank-margin and clustered-SE caveats. A pilot's unit gain must be judged against random-direction steps of
+    the same KL, not against the base alone.
   - Not separated: the trunk / turn-head channel (all directions span the gates role with F40's shared trunk).

@@ -1588,3 +1588,25 @@ across agents (≈ 1.1 orders per agent turn), so own-turn features cannot fix i
   random gain above about 18 units (about 24 with clustered SE) is unlikely, a smaller one is not excluded. The `aligned` unit gain stays uncredited to the gradient until a fresh-episode contrast; no pilot
   started. DIAGNOSTICS 40 gets the branch.
 - **Cost.** 6.96 vCPU-h (estimate 9.53); change ledger 22.42 of 30.
+
+### Does the gradient beat random on fresh episodes? (add-credit-horizon-test D13, EXP-0136)
+- **The question.** EXP-0135's D = P(γ 0.5) − R (+35.3) sat on the rows that had produced `aligned`. On 192
+  evaluation world-episodes no earlier run had seen, does the γ 0.5 gates gradient gain more consumer units than
+  KL-matched random nudges of F40's gates?
+- **Setup.** Base, γ 0.5 and the five random gates directions (k = 0 from EXP-0134, k = 1–4 from EXP-0135) at
+  + KL 0.1 / 0.3, directions and ε byte copies of the references (no re-estimation or re-calibration), zero step
+  exact on 8. Rule frozen in v26: `gradient_beats_random` needs D = P(γ 0.5) − R5 > 0 and ≥ 3 SE, P(γ 0.5) above
+  each random P (rank), and no more deaths or run-down than the base at γ 0.5's arms.
+- **Result: `gradient_beats_random`: no clause failed; the rank clause held by 0.4 units; D clears 3 SE on the
+  registered episode SE (t 3.60) but not on the reported world-clustered SE (t 2.50).** D = +33.1 ± 9.2 (without the
+  top 1 / 2 episodes t 3.47 / 3.33). The rank clause held by 0.4 units against random k = 0
+  (+35.4 vs +35.0, paired t 0.03) and by 7.1 against random1 (t 0.67): on units the gradient is not distinguishable
+  from the two best random directions. P(γ 0.5) reproduced on fresh data (+35.4 vs +33.2), and so did every random
+  direction's P (r 0.98 across the six directions, post hoc): a direction's effect is stable, the spread between
+  random directions (SD 35.7) is real. Run-down: base 0.401, γ 0.5 arms 0.21 / 0.12, random arms 0.32–0.55; no
+  deaths. Deployed ON share of changed gate decisions: γ 0.5 0.94, random 0.25–0.83.
+- **Consequence (D13).** A short-horizon gates pilot may be proposed (D11: at 42 producers, after a power check
+  there); it is not part of this change and needs a proposal naming this reading and its caveats: the gradient's
+  edge is over the average random nudge (robust to outliers) and in run-down relief (every arm), not over the best
+  random directions on units, and D's clustered t is 2.5. DIAGNOSTICS 40 updated.
+- **Cost.** 8.96 vCPU-h (estimate 11.49, stop 17.24); change ledger 31.38 of 40 (tranche raised from 30 for group 5).
