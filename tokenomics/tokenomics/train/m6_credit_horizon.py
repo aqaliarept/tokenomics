@@ -30,7 +30,17 @@ plays `m6_onpolicy.deployed_policies` with the same `DrawKey` (base, the matched
 must equal the base exactly; the tempered training policy on a paired subsample). Run phases on the pod: gradient
 set → directions → step calibrations → evaluation arms, each task one file (resumable, pulled as it lands).
 `--mode timing` times one of each piece with every vCPU busy; `--mode size` applies sizing.md's rule. The readings
-and `--mode recompute` are task 1.4 (`collect` is the hook), the pre-registration 1.5.
+are task 1.4, the pre-registration 1.5.
+
+Task 1.4: the readings (design.md D3, D7, D8) and `--mode recompute`. Part A per role and discount: the median
+cosine between the mean gradients of two halves over 2,000 random equal splits of the gradient seeds against the
+95th percentile of `m6_power.detection`'s zero-signal null at 24 seeds per half (`reproducible` /
+`not_reproducible`). Part B per role: P per direction (Δ units averaged over the + 0.1 and + 0.3 arms inside each
+episode, SE over episodes), each arm's mean Δ, the slope, the contrast P(short) − P(0.99) (`horizon_matters`), the
+same on the training reward; the reading `aligned` / `myopic_trap` / `flat` with the side-effect clauses and the
+underpowered flag. Part A never changes the reading. Writes reading.json and the RESULT.md skeleton;
+`--mode recompute` rebuilds reading.json from the pulled files (MATCH 0, MISMATCH or invalid 2). Edge rules in
+notes/1.4.md.
 """
 
 from __future__ import annotations
@@ -1306,21 +1316,520 @@ def collect(out: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict
 
 
 def finalize(out: Path, spec: dict[str, Any]) -> int:
-    """spec.json with the validity verdict; rows as JSON lines. Exit 2 when invalid. Task 1.4 adds the readings
-    (reading.json, RESULT.md) on top of `collect`."""
-    rows, grows, steps, problems = collect(out)
-    spec = {**spec, "status": "invalid" if problems else "valid", "problems": problems,
+    """spec.json with the validity verdict, the rows as JSON lines, reading.json (task 1.4: D3, D7, D8) and the
+    RESULT.md skeleton. Exit 2 when invalid."""
+    doc, rows, grows, steps = readings_doc(out)
+    problems = doc["problems"]
+    spec = {**spec, "status": doc["status"], "problems": problems,
             "eval_rows": len(rows), "gradient_rows": len(grows),
-            "void_steps": sorted(k for k, s in steps.items() if s.get("void"))}
+            "void_steps": sorted(k for k, s in steps.items() if s.get("void")), "readings": doc["readings"]}
     if spec.get("dry_run"):
         spec["reading"] = "not a reading (dry run)"
     with open(out / "eval_rows.jsonl", "w") as fh:
         for r in rows:
             fh.write(json.dumps(r, sort_keys=True, default=float) + "\n")
+    _write_atomic(out / "reading.json", doc)
     _write_atomic(out / "spec.json", spec)
-    print(f"[credit_horizon] {spec['status']}: {len(rows)} evaluation rows, {len(grows)} gradient seeds"
+    (out / "RESULT.md").write_text(result_md(doc, spec))
+    print(f"[credit_horizon] {spec['status']}: {len(rows)} evaluation rows, {len(grows)} gradient seeds, readings "
+          f"{doc['readings']}, reproducibility {doc['reproducibility']}"
           + (f"; problems {problems}" if problems else ""), flush=True)
     return 2 if problems else 0
+
+
+# --- the readings (task 1.4; design.md D3, D7, D8) ---
+
+READING_FORMAT = "m6-credit-horizon-reading-v1"
+PART_A_SPLITS = 2000  # D3: "over 2,000 random equal splits of the 48 seeds"
+PART_A_SEED = 2026112704  # the splits' and the null's streams: [seed, role index, discount index, 0 | 1]
+ALIGNED_SE = 3.0  # D8: `aligned` needs P >= 3 SE (and P > 0)
+TRAP_SE = 3.0  # D8: `myopic_trap` needs P <= -3 SE for at least one short discount
+HORIZON_SE = 2.0  # D7: `horizon_matters` when the contrast is >= 2 SE (and > 0)
+UNDERPOWERED_SE = 8.0  # design.md Risks: a `flat` reading whose SE is above 8 units is underpowered
+SHORT: tuple[str, ...] = ("g0.5", "g0.8")  # D8's two short discounts
+LONG = "g0.99"  # the objective's own discount, the control (D2)
+P_STEPS: tuple[tuple[int, float], ...] = ((1, 0.1), (1, 0.3))  # D7: P averages Δ at + 0.1 and + 0.3
+SLOPE_STEPS: tuple[tuple[int, float], tuple[int, float]] = ((1, 0.3), (-1, 0.3))  # D7: [Δ(+0.3) − Δ(−0.3)] / 2
+OUTCOMES: tuple[str, ...] = ("units", "reward")  # the deciding outcome, and the training reward (reported)
+
+
+def thresholds() -> dict[str, Any]:
+    """Every number the readings depend on; reading.json records it and v24 (task 1.5) freezes it."""
+    return {"part_a_splits": PART_A_SPLITS, "part_a_seed": PART_A_SEED, "null_draws": pw.DRAWS,
+            "null_quantile": 0.95, "aligned_se": ALIGNED_SE, "trap_se": TRAP_SE, "horizon_se": HORIZON_SE,
+            "underpowered_se": UNDERPOWERED_SE, "short": list(SHORT), "long": LONG,
+            "p_steps": [list(s) for s in P_STEPS], "slope_steps": [list(s) for s in SLOPE_STEPS]}
+
+
+def _gkey(gamma: float) -> str:
+    return f"g{gamma:g}"
+
+
+def row_space_coords(x: np.ndarray) -> np.ndarray:
+    """The seeds' gradients in coordinates of their own row space: x = c · Vᵀ with orthonormal rows Vᵀ (thin SVD),
+    so every inner product between linear combinations of the seeds, centred ones included, is unchanged, and with
+    it every cosine D3 reads. `m6_power.detection` then runs unchanged on (seeds × seeds) instead of (seeds × P):
+    its (2,000 × P) temporaries would be ~0.44 GB each for the gates' 27,363 parameters."""
+    x = np.asarray(x, np.float64)
+    if x.shape[1] <= x.shape[0]:
+        return x
+    u, s, _vt = np.linalg.svd(x, full_matrices=False)
+    return u * s
+
+
+def split_half_cosines(x: np.ndarray, rng: np.random.Generator, splits: int = PART_A_SPLITS) -> np.ndarray:
+    """D3: the cosine between the mean gradients of two halves of the seeds, one value per random equal split (a
+    random permutation, first m // 2 against the next m // 2; an odd seed out)."""
+    m = len(x)
+    h = m // 2
+    perm = np.argsort(rng.random((splits, m)), axis=1)
+    w1 = np.zeros((splits, m))
+    w2 = np.zeros((splits, m))
+    rows = np.arange(splits)[:, None]
+    w1[rows, perm[:, :h]] = 1.0 / h
+    w2[rows, perm[:, h:2 * h]] = 1.0 / h
+    return pw._cos_rows(w1 @ x, w2 @ x)
+
+
+def part_a(seeds: Sequence[Mapping[str, Any]], roles: Sequence[str] = ROLES) -> dict[str, dict[str, Any]]:
+    """D3, per role and discount: the median split-half cosine over `PART_A_SPLITS` random equal splits of the
+    seeds, against the 95th percentile of `m6_power.detection`'s zero-signal null (μ = 0, each half `n` = m // 2
+    seeds resampled from the centred per-seed gradients; 24 per half at 48 seeds). `reproducible` if the median
+    exceeds it, else `not_reproducible`. `seeds` = `load_npz` dicts, in any order (sorted by world-episode here)."""
+    out: dict[str, dict[str, Any]] = {}
+    seeds = sorted(seeds, key=lambda s: (str(s["world"]), int(s["episode"])))
+    gammas = tuple(seeds[0]["gammas"]) if seeds else GAMMAS
+    if any(tuple(s["gammas"]) != gammas for s in seeds):
+        raise ValueError("the seeds' gradients were taken at different discounts")
+    for role in roles:
+        ri = ROLES.index(role)
+        out[role] = {}
+        for gi, gm in enumerate(gammas):
+            m = len(seeds)
+            rec: dict[str, Any] = {"seeds": m, "per_half": m // 2, "splits": PART_A_SPLITS}
+            if m < 2:
+                out[role][_gkey(gm)] = {**rec, "median_cos": None, "null_q95": None, "reading": None,
+                                        "reason": "fewer than 2 gradient seeds"}
+                continue
+            c = row_space_coords(np.stack([np.asarray(s["grads"][role][gi], np.float64) for s in seeds]))
+            cos = split_half_cosines(c, np.random.default_rng([PART_A_SEED, ri, gi, 0]))
+            _power, q95 = pw.detection(c, 0.0, m // 2, np.random.default_rng([PART_A_SEED, ri, gi, 1]))
+            med = float(np.median(cos))
+            out[role][_gkey(gm)] = {**rec, "median_cos": med, "null_q95": float(q95),
+                                    "cos_q05": float(np.quantile(cos, 0.05)),
+                                    "cos_q95": float(np.quantile(cos, 0.95)),
+                                    "reading": "reproducible" if med > q95 else "not_reproducible"}
+    return out
+
+
+def _stat(v: Sequence[float]) -> dict[str, Any]:
+    """Mean and standard error over episodes (ddof 1); undefined below 2 episodes."""
+    n = len(v)
+    if n == 0:
+        return {"n": 0, "mean": None, "se": None}
+    a = np.asarray(v, np.float64)
+    return {"n": n, "mean": float(a.mean()), "se": float(a.std(ddof=1) / math.sqrt(n)) if n > 1 else None}
+
+
+def _index(rows: Sequence[Mapping[str, Any]]) -> dict[tuple[str, int], dict[str, Mapping[str, Any]]]:
+    idx: dict[tuple[str, int], dict[str, Mapping[str, Any]]] = {}
+    for r in rows:
+        idx.setdefault((str(r["world"]), int(r["episode"])), {})[str(r["arm"])] = r
+    return idx
+
+
+def _share(rows: Sequence[Mapping[str, Any]], key: str) -> float | None:
+    return float(np.mean([bool(r[key]) for r in rows])) if rows else None
+
+
+def _paired(idx: Mapping[tuple[str, int], Mapping[str, Mapping[str, Any]]], arms: Sequence[str], base: str
+            ) -> list[tuple[str, int]]:
+    """The episodes on which the base and every arm in `arms` have a row, in sorted order."""
+    return sorted(k for k, a in idx.items() if base in a and all(x in a for x in arms))
+
+
+def step_status(cfg: CHConfig, steps: Mapping[str, Mapping[str, Any]], arm: str) -> str:
+    """`played`, `void` (its calibration reached the search bound or missed the tolerance) or `cut` (sizing.md's
+    rule, or a dry-run filter, left it out)."""
+    if arm not in {a["arm"] for a in stepped_arms(cfg)}:
+        return "cut"
+    s = steps.get(arm)
+    if s is None:
+        return "missing"
+    return "void" if s.get("void") else "played"
+
+
+def arm_stats(idx: Mapping[tuple[str, int], Mapping[str, Mapping[str, Any]]], arm: str, base: str = "base"
+              ) -> dict[str, Any]:
+    """One arm against its base on the episodes both played: mean Δ of each outcome with its SE, deaths and the
+    run-down and starvation shares of arm and base over those same episodes, and the differing decisions."""
+    eps = _paired(idx, [arm], base)
+    a = [idx[k][arm] for k in eps]
+    b = [idx[k][base] for k in eps]
+    out: dict[str, Any] = {"n": len(eps)}
+    for o in OUTCOMES:
+        out[f"d_{o}"] = _stat([float(x[o]) - float(y[o]) for x, y in zip(a, b)])
+    out.update({"deaths": sum(bool(x["dead"]) for x in a), "base_deaths": sum(bool(y["dead"]) for y in b),
+                "rundown_share": _share(a, "rundown"), "base_rundown_share": _share(b, "rundown"),
+                "starved_share": _share(a, "starved"), "base_starved_share": _share(b, "starved")})
+    diff = [x.get("differ") for x in a if x.get("differ") is not None]
+    if diff:
+        d, n = sum(int(x[0]) for x in diff), sum(int(x[1]) for x in diff)
+        out["differ"] = [d, n]
+        out["differ_share"] = d / n if n else 0.0
+        out["differ_turns"] = {t: [sum(int((x.get("differ_turns") or {}).get(t, [0, 0])[0]) for x in a),
+                                   sum(int((x.get("differ_turns") or {}).get(t, [0, 0])[1]) for x in a)]
+                               for t in TURNS}
+    return out
+
+
+def direction_stats(idx: Mapping[tuple[str, int], Mapping[str, Mapping[str, Any]]], cfg: CHConfig,
+                    steps: Mapping[str, Mapping[str, Any]], role: str, direction: str) -> dict[str, Any]:
+    """D7 for one direction. P = the mean over episodes of the average of Δ at the + arms of `P_STEPS`; SE over
+    episodes after averaging inside each episode. A void or cut + arm drops out of that average (P then rests on
+    the other + arm, `p_arms` says which); both out → P undefined. The slope [Δ(+0.3) − Δ(−0.3)] / 2 is paired by
+    episode and undefined when either arm is void or cut. Both on consumer units and on the training reward."""
+    p_status = {arm_id(role, direction, s, t): step_status(cfg, steps, arm_id(role, direction, s, t))
+                for s, t in P_STEPS}
+    p_arms = [a for a, st in p_status.items() if st == "played"]
+    out: dict[str, Any] = {"p_arms": p_arms, "p_status": p_status}
+    eps = _paired(idx, p_arms, "base") if p_arms else []
+    for o in OUTCOMES:
+        out[f"p_{o}"] = _stat([fmean(float(idx[k][a][o]) - float(idx[k]["base"][o]) for a in p_arms)
+                               for k in eps])
+    hi, lo = (arm_id(role, direction, s, t) for s, t in SLOPE_STEPS)
+    sl = {a: step_status(cfg, steps, a) for a in (hi, lo)}
+    out["slope_status"] = sl
+    eps = _paired(idx, [hi, lo], "base") if all(v == "played" for v in sl.values()) else []
+    for o in OUTCOMES:
+        out[f"slope_{o}"] = _stat([(float(idx[k][hi][o]) - float(idx[k][lo][o])) / 2.0 for k in eps])
+    return out
+
+
+def _avg_p(idx: Mapping[tuple[str, int], Mapping[str, Mapping[str, Any]]], k: tuple[str, int], arms: Sequence[str],
+           o: str) -> float:
+    return fmean(float(idx[k][a][o]) - float(idx[k]["base"][o]) for a in arms)
+
+
+def contrast(idx: Mapping[tuple[str, int], Mapping[str, Mapping[str, Any]]], short: Mapping[str, Any],
+             long: Mapping[str, Any]) -> dict[str, Any]:
+    """D7: P(short) − P(0.99), paired by episode (each episode's + average of the one minus the other's), on units
+    and on the training reward; `horizon_matters` when the units contrast is > 0 and >= `HORIZON_SE` SE."""
+    sa, la = short["p_arms"], long["p_arms"]
+    eps = _paired(idx, list(sa) + list(la), "base") if sa and la else []
+    out: dict[str, Any] = {}
+    for o in OUTCOMES:
+        st = _stat([_avg_p(idx, k, sa, o) - _avg_p(idx, k, la, o) for k in eps])
+        out[o] = {**st, "horizon_matters": bool(st["se"] is not None and st["mean"] > 0
+                                                 and st["mean"] >= HORIZON_SE * st["se"])}
+    out["horizon_matters"] = out["units"]["horizon_matters"]
+    return out
+
+
+def side_effect_failures(dstat: Mapping[str, Any], arms: Mapping[str, Mapping[str, Any]]
+                         ) -> list[str]:
+    """D8's clauses at `direction`'s + arms (those P rests on): deaths not above the base's and run-down share not
+    above the base's, both counted over the episodes the arm and the base share. Returns the failed clauses."""
+    out = []
+    for a in dstat["p_arms"]:
+        s = arms[a]
+        if s["deaths"] > s["base_deaths"]:
+            out.append(f"{a}: deaths {s['deaths']} > base {s['base_deaths']} (of {s['n']})")
+        if s["rundown_share"] is not None and s["rundown_share"] > s["base_rundown_share"]:
+            out.append(f"{a}: run-down share {s['rundown_share']:.4f} > base {s['base_rundown_share']:.4f}")
+    return out
+
+
+def role_reading(dirs: Mapping[str, Mapping[str, Any]], arms: Mapping[str, Mapping[str, Any]]
+                 ) -> dict[str, Any]:
+    """D8 from Part B's statistics only (Part A never enters). `aligned`: a short discount with P > 0 and
+    P >= 3 SE whose + arms pass both side-effect clauses; `myopic_trap`: P < 0 for both short discounts and
+    P <= −3 SE for at least one; `flat`: anything else, naming the failed side-effect clauses when a short
+    discount met the P clause. A short discount whose P is undefined (both + arms void) meets neither clause, so
+    it cannot make `aligned` and it blocks `myopic_trap`. A `flat` reading whose largest short-discount SE is
+    above `UNDERPOWERED_SE` units is underpowered."""
+    met, failed, notes = [], [], []
+    ps = {d: dirs[d]["p_units"] for d in SHORT if d in dirs}
+    for d in SHORT:
+        p = ps.get(d)
+        if p is None or p["se"] is None:
+            notes.append(f"{d}: P undefined ({'not tested' if d not in dirs else 'no played + arm or < 2 episodes'})")
+            continue
+        if p["mean"] > 0 and p["mean"] >= ALIGNED_SE * p["se"]:
+            f = side_effect_failures(dirs[d], arms)
+            if f:
+                failed += [f"{d} {x}" for x in f]
+            else:
+                met.append(d)
+    defined = [p for p in ps.values() if p is not None and p["se"] is not None]
+    if met:
+        reading = "aligned"
+    elif (len(defined) == len(SHORT) and all(p["mean"] < 0 for p in defined)
+          and any(p["mean"] <= -TRAP_SE * p["se"] for p in defined)):
+        reading = "myopic_trap"
+    else:
+        reading = "flat"
+    ses = [p["se"] for p in defined]
+    under = (bool(max(ses) > UNDERPOWERED_SE) if ses else None) if reading == "flat" else False
+    return {"reading": reading, "deciding": met, "failed_clauses": failed if reading == "flat" else [],
+            "underpowered": under, "max_short_se": max(ses) if ses else None, "notes": notes}
+
+
+def part_b(rows: Sequence[Mapping[str, Any]], cfg: CHConfig, steps: Mapping[str, Mapping[str, Any]],
+           role: str) -> dict[str, Any]:
+    """One role's Part B: the base, every designed arm (played, void or cut), D7 per direction, the contrasts, the
+    reading (D8), the tempered subsample and the zero steps. Reads the evaluation rows and the steps only."""
+    idx = _index(rows)
+    base_eps = sorted(k for k, a in idx.items() if "base" in a)
+    brows = [idx[k]["base"] for k in base_eps]
+    base = {"n": len(brows), "units": _stat([float(r["units"]) for r in brows]),
+            "reward": _stat([float(r["reward"]) for r in brows]), "deaths": sum(bool(r["dead"]) for r in brows),
+            "rundown_share": _share(brows, "rundown"), "starved_share": _share(brows, "starved")}
+    arms: dict[str, dict[str, Any]] = {}
+    for dn in DIRECTIONS:
+        for s, t in STEPS:
+            a = arm_id(role, dn, s, t)
+            st = step_status(cfg, steps, a)
+            rec: dict[str, Any] = {"direction": dn, "sign": s, "target": t, "status": st,
+                                   "step": (steps.get(a) or {}).get("step"),
+                                   "kl": (steps.get(a) or {}).get("kl")}
+            if st == "played":
+                rec.update(arm_stats(idx, a))
+            arms[a] = rec
+    dirs = {dn: direction_stats(idx, cfg, steps, role, dn) for dn in DIRECTIONS if dn in cfg.directions}
+    contrasts = {d: contrast(idx, dirs[d], dirs[LONG]) for d in SHORT if d in dirs and LONG in dirs}
+    reading = role_reading(dirs, arms)
+    tempered = {}
+    if cfg.tempered:
+        for dn in cfg.directions:
+            k = arm_id(role, dn, 1, cfg.tempered_target)
+            st = "missing" if k not in steps else "void" if steps[k].get("void") else "played"
+            tempered[f"tempered:{k}"] = {"status": st, **(arm_stats(idx, f"tempered:{k}", "tempered:base")
+                                                          if st == "played" else {})}
+    zero_eps = sorted(k for k, a in idx.items() if f"zero:{role}" in a)
+    zero = {"n": len(zero_eps),
+            "exact": all(signature(idx[k][f"zero:{role}"]) == signature(idx[k]["base"])
+                         for k in zero_eps if "base" in idx[k])}
+    return {"base": base, "arms": arms, "directions": dirs, "contrasts": contrasts,
+            "horizon_matters": sorted(d for d, c in contrasts.items() if c["horizon_matters"]),
+            **reading, "tempered": tempered if cfg.tempered else None, "zero": zero}
+
+
+def interpretation(role: str, reading: str | None, repro: Mapping[str, Mapping[str, Any]] | None) -> str | None:
+    """D8 "How Part A enters": it never changes the reading; it says what a reading means."""
+    if reading is None:
+        return None
+    parts = []
+    for d in SHORT:
+        r = (repro or {}).get(d, {}).get("reading")
+        if reading == "flat":
+            parts.append(f"{d}: " + ("the gradient is real (reproducible) and does not convert at the tested steps"
+                                      if r == "reproducible" else
+                                      "the post-hoc finding did not replicate (not_reproducible)"
+                                      if r == "not_reproducible" else "Part A undefined"))
+        else:
+            parts.append(f"{d}: Part A {r or 'undefined'}")
+    return f"{role} {reading}; " + "; ".join(parts)
+
+
+def analyse(rows: Sequence[Mapping[str, Any]], steps: Mapping[str, Mapping[str, Any]], cfg: CHConfig,
+            seeds: Sequence[Mapping[str, Any]], problems: Sequence[str], dry_run: bool) -> dict[str, Any]:
+    """reading.json: Part A per role and discount (D3), Part B per role (D7, D8), the interpretation that joins
+    them. An invalid run (D9) keeps its statistics for diagnosis and gives no reading."""
+    roles = [r for r in ROLES if r in cfg.roles]
+    pa = part_a(seeds, roles) if seeds else {r: {} for r in roles}
+    pb = {r: part_b(rows, cfg, steps, r) for r in roles}
+    status = "invalid" if problems else "valid"
+    readings = {r: (pb[r]["reading"] if status == "valid" else None) for r in roles}
+    repro = {r: ({g: v["reading"] for g, v in pa[r].items()} if status == "valid" else None) for r in roles}
+    doc = {"format": READING_FORMAT, "change": TAG, "status": status, "problems": list(problems),
+           "dry_run": dry_run, "not_a_reading": dry_run,
+           "note": "not a reading (dry run)" if dry_run else None,
+           "thresholds": thresholds(), "config_sha256": config_hash(cfg), "gradient_seeds": len(seeds),
+           "readings": readings, "reproducibility": repro,
+           "underpowered": {r: pb[r]["underpowered"] for r in roles},
+           "horizon_matters": {r: pb[r]["horizon_matters"] for r in roles},
+           "interpretation": {r: interpretation(r, readings[r], pa[r]) for r in roles},
+           "part_a": pa, "part_b": pb}
+    return json.loads(json.dumps(doc, default=float, allow_nan=False))
+
+
+def gradient_seeds(out: Path, pdoc: Mapping[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
+    """The gradient set's per-seed npz files (D2), as `load_npz` dicts, and a problem per missing file."""
+    seeds, problems = [], []
+    for w, e in pdoc["lists"]["grad"]:
+        p = out / "grad" / f"grad_{w}_{int(e)}.npz"
+        if p.exists():
+            seeds.append(load_npz(p))
+        else:
+            problems.append(f"gradient seed {w}|{e} has no npz")
+    return seeds, problems
+
+
+def readings_doc(out: Path) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
+    """(reading.json's document, evaluation rows, gradient rows, steps) rebuilt from a run directory's files."""
+    pdoc = json.loads((out / "plan.json").read_text())
+    rows, grows, steps, problems = collect(out)
+    seeds, sp = gradient_seeds(out, pdoc)
+    doc = analyse(rows, steps, CHConfig.from_dict(pdoc["config"]), seeds, problems + sp, bool(pdoc["dry_run"]))
+    return doc, rows, grows, steps
+
+
+def _fmt(x: Any, nd: int = 1) -> str:
+    return "—" if x is None else f"{x:+.{nd}f}" if isinstance(x, float) else str(x)
+
+
+def _share_str(x: float | None) -> str:
+    return "—" if x is None else f"{x:.3f}"
+
+
+def _pse(s: Mapping[str, Any] | None, nd: int = 1) -> str:
+    if not s or s.get("mean") is None:
+        return "undefined"
+    if s.get("se") is None:
+        return f"{s['mean']:+.{nd}f} (n {s['n']})"
+    return f"{s['mean']:+.{nd}f} ± {s['se']:.{nd}f} (n {s['n']})"
+
+
+D11 = {
+    "aligned": {"gates": "A step along the short-horizon gradient raised consumer units without more deaths or "
+                         "run-down. This admits a proposal for a short-horizon E3 pilot of the gates (design.md D11), "
+                         "best where RL has not run (42 producers, after a power check there). No training starts "
+                         "without that proposal and a tranche.",
+                "orderer": "A step along the short-horizon gradient raised consumer units without more deaths or "
+                           "run-down: the first usable learning signal for the orderer. This admits a proposal to "
+                           "train it (design.md D11); no training starts without that proposal and a tranche."},
+    "myopic_trap": "Stepping toward short-horizon credit lost whole-episode units: short-horizon credit is closed for "
+                   "this role, and DIAGNOSTICS 40 gains the mechanism with the measured loss (design.md D11).",
+    "flat": "No step along the short-horizon gradient moved consumer units beyond the registered bound: RL of this "
+            "role from this policy at 12 producers stays closed, now also at short horizons. The wording is \"does "
+            "not convert at the tested steps\" (a line search along one fixed direction; design.md D11, Risks).",
+}
+
+
+def result_md(doc: Mapping[str, Any], spec: Mapping[str, Any]) -> str:
+    """The RESULT.md skeleton (task 3.1 fills the prose): plain language first, then per role Part A, Part B with P
+    and SE, the per-arm table, the controls and the contrast, the side effects, the tempered subsample, and the
+    D11 paragraph keyed by the reading."""
+    L: list[str] = ["# EXP-NNNN: the credit-horizon direction test (add-credit-horizon-test)", ""]
+    if doc["dry_run"]:
+        L += ["**Not a reading (dry run).** Nothing below decides anything.", ""]
+    if doc["status"] != "valid":
+        L += [f"**INVALID run (D9):** {'; '.join(doc['problems'])}. No reading is given.", ""]
+    L += ["## In plain language", "",
+          "_Fill in (task 3.1): the question (does a step along the gradient estimated at a short credit horizon "
+          "improve whole episodes of the deployed policy?), what was measured, what the numbers mean, what "
+          "changes because of them._", ""]
+    L += ["Terms used below:", "",
+          "- **P**: the mean change in consumer units over the evaluation episodes when the policy is stepped "
+          "along a direction, averaged over the + 0.1 and + 0.3 steps; **SE**: its standard error over episodes. A "
+          "step's size is matched by the policy change it causes (the mean per-decision KL divergence), not by its "
+          "length.",
+          f"- **Readings per role**: `aligned` = a step along a short-horizon gradient (γ 0.5 or 0.8) raised "
+          f"consumer units by at least {ALIGNED_SE:g} SE without more deaths or more run-down than the unstepped "
+          f"policy; `myopic_trap` = steps along both short-horizon gradients lost units, one by at least "
+          f"{TRAP_SE:g} SE; `flat` = neither (no step moved units beyond the bound, or only a side-effect clause "
+          "failed, which is then named).",
+          f"- **`underpowered`**: a `flat` reading whose SE is above {UNDERPOWERED_SE:g} units, too noisy to rule "
+          "out a gain of the expected size.",
+          "- **Part A**, `reproducible` / `not_reproducible`: the gradient seeds are split at random into two equal "
+          "halves 2,000 times; the median cosine between the two halves' mean gradients is `reproducible` if it "
+          "exceeds the 95th percentile of the same cosine when there is no signal at all (the null, from "
+          "`m6_power.detection`). It explains a reading, never changes it.",
+          "- **slope**: half the difference between the + 0.3 and the − 0.3 step's change in units; "
+          f"**contrast**: P along a short-horizon gradient minus P along the γ 0.99 gradient, paired by episode; "
+          f"**`horizon_matters`**: that contrast is positive and at least {HORIZON_SE:g} SE.",
+          "- **`void`**: the step size search could not reach the target KL, so that arm was not played; **`cut`**: "
+          "the arm was dropped by the size rule to fit the compute budget.",
+          "- **differing share**: the share of the role's decisions where the stepped policy chose differently "
+          "from the unstepped one; **zero step**: a step of size 0 that must reproduce the unstepped episode "
+          "exactly (a validity check); **tempered subsample**: the exploring training policy, stepped at + 0.3, on "
+          "48 episodes (reported, never deciding).", ""]
+    gloss = {"aligned": "aligned: a step raised consumer units", "myopic_trap": "myopic_trap: steps lost units",
+             "flat": "flat: no step moved units beyond the bound"}
+    for r, rd in (doc["readings"] or {}).items():
+        under = " (underpowered: an SE above 8 units)" if doc["underpowered"].get(r) else ""
+        L.append(f"- **{r}**: `{rd}` ({gloss.get(rd, 'no reading')}){under}. {doc['interpretation'][r] or ''}")
+    L.append("")
+    for r in doc["part_b"]:
+        b = doc["part_b"][r]
+        L += [f"## {r}", "", "### Part A: is the gradient the same on two halves of the seeds? (D3)", "",
+              "| discount | median split-half cosine | null 95th pct | reading |", "|---|---:|---:|---|"]
+        for g, v in doc["part_a"].get(r, {}).items():
+            mc = "—" if v["median_cos"] is None else f"{v['median_cos']:.4f}"
+            nq = "—" if v["null_q95"] is None else f"{v['null_q95']:.4f}"
+            L.append(f"| {g} | {mc} | {nq} | {v['reading'] or '—'} |")
+        L += ["", "### Part B: does a step change whole episodes? (D7, D8)", "",
+              f"Reading: **{b['reading']}**" + (f" (deciding: {', '.join(b['deciding'])})" if b["deciding"] else "")
+              + (f"; failed side-effect clauses: {'; '.join(b['failed_clauses'])}" if b["failed_clauses"] else "")
+              + (f"; underpowered (largest short SE {b['max_short_se']:.1f})" if b["underpowered"] else "")
+              + (f"; notes: {'; '.join(b['notes'])}" if b["notes"] else ""), "",
+              "| direction | P units | P reward | slope units | P rests on | split-half cosine (Part A) |",
+              "|---|---|---|---|---|---:|"]
+        for dn, d in b["directions"].items():
+            mc = doc["part_a"].get(r, {}).get(dn, {}).get("median_cos")
+            L.append(f"| {dn} | {_pse(d['p_units'])} | {_pse(d['p_reward'], 3)} | {_pse(d['slope_units'])} | "
+                     f"{', '.join(d['p_arms']) or 'nothing (void / cut)'} | {'—' if mc is None else f'{mc:.3f}'} |")
+        L += ["", f"Base: {b['base']['n']} episodes, units {_pse(b['base']['units'])}, deaths {b['base']['deaths']}, "
+              f"run-down share {b['base']['rundown_share']}, starved share {b['base']['starved_share']}.", "",
+              "#### Per arm", "",
+              "| arm | status | ε | Δ units | Δ reward | deaths (base) | run-down (base) | starved (base) | "
+              "differing share |", "|---|---|---:|---|---|---|---|---|---:|"]
+        for a, s in b["arms"].items():
+            if s["status"] != "played":
+                L.append(f"| {a} | {s['status']} | {_fmt(s['step'], 4)} | | | | | | |")
+                continue
+            L.append(f"| {a} | played | {_fmt(s['step'], 4)} | {_pse(s['d_units'])} | {_pse(s['d_reward'], 3)} | "
+                     f"{s['deaths']} ({s['base_deaths']}) | {s['rundown_share']:.3f} ({s['base_rundown_share']:.3f}) "
+                     f"| {s['starved_share']:.3f} ({s['base_starved_share']:.3f}) | "
+                     f"{_share_str(s.get('differ_share'))} |")
+        L += ["", "#### Controls and the contrast", "",
+              f"The γ 0.99 direction and the random direction are the controls (rows above). Contrast P(short) − "
+              f"P(0.99), paired by episode; `horizon_matters` when it is > 0 and ≥ {HORIZON_SE:g} SE:", ""]
+        for d, c in b["contrasts"].items():
+            L.append(f"- {d} − {LONG}: units {_pse(c['units'])} (horizon_matters {c['units']['horizon_matters']}), "
+                     f"training reward {_pse(c['reward'], 3)}")
+        L += ["", "#### Side effects", "", "_Deaths, run-down and starvation per arm are in the table; the reading's "
+              "clauses compare each deciding direction's + arms with the base over the same episodes._", "",
+              "#### Tempered subsample (reported, never deciding)", ""]
+        if b["tempered"] is None:
+            L.append("Not run (cut by the size rule or a dry-run filter).")
+        else:
+            for a, s in b["tempered"].items():
+                L.append(f"- {a}: {s['status']}" + (f", Δ units {_pse(s['d_units'])}, Δ reward {_pse(s['d_reward'], 3)}"
+                                                     if s["status"] == "played" else ""))
+        L += ["", f"Zero steps: {b['zero']['n']} episodes, exact {b['zero']['exact']}.", "",
+              "#### What it leads to (design.md D11)", ""]
+        rd = (doc["readings"] or {}).get(r)
+        txt = D11.get(rd) if rd else None
+        L.append((txt[r] if isinstance(txt, dict) else txt) if txt else "No reading (invalid run).")
+        L.append("")
+    L += ["The independent read of F40 + v15 on fresh worlds at 12 and 42 producers remains open in every case; it "
+          "is not part of this change.", ""]
+    return "\n".join(L)
+
+
+def _close(a: Any, b: Any) -> bool:
+    """Same document: every non-float equal, every float within 1e-9 relative (a pod and a laptop's BLAS differ
+    in the last bits of the split-half cosines)."""
+    if isinstance(a, float) or isinstance(b, float):
+        return (isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool)
+                and not isinstance(b, bool) and math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12))
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_close(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(_close(x, y) for x, y in zip(a, b))
+    return a == b
+
+
+def recompute(out: Path) -> int:
+    """Rebuild reading.json from the pulled rows, steps and npz; MATCH or MISMATCH. Exit 0 only on MATCH of a
+    valid run; a MISMATCH, or an invalid run (D9), exits 2."""
+    doc, _rows, _grows, _steps = readings_doc(out)
+    old = json.loads((out / "reading.json").read_text())
+    same = _close(doc, old)
+    print(f"[credit_horizon] recompute {'MATCH' if same else 'MISMATCH'} ({doc['status']})", flush=True)
+    return 0 if same and doc["status"] == "valid" else 2
 
 
 # --- timing (task 2.1) and the size rule (sizing.md) ---
@@ -1675,7 +2184,7 @@ def _apply_filters(cfg: CHConfig, a: argparse.Namespace) -> CHConfig:
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--mode", choices=("run", "timing", "size", "preflight"), required=True)
+    ap.add_argument("--mode", choices=("run", "timing", "size", "preflight", "recompute"), required=True)
     for x in ("--training-dir", "--atlas", "--exp0110", "--turn-models", "--start-models", "--out-dir", "--sizes",
               "--timing", "--out"):
         ap.add_argument(x)
@@ -1690,6 +2199,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         ap.add_argument(x, default=None, help="dry run only (comma lists; steps like +0.3,-0.3)")
     a = ap.parse_args(argv)
     out = Path(a.out_dir) if a.out_dir else None
+    if a.mode == "recompute":
+        if out is None:
+            _refuse("--out-dir (the pulled run directory) is required")
+        return recompute(out)
     filters = [k for k in DRY_FILTERS if getattr(a, k) is not None]
     if filters and not a.dry_run:
         _refuse(f"{', '.join('--' + k.replace('_', '-') for k in filters)} are dry-run filters; pass --dry-run")

@@ -956,3 +956,408 @@ def test_differ_observer_counts_turn_decisions() -> None:
     same["fund"](env, "a")
     assert t2["fund"] == [0, 1]
     assert ch._role_differ(arm, base, "gates", [0, 0], None)["fund"] is arm["fund"]  # no counters, no wrap
+
+
+# --- task 1.4: the readings (design.md D3, D7, D8) and --mode recompute, on synthetic rows ---
+
+
+def _seeds(n: int = 48, p: int = 300, signal: float = 0.0, seed: int = 0) -> list[dict[str, Any]]:
+    """`load_npz`-like dicts: per role, (3 discounts × p) gradients = signal · u_γ + N(0, 1) per seed."""
+    rng = np.random.default_rng(seed)
+    u = rng.normal(size=(len(ch.GAMMAS), p))
+    u /= np.linalg.norm(u, axis=1, keepdims=True)
+    return [{"world": f"ws-test-12-{i:04d}", "episode": 7, "gammas": ch.GAMMAS,
+             "grads": {r: signal * u + rng.normal(size=(len(ch.GAMMAS), p)) for r in ch.ROLES}} for i in range(n)]
+
+
+def _steps(cfg: Any, void: set[str] = frozenset()) -> dict[str, dict[str, Any]]:
+    return {c["arm"]: {**c, "void": c["arm"] in void, "step": None if c["arm"] in void else 0.01 * (1 + i),
+                       "kl": None if c["arm"] in void else c["target"], "calibration_digest": c["role"]}
+            for i, c in enumerate(ch.calibrations(cfg))}
+
+
+def _synth(cfg: Any = None, effects: dict[tuple[str, str], float] | None = None, n: int = 40, noise: float = 10.0,
+           void: set[str] = frozenset(), deaths: dict[str, int] | None = None,
+           rundown: dict[str, int] | None = None, reward_effects: dict[tuple[str, str], float] | None = None,
+           seed: int = 1, exact: bool = False, quiet: set[str] = frozenset()) -> tuple[Any, list[dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Rows for `n` evaluation episodes: base units ~ 3000 ± 60; a stepped arm = base + sign · effect[(role, dir)]
+    + N(0, noise) (`exact`: ± noise alternating by episode, so every arm's mean Δ is the effect exactly);
+    `quiet` directions get no noise; `deaths` / `rundown` = arm id → how many of its episodes die / run down (the
+    base never)."""
+    cfg = cfg or ch.CHConfig(eval_episodes=n, zero_episodes=2, tempered_episodes=4)
+    effects, reward_effects = effects or {}, reward_effects or {}
+    steps = _steps(cfg, void)
+    rng = np.random.default_rng(seed)
+    rows = []
+    for i in range(n):
+        w, e = f"ws-test-12-{i % 10:04d}", 100 + i
+        base = {"world": w, "episode": e, "arm": "base", "kind": "base", "role": None, "units": 3000 + rng.normal(0, 60),
+                "reward": 40 + rng.normal(0, 2), "dead": False, "rundown": False, "starved": i % 7 == 0,
+                "differ": None, "differ_turns": None}
+        rows.append(base)
+        for a in ch.episode_arms(cfg, i, steps)[1:]:
+            r = {**base, **{k: a.get(k) for k in ("arm", "kind", "role", "direction", "sign", "target", "step")}}
+            if a["kind"] == "zero":
+                r["differ"], r["differ_turns"] = [0, 50], {"fund": [0, 5], "accept": [0, 9]}
+            elif a["kind"] == "stepped":
+                key = (a["role"], a["direction"])
+                eps_noise = (noise if i % 2 == 0 else -noise) if exact else rng.normal(0, noise)
+                eps_noise = 0.0 if a["direction"] in quiet else eps_noise
+                r["units"] = base["units"] + a["sign"] * effects.get(key, 0.0) + eps_noise
+                r["reward"] = base["reward"] + a["sign"] * reward_effects.get(key, 0.0) + rng.normal(0, 0.1)
+                r["dead"] = i < (deaths or {}).get(a["arm"], 0)
+                r["rundown"] = i < (rundown or {}).get(a["arm"], 0)
+                r["differ"], r["differ_turns"] = [5, 50], {"fund": [1, 5], "accept": [0, 9]}
+            rows.append(r)
+    # the tempered subsample: tempered:base and its arms on the first episodes
+    return cfg, rows, steps
+
+
+def _b(cfg: Any, rows: list[dict[str, Any]], steps: dict[str, Any], role: str = "gates") -> dict[str, Any]:
+    return ch.part_b(rows, cfg, steps, role)
+
+
+def test_part_a_reads_reproducible_and_not_reproducible() -> None:
+    pa = ch.part_a(_seeds(signal=6.0))
+    assert set(pa) == set(ch.ROLES) and set(pa["gates"]) == {"g0.5", "g0.8", "g0.99"}
+    for r in ch.ROLES:
+        for v in pa[r].values():
+            assert v["reading"] == "reproducible" and v["median_cos"] > v["null_q95"] > 0
+            assert v["seeds"] == 48 and v["per_half"] == 24 and v["splits"] == 2000
+    pn = ch.part_a(_seeds(signal=0.0))
+    for r in ch.ROLES:
+        for v in pn[r].values():
+            assert v["reading"] == "not_reproducible" and v["median_cos"] <= v["null_q95"]
+    # order of the seeds does not matter; the streams are fixed
+    s = _seeds(signal=0.5)
+    assert ch.part_a(s) == ch.part_a(list(reversed(s)))
+    assert ch.part_a(_seeds(n=1))["gates"]["g0.5"]["reading"] is None
+
+
+def test_part_a_null_is_m6_power_detection_unchanged() -> None:
+    """The row-space coordinates keep every cosine: m6_power.detection's null q95 and the split-half cosines are
+    those of the full-parameter gradients."""
+    from tokenomics.train import m6_power as pw
+
+    x = np.stack([s["grads"]["gates"][1] for s in _seeds(p=400, signal=1.0)])
+    c = ch.row_space_coords(x)
+    assert c.shape == (48, 48)
+    q_full = pw.detection(x, 0.0, 24, np.random.default_rng(5))[1]
+    q_red = pw.detection(c, 0.0, 24, np.random.default_rng(5))[1]
+    assert abs(q_full - q_red) < 1e-10
+    a = ch.split_half_cosines(x, np.random.default_rng(6))
+    b = ch.split_half_cosines(c, np.random.default_rng(6))
+    assert np.max(np.abs(a - b)) < 1e-10
+    # D3's numbers: the reading's null is detection(·, 0, 24, ·) on its own stream
+    pa = ch.part_a(_seeds(p=400, signal=1.0))
+    ri, gi = ch.ROLES.index("gates"), 1
+    want = pw.detection(c, 0.0, 24, np.random.default_rng([ch.PART_A_SEED, ri, gi, 1]))[1]
+    assert abs(pa["gates"]["g0.8"]["null_q95"] - want) < 1e-10
+    med = float(np.median(ch.split_half_cosines(c, np.random.default_rng([ch.PART_A_SEED, ri, gi, 0]))))
+    assert abs(pa["gates"]["g0.8"]["median_cos"] - med) < 1e-10
+
+
+def test_p_se_slope_and_contrast_follow_d7() -> None:
+    cfg, rows, steps = _synth(effects={("gates", "g0.8"): 20.0}, reward_effects={("gates", "g0.8"): 1.0})
+    b = _b(cfg, rows, steps)
+    by = {(r["world"], r["episode"], r["arm"]): r for r in rows}
+    eps = sorted({(r["world"], r["episode"]) for r in rows})
+    d = lambda k, a, o="units": by[(*k, a)][o] - by[(*k, "base")][o]  # noqa: E731
+    avg = [(d(k, "gates:g0.8:+0.1") + d(k, "gates:g0.8:+0.3")) / 2 for k in eps]
+    p = b["directions"]["g0.8"]["p_units"]
+    assert p["n"] == 40 and abs(p["mean"] - np.mean(avg)) < 1e-9
+    assert abs(p["se"] - np.std(avg, ddof=1) / np.sqrt(40)) < 1e-9
+    sl = [(d(k, "gates:g0.8:+0.3") - d(k, "gates:g0.8:-0.3")) / 2 for k in eps]
+    assert abs(b["directions"]["g0.8"]["slope_units"]["mean"] - np.mean(sl)) < 1e-9
+    assert abs(b["arms"]["gates:g0.8:-0.3"]["d_units"]["mean"] - np.mean([d(k, "gates:g0.8:-0.3") for k in eps])) < 1e-9
+    avg99 = [(d(k, "gates:g0.99:+0.1") + d(k, "gates:g0.99:+0.3")) / 2 for k in eps]
+    c = b["contrasts"]["g0.8"]
+    diff = np.asarray(avg) - np.asarray(avg99)
+    assert abs(c["units"]["mean"] - diff.mean()) < 1e-9 and abs(c["units"]["se"] - diff.std(ddof=1) / np.sqrt(40)) < 1e-9
+    assert c["horizon_matters"] and b["horizon_matters"] == ["g0.8"] and not b["contrasts"]["g0.5"]["horizon_matters"]
+    assert abs(b["directions"]["g0.8"]["p_reward"]["mean"] - 1.0) < 0.05 and c["reward"]["horizon_matters"]
+    assert b["arms"]["gates:g0.8:+0.3"]["differ_share"] == 0.1
+    assert b["arms"]["gates:g0.8:+0.3"]["differ_turns"]["fund"] == [40, 200]
+    assert b["zero"] == {"n": 2, "exact": True}
+
+
+def test_horizon_matters_at_2_se_and_split_halves_are_disjoint() -> None:
+    se = 10.0 / np.sqrt(39)
+    for k, want in ((1 + 1e-9, True), (1 - 1e-9, False)):
+        cfg, rows, steps = _synth(effects={("gates", "g0.8"): 2 * se * k}, noise=10.0, exact=True, quiet={"g0.99"})
+        c = _b(cfg, rows, steps)["contrasts"]["g0.8"]
+        assert abs(c["units"]["se"] - se) < 1e-9 and c["horizon_matters"] is want
+    # a negative contrast never sets the flag
+    cfg, rows, steps = _synth(effects={("gates", "g0.8"): -20.0}, noise=10.0, exact=True, quiet={"g0.99"})
+    assert _b(cfg, rows, steps)["contrasts"]["g0.8"]["horizon_matters"] is False
+    # equal, disjoint halves: on orthonormal seeds every split's half means are orthogonal
+    cos = ch.split_half_cosines(np.eye(8), np.random.default_rng(0), 50)
+    assert cos.shape == (50,) and np.allclose(cos, 0.0)
+    cos = ch.split_half_cosines(np.eye(9), np.random.default_rng(0), 50)  # odd: one seed out, still disjoint
+    assert np.allclose(cos, 0.0)
+
+
+def test_reading_aligned() -> None:
+    cfg, rows, steps = _synth(effects={("gates", "g0.8"): 20.0})
+    b = _b(cfg, rows, steps)
+    assert b["reading"] == "aligned" and b["deciding"] == ["g0.8"] and b["failed_clauses"] == []
+    assert b["underpowered"] is False
+    assert _b(cfg, rows, steps, "orderer")["reading"] == "flat"
+    # P > 0 alone is not enough: below 3 SE it is flat
+    cfg, rows, steps = _synth(effects={("gates", "g0.5"): 3.0}, noise=10.0, exact=True)
+    b = _b(cfg, rows, steps)
+    p = b["directions"]["g0.5"]["p_units"]
+    assert 0 < p["mean"] < 3 * p["se"] and b["reading"] == "flat"
+    # the bound is P >= 3 SE, inclusive: just above → aligned, just below → flat
+    se = 10.0 / np.sqrt(39)
+    for k, want in ((1 + 1e-9, "aligned"), (1 - 1e-9, "flat")):
+        cfg, rows, steps = _synth(effects={("gates", "g0.5"): 3 * se * k}, noise=10.0, exact=True)
+        assert _b(cfg, rows, steps)["reading"] == want
+    # P = 0 with SE = 0 (a step that changed nothing) is not aligned
+    cfg, rows, steps = _synth(noise=0.0, exact=True)
+    p = _b(cfg, rows, steps)["directions"]["g0.5"]["p_units"]
+    assert p["mean"] == 0.0 and p["se"] == 0.0 and _b(cfg, rows, steps)["reading"] == "flat"
+
+
+def test_reading_myopic_trap() -> None:
+    cfg, rows, steps = _synth(effects={("gates", "g0.5"): -20.0, ("gates", "g0.8"): -2.0})
+    b = _b(cfg, rows, steps)
+    assert b["reading"] == "myopic_trap" and b["underpowered"] is False
+    # one short discount at P >= 0 → not a trap
+    cfg, rows, steps = _synth(effects={("gates", "g0.5"): -20.0, ("gates", "g0.8"): 0.5}, noise=10.0, exact=True)
+    b = _b(cfg, rows, steps)
+    assert b["directions"]["g0.8"]["p_units"]["mean"] > 0 and b["reading"] == "flat"
+    # both negative, neither at 3 SE → flat
+    cfg, rows, steps = _synth(effects={("gates", "g0.5"): -1.0, ("gates", "g0.8"): -1.0}, noise=10.0, exact=True)
+    b = _b(cfg, rows, steps)
+    ps = [b["directions"][d]["p_units"] for d in ch.SHORT]
+    assert all(abs(p["mean"] + 1.0) < 1e-9 and p["mean"] > -3 * p["se"] for p in ps) and b["reading"] == "flat"
+    # one at exactly −3 SE (the bound is inclusive), the other below 0 → trap
+    se = 10.0 / np.sqrt(39)
+    cfg, rows, steps = _synth(effects={("gates", "g0.5"): -3 * se * (1 + 1e-9), ("gates", "g0.8"): -0.1},
+                              noise=10.0, exact=True)
+    assert _b(cfg, rows, steps)["reading"] == "myopic_trap"
+
+
+def test_reading_flat_underpowered_and_reward_reported() -> None:
+    cfg, rows, steps = _synth(reward_effects={("gates", "g0.8"): 2.0})
+    b = _b(cfg, rows, steps)
+    assert b["reading"] == "flat" and b["underpowered"] is False and b["failed_clauses"] == []
+    assert b["directions"]["g0.8"]["p_reward"]["mean"] > 1.9  # training reward up, units flat → flat, reported
+    cfg, rows, steps = _synth(noise=200.0)
+    b = _b(cfg, rows, steps)
+    assert b["reading"] == "flat" and b["underpowered"] is True and b["max_short_se"] > ch.UNDERPOWERED_SE
+
+
+def test_a_failed_side_effect_clause_is_named() -> None:
+    cfg, rows, steps = _synth(effects={("gates", "g0.8"): 20.0}, deaths={"gates:g0.8:+0.3": 1})
+    b = _b(cfg, rows, steps)
+    assert b["reading"] == "flat" and b["failed_clauses"] == ["g0.8 gates:g0.8:+0.3: deaths 1 > base 0 (of 40)"]
+    cfg, rows, steps = _synth(effects={("gates", "g0.8"): 20.0}, rundown={"gates:g0.8:+0.1": 2})
+    b = _b(cfg, rows, steps)
+    assert b["reading"] == "flat" and len(b["failed_clauses"]) == 1 and "run-down share 0.0500 > base 0.0000" in \
+        b["failed_clauses"][0]
+    # a death on the − arm, or on another direction, is not a clause of g0.8's reading
+    cfg, rows, steps = _synth(effects={("gates", "g0.8"): 20.0}, deaths={"gates:g0.8:-0.3": 3, "gates:g0.5:+0.3": 3})
+    assert _b(cfg, rows, steps)["reading"] == "aligned"
+    # the other short discount passes → aligned on that one
+    cfg, rows, steps = _synth(effects={("gates", "g0.8"): 20.0, ("gates", "g0.5"): 20.0},
+                              deaths={"gates:g0.8:+0.3": 1})
+    b = _b(cfg, rows, steps)
+    assert b["reading"] == "aligned" and b["deciding"] == ["g0.5"] and b["failed_clauses"] == []
+
+
+def test_a_void_step() -> None:
+    cfg, rows, steps = _synth(effects={("gates", "g0.8"): 20.0}, void={"gates:g0.8:+0.1"})
+    assert not any(r["arm"] == "gates:g0.8:+0.1" for r in rows)
+    b = _b(cfg, rows, steps)
+    dg = b["directions"]["g0.8"]
+    assert dg["p_arms"] == ["gates:g0.8:+0.3"] and dg["p_status"]["gates:g0.8:+0.1"] == "void"
+    assert abs(dg["p_units"]["mean"] - b["arms"]["gates:g0.8:+0.3"]["d_units"]["mean"]) < 1e-9
+    assert b["arms"]["gates:g0.8:+0.1"]["status"] == "void" and b["reading"] == "aligned"
+    # both + arms void: P undefined; it cannot read aligned and it blocks myopic_trap
+    cfg, rows, steps = _synth(effects={("gates", "g0.8"): -20.0, ("gates", "g0.5"): -20.0},
+                              void={"gates:g0.8:+0.1", "gates:g0.8:+0.3"})
+    b = _b(cfg, rows, steps)
+    assert b["directions"]["g0.8"]["p_units"]["mean"] is None and b["contrasts"]["g0.8"]["units"]["mean"] is None
+    assert b["reading"] == "flat" and any("g0.8: P undefined" in x for x in b["notes"])
+    # a void − arm leaves P alone and makes the slope undefined; a void tempered step plays no tempered arm
+    cfg, rows, steps = _synth(effects={("gates", "g0.8"): 20.0}, void={"gates:g0.8:-0.3"})
+    b = _b(cfg, rows, steps)
+    assert b["directions"]["g0.8"]["slope_units"]["mean"] is None and b["reading"] == "aligned"
+
+
+def test_arms_cut_by_the_size_rule_leave_the_reading_defined() -> None:
+    cfg = ch.CHConfig(eval_episodes=40, zero_episodes=2, tempered=False, minus_arms=False, random_plus01=False)
+    cfg, rows, steps = _synth(cfg, effects={("gates", "g0.5"): 20.0, ("gates", "random"): 5.0})
+    b = _b(cfg, rows, steps)
+    assert b["reading"] == "aligned" and b["deciding"] == ["g0.5"] and b["tempered"] is None
+    assert b["arms"]["gates:g0.5:-0.3"]["status"] == "cut" and b["directions"]["g0.5"]["slope_units"]["mean"] is None
+    assert b["directions"]["random"]["p_arms"] == ["gates:random:+0.3"]
+    assert b["directions"]["random"]["p_status"]["gates:random:+0.1"] == "cut"
+
+
+def test_tempered_subsample_is_paired_with_its_own_base() -> None:
+    cfg, rows, steps = _synth()
+    by = {}
+    for r in rows:
+        if r["arm"] == "tempered:base":
+            r["units"] = 2000.0 + r["episode"]
+        elif r["arm"] == "tempered:gates:g0.8:+0.3":
+            r["units"] = 2010.0 + r["episode"]
+        by[r["arm"]] = by.get(r["arm"], 0) + 1
+    b = _b(cfg, rows, steps)
+    t = b["tempered"]["tempered:gates:g0.8:+0.3"]
+    assert t["status"] == "played" and t["n"] == 4 and abs(t["d_units"]["mean"] - 10.0) < 1e-9
+
+
+def test_part_a_never_changes_a_part_b_reading() -> None:
+    cfg, rows, steps = _synth(effects={("gates", "g0.8"): 20.0, ("orderer", "g0.5"): -20.0,
+                                       ("orderer", "g0.8"): -20.0})
+    rep = ch.analyse(rows, steps, cfg, _seeds(signal=6.0), [], False)
+    non = ch.analyse(rows, steps, cfg, _seeds(signal=0.0), [], False)
+    assert rep["reproducibility"]["gates"]["g0.8"] == "reproducible"
+    assert non["reproducibility"]["gates"]["g0.8"] == "not_reproducible"
+    assert rep["readings"] == non["readings"] == {"gates": "aligned", "orderer": "myopic_trap"}
+    assert rep["part_b"] == non["part_b"] and rep["underpowered"] == non["underpowered"]
+    assert rep["horizon_matters"] == non["horizon_matters"]
+    # the flat case D8 is about: an underpowered flat, and a flat with a failed side-effect clause
+    rep_seeds, non_seeds = _seeds(signal=6.0), _seeds(signal=0.0)
+    for flat in (_synth(noise=200.0),
+                 _synth(effects={("gates", "g0.8"): 20.0, ("orderer", "g0.5"): 20.0},
+                        deaths={"gates:g0.8:+0.3": 1, "orderer:g0.5:+0.1": 2})):
+        r1 = ch.analyse(flat[1], flat[2], flat[0], rep_seeds, [], False)
+        r2 = ch.analyse(flat[1], flat[2], flat[0], non_seeds, [], False)
+        assert r1["readings"] == r2["readings"] == {"gates": "flat", "orderer": "flat"}
+        assert r1["part_b"] == r2["part_b"] and r1["underpowered"] == r2["underpowered"]
+        assert r1["horizon_matters"] == r2["horizon_matters"]
+        assert "is real (reproducible)" in r1["interpretation"]["gates"]
+        assert "did not replicate" in r2["interpretation"]["gates"]
+    assert r1["part_b"]["gates"]["failed_clauses"] and r1["part_b"]["orderer"]["failed_clauses"]
+    r1 = ch.analyse(*_synth(noise=200.0)[1:3], _synth(noise=200.0)[0], rep_seeds, [], False)
+    assert r1["underpowered"] == {"gates": True, "orderer": True}
+
+
+def test_reading_json_and_result_md() -> None:
+    cfg, rows, steps = _synth(effects={("gates", "g0.8"): 20.0})
+    doc = ch.analyse(rows, steps, cfg, _seeds(signal=6.0), [], False)
+    assert doc["status"] == "valid" and doc["not_a_reading"] is False and doc["thresholds"] == ch.thresholds()
+    assert set(doc["readings"]) == set(ch.ROLES) and doc["readings"]["gates"] == "aligned"
+    assert all(v in ("reproducible", "not_reproducible") for r in ch.ROLES for v in doc["reproducibility"][r].values())
+    md = ch.result_md(doc, {})
+    assert "## In plain language" in md and "short-horizon E3 pilot of the gates" in md
+    assert "RL of this role from this policy at 12 producers stays closed" in md  # the orderer's flat
+    assert "Not a reading" not in md and "INVALID" not in md
+    terms = md.index("Terms used below:")
+    assert terms < md.index("- **gates**")  # defined before the first use
+    for t in ("`aligned`", "`myopic_trap`", "`flat`", "`reproducible`", "`not_reproducible`", "`underpowered`",
+              "`horizon_matters`", "slope", "`void`", "`cut`", "differing share", "zero step", "tempered subsample",
+              "null"):
+        assert t in md[terms:md.index("- **gates**")], t
+    assert "aligned: a step raised consumer units" in md
+    dry = ch.analyse(rows, steps, cfg, _seeds(signal=6.0), [], True)
+    assert dry["not_a_reading"] and dry["note"] == "not a reading (dry run)"
+    assert "**Not a reading (dry run).**" in ch.result_md(dry, {})
+    bad = ch.analyse(rows, steps, cfg, _seeds(signal=6.0), ["1 planned rows are missing"], False)
+    assert bad["status"] == "invalid" and bad["readings"] == {"gates": None, "orderer": None}
+    assert bad["reproducibility"] == {"gates": None, "orderer": None} and "INVALID run" in ch.result_md(bad, {})
+
+
+def _synth_dir(out: Path, seeds: list[dict[str, Any]], **kw: Any) -> Path:
+    """A run directory as `run` leaves it, from synthetic rows and gradients (no episode played)."""
+    cfg, rows, steps = _synth(**kw)
+    ev = sorted({(r["world"], r["episode"]) for r in rows}, key=lambda k: k[1])
+    grad = [[s["world"], s["episode"]] for s in seeds]
+    (out / "grad").mkdir(parents=True)
+    for s in seeds:
+        (out / "grad" / f"{ch._safe(s['world'] + '|' + str(s['episode']))}.json").write_text(json.dumps({"seed": 1}))
+        np.savez(out / "grad" / f"grad_{s['world']}_{s['episode']}.npz", format=np.asarray(ch.NPZ_FORMAT),
+                 world=np.asarray(s["world"]), episode=np.asarray(s["episode"]), gammas=np.asarray(ch.GAMMAS),
+                 roles=np.asarray(ch.ROLES), **{f"{r}_grad": s["grads"][r] for r in ch.ROLES},
+                 rewards=np.zeros((4, 3)), cycles=np.full(4, 3, np.int32), units=np.zeros(4),
+                 dead=np.zeros(4, bool), decisions=np.zeros((4, 2), np.int32))
+    (out / "plan.json").write_text(json.dumps({"config": ch.asdict(cfg), "dry_run": False,
+                                               "lists": {"grad": grad, "eval": [list(k) for k in ev]}}))
+    for a, s in steps.items():
+        p = out / "calibration" / f"{ch._safe(a)}.json"
+        p.parent.mkdir(exist_ok=True)
+        p.write_text(json.dumps(s))
+    (out / "eval_plan.json").write_text(json.dumps({"plan": ch.eval_plan(cfg, ev, steps)}))
+    (out / "segments").mkdir()
+    for w, e in ev:
+        (out / "segments" / f"{ch._safe(f'{w}|{e}')}__all.json").write_text(
+            json.dumps({"rows": [r for r in rows if (r["world"], r["episode"]) == (w, e)]}))
+    return out
+
+
+def test_recompute_matches_mismatches_and_keeps_invalid_at_exit_2(tmp_path: Path) -> None:
+    out = _synth_dir(tmp_path / "run", _seeds(signal=6.0), effects={("gates", "g0.8"): 20.0})
+    assert ch.finalize(out, {"dry_run": False}) == 0
+    doc = json.loads((out / "reading.json").read_text())
+    assert doc["readings"] == {"gates": "aligned", "orderer": "flat"} and doc["gradient_seeds"] == 48
+    assert json.loads((out / "spec.json").read_text())["readings"] == doc["readings"]
+    assert (out / "RESULT.md").exists()
+    assert ch.main(["--mode", "recompute", "--out-dir", str(out)]) == 0
+    # a row changed after the reading → MISMATCH
+    seg = sorted((out / "segments").glob("*.json"))[0]
+    keep = seg.read_text()
+    d = json.loads(keep)
+    d["rows"][1]["units"] += 500.0
+    seg.write_text(json.dumps(d))
+    assert ch.recompute(out) == 2
+    seg.write_text(keep)
+    # a changed gradient (Part A) → MISMATCH
+    npz = sorted((out / "grad").glob("*.npz"))[0]
+    z = dict(np.load(npz))
+    z["gates_grad"] = z["gates_grad"] * -1.0 + 3.0
+    np.savez(npz, **z)
+    assert ch.recompute(out) == 2
+    # an invalid run: finalize and recompute both exit 2, recompute still says MATCH on the invalid document
+    out2 = _synth_dir(tmp_path / "bad", _seeds(signal=6.0))
+    sorted((out2 / "grad").glob("*.npz"))[0].unlink()
+    assert ch.finalize(out2, {"dry_run": False}) == 2
+    bad = json.loads((out2 / "reading.json").read_text())
+    assert bad["status"] == "invalid" and any("has no npz" in x for x in bad["problems"])
+    assert ch.recompute(out2) == 2
+    assert ch._close(ch.readings_doc(out2)[0], bad)
+
+
+def test_close_tolerates_last_bit_float_noise_only() -> None:
+    a = {"x": [1.0, {"y": 0.3}], "r": "flat"}
+    assert ch._close(a, {"x": [1.0 + 1e-13, {"y": 0.3 * (1 + 1e-12)}], "r": "flat"})
+    assert not ch._close(a, {"x": [1.0 + 1e-6, {"y": 0.3}], "r": "flat"})
+    assert not ch._close(a, {"x": [1.0, {"y": 0.3}], "r": "aligned"})
+    assert not ch._close({"n": None}, {"n": 0.0}) and not ch._close({"b": True}, {"b": 1.0})
+
+
+@needs_inputs
+def test_dry_run_writes_a_marked_reading_and_recompute_matches(tiny_run: dict[str, Any]) -> None:
+    out = tiny_run["out"]
+    doc = json.loads((out / "reading.json").read_text())
+    assert doc["not_a_reading"] and doc["status"] == "valid" and doc["gradient_seeds"] == 1
+    assert doc["part_a"]["gates"]["g0.5"]["reading"] is None  # one seed: no split
+    assert "**Not a reading (dry run).**" in (out / "RESULT.md").read_text()
+    assert ch.recompute(out) == 0
+
+
+def test_bounds_are_inclusive_and_counts_use_the_same_episodes() -> None:
+    def dirs(p5: float, p8: float, se: float = 1.0) -> dict[str, Any]:
+        return {d: {"p_units": {"n": 40, "mean": p, "se": se}, "p_arms": []} for d, p in (("g0.5", p5), ("g0.8", p8))}
+
+    assert ch.role_reading(dirs(3.0, 0.0), {})["reading"] == "aligned"  # P = 3 SE exactly
+    assert ch.role_reading(dirs(-3.0, -0.1), {})["reading"] == "myopic_trap"  # P = −3 SE exactly
+    assert ch.role_reading(dirs(-2.999, -0.1), {})["reading"] == "flat"
+    # a contrast of 0 with SE 0 (nothing moved) does not set horizon_matters
+    cfg, rows, steps = _synth(noise=0.0, exact=True)
+    c = _b(cfg, rows, steps)["contrasts"]["g0.8"]
+    assert c["units"]["mean"] == 0.0 and c["units"]["se"] == 0.0 and c["horizon_matters"] is False
+    # deaths and run-down are counted on the episodes the arm and the base share
+    cfg, rows, steps = _synth()
+    first = min(r["episode"] for r in rows)
+    for r in rows:
+        if r["episode"] == first and r["arm"] == "base":
+            r["dead"], r["rundown"] = True, True
+    rows = [r for r in rows if not (r["episode"] == first and r["arm"] == "gates:g0.8:+0.3")]
+    s = ch.arm_stats(ch._index(rows), "gates:g0.8:+0.3")
+    assert s["n"] == 39 and s["base_deaths"] == 0 and s["base_rundown_share"] == 0.0
+    assert ch.arm_stats(ch._index(rows), "gates:g0.8:+0.1")["base_deaths"] == 1

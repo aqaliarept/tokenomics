@@ -18,3 +18,12 @@
   on the same 48 episodes with paired draws (D6's "with paired draws" needs a tempered reference; Δ against the
   greedy deployed base would mix the temperature with the step). Its 48 episodes are in the estimate and are the
   first thing cut with the subsample under sizing.md's rule.
+- 2026-11-27, task 1.4 (edge rules of the readings, before any data). Approved as written in notes/1.4.md:
+  a void + arm drops out of P (P rests on the other + arm; both void → P undefined, no `aligned` for that
+  direction, and it blocks `myopic_trap`); cut arms are shown `cut` and never enter a reading; both short
+  contrasts reported, `horizon_matters` needs contrast > 0 and ≥ 2 SE; `aligned` additionally needs P > 0 (so a
+  step that changed nothing, P = SE = 0, cannot pass "P ≥ 3 SE"); deaths and run-down counted as episodes over
+  the episodes the arm shares with the base, on the + arms P uses; `underpowered` = `flat` with the larger short
+  SE > 8 units. Part A's null is computed on SVD-reduced gradients (48 × 48), which keeps every cosine; approved as
+  a change of form only, conditional on the reviewer confirming `m6_power.detection`'s null depends on the data
+  only through inner products. All frozen in pre-registration v24 (task 1.5).
