@@ -2,7 +2,8 @@
 (add-m6-independent-read). Task 1.1: the fresh worlds and the bar screen (design.md D2, D3). Task 1.2: the arms,
 the job layer, segments and the blind resume, `--mode timing` / `size` / `run` and the refusals (D1, D4, D7, D8;
 the section "task 1.2" below). Task 1.3: the reading, the maps, `RESULT.md`'s skeleton and `--mode recompute` (D5, D6;
-the section "the reading" below). Rework R1 (director decision 2026-11-27, D2-D4): selection rows are never reading
+the section "the reading" below). Task 1.5: the pre-registration v27 (`--mode freeze`, pinned in `PREREG_V27_SHA256`;
+the section "task 1.5" below). Rework R1 (director decision 2026-11-27, D2-D4): selection rows are never reading
 rows.
 
 Fresh worlds (D2): the Latin hypercube of the world-space generator under the atlas name `ATLAS_NAME`, the atlas
@@ -657,7 +658,7 @@ ARMS = (*LEARNED_ARMS, BAR)
 TURN_MODELS_SHA256 = "c62a3ce88befa54754cfe7407aebd0c2b3b12209ec7208d33fa9cf2674cbb2d8"  # EXP-0126 models.pt
 START_MODELS_SHA256 = "697d94c08321fffe08cb6a44bfeaba14988da21821cbed502ec78d54fb528d2c"  # EXP-0110 start_models.pt
 PREREG_V27_PATH = Path(__file__).resolve().parent / "registry" / "m6_prereg_v27.json"
-PREREG_V27_SHA256: str | None = None  # task 1.5 freezes v27 and pins it here
+PREREG_V27_SHA256: str | None = "46e3162c67531d2b1c35eb83334a6363a16d8c46115f87e5c264dfa58d152475"  # v27 (task 1.5)
 LEDGER_KEY = "held-out/m6-indep-v1"
 # the timing worlds (task 2.1; supervisor decision 2026-11-27): their own atlas name, never a pool world
 TIMING_ATLAS = "m6-indep-v1-timing"
@@ -1023,15 +1024,21 @@ class WorkerPool:
 # --- refusals (D8) and the ledger (D7) ---
 
 
-def prereg_problems() -> list[str]:
-    """The v27 pin (task 1.5 adds the check that the file equals the code's document)."""
+def prereg_problems(reserved: Reserved | None = None) -> list[str]:
+    """A real run needs the pinned v27 (task 1.5): present, SHA-256 equal to the pin, format v27, and the document
+    rebuilt from the code (on the run's reserved set) equal to the file; a difference names its sections."""
     from ..eval.provenance import sha256_file
 
     if PREREG_V27_SHA256 is None:
         return ["no pinned m6_prereg_v27.json (task 1.5: freeze and pin it)"]
     if not PREREG_V27_PATH.exists() or sha256_file(str(PREREG_V27_PATH)) != PREREG_V27_SHA256:
         return ["m6_prereg_v27.json does not match its pinned SHA-256"]
-    return []
+    doc = json.loads(PREREG_V27_PATH.read_text())
+    if doc.get("format") != PREREG_FORMAT:
+        return [f"m6_prereg_v27.json is not a {PREREG_FORMAT} document"]
+    code = json.loads(json.dumps(registered_prereg_v27(reserved_seeds() if reserved is None else reserved)))
+    diff = prereg_diff(doc, code)
+    return [f"the v27 pre-registration differs from the code in {diff}"] if diff else []
 
 
 def ledger_problems(path: Path) -> list[str]:
@@ -1455,8 +1462,9 @@ def run(out_dir: str | Path, *, turn_models: str, start_models: str, ledger: str
     filters = {"pools": pools, "targets": targets, "floors": floors, "horizons": horizons, "arms": arms,
                "shock_window": shock_window, "episodes": None if episodes is None else [episodes]}
     sizes_doc = json.loads(Path(sizes_path).read_text()) if sizes_path else None
+    reserved = reserved_seeds() if reserved is None else reserved
     if not dry_run:
-        p = prereg_problems() + checkpoint_problems(turn_models, start_models) + commit_problems(source_commit)
+        p = prereg_problems(reserved) + checkpoint_problems(turn_models, start_models) + commit_problems(source_commit)
         p += ledger_problems(Path(ledger))
         if any(v is not None for v in filters.values()):
             p.append(f"a filter is set ({sorted(k for k, v in filters.items() if v is not None)})")
@@ -1464,6 +1472,8 @@ def run(out_dir: str | Path, *, turn_models: str, start_models: str, ledger: str
             p.append("a real run needs --sizes (sizes.json from --mode size)")
         elif sizes_doc.get("format") != SIZES_FORMAT or sizes_doc.get("dry_run") is not False:
             p.append("--sizes is not a real sizes.json")
+        elif PREREG_V27_SHA256 is None or sizes_doc.get("prereg") != PREREG_V27_SHA256:
+            p.append("--sizes was not sized under the pinned v27")
         refuse(p)
     if sizes_doc is not None and not sizes_doc.get("run"):
         log(f"[indep_read] sizes.json says the read must not run: {sizes_doc.get('reason')}")
@@ -1479,7 +1489,6 @@ def run(out_dir: str | Path, *, turn_models: str, start_models: str, ledger: str
     horizons_ = HORIZONS if horizons is None else dict(horizons)
     targets_ = TARGET if targets is None else dict(targets)
     floors_ = FLOOR if floors is None else dict(floors)
-    reserved = reserved_seeds() if reserved is None else reserved
     pins = {"format": RUN_FORMAT, "dry_run": dry_run, "source_commit": source_commit, "prereg": PREREG_V27_SHA256,
             "job_fingerprint": job_fingerprint() if job_fn is play_job else f"injected:{job_fn.__name__}",
             "reserved_sha256": reserved_digest(reserved), "plan": plan.to_dict(),
@@ -1680,11 +1689,12 @@ def run_timing(out_dir: str | Path, *, turn_models: str, start_models: str, work
     load-filter counts per size (computed). Exit 2 on a failed job, a missing arm or a digest difference."""
     from ..eval.provenance import sha256_file
 
+    reserved = reserved_seeds() if reserved is None else reserved
     if not dry_run:
-        refuse(prereg_problems() + checkpoint_problems(turn_models, start_models) + commit_problems(source_commit)
+        refuse(prereg_problems(reserved) + checkpoint_problems(turn_models, start_models)
+               + commit_problems(source_commit)
                + ([] if horizons is None and pools is None and shock_window is None else ["a filter is set"]))
     horizons_ = HORIZONS if horizons is None else dict(horizons)
-    reserved = reserved_seeds() if reserved is None else reserved
     pd = build_pools(dry_run=dry_run, pools=POOL if pools is None else pools, reserved=reserved,
                      shock_window=shock_window)
     seeds = pool_seeds(pd)
@@ -1845,7 +1855,8 @@ def size_rule(timing: Mapping[str, Any], billed_so_far: float, cfg: SizeConfig |
 
 def run_size(timing_path: str | Path, billed_so_far: float, out_dir: str | Path, *, dry_run: bool = False,
              log: Callable[[str], None] = print) -> int:
-    """sizes.json from a timing.json; exit 3 when the read must not run. A real size refuses a dry timing."""
+    """sizes.json from a timing.json; exit 3 when the read must not run. A real size refuses a dry timing, one not
+    timed under the pinned v27, and a v27 that misses its pin or differs from the code; sizes.json records the pin."""
     from ..eval.provenance import sha256_file
 
     timing = json.loads(Path(timing_path).read_text())
@@ -1853,11 +1864,306 @@ def run_size(timing_path: str | Path, billed_so_far: float, out_dir: str | Path,
         raise ValueError(f"{timing_path} is not a {TIMING_FORMAT} file")
     if not dry_run and timing.get("dry_run") is not False:
         raise ValueError("a real size needs a real timing.json (not a dry run)")
-    doc = {**size_rule(timing, billed_so_far), "dry_run": dry_run, "timing_sha256": sha256_file(str(timing_path))}
+    if not dry_run:
+        refuse(prereg_problems() + ([] if PREREG_V27_SHA256 is not None and timing.get("prereg") == PREREG_V27_SHA256
+                                    else ["timing.json was not timed under the pinned v27"]))
+    doc = {**size_rule(timing, billed_so_far), "dry_run": dry_run, "prereg": PREREG_V27_SHA256,
+           "timing_sha256": sha256_file(str(timing_path))}
     _write_atomic(Path(out_dir) / "sizes.json", json.dumps(doc, indent=1, sort_keys=True) + "\n")
     log(f"[indep_read] size: run {doc['run']} cuts {doc['cuts']} estimate {doc['estimate']['billed_vcpu_h']:.2f} "
         f"vCPU-h limit {doc['limit_vcpu_h']:.2f} {doc['reason'] or ''}")
     return 0 if doc["run"] else SIZE_EXIT
+
+
+# --- task 1.5: the pre-registration v27 (frozen before any data) ---
+#
+# `registered_prereg_v27(reserved)` rebuilds the whole document from the code: every constant, threshold and rule
+# the screen, the play, the size rule and the reading use, the stages and how their episode seeds are derived, the
+# reserved-seed digest, the checkpoint and input SHA-256s, and source fingerprints of the functions that implement the
+# rules (a changed rule fails the pin). `--mode freeze` writes it; `PREREG_V27_SHA256` pins the file; a real run (and a
+# real timing / size) refuses when the file misses its pin or differs from the rebuilt document (`prereg_problems`).
+
+PREREG_FORMAT = "m6-prereg-v27"
+CHANGE = "add-m6-independent-read"
+USER_PLANNING_ASSUMPTIONS = (  # notes/user-decisions.md, as written; not asked of the user
+    "The worlds are filtered like the training population (loaded, not saturated, bar alive). A read on a wider "
+    "population would be a different question.",
+    "Both sizes decide. EXP-0131 let only 12 producers decide.",
+    "The floor is 3 standard errors over this read's worlds, because fresh worlds have no atlas noise floor.",
+    "After the read the worlds are reserved: they cannot be used for training or tuning.")
+DECISIONS_V27 = {
+    "user_2026_11_27": "the independent read approved for planning (\"propose what you consider more appropriate\"); "
+                       "compute authority up to 100 vCPU-h per day, the 15 vCPU-h tranche set under it",
+    "director_2026_11_27": "selection and reading use different episodes (design.md D3): the bar screens on 2 "
+                           "episodes of m6-indep-screen, every arm, the bar included, plays 2 other episodes of "
+                           "m6-indep-read; every threshold and filter kept (the superviser's options: state the "
+                           "asymmetry, a death tolerance, drop the bar-death filter, not taken)",
+    "supervisor_2026_11_27_timing_worlds": "the timing worlds are drawn under their own atlas name m6-indep-v1-timing "
+                                           "(same generator, same reserved-seed skip, never a pool world)",
+    "supervisor_2026_11_27_screen_pricing": "the size rule prices the bar screen at every draw that passes the load "
+                                            "filter (timing.json's load_filter pass_rho), not sizing.md's about "
+                                            "80 / 40; cut order, floors and limit unchanged; sizes.json reports both"}
+READING_EDGE_RULES = (  # notes/1.3.md's edge rules as rewritten in R1
+    "1 deaths are counted over rows (world x episode x replicate; producer_read._flags, as EXP-0102 / EXP-0131); "
+    "every row counted is a reading row (stage m6-indep-read), the bar's included; the bar-alive filter is "
+    "evaluated on the separate screening episodes, so the bar can die or saturate on a read world's reading "
+    "episodes, the world stays, and the deaths guard compares two stacks on the same reading rows",
+    "2 the run-down and starvation shares are flagged rows / all rows of that arm on the size's read worlds "
+    "(order_es_validate.row_flags at the registered X / Y)",
+    "3 fewer than 2 worlds: no SE, no floor, reading undefined (failed starts with 'floor undefined: fewer than 2 "
+    "worlds'), counted as not passing; SE = 0 gives floor 0 and the rule applies unchanged",
+    "4 rho terciles per size from the selection over the worlds actually read: sorted by (rho, world id), rank i of "
+    "n -> tercile floor(3i / n) + 1 (t1 = low rho); rho_tercile_upper = the largest rho of t1 and t2",
+    "5 an arm the size rule cut reads cut, never deciding (only imit and f40_def can be cut); an effect needing a "
+    "cut arm is g null with a note; a size a dry run did not play is not_played and counts as not passing",
+    "6 a world count between the floor and the target: the reading on the worlds actually read, nothing rescaled; "
+    "per_size.reduced names the reason, n_worlds / planned / target recorded",
+    "7 axis cells describe f40_v15 - bar only: makers per product = the generator's choice lever, regime = the "
+    "entry's regime, demand pattern = the pattern lever; cell SE = sample stdev / sqrt(k), undefined below 2 "
+    "worlds; deficit = k >= 4 and mean gap < -3 SE with SE defined (SE 0: any negative mean); worst world = the "
+    "smallest gap, ties by world id; share negative counts gaps < 0",
+    "8 concentration: the top quarter = the ceil(n / 4) worlds with the largest f40_v15 - bar gap (ties by world "
+    "id); share = their gap sum / the total gap; null when the total is <= 0; above 1 possible",
+    "9 effects are world-paired: turn heads = mean_w(f40_v15 - f40_def), RL = mean_w(f40_def - imit), each with SE "
+    "and 3 SE, reported only",
+    "10 reward terms per arm, the bar included: the mean per episode row of term_units, term_rundown, "
+    "term_starving, term_death (Phi's raw terms at X / Y, unweighted), with units, deaths (a row count), both "
+    "shares and holding_units_per_cycle",
+    "11 the driver writes RESULT.md's skeleton while its first line is the marker comment, never after an edit; a "
+    "dry run's skeleton and reading.json say 'not a reading'; an invalid run's skeleton lists the problems",
+    "12 confirmed_42_only carries design.md D10's wording")
+
+
+def _sources(fns: Sequence[Callable[..., Any]]) -> str:
+    return hashlib.sha256("".join(inspect.getsource(f) for f in fns).encode()).hexdigest()
+
+
+def code_fingerprints() -> dict[str, str]:
+    """sha256 of the sources that implement each registered rule (any edit to one changes v27's document). The
+    world generator's config build itself is pinned by `GENERATOR_VERSION` and the seed digests (review round 1)."""
+    from ..eval import families as fam
+    from ..eval import routing_audit as ra
+    from ..eval import world_space as ws
+    from . import order_es_validate as ov
+    from . import order_es_worlds as oew
+    from . import producer_read as pr
+
+    return {
+        "jobs": job_fingerprint(),
+        "draws_and_reserved": _sources([earlier_stages, earlier_worlds, reserved_seeds, reserved_digest, holder,
+                                        draws, entry_dict, confirmation_seeds, timing_draw, pool_seeds]),
+        # D3's first filter: the measured rho of `draws` = demand units per cycle / top-layer throughput
+        "load_filter": _sources([oew._rho, fam.demand_units_per_cycle, fam.top_layer_throughput]),
+        "sampling_and_seeds": _sources([ws.sample_worlds, ws.sample_levers, ws.lhs_columns, ws.world_seed,
+                                        ws.world_id, ws.episode_seeds, ra.grid_seed]),
+        "selection": _sources([bar_outcome, draw_status, row_problems, select, screen, exit_status, bar_rows_sha256,
+                               selection_inputs, selection_doc, load_selection, kept_entries]),
+        "validity": _sources([read_entries, collision_problems, digest_problems, stage_problems, rows_problems,
+                              read_problems, lock_order_problems, expected_keys, plan_problems]),
+        "size_rule": _sources([estimate, _cut, size_rule, timing_jobs]),
+        "reading": _sources([mean_se, world_means, paired_gaps, gap_stats, arm_reading, overall_reading, world_axes,
+                             rho_terciles, axis_cells, concentration, reward_terms, size_reading, build_reading,
+                             pr._flags, pr._guard_ok, ov.row_flags]),
+    }
+
+
+def registered_prereg_v27(reserved: Reserved) -> dict[str, Any]:
+    """The v27 document from the code, with the reserved set's digest (`reserved_seeds()` for a real run)."""
+    from ..eval.gate import DEFAULT_PARAMS
+    from ..eval.provenance import sha256_file
+    from ..eval.registry import REGISTRY_V1, REGISTRY_V2
+    from ..eval.world_space import GENERATOR_VERSION
+    from .order_es_worlds import X_RUNDOWN, Y_STARVATION
+
+    conf = confirmation_seeds()
+    sizes = [str(s) for s in SIZES]
+    return {
+        "format": PREREG_FORMAT, "change": CHANGE,
+        "task": "1.5 (frozen before any data; the timing seed 2.1 and the read 3.1 run under it)",
+        "subject": {
+            "candidate": "F40 + v15 turn heads: m6_onpolicy.load_start with EXP-0126 models.pt (F40's trunk, gates, "
+                         "v15 turn heads, EXP-0100's orderer) and the EXP-0110 start's replenish head, played only "
+                         "through m6_onpolicy.deployed_policies in the producer-turn env (m6_final_read.final_job)",
+            "bar": "k5_rf5 + MWWk on EXP-0131's base path (m6_imitation.side_effect_job(kind='monitor_base'))",
+            "deciding_arm": DECIDING},
+        "arms": {
+            "arms": list(ARMS), "learned": list(LEARNED_ARMS), "bar": BAR, "deciding": DECIDING,
+            "models": {a: arm_models(a, "EXP-0126 models.pt", "EXP-0110 start_models.pt") for a in LEARNED_ARMS},
+            "turns": {DECIDING: "the v15 heads' fund and accept policies", F40_DEF: "the default turns",
+                      IMIT: "the default turns (the start has no turn heads)"},
+            "reported": [F40_DEF, IMIT], "never_cut": [DECIDING, BAR, "the bar screen"]},
+        "checkpoints_sha256": {"turn_models (EXP-0126 artifacts/models.pt)": TURN_MODELS_SHA256,
+                               "start_models (EXP-0110 artifacts/start_models.pt)": START_MODELS_SHA256},
+        "inputs_sha256": {"eval/registry/side_effect_params_v2.json (X / Y of the guards)": sha256_file(
+                              str(DEFAULT_PARAMS)),
+                          "eval/registry/worlds_v1.json (reserved seeds)": sha256_file(str(REGISTRY_V1)),
+                          "eval/registry/worlds_v2.json (reserved seeds)": sha256_file(str(REGISTRY_V2))},
+        "worlds": {
+            "atlas_name": ATLAS_NAME, "generator_version": GENERATOR_VERSION, "sizes": list(SIZES),
+            "draw_rule": "world_space.sample_worlds(atlas_name, size, pool[size]): the Latin hypercube of the "
+                         "world-space generator over the atlas lever distribution, in index order; world i's seed "
+                         "= sha256(atlas_name, size, i); 12 before 42, one duplicate check across both sizes",
+            "pool": {s: POOL[int(s)] for s in sizes}, "target": {s: TARGET[int(s)] for s in sizes},
+            "floor": {s: FLOOR[int(s)] for s in sizes},
+            "floor_rule": "fewer eligible worlds in the pool than the floor at either size: the read does not run "
+                          "(exit 3) and the implementer reports",
+            "short_of_target": "pool exhausted with floor <= kept < target: the read runs on the kept worlds",
+            "skip_rule": "a draw whose world seed, a reading seed or a screening seed is reserved is skipped "
+                         "(skipped_reserved_seed, the seed, its kind and its holder recorded); a seed an earlier "
+                         "draw holds, or one seed twice in a draw, is skipped (skipped_duplicate_seed, both "
+                         "occurrences with their kinds); the next draw takes its place"},
+        "stages": {
+            "screen": {"name": SCREEN_STAGE, "role": "the bar only; decides the selection; never a reading row"},
+            "read": {"name": STAGE, "role": "every arm, the bar included; the only reading rows; played after the "
+                                            "selection lock"},
+            "episode_seeds": "world_space.episode_seeds(world_id, episodes_per_world, stage) = grid_seed(world_id, "
+                             "stage, j) for j < episodes_per_world (prefix-stable); the two stages share no seed by "
+                             "the skip rule",
+            "episodes_per_world": EPISODES_PER_WORLD,
+            "dry_run_salts": [screen_stage_name(True), stage_name(True), timing_stage(True)],
+            "dry_run_rule": "a dry run plays the -dry salts only, so the registered stages stay unplayed"},
+        "reserved": {
+            "rule": "every order_es_worlds.reserved_seeds source except this set's own (m6_indep), every "
+                    "m4-es-train-v1 world seed (the first registry.M4_RESERVED_INDICES indices at 12 and 42), and "
+                    "the first EARLIER_DEPTH episode seeds of every stage in m6_credit_horizon.contrast_earlier_"
+                    "stages plus both contrast salts on every atlas v1 sample world and every m4-es-train-v1 pool "
+                    "draw (a superset)",
+            "sources": {k: len(v) for k, v in sorted(reserved.items())},
+            "sha256": reserved_digest(reserved),
+            "digest_rule": "sha256 of the canonical JSON of the sorted union of every source",
+            "confirmation_set": {
+                "source": RESERVED_SOURCE, "seeds": len(conf),
+                "sha256": hashlib.sha256(_canonical(sorted(conf))).hexdigest(),
+                "rule": "every m6-indep-v1 pool draw (kept, dropped or skipped) with its world seed and its "
+                        "m6-indep-screen and m6-indep-read episode seeds, plus the m6-indep-v1-timing LHS with its "
+                        "m6-indep-timing episode seeds; order_es_worlds.reserved_seeds lists it (task 1.4), so no "
+                        "later training or selection run draws them; this read's own reserved set leaves it out"},
+            "collision_rule": "a read world whose world or episode seed is reserved refuses the run, naming the "
+                              "seed"},
+        "eligibility": {
+            "order": "applied in index order on the screening episodes only until target worlds are kept",
+            "filters": [f"measured rho > {RHO_LOADED} (offline)",
+                        "the bar alive on both screening episodes at replicates 0 and 1",
+                        f"the bar's fill on the screening episodes < {SATURATION_FILL}"],
+            "rho_loaded": RHO_LOADED, "saturation_fill": SATURATION_FILL,
+            "fill": "the mean of fulfilled / ordered consumer units over the four screening rows (a row that "
+                    "ordered nothing adds no fill)",
+            "selection_rows": "the bar's screening episodes only; never reading rows (design.md D3, director "
+                              "decision 2026-11-27); a world stays in the read whatever the bar does on its reading "
+                              "episodes",
+            "waves": "the fewest draws that can still reach the target (plus up to workers more for idle "
+                     "workers), so the selection equals playing the whole pool and keeping the first eligible "
+                     "worlds",
+            "selection_file": f"{SELECTION_FILE} ({SELECTION_FORMAT}), content-hashed, every draw with its status "
+                              "and reason, written and its SHA-256 locked before any reading job is built"},
+        "play": {
+            "horizons": {s: HORIZONS[int(s)] for s in sizes}, "replicates": list(REPLICATES),
+            "draw_key": "DrawKey(world, episode, replicate), the same in every arm of a world-episode",
+            "digests": "demand and shock digests equal across the arms of every world-episode-replicate",
+            "rows": "the gate row (death, r_start / r_end, fills, holding, demand and shock digests), trace cells, "
+                    "units, the reward's raw terms (term_units / term_rundown / term_starving / term_death) and "
+                    "flag_dead / flag_rundown / flag_starved",
+            "side_effect_xy": [float(X_RUNDOWN), float(Y_STARVATION)]},
+        "timing": {
+            "atlas": TIMING_ATLAS, "stage": TIMING_STAGE, "pool": TIMING_POOL,
+            "world_rule": "per size the first playable draw (not reserved, no seed of the pool, rho > 0.28) of "
+                          "the m6-indep-v1-timing LHS; never a pool world (supervisor decision 2026-11-27)",
+            "episodes": "the first timing episode times the bar's screening episode, the second every arm, the bar "
+                        "included, on a reading episode",
+            "copies": "ceil(workers / (arms + 1)) copies per size over replicates 0.., 42 first, every worker busy",
+            "load_filter": "timing.json records the pool's offline pass_rho per size"},
+        "size_rule": {
+            "config": json.loads(json.dumps(asdict(SizeConfig()))),
+            "cuts": list(SIZE_CUTS), "sizing_md_screen_draws": {str(k): v for k, v in SIZING_MD_SCREEN_DRAWS.items()},
+            "steps": ["estimate from timing.json at the default sizes: the bar screen = screen_draws x episodes x "
+                      "replicates x the bar's screening-episode seconds, screen_draws = every draw passing the load "
+                      "filter (supervisor decision; sizing.md's 80 / 40 reported beside it); the bar on the reading "
+                      "episodes = worlds x episodes x replicates x the bar's reading seconds (never cut); the learned "
+                      "arms = worlds x episodes x replicates x their seconds; each phase's wall = max(CPU-s / "
+                      "pod_workers, its longest episode); billed = (screen wall + read wall + setup_seconds) x "
+                      "pod_workers / 3600",
+                      "limit = (tranche_vcpu_h - billed so far) / stop_factor",
+                      "cut in order until it fits: imit@42, f40_def@42, worlds@42 one at a time down to the floor, "
+                      "imit@12; a later cut never undoes an earlier one",
+                      "never cut: f40_v15, the bar, the bar screen",
+                      "floor 36 worlds at 12 and 16 at 42; below the floors, or not fitting after every cut, or an "
+                      "invalid timing: run false, exit 3, the shortfall and the default sizes' cost named",
+                      "stop = min(stop_factor x estimate, tranche_vcpu_h - billed so far)",
+                      "a real size refuses a dry timing or one not timed under the pinned v27"]},
+        "reading": {
+            "rule": READ_RULE, "floor_se": READ_FLOOR_SE, "clauses": list(CLAUSES),
+            "readings": [BETTER, PARITY, SHORT, UNDEFINED, CUT, NOT_PLAYED],
+            "boundaries": "better needs g > floor; parity needs g >= -floor (g = +floor reads parity)",
+            "guards": "producer_read._guard_ok over the arm's rows on the size's read worlds against the bar's: "
+                      "deaths <= the bar's, run-down share <= the bar's, starvation share <= the bar's",
+            "overall": [CONFIRMED, CONFIRMED_12, CONFIRMED_42, NOT_CONFIRMED],
+            "overall_rule": "from f40_v15: confirmed if 12 and 42 read parity or better; confirmed_12_only / "
+                            "confirmed_42_only if only that size does; not_confirmed otherwise (undefined, cut, "
+                            "not_played count as not passing)",
+            "reference_arms": "f40_def and imit read by the same rule, reported, never in the overall reading",
+            "edge_rules": list(READING_EDGE_RULES)},
+        "maps": {
+            "arm": DECIDING, "axes": list(AXES), "deficit_min_worlds": DEFICIT_MIN_WORLDS,
+            "deficit_rule": "a cell of at least deficit_min_worlds worlds whose mean gap < -floor_se x its SE "
+                            "(sample stdev / sqrt(k)); reported, never deciding",
+            "cell_fields": ["worlds", "n", "mean_gap", "se", "share_negative", "worst_world", "worst_gap", "deficit"],
+            "effects": {k: list(v) for k, v in EFFECTS.items()}, "terms": list(TERMS),
+            "concentration": "the share of the total f40_v15 - bar gap carried by the top quarter (ceil(n / 4)) of "
+                             "worlds by gap; null when the total is not positive",
+            "never_deciding": "no map, reference arm, effect, reward term or concentration changes a size's reading"},
+        "outcomes": {"leads_to": dict(D10), "deficit_cell": DEFICIT_D10},
+        "planning_assumptions": list(USER_PLANNING_ASSUMPTIONS),
+        "decisions": dict(DECISIONS_V27),
+        "validity": ["a real run refuses: v27 not matching its pin; the document rebuilt from the code (on the "
+                     "run's reserved set) differing from v27 (the sections named); a checkpoint SHA-256 not v27's; a "
+                     "source commit that is not 40-hex; the held-out ledger without exactly one pending entry for "
+                     "held-out/m6-indep-v1 naming v27 and both checkpoint SHA-256s, or with a closed one; a dry-run "
+                     "filter; a sizes.json that is not a real one sized under the pinned v27",
+                     "a failed job, an action or observation outside its space, a missing, duplicate or foreign row, "
+                     "a row of another horizon, a digest difference, a reading row on a screening episode or of "
+                     "another stage, or a reading row stamped before the selection lock: invalid, exit 2, no reading",
+                     "segments saved as they finish; a resume is blind (same commit, pre-registration, plan, job "
+                     "fingerprint, reserved digest); --mode recompute rebuilds reading.json from the pulled rows "
+                     "(MATCH 0, MISMATCH or invalid 2)",
+                     "the roster, registry, champion and gate parameter files are not read for change and not "
+                     "written"],
+        "ledger": {"path": "experiments/m6_heldout_ledger.json", "key": LEDGER_KEY,
+                   "pending_fields": ["key", "status", "subject", "turn_models_sha256", "replenish_models_sha256",
+                                      "prereg", "opened"],
+                   "rule": "committed pending before the launch (task 1.5); closed with the reading by task 3.1"},
+        "formats": {"selection": SELECTION_FORMAT, "run": RUN_FORMAT, "timing": TIMING_FORMAT, "sizes": SIZES_FORMAT},
+        "code_fingerprints": code_fingerprints(),
+    }
+
+
+def prereg_diff(a: Mapping[str, Any], b: Mapping[str, Any]) -> list[str]:
+    """The differing sections of two documents, one level down where both hold a dict (e.g. `reading.rule`)."""
+    out = []
+    for k in sorted(set(a) | set(b)):
+        x, y = a.get(k), b.get(k)
+        if x == y:
+            continue
+        if isinstance(x, dict) and isinstance(y, dict):
+            out += [f"{k}.{j}" for j in sorted(set(x) | set(y)) if x.get(j) != y.get(j)]
+        else:
+            out.append(k)
+    return out
+
+
+def freeze(turn_models: str, start_models: str, path: Path | None = None,
+           reserved: Reserved | None = None) -> str:
+    """Write v27 from the code (refused when a checkpoint is not the registered one); returns its SHA-256, to pin in
+    PREREG_V27_SHA256."""
+    from ..eval.provenance import sha256_file
+
+    p = checkpoint_problems(turn_models, start_models)
+    if p:
+        raise ValueError("cannot freeze v27: " + "; ".join(p))
+    path = PREREG_V27_PATH if path is None else Path(path)
+    doc = registered_prereg_v27(reserved_seeds() if reserved is None else reserved)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=False) + "\n")
+    return sha256_file(str(path))
 
 
 # --- CLI ---
@@ -1876,11 +2182,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     from . import m6_imitation as im
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--mode", choices=("timing", "size", "run", "recompute"), required=True)
+    ap.add_argument("--mode", choices=("freeze", "timing", "size", "run", "recompute"), required=True)
     ap.add_argument("--turn-models", default="", help="EXP-0126 models.pt")
     ap.add_argument("--start-models", default="", help="EXP-0110 start_models.pt")
     ap.add_argument("--ledger", default=str(im.HELDOUT_LEDGER), help="the held-out ledger (a staged copy on the pod)")
-    ap.add_argument("--out-dir", required=True)
+    ap.add_argument("--out-dir", help="every mode but freeze")
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--source-commit", default="")
     ap.add_argument("--dry-run", action="store_true")
@@ -1902,7 +2208,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         from ..eval.shock_profiles import SMOKE_START_WINDOW
 
         window = tuple(SMOKE_START_WINDOW)
+    if a.mode != "freeze" and not a.out_dir:
+        ap.error(f"--mode {a.mode} needs --out-dir")
     try:
+        if a.mode == "freeze":
+            sha = freeze(a.turn_models, a.start_models)
+            print(f"[indep_read] froze {PREREG_V27_PATH.name}: sha256 {sha} (pin it in PREREG_V27_SHA256)")
+            return 0
         if a.mode == "recompute":
             return recompute(a.out_dir)
         if a.mode == "size":

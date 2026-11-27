@@ -1,0 +1,354 @@
+{
+ "arms": {
+  "arms": [
+   "f40_v15",
+   "f40_def",
+   "imit",
+   "k5_rf5"
+  ],
+  "bar": "k5_rf5",
+  "deciding": "f40_v15",
+  "learned": [
+   "f40_v15",
+   "f40_def",
+   "imit"
+  ],
+  "models": {
+   "f40_def": {
+    "models": "EXP-0126 models.pt",
+    "replenish_models": "EXP-0110 start_models.pt",
+    "turn_models": "EXP-0126 models.pt"
+   },
+   "f40_v15": {
+    "models": "EXP-0126 models.pt",
+    "replenish_models": "EXP-0110 start_models.pt",
+    "turn_models": "EXP-0126 models.pt"
+   },
+   "imit": {
+    "models": "EXP-0110 start_models.pt",
+    "replenish_models": "EXP-0110 start_models.pt",
+    "turn_models": "EXP-0110 start_models.pt"
+   }
+  },
+  "never_cut": [
+   "f40_v15",
+   "k5_rf5",
+   "the bar screen"
+  ],
+  "reported": [
+   "f40_def",
+   "imit"
+  ],
+  "turns": {
+   "f40_def": "the default turns",
+   "f40_v15": "the v15 heads' fund and accept policies",
+   "imit": "the default turns (the start has no turn heads)"
+  }
+ },
+ "change": "add-m6-independent-read",
+ "checkpoints_sha256": {
+  "start_models (EXP-0110 artifacts/start_models.pt)": "697d94c08321fffe08cb6a44bfeaba14988da21821cbed502ec78d54fb528d2c",
+  "turn_models (EXP-0126 artifacts/models.pt)": "c62a3ce88befa54754cfe7407aebd0c2b3b12209ec7208d33fa9cf2674cbb2d8"
+ },
+ "code_fingerprints": {
+  "draws_and_reserved": "1fd0f95dc80df29071206bf1a126f82da303539d1302a247f2191b4dad02eefb",
+  "jobs": "7af722562c5e22df7168e18a1ffa1a5c3da87c8188cbbdb79bcfcfc5c17ba7fb",
+  "load_filter": "68c3545d7d1c6078de74714efaf510c33cf9995c6bb3986aa4b222e3215989fa",
+  "reading": "c33a270ebb6ae8c5b9e4a76b1074d93c55742ede69ae3ace7d0efd7bc44ef813",
+  "sampling_and_seeds": "f10169e37b614289664b8f108180fe21672459b9bfa0edb1c4b99c6d692d8cab",
+  "selection": "a2d2d2ab8de62a89ed87a1db885598e3ed3081ac87e1453f0e5b04ad36a13084",
+  "size_rule": "bc04e375e3ca795808b0eefa2c4c3c000d460c2720a426f5353ed1c4dd49645d",
+  "validity": "2e38c3bf66961e0f1b2e7f6121cda51f47f8cc9ae925bdf5d475bb8b4a8c25ac"
+ },
+ "decisions": {
+  "director_2026_11_27": "selection and reading use different episodes (design.md D3): the bar screens on 2 episodes of m6-indep-screen, every arm, the bar included, plays 2 other episodes of m6-indep-read; every threshold and filter kept (the superviser's options: state the asymmetry, a death tolerance, drop the bar-death filter, not taken)",
+  "supervisor_2026_11_27_screen_pricing": "the size rule prices the bar screen at every draw that passes the load filter (timing.json's load_filter pass_rho), not sizing.md's about 80 / 40; cut order, floors and limit unchanged; sizes.json reports both",
+  "supervisor_2026_11_27_timing_worlds": "the timing worlds are drawn under their own atlas name m6-indep-v1-timing (same generator, same reserved-seed skip, never a pool world)",
+  "user_2026_11_27": "the independent read approved for planning (\"propose what you consider more appropriate\"); compute authority up to 100 vCPU-h per day, the 15 vCPU-h tranche set under it"
+ },
+ "eligibility": {
+  "fill": "the mean of fulfilled / ordered consumer units over the four screening rows (a row that ordered nothing adds no fill)",
+  "filters": [
+   "measured rho > 0.28 (offline)",
+   "the bar alive on both screening episodes at replicates 0 and 1",
+   "the bar's fill on the screening episodes < 0.95"
+  ],
+  "order": "applied in index order on the screening episodes only until target worlds are kept",
+  "rho_loaded": 0.28,
+  "saturation_fill": 0.95,
+  "selection_file": "selection.json (m6-indep-selection-v2), content-hashed, every draw with its status and reason, written and its SHA-256 locked before any reading job is built",
+  "selection_rows": "the bar's screening episodes only; never reading rows (design.md D3, director decision 2026-11-27); a world stays in the read whatever the bar does on its reading episodes",
+  "waves": "the fewest draws that can still reach the target (plus up to workers more for idle workers), so the selection equals playing the whole pool and keeping the first eligible worlds"
+ },
+ "format": "m6-prereg-v27",
+ "formats": {
+  "run": "m6-indep-run-v2",
+  "selection": "m6-indep-selection-v2",
+  "sizes": "m6-indep-sizes-v2",
+  "timing": "m6-indep-timing-v2"
+ },
+ "inputs_sha256": {
+  "eval/registry/side_effect_params_v2.json (X / Y of the guards)": "8ccbcea9d55c39b0228110850ba2ba4ae6f3950585eb230803ebdd70e6c1dc6c",
+  "eval/registry/worlds_v1.json (reserved seeds)": "e68e326533e009686a5e2ca6e212fb6b89b214d5c805bee0aae514d6a7a77525",
+  "eval/registry/worlds_v2.json (reserved seeds)": "be0c68a307a5a1db5be365f86644ff585d0bd65d6a5326993fd6f4a688eb16da"
+ },
+ "ledger": {
+  "key": "held-out/m6-indep-v1",
+  "path": "experiments/m6_heldout_ledger.json",
+  "pending_fields": [
+   "key",
+   "status",
+   "subject",
+   "turn_models_sha256",
+   "replenish_models_sha256",
+   "prereg",
+   "opened"
+  ],
+  "rule": "committed pending before the launch (task 1.5); closed with the reading by task 3.1"
+ },
+ "maps": {
+  "arm": "f40_v15",
+  "axes": [
+   "makers_per_product",
+   "rho_tercile",
+   "regime",
+   "demand_pattern"
+  ],
+  "cell_fields": [
+   "worlds",
+   "n",
+   "mean_gap",
+   "se",
+   "share_negative",
+   "worst_world",
+   "worst_gap",
+   "deficit"
+  ],
+  "concentration": "the share of the total f40_v15 - bar gap carried by the top quarter (ceil(n / 4)) of worlds by gap; null when the total is not positive",
+  "deficit_min_worlds": 4,
+  "deficit_rule": "a cell of at least deficit_min_worlds worlds whose mean gap < -floor_se x its SE (sample stdev / sqrt(k)); reported, never deciding",
+  "effects": {
+   "rl": [
+    "f40_def",
+    "imit"
+   ],
+   "turn_heads": [
+    "f40_v15",
+    "f40_def"
+   ]
+  },
+  "never_deciding": "no map, reference arm, effect, reward term or concentration changes a size's reading",
+  "terms": [
+   "term_units",
+   "term_rundown",
+   "term_starving",
+   "term_death"
+  ]
+ },
+ "outcomes": {
+  "deficit_cell": "A deficit cell at a size that passed is a diagnosed weak region: a target for a later proposal.",
+  "leads_to": {
+   "confirmed": "M6's result holds independently at both sizes. Whether to make F40 + v15 the gate candidate, and the roster with k5_rf5 + MWWk such a gate needs, are the user's decisions.",
+   "confirmed_12_only": "The failed clause at 42 is the target. Missing units or a worse run-down share points to a short-horizon gates pilot at 42, after a power check there and after the gradient by reward term.",
+   "confirmed_42_only": "Not expected, since 12 producers is where the stack was trained and read better. The failed clause at 12 is diagnosed first (which worlds; imitation or RL) before anything is concluded from 42.",
+   "not_confirmed": "EXP-0131's reading did not survive fresh worlds. Diagnose the cause (which worlds, which arm: imitation or RL) before anything else."
+  }
+ },
+ "planning_assumptions": [
+  "The worlds are filtered like the training population (loaded, not saturated, bar alive). A read on a wider population would be a different question.",
+  "Both sizes decide. EXP-0131 let only 12 producers decide.",
+  "The floor is 3 standard errors over this read's worlds, because fresh worlds have no atlas noise floor.",
+  "After the read the worlds are reserved: they cannot be used for training or tuning."
+ ],
+ "play": {
+  "digests": "demand and shock digests equal across the arms of every world-episode-replicate",
+  "draw_key": "DrawKey(world, episode, replicate), the same in every arm of a world-episode",
+  "horizons": {
+   "12": 100,
+   "42": 200
+  },
+  "replicates": [
+   0,
+   1
+  ],
+  "rows": "the gate row (death, r_start / r_end, fills, holding, demand and shock digests), trace cells, units, the reward's raw terms (term_units / term_rundown / term_starving / term_death) and flag_dead / flag_rundown / flag_starved",
+  "side_effect_xy": [
+   0.7515841609654592,
+   0.7301724137931035
+  ]
+ },
+ "reading": {
+  "boundaries": "better needs g > floor; parity needs g >= -floor (g = +floor reads parity)",
+  "clauses": [
+   "units",
+   "deaths",
+   "rundown_share",
+   "starvation_share"
+  ],
+  "edge_rules": [
+   "1 deaths are counted over rows (world x episode x replicate; producer_read._flags, as EXP-0102 / EXP-0131); every row counted is a reading row (stage m6-indep-read), the bar's included; the bar-alive filter is evaluated on the separate screening episodes, so the bar can die or saturate on a read world's reading episodes, the world stays, and the deaths guard compares two stacks on the same reading rows",
+   "2 the run-down and starvation shares are flagged rows / all rows of that arm on the size's read worlds (order_es_validate.row_flags at the registered X / Y)",
+   "3 fewer than 2 worlds: no SE, no floor, reading undefined (failed starts with 'floor undefined: fewer than 2 worlds'), counted as not passing; SE = 0 gives floor 0 and the rule applies unchanged",
+   "4 rho terciles per size from the selection over the worlds actually read: sorted by (rho, world id), rank i of n -> tercile floor(3i / n) + 1 (t1 = low rho); rho_tercile_upper = the largest rho of t1 and t2",
+   "5 an arm the size rule cut reads cut, never deciding (only imit and f40_def can be cut); an effect needing a cut arm is g null with a note; a size a dry run did not play is not_played and counts as not passing",
+   "6 a world count between the floor and the target: the reading on the worlds actually read, nothing rescaled; per_size.reduced names the reason, n_worlds / planned / target recorded",
+   "7 axis cells describe f40_v15 - bar only: makers per product = the generator's choice lever, regime = the entry's regime, demand pattern = the pattern lever; cell SE = sample stdev / sqrt(k), undefined below 2 worlds; deficit = k >= 4 and mean gap < -3 SE with SE defined (SE 0: any negative mean); worst world = the smallest gap, ties by world id; share negative counts gaps < 0",
+   "8 concentration: the top quarter = the ceil(n / 4) worlds with the largest f40_v15 - bar gap (ties by world id); share = their gap sum / the total gap; null when the total is <= 0; above 1 possible",
+   "9 effects are world-paired: turn heads = mean_w(f40_v15 - f40_def), RL = mean_w(f40_def - imit), each with SE and 3 SE, reported only",
+   "10 reward terms per arm, the bar included: the mean per episode row of term_units, term_rundown, term_starving, term_death (Phi's raw terms at X / Y, unweighted), with units, deaths (a row count), both shares and holding_units_per_cycle",
+   "11 the driver writes RESULT.md's skeleton while its first line is the marker comment, never after an edit; a dry run's skeleton and reading.json say 'not a reading'; an invalid run's skeleton lists the problems",
+   "12 confirmed_42_only carries design.md D10's wording"
+  ],
+  "floor_se": 3.0,
+  "guards": "producer_read._guard_ok over the arm's rows on the size's read worlds against the bar's: deaths <= the bar's, run-down share <= the bar's, starvation share <= the bar's",
+  "overall": [
+   "confirmed",
+   "confirmed_12_only",
+   "confirmed_42_only",
+   "not_confirmed"
+  ],
+  "overall_rule": "from f40_v15: confirmed if 12 and 42 read parity or better; confirmed_12_only / confirmed_42_only if only that size does; not_confirmed otherwise (undefined, cut, not_played count as not passing)",
+  "readings": [
+   "better",
+   "parity",
+   "short",
+   "undefined",
+   "cut",
+   "not_played"
+  ],
+  "reference_arms": "f40_def and imit read by the same rule, reported, never in the overall reading",
+  "rule": "design.md D5 per size: g = mean over worlds of (arm - k5_rf5 + MWWk) consumer units (each world = mean over its episodes and replicates); floor = 3 x SE of g over worlds; guards (producer_read._guard_ok, rows = world x episode x replicate): deaths, run-down share, starvation share not above the bar's; better = g > floor and every guard; parity = g >= -floor and every guard; short otherwise (failed clauses named). Overall from f40_v15: confirmed if 12 and 42 read parity or better, confirmed_12_only / confirmed_42_only if one does, else not_confirmed. f40_def and imit by the same rule, reported. Maps, reward terms, effects and the per-world table (D6) never decide."
+ },
+ "reserved": {
+  "collision_rule": "a read world whose world or episode seed is reserved refuses the run, naming the seed",
+  "confirmation_set": {
+   "rule": "every m6-indep-v1 pool draw (kept, dropped or skipped) with its world seed and its m6-indep-screen and m6-indep-read episode seeds, plus the m6-indep-v1-timing LHS with its m6-indep-timing episode seeds; order_es_worlds.reserved_seeds lists it (task 1.4), so no later training or selection run draws them; this read's own reserved set leaves it out",
+   "seeds": 1488,
+   "sha256": "e28cae5412677c2bf7dcb256f19502e763d05f70fadcf41862a850c86a800976",
+   "source": "m6_indep"
+  },
+  "digest_rule": "sha256 of the canonical JSON of the sorted union of every source",
+  "rule": "every order_es_worlds.reserved_seeds source except this set's own (m6_indep), every m4-es-train-v1 world seed (the first registry.M4_RESERVED_INDICES indices at 12 and 42), and the first EARLIER_DEPTH episode seeds of every stage in m6_credit_horizon.contrast_earlier_stages plus both contrast salts on every atlas v1 sample world and every m4-es-train-v1 pool draw (a superset)",
+  "sha256": "3c3d8caa930f054f8781a45ab7ddd2eeacbcf23b8767495cda19986aedb3d0b8",
+  "sources": {
+   "m4_train_world": 8192,
+   "order_es:atlas_confirm_episode": 1280,
+   "order_es:atlas_screen_episode": 640,
+   "order_es:atlas_world": 640,
+   "order_es:exp0050": 128,
+   "order_es:registry": 696,
+   "stage_episode": 1318525
+  }
+ },
+ "size_rule": {
+  "config": {
+   "arms": {
+    "12": [
+     "f40_v15",
+     "f40_def",
+     "imit"
+    ],
+    "42": [
+     "f40_v15",
+     "f40_def",
+     "imit"
+    ]
+   },
+   "floors": {
+    "12": 36,
+    "42": 16
+   },
+   "pod_workers": 16,
+   "screen_draws": null,
+   "setup_seconds": 240.0,
+   "stop_factor": 1.5,
+   "tranche_vcpu_h": 15.0,
+   "worlds": {
+    "12": 48,
+    "42": 24
+   }
+  },
+  "cuts": [
+   "imit@42",
+   "f40_def@42",
+   "worlds@42",
+   "imit@12"
+  ],
+  "sizing_md_screen_draws": {
+   "12": 80,
+   "42": 40
+  },
+  "steps": [
+   "estimate from timing.json at the default sizes: the bar screen = screen_draws x episodes x replicates x the bar's screening-episode seconds, screen_draws = every draw passing the load filter (supervisor decision; sizing.md's 80 / 40 reported beside it); the bar on the reading episodes = worlds x episodes x replicates x the bar's reading seconds (never cut); the learned arms = worlds x episodes x replicates x their seconds; each phase's wall = max(CPU-s / pod_workers, its longest episode); billed = (screen wall + read wall + setup_seconds) x pod_workers / 3600",
+   "limit = (tranche_vcpu_h - billed so far) / stop_factor",
+   "cut in order until it fits: imit@42, f40_def@42, worlds@42 one at a time down to the floor, imit@12; a later cut never undoes an earlier one",
+   "never cut: f40_v15, the bar, the bar screen",
+   "floor 36 worlds at 12 and 16 at 42; below the floors, or not fitting after every cut, or an invalid timing: run false, exit 3, the shortfall and the default sizes' cost named",
+   "stop = min(stop_factor x estimate, tranche_vcpu_h - billed so far)",
+   "a real size refuses a dry timing or one not timed under the pinned v27"
+  ]
+ },
+ "stages": {
+  "dry_run_rule": "a dry run plays the -dry salts only, so the registered stages stay unplayed",
+  "dry_run_salts": [
+   "m6-indep-screen-dry",
+   "m6-indep-read-dry",
+   "m6-indep-timing-dry"
+  ],
+  "episode_seeds": "world_space.episode_seeds(world_id, episodes_per_world, stage) = grid_seed(world_id, stage, j) for j < episodes_per_world (prefix-stable); the two stages share no seed by the skip rule",
+  "episodes_per_world": 2,
+  "read": {
+   "name": "m6-indep-read",
+   "role": "every arm, the bar included; the only reading rows; played after the selection lock"
+  },
+  "screen": {
+   "name": "m6-indep-screen",
+   "role": "the bar only; decides the selection; never a reading row"
+  }
+ },
+ "subject": {
+  "bar": "k5_rf5 + MWWk on EXP-0131's base path (m6_imitation.side_effect_job(kind='monitor_base'))",
+  "candidate": "F40 + v15 turn heads: m6_onpolicy.load_start with EXP-0126 models.pt (F40's trunk, gates, v15 turn heads, EXP-0100's orderer) and the EXP-0110 start's replenish head, played only through m6_onpolicy.deployed_policies in the producer-turn env (m6_final_read.final_job)",
+  "deciding_arm": "f40_v15"
+ },
+ "task": "1.5 (frozen before any data; the timing seed 2.1 and the read 3.1 run under it)",
+ "timing": {
+  "atlas": "m6-indep-v1-timing",
+  "copies": "ceil(workers / (arms + 1)) copies per size over replicates 0.., 42 first, every worker busy",
+  "episodes": "the first timing episode times the bar's screening episode, the second every arm, the bar included, on a reading episode",
+  "load_filter": "timing.json records the pool's offline pass_rho per size",
+  "pool": 8,
+  "stage": "m6-indep-timing",
+  "world_rule": "per size the first playable draw (not reserved, no seed of the pool, rho > 0.28) of the m6-indep-v1-timing LHS; never a pool world (supervisor decision 2026-11-27)"
+ },
+ "validity": [
+  "a real run refuses: v27 not matching its pin; the document rebuilt from the code (on the run's reserved set) differing from v27 (the sections named); a checkpoint SHA-256 not v27's; a source commit that is not 40-hex; the held-out ledger without exactly one pending entry for held-out/m6-indep-v1 naming v27 and both checkpoint SHA-256s, or with a closed one; a dry-run filter; a sizes.json that is not a real one sized under the pinned v27",
+  "a failed job, an action or observation outside its space, a missing, duplicate or foreign row, a row of another horizon, a digest difference, a reading row on a screening episode or of another stage, or a reading row stamped before the selection lock: invalid, exit 2, no reading",
+  "segments saved as they finish; a resume is blind (same commit, pre-registration, plan, job fingerprint, reserved digest); --mode recompute rebuilds reading.json from the pulled rows (MATCH 0, MISMATCH or invalid 2)",
+  "the roster, registry, champion and gate parameter files are not read for change and not written"
+ ],
+ "worlds": {
+  "atlas_name": "m6-indep-v1",
+  "draw_rule": "world_space.sample_worlds(atlas_name, size, pool[size]): the Latin hypercube of the world-space generator over the atlas lever distribution, in index order; world i's seed = sha256(atlas_name, size, i); 12 before 42, one duplicate check across both sizes",
+  "floor": {
+   "12": 36,
+   "42": 16
+  },
+  "floor_rule": "fewer eligible worlds in the pool than the floor at either size: the read does not run (exit 3) and the implementer reports",
+  "generator_version": "world-space-v1",
+  "pool": {
+   "12": 192,
+   "42": 96
+  },
+  "short_of_target": "pool exhausted with floor <= kept < target: the read runs on the kept worlds",
+  "sizes": [
+   12,
+   42
+  ],
+  "skip_rule": "a draw whose world seed, a reading seed or a screening seed is reserved is skipped (skipped_reserved_seed, the seed, its kind and its holder recorded); a seed an earlier draw holds, or one seed twice in a draw, is skipped (skipped_duplicate_seed, both occurrences with their kinds); the next draw takes its place",
+  "target": {
+   "12": 48,
+   "42": 24
+  }
+ }
+}

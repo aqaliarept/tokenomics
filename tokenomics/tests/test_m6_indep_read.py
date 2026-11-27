@@ -530,22 +530,21 @@ def test_partial_bar_wave_on_resume_is_invalid(tmp_path: Path) -> None:
 def _real_refusal_setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: str) -> dict[str, Any]:
     from tokenomics.eval.provenance import sha256_file
 
-    pre = tmp_path / "prereg.json"
-    pre.write_text("{}\n")
     t, s = tmp_path / "t.pt", tmp_path / "s.pt"
     t.write_bytes(b"t")
     s.write_bytes(b"s")
-    monkeypatch.setattr(m, "PREREG_V27_PATH", pre)
-    monkeypatch.setattr(m, "PREREG_V27_SHA256", sha256_file(str(pre)))
     monkeypatch.setattr(m, "TURN_MODELS_SHA256", sha256_file(str(t)))
     monkeypatch.setattr(m, "START_MODELS_SHA256", sha256_file(str(s)))
+    pre = tmp_path / "prereg.json"  # a v27 the code rebuilds on NO_RESERVED (the refusals below are the others')
+    monkeypatch.setattr(m, "PREREG_V27_PATH", pre)
+    monkeypatch.setattr(m, "PREREG_V27_SHA256", m.freeze(str(t), str(s), pre, reserved=NO_RESERVED))
     ledger = tmp_path / "ledger.json"
     entry = {"key": m.LEDGER_KEY, "status": status, "prereg": m.PREREG_V27_SHA256,
              "turn_models_sha256": m.TURN_MODELS_SHA256, "replenish_models_sha256": m.START_MODELS_SHA256}
     ledger.write_text(json.dumps({"entries": [entry]}))
     sizes = tmp_path / "sizes.json"
     sizes.write_text(json.dumps({"format": m.SIZES_FORMAT, "dry_run": False, "run": True,
-                                 "plan": m.default_plan().to_dict()}))
+                                 "prereg": m.PREREG_V27_SHA256, "plan": m.default_plan().to_dict()}))
     return {"turn_models": str(t), "start_models": str(s), "ledger": ledger, "sizes_path": sizes,
             "source_commit": "a" * 40}
 
@@ -588,7 +587,7 @@ LOADED = {12: 137, 42: 63}  # 1.1's offline load-filter counts
 
 
 def _timing(seconds: Mapping[int, Mapping[str, float]], **kw: Any) -> dict[str, Any]:
-    return {"format": m.TIMING_FORMAT, "dry_run": False, "invalid": [],
+    return {"format": m.TIMING_FORMAT, "dry_run": False, "invalid": [], "prereg": m.PREREG_V27_SHA256,
             "seconds": {str(s): dict(a) for s, a in seconds.items()},
             "screen_seconds": {str(s): a[m.BAR] for s, a in seconds.items()},
             "load_filter": {str(s): {"pass_rho": n} for s, n in LOADED.items()}, **kw}
@@ -982,6 +981,168 @@ def test_old_formats_are_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     with pytest.raises(ValueError, match="--sizes is not a real sizes.json"):
         m.run(tmp_path / "out", **kw, reserved=NO_RESERVED, job_fn=_fake(), log=lambda s: None)
     assert not (tmp_path / "out" / m.RUN_FILE).exists()
+
+
+# --- task 1.5: the pre-registration v27 and the held-out ledger ---
+
+
+def test_prereg_v27_is_pinned_and_holds_the_registered_values() -> None:
+    """The pinned file equals the code's document on the real reserved set, and holds design.md's / sizing.md's /
+    the decision notes' values."""
+    from tokenomics.eval.provenance import sha256_file
+    from tokenomics.train import m6_final_read as fr
+
+    assert m.PREREG_V27_SHA256 and sha256_file(str(m.PREREG_V27_PATH)) == m.PREREG_V27_SHA256
+    assert m.prereg_problems() == []
+    d = json.loads(m.PREREG_V27_PATH.read_text())
+    assert d["format"] == "m6-prereg-v27"
+    w = d["worlds"]
+    assert (w["atlas_name"], w["pool"], w["target"], w["floor"]) == (
+        "m6-indep-v1", {"12": 192, "42": 96}, {"12": 48, "42": 24}, {"12": 36, "42": 16})
+    assert (d["stages"]["screen"]["name"], d["stages"]["read"]["name"], d["stages"]["episodes_per_world"]) == (
+        "m6-indep-screen", "m6-indep-read", 2)
+    assert d["play"]["horizons"] == {"12": 100, "42": 200} and d["play"]["replicates"] == [0, 1]
+    assert (d["eligibility"]["rho_loaded"], d["eligibility"]["saturation_fill"]) == (0.28, 0.95)
+    assert all("screening episodes" in f for f in d["eligibility"]["filters"][1:])
+    assert d["arms"]["arms"] == ["f40_v15", "f40_def", "imit", "k5_rf5"] and d["arms"]["deciding"] == "f40_v15"
+    cfg = d["size_rule"]["config"]
+    assert (cfg["tranche_vcpu_h"], cfg["stop_factor"], cfg["screen_draws"], cfg["worlds"], cfg["floors"]) == (
+        15.0, 1.5, None, {"12": 48, "42": 24}, {"12": 36, "42": 16})
+    assert d["size_rule"]["cuts"] == ["imit@42", "f40_def@42", "worlds@42", "imit@12"]
+    assert d["reading"]["floor_se"] == 3.0 and d["reading"]["clauses"] == ["units", "deaths", "rundown_share",
+                                                                           "starvation_share"]
+    assert d["maps"]["deficit_min_worlds"] == 4 and d["maps"]["axes"] == list(m.AXES)
+    assert d["outcomes"]["leads_to"] == m.D10 and len(d["reading"]["edge_rules"]) == 12
+    assert d["planning_assumptions"] == list(m.USER_PLANNING_ASSUMPTIONS) and len(d["planning_assumptions"]) == 4
+    assert set(d["checkpoints_sha256"].values()) == {fr.TURN_MODELS_SHA256, fr.REPLENISH_MODELS_SHA256}
+    assert d["reserved"]["sha256"] == m.reserved_digest(m.reserved_seeds())
+    assert d["reserved"]["confirmation_set"]["seeds"] == len(m.confirmation_seeds()) == 1488
+    assert (d["timing"]["atlas"], d["timing"]["stage"]) == ("m6-indep-v1-timing", "m6-indep-timing")
+
+
+def test_prereg_v27_refusals_name_the_section(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A code change in a registered rule, another reserved set, another checkpoint or input hash, an edited file
+    (re-pinned or not) each refuse, naming the section."""
+    _real_refusal_setup(tmp_path, monkeypatch, "pending")
+    assert m.prereg_problems(NO_RESERVED) == []
+
+    def other_arm_reading(stats: Any, flags: Any, bar_flags: Any) -> dict[str, Any]:  # a changed implementation
+        return {}
+
+    params = tmp_path / "params.json"
+    from tokenomics.eval import gate
+
+    params.write_text(Path(gate.DEFAULT_PARAMS).read_text() + " ")
+    cases = [(m, "READ_FLOOR_SE", 2.0, "reading.floor_se"), (m, "POOL", {12: 191, 42: 96}, "worlds.pool"),
+             (m, "SATURATION_FILL", 0.9, "eligibility.saturation_fill"),
+             (m, "SIZE_CUTS", ("f40_def@42", "imit@42", "worlds@42", "imit@12"), "size_rule.cuts"),
+             (m, "SCREEN_STAGE", "m6-indep-other", "stages.screen"), (m, "DEFICIT_MIN_WORLDS", 3, "maps"),
+             (m, "arm_reading", other_arm_reading, "code_fingerprints.reading"),
+             (m, "TURN_MODELS_SHA256", "f" * 64, "checkpoints_sha256"),
+             (gate, "DEFAULT_PARAMS", params, "inputs_sha256")]
+    for mod, attr, val, section in cases:
+        with monkeypatch.context() as mp:
+            mp.setattr(mod, attr, val)
+            p = m.prereg_problems(NO_RESERVED)
+            assert len(p) == 1 and "differs from the code" in p[0] and section in p[0], (attr, p)
+    p = m.prereg_problems({"other": {1, 2}})
+    assert "reserved.sha256" in p[0] and "reserved.sources" in p[0]
+    # the load filter's rho (D3's first filter) and the lever sampling / seed derivation are fingerprinted (review
+    # round 1): an edited implementation refuses, naming its fingerprint
+    from tokenomics.eval import families, routing_audit, world_space
+    from tokenomics.train import order_es_worlds
+
+    def edited(orig: Callable[..., Any]) -> Callable[..., Any]:
+        def changed(*a: Any, **k: Any) -> Any:  # another source, same values (the reserved set still builds)
+            return orig(*a, **k)
+
+        return changed
+
+    for mod, attr, section in ((order_es_worlds, "_rho", "code_fingerprints.load_filter"),
+                               (families, "demand_units_per_cycle", "code_fingerprints.load_filter"),
+                               (families, "top_layer_throughput", "code_fingerprints.load_filter"),
+                               (world_space, "sample_worlds", "code_fingerprints.sampling_and_seeds"),
+                               (world_space, "lhs_columns", "code_fingerprints.sampling_and_seeds"),
+                               (world_space, "episode_seeds", "code_fingerprints.sampling_and_seeds"),
+                               (routing_audit, "grid_seed", "code_fingerprints.sampling_and_seeds")):
+        with monkeypatch.context() as mp:
+            mp.setattr(mod, attr, edited(getattr(mod, attr)))
+            p = m.prereg_problems(NO_RESERVED)
+            assert p and section in p[0], (attr, p)
+    # an edited file: unpinned -> the pin; re-pinned -> the section
+    pre = m.PREREG_V27_PATH
+    doc = json.loads(pre.read_text())
+    pre.write_text(json.dumps({**doc, "reading": {**doc["reading"], "floor_se": 2.0}}, indent=1, sort_keys=True))
+    assert m.prereg_problems(NO_RESERVED) == ["m6_prereg_v27.json does not match its pinned SHA-256"]
+    from tokenomics.eval.provenance import sha256_file
+
+    monkeypatch.setattr(m, "PREREG_V27_SHA256", sha256_file(str(pre)))
+    assert m.prereg_problems(NO_RESERVED) == ["the v27 pre-registration differs from the code in ['reading.floor_se']"]
+    pre.write_text(json.dumps({**doc, "format": "m6-prereg-v26"}))
+    monkeypatch.setattr(m, "PREREG_V27_SHA256", sha256_file(str(pre)))
+    assert "not a m6-prereg-v27" in m.prereg_problems(NO_RESERVED)[0]
+
+
+def test_real_run_timing_and_size_refuse_a_v27_mismatch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    kw = _real_refusal_setup(tmp_path, monkeypatch, "pending")
+    monkeypatch.setattr(m, "READ_FLOOR_SE", 2.0)  # the code no longer matches the frozen v27
+    with pytest.raises(ValueError, match=r"differs from the code in \['reading.floor_se'\]"):
+        m.run(tmp_path / "out", **kw, reserved=NO_RESERVED, job_fn=_fake(), log=lambda s: None)
+    assert not (tmp_path / "out" / m.RUN_FILE).exists()
+    with pytest.raises(ValueError, match=r"reading.floor_se"):
+        m.run_timing(tmp_path / "t", turn_models=kw["turn_models"], start_models=kw["start_models"],
+                     source_commit="a" * 40, reserved=NO_RESERVED, job_fn=_fake(), log=lambda s: None)
+    monkeypatch.setattr(m, "READ_FLOOR_SE", 3.0)
+    # a sizes.json not sized under the pinned v27
+    sz = json.loads(kw["sizes_path"].read_text())
+    kw["sizes_path"].write_text(json.dumps({**sz, "prereg": "0" * 64}))
+    with pytest.raises(ValueError, match="not sized under the pinned v27"):
+        m.run(tmp_path / "out", **kw, reserved=NO_RESERVED, job_fn=_fake(), log=lambda s: None)
+    # a real size refuses a timing not timed under the pinned v27, and records the pin
+    t = tmp_path / "timing.json"
+    t.write_text(json.dumps({**_timing(SEC), "prereg": "0" * 64}))
+    monkeypatch.setattr(m, "prereg_problems", lambda reserved=None: [])  # the file check is tested above
+    with pytest.raises(ValueError, match="not timed under the pinned v27"):
+        m.run_size(t, 0.0, tmp_path, log=lambda s: None)
+    t.write_text(json.dumps(_timing(SEC)))
+    assert m.run_size(t, 0.0, tmp_path, log=lambda s: None) == 0
+    assert json.loads((tmp_path / "sizes.json").read_text())["prereg"] == m.PREREG_V27_SHA256
+
+
+@pytest.mark.parametrize("change", ["missing", "closed", "prereg", "turn_models_sha256", "replenish_models_sha256",
+                                    "two_pending"])
+def test_ledger_entry_missing_closed_or_other_hashes_refuses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                             change: str) -> None:
+    kw = _real_refusal_setup(tmp_path, monkeypatch, "pending")
+    assert m.ledger_problems(kw["ledger"]) == []
+    led = json.loads(kw["ledger"].read_text())
+    e = led["entries"][0]
+    led["entries"] = {"missing": [{**e, "key": "held-out/m6-f40-v15"}], "closed": [{**e, "status": "done"}],
+                      "two_pending": [e, e]}.get(change, [{**e, change: "0" * 64}])
+    kw["ledger"].write_text(json.dumps(led))
+    assert m.ledger_problems(kw["ledger"])
+    with pytest.raises(ValueError, match="ledger"):
+        m.run(tmp_path / "out", **kw, reserved=NO_RESERVED, job_fn=_fake(), log=lambda s: None)
+    assert not (tmp_path / "out" / m.RUN_FILE).exists()
+
+
+def test_repo_ledger_holds_the_pending_entry() -> None:
+    """experiments/m6_heldout_ledger.json holds exactly one pending held-out/m6-indep-v1 entry naming v27 and both
+    checkpoints, in the existing entries' format; the other keys' checks are unchanged."""
+    from tokenomics.train import m6_final_read as fr
+    from tokenomics.train import m6_imitation as im
+
+    if not im.HELDOUT_LEDGER.exists():
+        pytest.skip("no experiments/ tree")
+    assert m.ledger_problems(im.HELDOUT_LEDGER) == []
+    led = json.loads(im.HELDOUT_LEDGER.read_text())
+    assert led["format"] == "m6-heldout-ledger-v1"
+    (e,) = [x for x in led["entries"] if x["key"] == m.LEDGER_KEY]
+    prev = next(x for x in led["entries"] if x["key"] == fr.LEDGER_KEY)
+    assert set(e) == set(prev) - {"exp", "closed", "reading"}
+    assert (e["status"], e["prereg"], e["turn_models_sha256"], e["replenish_models_sha256"]) == (
+        "pending", m.PREREG_V27_SHA256, fr.TURN_MODELS_SHA256, fr.REPLENISH_MODELS_SHA256)
+    assert fr.ledger_problems(im.HELDOUT_LEDGER)  # EXP-0131's entry is closed: its own launch stays refused
 
 
 # --- task 1.3: the reading (D5), the maps (D6), recompute ---
