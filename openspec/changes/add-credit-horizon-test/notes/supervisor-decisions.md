@@ -1,0 +1,16 @@
+# Supervisor decisions: add-credit-horizon-test
+
+- 2026-11-27, task 1.1 → 1.3 (reward scale on fresh world-episodes). EXP-0110's `calibration.json` `bar` covers
+  only its own 150 world-episodes, so `unit_scale = horizon / bar[world|episode]` has no value on the fresh
+  episodes D2 / D6 require. Decision: on a world-episode without a recorded bar, use the mean of that world's
+  recorded bars in the same `calibration.json`; a real run refuses a world with no recorded bar. Why: it keeps
+  the per-seed weight on EXP-0110's normalisation (closest to how E3 was read in EXP-0130), costs no extra
+  episodes and adds no new policy path. It is a positive constant within a seed, so it rescales a seed's weight in
+  the mean gradient and the training-reward column, never consumer units or a seed's own direction. Recorded in
+  the pre-registration (task 1.5).
+- 2026-11-27, task 1.1 (exploration RNG stream). Approved: the gradient set's exploration stream is
+  `default_rng([PROJ_SEED, 24, sha256(world), episode, sibling])` instead of EXP-0130's
+  `[PROJ_SEED, 44, episode, sibling]`. Why: the gradient set plays fresh world-episodes, so it needs its own
+  stream; putting the world in the key stops two worlds that share an episode seed from sharing draws. It changes
+  which draws are taken, not their distribution (the reviewer showed that with tag 44 and no world the module
+  reproduces EXP-0130's episodes bit for bit). Task 1.5 freezes the key in pre-registration v24.
