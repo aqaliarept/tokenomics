@@ -12,13 +12,24 @@ Per seed s, role and γ: g_s(γ) = (1 / G) Σ_siblings Σ_decisions A_t(γ) · �
 space, A_t(γ) = E3's leave-one-out advantage on the γ-discounted return-to-go (`m6_stage0.advantages`), the
 log-probability recomputed after the rollouts at the unstepped weights (`m6_onpolicy.decision_logp`,
 `m6_mappo.orderer_logp`). The discounts share the rollouts and the per-cycle backward passes; only the advantage
-weights differ. Later tasks add the directions and matched steps (1.2), the evaluation and job layer (1.3), the
-readings (1.4) and the pre-registration (1.5).
+weights differ.
+
+Task 1.2: directions and matched steps (design.md D4, D5). Per role four unit directions: the mean of the per-seed
+gradients at γ 0.5, 0.8 and 0.99, and one seeded random direction (`m6_power.direction`, as `m6_stage0c.perturbed`
+draws it). A stepped model is θ0 + ε·d on the role's parameters (in memory only: an evaluation arm, never a
+checkpoint, design.md D9). ε is found by `m6_stage0c.eps_for`'s bisection in log ε so that the mean per-decision
+KL(π_θ0 ‖ π_θ0+ε·d) on a calibration set of the start's decisions equals the target (+0.1, +0.3, −0.3; the − side
+is a bisection on −d), within 5%; a search that ends at its bound, or outside the tolerance, is void. Gates: the
+KL of `m6_stage0c.mean_kl` (`m6_onpolicy.decision_kl` at EXP-0130's training temperatures); orderer: the KL of
+the routing softmax of `m6_power.mean_kl`. Later tasks add the evaluation and job layer (1.3), the readings (1.4)
+and the pre-registration (1.5).
 """
 
 from __future__ import annotations
 
+import copy
 import hashlib
+import math
 import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -30,6 +41,7 @@ import torch
 from . import m6_gnn as g
 from . import m6_mappo as mp
 from . import m6_onpolicy as op
+from . import m6_power as pw
 from . import m6_stage0 as s0
 
 GAMMAS: tuple[float, ...] = (0.5, 0.8, 0.99)
@@ -44,7 +56,18 @@ NPZ_FORMAT = "m6-credit-horizon-grad-v1"
 # the turn temperatures are never read)
 EXPLORE_TEMPS = op.Temps(replenish_sigma=0.0, explore_turns=False)
 
+# design.md D4 / D5: the directions, the matched steps (sign, target mean per-decision KL) and the tolerance
+DIRECTIONS: tuple[str, ...] = tuple(f"g{gm}" for gm in GAMMAS) + ("random",)
+STEPS: tuple[tuple[int, float], ...] = ((+1, 0.1), (+1, 0.3), (-1, 0.3))
+KL_TOLERANCE = 0.05  # |KL / target − 1| at the found ε
+KL_DECISIONS = 600  # per role, as `m6_stage0c.KL_DECISIONS`
+RANDOM_K = 0  # `m6_power.direction`'s index: for the gates, EXP-0130's direction k = 0
+# the ε search (lo, hi, iterations) of `m6_stage0c.eps_for` (design.md D5), both roles
+EPS_SEARCH: dict[str, tuple[float, float, int]] = {"gates": (1e-5, 1e3, 24), "orderer": (1e-5, 1e3, 24)}
+_DIGEST_SKIP = frozenset({"logp", "old_lp"})  # the model's log-probabilities, not the decision
+
 LogpFn = Callable[[Mapping[str, Any]], torch.Tensor]
+KLFn = Callable[[float], float]
 
 
 # --- models and parameters ---
@@ -282,3 +305,229 @@ def reward_weights(cal: Mapping[str, Any], horizon: int, size: int = 12) -> dict
 def unit_scale(cal: Mapping[str, Any], job: Mapping[str, Any]) -> float:
     """horizon / the world-episode's EXP-0110 bar (`m6_stage0c.run`)."""
     return float(job["horizon"]) / float(cal["bar"][f"{job['world']}|{job['episode']}"])
+
+
+# --- directions (design.md D4) ---
+
+
+def _unit(v: np.ndarray) -> np.ndarray:
+    v = np.asarray(v, np.float64)
+    n = float(np.linalg.norm(v))
+    if not math.isfinite(n) or n == 0.0:
+        raise ValueError("a direction needs a finite, non-zero vector")
+    return v / n
+
+
+def mean_gradients(seeds: Sequence[Mapping[str, Any]], role: str) -> tuple[tuple[float, ...], np.ndarray]:
+    """(the discounts, (len(gammas), P)): the mean over seeds of g_s(γ); `seeds` = `load_npz` dicts."""
+    if not seeds:
+        raise ValueError("no seeds")
+    gammas = tuple(seeds[0]["gammas"])
+    if any(tuple(s["gammas"]) != gammas for s in seeds):
+        raise ValueError("the seeds' gradients were taken at different discounts")
+    return gammas, np.mean([np.asarray(s["grads"][role], np.float64) for s in seeds], axis=0)
+
+
+def random_direction(n: int, role: str, k: int = RANDOM_K) -> np.ndarray:
+    """`m6_power.direction` (the gates under its "producer" seed, as `m6_stage0c.perturbed`), drawn in float32
+    whatever the default dtype (a float64 default would draw other numbers), renormalised in float64."""
+    prev = torch.get_default_dtype()
+    torch.set_default_dtype(torch.float32)
+    try:
+        u = pw.direction(n, "producer" if role == "gates" else role, k)
+    finally:
+        torch.set_default_dtype(prev)
+    return _unit(u.double().numpy())
+
+
+def directions(seeds: Sequence[Mapping[str, Any]], model: op.F40Model, om: g.OrdererGNN, role: str,
+               k: int = RANDOM_K) -> dict[str, np.ndarray]:
+    """The role's four unit directions (float64, `role_params` order): `g<γ>` = the mean per-seed gradient at γ,
+    `random` = `random_direction`."""
+    n = sum(p.numel() for p in role_params(model, om, role))
+    gammas, mean = mean_gradients(seeds, role)
+    if tuple(gammas) != GAMMAS:
+        raise ValueError(f"discounts {gammas}, the design reads {GAMMAS}")
+    if mean.shape[1] != n:
+        raise ValueError(f"{role}: gradients of {mean.shape[1]} parameters, the model has {n}")
+    out = {f"g{gm}": _unit(mean[i]) for i, gm in enumerate(gammas)}
+    out["random"] = random_direction(n, role, k)
+    return out
+
+
+# --- stepped models (design.md D5; evaluation arms, never saved, D9) ---
+
+
+def step_tensors(params: Sequence[torch.Tensor], d: np.ndarray, eps: float) -> list[torch.Tensor]:
+    """δ = ε·d per parameter, taken in float64 and rounded once to the parameter's dtype. Negation is exact in
+    both steps, so δ(−ε) = −δ(ε) bit for bit."""
+    n = sum(p.numel() for p in params)
+    if d.shape != (n,):
+        raise ValueError(f"direction of shape {d.shape}, the role has {n} parameters")
+    out, i = [], 0
+    for p in params:
+        out.append(torch.from_numpy(eps * d[i:i + p.numel()]).to(p.dtype).view_as(p))
+        i += p.numel()
+    return out
+
+
+def _set_step(dst: Sequence[torch.Tensor], src: Sequence[torch.Tensor], d: np.ndarray, eps: float) -> None:
+    """dst = src + δ(ε) (dst = src exactly at ε = 0)."""
+    with torch.no_grad():
+        if eps == 0.0:
+            for p, p0 in zip(dst, src):
+                p.copy_(p0)
+            return
+        for p, p0, dp in zip(dst, src, step_tensors(src, d, eps)):
+            p.copy_(p0 + dp)
+
+
+def stepped(model: op.F40Model, om: g.OrdererGNN, role: str, d: np.ndarray, eps: float
+            ) -> tuple[op.F40Model, g.OrdererGNN]:
+    """(model, om) with the role's parameters moved to θ0 + ε·d (ε signed); the role's network is a copy, the other
+    role's is the same object, unchanged. In memory only: never written where a run could load it (D9)."""
+    if role == "gates":
+        m1, o1 = copy.deepcopy(model), om
+    elif role == "orderer":
+        m1, o1 = model, copy.deepcopy(om)
+    else:
+        raise ValueError(f"unknown role {role!r}")
+    _set_step(role_params(m1, o1, role), [p.detach() for p in role_params(model, om, role)], d, float(eps))
+    return m1, o1
+
+
+# --- the calibration set and the KL (design.md D5) ---
+
+
+def calibration_set(decisions: Sequence[Mapping[str, Any]], n: int = KL_DECISIONS) -> list[Mapping[str, Any]]:
+    """Every k-th decision, at most n (`m6_stage0c.start_decisions`'s rule)."""
+    step = max(1, len(decisions) // n)
+    return list(decisions[::step][:n])
+
+
+def start_decisions(jobs: Sequence[Mapping[str, Any]], model: op.F40Model, om: g.OrdererGNN,
+                    n: int = KL_DECISIONS, temps: op.Temps = EXPLORE_TEMPS) -> dict[str, list[Mapping[str, Any]]]:
+    """Per role, the calibration set: the start's decisions on the jobs' sibling 0 (the gradient set's own
+    exploring episode at the training temperatures), every k-th kept, at most n."""
+    decs: dict[str, list[Mapping[str, Any]]] = {r: [] for r in ROLES}
+    for j in jobs:
+        sib = play_sibling(j, 0, model, om, temps)
+        for r in ROLES:
+            decs[r] += sib["decisions"][r]
+    return {r: calibration_set(decs[r], n) for r in ROLES}
+
+
+def _routing_kl(a: Sequence[torch.Tensor], b: Sequence[torch.Tensor]) -> float:
+    """Σ over a stream decision's slots with >= 2 eligible of KL(softmax(a) ‖ softmax(b)) (`m6_power.mean_kl`)."""
+    tot = 0.0
+    for x, y in zip(a, b):
+        if x.shape[0] > 1:
+            lx, ly = torch.log_softmax(x, 0), torch.log_softmax(y, 0)
+            tot += float((lx.exp() * (lx - ly)).sum())
+    return tot
+
+
+def _feed(h: Any, x: Any) -> None:
+    """A canonical byte stream of a decision's contents (arrays by dtype, shape and bytes; mappings by sorted key)."""
+    if isinstance(x, torch.Tensor):
+        x = x.detach().cpu().numpy()
+    if isinstance(x, np.ndarray):
+        h.update(f"a{x.dtype.str}{x.shape}".encode())
+        h.update(np.ascontiguousarray(x).tobytes())
+    elif isinstance(x, Mapping):
+        h.update(b"{")
+        for k in sorted(x, key=str):
+            if k not in _DIGEST_SKIP:
+                h.update(f"{k!s}:".encode())
+                _feed(h, x[k])
+        h.update(b"}")
+    elif isinstance(x, (list, tuple)):
+        h.update(b"[")
+        for v in x:
+            _feed(h, v)
+        h.update(b"]")
+    else:
+        h.update(f"{type(x).__name__}={x!r};".encode())
+
+
+def calibration_digest(role: str, decisions: Sequence[Mapping[str, Any]], temps: op.Temps = EXPLORE_TEMPS) -> str:
+    """sha256 of the role, its KL temperatures (gates) and every calibration decision's contents (features, cycle,
+    agent, sampled action; not the recorded log-probabilities). Steps of one role are matched only on one set
+    (design.md D5): 1.3 / 1.4 refuse a role whose rows carry more than one digest."""
+    h = hashlib.sha256(f"{role}|{len(decisions)}|".encode())
+    if role == "gates":
+        h.update(repr(temps).encode())
+    for d in decisions:
+        _feed(h, d)
+    return h.hexdigest()
+
+
+class KLProbe:
+    """Mean per-decision KL(π_θ0 ‖ π_θ0+ε·d) of one role on a calibration set. The base outputs are computed once;
+    one working copy of the role's network is reset to θ0 + δ(ε) per call (the values `stepped` builds). `digest`
+    identifies the set (`calibration_digest`)."""
+
+    def __init__(self, model: op.F40Model, om: g.OrdererGNN, role: str, decisions: Sequence[Mapping[str, Any]],
+                 temps: op.Temps = EXPLORE_TEMPS) -> None:
+        if not decisions:
+            raise ValueError("an empty calibration set")
+        self.role, self.decisions, self.temps = role, list(decisions), temps
+        self.digest = calibration_digest(role, self.decisions, temps)
+        self.params0 = [p.detach().clone() for p in role_params(model, om, role)]
+        self.model, self.om = stepped(model, om, role, np.zeros(sum(p.numel() for p in self.params0)), 0.0)
+        self.params = role_params(self.model, self.om, role)
+        with torch.no_grad():
+            self.base = [self._out(d) for d in self.decisions]
+        self.calls = 0
+
+    def _out(self, d: Mapping[str, Any]) -> Any:
+        if self.role == "gates":
+            return op.decision_logp(self.model, d, self.temps)[1]
+        return self.om(d["f"])
+
+    def __call__(self, d: np.ndarray, eps: float) -> float:
+        self.calls += 1
+        _set_step(self.params, self.params0, d, float(eps))
+        kls = []
+        with torch.no_grad():
+            for dec, b in zip(self.decisions, self.base):
+                out = self._out(dec)
+                kls.append(float(op.decision_kl(b, out, dec, self.temps)) if self.role == "gates"
+                           else _routing_kl(b, out))
+        return float(np.mean(kls))
+
+
+def bisect_eps(kl: KLFn, target: float, search: tuple[float, float, int],
+               tolerance: float = KL_TOLERANCE) -> dict[str, Any]:
+    """`m6_stage0c.eps_for`'s bisection in log ε for kl(ε) = target over [lo, hi], a fixed number of halvings.
+    Void when the search ends at either bound (the target is not reached inside it) or |kl(ε) / target − 1| >
+    tolerance (kl not monotone or not continuous there)."""
+    lo0, hi0, iters = search
+    lo, hi = lo0, hi0
+    for _ in range(iters):
+        mid = math.sqrt(lo * hi)
+        if kl(mid) > target:
+            hi = mid
+        else:
+            lo = mid
+    eps = math.sqrt(lo * hi)
+    k = kl(eps)
+    reason = ("upper_bound" if hi >= hi0 else "lower_bound" if lo <= lo0
+              else "tolerance" if abs(k / target - 1.0) > tolerance else None)
+    return {"eps": eps, "kl": k, "target": target, "iterations": iters, "kl_evaluations": iters + 1,
+            "at_bound": reason in ("upper_bound", "lower_bound"), "void": reason is not None, "void_reason": reason}
+
+
+def eps_for(model: op.F40Model, om: g.OrdererGNN, role: str, d: np.ndarray, sign: int, target: float,
+            decisions: Sequence[Mapping[str, Any]] | KLProbe, temps: op.Temps = EXPLORE_TEMPS) -> dict[str, Any]:
+    """The matched step along sign·d (D5): ε > 0 with mean per-decision KL = target on the calibration set; the
+    arm plays `stepped(model, om, role, d, sign * eps)`. Pass a `KLProbe` to share its base outputs across steps."""
+    if sign not in (1, -1):
+        raise ValueError(f"sign {sign}")
+    probe = decisions if isinstance(decisions, KLProbe) else KLProbe(model, om, role, decisions, temps)
+    if probe.role != role:
+        raise ValueError(f"a {probe.role} probe for role {role}")
+    t0 = time.perf_counter()
+    out = bisect_eps(lambda e: probe(d, sign * e), float(target), EPS_SEARCH[role])
+    return {"role": role, "sign": sign, **out, "step": sign * out["eps"], "calibration_digest": probe.digest,
+            "calibration_decisions": len(probe.decisions), "seconds": time.perf_counter() - t0}
