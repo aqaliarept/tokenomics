@@ -1,9 +1,10 @@
 # Sizing
 
-**Tranche: 15.5 vCPU-h for the whole change** (user, 2026-11-27; was 10 vCPU-h, user 2026-11-26; raised to 13.5
-after EXP-0133's timing seed and to 15.5 after task 8.1's first launch aborted in setup, both before any audit
-data: `notes/user-decisions.md`). Billed spend counts, setup included.
-Ask the user before exceeding it.
+**Tranche: 25 vCPU-h for the whole change** (supervisor, 2026-11-27, under the user's compute authority of 100
+vCPU-h per day; history: 10 vCPU-h, user 2026-11-26 → 13.5 after EXP-0133's timing seed → 15.5 after task 8.1's
+first setup-only abort, both user 2026-11-27 → 25 after the second setup-only abort; all before any audit data:
+`notes/user-decisions.md`). Billed spend counts, setup included. Spend beyond it is the supervisor's decision
+within the daily authority.
 
 **Measured rates (EXP-0133 timing seed, 2026-11-26; supersede the assumptions below).** 12 producers, scaled to the
 arm's recorded mean episode: fork 3.15–3.53 s (main), 2.80–3.46 s (control), about 1.6× the assumed 2.0 s; unscored

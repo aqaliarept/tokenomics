@@ -46,7 +46,7 @@ B = float(ACTION_LOGIT_BOUND)
 TAG = "add-rl-fork-audit"
 PREREG_V23_PATH = Path(__file__).resolve().parent / "registry" / "m6_prereg_v23.json"
 _PREREG_V23_REGISTRY = PREREG_V23_PATH  # the packaged file (compared with the code; tests patch PREREG_V23_PATH)
-PREREG_V23_SHA256: str | None = "9f917115a5ed96b28d407f9ad2d40e8fbe052ac5b930629c85ba0bc94245418b"  # v23, task 6.6, frozen before any audit data
+PREREG_V23_SHA256: str | None = "87553a6830516fb2a7ecee22295d1d720784dd452493d2865d8cba31bb192258"  # v23, task 6.6, frozen before any audit data
 PREREG_FORMAT = "m6-prereg-v23"
 TURN_MODELS_SHA256 = "c62a3ce88befa54754cfe7407aebd0c2b3b12209ec7208d33fa9cf2674cbb2d8"  # EXP-0126 models.pt
 START_MODELS_SHA256 = "697d94c08321fffe08cb6a44bfeaba14988da21821cbed502ec78d54fb528d2c"  # EXP-0110 start_models.pt
@@ -117,7 +117,8 @@ class AuditConfig:
     ridge_alphas: list[float] = field(default_factory=lambda: [1e-2, 1e-1, 1.0, 1e1, 1e2, 1e3, 1e4, 1e5])
     knn_ks: list[int] = field(default_factory=lambda: [5, 10, 20, 40])
     # sizing.md's size rule
-    tranche_vcpu_h: float = 15.5  # user 2026-11-27: 10 -> 13.5 after EXP-0133's timing, -> 15.5 after 8.1's setup-only abort
+    tranche_vcpu_h: float = 25.0  # 2026-11-27: 10 -> 13.5 (user, after EXP-0133's timing) -> 15.5 (user, after 8.1's
+    # first setup-only abort) -> 25 (supervisor under the user's compute authority, after the second); rulings 11-13
     stop_factor: float = 1.5
     sf_floor: int = 250
     coord_min: int = 8
@@ -2352,7 +2353,13 @@ SUPERVISOR_RULINGS_V23 = [
     "12. (user decision, 2026-11-27) The tranche is raised from 13.5 to 15.5 vCPU-h. Made after task 8.1's first "
     "launch aborted in setup (the env install printed nothing for 5 minutes and the watchdog killed it, billing "
     "1.56 vCPU-h with no job started; billed 2.47 in all), which left a retry outside the size rule (routing 202 "
-    "< 250), and before any audit data. Nothing else changes; the rule applies mechanically from the new limit."]
+    "< 250), and before any audit data. Nothing else changes; the rule applies mechanically from the new limit.",
+    "13. (supervisor decision under the user's compute authority of 2026-11-27, 100 vCPU-h per day without "
+    "confirmation) The tranche is raised from 15.5 to 25 vCPU-h, to cover a setup probe and a default-size audit. "
+    "Made after two setup-only failures of task 8.1 (the env install on the cpu5c 16-vCPU pods: disk writes at "
+    "about 2 MB/s, the torch unpack alone took more than 10 minutes; 5.35 vCPU-h billed in all, evidence in "
+    "notes/tranche-ledger.md) and before any audit data. Nothing else changes; the size rule is re-run right "
+    "before launch with the billed figure at that time."]
 
 
 def registered_prereg_v23() -> dict[str, Any]:

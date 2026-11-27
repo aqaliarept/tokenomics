@@ -28,3 +28,11 @@
   Nothing else changed: the floor, the cut order, the thresholds and the sample stay as registered; the rule applies
   mechanically from the new limit (15.5 − 2.47) / 1.5. Prereg v23 re-frozen with only `tranche_vcpu_h` 15.5 and this
   decision added to its rulings list. Made after a setup-only failure and before any audit data.
+- 2026-11-27 (supervisor decision under the user's compute authority, given the same day: "you have 100vCPU day
+  budged, act as you wish without my confirmation"): **the tranche is raised from 15.5 to 25 vCPU-h**, to cover a
+  setup probe and a default-size audit. Task 8.1 attempt 2 also died in the env install: the cpu5c 16-vCPU pods'
+  disk writes at about 2 MB/s, so the torch unpack alone took more than 10 minutes (5.35 vCPU-h billed in all, two
+  setup-only failures; evidence in `notes/tranche-ledger.md`). Nothing else changed: the floor, the cut order, the
+  thresholds and the sample stay as registered; the size rule is re-run right before launch with the billed figure
+  at that time. Prereg v23 re-frozen with only `tranche_vcpu_h` 25 and this decision as rulings item 13. Made before
+  any audit data.
