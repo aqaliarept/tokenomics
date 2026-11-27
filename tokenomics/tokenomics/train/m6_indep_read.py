@@ -2,31 +2,37 @@
 (add-m6-independent-read). Task 1.1: the fresh worlds and the bar screen (design.md D2, D3). Task 1.2: the arms,
 the job layer, segments and the blind resume, `--mode timing` / `size` / `run` and the refusals (D1, D4, D7, D8;
 the section "task 1.2" below). Task 1.3: the reading, the maps, `RESULT.md`'s skeleton and `--mode recompute` (D5, D6;
-the section "the reading" below).
+the section "the reading" below). Rework R1 (director decision 2026-11-27, D2-D4): selection rows are never reading
+rows.
 
 Fresh worlds (D2): the Latin hypercube of the world-space generator under the atlas name `ATLAS_NAME`, the atlas
 lever distribution, a pool of `POOL` draws per size in index order (as `order_es_worlds.fresh_candidates` under its
-own name). Each world gets `EPISODES_PER_WORLD` episodes of the stage `STAGE`. A draw whose world seed or one of
-whose episode seeds is reserved is skipped and recorded with the seed and who holds it; the next draw takes its
-place. Reserved (`reserved_seeds`): everything `order_es_worlds.reserved_seeds` lists (except this set's own source,
-`RESERVED_SOURCE`, which task 1.4 adds after the read), every `m4-es-train-v1` world seed (the first
-`registry.M4_RESERVED_INDICES` indices at 12 and 42, as the gate's region draws reserve them), and the episode seeds
-of every stage played since on any world those runs used: `m6_credit_horizon.contrast_earlier_stages` (M4 training
-and validation, M5's held-out, every M6 stage, the credit-horizon stages incl. `m6-credit-horizon-contrast`, real
-and dry) at their first `EARLIER_DEPTH` episodes on every atlas v1 sample world (12 and 42) and every
-`m4-es-train-v1` pool draw. The fork audit and the RL stages played those stages' world-episodes and draw no
-episode seed of their own. A superset: it reserves seeds never played, never misses one played.
+own name). Each world gets `EPISODES_PER_WORLD` **screening** episodes of the stage `SCREEN_STAGE` (the bar only) and
+`EPISODES_PER_WORLD` **reading** episodes of the stage `STAGE` (every arm, the bar included); the two stages share no
+seed. A draw whose world seed or one of whose episode seeds (either stage) is reserved is skipped and recorded with
+the seed and who holds it; the next draw takes its place. Reserved (`reserved_seeds`): everything
+`order_es_worlds.reserved_seeds` lists (except this set's own source, `RESERVED_SOURCE`, task 1.4's), every
+`m4-es-train-v1` world seed (the first `registry.M4_RESERVED_INDICES` indices at 12 and 42, as the gate's region draws
+reserve them), and the episode seeds of every stage played since on any world those runs used:
+`m6_credit_horizon.contrast_earlier_stages` (M4 training and validation, M5's held-out, every M6 stage, the
+credit-horizon stages incl. `m6-credit-horizon-contrast`, real and dry) at their first `EARLIER_DEPTH` episodes on
+every atlas v1 sample world (12 and 42) and every `m4-es-train-v1` pool draw. The fork audit and the RL stages played
+those stages' world-episodes and draw no episode seed of their own. A superset: it reserves seeds never played, never
+misses one played.
 
-Eligibility (D3), decided by the bar alone, in this order: measured rho > 0.28 (offline); the bar
-(k5_rf5 + MWWk, EXP-0131's path `m6_imitation.side_effect_job(kind="monitor_base")`) alive on both episodes at
-replicates 0 and 1; the bar's fill (mean fulfilled / ordered consumer units over those four rows) < 0.95. Worlds
-are played in waves in index order until `TARGET` are kept per size; a wave holds the fewest draws that can still
-reach the target (or `wave_min`, for idle workers), so the selection equals playing the whole pool and keeping
-the first eligible worlds. Fewer than `FLOOR` eligible worlds in the pool: the read does not run (exit 3).
+Eligibility (D3), decided by the bar alone on the screening episodes only, in this order: measured rho > 0.28
+(offline); the bar (k5_rf5 + MWWk, EXP-0131's path `m6_imitation.side_effect_job(kind="monitor_base")`) alive on both
+screening episodes at replicates 0 and 1; the bar's fill (mean fulfilled / ordered consumer units over those four
+rows) < 0.95. Worlds are played in waves in index order until `TARGET` are kept per size; a wave holds the fewest
+draws that can still reach the target (or `wave_min`, for idle workers), so the selection equals playing the whole
+pool and keeping the first eligible worlds. Fewer than `FLOOR` eligible worlds in the pool: the read does not run
+(exit 3).
 
-The selection file (`selection.json`, content-hashed) lists every draw with its status and reason, the kept worlds
-as job-path entries, and the hash of the bar rows it was decided from. Task 1.2 builds candidate jobs only from a
-selection file that `load_selection` verifies.
+The selection file (`selection.json`, content-hashed) lists every draw with its status and reason, its screening
+and reading episodes, the kept worlds as job-path entries (their reading episodes), and the hash of the screening
+rows it was decided from. The reading jobs (every arm, the bar included, on the reading episodes) are built only
+from a selection file that `load_selection` verifies, after its lock; a reading row of a screening episode, or of
+another stage, makes the run invalid (`stage_problems`).
 """
 
 from __future__ import annotations
@@ -48,8 +54,9 @@ from statistics import fmean
 from typing import Any
 
 ATLAS_NAME = "m6-indep-v1"  # world seeds / ids of the fresh draws hash this (D2)
-STAGE = "m6-indep-read"  # episode-seed salt of every read world-episode (D2)
-DRY_SUFFIX = "-dry"  # a dry run's episode salt: the registered stage stays unplayed until the real run
+STAGE = "m6-indep-read"  # episode-seed salt of every reading world-episode: every arm, the bar included (D2, D4)
+SCREEN_STAGE = "m6-indep-screen"  # episode-seed salt of the bar's screening episodes; never a reading row (D2, D3)
+DRY_SUFFIX = "-dry"  # a dry run's episode salt: the registered stages stay unplayed until the real run
 SIZES = (12, 42)
 POOL = {12: 192, 42: 96}  # D2: the draw order per size
 TARGET = {12: 48, 42: 24}  # D3: kept worlds per size
@@ -61,7 +68,7 @@ RHO_LOADED = 0.28
 SATURATION_FILL = 0.95  # eval.atlas.SATURATION_FILL (checked in `selection_inputs`)
 BAR = "k5_rf5"  # k5_rf5 + MWWk, as EXP-0102 / EXP-0103 / EXP-0131 played it
 RESERVED_SOURCE = "m6_indep"  # task 1.4's `order_es_worlds.reserved_seeds` key for this set (excluded here)
-SELECTION_FORMAT = "m6-indep-selection-v1"
+SELECTION_FORMAT = "m6-indep-selection-v2"  # v2: screening episodes apart (R1)
 SELECTION_FILE = "selection.json"
 
 # draw / world statuses, in the order the filters apply
@@ -94,7 +101,13 @@ def content_hash(doc: Mapping[str, Any]) -> str:
 
 
 def stage_name(dry_run: bool) -> str:
+    """The reading stage's salt."""
     return STAGE + (DRY_SUFFIX if dry_run else "")
+
+
+def screen_stage_name(dry_run: bool) -> str:
+    """The screening stage's salt."""
+    return SCREEN_STAGE + (DRY_SUFFIX if dry_run else "")
 
 
 # --- the reserved seeds (D2) ---
@@ -154,13 +167,15 @@ def reserved_digest(sources: Reserved) -> str:
 
 @dataclass(frozen=True)
 class Draw:
-    """One fresh draw in index order: its point, episodes, offline rho and its offline screening."""
+    """One fresh draw in index order: its point, reading episodes (`episodes`, every arm), screening episodes
+    (`screen_episodes`, the bar only, deciding the selection), offline rho and its offline screening."""
 
     point: Any  # world_space.WorldPoint
-    episodes: tuple[int, ...]
+    episodes: tuple[int, ...]  # the reading stage's episodes: the job-path entry's episode seeds
     rho: float | None  # None when skipped before measuring
     screened: str | None = None  # SKIPPED_RESERVED / SKIPPED_DUPLICATE / DROPPED_RHO, else None (playable)
     detail: Mapping[str, Any] = field(default_factory=dict)
+    screen_episodes: tuple[int, ...] = ()  # the screening stage's episodes (none for a timing draw)
 
     @property
     def world(self) -> str:
@@ -180,38 +195,48 @@ class Draw:
         return space_entry(self.point, self.episodes, split=STAGE)
 
 
+_DEFAULT = object()  # `draws(screen_stage=...)` not given: the read's screening stage
+
+
 def draws(size: int, *, pool: int | None = None, reserved: Reserved | None = None,
           seen: set[int] | None = None, dry_run: bool = False,
           shock_window: Sequence[int] | None = None, atlas: str = ATLAS_NAME,
-          stage: str | None = None, episodes: int = EPISODES_PER_WORLD) -> list[Draw]:
-    """The pool at `size` in index order, each screened offline: a reserved world or episode seed -> skipped (the
-    seed and its holder recorded); a seed an earlier draw holds (`seen`, shared across sizes) -> skipped; rho <=
-    0.28 -> dropped. `shock_window` (dry runs) moves shock onsets for short horizons; the seeds are unchanged.
-    `atlas` / `stage` default to the read's; the timing worlds (task 2.1) pass their own (`timing_draw`).
-    `episodes` < 2 only in a dry run (a prefix of the registered episodes' order)."""
+          stage: str | None = None, episodes: int = EPISODES_PER_WORLD,
+          screen_stage: Any = _DEFAULT) -> list[Draw]:
+    """The pool at `size` in index order, each screened offline: a reserved world or episode seed (reading or
+    screening stage) -> skipped (the seed, its kind and its holder recorded); a seed an earlier draw holds (`seen`,
+    shared across sizes), or one seed twice in a draw (the stages share no seed) -> skipped; rho <= 0.28 -> dropped.
+    `shock_window` (dry runs) moves shock onsets for short horizons; the seeds are unchanged. `atlas` / `stage` /
+    `screen_stage` default to the read's; the timing worlds (task 2.1) pass their own and no screening stage
+    (`timing_draw`). `episodes` < 2 only in a dry run (a prefix of the registered episodes' order, both stages)."""
     from ..eval.world_space import episode_seeds, sample_worlds
     from .order_es_worlds import _rho
 
     reserved = reserved_seeds() if reserved is None else reserved
     seen = set() if seen is None else seen
     salt = stage_name(dry_run) if stage is None else stage
+    ssalt = screen_stage_name(dry_run) if screen_stage is _DEFAULT else screen_stage
     out = []
     for point in sample_worlds(atlas, size, POOL[size] if pool is None else pool):
         if shock_window is not None:
             point = replace(point, shock_window=tuple(shock_window))
         eps = tuple(int(e) for e in episode_seeds(point.world_id, episodes, salt))
-        seeds = (int(point.seed), *eps)
-        hit = [{"seed": s, "kind": "world" if j == 0 else "episode", "source": h}
-               for j, s in enumerate(seeds) if (h := holder(reserved, s)) is not None]
-        dup = [{"seed": s, "kind": "world" if j == 0 else "episode"} for j, s in enumerate(seeds) if s in seen]
+        seps = () if ssalt is None else tuple(int(e) for e in episode_seeds(point.world_id, episodes, ssalt))
+        seeds = (int(point.seed), *eps, *seps)
+        kinds = ("world", *(["episode"] * len(eps)), *(["screen_episode"] * len(seps)))
+        hit = [{"seed": s, "kind": k, "source": h}
+               for s, k in zip(seeds, kinds) if (h := holder(reserved, s)) is not None]
+        # a seed an earlier draw holds, or one seed twice in this draw (e.g. a screening seed equal to a reading
+        # one): both occurrences recorded with their kinds
+        dup = [{"seed": s, "kind": k} for s, k in zip(seeds, kinds) if s in seen or seeds.count(s) > 1]
         if hit:
-            out.append(Draw(point, eps, None, SKIPPED_RESERVED, {"hits": hit}))
-        elif dup or len(set(seeds)) != len(seeds):
-            out.append(Draw(point, eps, None, SKIPPED_DUPLICATE, {"hits": dup}))
+            out.append(Draw(point, eps, None, SKIPPED_RESERVED, {"hits": hit}, seps))
+        elif dup:
+            out.append(Draw(point, eps, None, SKIPPED_DUPLICATE, {"hits": dup}, seps))
         else:
             seen.update(seeds)
             rho = float(_rho(point))
-            out.append(Draw(point, eps, rho, None if rho > RHO_LOADED else DROPPED_RHO, {"rho": rho}))
+            out.append(Draw(point, eps, rho, None if rho > RHO_LOADED else DROPPED_RHO, {"rho": rho}, seps))
     return out
 
 
@@ -227,13 +252,27 @@ def pool_summary(pool_draws: Sequence[Draw]) -> dict[str, Any]:
 # --- the bar (D3) ---
 
 
-def bar_jobs(d: Draw, horizon: int) -> list[dict[str, Any]]:
-    """The bar's jobs on a draw: every episode at replicates 0 and 1 (the job fields `side_effect_job` reads)."""
+def _bar_job(entry: Mapping[str, Any], episode: int, replicate: int, horizon: int, stage: str) -> dict[str, Any]:
+    """One bar job (the job fields `side_effect_job` reads) at a (world, episode, replicate) of `stage`."""
+    return {"arm": BAR, "kind": "monitor_base", "subject": BAR, "world": entry["id"], "size": int(entry["size"]),
+            "regime": entry["regime"], "world_seed": int(entry["world_seed"]), "generator": entry["generator"],
+            "episode": int(episode), "replicate": int(replicate), "horizon": int(horizon), "models": "",
+            "stage": stage}
+
+
+def entry_dict(d: Draw) -> dict[str, Any]:
+    """The draw's job-path entry (reading episodes) as the selection file records it."""
     e = d.entry()
-    return [{"arm": BAR, "kind": "monitor_base", "subject": BAR, "world": e.id, "size": e.size, "regime": e.regime,
-             "world_seed": e.world_seed, "generator": e.generator, "episode": int(ep), "replicate": int(r),
-             "horizon": int(horizon), "models": ""}
-            for ep in e.episode_seeds for r in REPLICATES]
+    return {"id": e.id, "size": e.size, "regime": e.regime, "world_seed": e.world_seed,
+            "episode_seeds": list(e.episode_seeds), "generator": e.generator}
+
+
+def bar_jobs(d: Draw, horizon: int, *, stage: str = SCREEN_STAGE) -> list[dict[str, Any]]:
+    """The bar's **screening** jobs on a draw: every screening episode at replicates 0 and 1. Never a reading job:
+    the reading's bar jobs come from the locked selection (`read_jobs`). `stage` = the screening salt (stamped on the
+    rows)."""
+    ent = entry_dict(d)
+    return [_bar_job(ent, ep, r, horizon, stage) for ep in d.screen_episodes for r in REPLICATES]
 
 
 def play_bar(job: Mapping[str, Any]) -> dict[str, str]:
@@ -266,14 +305,14 @@ class BarOutcome:
 
 
 def bar_outcome(d: Draw, rows: Sequence[Mapping[str, str]]) -> BarOutcome:
-    """The draw's bar filters from its bar rows only (rows of any other arm are ignored): complete only when every
-    (episode, replicate) has one row; fill = the mean of fulfilled / ordered units over those rows (a row that
+    """The draw's bar filters from its bar rows on the screening episodes only (rows of any other arm, and bar rows
+    of a reading episode, are ignored): complete only when every screening (episode, replicate) has one row; fill = the mean of fulfilled / ordered units over those rows (a row that
     ordered nothing adds no fill, as `order_es_worlds.world_outcome`)."""
     have: dict[tuple[int, int], Mapping[str, str]] = {}
     for r in rows:
         if is_bar_row(r) and not is_failure(r) and r.get("world") == d.world:
             have[(int(r["episode"]), int(r["replicate"]))] = r
-    want = [(int(ep), int(rep)) for ep in d.episodes for rep in REPLICATES]
+    want = [(int(ep), int(rep)) for ep in d.screen_episodes for rep in REPLICATES]
     if not set(want) <= set(have):
         return BarOutcome(d.world, False)
     dead = tuple(k for k in want if have[k]["dead"] == "true")
@@ -327,8 +366,9 @@ def failure_keys(rows: Sequence[Mapping[str, str]]) -> list[dict[str, str]]:
 
 def row_problems(pool_draws: Sequence[Draw], rows: Sequence[Mapping[str, str]], horizon: int) -> list[str]:
     """Bar rows of this pool's worlds that make the screen invalid, whatever the world's status: a failed job
-    (D8), a row of another horizon or subject, a key that is no job of this read, a duplicate key."""
-    eps = {d.world: set(d.episodes) for d in pool_draws}
+    (D8), a row of another horizon or subject, a key that is no screening job (a reading episode's row included), a
+    duplicate key."""
+    eps = {d.world: set(d.screen_episodes) for d in pool_draws}
     out: list[str] = []
     seen: set[tuple[str, int, int]] = set()
     for r in rows:
@@ -343,7 +383,7 @@ def row_problems(pool_draws: Sequence[Draw], rows: Sequence[Mapping[str, str]], 
             out.append(f"bar row {key} has horizon {r.get('horizon')!r} / subject {r.get('subject')!r}, "
                        f"registered {horizon}")
         if key[1] not in eps[w] or key[2] not in REPLICATES:
-            out.append(f"bar row {key} is not a job of this read")
+            out.append(f"bar row {key} is not a screening job of this read")
         if key in seen:
             out.append(f"duplicate bar row {key}")
         seen.add(key)
@@ -422,11 +462,12 @@ Player = Callable[[Sequence[Mapping[str, Any]]], list[dict[str, str]]]
 def screen(pools: Mapping[int, Sequence[Draw]], play: Player, *, rows: Sequence[Mapping[str, str]] = (),
            horizons: Mapping[int, int] | None = None, targets: Mapping[int, int] | None = None,
            floors: Mapping[int, int] | None = None, wave_min: int = 0,
-           on_wave: Callable[[list[dict[str, str]]], None] | None = None
+           on_wave: Callable[[list[dict[str, str]]], None] | None = None, stage: str = SCREEN_STAGE
            ) -> tuple[dict[int, Selection], list[dict[str, str]]]:
-    """Play the bar in waves (both sizes' waves together) until every size has a status. `rows` = rows already
-    played (a resume replays the waves from them); `play` runs a list of jobs and returns their rows (a failure row
-    for a failed job); `on_wave` sees each wave's new rows (per-segment saves)."""
+    """Play the bar on the screening episodes in waves (both sizes' waves together) until every size has a status.
+    `rows` = screening rows already played (a resume replays the waves from them); `play` runs a list of jobs and
+    returns their rows (a failure row for a failed job); `on_wave` sees each wave's new rows (per-segment saves);
+    `stage` = the screening salt the jobs carry."""
     horizons = HORIZONS if horizons is None else horizons
     targets = TARGET if targets is None else targets
     floors = FLOOR if floors is None else floors
@@ -441,7 +482,7 @@ def screen(pools: Mapping[int, Sequence[Draw]], play: Player, *, rows: Sequence[
             for sel in sels.values():
                 sel.status, sel.reason = INVALID, f"bar rows of worlds outside the pools: {foreign[:5]}"
             return sels, have
-        jobs = [j for s, sel in sels.items() for d in sel.wave for j in bar_jobs(d, horizons[s])]
+        jobs = [j for s, sel in sels.items() for d in sel.wave for j in bar_jobs(d, horizons[s], stage=stage)]
         if not jobs or any(sel.status == INVALID for sel in sels.values()):
             return sels, have
         attempted.update(str(j["world"]) for j in jobs)
@@ -475,15 +516,13 @@ def bar_rows_sha256(rows: Sequence[Mapping[str, str]]) -> str:
 
 def _world_doc(d: Draw, st: str, o: BarOutcome | None) -> dict[str, Any]:
     doc: dict[str, Any] = {"world": d.world, "index": d.index, "world_seed": int(d.point.seed), "status": st,
-                           "episodes": list(d.episodes), "rho": d.rho}
+                           "episodes": list(d.episodes), "screen_episodes": list(d.screen_episodes), "rho": d.rho}
     if d.screened in (SKIPPED_RESERVED, SKIPPED_DUPLICATE):
         doc["hits"] = [dict(h) for h in d.detail.get("hits", [])]
     if o is not None and o.complete:
         doc["bar"] = {"dead": [list(k) for k in o.dead], "fill": o.fill, "units": o.units}
     if st == KEPT:
-        e = d.entry()
-        doc["entry"] = {"id": e.id, "size": e.size, "regime": e.regime, "world_seed": e.world_seed,
-                        "episode_seeds": list(e.episode_seeds), "generator": e.generator}
+        doc["entry"] = entry_dict(d)
     return doc
 
 
@@ -497,15 +536,16 @@ def selection_inputs(*, dry_run: bool, pools: Mapping[int, int], horizons: Mappi
     if ATLAS_SATURATION != SATURATION_FILL:
         raise ValueError(f"atlas saturation fill {ATLAS_SATURATION} != {SATURATION_FILL}")
     return {"atlas_name": ATLAS_NAME, "generator_version": GENERATOR_VERSION, "stage": stage_name(dry_run),
-            "dry_run": dry_run, "pool": {str(s): int(n) for s, n in pools.items()},
+            "screen_stage": screen_stage_name(dry_run), "dry_run": dry_run, "pool": {str(s): int(n) for s, n in pools.items()},
             "target": {str(s): int(n) for s, n in targets.items()},
             "floor": {str(s): int(n) for s, n in floors.items()},
             "horizon": {str(s): int(n) for s, n in horizons.items()},
             "episodes_per_world": int(episodes), "replicates": list(REPLICATES),
             "shock_window": None if shock_window is None else list(shock_window),
             "filters": [f"measured rho > {RHO_LOADED} (offline)",
-                        "the bar alive on every episode at replicates 0 and 1",
-                        f"the bar's fill < {SATURATION_FILL}"],
+                        "the bar alive on every screening episode at replicates 0 and 1",
+                        f"the bar's fill on the screening episodes < {SATURATION_FILL}"],
+            "selection_rows": "the bar's screening episodes only; never reading rows (design.md D3)",
             "bar": "k5_rf5 + MWWk: m6_imitation.side_effect_job(kind='monitor_base'), EXP-0131's base path",
             "reserved": {"sources": {k: len(v) for k, v in sorted(reserved.items())},
                          "sha256": reserved_digest(reserved)}}
@@ -513,8 +553,8 @@ def selection_inputs(*, dry_run: bool, pools: Mapping[int, int], horizons: Mappi
 
 def selection_doc(sels: Mapping[int, Selection], pools: Mapping[int, Sequence[Draw]],
                   rows: Sequence[Mapping[str, str]], inputs: Mapping[str, Any]) -> dict[str, Any]:
-    """Every draw with its status (and reason fields), the kept worlds as job-path entries, the per-size status, the
-    bar rows' hash; content-hashed."""
+    """Every draw with its status (and reason fields), its screening and reading episodes, the kept worlds as job-path
+    entries (reading episodes), the per-size status, the screening rows' hash; content-hashed."""
     per: dict[str, Any] = {}
     for s, sel in sorted(sels.items()):
         ws = [_world_doc(d, sel.statuses.get(d.world, NOT_NEEDED), sel.outcomes.get(d.world)) for d in pools[s]]
@@ -531,7 +571,7 @@ def selection_doc(sels: Mapping[int, Selection], pools: Mapping[int, Sequence[Dr
 
 
 def write_selection(out_dir: str | Path, doc: Mapping[str, Any]) -> str:
-    """Write `selection.json`; returns its file SHA-256 (task 1.2 records it before any learned-stack job)."""
+    """Write `selection.json`; returns its file SHA-256 (the lock records it before any reading job)."""
     path = Path(out_dir) / SELECTION_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
@@ -551,8 +591,8 @@ def load_selection(path: str | Path, sha256: str | None = None) -> dict[str, Any
 
 
 def kept_entries(doc: Mapping[str, Any], size: int) -> list[dict[str, Any]]:
-    """The kept worlds at `size`, in index order, as job-path entries (task 1.2's only source of candidate
-    worlds)."""
+    """The kept worlds at `size`, in index order, as job-path entries with their reading episodes (the only source of
+    reading jobs)."""
     ws = {w["world"]: w for w in doc["sizes"][str(size)]["worlds"]}
     return [ws[w]["entry"] for w in doc["sizes"][str(size)]["kept"]]
 
@@ -577,8 +617,9 @@ def run_screen(out_dir: str | Path, play: Player, *, dry_run: bool = False,
                shock_window: Sequence[int] | None = None, rows: Sequence[Mapping[str, str]] = (),
                wave_min: int = 0, on_wave: Callable[[list[dict[str, str]]], None] | None = None,
                episodes: int = EPISODES_PER_WORLD) -> tuple[dict[str, Any], str, list[dict[str, str]]]:
-    """The bar screen end to end: pools, waves, `selection.json` -> (doc, file SHA-256, bar rows). The caller
-    exits with `doc["exit_status"]` (3 below a floor, 2 invalid) before any learned-stack job."""
+    """The bar screen end to end on the screening episodes: pools, waves, `selection.json` -> (doc, file SHA-256,
+    screening rows). The caller exits with `doc["exit_status"]` (3 below a floor, 2 invalid) before any reading
+    job."""
     pools = POOL if pools is None else pools
     horizons = HORIZONS if horizons is None else horizons
     targets = TARGET if targets is None else targets
@@ -586,7 +627,7 @@ def run_screen(out_dir: str | Path, play: Player, *, dry_run: bool = False,
     reserved = reserved_seeds() if reserved is None else reserved
     pd = build_pools(dry_run=dry_run, pools=pools, reserved=reserved, shock_window=shock_window, episodes=episodes)
     sels, have = screen(pd, play, rows=rows, horizons=horizons, targets=targets, floors=floors, wave_min=wave_min,
-                        on_wave=on_wave)
+                        on_wave=on_wave, stage=screen_stage_name(dry_run))
     inputs = selection_inputs(dry_run=dry_run, pools=pools, horizons=horizons, targets=targets, floors=floors,
                               reserved=reserved, shock_window=shock_window, episodes=episodes)
     doc = selection_doc(sels, pd, have, inputs)
@@ -594,7 +635,7 @@ def run_screen(out_dir: str | Path, play: Player, *, dry_run: bool = False,
 
 
 def serial_player(jobs: Sequence[Mapping[str, Any]]) -> list[dict[str, str]]:
-    """Play bar jobs in this process (local smokes; task 1.2 supplies the pod's worker pool)."""
+    """Play bar jobs in this process (local smokes; `run` uses the worker pool)."""
     return [play_bar(j) for j in jobs]
 
 
@@ -604,7 +645,8 @@ def serial_player(jobs: Sequence[Mapping[str, Any]]) -> list[dict[str, str]]:
 # start, EXP-0100's imitated stack, default turns) reported, all through `m6_final_read.final_job`, i.e.
 # `m6_onpolicy.load_start` + `deployed_policies` in the producer-turn env; the bar k5_rf5 + MWWk on EXP-0131's base
 # path. Every arm of a world-episode plays the same `DrawKey(world, episode, replicate)`, replicates 0 and 1 (D4).
-# The bar arm of the read is the screen's bar rows of the read's worlds: the same jobs at the same keys.
+# The bar is an arm of the reading episodes like the others (D3, D4; R1): played after the selection lock, in the
+# same wave as the learned arms, its rows stamped like theirs. Its screening rows never enter a reading.
 
 DECIDING = "f40_v15"
 F40_DEF = "f40_def"
@@ -621,18 +663,22 @@ LEDGER_KEY = "held-out/m6-indep-v1"
 TIMING_ATLAS = "m6-indep-v1-timing"
 TIMING_STAGE = "m6-indep-timing"
 TIMING_POOL = 8  # the timing LHS per size; the first playable draw is the timing world
-RUN_FORMAT = "m6-indep-run-v1"
-TIMING_FORMAT = "m6-indep-timing-v1"
-SIZES_FORMAT = "m6-indep-sizes-v1"
+RUN_FORMAT = "m6-indep-run-v2"  # v2 (R1): the bar plays the reading episodes; screening rows apart
+TIMING_FORMAT = "m6-indep-timing-v2"  # v2 (R1): the bar timed on a screening and on a reading episode
+SIZES_FORMAT = "m6-indep-sizes-v2"  # v2 (R1): the estimate prices the bar on the reading episodes
 RUN_FILE = "run.json"
 LOCK_FILE = "selection_lock.json"
 SEGMENTS = "segments"
-ROWS_FILE = "episode_rows.jsonl"
+SCREEN_SEGMENT = "screen"  # segments/screen_NNNN.jsonl: one bar screening wave each
+READ_SEGMENT = "read"  # segments/read_NNNN.jsonl: reading rows (every arm, the bar included)
+ROWS_FILE = "episode_rows.jsonl"  # the reading rows only
+SCREEN_ROWS_FILE = "screen_rows.jsonl"  # the screening rows the selection was decided from (reported, never read)
 LIVE_FILE = "rows.live.jsonl"
 READING_FILE = "reading.json"
 SIZE_EXIT = 3  # sizes.json says the read must not run
 HEX40 = re.compile(r"[0-9a-f]{40}")
-FINISHED_AT = "finished_at"  # wall-clock stamp of every learned row (the lock must predate the earliest)
+FINISHED_AT = "finished_at"  # wall-clock stamp of every reading row (the lock must predate the earliest)
+STAGE_FIELD = "stage"  # the episode stage of a job, stamped on its row by the worker pool
 
 JobFn = Callable[[Mapping[str, Any]], dict[str, str]]
 
@@ -643,17 +689,19 @@ def timing_stage(dry_run: bool) -> str:
 
 def confirmation_seeds() -> set[int]:
     """Every world and episode seed of this confirmation set (task 1.4's `order_es_worlds.reserved_seeds` source
-    `RESERVED_SOURCE`): the whole pool at 12 and 42 (skipped draws too: a superset) at the registered stage, and the
-    timing LHS at its stage. Seeds only: no reserved set, no rho, so `order_es_worlds` can call it cheaply."""
+    `RESERVED_SOURCE`): the whole pool at 12 and 42 (every draw, kept, dropped or skipped: a superset) with its
+    reading-stage and screening-stage episodes, and the timing LHS with its timing-stage episodes. Seeds only: no
+    reserved set, no rho, so `order_es_worlds` can call it cheaply."""
     from ..eval.world_space import episode_seeds, sample_worlds
 
     out: set[int] = set()
     timing = {s: TIMING_POOL for s in SIZES}
-    for atlas, stage, pools in ((ATLAS_NAME, STAGE, POOL), (TIMING_ATLAS, TIMING_STAGE, timing)):
+    for atlas, stages, pools in ((ATLAS_NAME, (STAGE, SCREEN_STAGE), POOL), (TIMING_ATLAS, (TIMING_STAGE,), timing)):
         for size, n in pools.items():
             for p in sample_worlds(atlas, size, n):
                 out.add(int(p.seed))
-                out.update(int(e) for e in episode_seeds(p.world_id, EPISODES_PER_WORLD, stage))
+                for stage in stages:
+                    out.update(int(e) for e in episode_seeds(p.world_id, EPISODES_PER_WORLD, stage))
     return out
 
 
@@ -726,16 +774,20 @@ def arm_models(arm: str, turn_models: str, start_models: str) -> dict[str, str]:
 
 
 def learned_jobs(entry: Mapping[str, Any], arms: Sequence[str], horizon: int, turn_models: str,
-                 start_models: str) -> list[dict[str, Any]]:
-    """The learned arms' jobs on one kept world: every episode × replicate × arm, at the bar's keys."""
+                 start_models: str, stage: str = STAGE) -> list[dict[str, Any]]:
+    """The reading jobs on one kept world: every reading episode × replicate × arm (`arms` may hold the bar, which
+    plays its EXP-0131 base path at the same keys)."""
     out = []
     for ep in entry["episode_seeds"]:
         for r in REPLICATES:
             for arm in arms:
+                if arm == BAR:
+                    out.append(_bar_job(entry, ep, r, horizon, stage))
+                    continue
                 out.append({"arm": arm, "subject": arm, "world": entry["id"], "size": int(entry["size"]),
                             "regime": entry["regime"], "world_seed": int(entry["world_seed"]),
                             "generator": entry["generator"], "episode": int(ep), "replicate": int(r),
-                            "horizon": int(horizon), "generation": "0",
+                            "horizon": int(horizon), "generation": "0", "stage": stage,
                             **arm_models(arm, turn_models, start_models)})
     return out
 
@@ -785,23 +837,25 @@ def read_entries(doc: Mapping[str, Any], plan: Plan) -> dict[int, list[dict[str,
     return {s: kept_entries(doc, s)[:plan.worlds[s]] for s in plan.worlds}
 
 
-def candidate_jobs(selection_path: str | Path, selection_sha256: str, plan: Plan, horizons: Mapping[int, int],
-                   turn_models: str, start_models: str) -> list[dict[str, Any]]:
-    """The learned arms' jobs, built only from a selection file whose SHA-256 was recorded (`load_selection`
-    verifies it and its content hash) and whose screen ended with exit 0. Longest first (42, then 12)."""
+def read_arms(plan: Plan, size: int) -> list[str]:
+    """Every arm of the reading at `size`: the plan's learned arms and the bar (never cut)."""
+    return [*plan.arms[size], BAR]
+
+
+def read_jobs(selection_path: str | Path, selection_sha256: str, plan: Plan, horizons: Mapping[int, int],
+              turn_models: str, start_models: str) -> list[dict[str, Any]]:
+    """The reading jobs of every arm, the bar included, on the reading episodes, built only from a selection file
+    whose SHA-256 was recorded (`load_selection` verifies it and its content hash) and whose screen ended with exit
+    0. Longest first (42, then 12)."""
     if not selection_sha256:
-        raise ValueError("no recorded selection SHA-256: candidate jobs are built only from the hashed selection")
+        raise ValueError("no recorded selection SHA-256: reading jobs are built only from the hashed selection")
     doc = load_selection(selection_path, selection_sha256)
     if doc.get("exit_status") != 0:
-        raise ValueError(f"the selection ended with exit {doc.get('exit_status')}: no candidate job")
+        raise ValueError(f"the selection ended with exit {doc.get('exit_status')}: no reading job")
+    stage = str(doc["inputs"]["stage"])
     jobs = [j for s, es in sorted(read_entries(doc, plan).items(), reverse=True) for e in es
-            for j in learned_jobs(e, plan.arms[s], horizons[s], turn_models, start_models)]
+            for j in learned_jobs(e, read_arms(plan, s), horizons[s], turn_models, start_models, stage)]
     return jobs
-
-
-def read_bar_keys(doc: Mapping[str, Any], plan: Plan) -> set[tuple[str, str, str, str]]:
-    return {(str(e["id"]), str(ep), str(r), BAR) for es in read_entries(doc, plan).values() for e in es
-            for ep in e["episode_seeds"] for r in REPLICATES}
 
 
 def collision_problems(entries: Sequence[Mapping[str, Any]], reserved: Reserved) -> list[str]:
@@ -828,6 +882,23 @@ def digest_problems(rows: Sequence[Mapping[str, str]]) -> list[str]:
                 (str(r.get("demand_digest")), str(r.get("shock_digest"))))
     bad = sorted(k for k, v in seen.items() if len(v) > 1)
     return [f"digests differ across the arms on {len(bad)} world-episode-replicates, e.g. {bad[:3]}"] if bad else []
+
+
+def stage_problems(rows: Sequence[Mapping[str, Any]], doc: Mapping[str, Any]) -> list[str]:
+    """Selection rows are never reading rows (design.md D3; spec "Selection rows are not reading rows"): a reading
+    row (failure rows included) on one of its world's screening episodes, or stamped with another stage than the
+    selection's reading stage, makes the read invalid."""
+    want = str(doc["inputs"]["stage"])
+    screen_eps = {str(w["world"]): {str(e) for e in w.get("screen_episodes", [])}
+                  for sd in doc["sizes"].values() for w in sd["worlds"]}
+    on_screen = sorted(job_key(r) for r in rows if str(r.get("episode")) in screen_eps.get(str(r.get("world")), ()))
+    staged = sorted(job_key(r) for r in rows if str(r.get(STAGE_FIELD)) != want)
+    p = []
+    if on_screen:
+        p.append(f"{len(on_screen)} reading rows are on a screening episode, e.g. {on_screen[:3]}")
+    if staged:
+        p.append(f"{len(staged)} reading rows are not of the stage {want}, e.g. {staged[:3]}")
+    return p
 
 
 def rows_problems(rows: Sequence[Mapping[str, str]], expected: Mapping[tuple[str, str, str, str], int]) -> list[str]:
@@ -868,7 +939,7 @@ def _jsonl(rows: Sequence[Mapping[str, Any]]) -> str:
 
 
 def save_segment(out: Path, kind: str, rows: Sequence[Mapping[str, Any]]) -> Path | None:
-    """One whole segment (a bar wave, or `segment_rows` learned rows) as `segments/<kind>_NNNN.jsonl`, written
+    """One whole segment (a bar screening wave, or `segment_rows` reading rows) as `segments/<kind>_NNNN.jsonl`, written
     atomically: a resume reads whole segments only."""
     if not rows:
         return None
@@ -915,11 +986,14 @@ class WorkerPool:
     def stream(self, jobs: Sequence[Mapping[str, Any]], on_rows: Callable[[list[dict[str, str]]], None] | None = None,
                every: int = 0, stamp: bool = False) -> list[dict[str, str]]:
         """All rows; `on_rows` sees them in chunks of `every` (and the rest at the end). `stamp` adds `finished_at`
-        (wall-clock time the row came back), so a pulled run shows the lock came before every learned row."""
+        (wall-clock time the row came back), so a pulled run shows the lock came before every reading row. A job's
+        `stage` is stamped on its row (failure rows too), whatever `job_fn` returns."""
         rows: list[dict[str, str]] = []
         buf: list[dict[str, str]] = []
 
-        def take(r: dict[str, str]) -> None:
+        def take(r: dict[str, str], job: Mapping[str, Any]) -> None:
+            if STAGE_FIELD in job:
+                r = {**r, STAGE_FIELD: str(job[STAGE_FIELD])}
             if stamp:
                 r = {**r, FINISHED_AT: repr(time.time())}
             rows.append(r)
@@ -931,12 +1005,13 @@ class WorkerPool:
 
         if self._ex is None:
             for j in jobs:
-                take(self.job_fn(j))
+                take(self.job_fn(j), j)
         else:
             from concurrent.futures import as_completed
 
-            for fut in as_completed([self._ex.submit(self.job_fn, dict(j)) for j in jobs]):
-                take(fut.result())
+            futs = {self._ex.submit(self.job_fn, dict(j)): j for j in jobs}
+            for fut in as_completed(futs):
+                take(fut.result(), futs[fut])
         if on_rows is not None and buf:
             on_rows(list(buf))
         return rows
@@ -1003,9 +1078,9 @@ def job_fingerprint() -> str:
     from . import m6_final_read as fr
     from . import m6_imitation as im
 
-    parts = [inspect.getsource(f) for f in (bar_jobs, learned_jobs, arm_models, play_job, _reward_terms,
-                                            fr.final_job, im.side_effect_job)]
-    return hashlib.sha256("".join([*parts, STAGE, json.dumps(ARMS)]).encode()).hexdigest()
+    parts = [inspect.getsource(f) for f in (_bar_job, bar_jobs, learned_jobs, read_arms, read_jobs, arm_models,
+                                            play_job, _reward_terms, fr.final_job, im.side_effect_job)]
+    return hashlib.sha256("".join([*parts, STAGE, SCREEN_STAGE, json.dumps(ARMS)]).encode()).hexdigest()
 
 
 def resume_problems(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[str]:
@@ -1015,13 +1090,14 @@ def resume_problems(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[str]
 
 
 def learned_resume_problems(rows: Sequence[Mapping[str, str]], jobs: Sequence[Mapping[str, Any]]) -> list[str]:
+    """Saved reading rows on resume: no duplicate, every one a reading job of this read."""
     keys = [job_key(r) for r in rows]
     want = {job_key(j) for j in jobs}
     p = []
     if len(set(keys)) != len(keys):
-        p.append(f"resume: {len(keys) - len(set(keys))} duplicate learned rows")
+        p.append(f"resume: {len(keys) - len(set(keys))} duplicate reading rows")
     if set(keys) - want:
-        p.append(f"resume: {len(set(keys) - want)} saved learned rows are not jobs of this read")
+        p.append(f"resume: {len(set(keys) - want)} saved reading rows are not jobs of this read")
     return p
 
 
@@ -1030,7 +1106,8 @@ def learned_resume_problems(rows: Sequence[Mapping[str, str]], jobs: Sequence[Ma
 # D5, per size: g = the mean over the read's worlds of (arm − bar) consumer units, each world's value the mean over
 # its episodes and replicates; floor = 3 × the SE of g over worlds (sample stdev / sqrt(n)); the guards are EXP-0102's
 # (`producer_read._flags` / `_guard_ok`): deaths, run-down share and starvation share not above the bar's, counted
-# over the arm's rows (world × episode × replicate) on the size's read worlds. `better` = g > floor and every guard;
+# over the arm's rows (world × episode × replicate) on the size's read worlds. Every row here is a reading row (the
+# bar's included); the screening rows that decided the selection never enter (D3; `stage_problems`). `better` = g > floor and every guard;
 # `parity` = g ≥ −floor and every guard; `short` otherwise, naming every failed clause. Overall from `f40_v15` at 12
 # and 42. `f40_def` and `imit` by the same rule, reported. D6 (maps, reward terms, effects, per-world table,
 # concentration) is computed from the same rows and never enters a reading. Edge rules: notes/1.3.md.
@@ -1059,8 +1136,9 @@ D10 = {CONFIRMED: "M6's result holds independently at both sizes. Whether to mak
        CONFIRMED_12: "The failed clause at 42 is the target. Missing units or a worse run-down share points to a "
                      "short-horizon gates pilot at 42, after a power check there and after the gradient by reward "
                      "term.",
-       CONFIRMED_42: "Not foreseen by design.md D10: the 12-producer reading failed while 42 held. Diagnose the "
-                     "failed clause at 12 before anything else.",
+       CONFIRMED_42: "Not expected, since 12 producers is where the stack was trained and read better. The failed "
+                     "clause at 12 is diagnosed first (which worlds; imitation or RL) before anything is concluded "
+                     "from 42.",
        NOT_CONFIRMED: "EXP-0131's reading did not survive fresh worlds. Diagnose the cause (which worlds, which "
                       "arm: imitation or RL) before anything else."}
 DEFICIT_D10 = "A deficit cell at a size that passed is a diagnosed weak region: a target for a later proposal."
@@ -1336,7 +1414,9 @@ def result_skeleton(reading: Mapping[str, Any], doc: Mapping[str, Any] | None) -
                  f"{_fmt(c['top_quarter_gap'])} of a total gap {_fmt(c['total_gap'])} "
                  f"(share {_fmt(c['share'])}).")
     if doc is not None:
-        L += ["", "## Selection (dropped worlds)", ""]
+        L += ["", "## Selection (dropped worlds)", "",
+              f"Decided by the bar on the screening episodes ({doc['inputs'].get('screen_stage')}) only; every arm, "
+              f"the bar included, was read on other episodes ({doc['inputs'].get('stage')}).", ""]
         for s, sd in sorted(doc["sizes"].items(), key=lambda kv: int(kv[0])):
             L.append(f"- {s}: {sd['status']}; counts {json.dumps(sd['counts'], sort_keys=True)}")
     L += ["", "## What it leads to (design.md D10)", "", reading["leads_to"]]
@@ -1364,8 +1444,9 @@ def run(out_dir: str | Path, *, turn_models: str, start_models: str, ledger: str
         arms: Sequence[str] | None = None, shock_window: Sequence[int] | None = None,
         episodes: int | None = None, reserved: Reserved | None = None, job_fn: JobFn = play_job,
         segment_rows: int = 0, log: Callable[[str], None] = print) -> int:
-    """The read end to end, resumable on the same `out_dir`: the bar screen in waves (each wave a segment), the
-    selection file and its lock, then the learned arms in segments, then the rows' validity and the reading (1.3).
+    """The read end to end, resumable on the same `out_dir`: the bar screen on the screening episodes in waves (each
+    wave a segment), the selection file and its lock, then every arm, the bar included, on the reading episodes in
+    segments, then the rows' validity and the reading (1.3).
     Exit 0, 2 (invalid), 3 (below a floor, or sizes.json says no run). Dry-run filters: `pools` (its keys = the
     sizes played), `targets`, `floors`, `horizons`, `arms`, `shock_window`, `episodes` (per world, a prefix)."""
     from ..eval.provenance import sha256_file
@@ -1416,18 +1497,18 @@ def run(out_dir: str | Path, *, turn_models: str, start_models: str, ledger: str
     else:
         out.mkdir(parents=True, exist_ok=True)
         _write_atomic(run_path, json.dumps({**pins, "started": time.time()}, indent=1, sort_keys=True) + "\n")
-    bar_rows = load_segments(out, "bar")
-    learned_rows = load_segments(out, "arms")
+    screen_rows = load_segments(out, SCREEN_SEGMENT)
+    read_rows = load_segments(out, READ_SEGMENT)
     lock_path = out / LOCK_FILE
-    if learned_rows and not lock_path.exists():
-        return _finish(out, ["learned rows exist without a selection lock"], None, plan, log)
+    if read_rows and not lock_path.exists():
+        return _finish(out, ["reading rows exist without a selection lock"], None, plan, log)
     with WorkerPool(job_fn, workers, out / LIVE_FILE) as pool:
         # a resume after the lock rebuilds the screen beside the locked selection.json, never over it
         screen_dir = out / "resume_screen" if lock_path.exists() else out
         doc, sel_sha, have = run_screen(screen_dir, pool, dry_run=dry_run, pools=pools_, horizons=horizons_,
                                         targets=targets_, floors=floors_, reserved=reserved,
-                                        shock_window=shock_window, rows=bar_rows, wave_min=max(0, workers),
-                                        on_wave=lambda new: save_segment(out, "bar", new), episodes=n_eps)
+                                        shock_window=shock_window, rows=screen_rows, wave_min=max(0, workers),
+                                        on_wave=lambda new: save_segment(out, SCREEN_SEGMENT, new), episodes=n_eps)
         log(f"[indep_read] selection {sel_sha[:12]} exit {doc['exit_status']} "
             f"kept {[len(doc['sizes'][str(s)]['kept']) for s in sizes]}")
         if lock_path.exists():
@@ -1444,36 +1525,43 @@ def run(out_dir: str | Path, *, turn_models: str, start_models: str, ledger: str
         coll = collision_problems(entries, reserved)
         if coll:
             raise ValueError("a read world collides with a reserved seed: " + "; ".join(coll[:5]))
-        if not lock_path.exists():  # recorded before any learned-stack job is built
+        if not lock_path.exists():  # recorded before any reading job is built
             _write_atomic(lock_path, json.dumps({"selection_sha256": sel_sha, "content_hash": doc["content_hash"],
-                                                 "locked": time.time(), "learned_rows": 0}, indent=1) + "\n")
-        jobs = candidate_jobs(out / SELECTION_FILE, json.loads(lock_path.read_text())["selection_sha256"], plan,
-                              horizons_, turn_models, start_models)
-        p = learned_resume_problems(learned_rows, jobs)
+                                                 "locked": time.time(), "reading_rows": 0}, indent=1) + "\n")
+        jobs = read_jobs(out / SELECTION_FILE, json.loads(lock_path.read_text())["selection_sha256"], plan,
+                         horizons_, turn_models, start_models)
+        p = learned_resume_problems(read_rows, jobs)
         if p:
             raise ValueError("; ".join(p))
-        done = {job_key(r) for r in learned_rows}
+        done = {job_key(r) for r in read_rows}
         left = [j for j in jobs if job_key(j) not in done]
-        log(f"[indep_read] learned jobs: {len(jobs)} ({len(done)} saved, {len(left)} to play)")
+        log(f"[indep_read] reading jobs: {len(jobs)} ({len(done)} saved, {len(left)} to play)")
         seg = segment_rows or max(8, 4 * max(1, workers))
-        learned_rows += pool.stream(left, lambda rs: save_segment(out, "arms", rs), seg, stamp=True)
-    bar_keys = read_bar_keys(doc, plan)
-    rows = [r for r in have if job_key(r) in bar_keys] + learned_rows
-    expected = expected_keys(doc, plan)
-    rows = sorted(rows, key=job_key)
+        read_rows += pool.stream(left, lambda rs: save_segment(out, READ_SEGMENT, rs), seg, stamp=True)
+    _write_atomic(out / SCREEN_ROWS_FILE, _jsonl(sorted(have, key=job_key)))
+    rows = sorted(read_rows, key=job_key)  # the reading rows only: the screening rows never enter (D3)
     _write_atomic(out / ROWS_FILE, _jsonl(rows))
     lock = json.loads(lock_path.read_text())
-    return _finish(out, rows_problems(rows, expected) + lock_order_problems(lock, rows), doc, plan, log, rows)
+    return _finish(out, read_problems(rows, doc, plan, lock), doc, plan, log, rows)
+
+
+def read_problems(rows: Sequence[Mapping[str, Any]], doc: Mapping[str, Any], plan: Plan,
+                  lock: Mapping[str, Any]) -> list[str]:
+    """Every validity check of the reading rows (run and recompute alike): the job set, failures, horizons and
+    digests (`rows_problems`), no screening row (`stage_problems`), the lock before every reading row."""
+    return (rows_problems(rows, expected_keys(doc, plan)) + stage_problems(rows, doc)
+            + lock_order_problems(lock, rows))
 
 
 def lock_order_problems(lock: Mapping[str, Any], rows: Sequence[Mapping[str, str]]) -> list[str]:
-    """The selection lock predates every learned row (task 3.1's verify; `--mode recompute` reuses it)."""
-    learned = [r for r in rows if not is_failure(r) and r.get("arm") != BAR]
-    stamps = [float(r[FINISHED_AT]) for r in learned if r.get(FINISHED_AT) not in (None, "")]
-    if len(stamps) != len(learned):
-        return [f"{len(learned) - len(stamps)} learned rows carry no {FINISHED_AT} stamp"]
+    """The selection lock predates every reading row, the bar's included (task 3.1's verify; `--mode recompute`
+    reuses it)."""
+    played = [r for r in rows if not is_failure(r)]
+    stamps = [float(r[FINISHED_AT]) for r in played if r.get(FINISHED_AT) not in (None, "")]
+    if len(stamps) != len(played):
+        return [f"{len(played) - len(stamps)} reading rows carry no {FINISHED_AT} stamp"]
     if stamps and float(lock["locked"]) > min(stamps):
-        return [f"the selection lock ({lock['locked']}) is later than the first learned row ({min(stamps)})"]
+        return [f"the selection lock ({lock['locked']}) is later than the first reading row ({min(stamps)})"]
     return []
 
 
@@ -1491,14 +1579,14 @@ def _finish(out: Path, problems: Sequence[str], doc: Mapping[str, Any] | None, p
 
 
 def expected_keys(doc: Mapping[str, Any], plan: Plan) -> dict[tuple[str, str, str, str], int]:
-    """{job key: horizon} of every row the read must hold: the bar's and the plan's learned arms' on the read worlds
-    of the verified selection, at the selection's horizons (run and recompute alike)."""
+    """{job key: horizon} of every reading row the read must hold: the bar's and the plan's learned arms' on the
+    reading episodes of the read worlds of the verified selection, at the selection's horizons (run and recompute
+    alike)."""
     hz = {int(s): int(h) for s, h in doc["inputs"]["horizon"].items()}
     out: dict[tuple[str, str, str, str], int] = {}
     for s, es in read_entries(doc, plan).items():
         for e in es:
-            out.update({(str(e["id"]), str(ep), str(r), BAR): hz[s] for ep in e["episode_seeds"] for r in REPLICATES})
-            out.update({job_key(j): hz[s] for j in learned_jobs(e, plan.arms[s], hz[s], "", "")})
+            out.update({job_key(j): hz[s] for j in learned_jobs(e, read_arms(plan, s), hz[s], "", "")})
     return out
 
 
@@ -1527,7 +1615,7 @@ def recompute(out_dir: str | Path, log: Callable[[str], None] = print) -> int:
             problems.append(f"no {ROWS_FILE}")
         if doc is not None and not problems:
             rows = [json.loads(x) for x in (out / ROWS_FILE).read_text().splitlines() if x.strip()]
-            problems += rows_problems(rows, expected_keys(doc, plan)) + lock_order_problems(lock, rows)
+            problems += read_problems(rows, doc, plan, lock)
     rebuilt = _canon_json(reading_doc(run_pins, problems, doc, plan, rows))
     if recorded.get("reading") == INVALID or rebuilt.get("reading") == INVALID:
         log(f"[indep_read] recompute: invalid (recorded {recorded.get('invalid')}, rebuilt {rebuilt.get('invalid')})")
@@ -1546,9 +1634,11 @@ def recompute(out_dir: str | Path, log: Callable[[str], None] = print) -> int:
 def timing_draw(size: int, *, reserved: Reserved, pool_seeds: set[int], dry_run: bool = False,
                 shock_window: Sequence[int] | None = None) -> Draw:
     """The timing world at `size`: the first playable draw (not reserved, no seed of the pool, rho > 0.28) of the
-    LHS under `TIMING_ATLAS` (never a pool world; supervisor decision 2026-11-27)."""
+    LHS under `TIMING_ATLAS` (never a pool world; supervisor decision 2026-11-27), with its two timing-stage episodes:
+    the first times the bar's screening episode, the second every arm's reading episode (R1; the same seeds as
+    before, so the reserved count of the timing worlds is unchanged)."""
     ds = draws(size, pool=TIMING_POOL, reserved=reserved, seen=set(pool_seeds), dry_run=dry_run,
-               shock_window=shock_window, atlas=TIMING_ATLAS, stage=timing_stage(dry_run))
+               shock_window=shock_window, atlas=TIMING_ATLAS, stage=timing_stage(dry_run), screen_stage=None)
     for d in ds:
         if d.screened is None:
             return d
@@ -1556,24 +1646,27 @@ def timing_draw(size: int, *, reserved: Reserved, pool_seeds: set[int], dry_run:
 
 
 def pool_seeds(pools: Mapping[int, Sequence[Draw]]) -> set[int]:
-    return {int(s) for ds in pools.values() for d in ds for s in (d.point.seed, *d.episodes)}
+    """Every world, reading and screening seed of the pools."""
+    return {int(s) for ds in pools.values() for d in ds for s in (d.point.seed, *d.episodes, *d.screen_episodes)}
+
+
+TIMING_SCREEN = f"{BAR}@screen"  # timing.json's sample key of the bar on the screening episode
 
 
 def timing_jobs(tdraws: Mapping[int, Draw], horizons: Mapping[int, int], workers: int, turn_models: str,
-                start_models: str) -> list[dict[str, Any]]:
-    """Every arm, one episode, per size; each size's batch copied over replicates 0.. so every worker is busy (a
-    batch of ceil(workers / arms) copies per arm), 42 first."""
-    copies = max(1, math.ceil(max(1, workers) / len(ARMS)))
+                start_models: str, stage: str = TIMING_STAGE) -> list[dict[str, Any]]:
+    """Per size: the bar on the timing world's first episode (the screen's cost) and every arm, the bar included, on
+    its second (the read's cost); each size's batch copied over replicates 0.. so every worker is busy
+    (ceil(workers / (arms + 1)) copies), 42 first."""
+    copies = max(1, math.ceil(max(1, workers) / (len(ARMS) + 1)))
     out = []
     for s in sorted(tdraws, reverse=True):
         d = tdraws[s]
-        e = d.entry()
-        ent = {"id": e.id, "size": e.size, "regime": e.regime, "world_seed": e.world_seed,
-               "episode_seeds": [d.episodes[0]], "generator": e.generator}
+        ent = {**entry_dict(d), "episode_seeds": [d.episodes[1]]}
         for r in range(copies):
-            out += [{**j, "replicate": r} for j in learned_jobs(ent, LEARNED_ARMS, horizons[s], turn_models,
-                                                                 start_models) if j["replicate"] == 0]
-            out += [{**j, "replicate": r} for j in bar_jobs(d, horizons[s])[:1]]
+            out.append(_bar_job(ent, d.episodes[0], r, horizons[s], stage))
+            out += [{**j, "replicate": r} for j in learned_jobs(ent, ARMS, horizons[s], turn_models, start_models,
+                                                                 stage) if j["replicate"] == 0]
     return out
 
 
@@ -1582,8 +1675,9 @@ def run_timing(out_dir: str | Path, *, turn_models: str, start_models: str, work
                pools: Mapping[int, int] | None = None, shock_window: Sequence[int] | None = None,
                reserved: Reserved | None = None, job_fn: JobFn = play_job,
                log: Callable[[str], None] = print) -> int:
-    """`timing.json`: each arm's seconds per episode per size on the timing worlds with every worker busy, and the
-    pool's offline load-filter counts per size (computed). Exit 2 on a failed job or a digest difference."""
+    """`timing.json`: each arm's seconds per reading episode per size (the bar included) and the bar's seconds per
+    screening episode (`screen_seconds`) on the timing worlds with every worker busy, and the pool's offline
+    load-filter counts per size (computed). Exit 2 on a failed job, a missing arm or a digest difference."""
     from ..eval.provenance import sha256_file
 
     if not dry_run:
@@ -1596,7 +1690,7 @@ def run_timing(out_dir: str | Path, *, turn_models: str, start_models: str, work
     seeds = pool_seeds(pd)
     tdraws = {s: timing_draw(s, reserved=reserved, pool_seeds=seeds, dry_run=dry_run, shock_window=shock_window)
               for s in SIZES}
-    jobs = timing_jobs(tdraws, horizons_, workers, turn_models, start_models)
+    jobs = timing_jobs(tdraws, horizons_, workers, turn_models, start_models, timing_stage(dry_run))
     t0 = time.perf_counter()
     with WorkerPool(job_fn, workers) as pool:
         rows = pool(jobs)
@@ -1606,28 +1700,32 @@ def run_timing(out_dir: str | Path, *, turn_models: str, start_models: str, work
     size_of = {d.world: s for s, d in tdraws.items()}
     for r in rows:
         if not is_failure(r):
-            samples.setdefault(str(size_of[str(r["world"])]), {}).setdefault(str(r["arm"]), []).append(
-                float(r["seconds"]))
-    seconds = {s: {a: fmean(v) for a, v in sorted(av.items())} for s, av in sorted(samples.items())}
+            s = size_of[str(r["world"])]
+            key = TIMING_SCREEN if int(r["episode"]) == tdraws[s].episodes[0] else str(r["arm"])
+            samples.setdefault(str(s), {}).setdefault(key, []).append(float(r["seconds"]))
+    means = {s: {a: fmean(v) for a, v in sorted(av.items())} for s, av in sorted(samples.items())}
+    seconds = {s: {a: v for a, v in av.items() if a != TIMING_SCREEN} for s, av in means.items()}
+    screen_seconds = {s: av[TIMING_SCREEN] for s, av in means.items() if TIMING_SCREEN in av}
     problems = ([f"{len(fails)} failed timing jobs: {sorted(fails)[:3]}"] if fails else []) + digest_problems(rows)
-    missing = [f"{s}/{a}" for s in SIZES for a in ARMS if a not in seconds.get(str(s), {})]
+    missing = [f"{s}/{a}" for s in SIZES for a in (*ARMS, TIMING_SCREEN) if a not in means.get(str(s), {})]
     if missing and not fails:
         problems.append(f"no timing for {missing}")
     doc = {"format": TIMING_FORMAT, "dry_run": dry_run, "source_commit": source_commit, "prereg": PREREG_V27_SHA256,
            "workers": int(workers), "cpu_count": os.cpu_count(),
            "affinity": len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else None,
            "atlas": TIMING_ATLAS, "stage": timing_stage(dry_run),
-           "worlds": {str(s): {"world": d.world, "world_seed": int(d.point.seed), "episode": int(d.episodes[0]),
+           "worlds": {str(s): {"world": d.world, "world_seed": int(d.point.seed),
+                               "screen_episode": int(d.episodes[0]), "read_episode": int(d.episodes[1]),
                                "rho": d.rho} for s, d in sorted(tdraws.items())},
            "horizons": {str(s): int(h) for s, h in sorted(horizons_.items())},
-           "seconds": seconds, "samples": samples, "wall_seconds": wall, "jobs": len(jobs),
+           "seconds": seconds, "screen_seconds": screen_seconds, "samples": samples, "wall_seconds": wall, "jobs": len(jobs),
            "load_filter": {str(s): pool_summary(pd[s]) for s in sorted(pd)},
            "reserved_sha256": reserved_digest(reserved),
            "turn_models_sha256": sha256_file(turn_models) if turn_models and Path(turn_models).exists() else None,
            "start_models_sha256": sha256_file(start_models) if start_models and Path(start_models).exists() else None,
            "invalid": problems}
     _write_atomic(Path(out_dir) / "timing.json", json.dumps(doc, indent=1, sort_keys=True) + "\n")
-    log(f"[indep_read] timing {json.dumps(seconds)} load filter "
+    log(f"[indep_read] timing {json.dumps(seconds)} screen {json.dumps(screen_seconds)} load filter "
         f"{ {s: v['pass_rho'] for s, v in doc['load_filter'].items()} } {problems}")
     return INVALID_EXIT if problems else 0
 
@@ -1658,24 +1756,31 @@ SIZE_CUTS = ("imit@42", "f40_def@42", "worlds@42", "imit@12")
 
 
 def estimate(timing: Mapping[str, Any], cfg: SizeConfig) -> dict[str, Any]:
-    """CPU-seconds and billed vCPU-h from timing.json's per-episode seconds: the bar screen (screen_draws, its upper
-    bound, × episodes
-    × replicates × bar), then the learned arms (worlds × episodes × replicates × Σ arms); each phase's wall =
-    max(CPU-s / workers, its longest episode); billed = (Σ walls + setup) × workers."""
+    """CPU-seconds and billed vCPU-h from timing.json's per-episode seconds (sizing.md's table): the bar screen
+    (screen_draws, its upper bound, × episodes × replicates × the bar's screening-episode seconds), then the reading
+    wave: the bar on the reading episodes (worlds × episodes × replicates × bar; never cut, scales with the worlds)
+    and the learned arms (worlds × episodes × replicates × Σ arms); each phase's wall = max(CPU-s / workers, its
+    longest episode); billed = (Σ walls + setup) × workers."""
     sec = {int(s): {a: float(v) for a, v in av.items()} for s, av in timing["seconds"].items()}
+    if not all(str(s) in (timing.get("screen_seconds") or {}) for s in SIZES):
+        raise ValueError("timing.json has no screening-episode timing of the bar (screen_seconds)")
+    ssec = {s: float(timing["screen_seconds"][str(s)]) for s in SIZES}
     per = EPISODES_PER_WORLD * len(REPLICATES)
     w = max(1, cfg.pod_workers)
-    screen = {s: cfg.screen_draws[s] * per * sec[s][BAR] for s in SIZES}
+    screen = {s: cfg.screen_draws[s] * per * ssec[s] for s in SIZES}
+    bar_read = {s: cfg.worlds[s] * per * sec[s][BAR] for s in SIZES}
     arms = {s: cfg.worlds[s] * per * sum(sec[s][a] for a in cfg.arms[s]) for s in SIZES}
-    walls = {"screen": max(sum(screen.values()) / w, max(sec[s][BAR] for s in SIZES)),
-             "arms": max(sum(arms.values()) / w,
-                         max([sec[s][a] for s in SIZES for a in cfg.arms[s]] or [0.0]))}
+    walls = {"screen": max(sum(screen.values()) / w, max(ssec.values())),
+             "read": max((sum(bar_read.values()) + sum(arms.values())) / w,
+                         max(sec[s][a] for s in SIZES for a in (*cfg.arms[s], BAR)))}
     billed = (sum(walls.values()) + cfg.setup_seconds) * w / 3600.0
     return {"cpu_seconds": {"screen": {str(s): v for s, v in screen.items()},
+                            "bar_read": {str(s): v for s, v in bar_read.items()},
                             "arms": {str(s): v for s, v in arms.items()}},
-            "cpu_seconds_total": sum(screen.values()) + sum(arms.values()), "wall_seconds": walls,
-            "billed_vcpu_h": billed,
+            "cpu_seconds_total": sum(screen.values()) + sum(bar_read.values()) + sum(arms.values()),
+            "wall_seconds": walls, "billed_vcpu_h": billed,
             "episodes": {"screen": {str(s): cfg.screen_draws[s] * per for s in SIZES},
+                         "bar_read": {str(s): cfg.worlds[s] * per for s in SIZES},
                          "arms": {str(s): cfg.worlds[s] * per * len(cfg.arms[s]) for s in SIZES}}}
 
 

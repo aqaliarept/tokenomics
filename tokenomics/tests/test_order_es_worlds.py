@@ -157,18 +157,26 @@ def test_disjoint_seed_stream(atlas: dict, reserved: dict[str, set[int]]) -> Non
 
 def test_m6_indep_confirmation_set_reserved(reserved: dict[str, set[int]],
                                            monkeypatch: pytest.MonkeyPatch) -> None:
-    """add-m6-independent-read task 1.4: the `m6-indep-v1` pool and timing worlds with their
-    `m6-indep-read` / timing episode seeds are a reserved source (key `m6_indep`, the one the read's
-    own reserved set leaves out); a training draw on one of them is skipped; the real set changes
-    no draw of the training pool (no collision)."""
+    """add-m6-independent-read task 1.4 (rework R1): every `m6-indep-v1` pool draw, kept or
+    dropped, with its `m6-indep-screen` screening and `m6-indep-read` reading episode seeds, and the
+    timing worlds with their timing episode seeds, are a reserved source (key `m6_indep`, the one
+    the read's own reserved set leaves out); a training draw on one of them is skipped; the real set
+    changes no draw of the training pool (no collision)."""
     from tokenomics.eval.world_space import sample_worlds
     from tokenomics.train import m6_indep_read as mi
 
     real = mi.confirmation_seeds()
     assert reserved[mi.RESERVED_SOURCE] == real == reserved["m6_indep"]
-    p = sample_worlds(mi.ATLAS_NAME, 12, mi.POOL[12])[0]
-    assert {int(p.seed), *episode_seeds(p.world_id, 2, mi.STAGE)} <= real <= ow.reserved_union()
+    for size in mi.SIZES:  # the first and the last draw of each pool: world, screening, reading seeds
+        for p in (sample_worlds(mi.ATLAS_NAME, size, mi.POOL[size])[i] for i in (0, -1)):
+            screen = set(episode_seeds(p.world_id, 2, mi.SCREEN_STAGE))
+            assert screen and screen.isdisjoint(episode_seeds(p.world_id, 2, mi.STAGE))
+            assert {int(p.seed), *episode_seeds(p.world_id, 2, mi.STAGE), *screen} <= real
+    assert real <= ow.reserved_union()
     fresh = ow.fresh_candidates(23, pool=4)
+    scr = next(iter(episode_seeds(sample_worlds(mi.ATLAS_NAME, 42, mi.POOL[42])[5].world_id, 2,
+                                  mi.SCREEN_STAGE)))
+    assert scr in real
     for seed in (fresh[0].point.seed, fresh[0].episodes[1]):  # a world seed, an episode seed
         monkeypatch.setattr(mi, "confirmation_seeds", lambda s=seed: real | {int(s)})
         again = ow.fresh_candidates(23, pool=4)

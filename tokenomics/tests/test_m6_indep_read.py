@@ -1,6 +1,8 @@
 """add-m6-independent-read task 1.1: fresh draws disjoint from reserved seeds, the bar screen in waves, the hashed
 selection file (design.md D2, D3). Task 1.2: arms, jobs, segments, resume, timing, size, refusals (D1, D4, D7, D8).
-Task 1.3: the reading, the maps and `--mode recompute` on synthetic rows (D5, D6)."""
+Task 1.3: the reading, the maps and `--mode recompute` on synthetic rows (D5, D6). Rework R1: the screen plays
+`m6-indep-screen` episodes, every arm (the bar included) the `m6-indep-read` episodes; no screening row is a reading
+row."""
 
 from __future__ import annotations
 
@@ -68,6 +70,10 @@ def test_reserved_seed_draw_is_skipped_and_recorded() -> None:
     hit = _pools({"atlas": {int(first.point.seed)}, "stage": {int(base[12][1].episodes[1])}})
     a, b = hit[12][0], hit[12][1]
     assert a.screened == m.SKIPPED_RESERVED and a.rho is None
+    # a screening episode's seed is reserved too
+    c = _pools({"screen": {int(base[12][2].screen_episodes[0])}})[12][2]
+    assert c.screened == m.SKIPPED_RESERVED and c.detail["hits"] == [
+        {"seed": int(base[12][2].screen_episodes[0]), "kind": "screen_episode", "source": "screen"}]
     assert a.detail["hits"] == [{"seed": int(first.point.seed), "kind": "world", "source": "atlas"}]
     assert b.screened == m.SKIPPED_RESERVED and b.detail["hits"][0]["kind"] == "episode"
     assert b.detail["hits"][0]["source"] == "stage"
@@ -83,12 +89,22 @@ def test_reserved_seed_draw_is_skipped_and_recorded() -> None:
 
 
 def test_rho_filter_offline_and_stage_salt() -> None:
+    from tokenomics.eval.world_space import episode_seeds
+
     pools = _pools()
     for d in pools[12] + pools[42]:
         assert (d.screened == m.DROPPED_RHO) == (not d.rho > m.RHO_LOADED)
-        assert len(d.episodes) == m.EPISODES_PER_WORLD
+        assert len(d.episodes) == len(d.screen_episodes) == m.EPISODES_PER_WORLD
+        assert set(d.episodes).isdisjoint(d.screen_episodes)  # the two stages share no seed
+        assert list(d.screen_episodes) == list(episode_seeds(d.world, 2, m.screen_stage_name(True)))
+        assert list(d.episodes) == list(episode_seeds(d.world, 2, m.stage_name(True)))
     real = m.build_pools(dry_run=False, pools={12: 2}, reserved=NO_RESERVED)
     assert set(real[12][0].episodes).isdisjoint(pools[12][0].episodes)  # dry runs never play the registered stage
+    assert set(real[12][0].screen_episodes).isdisjoint(pools[12][0].screen_episodes)
+    assert list(real[12][0].screen_episodes) == list(episode_seeds(real[12][0].world, 2, m.SCREEN_STAGE))
+    # the screen's jobs are on the screening episodes only, never a reading episode
+    d = next(x for x in pools[12] if x.screened is None)
+    assert {j["episode"] for j in m.bar_jobs(d, 6)} == set(d.screen_episodes)
     assert pools[12][0].world.startswith(f"ws-{m.ATLAS_NAME}-12-")
 
 
@@ -186,7 +202,7 @@ def test_bar_plays_exp0131_path() -> None:
     """One real bar episode pair (horizon 6): EXP-0131's base path, keyed per replicate, equal demand digests."""
     pools = m.build_pools(dry_run=True, pools={12: 3}, reserved=NO_RESERVED)
     d = next(x for x in pools[12] if x.screened is None)
-    jobs = [j for j in m.bar_jobs(d, 6) if j["episode"] == d.episodes[0]]
+    jobs = [j for j in m.bar_jobs(d, 6) if j["episode"] == d.screen_episodes[0]]
     rows = m.serial_player(jobs)
     assert [r["arm"] for r in rows] == [m.BAR, m.BAR] and not any(m.is_failure(r) for r in rows)
     assert rows[0]["demand_digest"] == rows[1]["demand_digest"]
@@ -269,9 +285,12 @@ def test_rows_of_another_horizon_or_duplicates_invalidate() -> None:
         assert sel.status == m.INVALID and ("horizon" in sel.reason or "duplicate" in sel.reason)
     assert rows[0]["world"] in {d.world for d in pools[12]}
     stray = str(max(int(e) for d in pools[12] for e in d.episodes) + 1)
-    for bad in (rows + [{**rows[0], "replicate": "2"}], rows + [{**rows[0], "episode": stray}]):
+    w0 = next(d for d in pools[12] if d.world == rows[0]["world"])
+    reading_ep = str(w0.episodes[0])  # a bar row of a reading episode handed to the screen
+    for bad in (rows + [{**rows[0], "replicate": "2"}], rows + [{**rows[0], "episode": stray}],
+                rows + [{**rows[0], "episode": reading_ep}]):
         sel = m.select(pools[12], bad, target=2, floor=1, horizon=H[12])
-        assert sel.status == m.INVALID and "not a job" in sel.reason
+        assert sel.status == m.INVALID and "not a screening job" in sel.reason
     foreign = rows + [{**rows[0], "world": "ws-elsewhere-12-0000"}]
     resumed, _ = m.screen(pools, _player(), rows=foreign, horizons=H, targets=targets, floors=floors)
     assert m.exit_status(resumed) == m.INVALID_EXIT
@@ -304,10 +323,16 @@ class Crash(BaseException):
     """A pod dying mid-run: escapes the job's failure handling."""
 
 
+def _reading(job: Mapping[str, Any]) -> bool:
+    return str(job.get("stage", "")).startswith(m.STAGE)
+
+
 def _fake(*, crash_after: int | None = None, calls: list | None = None, digest: Mapping[tuple, str] | None = None,
-          fail: set | None = None, dead: set | None = None) -> m.JobFn:
+          fail: set | None = None, dead: set | None = None, read_dead: set | None = None,
+          read_fill: float = 0.8) -> m.JobFn:
     """A deterministic fake episode for every arm (bar rows as `_row`); `digest` overrides a (world, arm)'s demand
-    digest, `fail` makes a (world, arm) job a failure row."""
+    digest, `fail` makes a (world, arm) job a failure row; `dead` kills the bar on replicate 1 of its **screening**
+    episodes, `read_dead` on replicate 1 of its **reading** episodes; `read_fill` = the bar's reading fill."""
     n = [0]
 
     def fake(job: Mapping[str, Any]) -> dict[str, str]:
@@ -321,7 +346,9 @@ def _fake(*, crash_after: int | None = None, calls: list | None = None, digest: 
 
             return job_failure(job, ContractViolation("action_space", "NaN")).to_dict()
         if job["arm"] == m.BAR:
-            row = _row(job, fill=0.8, dead=bool(dead) and job["world"] in dead and job["replicate"] == 1)
+            killed = (read_dead if _reading(job) else dead) or set()
+            row = _row(job, fill=read_fill if _reading(job) else 0.8,
+                       dead=job["world"] in killed and job["replicate"] == 1)
         else:
             row = {**_row(job, fill=0.9), "arm": job["arm"], "subject": f"{job['arm']}@h{job['horizon']}"}
         if digest and (job["world"], job["arm"]) in digest:
@@ -349,50 +376,66 @@ def test_registered_checkpoints_match_exp0131() -> None:
     assert m.arm_models(m.F40_DEF, "T", "S")["turn_models"] == "T"
 
 
-def test_candidate_jobs_need_the_selection_hash(tmp_path: Path) -> None:
+def test_read_jobs_need_the_selection_hash(tmp_path: Path) -> None:
     plan = m.Plan({12: [m.DECIDING, m.IMIT], 42: [m.DECIDING]}, {12: 1, 42: 1})
     sel = tmp_path / m.SELECTION_FILE
     with pytest.raises(ValueError, match="no recorded selection"):
-        m.candidate_jobs(sel, "", plan, H, TURN, START)
+        m.read_jobs(sel, "", plan, H, TURN, START)
     with pytest.raises(FileNotFoundError):
-        m.candidate_jobs(sel, "0" * 64, plan, H, TURN, START)  # no selection file yet
+        m.read_jobs(sel, "0" * 64, plan, H, TURN, START)  # no selection file yet
     doc, sha, _ = m.run_screen(tmp_path, _player(), dry_run=True, pools=POOLS, horizons=H, targets=TARGETS,
                                floors=FLOORS, reserved=NO_RESERVED)
     with pytest.raises(ValueError, match="SHA-256"):
-        m.candidate_jobs(sel, "0" * 64, plan, H, TURN, START)
-    jobs = m.candidate_jobs(sel, sha, plan, H, TURN, START)
+        m.read_jobs(sel, "0" * 64, plan, H, TURN, START)
+    jobs = m.read_jobs(sel, sha, plan, H, TURN, START)
     kept12 = doc["sizes"]["12"]["kept"]
     assert {j["world"] for j in jobs} == {kept12[0], doc["sizes"]["42"]["kept"][0]}  # the first n kept only
     assert [j["size"] for j in jobs] == sorted((j["size"] for j in jobs), reverse=True)  # longest first
-    assert len(jobs) == 2 * 2 * 2 + 2 * 2 * 1
-    assert {(j["world"], j["episode"], j["replicate"]) for j in jobs if j["arm"] == m.IMIT} == \
-        {(j["world"], j["episode"], j["replicate"]) for j in jobs if j["arm"] == m.DECIDING and j["size"] == 12}
+    assert len(jobs) == 2 * 2 * 3 + 2 * 2 * 2  # the bar is an arm of the reading at both sizes
+    keys = {a: {(j["world"], j["episode"], j["replicate"]) for j in jobs if j["arm"] == a} for a in m.ARMS}
+    assert keys[m.IMIT] == {k for k in keys[m.DECIDING] if k[0] == kept12[0]} and keys[m.BAR] == keys[m.DECIDING]
+    # every reading job is on a reading episode of the selection, never a screening one, and carries the stage
+    ws = {w["world"]: w for sd in doc["sizes"].values() for w in sd["worlds"]}
+    for j in jobs:
+        assert j["episode"] in ws[j["world"]]["episodes"] and j["episode"] not in ws[j["world"]]["screen_episodes"]
+        assert j["stage"] == m.stage_name(True)
+    bar = next(j for j in jobs if j["arm"] == m.BAR)
+    assert bar["kind"] == "monitor_base" and bar["models"] == ""
     # a screen that stops (below the floor) yields no candidate job
     doc3, sha3, _ = m.run_screen(tmp_path / "x", _player(dead=set(_playable(_pools(), 12))), dry_run=True,
                                  pools=POOLS, horizons=H, targets=TARGETS, floors=FLOORS, reserved=NO_RESERVED)
     assert doc3["exit_status"] == m.NO_ELIGIBLE_EXIT
     with pytest.raises(ValueError, match="exit 3"):
-        m.candidate_jobs(tmp_path / "x" / m.SELECTION_FILE, sha3, plan, H, TURN, START)
+        m.read_jobs(tmp_path / "x" / m.SELECTION_FILE, sha3, plan, H, TURN, START)
 
 
-def test_run_lock_precedes_learned_rows(tmp_path: Path) -> None:
+def _screen_eps(d: Path) -> dict[str, set[str]]:
+    sel = json.loads((d / m.SELECTION_FILE).read_text())
+    return {w["world"]: {str(e) for e in w["screen_episodes"]} for sd in sel["sizes"].values() for w in sd["worlds"]}
+
+
+def test_run_lock_precedes_reading_rows(tmp_path: Path) -> None:
     calls: list = []
     assert _run(tmp_path, _fake(calls=calls)) == 0
     lock = json.loads((tmp_path / m.LOCK_FILE).read_text())
     sel = (tmp_path / m.SELECTION_FILE).read_bytes()
     assert lock["selection_sha256"] == hashlib.sha256(sel).hexdigest()
-    first_learned = next(i for i, k in enumerate(calls) if k[3] != m.BAR)
-    assert all(k[3] != m.BAR for k in calls[first_learned:])  # no bar job after the first learned one
+    scr = _screen_eps(tmp_path)
+    is_screen = [str(k[1]) in scr.get(str(k[0]), ()) for k in calls]
+    first_read = is_screen.index(False)
+    assert all(is_screen[:first_read]) and not any(is_screen[first_read:])  # no screening job after the first reading one
+    assert all(k[3] == m.BAR for k, sc in zip(calls, is_screen) if sc)  # the screen is the bar's alone
+    assert {k[3] for k in calls[first_read:]} == set(m.ARMS)  # the bar is an arm of the reading wave
     rows = [json.loads(x) for x in (tmp_path / m.ROWS_FILE).read_text().splitlines()]
     assert {r["arm"] for r in rows} == set(m.ARMS)
     assert len(rows) == (2 + 1) * 2 * 2 * 4  # read worlds × episodes × replicates × arms
     reading = json.loads((tmp_path / m.READING_FILE).read_text())
     assert reading["invalid"] == [] and reading["not_a_reading"] is True
-    # learned segments without the lock: invalid
+    # reading segments without the lock: invalid
     (tmp_path / m.LOCK_FILE).unlink()
     assert _run(tmp_path, _fake()) == m.INVALID_EXIT
     assert json.loads((tmp_path / m.READING_FILE).read_text())["invalid"] == [
-        "learned rows exist without a selection lock"]
+        "reading rows exist without a selection lock"]
 
 
 def test_digest_difference_invalidates(tmp_path: Path) -> None:
@@ -440,13 +483,13 @@ def test_resumed_run_completes_to_identical_rows(tmp_path: Path, crash_after: in
     assert _run(tmp_path / "a", _fake(dead=dead)) == 0
     with pytest.raises(Crash):
         _run(tmp_path / "b", _fake(crash_after=crash_after, dead=dead))
-    saved = {m.job_key(r) for kind in ("bar", "arms") for r in m.load_segments(tmp_path / "b", kind)}
+    saved = {m.job_key(r) for kind in (m.SCREEN_SEGMENT, m.READ_SEGMENT) for r in m.load_segments(tmp_path / "b", kind)}
     calls: list = []
     assert _run(tmp_path / "b", _fake(calls=calls, dead=dead)) == 0
     _cmp_dirs(tmp_path / "a", tmp_path / "b")
     assert bool(saved) == (crash_after > 12) and not saved & set(calls)  # nothing saved is played again
     if crash_after > 16:
-        assert {k for k in saved if k[3] != m.BAR}  # learned segments were saved before the crash
+        assert m.load_segments(tmp_path / "b", m.READ_SEGMENT)  # reading segments were saved before the crash
     again: list = []
     before = (tmp_path / "b" / m.ROWS_FILE).read_bytes()
     assert _run(tmp_path / "b", _fake(calls=again, dead=dead)) == 0 and again == []  # complete: plays nothing
@@ -467,7 +510,7 @@ def test_resume_refuses_other_pins(tmp_path: Path) -> None:
         other.__name__ = "other"
         _run(tmp_path, other)
     # learned rows that are not jobs of this read
-    seg = tmp_path / m.SEGMENTS / "arms_0099.jsonl"
+    seg = tmp_path / m.SEGMENTS / f"{m.READ_SEGMENT}_0099.jsonl"
     seg.write_text(json.dumps({**_row({"world": "ws-x", "episode": 1, "replicate": 0, "horizon": 6}),
                                "arm": m.DECIDING}) + "\n")
     with pytest.raises(ValueError, match="not jobs of this read"):
@@ -477,7 +520,7 @@ def test_resume_refuses_other_pins(tmp_path: Path) -> None:
 def test_partial_bar_wave_on_resume_is_invalid(tmp_path: Path) -> None:
     with pytest.raises(Crash):
         _run(tmp_path, _fake(crash_after=30))
-    seg = sorted((tmp_path / m.SEGMENTS).glob("bar_*.jsonl"))[0]
+    seg = sorted((tmp_path / m.SEGMENTS).glob(f"{m.SCREEN_SEGMENT}_*.jsonl"))[0]
     lines = seg.read_text().splitlines()
     seg.write_text("\n".join(lines[:-1]) + "\n")  # a world with only some of its bar rows
     assert _run(tmp_path, _fake()) == m.INVALID_EXIT
@@ -547,6 +590,7 @@ LOADED = {12: 137, 42: 63}  # 1.1's offline load-filter counts
 def _timing(seconds: Mapping[int, Mapping[str, float]], **kw: Any) -> dict[str, Any]:
     return {"format": m.TIMING_FORMAT, "dry_run": False, "invalid": [],
             "seconds": {str(s): dict(a) for s, a in seconds.items()},
+            "screen_seconds": {str(s): a[m.BAR] for s, a in seconds.items()},
             "load_filter": {str(s): {"pass_rho": n} for s, n in LOADED.items()}, **kw}
 
 
@@ -559,10 +603,22 @@ def test_size_rule_default_fits_sizing_md() -> None:
     assert d["run"] and d["cuts"] == [] and d["plan"] == m.default_plan().to_dict()
     # the screen at its upper bound (every loaded draw), sizing.md's 80 / 40 reported beside it
     assert d["screen_draws_upper_bound"] == {"12": 137, "42": 63}
-    assert d["estimate"]["cpu_seconds_total"] == pytest.approx(137 * 4 * 1 + 63 * 4 * 15 + 4608 + 13536)
-    assert d["estimate_sizing_md_screen"]["cpu_seconds_total"] == pytest.approx(320 + 2400 + 4608 + 13536)
+    # sizing.md's table (R1): the bar on the reading episodes, 48 x 4 x 1 + 24 x 4 x 15 = 1,632 CPU-s
+    assert d["estimate"]["cpu_seconds"]["bar_read"] == {"12": 192.0, "42": 1440.0}
+    assert d["estimate"]["episodes"]["bar_read"] == {"12": 192, "42": 96}
+    assert d["estimate"]["cpu_seconds_total"] == pytest.approx(137 * 4 * 1 + 63 * 4 * 15 + 1632 + 4608 + 13536)
+    assert d["estimate_sizing_md_screen"]["cpu_seconds_total"] == pytest.approx(320 + 2400 + 1632 + 4608 + 13536)
+    assert d["estimate_sizing_md_screen"]["cpu_seconds_total"] == pytest.approx(22_500, abs=10)  # sizing.md's total
+    assert d["estimate"]["wall_seconds"]["read"] == pytest.approx((1632 + 4608 + 13536) / 16)
     with pytest.raises(ValueError, match="load-filter"):
         m.size_rule({**_timing(SEC), "load_filter": {}}, 0.0)
+    with pytest.raises(ValueError, match="screen_seconds"):
+        m.size_rule({**_timing(SEC), "screen_seconds": {}}, 0.0)
+    # the screen is priced at the screening-episode timing, the reading bar at the reading-episode timing
+    t2 = _timing(SEC)
+    t2["screen_seconds"] = {"12": 2.0, "42": 30.0}
+    e2 = m.size_rule(t2, 0.0)["estimate"]["cpu_seconds"]
+    assert e2["screen"] == {"12": 137 * 4 * 2.0, "42": 63 * 4 * 30.0} and e2["bar_read"] == {"12": 192.0, "42": 1440.0}
     assert d["stop_vcpu_h"] == pytest.approx(1.5 * d["estimate"]["billed_vcpu_h"])
 
 
@@ -667,7 +723,11 @@ def test_timing_dry_run(tmp_path: Path) -> None:
                         log=lambda s: None) == 0
     t = json.loads((tmp_path / "timing.json").read_text())
     assert t["invalid"] == [] and set(t["seconds"]) == {"12", "42"}
-    assert all(set(t["seconds"][s]) == set(m.ARMS) for s in ("12", "42"))
+    assert all(set(t["seconds"][s]) == set(m.ARMS) for s in ("12", "42"))  # the reading, the bar included
+    assert set(t["screen_seconds"]) == {"12", "42"}  # the bar on a screening episode
+    for s in ("12", "42"):
+        assert t["worlds"][s]["screen_episode"] != t["worlds"][s]["read_episode"]
+        assert len(t["samples"][s][m.TIMING_SCREEN]) == len(t["samples"][s][m.BAR]) >= 1
     pools = m.build_pools(dry_run=True, pools={12: 6, 42: 4}, reserved=NO_RESERVED)
     assert t["load_filter"]["12"] == m.pool_summary(pools[12])
     pool_worlds = {d.world for ds in pools.values() for d in ds}
@@ -685,9 +745,11 @@ def test_confirmation_seeds_cover_the_set() -> None:
     seeds = m.confirmation_seeds()
     p = sample_worlds(m.ATLAS_NAME, 42, m.POOL[42])[-1]
     assert int(p.seed) in seeds and set(episode_seeds(p.world_id, 2, m.STAGE)) <= seeds
+    assert set(episode_seeds(p.world_id, 2, m.SCREEN_STAGE)) <= seeds  # the screening stage too (R1)
     t = sample_worlds(m.TIMING_ATLAS, 12, m.TIMING_POOL)[0]
     assert int(t.seed) in seeds and set(episode_seeds(t.world_id, 2, m.TIMING_STAGE)) <= seeds
-    assert len(seeds) == (192 + 96 + 2 * m.TIMING_POOL) * 3
+    # every pool draw (kept, dropped or skipped): world + 2 screening + 2 reading; every timing draw: world + 2
+    assert len(seeds) == (192 + 96) * 5 + 2 * m.TIMING_POOL * 3
 
 
 def test_dry_filters_one_size_one_episode(tmp_path: Path) -> None:
@@ -706,7 +768,7 @@ def test_resume_with_another_selection_is_invalid(tmp_path: Path) -> None:
     with pytest.raises(Crash):
         _run(tmp_path, _fake(crash_after=30))
     assert (tmp_path / m.LOCK_FILE).exists()
-    seg = sorted((tmp_path / m.SEGMENTS).glob("bar_*.jsonl"))[0]
+    seg = sorted((tmp_path / m.SEGMENTS).glob(f"{m.SCREEN_SEGMENT}_*.jsonl"))[0]
     rows = [json.loads(x) for x in seg.read_text().splitlines()]
     rows[0]["units"] = "1.0"  # same keys, another value
     seg.write_text("".join(json.dumps(r) + "\n" for r in rows))
@@ -716,16 +778,20 @@ def test_resume_with_another_selection_is_invalid(tmp_path: Path) -> None:
     assert (tmp_path / m.SELECTION_FILE).read_bytes() == locked  # the locked selection is never overwritten
 
 
-def test_lock_predates_every_learned_row(tmp_path: Path) -> None:
+def test_lock_predates_every_reading_row(tmp_path: Path) -> None:
     assert _run(tmp_path, _fake()) == 0
     lock = json.loads((tmp_path / m.LOCK_FILE).read_text())
-    learned = [r for r in _rows(tmp_path, ()) if r["arm"] != m.BAR]
-    assert learned and all(m.FINISHED_AT in r for r in learned)
-    assert lock["locked"] <= min(float(r[m.FINISHED_AT]) for r in learned)
-    assert all(m.FINISHED_AT not in r for r in _rows(tmp_path, ()) if r["arm"] == m.BAR)
-    assert m.lock_order_problems(lock, learned) == []
-    assert m.lock_order_problems({"locked": 1e12}, learned)  # a lock after the rows
-    assert m.lock_order_problems(lock, [{k: v for k, v in learned[0].items() if k != m.FINISHED_AT}])
+    rows = _rows(tmp_path, ())
+    assert rows and all(m.FINISHED_AT in r for r in rows)  # the bar's reading rows are stamped like the others
+    assert lock["locked"] <= min(float(r[m.FINISHED_AT]) for r in rows)
+    screen = [json.loads(x) for x in (tmp_path / m.SCREEN_ROWS_FILE).read_text().splitlines()]
+    assert screen and all(m.FINISHED_AT not in r for r in screen)  # screening rows: played before the lock
+    assert m.lock_order_problems(lock, rows) == []
+    assert m.lock_order_problems({"locked": 1e12}, rows)  # a lock after the rows
+    bar = next(r for r in rows if r["arm"] == m.BAR)
+    assert m.lock_order_problems(lock, [{k: v for k, v in bar.items() if k != m.FINISHED_AT}])  # an unstamped bar row
+    first_bar = min(float(r[m.FINISHED_AT]) for r in rows if r["arm"] == m.BAR)
+    assert m.lock_order_problems({"locked": first_bar + 1e-6}, [r for r in rows if r["arm"] == m.BAR])
 
 
 def test_run_plays_the_sizes_plan(tmp_path: Path) -> None:
@@ -749,7 +815,7 @@ def test_collision_refuses_before_any_learned_job(tmp_path: Path, monkeypatch: p
     calls: list = []
     with pytest.raises(ValueError, match="world seed 5"):
         _run(tmp_path, _fake(calls=calls))
-    assert not (tmp_path / m.LOCK_FILE).exists() and not m.load_segments(tmp_path, "arms")
+    assert not (tmp_path / m.LOCK_FILE).exists() and not m.load_segments(tmp_path, m.READ_SEGMENT)
     assert all(k[3] == m.BAR for k in calls)
 
 
@@ -773,7 +839,149 @@ def test_run_invalid_when_lock_is_later_than_a_learned_row(tmp_path: Path) -> No
     assert _run(tmp_path, _fake(calls=calls)) == m.INVALID_EXIT and calls == []
     reading = json.loads((tmp_path / m.READING_FILE).read_text())
     assert reading["reading"] == m.INVALID and "selection lock" in reading["invalid"][0]
-    assert "later than the first learned row" in reading["invalid"][0]
+    assert "later than the first reading row" in reading["invalid"][0]
+
+
+# --- rework R1: selection rows are never reading rows (design.md D3; spec "Selection rows are not reading rows") ---
+
+
+def test_selection_rows_never_enter_a_reading(tmp_path: Path) -> None:
+    """The bar's screening rows decide the selection and nothing else; its reading rows are played after the lock on
+    other episodes, and what it does there never drops a world: a world whose bar dies on a screening episode is
+    dropped, one whose bar dies (or saturates) on every reading episode stays, and the reading counts those deaths."""
+    ws = _playable(_pools(), 12)
+    clean = tmp_path / "clean"
+    assert _run(clean, _fake(dead={ws[0]})) == 0
+    kept = json.loads((clean / m.SELECTION_FILE).read_text())["sizes"]
+    every = {w for sd in kept.values() for w in sd["kept"]}
+    assert ws[0] not in every  # dead on a screening episode: dropped
+    out = tmp_path / "r"
+    assert _run(out, _fake(dead={ws[0]}, read_dead=every, read_fill=0.99)) == 0
+    sel = json.loads((out / m.SELECTION_FILE).read_text())
+    assert {s: sd["kept"] for s, sd in sel["sizes"].items()} == {s: sd["kept"] for s, sd in kept.items()}
+    assert (out / m.SELECTION_FILE).read_bytes() == (clean / m.SELECTION_FILE).read_bytes()
+    scr = _screen_eps(out)
+    rows = _rows(out, ())
+    assert rows and not any(r["episode"] in scr[r["world"]] for r in rows)  # no reading row on a screening episode
+    assert {r["stage"] for r in rows} == {m.stage_name(True)}
+    screen = [json.loads(x) for x in (out / m.SCREEN_ROWS_FILE).read_text().splitlines()]
+    assert screen and all(r["episode"] in scr[r["world"]] and r["stage"] == m.screen_stage_name(True) for r in screen)
+    assert {r["arm"] for r in screen} == {m.BAR}
+    reading = json.loads((out / m.READING_FILE).read_text())
+    for s in ("12", "42"):
+        n = len(reading["per_size"][s]["worlds"])
+        assert reading["per_size"][s]["bar"]["deaths"] == 2 * n  # replicate 1 of both reading episodes
+        assert reading["per_size"][s]["arms"][m.DECIDING]["bar_deaths"] == 2 * n
+    assert m.recompute(out, log=lambda x: None) == 0
+
+
+def test_a_screening_row_in_the_reading_is_invalid(tmp_path: Path) -> None:
+    """A screening row slipped into the reading rows (or a reading row of another stage) makes recompute invalid,
+    even when it replaces the bar's reading row key for key."""
+    assert _run(tmp_path, _fake()) == 0
+    scr = _screen_eps(tmp_path)
+    orig = (tmp_path / m.ROWS_FILE).read_text()
+    rows = [json.loads(x) for x in orig.splitlines()]
+    screen = [json.loads(x) for x in (tmp_path / m.SCREEN_ROWS_FILE).read_text().splitlines()]
+    sel = m.load_selection(tmp_path / m.SELECTION_FILE)
+    assert m.stage_problems(rows, sel) == [] and m.stage_problems(screen, sel)
+    for bad in (rows + screen[:1],  # one screening row added
+                [{**r, "stage": m.screen_stage_name(True)} if r["arm"] == m.BAR else r for r in rows]):
+        (tmp_path / m.ROWS_FILE).write_text(m._jsonl(bad))
+        out: list[str] = []
+        assert m.recompute(tmp_path, log=out.append) == m.INVALID_EXIT
+        assert "screening episode" in out[0] or "not of the stage" in out[0]
+    # a selection whose reading episodes were the screening ones (the old design): every row is caught
+    doc = json.loads((tmp_path / m.SELECTION_FILE).read_text())
+    for sd in doc["sizes"].values():
+        for w in sd["worlds"]:
+            w["screen_episodes"] = list(w["episodes"])
+    probs = m.stage_problems(rows, doc)
+    assert probs and str(len(rows)) in probs[0]
+    (tmp_path / m.ROWS_FILE).write_text(orig)
+    assert m.recompute(tmp_path, log=lambda x: None) == 0
+
+
+def _patch_seeds(monkeypatch: pytest.MonkeyPatch, fn: Callable[[str, list[int], str], list[int]]) -> None:
+    """Rewrite `world_space.episode_seeds(world, n, stage)` through `fn(world, real seeds, stage)`."""
+    from tokenomics.eval import world_space as wsp
+
+    real = wsp.episode_seeds
+    monkeypatch.setattr(wsp, "episode_seeds", lambda w, n, stage="": fn(w, list(real(w, n, stage)), stage))
+
+
+def test_screening_seed_equal_to_a_reading_seed_is_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The two stages share no seed inside a draw: a screening seed equal to one of the draw's reading seeds skips the
+    draw, both occurrences recorded with their kinds."""
+    base = _pools()
+    w0, read0 = base[12][0].world, base[12][0].episodes[0]
+    _patch_seeds(monkeypatch, lambda w, eps, st: [read0, *eps[1:]]
+                 if w == w0 and st == m.screen_stage_name(True) else eps)
+    d = _pools()[12][0]
+    assert d.screened == m.SKIPPED_DUPLICATE and d.rho is None
+    assert {"seed": int(read0), "kind": "screen_episode"} in d.detail["hits"]
+    assert {"seed": int(read0), "kind": "episode"} in d.detail["hits"]
+    assert _pools()[12][1].world == base[12][1].world and _pools()[12][1].screened == base[12][1].screened
+
+
+def test_screening_seed_held_by_an_earlier_draw_is_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A screening seed equal to an earlier draw's seed (its world seed here) skips the later draw."""
+    base = _pools()
+    first, w1 = base[12][0], base[12][1].world
+    _patch_seeds(monkeypatch, lambda w, eps, st: [int(first.point.seed), *eps[1:]]
+                 if w == w1 and st == m.screen_stage_name(True) else eps)
+    pd = _pools()
+    assert pd[12][0].screened == first.screened
+    assert pd[12][1].screened == m.SKIPPED_DUPLICATE
+    assert pd[12][1].detail["hits"] == [{"seed": int(first.point.seed), "kind": "screen_episode"}]
+
+
+def test_run_wires_stage_problems(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`run` (not only recompute) makes the read invalid on a stage problem, and names it in reading.json."""
+    monkeypatch.setattr(m, "stage_problems", lambda rows, doc: ["SENTINEL: a screening row in the reading"])
+    assert _run(tmp_path, _fake()) == m.INVALID_EXIT
+    reading = json.loads((tmp_path / m.READING_FILE).read_text())
+    assert reading["reading"] == m.INVALID and "SENTINEL: a screening row in the reading" in reading["invalid"]
+
+
+def test_run_moves_a_reading_row_onto_a_screening_episode_is_invalid(tmp_path: Path) -> None:
+    """A job_fn whose bar row comes back on a screening episode (same world, another episode): invalid in `run`."""
+    sel_eps: dict[str, list[str]] = {}
+    inner = _fake()
+
+    def moved(job: Mapping[str, Any]) -> dict[str, str]:
+        row = inner(job)
+        if _reading(job) and job["arm"] == m.BAR and not sel_eps:
+            sel = json.loads((tmp_path / m.SELECTION_FILE).read_text())
+            w = next(x for sd in sel["sizes"].values() for x in sd["worlds"] if x["world"] == job["world"])
+            sel_eps[job["world"]] = [str(e) for e in w["screen_episodes"]]
+            row["episode"] = sel_eps[job["world"]][0]
+        return row
+
+    moved.__name__ = "moved"
+    assert _run(tmp_path, moved) == m.INVALID_EXIT
+    invalid = json.loads((tmp_path / m.READING_FILE).read_text())["invalid"]
+    assert any("on a screening episode" in p for p in invalid)
+
+
+def test_old_formats_are_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Directories and files from before R1 (v1 formats) are refused: a run.json, a timing.json, a real sizes.json."""
+    with pytest.raises(Crash):
+        _run(tmp_path / "r", _fake(crash_after=30))
+    rp = tmp_path / "r" / m.RUN_FILE
+    rp.write_text(json.dumps({**json.loads(rp.read_text()), "format": "m6-indep-run-v1"}))
+    with pytest.raises(ValueError, match="resume: format differs"):
+        _run(tmp_path / "r", _fake())
+    t = tmp_path / "timing.json"
+    t.write_text(json.dumps({**_timing(SEC), "format": "m6-indep-timing-v1"}))
+    with pytest.raises(ValueError, match="m6-indep-timing-v2"):
+        m.run_size(t, 0.0, tmp_path, log=lambda s: None)
+    kw = _real_refusal_setup(tmp_path, monkeypatch, "pending")
+    sz = json.loads(kw["sizes_path"].read_text())
+    kw["sizes_path"].write_text(json.dumps({**sz, "format": "m6-indep-sizes-v1"}))
+    with pytest.raises(ValueError, match="--sizes is not a real sizes.json"):
+        m.run(tmp_path / "out", **kw, reserved=NO_RESERVED, job_fn=_fake(), log=lambda s: None)
+    assert not (tmp_path / "out" / m.RUN_FILE).exists()
 
 
 # --- task 1.3: the reading (D5), the maps (D6), recompute ---
@@ -885,7 +1093,9 @@ def test_overall_readings() -> None:
     r = _read({12: {m.DECIDING: UP}, 42: {m.DECIDING: DOWN}})
     assert r["reading"] == m.CONFIRMED_12 and r["failed_clauses"]["42"] == ["units"]
     assert r["leads_to"] == m.D10[m.CONFIRMED_12]
-    assert _read({12: {m.DECIDING: DOWN}, 42: {m.DECIDING: FLAT}})["reading"] == m.CONFIRMED_42
+    r42 = _read({12: {m.DECIDING: DOWN}, 42: {m.DECIDING: FLAT}})
+    assert r42["reading"] == m.CONFIRMED_42 and r42["leads_to"].startswith("Not expected, since 12 producers")
+    assert "before anything is concluded from 42" in r42["leads_to"]  # design.md D10's wording
     assert _read({12: {m.DECIDING: DOWN}, 42: {m.DECIDING: DOWN}})["reading"] == m.NOT_CONFIRMED
     one = _read({12: {m.DECIDING: UP}})  # a dry run at 12 only: 42 not played, never confirmed
     assert one["readings"]["42"][m.DECIDING] == m.NOT_PLAYED and one["reading"] == m.CONFIRMED_12

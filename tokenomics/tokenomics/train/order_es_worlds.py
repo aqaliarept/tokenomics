@@ -286,9 +286,10 @@ def reserved_seeds() -> dict[str, set[int]]:
     """Every seed a training world or episode must avoid, by source: the atlas v1 sample (the
     worlds of atlas v1 and v2, so also its validation and held-out splits) at 12 and 42
     producers with its screen and confirm episode seeds, EXP-0050's fanout grid, and the gate
-    registries v1 / v2, and the M6 independent confirmation set (`m6_indep`: the `m6-indep-v1`
-    pool and timing worlds with their `m6-indep-read` / timing episode seeds; add-m6-independent-read
-    task 1.4, so no later training or selection run can draw them)."""
+    registries v1 / v2, and the M6 independent confirmation set (`m6_indep`: every `m6-indep-v1`
+    pool draw, kept or dropped, with its `m6-indep-screen` screening and `m6-indep-read` reading
+    episode seeds, and the timing worlds with their timing episode seeds; add-m6-independent-read
+    task 1.4 and rework R1, so no later training or selection run can draw them)."""
     from .m6_indep_read import RESERVED_SOURCE, confirmation_seeds
 
     out: dict[str, set[int]] = {"atlas_world": set(), "atlas_screen_episode": set(),
