@@ -16,3 +16,5 @@
   15.46 billed). Tasks 4.1 (code) and 4.2 (the run) carry it; v25 pre-registers it.
 - **Not decided, and outside this change:** any training after an `aligned` reading, and the independent read
   of F40 + v15 on fresh worlds at 12 and 42 producers.
+- 2026-11-27 (user, after EXP-0135): chose the fresh contrast run — the γ 0.5 gates gradient against the random
+  directions on fresh evaluation episodes, the contrast a pilot would need (D12).

@@ -49,3 +49,17 @@
   digests and every outcome stay in the guard. The zero-step arm keeps the full `ZERO_SIGNATURE` (same machine).
   A preflight plays the first evaluation episode's base beside the calibrations and refuses (exit 2) on a
   `REF_SIGNATURE` difference before any evaluation episode.
+- 2026-11-27, group 5 (fresh contrast, D13; before any data). Design: gates only; arms = base, g0.5 (EXP-0134's unit
+  direction and calibrated ε, no re-estimation) and the 5 random directions k = 0..4 (EXP-0134 / EXP-0135 directions
+  and calibrated ε) at + KL 0.1 and + 0.3, on 192 fresh evaluation world-episodes of train-split worlds under a new
+  stage name, collision-checked against every earlier stage incl. this change's gradient, evaluation and timing lists.
+  Deciding reading (v26, frozen before data): D = P(g0.5) − R5 per episode (R5 = mean P over k = 0..4), SE over
+  episodes; `gradient_beats_random` iff D > 0, D ≥ 3 SE, g0.5's P exceeds each of the 5 random directions' P (rank
+  clause: guards against the direction-sampling spread, SD 31.6 in EXP-0135), and at g0.5's + arms deaths and
+  run-down are not above the base's; `gradient_below_random` iff D ≤ −3 SE; else `gradient_equals_random` naming
+  the failed clause. Reported: P(g0.5) and each random P vs base, run-down shares, flips, clustered SE, drop-1/2.
+  Leads to: beats → a short-horizon gates pilot may be proposed (D11: 42 producers after a power check);
+  equals / below → the gradient has no unit edge over random at these steps; its run-down relief is recorded;
+  no gates pilot at 12.
+  Tranche: raised from 30 to 40 vCPU-h under the user's 100 vCPU-h/day authority (estimate ~10 vCPU-h from
+  EXP-0134 / EXP-0135 measured costs, stop min(1.5 × estimate, tranche left)).

@@ -1,6 +1,6 @@
 # Sizing
 
-**Tranche: 30 vCPU-h** for the whole change, billed, setup included. It is set under the user's authority of
+**Tranche: 30 vCPU-h** for the whole change, billed, setup included (raised to 40 for group 5: addendum 2). It is set under the user's authority of
 2026-11-27 (up to 100 vCPU-h per day without asking). The user may lower it.
 
 ## Rates (EXP-0133's timing seed, 12 producers, F40 + v15)
@@ -75,3 +75,34 @@ setup: 13 to 17 billed vCPU-h.
   near 7.9 vCPU-h.
 - After 4.2 the tranche keeps at least 30 − 15.46 − 14.29 = 0.25 vCPU-h, more by however much the run stays
   under its stop.
+
+## Addendum 2 (2026-11-27): task 5.2, the fresh contrast (design.md D13)
+
+- **Tranche raised from 30 to 40 vCPU-h** by the supervisor under the user's 100 vCPU-h/day authority
+  (notes/supervisor-decisions.md, group 5). Billed so far 22.42 (ledger), so **40 − 22.42 = 17.58 vCPU-h** are left.
+- **No new timing seed.** Per item the slower of the two references' measured mean row seconds, both on 32-vCPU
+  pods with 32 workers (`eval_rows.jsonl`, SHA-256 pinned in v26; the costs are frozen in v26):
+
+| Item | EXP-0134 | EXP-0135 | Costed (the slower) |
+|---|---:|---:|---:|
+| Base episode | 9.12 s | 8.11 s | 9.12 s |
+| Gates stepped episode (every gates stepped row) | 13.81 s | 11.90 s | 13.81 s |
+| Zero step | | | as a stepped episode |
+
+| Part | Items | CPU-seconds |
+|---|---:|---:|
+| Base | 192 | 1,751 |
+| Stepped arms: 6 directions × 2 steps × 192 | 2,304 | 31,825 |
+| Zero step | 8 | 111 |
+| **Total** | | **33,687 (9.36 CPU-h)** |
+
+- No calibration and no gradient set (the ε and directions are the references'). Wall on 32 workers: evaluation
+  1,053 s, setup 240 s (v24's figure; EXP-0134 / EXP-0135 measured 53 s / 71 s).
+  **Estimate = (1,053 + 240) × 32 / 3600 = 11.49 vCPU-h.**
+- **Limit = 17.58 / 1.5 = 11.72 vCPU-h**: the estimate fits.
+- **Hard stop = min(1.5 × 11.49, 17.58) = 17.24 vCPU-h**, counted from pod creation (≈ 32.3 min wall at 32 vCPU).
+- No cut is registered: an estimate above the limit means the contrast does not run (`--mode fresh-contrast-size`
+  exit 3) and goes to the supervisor. At EXP-0135's measured rates and setup the billed cost would be about
+  8.7 vCPU-h.
+- After 5.2 the tranche keeps at least 40 − 22.42 − 17.24 = 0.34 vCPU-h, more by however much the run stays under
+  its stop.

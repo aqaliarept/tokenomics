@@ -209,6 +209,71 @@ See proposal.md for the motivation and `probes/README.md` for the post-hoc numbe
   `--mode recompute` reads a check directory too), pre-registration `registry/m6_prereg_v25.json` (links v24 by
   SHA-256), task 4.2's sizes from EXP-0134's measured per-item costs (sizing.md, addendum).
 
+### D13. Fresh contrast (added 2026-11-27, after EXP-0135; the user's choice, the supervisor's design)
+- **Question.** EXP-0135 read `no_general_gain` (R −2.1 ± 10.1 over 4 fresh random gates directions) and reported
+  D = P(g0.5) − R = +35.3 ± 8.3, but on EXP-0134's γ 0.5 rows, the rows that produced `aligned` and that the
+  post-hoc comparison had already used. On evaluation episodes no earlier run has seen, does the γ 0.5 gates
+  gradient gain more consumer units than KL-matched random steps of F40's gates? D12 names this contrast as what a
+  pilot citing "gradient beats random" needs.
+- **Arms.** The gates role only.
+  - Base; g0.5 (EXP-0134's unit direction and calibrated ε, no re-estimation); the 5 random directions k = 0..4
+    (k = 0 from EXP-0134, k = 1..4 from EXP-0135: their directions and calibrated ε). Each at + KL 0.1 and + 0.3:
+    12 stepped arms.
+  - No re-estimation and no re-calibration. The directions are byte copies of the references' `directions.npz`, the
+    ε their `steps.json` values, all on one gates calibration digest (EXP-0134's set). The stepped parameters
+    therefore equal those EXP-0134 / EXP-0135 played, bit for bit (tested against their recorded `params_digest`).
+  - One zero-step arm (g0.5 at ε = 0) on the first 8 episodes, equal to the base on the full `ZERO_SIGNATURE`,
+    else `invalid` (exit 2).
+  - v24's deployed path and draw key (`DrawKey(world, episode, eval_replicate)` in every arm); v25's flip ON / OFF
+    columns on every gates row.
+- **Fresh episodes.** 192 evaluation world-episodes on train-split worlds under the new stage
+  `m6-credit-horizon-contrast` (3 per world, round robin, its own world-order tag). Collision-checked against
+  every earlier M6 stage (first 64 episodes per world, as v24) and this change's gradient, evaluation (= D12's)
+  and timing stages, real and dry, and explicitly against v24's frozen lists. A new stage salt gives a new seed
+  sequence per world: 512 fresh world-episodes exist (`notes/preflight-5.md`; the 240 of `notes/preflight.md` was
+  the original design's need, not a limit).
+- **Reading** (pre-registered in v26 before any data; every row is fresh). P per direction as v24 (Δ against
+  this run's own base). R5_e = per episode the mean P_e over the 5 random directions; D_e = P_e(g0.5) − R5_e; SE
+  over the 192 episodes.
+
+| Reading | Rule |
+|---|---|
+| `gradient_beats_random` | D > 0 and D ≥ 3 SE, **and** P(g0.5) > each of the 5 random directions' P (rank clause), **and** at g0.5's + arms deaths and the run-down share are not above the base's |
+| `gradient_below_random` | D < 0 and D ≤ −3 SE |
+| `gradient_equals_random` | otherwise; the result names each failed clause (D, rank, side effect) |
+
+  - Why the rank clause: random directions differ a lot from each other (SD 31.6 units across EXP-0135's
+    directions, about 2.5 times one direction's SE). A mean over 5 can be pulled down by one bad direction; the
+    gradient must beat each of them.
+  - Edge rules: v24's void rule (a void + arm drops out of its direction's P; none is void in the references); an
+    undefined random direction is left out of R5 and of the rank clause; D undefined → `gradient_equals_random`;
+    `below` is checked first; bounds inclusive (≥ / ≤), D > 0, D < 0 and the rank strict. Deaths and run-down are
+    counted as in D8, on g0.5's + arms; a random arm's side effects are reported, not clauses.
+- **Reported, never deciding.** P(g0.5) and each random P against the base with the world-clustered SE; R5 and
+  the SD of the random P; D, R5 and P(g0.5) without the 1 and 2 episodes of largest |value|; D and R5 on the
+  training reward; per arm Δ units, Δ reward, deaths, run-down, starvation, gate and turn differ shares; per
+  direction the deployed ON / OFF flip shares.
+
+| Reading | Leads to |
+|---|---|
+| `gradient_beats_random` | A short-horizon gates pilot may be proposed (D11: at 42 producers, after a power check there). |
+| `gradient_equals_random` / `gradient_below_random` | The gradient has no unit edge over random at these steps; its run-down relief is recorded. No gates pilot at 12 producers. |
+
+- **Limits.** Five random directions estimate the random mean, not its tail. The steps are the calibrated ones of
+  EXP-0134 / EXP-0135 (KL matched on the start's exploring states), not re-matched on the new episodes. Every
+  direction spans F40's shared trunk, so a step also moves the turn heads; the turn differ shares are reported.
+- **Size.** No new timing seed: per item the slower of EXP-0134's and EXP-0135's measured mean row seconds
+  (sizing.md, addendum 2). The tranche is 40 vCPU-h (the supervisor, under the user's 100 vCPU-h/day authority).
+  No cut is registered: an estimate above the limit means the run does not go (exit 3).
+- **Where.** `m6_credit_horizon.py --mode fresh-contrast` (with `fresh-contrast-size`, `fresh-contrast-freeze`,
+  `fresh-contrast-preflight`; `--mode recompute` reads a contrast directory), pre-registration
+  `registry/m6_prereg_v26.json` (links v24 and v25 by SHA-256; freezes the fresh list, the 12 arms' ε, the
+  references' SHA-256s, the rule and the size rule with its costs).
+- **Spec.** No delta change. D13 is the fresh-data reading the requirement "A post-hoc analysis motivates and
+  never decides" asks for. It keeps "paired, matched and controlled" (same world-episodes in every arm, KL-matched
+  ε, random controls) and the side-effect clauses of "reads consumer units of the deployed policy". Its labels are
+  a follow-up's, like D12's, beside the direction test's reading set.
+
 ## Risks / Trade-offs
 
 - [A line search along one fixed direction understates what iterated updates could reach] → `flat` is worded

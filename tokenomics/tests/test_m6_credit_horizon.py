@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 import json
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -1951,3 +1952,424 @@ def test_check_preflight_refuses_before_any_evaluation_episode(check_run: dict[s
     # the fixture's own run wrote its preflight row, equal to the reference on REF_SIGNATURE
     row = json.loads(next((check_run["out"] / "preflight").glob("*.json")).read_text())["rows"][0]
     assert ch.preflight_problems(row, check_run["ref"]) == []
+
+
+# --- 5.1: the fresh contrast (design.md D13, pre-registration v26) ---
+
+EXP0135 = E / "EXP-0135-m6-random-direction-check/artifacts"
+needs_refs = pytest.mark.skipif(not all((d / "run" / f).exists() and _lfs(d / "run" / f)
+                                        for d in (EXP0134, EXP0135) for f in (*ch.CONTRAST_REF_FILES, ch.COST_FILE)),
+                                reason="EXP-0134 / EXP-0135 records absent")
+
+
+def _real_refs(rows: bool = True) -> dict[str, Any]:
+    return {"exp0134": ch.load_contrast_ref(EXP0134 / "run", "exp0134", rows=rows),
+            "exp0135": ch.load_contrast_ref(EXP0135 / "run", "exp0135", rows=rows)}
+
+
+def _contrast_synth(effects: dict[str, float], n: int = 40, noise: float = 10.0, seed: int = 5,
+                    void: set[str] = frozenset(), exact: bool = False,
+                    marks: dict[str, dict[str, int]] | None = None) -> tuple[Any, list[dict[str, Any]], dict]:
+    """(contrast config, rows, steps): base units ~ 3000 ± 60; every + arm of direction d = base + effects[d] +
+    noise (`exact`: only g0.5's arms carry noise, + / − alternating by episode, so every P equals its effect and
+    D's SE = noise / sqrt(n − 1)); `marks[arm]` = {"dead": k, "rundown": k}: the arm's first k episodes dead / run
+    down (the base never)."""
+    rng = np.random.default_rng(seed)
+    ccfg = replace_cfg(ch.contrast_config(), eval_episodes=n, eval_floor=n, zero_episodes=2)
+    steps = {a["arm"]: {**{k: a[k] for k in ("arm", "role", "direction", "sign", "target")}, "step": 0.01,
+                        "void": a["arm"] in void, "kl": a["target"], "calibration_digest": "D",
+                        "source": ch.CONTRAST_SOURCE[a["direction"]]} for a in ch.stepped_arms(ccfg)}
+    rows = []
+    for i in range(n):
+        w, e = f"ws-test-12-{i % 8:04d}", 100 + i
+        base = {"world": w, "episode": e, "arm": "base", "kind": "base", "role": None, "units": 3000 + rng.normal(0, 60),
+                "reward": 40.0, "dead": False, "rundown": False, "starved": False, "differ": None,
+                "differ_turns": None}
+        rows.append(base)
+        for a in ch.contrast_arms(ccfg, i, steps)[1:]:
+            if a["kind"] == "zero":
+                rows.append({**base, "arm": a["arm"], "kind": "zero", "role": "gates", "differ": [0, 30],
+                             "differ_turns": _TURNS0, "flips": {"on": [0, 0, 0], "off": [0, 0, 0]}})
+                continue
+            dn = a["direction"]
+            nz = ((noise if i % 2 == 0 else -noise) if dn == "g0.5" else 0.0) if exact else rng.normal(0, noise)
+            mk = (marks or {}).get(a["arm"], {})
+            rows.append({**base, "arm": a["arm"], "kind": "stepped", "role": "gates", "direction": dn,
+                         "units": base["units"] + effects.get(dn, 0.0) + nz, "reward": 40.0 + 0.1 * effects.get(dn, 0.0),
+                         "dead": i < mk.get("dead", 0), "rundown": i < mk.get("rundown", 0),
+                         "differ": [3, 30], "differ_turns": {"fund": [1, 5], "accept": [0, 9]},
+                         "flips": {"on": [1, 1, 0], "off": [0, 0, 1]}})
+    return ccfg, rows, steps
+
+
+def _contrast_doc(effects: dict[str, float], problems: Sequence[str] = (), **kw: Any) -> dict[str, Any]:
+    ccfg, rows, steps = _contrast_synth(effects, **kw)
+    return ch.analyse_contrast(rows, steps, ccfg, list(problems), False)
+
+
+ZERO_R = {d: 0.0 for d in ch.RANDOM_SET}
+
+
+def test_contrast_reading_gradient_beats_random() -> None:
+    doc = _contrast_doc({**ZERO_R, "g0.5": 60.0})
+    assert doc["reading"] == {"contrast": "gradient_beats_random"} and doc["contrast"]["failed_clauses"] == []
+    assert doc["contrast"]["random_defined"] == list(ch.RANDOM_SET) and doc["episodes"] == 40
+    assert doc["D"]["mean"] == pytest.approx(60.0, abs=5) and doc["D"]["against"] == "R5 (k = 0..4)"
+    assert "pilot may be proposed" in doc["leads"] and "42 producers" in doc["leads"]
+    rep = doc["reported"]
+    assert rep["R5"]["over"] == list(ch.RANDOM_SET) and rep["R5"]["sensitivity"]["drop_1"]["n"] == 39
+    assert doc["D"]["sensitivity"]["drop_2"]["n"] == 38 and doc["D"]["se_world"] is not None
+    assert rep["P_g0.5"]["p_units"]["se_world"] is not None and rep["P_g0.5"]["sensitivity"]["drop_1"]["n"] == 39
+    assert len(rep["random_spread"]["means"]) == 5 and rep["base"]["n"] == 40 and doc["zero"]["n"] == 2
+    f = doc["flips"]["random1"]["deployed"]
+    assert f["on"] == [80, 80, 0] and f["off"] == [0, 0, 80] and f["gate_bits"] == 80 * 30
+    assert set(doc["arms"]) == {a["arm"] for a in ch.stepped_arms(ch.contrast_config())}
+
+
+def test_contrast_reading_d_clause_alone() -> None:
+    """D = +10 exactly, SE = 30 / sqrt(39) = 4.80 → D < 3 SE; P(g0.5) = 10 > every random P = 0 → only D fails."""
+    doc = _contrast_doc({**ZERO_R, "g0.5": 10.0}, noise=30.0, exact=True)
+    assert doc["reading"] == {"contrast": "gradient_equals_random"}
+    assert doc["D"]["mean"] == pytest.approx(10.0) and doc["D"]["se"] == pytest.approx(30.0 / np.sqrt(39))
+    assert doc["contrast"]["failed_clauses"] == [f"D: mean +10.00 is not > 0 and >= 3 SE ({30.0 / np.sqrt(39):.2f})"]
+    assert "no unit edge over random" in doc["leads"] and "No gates pilot at 12 producers" in doc["leads"]
+    # D exactly at 3 SE passes (bound inclusive)
+    se = 30.0 / np.sqrt(39)
+    doc = _contrast_doc({**ZERO_R, "g0.5": 3 * se + 1e-9}, noise=30.0, exact=True)
+    assert doc["reading"]["contrast"] == "gradient_beats_random"
+
+
+def test_contrast_reading_rank_clause_alone() -> None:
+    """D far above 3 SE, but one random direction's P is above (and one equal to) P(g0.5) → equals, naming them."""
+    doc = _contrast_doc({**ZERO_R, "g0.5": 60.0, "random3": 80.0}, noise=1.0, exact=True)
+    assert doc["D"]["mean"] == pytest.approx(60.0 - 16.0) and doc["reading"]["contrast"] == "gradient_equals_random"
+    assert doc["contrast"]["failed_clauses"] == ["rank: P(g0.5) +60.00 does not exceed random3 (+80.00)"]
+    doc = _contrast_doc({**ZERO_R, "g0.5": 60.0, "random": 60.0}, noise=1.0, exact=True)  # a tie is not above
+    assert doc["contrast"]["failed_clauses"] == ["rank: P(g0.5) +60.00 does not exceed random (+60.00)"]
+
+
+def test_contrast_reading_side_effect_clauses() -> None:
+    eff = {**ZERO_R, "g0.5": 60.0}
+    doc = _contrast_doc(eff, noise=1.0, exact=True, marks={"gates:g0.5:+0.3": {"rundown": 3}})
+    assert doc["reading"]["contrast"] == "gradient_equals_random"
+    assert doc["contrast"]["failed_clauses"] == ["side effect: gates:g0.5:+0.3: run-down share 0.0750 > base 0.0000"]
+    doc = _contrast_doc(eff, noise=1.0, exact=True, marks={"gates:g0.5:+0.1": {"dead": 1}})
+    assert doc["contrast"]["failed_clauses"] == ["side effect: gates:g0.5:+0.1: deaths 1 > base 0 (of 40)"]
+    # a random arm's side effects are reported, never a clause
+    doc = _contrast_doc(eff, noise=1.0, exact=True, marks={"gates:random2:+0.3": {"dead": 5, "rundown": 9}})
+    assert doc["reading"]["contrast"] == "gradient_beats_random" and doc["arms"]["gates:random2:+0.3"]["deaths"] == 5
+
+
+def test_contrast_reading_gradient_below_random() -> None:
+    doc = _contrast_doc({**ZERO_R, "g0.5": -60.0})
+    assert doc["reading"] == {"contrast": "gradient_below_random"} and doc["contrast"]["failed_clauses"] == []
+    assert "gains fewer units than random" in doc["leads"]
+    # below 0 but above −3 SE → equals, naming the D clause
+    doc = _contrast_doc({**ZERO_R, "g0.5": -10.0}, noise=30.0, exact=True)
+    assert doc["reading"]["contrast"] == "gradient_equals_random"
+    assert doc["contrast"]["failed_clauses"][0].startswith("D: mean -10.00")
+
+
+def test_contrast_reading_void_directions_and_invalid() -> None:
+    g = {f"gates:g0.5:+{t:g}" for t in (0.1, 0.3)}
+    doc = _contrast_doc({**ZERO_R, "g0.5": 60.0}, void=g)
+    assert doc["reading"]["contrast"] == "gradient_equals_random" and doc["D"]["n"] == 0
+    assert doc["contrast"]["failed_clauses"] == ["D: undefined (no played g0.5 or random + arm, or < 2 episodes)"]
+    r3 = {f"gates:random3:+{t:g}" for t in (0.1, 0.3)}
+    doc = _contrast_doc({**ZERO_R, "g0.5": 60.0, "random3": 500.0}, void=r3)
+    assert "random3" not in doc["contrast"]["random_defined"] and doc["reading"]["contrast"] == "gradient_beats_random"
+    assert doc["reported"]["R5"]["over"] == ["random", "random1", "random2", "random4"]
+    doc = _contrast_doc({**ZERO_R, "g0.5": 60.0}, void={"gates:g0.5:+0.1"})
+    assert doc["directions"]["g0.5"]["p_arms"] == ["gates:g0.5:+0.3"]
+    bad = _contrast_doc({**ZERO_R, "g0.5": 60.0}, problems=["x"])
+    assert bad["status"] == "invalid" and bad["reading"] is None and bad["leads"] is None
+    assert bad["D"]["mean"] is not None and bad["contrast"]["reading"] is None
+
+
+def test_contrast_list_is_fresh_and_its_stage_is_new() -> None:
+    cfg = ch.contrast_config()
+    assert ch.CONTRAST_STAGE not in ch.earlier_stages() and ch.CONTRAST_STAGE not in ch.stage_names(False).values()
+    st = ch.contrast_earlier_stages(False)
+    assert set(ch.earlier_stages()) <= set(st) and ch.contrast_stage(True) in st
+    assert {s for d in (False, True) for s in ch.stage_names(d).values()} <= set(st)
+    a, b = ch.contrast_list(WORLDS, cfg), ch.contrast_list(list(reversed(WORLDS)), cfg)
+    assert a == b and len(a) == 192 and len({w for w, _ in a[:10]}) == 10
+    assert set(map(tuple, a)).isdisjoint(map(tuple, ch.contrast_list(WORLDS, cfg, dry_run=True)))
+
+
+@needs_inputs
+def test_contrast_list_disjoint_from_every_earlier_list_and_overlap_refused(inputs: Any,
+                                                                           monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg = ch.contrast_config()
+    ev = ch.contrast_list(inputs.train_worlds, cfg)
+    assert len(ev) == 192 and len({w for w, _ in ev}) == 64
+    assert ch.contrast_list_problems(inputs, ev, dry_run=False) == []
+    v24 = json.loads(ch.PREREG_V24_PATH.read_text())["lists"]
+    mine = set(map(tuple, ev))
+    for k in ("grad", "eval", "timing"):
+        assert mine.isdisjoint(map(tuple, v24[k]))
+    # a v24 evaluation (= D12 check) episode, a timing episode, a dry contrast episode: each refused
+    for name, x in (("eval", v24["eval"][5]), ("timing", v24["timing"][0])):
+        p = ch.contrast_list_problems(inputs, [*ev[:-1], x], dry_run=False)
+        assert any(f"overlaps v24's {name} list" in q for q in p) and any("was played by stage" in q for q in p)
+    dry = ch.contrast_list(inputs.train_worlds, cfg, dry_run=True)[0]
+    p = ch.contrast_list_problems(inputs, [*ev[:-1], dry], dry_run=False)
+    assert any("m6-credit-horizon-contrast-dry" in q for q in p)
+    assert any("duplicate" in q for q in ch.contrast_list_problems(inputs, [*ev[:-1], ev[0]], dry_run=False))
+    p = ch.contrast_list_problems(inputs, [*ev[:-1], ["ws-not-a-world", 1]], dry_run=False)
+    assert any("ws-not-a-world is not a training world" in q for q in p)
+    # the contrast salt set to an earlier stage's → the whole list collides
+    monkeypatch.setattr(ch, "CONTRAST_STAGE", ch.EVAL_STAGE)
+    p = ch.contrast_list_problems(inputs, ch.contrast_list(inputs.train_worlds, cfg), dry_run=False)
+    assert sum("was played by stage 'm6-credit-horizon-eval'" in q for q in p) == 192
+
+
+@needs_refs
+@needs_inputs
+def test_contrast_stepped_parameters_equal_the_references_bit_for_bit(inputs: Any, tmp_path: Path) -> None:
+    """The run's own directions.npz and steps.json (written by run_contrast, no episode) give, per arm, stepped
+    parameters whose digest equals the params_digest EXP-0134 / EXP-0135 recorded for that arm; no re-estimation,
+    no re-calibration."""
+    refs = _real_refs()
+    ccfg = replace_cfg(ch.contrast_config(), eval_episodes=0)
+    assert ch.contrast_ref_problems(refs, ch.contrast_config(), dry_run=False) == []
+    ch.run_contrast(inputs, ccfg, refs, [], tmp_path, 1, False)
+    dirs = ch.load_directions(tmp_path / "directions.npz")
+    steps = json.loads((tmp_path / "steps.json").read_text())["steps"]
+    model, om = ch._models({"turn_models": inputs.turn_models, "replenish_models": inputs.start_models})
+    rec: dict[str, set[str]] = {}
+    for r in refs["exp0134"].rows + refs["exp0135"].rows:
+        rec.setdefault(r["arm"], set()).add(r["params_digest"])
+    assert len(steps) == 12
+    for a in ch.stepped_arms(ch.contrast_config()):
+        src = refs[ch.CONTRAST_SOURCE[a["direction"]]]
+        assert np.array_equal(dirs["gates"][a["direction"]], src.directions["gates"][a["direction"]])
+        assert steps[a["arm"]]["step"] == src.steps[a["arm"]]["step"] and not steps[a["arm"]]["void"]
+        m1, o1 = ch.stepped(model, om, "gates", dirs["gates"][a["direction"]], steps[a["arm"]]["step"])
+        assert rec[a["arm"]] == {ch.params_digest(m1, o1)}, a["arm"]
+    assert {ch.params_digest(model, om)} == rec["base"]
+
+
+@needs_refs
+def test_contrast_reference_guards_and_size() -> None:
+    refs = _real_refs()
+    ccfg = ch.contrast_config()
+    assert ch.contrast_ref_problems(refs, ccfg, dry_run=False) == []
+    bad = copy.deepcopy(refs)
+    bad["exp0135"].sha256["steps.json"] = "0" * 64
+    bad["exp0134"].plan["dry_run"] = True
+    p = ch.contrast_ref_problems(bad, ccfg, dry_run=False)
+    assert "exp0135 steps.json is not EXP-0135's (SHA-256)" in p and "the exp0134 reference is a dry run" in p
+    bad = copy.deepcopy(refs)
+    bad["exp0135"].directions["gates"]["random1"] = bad["exp0135"].directions["gates"]["random2"]
+    bad["exp0135"].steps["gates:random4:+0.3"]["calibration_digest"] = "other"
+    del bad["exp0134"].steps["gates:g0.5:+0.1"]
+    p = ch.contrast_ref_problems(bad, ccfg, dry_run=True)
+    assert "exp0135's gates random1 is not random_direction(k = 1)" in p
+    assert "exp0134 has no step for gates:g0.5:+0.1" in p
+    assert "the contrast's steps were calibrated on 2 calibration sets" in p
+    swapped = {"exp0134": refs["exp0135"], "exp0135": refs["exp0134"]}
+    assert any("is not a D12 check" in x for x in ch.contrast_ref_problems(swapped, ccfg, dry_run=True))
+    assert any(x.startswith("config horizon") for x in ch.contrast_ref_problems(refs, replace_cfg(ccfg, horizon=12),
+                                                                                 True))
+    costs = ch.contrast_costs(refs)
+    assert costs["base_seconds"] == pytest.approx(9.1215, abs=1e-4)  # EXP-0134's (the slower pod)
+    assert costs["stepped_seconds"] == pytest.approx(13.8128, abs=1e-4)
+    assert costs["measured"]["exp0135"]["base_seconds"] == pytest.approx(8.11, abs=0.01)
+    s = ch.contrast_size(costs, ccfg, ch.CONTRAST_BILLED_SO_FAR)
+    assert s["run"] and s["estimate"]["episodes"] == {"eval_base": 192, "eval_arms": 2304, "zero": 8}
+    assert s["limit_vcpu_h"] == pytest.approx((40 - 22.42) / 1.5)
+    assert s["estimate"]["billed_vcpu_h"] == pytest.approx(11.491, abs=1e-3)
+    assert s["stop_vcpu_h"] == pytest.approx(min(1.5 * s["estimate"]["billed_vcpu_h"], 40 - 22.42))
+    assert not ch.contrast_size(costs, ccfg, 25.0)["run"]
+    assert ch.contrast_sizes_problems({**s, "dry_run": False, "prereg_v26_sha256": "x"}, ccfg, costs, pinned="x") == []
+    p = ch.contrast_sizes_problems({**s, "dry_run": True, "prereg_v26_sha256": "x"}, ccfg,
+                                   {**costs, "base_seconds": 1.0}, pinned="x")
+    assert p == ["sizes.json comes from a dry --mode fresh-contrast-size", "its costs are not v26's frozen costs"]
+
+
+def test_contrast_v26_pin_refusal_and_v24_v25_still_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tokenomics.eval.provenance import sha256_file
+
+    assert ch.PREREG_V26_SHA256 == sha256_file(str(ch.PREREG_V26_PATH))
+    assert ch.prereg_v26_problems() == [] and ch.contrast_registered_config(dry_run=False) == ch.contrast_config()
+    assert ch.prereg_problems() == [] and ch.prereg_v25_problems() == []  # v24 / v25 unchanged
+    doc = json.loads(ch.PREREG_V26_PATH.read_text())
+    assert doc["extends"]["v24"]["sha256"] == ch.PREREG_V24_SHA256
+    assert doc["extends"]["v25"]["sha256"] == ch.PREREG_V25_SHA256
+    assert doc["references"]["exp0135"]["files_sha256"] == ch.EXP0135_SHA256
+    assert len(doc["world_episodes"]["list"]) == 192 and len(doc["steps"]["frozen"]) == 12
+    assert doc["size_rule"]["at_registration"]["run"] is True
+    monkeypatch.setattr(ch, "PREREG_V26_SHA256", None)
+    assert ch.prereg_v26_problems() == ["no pinned m6_prereg_v26.json (task 5.1)"]
+    with pytest.raises(SystemExit) as e:
+        ch.contrast_registered_config(dry_run=False)
+    assert e.value.code == 2
+    monkeypatch.setattr(ch, "PREREG_V26_SHA256", "0" * 64)
+    assert ch.prereg_v26_problems() == ["m6_prereg_v26.json does not match its pinned SHA-256"]
+    monkeypatch.undo()
+    monkeypatch.setattr(ch, "BEATS_SE", 2.0)
+    assert ch.prereg_v26_problems() == ["the v26 pre-registration differs from the code in ['readings']"]
+    monkeypatch.undo()
+    monkeypatch.setattr(ch, "EXP0135_SHA256", {**ch.EXP0135_SHA256, "steps.json": "0" * 64})
+    assert "references" in ch.prereg_v26_problems()[0]
+    monkeypatch.undo()
+    monkeypatch.setattr(ch, "PREREG_V25_SHA256", None)  # v25 unpinned also refuses the contrast
+    with pytest.raises(SystemExit) as e:
+        ch.contrast_registered_config(dry_run=False)
+    assert e.value.code == 2
+    monkeypatch.undo()
+    with pytest.raises(SystemExit) as e:  # a v24 filter the contrast does not take
+        ch.main(["--mode", "fresh-contrast", "--dry-run", "--horizon", "3"])
+    assert e.value.code == 2
+
+
+@needs_refs
+@needs_inputs
+def test_contrast_freeze_reproduces_the_pinned_v26_and_real_problems(inputs: Any, tmp_path: Path) -> None:
+    out = tmp_path / "v26.json"
+    assert ch.freeze_v26(inputs, EXP0134 / "run", EXP0135 / "run", out) == ch.PREREG_V26_SHA256
+    assert out.read_bytes() == ch.PREREG_V26_PATH.read_bytes()
+    with pytest.raises(ch.Refused):
+        ch.freeze_v26(inputs, EXP0135 / "run", EXP0134 / "run", tmp_path / "x.json")
+    refs = _real_refs(rows=False)
+    ccfg = ch.contrast_config()
+    ev = ch.contrast_list(inputs.train_worlds, ccfg)
+    assert ch.contrast_real_problems(inputs, refs, ccfg, ev, "a" * 40) == []
+    p = ch.contrast_real_problems(inputs, refs, ccfg, ev[::-1], "abc")
+    assert "--source-commit is not a 40-hex commit" in p and "the contrast list differs from v26's frozen list" in p
+    bad = copy.deepcopy(refs)
+    bad["exp0134"].steps["gates:g0.5:+0.3"]["step"] += 1e-9
+    assert ch.contrast_real_problems(inputs, bad, ccfg, ev, "a" * 40) == [
+        "the references' steps differ from v26's frozen steps"]
+    # the real size mode on the pinned references, and over the limit
+    args = ["--mode", "fresh-contrast-size", "--exp0134-run", str(EXP0134 / "run"), "--exp0135-run",
+            str(EXP0135 / "run"), "--billed-vcpu-h", "22.42"]
+    assert ch.main([*args, "--out-dir", str(tmp_path / "s")]) == 0
+    sizes = json.loads((tmp_path / "s" / "sizes.json").read_text())
+    fz = ch.v26_frozen(json.loads(ch.PREREG_V26_PATH.read_text()))
+    assert ch.contrast_sizes_problems(sizes, ccfg, fz["costs"]) == []
+    assert sizes["costs_sha256"] == {"exp0134": ch.EXP0134_SHA256["eval_rows.jsonl"],
+                                     "exp0135": ch.EXP0135_SHA256["eval_rows.jsonl"]}
+    args[-1] = "30"
+    assert ch.main([*args, "--out-dir", str(tmp_path / "over")]) == 3
+
+
+def _contrast_rows(out: Path) -> list[dict[str, Any]]:
+    return [{k: v for k, v in r.items() if k != "seconds"} for r in ch.collect_contrast(out)[0]]
+
+
+@pytest.fixture(scope="module")
+def contrast_run(check_run: dict[str, Any], inputs: Any, tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
+    """A tiny dry contrast on the check fixture's two dry references (g0.5 / random from the dry v24 run, random1
+    from the dry check), + 0.3 only, 2 fresh episodes, the zero step on 1."""
+    refs = {"exp0134": ch.load_contrast_ref(check_run["ref_dir"], "exp0134"),
+            "exp0135": ch.load_contrast_ref(check_run["out"], "exp0135")}
+    rc = refs["exp0134"].plan["config"]
+    ccfg = replace_cfg(ch.contrast_config(), eval_episodes=2, eval_floor=2, zero_episodes=1,
+                       directions=["g0.5", "random", "random1"], steps=[[1, 0.3]],
+                       **{k: rc[k] for k in ch.CONTRAST_REF_KEYS})
+    assert ch.contrast_ref_problems(refs, ccfg, dry_run=True) == []
+    ev = ch.contrast_list(inputs.train_worlds, ccfg, dry_run=True)
+    assert ch.contrast_list_problems(inputs, ev, dry_run=True) == []
+    out = tmp_path_factory.mktemp("contrast")
+    ch.run_contrast(inputs, ccfg, refs, ev, out, 1, True)
+    code = ch.finalize_contrast(out, {"dry_run": True})
+    return {"ccfg": ccfg, "refs": refs, "ev": ev, "out": out, "code": code}
+
+
+@needs_inputs
+def test_contrast_dry_run_is_valid_plays_the_references_steps_and_counts_flips(contrast_run: dict[str, Any],
+                                                                              check_run: dict[str, Any]) -> None:
+    out = contrast_run["out"]
+    assert contrast_run["code"] == 0
+    doc = json.loads((out / "reading.json").read_text())
+    assert doc["status"] == "valid" and doc["not_a_reading"] and doc["check"] == "contrast"
+    assert json.loads((out / "spec.json").read_text())["reading"] == "not a reading (dry run)"
+    rows = ch.collect_contrast(out)[0]
+    assert sorted(r["arm"] for r in rows) == sorted(["base", "gates:g0.5:+0.3", "gates:random:+0.3",
+                                                     "gates:random1:+0.3"] * 2 + ["zero:gates"])
+    assert {(r["world"], r["episode"]) for r in rows} == set(map(tuple, contrast_run["ev"]))
+    # every stepped arm plays the parameters its reference played (same machine, dry references)
+    ref_rows = ch.load_reference(check_run["ref_dir"]).rows + ch.collect_check(check_run["out"])[0]
+    rec = {r["arm"]: r["params_digest"] for r in ref_rows if r["kind"] == "stepped"}
+    for r in rows:
+        if r["kind"] == "stepped":
+            assert r["params_digest"] == rec[r["arm"]]
+            assert sum(r["flips"]["on"]) + sum(r["flips"]["off"]) == r["differ"][0]
+    z = next(r for r in rows if r["kind"] == "zero")
+    b = next(r for r in rows if r["arm"] == "base" and r["episode"] == z["episode"])
+    assert ch.signature(z) == ch.signature(b) and z["direction"] == "g0.5"
+    assert ch.main(["--mode", "recompute", "--out-dir", str(out)]) == 0
+
+
+@needs_inputs
+def test_contrast_zero_step_guard_can_fail(contrast_run: dict[str, Any], tmp_path: Path) -> None:
+    import shutil
+
+    out = tmp_path / "c"
+    shutil.copytree(contrast_run["out"], out)
+    seg = next(q for q in sorted((out / "segments").glob("*.json")) if "zero:gates" in q.read_text())
+    keep = seg.read_text()
+    for edit in ("units", "actions", "turn", "flip"):
+        d = json.loads(keep)
+        z = next(r for r in d["rows"] if r["arm"] == "zero:gates")
+        if edit == "units":
+            z["units"] += 1e-7
+        elif edit == "actions":
+            z["actions_digest"] = "x"
+        elif edit == "turn":
+            z["differ_turns"]["fund"][0] = 1
+        else:
+            next(r for r in d["rows"] if r["kind"] == "stepped")["flips"]["off"][2] += 1
+        seg.write_text(json.dumps(d))
+        assert ch.finalize_contrast(out, {"dry_run": True}) == 2, edit
+        doc = json.loads((out / "reading.json").read_text())
+        assert doc["reading"] is None and doc["status"] == "invalid"
+        assert ch.recompute(out) == 2
+    seg.write_text(keep)
+    assert ch.finalize_contrast(out, {"dry_run": True}) == 0
+    seg.unlink()
+    assert any("planned rows are missing" in x for x in ch.collect_contrast(out)[2])
+
+
+@needs_inputs
+def test_contrast_resume_completes_to_identical_rows(contrast_run: dict[str, Any], inputs: Any,
+                                                     tmp_path: Path) -> None:
+    import shutil
+
+    out = tmp_path / "c"
+    shutil.copytree(contrast_run["out"], out)
+    before = _contrast_rows(out)
+    sorted((out / "segments").glob("*.json"))[0].unlink()
+    args = (inputs, contrast_run["ccfg"], contrast_run["refs"], contrast_run["ev"], out, 1, True)
+    ch.run_contrast(*args)
+    assert ch.finalize_contrast(out, {"dry_run": True}) == 0 and _contrast_rows(out) == before
+    with pytest.raises(ch.Refused):  # another config
+        ch.run_contrast(inputs, replace_cfg(contrast_run["ccfg"], zero_episodes=2), *args[2:])
+    refs = copy.deepcopy(contrast_run["refs"])
+    refs["exp0135"].sha256["steps.json"] = "0" * 64
+    with pytest.raises(ch.Refused):  # another reference
+        ch.run_contrast(inputs, contrast_run["ccfg"], refs, *args[3:])
+    (out / "steps.json").write_text(json.dumps({"steps": {}}))
+    with pytest.raises(ch.Refused):  # a steps.json that changed
+        ch.run_contrast(*args)
+
+
+@needs_inputs
+def test_contrast_cli_dry_run(check_run: dict[str, Any], tmp_path: Path) -> None:
+    """The documented dry-run path: filters, the references' horizon, only the arms the dry references hold."""
+    base = ["--training-dir", str(TRAINING), "--atlas", str(ATLAS), "--exp0110", str(CAL.parent), "--turn-models",
+            str(TURNS), "--start-models", str(START), "--exp0134-run", str(check_run["ref_dir"]), "--exp0135-run",
+            str(check_run["out"]), "--dry-run"]
+    assert ch.main(["--mode", "fresh-contrast", *base, "--eval-episodes", "1", "--zero-episodes", "1",
+                    "--directions", "g0.5,random1,random4", "--out-dir", str(tmp_path / "c")]) == 0
+    plan = json.loads((tmp_path / "c" / "plan.json").read_text())
+    assert plan["config"]["directions"] == ["g0.5", "random1"] and plan["config"]["steps"] == [[1, 0.3]]
+    assert plan["stage"] == "m6-credit-horizon-contrast-dry" and plan["config"]["horizon"] == 3
+    rows = ch.collect_contrast(tmp_path / "c")[0]
+    assert sorted(r["arm"] for r in rows) == ["base", "gates:g0.5:+0.3", "gates:random1:+0.3", "zero:gates"]
+    assert ch.main(["--mode", "recompute", "--out-dir", str(tmp_path / "c")]) == 0
+    with pytest.raises(SystemExit) as e:
+        ch.main(["--mode", "fresh-contrast", *base, "--steps", "-0.3", "--out-dir", str(tmp_path / "d")])
+    assert e.value.code == 2

@@ -55,6 +55,14 @@ Task 4.1: the random-direction check (design.md D12, pre-registration v25 `regis
 row, else invalid) and one zero step, counts which way each changed gate decision went; reads R (the mean P over the
 4 new random directions; deciding) and reports k = 0 and D = P(g0.5) − R (supervisor 4.1). `--mode random-check-size` sizes it from EXP-0134's timing.json;
 `--mode recompute` dispatches on plan.json's `check`. v24's behaviour and rows are unchanged.
+
+Task 5.1: the fresh contrast (design.md D13, pre-registration v26 `registry/m6_prereg_v26.json`, pinned in
+`PREREG_V26_SHA256`). `--mode fresh-contrast --exp0134-run <dir> --exp0135-run <dir>` plays the base, γ 0.5 and the
+5 random gates directions (k = 0..4) at + KL 0.1 / 0.3 with the references' unit directions and calibrated ε (byte
+copies, nothing re-estimated or re-calibrated) on 192 fresh world-episodes (stage `m6-credit-horizon-contrast`) and
+one zero step; reads D = P(g0.5) − R5 (`gradient_beats_random` / `gradient_equals_random` / `gradient_below_random`).
+`--mode fresh-contrast-size` sizes it from the references' measured per-item costs, `--mode fresh-contrast-preflight`
+counts the fresh world-episodes, `--mode recompute` reads a contrast directory. v24 / v25 behaviour is unchanged.
 """
 
 from __future__ import annotations
@@ -1873,8 +1881,11 @@ def _close(a: Any, b: Any) -> bool:
 def recompute(out: Path) -> int:
     """Rebuild reading.json from the pulled rows, steps and npz; MATCH or MISMATCH. Exit 0 only on MATCH of a
     valid run; a MISMATCH, or an invalid run (D9), exits 2."""
-    if json.loads((out / "plan.json").read_text()).get("check") == CHECK:
+    kind = json.loads((out / "plan.json").read_text()).get("check")
+    if kind == CHECK:
         return recompute_check(out)
+    if kind == CONTRAST:
+        return recompute_contrast(out)
     doc, _rows, _grows, _steps = readings_doc(out)
     old = json.loads((out / "reading.json").read_text())
     same = _close(doc, old)
@@ -3434,6 +3445,936 @@ def check_main(a: argparse.Namespace) -> int:
     return finalize_check(out, spec)
 
 
+# === task 5.1: the fresh contrast (design.md D13; pre-registration v26) ===
+#
+# EXP-0135 read `no_general_gain` (R −2.1 ± 10.1 over 4 fresh random gates directions) and reported D = P(g0.5) − R
+# +35.3 ± 8.3, but on EXP-0134's γ 0.5 rows, already seen. D13 measures that contrast on fresh evaluation episodes:
+# the base, γ 0.5 and the 5 random gates directions (k = 0..4) at their recorded unit directions and calibrated ε
+# (EXP-0134 / EXP-0135, pinned, never re-estimated or re-calibrated) at + KL 0.1 / 0.3 on 192 new world-episodes.
+
+CONTRAST = "contrast"  # plan.json "check": a D13 directory (recompute dispatches on it)
+CONTRAST_FORMAT = "m6-credit-horizon-fresh-contrast-v1"
+CONTRAST_READING_FORMAT = "m6-credit-horizon-fresh-contrast-reading-v1"
+CONTRAST_STAGE = "m6-credit-horizon-contrast"  # the fresh evaluation list's episode-seed salt (D13)
+CONTRAST_TAG = "contrast"  # round_robin's world-order tag
+CONTRAST_DIRECTIONS: tuple[str, ...] = (CONTRAST_GRADIENT, *RANDOM_SET)  # g0.5, random (k = 0), random1..random4
+CONTRAST_SOURCE: dict[str, str] = {CONTRAST_GRADIENT: "exp0134", REF_RANDOM: "exp0134",
+                                   **{d: "exp0135" for d in CHECK_DIRECTIONS}}
+CONTRAST_REF_FILES: tuple[str, ...] = ("plan.json", "steps.json", "directions.npz")  # what the run reads
+COST_FILE = "eval_rows.jsonl"  # what the size rule reads (measured per-item seconds)
+# EXP-0135 artifacts/run (task 4.2, commit 476712b)
+EXP0135_SHA256: dict[str, str] = {
+    "plan.json": "f4411a3c858dfc467fcb08b7fa1e360f0ec901a8a06cf232cee08882beca7a90",
+    "steps.json": "af1e6d27dc8943fd891bc905071990b09e9da340d8b0ed9a673803619e7af91d",
+    "directions.npz": "72d73a24a3aca90161110b803802dec6bc72d5114becf20083da524d2f7a3c51",
+    "eval_rows.jsonl": "d8d697be542fc761802763a1c0d0ba8cb668210c4a9309c9680ed1612d5c424d"}
+CONTRAST_REF_SHA256: dict[str, dict[str, str]] = {"exp0134": EXP0134_SHA256, "exp0135": EXP0135_SHA256}
+CONTRAST_REF_KEYS: tuple[str, ...] = ("horizon", "eval_replicate")  # equal in both references and the contrast
+# a sanity check only (the run plays the references' bytes): a re-draw of a random direction on another host can
+# differ in the last float64 bit of its renormalisation (EXP-0135's random1 re-drawn locally: 6.9e-18)
+RANDOM_ATOL = 1e-12
+BEATS_SE = 3.0  # `gradient_beats_random`: D > 0 and D >= 3 SE
+BELOW_SE = 3.0  # `gradient_below_random`: D < 0 and D <= −3 SE
+CONTRAST_BILLED_SO_FAR = 22.42  # the tranche ledger after task 4.2 (0.22 + 15.24 + 6.96)
+CONTRAST_TRANCHE = 40.0  # raised from 30 by the supervisor (group 5), under the user's 100 vCPU-h/day authority
+CONTRAST_DRY_FILTERS: tuple[str, ...] = ("eval_episodes", "zero_episodes", "directions", "steps")
+PREREG_V26_PATH = Path(__file__).resolve().parent / "registry" / "m6_prereg_v26.json"
+PREREG_V26_SHA256: str | None = "f3b9beab83a7fbd629b09eeaf2b7b05e8035252f6300a098994928434656ed25"  # v26, task 5.1
+PREREG_V26_FORMAT = "m6-prereg-v26"
+DECISIONS_V26: list[str] = [
+    "user, 2026-11-27, after EXP-0135: run the fresh contrast, the γ 0.5 gates gradient against the random "
+    "directions on fresh evaluation episodes, the contrast a pilot would need (D12)",
+    "supervisor, 2026-11-27, group 5 (D13, before any data): gates only; arms base, g0.5 (EXP-0134's unit direction "
+    "and calibrated ε, no re-estimation) and the 5 random directions k = 0..4 (EXP-0134 / EXP-0135 directions and "
+    "calibrated ε) at + KL 0.1 and + 0.3, on 192 fresh evaluation world-episodes of train-split worlds under a new "
+    "stage name, collision-checked against every earlier stage incl. this change's gradient, evaluation and timing "
+    "lists; deciding reading D = P(g0.5) − R5 per episode, gradient_beats_random iff D > 0, D >= 3 SE, P(g0.5) above "
+    "each of the 5 random P and at g0.5's + arms deaths and run-down not above the base's; gradient_below_random iff "
+    "D <= −3 SE; else gradient_equals_random naming the failed clause",
+    "supervisor, 2026-11-27, group 5 (tranche): raised from 30 to 40 vCPU-h under the user's 100 vCPU-h/day "
+    "authority; the estimate from EXP-0134 / EXP-0135 measured costs, stop min(1.5 x estimate, tranche left)",
+]
+CONTRAST_LEADS: dict[str, str] = {
+    "gradient_beats_random": "On fresh evaluation episodes the γ 0.5 gates gradient beats the average KL-matched "
+                             "random step of F40's gates (and each of the 5 random directions) without more deaths or "
+                             "run-down: a short-horizon gates pilot may be proposed (D11: at 42 producers, after a "
+                             "power check there).",
+    "gradient_equals_random": "On fresh evaluation episodes the γ 0.5 gates gradient has no unit edge over random "
+                              "KL-matched steps at these step sizes; its run-down relief is recorded. No gates pilot "
+                              "at 12 producers.",
+    "gradient_below_random": "On fresh evaluation episodes the γ 0.5 gates gradient gains fewer units than random "
+                             "KL-matched steps at these step sizes: no unit edge over random; its run-down relief is "
+                             "recorded. No gates pilot at 12 producers.",
+}
+
+
+def contrast_stage(dry_run: bool) -> str:
+    return CONTRAST_STAGE + (DRY_SUFFIX if dry_run else "")
+
+
+def contrast_config() -> CHConfig:
+    """D13's shape in v24's terms: the gates only, g0.5 and the 5 random directions at + 0.1 and + 0.3, no gradient
+    set, no calibration, no − arms, no tempered subsample, the zero step (g0.5 at ε = 0) on the first 8 of 192 fresh
+    evaluation episodes, no cut (eval_floor = the full set), the 40 vCPU-h tranche."""
+    return CHConfig(grad_episodes=0, eval_episodes=192, zero_episodes=8, tempered=False, minus_arms=False,
+                    roles=[CHECK_ROLE], directions=list(CONTRAST_DIRECTIONS), steps=[list(s) for s in P_STEPS],
+                    zero_direction=CONTRAST_GRADIENT, eval_floor=192, grad_floor=0, tranche_vcpu_h=CONTRAST_TRANCHE)
+
+
+def contrast_list(worlds: Sequence[str], ccfg: CHConfig, dry_run: bool = False) -> list[list[Any]]:
+    """The fresh evaluation list: `round_robin` under the contrast stage (3 episodes per world at 64 worlds)."""
+    return round_robin(worlds, contrast_stage(dry_run), ccfg.eval_episodes, ccfg.sample_seed, CONTRAST_TAG)
+
+
+def contrast_earlier_stages(dry_run: bool) -> list[str]:
+    """Every stage the fresh list must not touch: the earlier stages v24 checks, this change's gradient, evaluation
+    (and so the D12 check's) and timing stages, real and dry, and the contrast's other salt."""
+    own = [s for d in (False, True) for s in stage_names(d).values()]
+    return [*earlier_stages(), *own, contrast_stage(not dry_run)]
+
+
+def contrast_list_problems(inp: Inputs, ev: Sequence[Sequence[Any]], dry_run: bool,
+                           v24_path: Path | None = None) -> list[str]:
+    """Train split, duplicates, any episode among the first EARLIER_DEPTH of an earlier stage (this change's own
+    included), and, explicitly, any world-episode of v24's frozen gradient, evaluation or timing list; a real run
+    also needs every world's recorded bar."""
+    lists = {CONTRAST: [[str(w), int(e)] for w, e in ev]}
+    p = split_problems(lists, set(inp.train_worlds), inp.views)
+    p += seed_problems(lists, contrast_earlier_stages(dry_run))
+    path = PREREG_V24_PATH if v24_path is None else Path(v24_path)
+    if path.exists():
+        fz = json.loads(path.read_text())["lists"]
+        mine = {(w, e) for w, e in lists[CONTRAST]}
+        for k in ("grad", "eval", "timing"):
+            both = sorted(mine & {(str(w), int(e)) for w, e in fz.get(k) or []})
+            if both:
+                p.append(f"the contrast list overlaps v24's {k} list on {len(both)} world-episodes (first: {both[0]})")
+    else:
+        p.append(f"no {path.name} to check the contrast list against")
+    if not dry_run:
+        p += bar_problems(lists, inp.cal)
+    return p
+
+
+def contrast_preflight(inp: Inputs, ccfg: CHConfig, capacity: int = 8) -> dict[str, Any]:
+    """notes/preflight-5.md: per training world how many of the contrast stage's first `capacity` episodes are fresh
+    (no earlier stage, none of this change's), the list's episodes, and the problems of the registered list."""
+    from ..eval.world_space import episode_seeds
+
+    ev = contrast_list(inp.train_worlds, ccfg)
+    earlier = contrast_earlier_stages(False)
+    rows = []
+    for w in inp.train_worlds:
+        prior = {int(x) for st in earlier for x in episode_seeds(w, EARLIER_DEPTH, st)}
+        seeds = [int(x) for x in episode_seeds(w, capacity, CONTRAST_STAGE)]
+        rows.append({"world": w, "bars": len(world_bars(inp.cal, w)), "fresh": sum(x not in prior for x in seeds),
+                     "episodes": [e for x, e in ev if x == w]})
+    usable = sum(r["fresh"] for r in rows if r["bars"])
+    return {"rows": rows, "list": ev, "usable": usable, "capacity": capacity, "earlier_stages": earlier,
+            "problems": contrast_list_problems(inp, ev, dry_run=False), "need": ccfg.eval_episodes}
+
+
+def contrast_preflight_md(doc: Mapping[str, Any]) -> str:
+    cap = doc["capacity"]
+    L = ["# Pre-flight 5: fresh world-episodes for the fresh contrast (task 5.1, design.md D13)", "",
+         "Generated by `python -m tokenomics.train.m6_credit_horizon --mode fresh-contrast-preflight` (config only, no "
+         "episode played). Training worlds = EXP-0058 bar's 12-producer train list.", "",
+         "- **What limited the 240 of notes/preflight.md:** nothing. 240 = 48 gradient + 192 evaluation was the "
+         "design's need, and `preflight` counted the world-episodes the two lists assigned, not the capacity. Its "
+         "capacity column already showed 8 of 8 fresh per world and stage (512 per stage). A new stage salt gives a "
+         "new, independent sequence of episode seeds per world.",
+         f"- Stage `{CONTRAST_STAGE}` (dry runs `{CONTRAST_STAGE}{DRY_SUFFIX}`), world order tag `{CONTRAST_TAG}`; 3 "
+         "episodes per world (round robin, episode j of every world before j + 1).",
+         f"- Checked against every earlier stage's first {EARLIER_DEPTH} episodes per world: "
+         + ", ".join(f"`{s}`" if s else "`\"\"` (atlas screen)" for s in doc["earlier_stages"])
+         + ", and explicitly against v24's frozen gradient, evaluation and timing lists.",
+         f"- Problems (collisions, overlaps, split, bars) of the registered list: {doc['problems'] or 'none'}.",
+         f"- **Usable fresh world-episodes: {doc['usable']}** (of the stage's first {cap} per world; need "
+         f"{doc['need']})" + ("." if doc["usable"] >= doc["need"] else f"; **shortfall {doc['need'] - doc['usable']}**."),
+         "", f"| world | bars | fresh of first {cap} | contrast episodes |", "|---|---:|---:|---|"]
+    for r in doc["rows"]:
+        L.append(f"| {r['world']} | {r['bars']} | {r['fresh']} | {', '.join(map(str, r['episodes'])) or '-'} |")
+    return "\n".join(L) + "\n"
+
+
+# --- the references (EXP-0134 and EXP-0135 run directories) ---
+
+
+@dataclass
+class ContrastRef:
+    name: str
+    plan: dict[str, Any]
+    steps: dict[str, dict[str, Any]]
+    directions: dict[str, dict[str, np.ndarray]]
+    sha256: dict[str, str]
+    rows: list[dict[str, Any]] | None = None
+
+
+def load_contrast_ref(path: str | Path, name: str, rows: bool = False) -> ContrastRef:
+    """A pulled run directory: plan.json, steps.json, directions.npz (and eval_rows.jsonl for the size rule)."""
+    from ..eval.provenance import sha256_file
+
+    p = Path(path)
+    files = CONTRAST_REF_FILES + ((COST_FILE,) if rows else ())
+    sha = {f: sha256_file(str(p / f)) for f in files if (p / f).exists()}
+    rr = None
+    if rows:
+        with open(p / COST_FILE) as fh:
+            rr = [json.loads(x) for x in fh if x.strip()]
+    return ContrastRef(name, json.loads((p / "plan.json").read_text()),
+                       json.loads((p / "steps.json").read_text())["steps"], load_directions(p / "directions.npz"),
+                       sha, rr)
+
+
+def contrast_ref_problems(refs: Mapping[str, ContrastRef], ccfg: CHConfig, dry_run: bool) -> list[str]:
+    """Real: EXP-0134's and EXP-0135's files (SHA-256), real runs, EXP-0135 a D12 check. Always: the episode-shaping
+    keys equal to the contrast's, every arm's step in its source's steps.json, every direction in its source's
+    directions.npz, the random ones equal to `random_direction(k)` (v24's rule) within RANDOM_ATOL, one gates calibration digest across
+    the arms the contrast plays (the ε were matched on one calibration set)."""
+    p = []
+    for name in ("exp0134", "exp0135"):
+        if name not in refs:
+            return [f"no {name} reference"]
+        r = refs[name]
+        if not dry_run:
+            for f in CONTRAST_REF_FILES + ((COST_FILE,) if r.rows is not None else ()):
+                if r.sha256.get(f) != CONTRAST_REF_SHA256[name][f]:
+                    p.append(f"{name} {f} is not {name.upper().replace('EXP', 'EXP-')}'s (SHA-256)")
+            if r.plan.get("dry_run") is not False:
+                p.append(f"the {name} reference is a dry run")
+        if (r.plan.get("check") == CHECK) != (name == "exp0135"):
+            p.append(f"the {name} reference is not {'a D12 check' if name == 'exp0135' else 'a v24 run'}")
+        rc = r.plan.get("config") or {}
+        for k in CONTRAST_REF_KEYS:
+            if rc.get(k) != getattr(ccfg, k):
+                p.append(f"config {k}: the contrast has {getattr(ccfg, k)!r}, {name} {rc.get(k)!r}")
+    if p:
+        return p
+    digests = set()
+    for a in stepped_arms(ccfg):
+        r = refs[CONTRAST_SOURCE[a["direction"]]]
+        s = r.steps.get(a["arm"])
+        if s is None:
+            p.append(f"{r.name} has no step for {a['arm']}")
+        else:
+            digests.add(s.get("calibration_digest"))
+    for dn in ccfg.directions:
+        r = refs[CONTRAST_SOURCE[dn]]
+        v = (r.directions.get(CHECK_ROLE) or {}).get(dn)
+        if v is None:
+            p.append(f"{r.name}'s directions.npz has no gates {dn}")
+        elif dn in RANDOM_SET and not np.allclose(v, random_direction(len(v), CHECK_ROLE, check_k(dn)),
+                                                  rtol=0.0, atol=RANDOM_ATOL):
+            p.append(f"{r.name}'s gates {dn} is not random_direction(k = {check_k(dn)})")
+    if len(digests) > 1:
+        p.append(f"the contrast's steps were calibrated on {len(digests)} calibration sets")
+    return p
+
+
+def contrast_directions_npz(refs: Mapping[str, ContrastRef], ccfg: CHConfig) -> dict[str, dict[str, np.ndarray]]:
+    """The contrast's directions: byte copies of the references' unit directions (no re-estimation)."""
+    return {CHECK_ROLE: {dn: refs[CONTRAST_SOURCE[dn]].directions[CHECK_ROLE][dn] for dn in ccfg.directions}}
+
+
+def contrast_steps(refs: Mapping[str, ContrastRef], ccfg: CHConfig) -> dict[str, dict[str, Any]]:
+    """The contrast's steps: the references' calibrated rows of every arm it plays (no re-calibration), tagged with
+    their source."""
+    return {a["arm"]: {**refs[CONTRAST_SOURCE[a["direction"]]].steps[a["arm"]],
+                       "source": CONTRAST_SOURCE[a["direction"]]} for a in stepped_arms(ccfg)}
+
+
+STEP_FREEZE_KEYS: tuple[str, ...] = ("step", "void", "kl", "calibration_digest")
+
+
+def frozen_steps(steps: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+    return {a: {k: s.get(k) for k in (*STEP_FREEZE_KEYS, "source")} for a, s in sorted(steps.items())}
+
+
+def contrast_arms(ccfg: CHConfig, index: int, steps: Mapping[str, Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """`episode_arms` under the contrast's config (base, the non-void stepped arms, zero:gates on the first
+    zero_episodes), every gates arm marked to count flip directions (as the D12 check)."""
+    return [{**a, "flips": True} if a.get("role") == CHECK_ROLE else a for a in episode_arms(ccfg, index, steps)]
+
+
+def _match_or_write(path: Path, doc: Any, what: str) -> None:
+    """Write a JSON file, or, resuming, refuse unless it holds exactly `doc`."""
+    doc = json.loads(json.dumps(doc, default=float))
+    if path.exists():
+        if json.loads(path.read_text()) != doc:
+            raise Refused(f"{path.name} differs from {what}: refusing to resume")
+    else:
+        _write_atomic(path, doc)
+
+
+def run_contrast(inp: Inputs, ccfg: CHConfig, refs: Mapping[str, ContrastRef], ev: Sequence[Sequence[Any]],
+                 out: Path, workers: int, dry_run: bool) -> dict[str, Any]:
+    """D13's phases, each resuming from its files: plan.json → directions.npz (the references' bytes) → steps.json
+    (the references' ε) → eval_plan.json → segments/. Nothing is estimated or calibrated."""
+    out.mkdir(parents=True, exist_ok=True)
+    ev = [[str(w), int(e)] for w, e in ev]
+    pdoc = {"check": CONTRAST, "format": CONTRAST_FORMAT, "config": asdict(ccfg), "config_sha256": config_hash(ccfg),
+            "dry_run": dry_run, "lists": {"eval": ev}, "stage": contrast_stage(dry_run),
+            "reference_sha256": {n: dict(r.sha256) for n, r in sorted(refs.items())}}
+    _match_or_write(out / "plan.json", pdoc, "this contrast's config, list or references")
+    model, om = _models({"turn_models": inp.turn_models, "replenish_models": inp.start_models})
+    n = sum(p.numel() for p in role_params(model, om, CHECK_ROLE))
+    dirs = contrast_directions_npz(refs, ccfg)
+    bad = sorted(dn for dn, v in dirs[CHECK_ROLE].items() if v.shape != (n,))
+    if bad:
+        raise Refused(f"directions {bad} do not have the gates' {n} parameters")
+    _match_or_save_directions(out / "directions.npz", dirs, "the references' directions")
+    steps = contrast_steps(refs, ccfg)
+    _match_or_write(out / "steps.json", {"steps": steps}, "the references' steps")
+    plan = [[w, e, [a["arm"] for a in contrast_arms(ccfg, i, steps)]] for i, (w, e) in enumerate(ev)]
+    _match_or_write(out / "eval_plan.json", {"plan": plan}, "the arms this contrast would play")
+    tasks = []
+    for i, (w, e) in enumerate(ev):
+        job = world_job(inp, w, e, ccfg, "credit_horizon_eval", dry_run)
+        tasks.append({"job": job, "arms": contrast_arms(ccfg, i, steps), "tag": CONTRAST,
+                      "directions": str(out / "directions.npz"),
+                      "path": str(out / "segments" / f"{_safe(we_key(job))}__{CONTRAST}.json")})
+    tasks.sort(key=lambda t: -len(t["arms"]))  # the zero-step episodes first
+    _pool(eval_task, tasks, workers, "fresh contrast arms")
+    return {"plan": plan, "steps": steps}
+
+
+def collect_contrast(out: Path) -> tuple[list[dict[str, Any]], dict[str, Any], list[str]]:
+    """(the contrast's rows, its steps, validity problems). Invalid (D13, D9): no steps.json or eval_plan.json, a
+    missing or doubled row, a zero-step arm that differs from the base (full ZERO_SIGNATURE, a differing gate bit or
+    turn decision), a row whose flip counts do not sum to its differing gate bits."""
+    problems: list[str] = []
+    sp = out / "steps.json"
+    steps = json.loads(sp.read_text())["steps"] if sp.exists() else {}
+    if not steps:
+        problems.append("no steps.json")
+    epath = out / "eval_plan.json"
+    plan = json.loads(epath.read_text())["plan"] if epath.exists() else []
+    if not plan:
+        problems.append("no eval_plan.json")
+    rows: list[dict[str, Any]] = []
+    for p in sorted((out / "segments").glob("*.json")) if (out / "segments").exists() else []:
+        rows += json.loads(p.read_text())["rows"]
+    got: dict[tuple[str, int, str], dict[str, Any]] = {}
+    for r in rows:
+        k = (str(r["world"]), int(r["episode"]), str(r["arm"]))
+        if k in got:
+            problems.append(f"row {k} appears twice")
+        got[k] = r
+    missing = [(w, int(e), a) for w, e, arms in plan for a in arms if (w, int(e), a) not in got]
+    if missing:
+        problems.append(f"{len(missing)} planned rows are missing (first: {missing[0]})")
+    for w, e, arms in plan:
+        base = got.get((w, int(e), "base"))
+        for a in arms:
+            r = got.get((w, int(e), a))
+            if r is None or r["kind"] == "base":
+                continue
+            if r.get("flips") is not None and sum(r["flips"]["on"]) + sum(r["flips"]["off"]) != r["differ"][0]:
+                problems.append(f"{a} on {w}|{e}: flip counts do not sum to its differing gate bits")
+            if r["kind"] == "zero" and base is not None and (
+                    signature(r) != signature(base) or (r["differ"] or [0])[0] != 0
+                    or any(c[0] for c in (r.get("differ_turns") or {}).values())):
+                problems.append(f"zero-step arm {a} differs from the base on {w}|{e}")
+    rows.sort(key=lambda r: (str(r["world"]), int(r["episode"]), str(r["arm"])))
+    return rows, steps, problems
+
+
+# --- D13's statistics and reading ---
+
+
+def contrast_directions(idx: Mapping[tuple[str, int], Mapping[str, Mapping[str, Any]]], ccfg: CHConfig,
+                        steps: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Per direction of D13 (g0.5 and the 5 random ones): its played + arms (a void, cut or unplayed + arm drops out;
+    none played → P undefined), the per-episode P_e on units and training reward against the base, and P's
+    statistics (SE over episodes, world-clustered SE)."""
+    played = {a["arm"] for a in stepped_arms(ccfg)}
+    out: dict[str, dict[str, Any]] = {}
+    for dn in CONTRAST_DIRECTIONS:
+        arms = [a for a in (arm_id(CHECK_ROLE, dn, s, t) for s, t in P_STEPS)
+                if a in played and a in steps and not steps[a].get("void")]
+        eps = _paired(idx, arms, "base") if arms else []
+        per = {o: {k: _avg_p(idx, k, arms, o) for k in eps} for o in OUTCOMES}
+        out[dn] = {"source": CONTRAST_SOURCE[dn], "k": check_k(dn) if dn in RANDOM_SET else None, "p_arms": arms,
+                   "per_episode": per, "p_units": _vstat(per["units"]), "p_reward": _vstat(per["reward"])}
+    return out
+
+
+def contrast_reading(dirs: Mapping[str, Mapping[str, Any]], d_stat: Mapping[str, Any], side: Sequence[str]
+                     ) -> dict[str, Any]:
+    """D13. `gradient_below_random` iff D < 0 and D <= −3 SE. `gradient_beats_random` iff D > 0 and D >= 3 SE, and
+    P(g0.5) exceeds every defined random direction's P (the rank clause), and g0.5's + arms have deaths and run-down
+    not above the base's. Else `gradient_equals_random`, naming each failed clause. D undefined (no g0.5 + arm, no
+    random direction, < 2 episodes) → equals."""
+    failed: list[str] = []
+    m, se = d_stat.get("mean"), d_stat.get("se")
+    pg = dirs[CONTRAST_GRADIENT]["p_units"]["mean"]
+    defined = [dn for dn in RANDOM_SET if dirs[dn]["p_units"]["mean"] is not None]
+    if m is None or se is None:
+        failed.append("D: undefined (no played g0.5 or random + arm, or < 2 episodes)")
+        return {"contrast": "gradient_equals_random", "failed_clauses": failed, "random_defined": defined}
+    if m < 0 and m <= -BELOW_SE * se:
+        return {"contrast": "gradient_below_random", "failed_clauses": [], "random_defined": defined}
+    if not (m > 0 and m >= BEATS_SE * se):
+        failed.append(f"D: mean {m:+.2f} is not > 0 and >= {BEATS_SE:g} SE ({se:.2f})")
+    above = [dn for dn in defined if pg is None or not pg > dirs[dn]["p_units"]["mean"]]
+    if above:
+        failed.append("rank: P(g0.5) " + ("undefined" if pg is None else f"{pg:+.2f}") + " does not exceed "
+                      + ", ".join(f"{dn} ({dirs[dn]['p_units']['mean']:+.2f})" for dn in above))
+    failed += [f"side effect: {x}" for x in side]
+    return {"contrast": "gradient_equals_random" if failed else "gradient_beats_random", "failed_clauses": failed,
+            "random_defined": defined}
+
+
+def _deployed_flips(idx: Mapping[tuple[str, int], Mapping[str, Mapping[str, Any]]], arms: Sequence[str]
+                    ) -> dict[str, Any] | None:
+    rs = [r for k in idx for a in arms for r in [idx[k].get(a)] if r is not None and r.get("flips")]
+    if not rs:
+        return None
+    return {**_flip_sum([r["flips"] for r in rs]), "gate_bits": sum(int(r["differ"][1]) for r in rs)}
+
+
+def _with_drops(vals: Mapping[tuple[str, int], float]) -> dict[str, Any]:
+    return {**_vstat(vals), "sensitivity": {f"drop_{k}": drop_top(vals, k) for k in SENSITIVITY_DROP}}
+
+
+def analyse_contrast(rows: Sequence[Mapping[str, Any]], steps: Mapping[str, Mapping[str, Any]], ccfg: CHConfig,
+                     problems: Sequence[str], dry_run: bool) -> dict[str, Any]:
+    """reading.json of a D13 contrast. Every row is the contrast's own (fresh episodes). An invalid run keeps its
+    statistics and gives no reading."""
+    idx = _index(rows)
+    dirs = contrast_directions(idx, ccfg, steps)
+    r5, defined5 = r_values(dirs, over=RANDOM_SET)
+    r5_rw, _ = r_values(dirs, "reward", over=RANDOM_SET)
+    d = d_values(dirs, r5)
+    d_rw = d_values(dirs, r5_rw, "reward")
+    d_stat = _contrast(d)
+    arms = {a["arm"]: {"step": (steps.get(a["arm"]) or {}).get("step"),
+                       "source": (steps.get(a["arm"]) or {}).get("source"), **arm_stats(idx, a["arm"])}
+            for a in stepped_arms(ccfg)}
+    side = side_effect_failures(dirs[CONTRAST_GRADIENT], arms)
+    rd = contrast_reading(dirs, d_stat, side)
+    status = "invalid" if problems else "valid"
+    reading = {"contrast": rd["contrast"]} if status == "valid" else None
+    means = {dn: dirs[dn]["p_units"]["mean"] for dn in RANDOM_SET if dirs[dn]["p_units"]["mean"] is not None}
+    zero_eps = {(str(x["world"]), int(x["episode"])) for x in rows if x["arm"] == f"zero:{CHECK_ROLE}"}
+    base_rows = [idx[k]["base"] for k in sorted(idx) if "base" in idx[k]]
+    doc = {"format": CONTRAST_READING_FORMAT, "change": TAG, "check": CONTRAST, "status": status,
+           "problems": list(problems), "dry_run": dry_run, "not_a_reading": dry_run,
+           "note": "not a reading (dry run)" if dry_run else None, "thresholds": contrast_thresholds(),
+           "config_sha256": config_hash(ccfg), "episodes": len(idx), "reading": reading,
+           "contrast": {"reading": rd["contrast"] if reading else None, "failed_clauses": rd["failed_clauses"],
+                        "random_defined": rd["random_defined"], "side_effect_failures": side},
+           "D": {"gradient": CONTRAST_GRADIENT, "against": "R5 (k = 0..4)", **d_stat},
+           "reported": {
+               "P_g0.5": {k: v for k, v in dirs[CONTRAST_GRADIENT].items() if k != "per_episode"}
+               | {"sensitivity": {f"drop_{k}": drop_top(dirs[CONTRAST_GRADIENT]["per_episode"]["units"], k)
+                                  for k in SENSITIVITY_DROP}},
+               "R5": {**_with_drops(r5), "over": defined5},
+               "R5_reward": _vstat(r5_rw), "D_reward": _vstat(d_rw),
+               "random_spread": {"means": means,
+                                 "sd": float(np.std(list(means.values()), ddof=1)) if len(means) > 1 else None},
+               "base": {"n": len(base_rows), "units_mean": fmean(float(r["units"]) for r in base_rows)
+                        if base_rows else None, "deaths": sum(bool(r["dead"]) for r in base_rows),
+                        "rundown_share": _share(base_rows, "rundown"), "starved_share": _share(base_rows, "starved")}},
+           "directions": {dn: {k: v for k, v in x.items() if k != "per_episode"} for dn, x in dirs.items()},
+           "arms": arms,
+           "flips": {dn: {"p_units": dirs[dn]["p_units"]["mean"], "deployed": _deployed_flips(idx, dirs[dn]["p_arms"])}
+                     for dn in CONTRAST_DIRECTIONS},
+           "zero": {"n": len(zero_eps)},
+           "leads": CONTRAST_LEADS[rd["contrast"]] if reading else None}
+    return json.loads(json.dumps(doc, default=float, allow_nan=False))
+
+
+def contrast_thresholds() -> dict[str, Any]:
+    return {"beats_se": BEATS_SE, "below_se": BELOW_SE, "gradient": CONTRAST_GRADIENT, "random": list(RANDOM_SET),
+            "p_steps": [list(s) for s in P_STEPS], "sensitivity_drop": list(SENSITIVITY_DROP), "cluster": "world"}
+
+
+def contrast_doc(out: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    pdoc = json.loads((out / "plan.json").read_text())
+    rows, steps, problems = collect_contrast(out)
+    doc = analyse_contrast(rows, steps, CHConfig.from_dict(pdoc["config"]), problems, bool(pdoc["dry_run"]))
+    return doc, rows
+
+
+def result_md_contrast(doc: Mapping[str, Any], spec: Mapping[str, Any]) -> str:
+    """The RESULT.md skeleton of a D13 contrast (task 5.2 fills the prose)."""
+    L = ["# EXP-NNNN: the fresh contrast, γ 0.5 gates gradient vs random (add-credit-horizon-test, design.md D13)", ""]
+    if doc["dry_run"]:
+        L += ["**Not a reading (dry run).** Nothing below decides anything.", ""]
+    if doc["status"] != "valid":
+        L += [f"**INVALID run:** {'; '.join(doc['problems'])}. No reading is given.", ""]
+    L += ["## In plain language", "",
+          "_Fill in (task 5.2): the question (does the γ 0.5 gates gradient gain more consumer units than a KL-matched "
+          "random step, on evaluation episodes no earlier run has seen?), what was measured, what the numbers mean, "
+          "what changes because of them._", "",
+          "Terms: **P** = a direction's mean change in consumer units over the base, averaged over its + 0.1 and "
+          "+ 0.3 steps inside each episode; **R5** = per episode the mean P over the 5 random directions (k = 0-4); "
+          "**D** = P(γ 0.5) − R5, paired by episode; SE over episodes; `se_world` = clustered by world (reported).", ""]
+    rd = doc.get("reading") or {}
+    rep = doc["reported"]
+    L += [f"- Contrast (deciding): **{rd.get('contrast') or 'no reading'}**"
+          + (f" (failed: {'; '.join(doc['contrast']['failed_clauses'])})" if doc["contrast"]["failed_clauses"]
+             else ""),
+          f"- What it leads to: {doc['leads'] or '—'}", "",
+          "## D (deciding)", "",
+          f"- D = P({CONTRAST_GRADIENT}) − R5: {_pse(doc['D'])}, t {_num(doc['D']['t'], 2)}, world-clustered SE "
+          f"{_num(doc['D']['se_world'], 2)}"]
+    for k, v in doc["D"]["sensitivity"].items():
+        L.append(f"  - {k.replace('_', ' ')}: {_pse(v)} (dropped {', '.join(v['dropped'])})")
+    L += [f"- D on the training reward (reported): {_pse(rep['D_reward'], 3)}", "", "## Reported", "",
+          f"- P({CONTRAST_GRADIENT}): {_pse(rep['P_g0.5']['p_units'])}, world SE "
+          f"{_num(rep['P_g0.5']['p_units']['se_world'], 2)}",
+          f"- R5: {_pse(rep['R5'])}, world SE {_num(rep['R5']['se_world'], 2)}; SD of the random P "
+          f"{_num(rep['random_spread']['sd'], 1)}",
+          f"- Base: {rep['base']['n']} episodes, mean units {_fmt(rep['base']['units_mean'], 1)}, deaths "
+          f"{rep['base']['deaths']}, run-down {_share_str(rep['base']['rundown_share'])}, starved "
+          f"{_share_str(rep['base']['starved_share'])}", "",
+          "| direction | source | P units | world SE | P reward | deployed ON share |", "|---|---|---|---:|---|---:|"]
+    for dn, x in doc["directions"].items():
+        f = doc["flips"][dn]["deployed"]
+        L.append(f"| {dn} | {x['source']} | {_pse(x['p_units'])} | {_num(x['p_units']['se_world'], 1)} | "
+                 f"{_pse(x['p_reward'], 3)} | {_share_str(f['on_share'] if f else None)} |")
+    L += ["", "## Per arm", "", "| arm | ε | Δ units | Δ reward | deaths (base) | run-down (base) | gate differ | fund "
+          "differ | accept differ |", "|---|---:|---|---|---|---|---:|---:|---:|"]
+    for a, s in doc["arms"].items():
+        t = s.get("differ_turns") or {}
+        ts = {k: (v[0] / v[1] if v and v[1] else None) for k, v in t.items()}
+        L.append(f"| {a} | {_fmt(s['step'], 4)} | {_pse(s['d_units'])} | {_pse(s['d_reward'], 3)} | {s['deaths']} "
+                 f"({s['base_deaths']}) | {_share_str(s['rundown_share'])} ({_share_str(s['base_rundown_share'])}) | "
+                 f"{_share_str(s.get('differ_share'))} | {_share_str(ts.get('fund'))} | "
+                 f"{_share_str(ts.get('accept'))} |")
+    L += ["", f"Zero step: {doc['zero']['n']} episodes, equal to the base unless the run is invalid above.", ""]
+    return "\n".join(L)
+
+
+def finalize_contrast(out: Path, spec: dict[str, Any]) -> int:
+    doc, rows = contrast_doc(out)
+    spec = {**spec, "status": doc["status"], "problems": doc["problems"], "eval_rows": len(rows),
+            "reading": doc["reading"]}
+    if spec.get("dry_run"):
+        spec["reading"] = "not a reading (dry run)"
+    with open(out / "eval_rows.jsonl", "w") as fh:
+        for r in rows:
+            fh.write(json.dumps(r, sort_keys=True, default=float) + "\n")
+    _write_atomic(out / "reading.json", doc)
+    _write_atomic(out / "spec.json", spec)
+    (out / "RESULT.md").write_text(result_md_contrast(doc, spec))
+    print(f"[credit_horizon] contrast {doc['status']}{' (dry run: not a reading)' if doc['dry_run'] else ''}: "
+          f"{len(rows)} rows, reading {doc['reading']}, D {_pse(doc['D'])}"
+          + (f"; problems {doc['problems']}" if doc["problems"] else ""), flush=True)
+    return 2 if doc["problems"] else 0
+
+
+def recompute_contrast(out: Path) -> int:
+    doc, _rows = contrast_doc(out)
+    same = _close(doc, json.loads((out / "reading.json").read_text()))
+    print(f"[credit_horizon] recompute contrast {'MATCH' if same else 'MISMATCH'} ({doc['status']})", flush=True)
+    return 0 if same and doc["status"] == "valid" else 2
+
+
+# --- D13's size rule: EXP-0134 / EXP-0135 measured per-item costs, no cut ---
+
+
+def contrast_costs(refs: Mapping[str, ContrastRef]) -> dict[str, Any]:
+    """Per item the slower of the two references' measured means (row `seconds`, both on 32-vCPU pods with 32
+    workers): a base episode, and a gates stepped episode (every gates stepped row of the run); the zero step is
+    costed as a stepped episode."""
+    meas = {}
+    for name in ("exp0134", "exp0135"):
+        rows = refs[name].rows or []
+        b = [float(r["seconds"]) for r in rows if r["kind"] == "base"]
+        s = [float(r["seconds"]) for r in rows if r["kind"] == "stepped" and r.get("role") == CHECK_ROLE]
+        if not b or not s:
+            raise ValueError(f"{name}: no base or gates stepped rows to cost")
+        meas[name] = {"base_seconds": fmean(b), "stepped_seconds": fmean(s), "base_rows": len(b),
+                      "stepped_rows": len(s)}
+    return {"base_seconds": max(m["base_seconds"] for m in meas.values()),
+            "stepped_seconds": max(m["stepped_seconds"] for m in meas.values()), "measured": meas,
+            "rule": "per item the larger of EXP-0134's and EXP-0135's mean row seconds (base rows; gates stepped "
+                    "rows); the zero step costed as a stepped episode"}
+
+
+def contrast_estimate(costs: Mapping[str, Any], ccfg: CHConfig) -> dict[str, Any]:
+    """CPU-seconds and billed vCPU-h at `ccfg`: one evaluation phase on pod_workers workers, wall = max(CPU-s /
+    workers, the longest episode task), billed = (wall + setup_seconds) × workers / 3600 (v24's form; no
+    calibration, no gradient set)."""
+    b, s, w = float(costs["base_seconds"]), float(costs["stepped_seconds"]), ccfg.pod_workers
+    n, na = ccfg.eval_episodes, len(stepped_arms(ccfg))
+    nz = min(ccfg.zero_episodes, n)
+    parts = {"eval_base": n * b, "eval_arms": n * na * s, "zero": nz * s}
+    cpu = sum(parts.values())
+    longest = (b + na * s + (s if nz else 0.0)) if n else 0.0
+    wall = max(cpu / w, longest)
+    return {"cpu_seconds": parts, "cpu_seconds_total": cpu, "wall_seconds": {"eval": wall},
+            "billed_vcpu_h": (wall + ccfg.setup_seconds) * w / 3600.0,
+            "episodes": {"eval_base": n, "eval_arms": n * na, "zero": nz}}
+
+
+def contrast_size(costs: Mapping[str, Any], ccfg: CHConfig, billed_so_far: float) -> dict[str, Any]:
+    """limit = (tranche − billed so far) / stop_factor; no cut: an estimate above it says the contrast does not
+    run; stop = min(stop_factor × estimate, tranche − billed so far)."""
+    limit = (ccfg.tranche_vcpu_h - billed_so_far) / ccfg.stop_factor
+    est = contrast_estimate(costs, ccfg)
+    run_ = est["billed_vcpu_h"] <= limit
+    return {"check": CONTRAST, "run": run_, "limit_vcpu_h": limit, "billed_so_far": billed_so_far, "estimate": est,
+            "config": asdict(ccfg), "costs": dict(costs),
+            "stop_vcpu_h": min(ccfg.stop_factor * est["billed_vcpu_h"], ccfg.tranche_vcpu_h - billed_so_far),
+            "reason": None if run_ else "the estimate does not fit the tranche (no cut is registered)"}
+
+
+def contrast_sizes_problems(sizes: Mapping[str, Any], ccfg: CHConfig, frozen_costs: Mapping[str, Any] | None,
+                            pinned: str | None = None) -> list[str]:
+    """A real contrast's sizes.json: from a real `--mode fresh-contrast-size` under the pinned v26, on v26's frozen
+    costs, saying it runs, and reproduced by the rule."""
+    pinned = PREREG_V26_SHA256 if pinned is None else pinned
+    p = []
+    if sizes.get("check") != CONTRAST:
+        p.append("sizes.json is not a fresh-contrast sizes file")
+    if sizes.get("dry_run") is not False:
+        p.append("sizes.json comes from a dry --mode fresh-contrast-size")
+    if pinned is None or sizes.get("prereg_v26_sha256") != pinned:
+        p.append("it was not sized under the pinned v26")
+    if frozen_costs is None or json.loads(json.dumps(sizes.get("costs"))) != json.loads(json.dumps(frozen_costs)):
+        p.append("its costs are not v26's frozen costs")
+    if not sizes.get("run"):
+        p.append("it says the contrast must not run")
+    try:
+        redo = contrast_size(sizes["costs"], ccfg, float(sizes["billed_so_far"]))
+    except (KeyError, TypeError, ValueError) as e:
+        return p + [f"the size rule cannot be re-run on it ({e!r})"]
+    if not redo["run"] or json.loads(json.dumps(redo["config"])) != sizes.get("config"):
+        p.append("the registered rule does not reproduce it")
+    return p
+
+
+# --- the pre-registration v26 (task 5.1): extends v24 and v25, frozen before the contrast's data ---
+
+
+def registered_frozen_v26(inp: Inputs, refs: Mapping[str, ContrastRef]) -> dict[str, Any]:
+    """What v26 freezes from the inputs: the fresh list, the references' steps of the 12 arms, the measured costs."""
+    ccfg = contrast_config()
+    return {"eval": contrast_list(inp.train_worlds, ccfg), "steps": frozen_steps(contrast_steps(refs, ccfg)),
+            "costs": contrast_costs(refs)}
+
+
+def registered_prereg_v26(frozen: Mapping[str, Any]) -> dict[str, Any]:
+    """The v26 document: D13's arms, references, list, guard, reading and size rule, with the given frozen list,
+    steps and costs; every v24 rule it does not replace applies unchanged."""
+    ccfg = contrast_config()
+    fz = json.loads(json.dumps(frozen, default=float))
+    est = contrast_size(fz["costs"], ccfg, CONTRAST_BILLED_SO_FAR)
+    return {
+        "format": PREREG_V26_FORMAT, "change": TAG, "design": "design.md D13",
+        "task": "5.1 (frozen before the contrast's data; task 5.2 runs under it)",
+        "extends": {"v24": {"file": PREREG_V24_PATH.name, "sha256": PREREG_V24_SHA256},
+                    "v25": {"file": PREREG_V25_PATH.name, "sha256": PREREG_V25_SHA256},
+                    "rule": "every v24 rule not replaced here applies unchanged: the policy, the checkpoints and "
+                            "inputs, the deployed path, the draw key, the stepped model, the row columns, the zero "
+                            "signature, the void rule of P; v25's flip columns; a real contrast also refuses unless "
+                            "v24 and v25 match their pins"},
+        "question": "on evaluation episodes no earlier run has seen, does the γ 0.5 gates gradient gain more consumer "
+                    "units than KL-matched random steps of F40's gates?",
+        "references": {
+            "exp0134": {"run": "EXP-0134 artifacts/run (task 3.1, commit d5a72de)",
+                        "files_sha256": dict(EXP0134_SHA256), "directions": [CONTRAST_GRADIENT, REF_RANDOM]},
+            "exp0135": {"run": "EXP-0135 artifacts/run (task 4.2, commit 476712b)",
+                        "files_sha256": dict(EXP0135_SHA256), "directions": list(CHECK_DIRECTIONS)},
+            "equal_config_keys": list(CONTRAST_REF_KEYS),
+            "rule": "the run reads plan.json, steps.json and directions.npz of both (SHA-256 above); the size rule "
+                    "reads eval_rows.jsonl; no reference row enters the reading"},
+        "config": asdict(ccfg), "config_sha256": config_hash(ccfg),
+        "world_episodes": {
+            "stage": CONTRAST_STAGE, "dry_run_stage": contrast_stage(True), "order_tag": CONTRAST_TAG,
+            "sample_seed": ccfg.sample_seed,
+            "rule": "round_robin(train worlds, stage, 192, sample_seed, order_tag): worlds sorted by "
+                    "sha256(f'{sample_seed}|contrast|{world}'), episode j of every world before j + 1 (3 per world)",
+            "earlier_stages": contrast_earlier_stages(False), "earlier_depth": EARLIER_DEPTH,
+            "collision_rule": "refused: a duplicate, any episode among the first earlier_depth of an earlier stage "
+                              "on that world (this change's gradient, evaluation, timing and dry-run stages included), "
+                              "any world-episode of v24's frozen gradient, evaluation or timing list, a world outside "
+                              "the train split or without a recorded bar",
+            "list": fz["eval"]},
+        "directions": {"names": list(CONTRAST_DIRECTIONS), "source": dict(CONTRAST_SOURCE),
+                       "rule": "byte copies of the references' unit directions (gates); no re-estimation; the "
+                               "random ones must equal random_direction(n, 'gates', k), k = 0..4, within "
+                               "random_atol (a sanity check: a re-draw's float64 renormalisation can differ in the "
+                               "last bit across hosts; the run plays the references' bytes)",
+                       "random_atol": RANDOM_ATOL},
+        "steps": {"steps": [list(s) for s in P_STEPS],
+                  "rule": "the references' calibrated ε of each arm (steps.json), no re-calibration; every arm on one "
+                          "gates calibration digest (EXP-0134's set); the stepped parameters therefore equal those "
+                          "EXP-0134 / EXP-0135 played, bit for bit (params_digest)",
+                  "frozen": fz["steps"]},
+        "evaluation": {
+            "arms": "base; per direction (g0.5, random, random1..random4) the + 0.1 and + 0.3 arms (12); zero:gates "
+                    "(g0.5 at ε = 0) on the first zero_episodes (8)",
+            "draw_key": "DrawKey(world, episode, eval_replicate) in every arm, as v24",
+            "deployed": "m6_onpolicy.deployed_policies(stepped model, orderer)",
+            "flips": "on every gates row (stepped and zero): per gate type (restore, upgrade, expand) the differing "
+                     "gate bits that turn an investment on and off (v25's columns); descriptive",
+            "zero_signature": list(ZERO_SIGNATURE)},
+        "validity": [
+            "the zero-step arm equals the base on the full ZERO_SIGNATURE (no differing gate bit, no differing turn "
+            "decision), else invalid, exit 2",
+            "every planned row present once; flip counts sum to the differing bits",
+            "a real contrast refuses: v24, v25 or v26 not matching its pin or the code; a reference file not "
+            "EXP-0134's / EXP-0135's; the rebuilt list or the references' steps not v26's frozen ones; an input or "
+            "checkpoint hash not v24's; a world-episode colliding as above; a source commit that is not 40-hex; a "
+            "sizes.json the rule does not reproduce or not on v26's costs; dry-run filters",
+            "no model is saved"],
+        "readings": {
+            "format": CONTRAST_READING_FORMAT, "thresholds": contrast_thresholds(),
+            "P": "v24's P per direction: mean over episodes of the average Δ units over its played + arms, Δ against "
+                 "the contrast's own base row; SE ddof 1 over episodes",
+            "R5": "per episode the mean P_e over the defined random directions k = 0..4",
+            "D": "D_e = P_e(g0.5) − R5_e on the episodes both hold; SE over episodes",
+            "contrast": {
+                "gradient_beats_random": "D > 0 and D >= beats_se x SE, and P(g0.5) > P of each defined random "
+                                         "direction (rank clause), and at g0.5's + arms deaths <= the base's and the "
+                                         "run-down share <= the base's",
+                "gradient_below_random": "D < 0 and D <= −below_se x SE",
+                "gradient_equals_random": "otherwise; the failed clauses are named (D, rank, side effect)"},
+            "edge_rules": [
+                "a void + arm drops out of its direction's P; both void -> P undefined (none is void in the "
+                "references)",
+                "an undefined random direction is left out of R5 and of the rank clause; D undefined (no g0.5 or no "
+                "random + arm, < 2 episodes) -> gradient_equals_random",
+                "below is checked first; bounds inclusive (>= / <=); D > 0, D < 0 and the rank are strict",
+                "deaths and run-down are counted as episodes over the episodes the arm shares with the base, on "
+                "g0.5's + arms; starvation is reported, not a clause",
+                "an invalid run gives no reading; a dry run is marked not a reading"],
+            "reported": ["P(g0.5) and each random direction's P against the base, with the world-clustered SE",
+                         "R5 and the SD of the random P across the 5 directions",
+                         "D, R5 and P(g0.5) without the 1 and 2 episodes of largest |value|",
+                         "D and R5 on the training reward",
+                         "per arm Δ units, Δ reward, deaths, run-down, starvation, gate and turn differ shares",
+                         "per direction the deployed ON / OFF flip shares"],
+            "leads": dict(CONTRAST_LEADS)},
+        "size_rule": {
+            "costs": "per item the larger of EXP-0134's and EXP-0135's measured mean row seconds (eval_rows.jsonl, "
+                     "SHA-256 above): a base episode, a gates stepped episode; the zero step as a stepped episode; no "
+                     "new timing seed",
+            "frozen_costs": fz["costs"],
+            "estimate": "CPU-s = n (base + 12 stepped) + zero_episodes x stepped; wall = max(CPU-s / pod_workers, the "
+                        "longest episode task); billed = (wall + setup_seconds) x pod_workers / 3600",
+            "billed_so_far_vcpu_h": CONTRAST_BILLED_SO_FAR, "tranche_vcpu_h": ccfg.tranche_vcpu_h,
+            "limit": "(tranche_vcpu_h − billed so far) / stop_factor",
+            "stop": "min(stop_factor x estimate, tranche_vcpu_h − billed so far)",
+            "cuts": "none: an estimate above the limit means the contrast does not run (exit 3), and it goes to the "
+                    "supervisor",
+            "at_registration": {"estimate_vcpu_h": est["estimate"]["billed_vcpu_h"], "limit_vcpu_h": est["limit_vcpu_h"],
+                                "stop_vcpu_h": est["stop_vcpu_h"], "run": est["run"]}},
+        "decisions_2026_11_27": DECISIONS_V26,
+    }
+
+
+def prereg_v26_problems(path: Path | None = None, pinned: str | None = None) -> list[str]:
+    """A real contrast needs the pinned v26, equal to the document the code writes on v26's own frozen values."""
+    from ..eval.provenance import sha256_file
+
+    path = PREREG_V26_PATH if path is None else Path(path)
+    pinned = PREREG_V26_SHA256 if pinned is None else pinned
+    if pinned is None:
+        return ["no pinned m6_prereg_v26.json (task 5.1)"]
+    if not path.exists() or sha256_file(str(path)) != pinned:
+        return [f"{path.name} does not match its pinned SHA-256"]
+    doc = json.loads(path.read_text())
+    if doc.get("format") != PREREG_V26_FORMAT:
+        return [f"{path.name} is not a {PREREG_V26_FORMAT} document"]
+    try:
+        code = json.loads(json.dumps(registered_prereg_v26(v26_frozen(doc))))
+    except (KeyError, TypeError, ValueError) as e:
+        return [f"{path.name} cannot be rebuilt ({e!r})"]
+    diff = sorted(k for k in set(doc) | set(code) if doc.get(k) != code.get(k))
+    return [f"the v26 pre-registration differs from the code in {diff}"] if diff else []
+
+
+def v26_frozen(doc: Mapping[str, Any]) -> dict[str, Any]:
+    """The frozen values a v26 document holds (list, steps, costs)."""
+    return {"eval": doc["world_episodes"]["list"], "steps": doc["steps"]["frozen"],
+            "costs": doc["size_rule"]["frozen_costs"]}
+
+
+def freeze_v26(inp: Inputs, exp0134: str | Path, exp0135: str | Path, path: Path | None = None) -> str:
+    """Write v26 from the code, the registered inputs and the pinned references (refused on any reference, input
+    or list problem, or v24 / v25 off their pins); returns its SHA-256, to pin in PREREG_V26_SHA256."""
+    from ..eval.provenance import sha256_file
+
+    refs = {"exp0134": load_contrast_ref(exp0134, "exp0134", rows=True),
+            "exp0135": load_contrast_ref(exp0135, "exp0135", rows=True)}
+    ccfg = contrast_config()
+    p = contrast_ref_problems(refs, ccfg, dry_run=False) + input_problems(inp)
+    if PREREG_V24_SHA256 is None or prereg_problems():
+        p.append("v24 does not match its pin")
+    if PREREG_V25_SHA256 is None or prereg_v25_problems():
+        p.append("v25 does not match its pin")
+    frozen = registered_frozen_v26(inp, refs) if not p else None
+    if frozen is not None:
+        p += contrast_list_problems(inp, frozen["eval"], dry_run=False)
+    if p:
+        raise Refused("cannot freeze v26: " + "; ".join(p))
+    path = PREREG_V26_PATH if path is None else Path(path)
+    path.write_text(json.dumps(registered_prereg_v26(frozen), indent=1, sort_keys=True, ensure_ascii=False) + "\n")
+    return sha256_file(str(path))
+
+
+def contrast_real_problems(inp: Inputs, refs: Mapping[str, ContrastRef], ccfg: CHConfig,
+                           ev: Sequence[Sequence[Any]], source_commit: str) -> list[str]:
+    """D13 / D9 for a real contrast: the three pins (and the code equal to them), the inputs, a 40-hex source
+    commit, the references, the rebuilt list and the references' steps equal to v26's frozen ones, the list's
+    collision checks."""
+    p = prereg_problems() + prereg_v25_problems() + prereg_v26_problems() + input_problems(inp)
+    if not (len(source_commit) == 40 and all(ch in "0123456789abcdef" for ch in source_commit)):
+        p.append("--source-commit is not a 40-hex commit")
+    p += contrast_ref_problems(refs, ccfg, dry_run=False)
+    if PREREG_V26_PATH.exists() and not prereg_v26_problems():
+        fz = v26_frozen(json.loads(PREREG_V26_PATH.read_text()))
+        if [[str(w), int(e)] for w, e in ev] != fz["eval"]:
+            p.append("the contrast list differs from v26's frozen list")
+        if not p and frozen_steps(contrast_steps(refs, ccfg)) != fz["steps"]:
+            p.append("the references' steps differ from v26's frozen steps")
+    return p + contrast_list_problems(inp, ev, dry_run=False)
+
+
+def contrast_registered_config(dry_run: bool) -> CHConfig:
+    """The pinned v26's config for a real contrast (v24 and v25 pinned too); `contrast_config()` for a dry run."""
+    if not dry_run:
+        p = prereg_problems() + prereg_v25_problems() + prereg_v26_problems()
+        if p:
+            _refuse("not a valid real contrast (" + "; ".join(p) + "); pass --dry-run")
+        return CHConfig.from_dict(json.loads(PREREG_V26_PATH.read_text())["config"])
+    return contrast_config()
+
+
+def _apply_contrast_filters(ccfg: CHConfig, a: argparse.Namespace, refs: Mapping[str, ContrastRef]) -> CHConfig:
+    """Dry run: the filters, the references' horizon and draw replicate (which must agree), and only the arms the
+    references hold (a tiny dry reference holds a few): the directions with a direction vector and an arm, then the
+    steps every one of them holds."""
+    c = CHConfig.from_dict(asdict(ccfg))
+    for k in ("eval_episodes", "zero_episodes"):
+        if getattr(a, k) is not None:
+            setattr(c, k, int(getattr(a, k)))
+    c.eval_floor = min(c.eval_floor, c.eval_episodes)
+    if a.directions is not None:
+        bad = sorted(set(a.directions.split(",")) - set(CONTRAST_DIRECTIONS))
+        if bad:
+            _refuse(f"unknown contrast directions {bad} (the contrast plays {list(CONTRAST_DIRECTIONS)})")
+        c.directions = [d for d in CONTRAST_DIRECTIONS if d in a.directions.split(",")]
+    if a.steps is not None:
+        c.steps = [[-1 if s.strip().startswith("-") else 1, abs(float(s))] for s in a.steps.split(",")]
+        if any(s < 0 for s, _t in c.steps):
+            _refuse("the contrast plays + steps only")
+    for k in CONTRAST_REF_KEYS:
+        vals = {json.dumps((r.plan.get("config") or {}).get(k)) for r in refs.values()}
+        if len(vals) != 1:
+            _refuse(f"the references disagree on {k}")
+        setattr(c, k, (refs["exp0134"].plan.get("config") or {}).get(k))
+
+    def holds(dn: str, s: Sequence[Any]) -> bool:
+        return arm_id(CHECK_ROLE, dn, int(s[0]), float(s[1])) in refs[CONTRAST_SOURCE[dn]].steps
+
+    c.directions = [d for d in c.directions if d in (refs[CONTRAST_SOURCE[d]].directions.get(CHECK_ROLE) or {})
+                    and any(holds(d, s) for s in c.steps)]
+    c.steps = [s for s in c.steps if all(holds(d, s) for d in c.directions)]
+    if not c.directions or not c.steps:
+        _refuse("the references hold no arm of the selected directions and steps")
+    c.zero_direction = c.directions[0]
+    return c
+
+
+def contrast_main(a: argparse.Namespace) -> int:
+    """--mode fresh-contrast-freeze / fresh-contrast-size / fresh-contrast-preflight / fresh-contrast (design.md
+    D13)."""
+    from ..eval.provenance import sha256_file
+
+    out = Path(a.out_dir) if a.out_dir else None
+    bad = [k for k in DRY_FILTERS if getattr(a, k) is not None and k not in CONTRAST_DRY_FILTERS]
+    if bad:
+        _refuse(f"{', '.join('--' + k.replace('_', '-') for k in bad)}: not a contrast filter (the contrast takes "
+                "its horizon and draw replicate from the references)")
+    if a.mode == "fresh-contrast-size":
+        if a.billed_vcpu_h is None or out is None or not (a.exp0134_run and a.exp0135_run):
+            _refuse("--exp0134-run, --exp0135-run, --billed-vcpu-h and --out-dir are required")
+        refs = {"exp0134": load_contrast_ref(a.exp0134_run, "exp0134", rows=True),
+                "exp0135": load_contrast_ref(a.exp0135_run, "exp0135", rows=True)}
+        ccfg = contrast_registered_config(a.dry_run)
+        if a.dry_run:
+            ccfg = _apply_contrast_filters(ccfg, a, refs)
+        p = contrast_ref_problems(refs, ccfg, a.dry_run)
+        if p:
+            _refuse("not valid references (" + "; ".join(p) + ")")
+        costs = contrast_costs(refs)
+        if not a.dry_run:
+            fz = v26_frozen(json.loads(PREREG_V26_PATH.read_text()))
+            if json.loads(json.dumps(costs)) != fz["costs"]:
+                _refuse("the references' measured costs differ from v26's frozen costs")
+        doc = contrast_size(costs, ccfg, a.billed_vcpu_h)
+        doc.update({"prereg_v26_sha256": PREREG_V26_SHA256, "prereg_v25_sha256": PREREG_V25_SHA256,
+                    "prereg_v24_sha256": PREREG_V24_SHA256, "dry_run": a.dry_run,
+                    "costs_sha256": {n: r.sha256.get(COST_FILE) for n, r in refs.items()}})
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "sizes.json").write_text(json.dumps(doc, indent=1, default=float) + "\n")
+        print(f"[credit_horizon] contrast sizes run={doc['run']} estimate {doc['estimate']['billed_vcpu_h']:.2f} "
+              f"vCPU-h, limit {doc['limit_vcpu_h']:.2f}, stop {doc['stop_vcpu_h']:.2f}"
+              + (f"; {doc['reason']}" if doc["reason"] else ""), flush=True)
+        return 0 if doc["run"] else 3
+    inp = load_inputs(a.training_dir, a.atlas, a.exp0110, a.turn_models, a.start_models)
+    if a.mode == "fresh-contrast-preflight":
+        if not a.out:
+            _refuse("--out (notes/preflight-5.md) is required")
+        doc = contrast_preflight(inp, contrast_config())
+        Path(a.out).write_text(contrast_preflight_md(doc))
+        print(f"[credit_horizon] contrast preflight: {doc['usable']} usable fresh world-episodes, problems "
+              f"{doc['problems']}", flush=True)
+        return 0 if not doc["problems"] and doc["usable"] >= doc["need"] else 2
+    if not (a.exp0134_run and a.exp0135_run):
+        _refuse("--exp0134-run and --exp0135-run (the references' run directories) are required")
+    if a.mode == "fresh-contrast-freeze":
+        try:
+            print(freeze_v26(inp, a.exp0134_run, a.exp0135_run))
+        except Refused as e:
+            _refuse(str(e))
+        return 0
+    if out is None:
+        _refuse("--out-dir is required")
+    refs = {"exp0134": load_contrast_ref(a.exp0134_run, "exp0134"),
+            "exp0135": load_contrast_ref(a.exp0135_run, "exp0135")}
+    ccfg = contrast_registered_config(a.dry_run)
+    if a.dry_run:
+        ccfg = _apply_contrast_filters(ccfg, a, refs)
+    else:
+        sizes = json.loads(Path(a.sizes).read_text()) if a.sizes else None
+        if sizes is None:
+            _refuse("--sizes (sizes.json from --mode fresh-contrast-size) is required")
+        fz = v26_frozen(json.loads(PREREG_V26_PATH.read_text()))
+        p = contrast_sizes_problems(sizes, ccfg, fz["costs"])
+        if p:
+            _refuse("not a valid sizes.json (" + "; ".join(p) + ")")
+        ccfg = CHConfig.from_dict(sizes["config"])
+    ev = contrast_list(inp.train_worlds, ccfg, a.dry_run)
+    p = (contrast_ref_problems(refs, ccfg, True) + contrast_list_problems(inp, ev, True) if a.dry_run
+         else contrast_real_problems(inp, refs, ccfg, ev, a.source_commit))
+    if p:
+        _refuse("not a valid contrast (" + "; ".join(p) + ")")
+    spec = {"format": CONTRAST_FORMAT, "change": TAG, "mode": a.mode, "dry_run": a.dry_run,
+            "prereg_v24_sha256": PREREG_V24_SHA256, "prereg_v25_sha256": PREREG_V25_SHA256,
+            "prereg_v26_sha256": PREREG_V26_SHA256, "config": asdict(ccfg), "config_sha256": config_hash(ccfg),
+            "source_commit": a.source_commit or None, "stage": contrast_stage(a.dry_run),
+            "references": {"exp0134": str(a.exp0134_run), "exp0135": str(a.exp0135_run)},
+            "reference_sha256": {n: r.sha256 for n, r in refs.items()},
+            "sizes": a.sizes, "sizes_sha256": sha256_file(a.sizes) if a.sizes else None,
+            "inputs": {"turn_models_sha256": sha256_file(inp.turn_models),
+                       "start_models_sha256": sha256_file(inp.start_models),
+                       "calibration_sha256": sha256_file(inp.calibration_path),
+                       "training_worlds_hash": inp.ts.training.get("content_hash"), "atlas_hash": inp.atlas_hash}}
+    try:
+        run_contrast(inp, ccfg, refs, ev, out, a.workers, a.dry_run)
+    except Refused as e:
+        _refuse(str(e))
+    return finalize_contrast(out, spec)
+
+
 # --- CLI ---
 
 
@@ -3478,9 +4419,11 @@ def _apply_filters(cfg: CHConfig, a: argparse.Namespace) -> CHConfig:
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--mode", choices=("run", "timing", "size", "preflight", "recompute", "freeze", "random-check",
-                                       "random-check-size", "random-check-freeze"), required=True)
+                                       "random-check-size", "random-check-freeze", "fresh-contrast",
+                                       "fresh-contrast-size", "fresh-contrast-freeze", "fresh-contrast-preflight"),
+                    required=True)
     for x in ("--training-dir", "--atlas", "--exp0110", "--turn-models", "--start-models", "--out-dir", "--sizes",
-              "--timing", "--out", "--reference"):
+              "--timing", "--out", "--reference", "--exp0134-run", "--exp0135-run"):
         ap.add_argument(x)
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--source-commit", default="")
@@ -3502,6 +4445,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         _refuse(f"{', '.join('--' + k.replace('_', '-') for k in filters)} are dry-run filters; pass --dry-run")
     if a.mode.startswith("random-check"):
         return check_main(a)
+    if a.mode.startswith("fresh-contrast"):
+        return contrast_main(a)
     if a.mode == "size":
         if a.billed_vcpu_h is None:
             _refuse("--billed-vcpu-h (the tranche ledger's cumulative billed spend) is required")

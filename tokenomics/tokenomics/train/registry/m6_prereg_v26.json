@@ -1,0 +1,1146 @@
+{
+ "change": "add-credit-horizon-test",
+ "config": {
+  "calibration_seeds": 2,
+  "directions": [
+   "g0.5",
+   "random",
+   "random1",
+   "random2",
+   "random3",
+   "random4"
+  ],
+  "eval_episodes": 192,
+  "eval_floor": 192,
+  "eval_replicate": 100,
+  "grad_episodes": 0,
+  "grad_floor": 0,
+  "horizon": 100,
+  "kl_decisions": 600,
+  "minus_arms": false,
+  "pod_workers": 32,
+  "random_plus01": true,
+  "roles": [
+   "gates"
+  ],
+  "sample_seed": 2026112701,
+  "setup_seconds": 240.0,
+  "siblings": 4,
+  "steps": [
+   [
+    1,
+    0.1
+   ],
+   [
+    1,
+    0.3
+   ]
+  ],
+  "stop_factor": 1.5,
+  "tempered": false,
+  "tempered_episodes": 48,
+  "tempered_target": 0.3,
+  "tranche_vcpu_h": 40.0,
+  "zero_direction": "g0.5",
+  "zero_episodes": 8
+ },
+ "config_sha256": "203cbd9a3411d2cdf46cc8c290e94072dd3845df8549cc4a8eea9bed86438da0",
+ "decisions_2026_11_27": [
+  "user, 2026-11-27, after EXP-0135: run the fresh contrast, the γ 0.5 gates gradient against the random directions on fresh evaluation episodes, the contrast a pilot would need (D12)",
+  "supervisor, 2026-11-27, group 5 (D13, before any data): gates only; arms base, g0.5 (EXP-0134's unit direction and calibrated ε, no re-estimation) and the 5 random directions k = 0..4 (EXP-0134 / EXP-0135 directions and calibrated ε) at + KL 0.1 and + 0.3, on 192 fresh evaluation world-episodes of train-split worlds under a new stage name, collision-checked against every earlier stage incl. this change's gradient, evaluation and timing lists; deciding reading D = P(g0.5) − R5 per episode, gradient_beats_random iff D > 0, D >= 3 SE, P(g0.5) above each of the 5 random P and at g0.5's + arms deaths and run-down not above the base's; gradient_below_random iff D <= −3 SE; else gradient_equals_random naming the failed clause",
+  "supervisor, 2026-11-27, group 5 (tranche): raised from 30 to 40 vCPU-h under the user's 100 vCPU-h/day authority; the estimate from EXP-0134 / EXP-0135 measured costs, stop min(1.5 x estimate, tranche left)"
+ ],
+ "design": "design.md D13",
+ "directions": {
+  "names": [
+   "g0.5",
+   "random",
+   "random1",
+   "random2",
+   "random3",
+   "random4"
+  ],
+  "random_atol": 1e-12,
+  "rule": "byte copies of the references' unit directions (gates); no re-estimation; the random ones must equal random_direction(n, 'gates', k), k = 0..4, within random_atol (a sanity check: a re-draw's float64 renormalisation can differ in the last bit across hosts; the run plays the references' bytes)",
+  "source": {
+   "g0.5": "exp0134",
+   "random": "exp0134",
+   "random1": "exp0135",
+   "random2": "exp0135",
+   "random3": "exp0135",
+   "random4": "exp0135"
+  }
+ },
+ "evaluation": {
+  "arms": "base; per direction (g0.5, random, random1..random4) the + 0.1 and + 0.3 arms (12); zero:gates (g0.5 at ε = 0) on the first zero_episodes (8)",
+  "deployed": "m6_onpolicy.deployed_policies(stepped model, orderer)",
+  "draw_key": "DrawKey(world, episode, eval_replicate) in every arm, as v24",
+  "flips": "on every gates row (stepped and zero): per gate type (restore, upgrade, expand) the differing gate bits that turn an investment on and off (v25's columns); descriptive",
+  "zero_signature": [
+   "units",
+   "env_units",
+   "reward",
+   "rewards_digest",
+   "r_start",
+   "r_end",
+   "holding",
+   "dead",
+   "cycles",
+   "starve_share",
+   "fill_digest",
+   "demand_digest",
+   "shock_digest",
+   "params_digest",
+   "actions_digest"
+  ]
+ },
+ "extends": {
+  "rule": "every v24 rule not replaced here applies unchanged: the policy, the checkpoints and inputs, the deployed path, the draw key, the stepped model, the row columns, the zero signature, the void rule of P; v25's flip columns; a real contrast also refuses unless v24 and v25 match their pins",
+  "v24": {
+   "file": "m6_prereg_v24.json",
+   "sha256": "2320cfc53aee567c627b7a2cd27ea2b7d3c7293ebd52d7130a0c14c5761b0ddc"
+  },
+  "v25": {
+   "file": "m6_prereg_v25.json",
+   "sha256": "0f8e3865c8ae1d7a45df364c23e996ae53f27090fd3b12f9698cb245bbe08a57"
+  }
+ },
+ "format": "m6-prereg-v26",
+ "question": "on evaluation episodes no earlier run has seen, does the γ 0.5 gates gradient gain more consumer units than KL-matched random steps of F40's gates?",
+ "readings": {
+  "D": "D_e = P_e(g0.5) − R5_e on the episodes both hold; SE over episodes",
+  "P": "v24's P per direction: mean over episodes of the average Δ units over its played + arms, Δ against the contrast's own base row; SE ddof 1 over episodes",
+  "R5": "per episode the mean P_e over the defined random directions k = 0..4",
+  "contrast": {
+   "gradient_beats_random": "D > 0 and D >= beats_se x SE, and P(g0.5) > P of each defined random direction (rank clause), and at g0.5's + arms deaths <= the base's and the run-down share <= the base's",
+   "gradient_below_random": "D < 0 and D <= −below_se x SE",
+   "gradient_equals_random": "otherwise; the failed clauses are named (D, rank, side effect)"
+  },
+  "edge_rules": [
+   "a void + arm drops out of its direction's P; both void -> P undefined (none is void in the references)",
+   "an undefined random direction is left out of R5 and of the rank clause; D undefined (no g0.5 or no random + arm, < 2 episodes) -> gradient_equals_random",
+   "below is checked first; bounds inclusive (>= / <=); D > 0, D < 0 and the rank are strict",
+   "deaths and run-down are counted as episodes over the episodes the arm shares with the base, on g0.5's + arms; starvation is reported, not a clause",
+   "an invalid run gives no reading; a dry run is marked not a reading"
+  ],
+  "format": "m6-credit-horizon-fresh-contrast-reading-v1",
+  "leads": {
+   "gradient_beats_random": "On fresh evaluation episodes the γ 0.5 gates gradient beats the average KL-matched random step of F40's gates (and each of the 5 random directions) without more deaths or run-down: a short-horizon gates pilot may be proposed (D11: at 42 producers, after a power check there).",
+   "gradient_below_random": "On fresh evaluation episodes the γ 0.5 gates gradient gains fewer units than random KL-matched steps at these step sizes: no unit edge over random; its run-down relief is recorded. No gates pilot at 12 producers.",
+   "gradient_equals_random": "On fresh evaluation episodes the γ 0.5 gates gradient has no unit edge over random KL-matched steps at these step sizes; its run-down relief is recorded. No gates pilot at 12 producers."
+  },
+  "reported": [
+   "P(g0.5) and each random direction's P against the base, with the world-clustered SE",
+   "R5 and the SD of the random P across the 5 directions",
+   "D, R5 and P(g0.5) without the 1 and 2 episodes of largest |value|",
+   "D and R5 on the training reward",
+   "per arm Δ units, Δ reward, deaths, run-down, starvation, gate and turn differ shares",
+   "per direction the deployed ON / OFF flip shares"
+  ],
+  "thresholds": {
+   "beats_se": 3.0,
+   "below_se": 3.0,
+   "cluster": "world",
+   "gradient": "g0.5",
+   "p_steps": [
+    [
+     1,
+     0.1
+    ],
+    [
+     1,
+     0.3
+    ]
+   ],
+   "random": [
+    "random",
+    "random1",
+    "random2",
+    "random3",
+    "random4"
+   ],
+   "sensitivity_drop": [
+    1,
+    2
+   ]
+  }
+ },
+ "references": {
+  "equal_config_keys": [
+   "horizon",
+   "eval_replicate"
+  ],
+  "exp0134": {
+   "directions": [
+    "g0.5",
+    "random"
+   ],
+   "files_sha256": {
+    "directions.npz": "f1d6903468e3c46e8784e6ab4bf98d36d8a8865dc1616d244c360b499dc42283",
+    "eval_rows.jsonl": "b2156ea42dc951c8682b17b97e68f4b880de45da01b8f0d9f0a6f831597ddd76",
+    "plan.json": "75b7227af68bde2993038b73e5896c84251309d0ef91e5d3884ecd38fc0ae14a",
+    "steps.json": "871f60a8aecdb1b7f823be42c4120f34b24e3e750ba34763670e7bc2a34fba6f"
+   },
+   "run": "EXP-0134 artifacts/run (task 3.1, commit d5a72de)"
+  },
+  "exp0135": {
+   "directions": [
+    "random1",
+    "random2",
+    "random3",
+    "random4"
+   ],
+   "files_sha256": {
+    "directions.npz": "72d73a24a3aca90161110b803802dec6bc72d5114becf20083da524d2f7a3c51",
+    "eval_rows.jsonl": "d8d697be542fc761802763a1c0d0ba8cb668210c4a9309c9680ed1612d5c424d",
+    "plan.json": "f4411a3c858dfc467fcb08b7fa1e360f0ec901a8a06cf232cee08882beca7a90",
+    "steps.json": "af1e6d27dc8943fd891bc905071990b09e9da340d8b0ed9a673803619e7af91d"
+   },
+   "run": "EXP-0135 artifacts/run (task 4.2, commit 476712b)"
+  },
+  "rule": "the run reads plan.json, steps.json and directions.npz of both (SHA-256 above); the size rule reads eval_rows.jsonl; no reference row enters the reading"
+ },
+ "size_rule": {
+  "at_registration": {
+   "estimate_vcpu_h": 11.490712423359174,
+   "limit_vcpu_h": 11.719999999999999,
+   "run": true,
+   "stop_vcpu_h": 17.236068635038762
+  },
+  "billed_so_far_vcpu_h": 22.42,
+  "costs": "per item the larger of EXP-0134's and EXP-0135's measured mean row seconds (eval_rows.jsonl, SHA-256 above): a base episode, a gates stepped episode; the zero step as a stepped episode; no new timing seed",
+  "cuts": "none: an estimate above the limit means the contrast does not run (exit 3), and it goes to the supervisor",
+  "estimate": "CPU-s = n (base + 12 stepped) + zero_episodes x stepped; wall = max(CPU-s / pod_workers, the longest episode task); billed = (wall + setup_seconds) x pod_workers / 3600",
+  "frozen_costs": {
+   "base_seconds": 9.121513062462327,
+   "measured": {
+    "exp0134": {
+     "base_rows": 192,
+     "base_seconds": 9.121513062462327,
+     "stepped_rows": 1536,
+     "stepped_seconds": 13.812817567517413
+    },
+    "exp0135": {
+     "base_rows": 192,
+     "base_seconds": 8.111806786805877,
+     "stepped_rows": 1536,
+     "stepped_seconds": 11.899182945355582
+    }
+   },
+   "rule": "per item the larger of EXP-0134's and EXP-0135's mean row seconds (base rows; gates stepped rows); the zero step costed as a stepped episode",
+   "stepped_seconds": 13.812817567517413
+  },
+  "limit": "(tranche_vcpu_h − billed so far) / stop_factor",
+  "stop": "min(stop_factor x estimate, tranche_vcpu_h − billed so far)",
+  "tranche_vcpu_h": 40.0
+ },
+ "steps": {
+  "frozen": {
+   "gates:g0.5:+0.1": {
+    "calibration_digest": "2eb8a53704eb5e9302b57240eae12544a04cbe1545f2882cca9e688a3a97f715",
+    "kl": 0.09999997304593004,
+    "source": "exp0134",
+    "step": 0.08847984219082745,
+    "void": false
+   },
+   "gates:g0.5:+0.3": {
+    "calibration_digest": "2eb8a53704eb5e9302b57240eae12544a04cbe1545f2882cca9e688a3a97f715",
+    "kl": 0.2999999687077191,
+    "source": "exp0134",
+    "step": 0.16613791641101316,
+    "void": false
+   },
+   "gates:random1:+0.1": {
+    "calibration_digest": "2eb8a53704eb5e9302b57240eae12544a04cbe1545f2882cca9e688a3a97f715",
+    "kl": 0.10000002941446004,
+    "source": "exp0135",
+    "step": 4.075085708203178,
+    "void": false
+   },
+   "gates:random1:+0.3": {
+    "calibration_digest": "2eb8a53704eb5e9302b57240eae12544a04cbe1545f2882cca9e688a3a97f715",
+    "kl": 0.3000001909125179,
+    "source": "exp0135",
+    "step": 10.492017422046017,
+    "void": false
+   },
+   "gates:random2:+0.1": {
+    "calibration_digest": "2eb8a53704eb5e9302b57240eae12544a04cbe1545f2882cca9e688a3a97f715",
+    "kl": 0.09999995639027096,
+    "source": "exp0135",
+    "step": 3.4245675843834977,
+    "void": false
+   },
+   "gates:random2:+0.3": {
+    "calibration_digest": "2eb8a53704eb5e9302b57240eae12544a04cbe1545f2882cca9e688a3a97f715",
+    "kl": 0.30000005557587506,
+    "source": "exp0135",
+    "step": 6.185684945824301,
+    "void": false
+   },
+   "gates:random3:+0.1": {
+    "calibration_digest": "2eb8a53704eb5e9302b57240eae12544a04cbe1545f2882cca9e688a3a97f715",
+    "kl": 0.09999991251594295,
+    "source": "exp0135",
+    "step": 3.1274088438965215,
+    "void": false
+   },
+   "gates:random3:+0.3": {
+    "calibration_digest": "2eb8a53704eb5e9302b57240eae12544a04cbe1545f2882cca9e688a3a97f715",
+    "kl": 0.3000002319249391,
+    "source": "exp0135",
+    "step": 6.164626092976649,
+    "void": false
+   },
+   "gates:random4:+0.1": {
+    "calibration_digest": "2eb8a53704eb5e9302b57240eae12544a04cbe1545f2882cca9e688a3a97f715",
+    "kl": 0.09999990680252419,
+    "source": "exp0135",
+    "step": 6.258282233387154,
+    "void": false
+   },
+   "gates:random4:+0.3": {
+    "calibration_digest": "2eb8a53704eb5e9302b57240eae12544a04cbe1545f2882cca9e688a3a97f715",
+    "kl": 0.299999997017682,
+    "source": "exp0135",
+    "step": 10.966099333885944,
+    "void": false
+   },
+   "gates:random:+0.1": {
+    "calibration_digest": "2eb8a53704eb5e9302b57240eae12544a04cbe1545f2882cca9e688a3a97f715",
+    "kl": 0.10000005785054214,
+    "source": "exp0134",
+    "step": 7.9262651077860244,
+    "void": false
+   },
+   "gates:random:+0.3": {
+    "calibration_digest": "2eb8a53704eb5e9302b57240eae12544a04cbe1545f2882cca9e688a3a97f715",
+    "kl": 0.3000001053129654,
+    "source": "exp0134",
+    "step": 14.629470423976311,
+    "void": false
+   }
+  },
+  "rule": "the references' calibrated ε of each arm (steps.json), no re-calibration; every arm on one gates calibration digest (EXP-0134's set); the stepped parameters therefore equal those EXP-0134 / EXP-0135 played, bit for bit (params_digest)",
+  "steps": [
+   [
+    1,
+    0.1
+   ],
+   [
+    1,
+    0.3
+   ]
+  ]
+ },
+ "task": "5.1 (frozen before the contrast's data; task 5.2 runs under it)",
+ "validity": [
+  "the zero-step arm equals the base on the full ZERO_SIGNATURE (no differing gate bit, no differing turn decision), else invalid, exit 2",
+  "every planned row present once; flip counts sum to the differing bits",
+  "a real contrast refuses: v24, v25 or v26 not matching its pin or the code; a reference file not EXP-0134's / EXP-0135's; the rebuilt list or the references' steps not v26's frozen ones; an input or checkpoint hash not v24's; a world-episode colliding as above; a source commit that is not 40-hex; a sizes.json the rule does not reproduce or not on v26's costs; dry-run filters",
+  "no model is saved"
+ ],
+ "world_episodes": {
+  "collision_rule": "refused: a duplicate, any episode among the first earlier_depth of an earlier stage on that world (this change's gradient, evaluation, timing and dry-run stages included), any world-episode of v24's frozen gradient, evaluation or timing list, a world outside the train split or without a recorded bar",
+  "dry_run_stage": "m6-credit-horizon-contrast-dry",
+  "earlier_depth": 64,
+  "earlier_stages": [
+   "",
+   "confirm",
+   "m4-es-train",
+   "m4-es-validate",
+   "m5-heldout",
+   "m6-collect-42",
+   "m6-drain",
+   "m6-f40-confirm",
+   "m6-turn-closed-loop",
+   "m6-turn-imit-v15-closed-loop",
+   "m6-turn-imit-v15-heldout",
+   "m6-turn-imit-42",
+   "m6-final-read",
+   "m6-final-heldout",
+   "m6-final-timing",
+   "m6-credit-horizon-grad",
+   "m6-credit-horizon-eval",
+   "m6-credit-horizon-timing",
+   "m6-credit-horizon-grad-dry",
+   "m6-credit-horizon-eval-dry",
+   "m6-credit-horizon-timing-dry",
+   "m6-credit-horizon-contrast-dry"
+  ],
+  "list": [
+   [
+    "ws-m4-es-train-v1-12-0010",
+    211517017
+   ],
+   [
+    "ws-atlas-v1-12-0254",
+    694733266
+   ],
+   [
+    "ws-atlas-v1-12-0352",
+    940687385
+   ],
+   [
+    "ws-m4-es-train-v1-12-0006",
+    607056981
+   ],
+   [
+    "ws-m4-es-train-v1-12-0008",
+    281353923
+   ],
+   [
+    "ws-atlas-v1-12-0361",
+    639791184
+   ],
+   [
+    "ws-atlas-v1-12-0111",
+    1215164384
+   ],
+   [
+    "ws-m4-es-train-v1-12-0045",
+    1659695807
+   ],
+   [
+    "ws-m4-es-train-v1-12-0040",
+    908236570
+   ],
+   [
+    "ws-atlas-v1-12-0392",
+    2076938599
+   ],
+   [
+    "ws-m4-es-train-v1-12-0046",
+    616816400
+   ],
+   [
+    "ws-atlas-v1-12-0344",
+    546572186
+   ],
+   [
+    "ws-m4-es-train-v1-12-0002",
+    1277162210
+   ],
+   [
+    "ws-atlas-v1-12-0302",
+    1406516008
+   ],
+   [
+    "ws-m4-es-train-v1-12-0019",
+    567097302
+   ],
+   [
+    "ws-m4-es-train-v1-12-0036",
+    1565472695
+   ],
+   [
+    "ws-m4-es-train-v1-12-0037",
+    563012650
+   ],
+   [
+    "ws-m4-es-train-v1-12-0014",
+    1308023879
+   ],
+   [
+    "ws-m4-es-train-v1-12-0044",
+    1712088471
+   ],
+   [
+    "ws-m4-es-train-v1-12-0029",
+    1280269764
+   ],
+   [
+    "ws-atlas-v1-12-0391",
+    1341315379
+   ],
+   [
+    "ws-m4-es-train-v1-12-0032",
+    1457379819
+   ],
+   [
+    "ws-m4-es-train-v1-12-0017",
+    1199361176
+   ],
+   [
+    "ws-atlas-v1-12-0436",
+    937490721
+   ],
+   [
+    "ws-atlas-v1-12-0483",
+    547929458
+   ],
+   [
+    "ws-m4-es-train-v1-12-0041",
+    1965997980
+   ],
+   [
+    "ws-m4-es-train-v1-12-0051",
+    1799426320
+   ],
+   [
+    "ws-m4-es-train-v1-12-0049",
+    1028558872
+   ],
+   [
+    "ws-m4-es-train-v1-12-0025",
+    1017970357
+   ],
+   [
+    "ws-atlas-v1-12-0155",
+    56041749
+   ],
+   [
+    "ws-m4-es-train-v1-12-0021",
+    1624651138
+   ],
+   [
+    "ws-atlas-v1-12-0139",
+    613457730
+   ],
+   [
+    "ws-m4-es-train-v1-12-0005",
+    348665771
+   ],
+   [
+    "ws-m4-es-train-v1-12-0053",
+    1935690520
+   ],
+   [
+    "ws-m4-es-train-v1-12-0011",
+    1846457612
+   ],
+   [
+    "ws-m4-es-train-v1-12-0004",
+    1258307613
+   ],
+   [
+    "ws-m4-es-train-v1-12-0013",
+    609134243
+   ],
+   [
+    "ws-m4-es-train-v1-12-0055",
+    1636460511
+   ],
+   [
+    "ws-atlas-v1-12-0176",
+    301660071
+   ],
+   [
+    "ws-m4-es-train-v1-12-0000",
+    1126197112
+   ],
+   [
+    "ws-m4-es-train-v1-12-0016",
+    1662602095
+   ],
+   [
+    "ws-atlas-v1-12-0005",
+    1565996407
+   ],
+   [
+    "ws-atlas-v1-12-0094",
+    893449713
+   ],
+   [
+    "ws-atlas-v1-12-0060",
+    1438713996
+   ],
+   [
+    "ws-m4-es-train-v1-12-0018",
+    1762820702
+   ],
+   [
+    "ws-atlas-v1-12-0308",
+    1894866496
+   ],
+   [
+    "ws-atlas-v1-12-0121",
+    1715958612
+   ],
+   [
+    "ws-m4-es-train-v1-12-0033",
+    1879851661
+   ],
+   [
+    "ws-m4-es-train-v1-12-0007",
+    1963505480
+   ],
+   [
+    "ws-m4-es-train-v1-12-0003",
+    1936139987
+   ],
+   [
+    "ws-m4-es-train-v1-12-0048",
+    1526651248
+   ],
+   [
+    "ws-m4-es-train-v1-12-0024",
+    152505851
+   ],
+   [
+    "ws-m4-es-train-v1-12-0030",
+    1660125994
+   ],
+   [
+    "ws-m4-es-train-v1-12-0034",
+    1500758781
+   ],
+   [
+    "ws-atlas-v1-12-0365",
+    359800956
+   ],
+   [
+    "ws-atlas-v1-12-0340",
+    1254028370
+   ],
+   [
+    "ws-atlas-v1-12-0408",
+    436733926
+   ],
+   [
+    "ws-atlas-v1-12-0230",
+    481999977
+   ],
+   [
+    "ws-m4-es-train-v1-12-0054",
+    632028823
+   ],
+   [
+    "ws-m4-es-train-v1-12-0022",
+    1399163667
+   ],
+   [
+    "ws-m4-es-train-v1-12-0050",
+    928175279
+   ],
+   [
+    "ws-m4-es-train-v1-12-0057",
+    18586437
+   ],
+   [
+    "ws-atlas-v1-12-0321",
+    1105201356
+   ],
+   [
+    "ws-m4-es-train-v1-12-0023",
+    1877024127
+   ],
+   [
+    "ws-m4-es-train-v1-12-0010",
+    1018432310
+   ],
+   [
+    "ws-atlas-v1-12-0254",
+    967011710
+   ],
+   [
+    "ws-atlas-v1-12-0352",
+    1974682312
+   ],
+   [
+    "ws-m4-es-train-v1-12-0006",
+    294037881
+   ],
+   [
+    "ws-m4-es-train-v1-12-0008",
+    1558421995
+   ],
+   [
+    "ws-atlas-v1-12-0361",
+    1575909035
+   ],
+   [
+    "ws-atlas-v1-12-0111",
+    2144899242
+   ],
+   [
+    "ws-m4-es-train-v1-12-0045",
+    174832910
+   ],
+   [
+    "ws-m4-es-train-v1-12-0040",
+    359421220
+   ],
+   [
+    "ws-atlas-v1-12-0392",
+    1547432238
+   ],
+   [
+    "ws-m4-es-train-v1-12-0046",
+    1292977261
+   ],
+   [
+    "ws-atlas-v1-12-0344",
+    662730964
+   ],
+   [
+    "ws-m4-es-train-v1-12-0002",
+    687477558
+   ],
+   [
+    "ws-atlas-v1-12-0302",
+    989510769
+   ],
+   [
+    "ws-m4-es-train-v1-12-0019",
+    551457884
+   ],
+   [
+    "ws-m4-es-train-v1-12-0036",
+    1906259769
+   ],
+   [
+    "ws-m4-es-train-v1-12-0037",
+    560633459
+   ],
+   [
+    "ws-m4-es-train-v1-12-0014",
+    1662227621
+   ],
+   [
+    "ws-m4-es-train-v1-12-0044",
+    1973417401
+   ],
+   [
+    "ws-m4-es-train-v1-12-0029",
+    1600931320
+   ],
+   [
+    "ws-atlas-v1-12-0391",
+    153240167
+   ],
+   [
+    "ws-m4-es-train-v1-12-0032",
+    1702520659
+   ],
+   [
+    "ws-m4-es-train-v1-12-0017",
+    833202219
+   ],
+   [
+    "ws-atlas-v1-12-0436",
+    1092929023
+   ],
+   [
+    "ws-atlas-v1-12-0483",
+    1255784800
+   ],
+   [
+    "ws-m4-es-train-v1-12-0041",
+    322641149
+   ],
+   [
+    "ws-m4-es-train-v1-12-0051",
+    1914990008
+   ],
+   [
+    "ws-m4-es-train-v1-12-0049",
+    150174505
+   ],
+   [
+    "ws-m4-es-train-v1-12-0025",
+    1611839086
+   ],
+   [
+    "ws-atlas-v1-12-0155",
+    1482926078
+   ],
+   [
+    "ws-m4-es-train-v1-12-0021",
+    914713076
+   ],
+   [
+    "ws-atlas-v1-12-0139",
+    579552108
+   ],
+   [
+    "ws-m4-es-train-v1-12-0005",
+    723074456
+   ],
+   [
+    "ws-m4-es-train-v1-12-0053",
+    125931952
+   ],
+   [
+    "ws-m4-es-train-v1-12-0011",
+    934969855
+   ],
+   [
+    "ws-m4-es-train-v1-12-0004",
+    945959954
+   ],
+   [
+    "ws-m4-es-train-v1-12-0013",
+    1091023776
+   ],
+   [
+    "ws-m4-es-train-v1-12-0055",
+    1120947273
+   ],
+   [
+    "ws-atlas-v1-12-0176",
+    554447621
+   ],
+   [
+    "ws-m4-es-train-v1-12-0000",
+    1583457677
+   ],
+   [
+    "ws-m4-es-train-v1-12-0016",
+    152617691
+   ],
+   [
+    "ws-atlas-v1-12-0005",
+    1129262617
+   ],
+   [
+    "ws-atlas-v1-12-0094",
+    994285905
+   ],
+   [
+    "ws-atlas-v1-12-0060",
+    1387977850
+   ],
+   [
+    "ws-m4-es-train-v1-12-0018",
+    845182889
+   ],
+   [
+    "ws-atlas-v1-12-0308",
+    1079315692
+   ],
+   [
+    "ws-atlas-v1-12-0121",
+    1475601019
+   ],
+   [
+    "ws-m4-es-train-v1-12-0033",
+    1681003303
+   ],
+   [
+    "ws-m4-es-train-v1-12-0007",
+    1767401368
+   ],
+   [
+    "ws-m4-es-train-v1-12-0003",
+    1830120508
+   ],
+   [
+    "ws-m4-es-train-v1-12-0048",
+    304521157
+   ],
+   [
+    "ws-m4-es-train-v1-12-0024",
+    940930047
+   ],
+   [
+    "ws-m4-es-train-v1-12-0030",
+    1150862656
+   ],
+   [
+    "ws-m4-es-train-v1-12-0034",
+    930793410
+   ],
+   [
+    "ws-atlas-v1-12-0365",
+    2126634118
+   ],
+   [
+    "ws-atlas-v1-12-0340",
+    1401064742
+   ],
+   [
+    "ws-atlas-v1-12-0408",
+    1161101901
+   ],
+   [
+    "ws-atlas-v1-12-0230",
+    261350508
+   ],
+   [
+    "ws-m4-es-train-v1-12-0054",
+    908585315
+   ],
+   [
+    "ws-m4-es-train-v1-12-0022",
+    1740952697
+   ],
+   [
+    "ws-m4-es-train-v1-12-0050",
+    366957757
+   ],
+   [
+    "ws-m4-es-train-v1-12-0057",
+    808857864
+   ],
+   [
+    "ws-atlas-v1-12-0321",
+    1089241710
+   ],
+   [
+    "ws-m4-es-train-v1-12-0023",
+    885677375
+   ],
+   [
+    "ws-m4-es-train-v1-12-0010",
+    1185637772
+   ],
+   [
+    "ws-atlas-v1-12-0254",
+    869184779
+   ],
+   [
+    "ws-atlas-v1-12-0352",
+    526426903
+   ],
+   [
+    "ws-m4-es-train-v1-12-0006",
+    1077957934
+   ],
+   [
+    "ws-m4-es-train-v1-12-0008",
+    1382762357
+   ],
+   [
+    "ws-atlas-v1-12-0361",
+    685843236
+   ],
+   [
+    "ws-atlas-v1-12-0111",
+    1129953535
+   ],
+   [
+    "ws-m4-es-train-v1-12-0045",
+    1705117403
+   ],
+   [
+    "ws-m4-es-train-v1-12-0040",
+    437626730
+   ],
+   [
+    "ws-atlas-v1-12-0392",
+    1147004454
+   ],
+   [
+    "ws-m4-es-train-v1-12-0046",
+    1999209978
+   ],
+   [
+    "ws-atlas-v1-12-0344",
+    1496540059
+   ],
+   [
+    "ws-m4-es-train-v1-12-0002",
+    261872519
+   ],
+   [
+    "ws-atlas-v1-12-0302",
+    1647632877
+   ],
+   [
+    "ws-m4-es-train-v1-12-0019",
+    391274725
+   ],
+   [
+    "ws-m4-es-train-v1-12-0036",
+    590511612
+   ],
+   [
+    "ws-m4-es-train-v1-12-0037",
+    692155862
+   ],
+   [
+    "ws-m4-es-train-v1-12-0014",
+    1789391765
+   ],
+   [
+    "ws-m4-es-train-v1-12-0044",
+    2094134845
+   ],
+   [
+    "ws-m4-es-train-v1-12-0029",
+    145011968
+   ],
+   [
+    "ws-atlas-v1-12-0391",
+    1749956432
+   ],
+   [
+    "ws-m4-es-train-v1-12-0032",
+    5203415
+   ],
+   [
+    "ws-m4-es-train-v1-12-0017",
+    1786040672
+   ],
+   [
+    "ws-atlas-v1-12-0436",
+    1313197971
+   ],
+   [
+    "ws-atlas-v1-12-0483",
+    1207265264
+   ],
+   [
+    "ws-m4-es-train-v1-12-0041",
+    627392913
+   ],
+   [
+    "ws-m4-es-train-v1-12-0051",
+    265215999
+   ],
+   [
+    "ws-m4-es-train-v1-12-0049",
+    532268522
+   ],
+   [
+    "ws-m4-es-train-v1-12-0025",
+    1893651297
+   ],
+   [
+    "ws-atlas-v1-12-0155",
+    1598607899
+   ],
+   [
+    "ws-m4-es-train-v1-12-0021",
+    1357923169
+   ],
+   [
+    "ws-atlas-v1-12-0139",
+    949416967
+   ],
+   [
+    "ws-m4-es-train-v1-12-0005",
+    1763174811
+   ],
+   [
+    "ws-m4-es-train-v1-12-0053",
+    138854542
+   ],
+   [
+    "ws-m4-es-train-v1-12-0011",
+    748635433
+   ],
+   [
+    "ws-m4-es-train-v1-12-0004",
+    1407659292
+   ],
+   [
+    "ws-m4-es-train-v1-12-0013",
+    2046231236
+   ],
+   [
+    "ws-m4-es-train-v1-12-0055",
+    688145656
+   ],
+   [
+    "ws-atlas-v1-12-0176",
+    1413841834
+   ],
+   [
+    "ws-m4-es-train-v1-12-0000",
+    211941912
+   ],
+   [
+    "ws-m4-es-train-v1-12-0016",
+    1230857803
+   ],
+   [
+    "ws-atlas-v1-12-0005",
+    143093542
+   ],
+   [
+    "ws-atlas-v1-12-0094",
+    648046371
+   ],
+   [
+    "ws-atlas-v1-12-0060",
+    1838864975
+   ],
+   [
+    "ws-m4-es-train-v1-12-0018",
+    1982021216
+   ],
+   [
+    "ws-atlas-v1-12-0308",
+    1102335243
+   ],
+   [
+    "ws-atlas-v1-12-0121",
+    1428761480
+   ],
+   [
+    "ws-m4-es-train-v1-12-0033",
+    1714286854
+   ],
+   [
+    "ws-m4-es-train-v1-12-0007",
+    425316991
+   ],
+   [
+    "ws-m4-es-train-v1-12-0003",
+    1972065591
+   ],
+   [
+    "ws-m4-es-train-v1-12-0048",
+    903843144
+   ],
+   [
+    "ws-m4-es-train-v1-12-0024",
+    1497958079
+   ],
+   [
+    "ws-m4-es-train-v1-12-0030",
+    1762101831
+   ],
+   [
+    "ws-m4-es-train-v1-12-0034",
+    1156343498
+   ],
+   [
+    "ws-atlas-v1-12-0365",
+    277486221
+   ],
+   [
+    "ws-atlas-v1-12-0340",
+    1947444403
+   ],
+   [
+    "ws-atlas-v1-12-0408",
+    1389259827
+   ],
+   [
+    "ws-atlas-v1-12-0230",
+    1298398938
+   ],
+   [
+    "ws-m4-es-train-v1-12-0054",
+    747585078
+   ],
+   [
+    "ws-m4-es-train-v1-12-0022",
+    371891967
+   ],
+   [
+    "ws-m4-es-train-v1-12-0050",
+    1015272709
+   ],
+   [
+    "ws-m4-es-train-v1-12-0057",
+    397794317
+   ],
+   [
+    "ws-atlas-v1-12-0321",
+    100638933
+   ],
+   [
+    "ws-m4-es-train-v1-12-0023",
+    920884252
+   ]
+  ],
+  "order_tag": "contrast",
+  "rule": "round_robin(train worlds, stage, 192, sample_seed, order_tag): worlds sorted by sha256(f'{sample_seed}|contrast|{world}'), episode j of every world before j + 1 (3 per world)",
+  "sample_seed": 2026112701,
+  "stage": "m6-credit-horizon-contrast"
+ }
+}
