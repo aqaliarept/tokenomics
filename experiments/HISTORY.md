@@ -1610,3 +1610,26 @@ across agents (≈ 1.1 orders per agent turn), so own-turn features cannot fix i
   edge is over the average random nudge (robust to outliers) and in run-down relief (every arm), not over the best
   random directions on units, and D's clustered t is 2.5. DIAGNOSTICS 40 updated.
 - **Cost.** 8.96 vCPU-h (estimate 11.49, stop 17.24); change ledger 31.38 of 40 (tranche raised from 30 for group 5).
+
+### Does M6's result hold on fresh worlds? (add-m6-independent-read, EXP-0137)
+- **The question.** EXP-0131's `better` was a second comparison on held-out worlds already played, and its 42-producer
+  worlds had informed later producer versions. On worlds nobody had played, at both 12 and 42 producers, is F40 + v15
+  heads at least level with k5_rf5 + MWWk?
+- **Setup.** Fresh draws under atlas `m6-indep-v1` (pools 192 / 96), kept in draw order while ρ > 0.28 and, on two
+  screening episodes played by the bar only, the bar alive and below 0.95 fill: 48 worlds at 12, 24 at 42. The
+  selection was hashed and locked before any reading episode; every arm, the bar included, then played two other
+  episodes × replicates 0 / 1 (director decision: selection rows are never reading rows). Rule frozen in v27: D5's
+  `better` / `parity` / `short` with a floor of 3 SE over worlds and the deaths / run-down / starvation guards; both
+  sizes decide.
+- **Result: `confirmed`, `better` at both sizes.** 12: +478.7 units (+13.5%, floor 234.9), ahead on 45 / 48 worlds;
+  42: +2,785.5 (+8.9%, floor 1,508.2), ahead on 23 / 24. No deaths in any arm; run-down share 0.380 vs 0.891 (12) and
+  0.240 vs 0.823 (42); starvation share lower at both. No deficit cell; the gap rises with ρ tercile. The top quarter
+  of worlds carries 66% / 57% of the gap; without the top two worlds g stays above the floor.
+- **What carries it.** RL (F40 default turns − imitated start): +302.7 / +2,549.6, above floor at both sizes; the
+  imitated start alone is `better` by a hair at 12 and `parity` at 42. The v15 turn heads add +45.0 / +500.1, positive
+  but inside their floors (46.2 / 586.0); EXP-0131 also found them small (+49.9 at 12, a point estimate with no floor).
+- **Consequence (D10).** M6's result holds independently at both sizes. Gate candidacy for F40 + v15, and the roster
+  with k5_rf5 + MWWk such a gate needs, are the user's decisions; no roster, registry or champion file changed. Both
+  stages' seeds are now reserved. The gradient by reward term and the local reward share stay the next proposed step.
+- **Cost.** 9.32 vCPU-h on 16 vCPU (estimate 8.47, stop 12.70; 42-producer learned episodes ~1.6× the timing seed) +
+  0.155 timing; tranche 9.48 of 15.
