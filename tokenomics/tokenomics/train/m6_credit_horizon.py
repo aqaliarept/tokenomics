@@ -48,6 +48,13 @@ the size rule, the readings' thresholds and edge rules, the RNG keys, the hashes
 `m6_power`'s null. A real run (timing, run) refuses when v24 does not match its pin, when the document the code would
 write on v24's lists differs from the file, when its rebuilt lists differ from the frozen ones, or when an input
 hash differs. `--siblings` (dry runs only) plays fewer siblings per gradient seed.
+
+Task 4.1: the random-direction check (design.md D12, pre-registration v25 `registry/m6_prereg_v25.json`, pinned in
+`PREREG_V25_SHA256`). `--mode random-check --reference <EXP-0134 run dir>` plays 4 more random gates directions
+(k = 1..4) at + KL 0.1 / 0.3 on EXP-0134's 192 evaluation world-episodes, re-plays the base (equal to EXP-0134's
+row, else invalid) and one zero step, counts which way each changed gate decision went; reads R (the mean P over the
+4 new random directions; deciding) and reports k = 0 and D = P(g0.5) − R (supervisor 4.1). `--mode random-check-size` sizes it from EXP-0134's timing.json;
+`--mode recompute` dispatches on plan.json's `check`. v24's behaviour and rows are unchanged.
 """
 
 from __future__ import annotations
@@ -940,14 +947,16 @@ def turn_decision(env: Any, agent: str, turn: str, action: np.ndarray) -> Any:
 
 
 def _role_differ(pols: dict[str, Any], base: dict[str, Any], role: str, counts: list[int],
-                 turn_counts: dict[str, list[int]] | None = None) -> dict[str, Any]:
+                 turn_counts: dict[str, list[int]] | None = None,
+                 flips: dict[str, list[int]] | None = None) -> dict[str, Any]:
     """The arm's own policies, with the role's decisions compared on the arm's states with the base's (same
     observation; the orderer under the same keyed draw): counts = [differing, decisions]. Gates: each of the 3
     investment gate bits of every producing decision; orderer: every routed slot with >= 2 eligible producers.
     `turn_counts` (fund, accept): the greedy turn decisions that differ from the base's, compared as decisions,
     not raw scores (`turn_decision`); a gates step moves F40's trunk, which the v15 turn heads share. Replenish
     comes from the frozen `rep`, outside both roles, so it cannot differ on the same observation. The base's calls are pure (no env state, no generator draw; its
-    turn policies keep their own `TurnCache`); the zero-step arm checks it."""
+    turn policies keep their own `TurnCache`); the zero-step arm checks it. `flips` (gates, design.md D12): per gate
+    type (restore, upgrade, expand) the differing bits that turn an investment on (base off → arm on) and off."""
     from ..eval.rotation_routers import _slots
 
     out = dict(pols)
@@ -972,8 +981,13 @@ def _role_differ(pols: dict[str, Any], base: dict[str, Any], role: str, counts: 
             a = arm_p(env, agent)
             a0 = base_p(env, agent)
             k = env.spec_.num_inputs
-            counts[0] += int(np.sum((a[k:k + 3] > 0) != (a0[k:k + 3] > 0)))
+            on, on0 = a[k:k + 3] > 0, a0[k:k + 3] > 0
+            counts[0] += int(np.sum(on != on0))
             counts[1] += 3
+            if flips is not None:
+                for j in range(3):
+                    flips["on"][j] += int(bool(on[j]) and not bool(on0[j]))
+                    flips["off"][j] += int(bool(on0[j]) and not bool(on[j]))
             return a
 
         out["producing"] = producing
@@ -1050,13 +1064,14 @@ def play_arm(job: Mapping[str, Any], arm: Mapping[str, Any], model: op.F40Model,
     counts = [0, 0]
     turns: dict[str, list[int]] = {}
     observed = kind in ("stepped", "zero")
+    fl = {"on": [0, 0, 0], "off": [0, 0, 0]} if arm.get("flips") and observed and role == "gates" else None
     if kind == "tempered":
         pol = op.OnPolicy(m1, m1, o1, tempered_rng(job), EXPLORE_TEMPS)
         pols = {"producing": pol.producing, "ordering": pol.ordering, "fund": pol.fund, "accept": pol.accept}
     else:
         pols = op.deployed_policies(m1, o1)
         if observed:
-            pols = _role_differ(pols, op.deployed_policies(model, om), role, counts, turns)
+            pols = _role_differ(pols, op.deployed_policies(model, om), role, counts, turns, fl)
     ha = hashlib.sha256()
     pols = _recording(pols, ha)
     t0 = time.perf_counter()
@@ -1082,6 +1097,8 @@ def play_arm(job: Mapping[str, Any], arm: Mapping[str, Any], model: op.F40Model,
            "differ_share": (counts[0] / counts[1] if counts[1] else 0.0) if observed else None,
            "differ_turns": {t: turns.get(t, [0, 0]) for t in TURNS} if observed else None,
            "seconds": secs}
+    if arm.get("flips"):  # D12's arms only: a v24 row keeps its columns
+        row["flips"] = fl
     return row
 
 
@@ -1212,16 +1229,20 @@ def build_directions(out: Path, inp: Inputs, cfg: CHConfig, grad: Sequence[Seque
     model, om = _models({"turn_models": inp.turn_models, "replenish_models": inp.start_models})
     seeds = [load_npz(out / "grad" / f"grad_{w}_{int(e)}.npz") for w, e in grad]
     dirs = {r: directions(seeds, model, om, r) for r in ROLES}
-    path = out / "directions.npz"
+    _match_or_save_directions(out / "directions.npz", dirs, "the gradient set's directions")
+    return dirs
+
+
+def _match_or_save_directions(path: Path, dirs: Mapping[str, Mapping[str, np.ndarray]], what: str) -> None:
+    """Write directions.npz, or, resuming, refuse unless the file holds exactly `dirs` bit for bit."""
     if path.exists():
         old = load_directions(path)
         same = (set(old) == set(dirs) and all(set(old[r]) == set(dirs[r]) and all(
             np.array_equal(old[r][k], dirs[r][k]) for k in dirs[r]) for r in dirs))
         if not same:
-            raise Refused("directions.npz differs from the gradient set's directions: refusing to resume")
+            raise Refused(f"directions.npz differs from {what}: refusing to resume")
     else:
         save_directions(path, dirs)
-    return dirs
 
 
 def _cal_tasks(inp: Inputs, cfg: CHConfig, grad: Sequence[Sequence[Any]], out: Path, dry_run: bool,
@@ -1852,6 +1873,8 @@ def _close(a: Any, b: Any) -> bool:
 def recompute(out: Path) -> int:
     """Rebuild reading.json from the pulled rows, steps and npz; MATCH or MISMATCH. Exit 0 only on MATCH of a
     valid run; a MISMATCH, or an invalid run (D9), exits 2."""
+    if json.loads((out / "plan.json").read_text()).get("check") == CHECK:
+        return recompute_check(out)
     doc, _rows, _grows, _steps = readings_doc(out)
     old = json.loads((out / "reading.json").read_text())
     same = _close(doc, old)
@@ -2438,6 +2461,979 @@ def freeze(inp: Inputs, path: Path | None = None) -> str:
     return sha256_file(str(path))
 
 
+# === task 4.1: the random-direction check (design.md D12; pre-registration v25) ===
+#
+# EXP-0134 read the gates `aligned` along γ 0.5, but its one random gates direction (k = 0) gained as many units.
+# D12 asks whether a KL-matched random step of F40's gates gains units in general: 4 more random directions
+# (k = 1..4, the same rule and seed formula as k = 0), each at + KL 0.1 and + 0.3 (v24's calibration), on EXP-0134's
+# 192 evaluation world-episodes with its draw key, plus the base re-played on all of them (it must equal EXP-0134's
+# base row exactly) and one zero step on 8. EXP-0134's rows (base, the gates' g0.5 / g0.8 / g0.99 / random arms)
+# enter the analysis unchanged; its run directory is a pinned reference.
+
+CHECK = "random"  # plan.json "check": a D12 directory (recompute dispatches on it)
+CHECK_FORMAT = "m6-credit-horizon-random-check-v1"
+CHECK_READING_FORMAT = "m6-credit-horizon-random-check-reading-v1"
+CHECK_ROLE = "gates"
+RANDOM_CHECK_K: tuple[int, ...] = (1, 2, 3, 4)
+CHECK_DIRECTIONS: tuple[str, ...] = tuple(f"random{k}" for k in RANDOM_CHECK_K)
+REF_RANDOM = "random"  # EXP-0134's gates random direction, k = RANDOM_K = 0
+REF_GRADIENTS: tuple[str, ...] = tuple(_gkey(gm) for gm in GAMMAS)
+RANDOM_SET: tuple[str, ...] = (REF_RANDOM, *CHECK_DIRECTIONS)  # the 5 random directions (reported: R5, spread)
+DECIDING_RANDOM: tuple[str, ...] = CHECK_DIRECTIONS  # fresh only (supervisor 4.1, option b): R and the count
+FLIP_DIRECTIONS: tuple[str, ...] = (*REF_GRADIENTS, *RANDOM_SET)  # the 8 gates directions of the flip table
+CONTRAST_GRADIENT = "g0.5"  # EXP-0134's deciding direction
+GAIN_SE = 3.0  # `perturbation_gain`: mean R >= 3 SE (and > 0)
+MIN_POSITIVE = 3  # ... and at least 3 of the 4 new random directions with P > 0
+CONTRAST_SE = 3.0  # reported only: D / SE against this bar is shown, never a label
+SENSITIVITY_DROP: tuple[int, ...] = (1, 2)  # the top-|value| episodes dropped (EXP-0134's sensitivity)
+GATE_TYPES: tuple[str, ...] = ("restore", "upgrade", "expand")  # the 3 investment gate bits, action order
+REF_FILES: tuple[str, ...] = ("plan.json", "steps.json", "directions.npz", "eval_rows.jsonl")
+REF_COPIED: tuple[str, ...] = ("plan.json", "steps.json", "eval_rows.jsonl")  # copied into the run directory
+# EXP-0134 artifacts/run (task 3.1, commit d5a72de) and artifacts/timing/timing.json (task 2.1)
+EXP0134_SHA256: dict[str, str] = {
+    "plan.json": "75b7227af68bde2993038b73e5896c84251309d0ef91e5d3884ecd38fc0ae14a",
+    "steps.json": "871f60a8aecdb1b7f823be42c4120f34b24e3e750ba34763670e7bc2a34fba6f",
+    "directions.npz": "f1d6903468e3c46e8784e6ab4bf98d36d8a8865dc1616d244c360b499dc42283",
+    "eval_rows.jsonl": "b2156ea42dc951c8682b17b97e68f4b880de45da01b8f0d9f0a6f831597ddd76"}
+EXP0134_TIMING_SHA256 = "7690b8b1e9320ced7d92508f2574da92a5fd68e27f7ed7c0d76879139ad1dbea"
+CHECK_BILLED_SO_FAR = 15.46  # the tranche ledger after task 3.1 (0.22 + 15.24)
+CHECK_REF_KEYS: tuple[str, ...] = ("horizon", "eval_replicate", "calibration_seeds", "kl_decisions", "sample_seed")
+# The reference guard (EXP-0134's base row, recorded on another machine): ZERO_SIGNATURE minus `actions_digest`,
+# which hashes raw float32 action bytes and can differ across hosts / torch builds on an identical episode (review
+# round 1 of task 4.1: EXP-0134's first evaluation base re-played locally matched every other field). The
+# zero-step arm, compared on the same machine, keeps the full ZERO_SIGNATURE.
+REF_SIGNATURE: tuple[str, ...] = tuple(k for k in ZERO_SIGNATURE if k != "actions_digest")
+CHECK_DRY_FILTERS: tuple[str, ...] = ("eval_episodes", "zero_episodes", "directions", "steps")
+PREREG_V25_PATH = Path(__file__).resolve().parent / "registry" / "m6_prereg_v25.json"
+PREREG_V25_SHA256: str | None = "0f8e3865c8ae1d7a45df364c23e996ae53f27090fd3b12f9698cb245bbe08a57"  # v25, task 4.1
+PREREG_V25_FORMAT = "m6-prereg-v25"
+DECISIONS_V25: list[str] = [
+    "user, 2026-11-27, after EXP-0134: run the random-direction check (4 more random gates directions) before any "
+    "pilot, ~7-8 vCPU-h inside the change's tranche",
+    "supervisor, 2026-11-27, task 4.1: D12 as written (gates only, k = 1..4 at + KL 0.1 / 0.3 on EXP-0134's 192 "
+    "evaluation world-episodes, base re-played and equal to EXP-0134's, zero step on 8, flip direction per gate "
+    "type, the reading R / D at 3 SE and >= 3 of 5); sized from EXP-0134's measured per-item costs, no new timing "
+    "seed",
+    "supervisor, 2026-11-27, task 4.1 (D12 vs the spec 'a post-hoc analysis motivates and never decides'; before "
+    "any check data): option (b), the deciding reading on fresh data only: R over k = 1..4, >= 3 SE, R > 0 and >= 3 "
+    "of those 4 with P > 0; k = 0 and the contrasts D = P(g0.5) − R and D5 = P(g0.5) − R5 are reported, never "
+    "deciding; a pilot citing 'gradient beats random' needs that contrast on fresh evaluation episodes. Also "
+    "approved: the R > 0 clause, no registered cut (exit 3), the check's own sizes.json, calibration costed at "
+    "42.6 s, flips on the calibration set for all 8 directions plus deployed flips for the 4 new ones",
+    "supervisor, 2026-11-27, task 4.1 review (D12 amendment, before any check data): the re-played base is compared "
+    "with EXP-0134's rows on REF_SIGNATURE = ZERO_SIGNATURE without actions_digest (raw float32 action bytes differ "
+    "across hosts / torch builds on an identical episode); params_digest, the rewards / fill / demand / shock "
+    "digests and every outcome stay in; the zero-step arm keeps the full ZERO_SIGNATURE (same machine); a preflight "
+    "plays the first evaluation episode's base beside the calibrations and refuses (exit 2) on a REF_SIGNATURE "
+    "difference before any evaluation episode",
+]
+CHECK_LEADS: dict[str, str] = {
+    "perturbation_gain": "Random KL-matched steps of F40's gates gain consumer units in general (4 fresh random "
+                         "directions): the gates' unit gain is a property of perturbing F40's gates, not of a "
+                         "gradient direction. No pilot. DIAGNOSTICS 40 gets the branch, and the flip-direction "
+                         "evidence (which way the changed gate decisions went) names the next diagnostic.",
+    "no_general_gain": "Random KL-matched steps of F40's gates do not gain units in general (4 fresh random "
+                       "directions): EXP-0134's random gain was one draw.",
+    "uncredited": "Either way the `aligned` reading's unit gain stays uncredited to the gradient: a pilot proposal "
+                  "citing \"gradient beats random\" needs that contrast on fresh evaluation episodes (D here re-uses "
+                  "EXP-0134's rows and is reported only).",
+}
+
+
+def check_config() -> CHConfig:
+    """D12's shape in v24's terms: the gates only, the 4 new random directions at + 0.1 and + 0.3, no gradient set
+    of its own, no − arms, no tempered subsample, the zero step on the first 8 of 192 evaluation episodes, no cut
+    (eval_floor = the full set). The keys in `CHECK_REF_KEYS` must equal the reference run's."""
+    return CHConfig(grad_episodes=0, eval_episodes=192, zero_episodes=8, tempered=False, minus_arms=False,
+                    roles=[CHECK_ROLE], directions=list(CHECK_DIRECTIONS), steps=[list(s) for s in P_STEPS],
+                    zero_direction=CHECK_DIRECTIONS[0], eval_floor=192, grad_floor=0)
+
+
+def ref_signature(row: Mapping[str, Any]) -> dict[str, Any]:
+    return {k: row.get(k) for k in REF_SIGNATURE}
+
+
+def check_k(direction: str) -> int:
+    """`random<k>` → k (`m6_power.direction`'s index)."""
+    if direction == REF_RANDOM:
+        return RANDOM_K
+    if not direction.startswith(REF_RANDOM) or not direction[len(REF_RANDOM):].isdigit():
+        raise ValueError(f"not a random direction: {direction!r}")
+    return int(direction[len(REF_RANDOM):])
+
+
+def check_thresholds() -> dict[str, Any]:
+    return {"gain_se": GAIN_SE, "min_positive": MIN_POSITIVE, "deciding_random": list(DECIDING_RANDOM),
+            "reported_random": list(RANDOM_SET), "contrast_se_reported": CONTRAST_SE,
+            "contrast_gradient": CONTRAST_GRADIENT,
+            "p_steps": [list(s) for s in P_STEPS], "sensitivity_drop": list(SENSITIVITY_DROP), "cluster": "world"}
+
+
+# --- the reference (EXP-0134's run directory) ---
+
+
+@dataclass
+class Reference:
+    plan: dict[str, Any]
+    steps: dict[str, dict[str, Any]]
+    rows: list[dict[str, Any]]
+    sha256: dict[str, str]
+    directions: dict[str, dict[str, np.ndarray]] | None
+
+
+def load_reference(path: str | Path) -> Reference:
+    """A pulled v24 run directory: plan.json, steps.json, eval_rows.jsonl (and directions.npz when present)."""
+    from ..eval.provenance import sha256_file
+
+    p = Path(path)
+    sha = {f: sha256_file(str(p / f)) for f in REF_FILES if (p / f).exists()}
+    with open(p / "eval_rows.jsonl") as fh:
+        rows = [json.loads(x) for x in fh if x.strip()]
+    return Reference(json.loads((p / "plan.json").read_text()), json.loads((p / "steps.json").read_text())["steps"],
+                     rows, sha, load_directions(p / "directions.npz") if (p / "directions.npz").exists() else None)
+
+
+def ref_arms() -> list[str]:
+    """The reference's arms the check reads: the + arms of the gates' g0.5 / g0.8 / g0.99 and random directions."""
+    return [arm_id(CHECK_ROLE, dn, s, t) for dn in (*REF_GRADIENTS, REF_RANDOM) for s, t in P_STEPS]
+
+
+def check_lists(ref: Reference, ccfg: CHConfig) -> dict[str, list[list[Any]]]:
+    """{"grad": the reference's gradient list (its first calibration_seeds give the calibration set), "eval": the
+    first eval_episodes of its evaluation list}."""
+    return {"grad": [[str(w), int(e)] for w, e in ref.plan["lists"]["grad"]],
+            "eval": [[str(w), int(e)] for w, e in ref.plan["lists"]["eval"][:ccfg.eval_episodes]]}
+
+
+def reference_problems(ref: Reference, ccfg: CHConfig, dry_run: bool) -> list[str]:
+    """The reference must be EXP-0134's run (a real check: its files' SHA-256s, a real run), share the check's
+    episode-shaping config, and hold a base row on every evaluation episode (and, real, every planned gates arm)."""
+    p = []
+    if not dry_run:
+        for f in REF_FILES:
+            if ref.sha256.get(f) != EXP0134_SHA256[f]:
+                p.append(f"--reference {f} is not EXP-0134's (SHA-256)")
+        if ref.plan.get("dry_run") is not False:
+            p.append("the reference is a dry run")
+    rc = ref.plan.get("config") or {}
+    for k in CHECK_REF_KEYS:
+        if rc.get(k) != getattr(ccfg, k):
+            p.append(f"config {k}: the check has {getattr(ccfg, k)!r}, the reference {rc.get(k)!r}")
+    ev = check_lists(ref, ccfg)["eval"]
+    if len(ev) < ccfg.eval_episodes:
+        p.append(f"the reference has {len(ev)} evaluation episodes, the check needs {ccfg.eval_episodes}")
+    have = {(str(r["world"]), int(r["episode"]), str(r["arm"])) for r in ref.rows}
+    need = ["base"] + ([] if dry_run else [a for a in ref_arms() if not (ref.steps.get(a) or {}).get("void", True)])
+    if not dry_run and any(a not in ref.steps for a in ref_arms()):
+        p.append(f"the reference has no step for {[a for a in ref_arms() if a not in ref.steps]}")
+    miss = [(w, e, a) for w, e in ev for a in need if (w, e, a) not in have]
+    if miss:
+        p.append(f"the reference misses {len(miss)} rows (first: {miss[0]})")
+    return p
+
+
+def calibration_match_problems(steps: Mapping[str, Mapping[str, Any]], ref_steps: Mapping[str, Mapping[str, Any]]
+                               ) -> list[str]:
+    """D12: the new steps are matched on EXP-0134's gates calibration set (one digest across both)."""
+    dg = {s["calibration_digest"] for s in ref_steps.values() if s["role"] == CHECK_ROLE}
+    new = {s["calibration_digest"] for s in steps.values() if s["role"] == CHECK_ROLE}
+    if len(dg) != 1:
+        return [f"the reference's gates steps carry {len(dg)} calibration digests"]
+    return [] if new <= dg else [f"the check's gates calibration set differs from the reference's ({sorted(new)} vs "
+                                 f"{sorted(dg)})"]
+
+
+def check_arms(ccfg: CHConfig, index: int, steps: Mapping[str, Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """`episode_arms` under the check's config (base, the non-void stepped arms, zero:gates on the first
+    zero_episodes), the gates arms marked to count flip directions."""
+    return [{**a, "flips": True} if a.get("role") == CHECK_ROLE else a for a in episode_arms(ccfg, index, steps)]
+
+
+def static_flips(model: op.F40Model, om: g.OrdererGNN, decisions: Sequence[Mapping[str, Any]], d: np.ndarray,
+                 step: float) -> dict[str, Any]:
+    """Descriptive (D12): on the gates calibration set (the start's states, not the deployed path), per gate type
+    the greedy gate bits (logit > 0) a step of `step` along `d` turns on and off."""
+    m1, o1 = stepped(model, om, CHECK_ROLE, d, float(step))
+    on, off, n = [0, 0, 0], [0, 0, 0], 0
+    with torch.no_grad():
+        for dec in decisions:
+            if dec.get("kind") != "prod":
+                continue
+            b0 = (op.decision_logp(model, dec, EXPLORE_TEMPS)[1]["_tl"] > 0).reshape(-1).tolist()
+            b1 = (op.decision_logp(m1, dec, EXPLORE_TEMPS)[1]["_tl"] > 0).reshape(-1).tolist()
+            n += 1
+            for j, (x0, x1) in enumerate(zip(b0, b1)):
+                on[j % 3] += int(x1 and not x0)
+                off[j % 3] += int(x0 and not x1)
+    return {"on": on, "off": off, "decisions": n}
+
+
+def static_flips_task(task: Mapping[str, Any]) -> dict[str, Any]:
+    torch.set_num_threads(1)
+    model, om = _models(task["calibration_jobs"][0])
+    decs, set_secs = _calibration_set(task, model, om)
+    t0 = time.perf_counter()
+    arms = {a["arm"]: {**static_flips(model, om, decs[CHECK_ROLE],
+                                      load_directions(a["directions"])[CHECK_ROLE][a["direction"]], a["step"]),
+                       "direction": a["direction"], "step": a["step"], "source": a["source"]} for a in task["arms"]}
+    doc = {"arms": arms, "calibration_digest": calibration_digest(CHECK_ROLE, decs[CHECK_ROLE]),
+           "seconds": time.perf_counter() - t0, "set_seconds": set_secs}
+    _write_atomic(Path(task["path"]), doc)
+    return {"path": task["path"], "seconds": doc["seconds"] + set_secs}
+
+
+def _copy_reference(ref_dir: Path, out: Path, sha: Mapping[str, str]) -> None:
+    """The reference's plan, steps and rows go into the run directory (recompute reads them there); a resumed run
+    refuses a copy whose SHA-256 differs."""
+    import shutil
+
+    from ..eval.provenance import sha256_file
+
+    rd = out / "reference"
+    rd.mkdir(parents=True, exist_ok=True)
+    for f in REF_COPIED:
+        dst = rd / f
+        if not dst.exists():
+            tmp = dst.with_name(dst.name + ".tmp")
+            shutil.copyfile(ref_dir / f, tmp)
+            os.replace(tmp, dst)
+        if sha256_file(str(dst)) != sha[f]:
+            raise Refused(f"reference/{f} differs from the reference's: refusing to resume")
+
+
+def run_check(inp: Inputs, ccfg: CHConfig, ref: Reference, ref_dir: Path, out: Path, workers: int,
+              dry_run: bool) -> dict[str, Any]:
+    """D12's phases, each resuming from its files: plan.json → reference/ → directions.npz → the calibrations (on
+    the reference's calibration set, digest equal to its gates steps') → static_flips.json → eval_plan.json →
+    segments/."""
+    out.mkdir(parents=True, exist_ok=True)
+    lists = check_lists(ref, ccfg)
+    ev, cal = lists["eval"], lists["grad"][:ccfg.calibration_seeds]
+    pdoc = json.loads(json.dumps({"check": CHECK, "format": CHECK_FORMAT, "config": asdict(ccfg),
+                                  "config_sha256": config_hash(ccfg), "dry_run": dry_run,
+                                  "lists": {"eval": ev, "calibration": cal}, "reference_sha256": ref.sha256,
+                                  "stages": stage_names(dry_run)}))
+    ppath = out / "plan.json"
+    if ppath.exists():
+        if json.loads(ppath.read_text()) != pdoc:
+            raise Refused("plan.json differs from this check's config, lists or reference: refusing to resume")
+    else:
+        _write_atomic(ppath, pdoc)
+    _copy_reference(ref_dir, out, ref.sha256)
+    model, om = _models({"turn_models": inp.turn_models, "replenish_models": inp.start_models})
+    n = sum(p.numel() for p in role_params(model, om, CHECK_ROLE))
+    if ref.directions is not None and REF_RANDOM in ref.directions.get(CHECK_ROLE, {}):
+        if not np.array_equal(ref.directions[CHECK_ROLE][REF_RANDOM], random_direction(n, CHECK_ROLE, RANDOM_K)):
+            raise Refused("the reference's gates random direction is not random_direction(k = 0)")
+    names = [d for d in CHECK_DIRECTIONS if d in ccfg.directions or d == ccfg.zero_direction]
+    _match_or_save_directions(out / "directions.npz",
+                              {CHECK_ROLE: {dn: random_direction(n, CHECK_ROLE, check_k(dn)) for dn in names}},
+                              "the check's random directions")
+    cals = calibrations(ccfg)
+    ctasks = _cal_tasks(inp, ccfg, cal, out, dry_run, cals)
+    w0, e0 = ev[0]
+    pjob = world_job(inp, w0, e0, ccfg, "credit_horizon_eval", dry_run)
+    pre = {"fn": "eval", "job": pjob, "arms": [{"arm": "base", "kind": "base", "role": None}], "tag": "preflight",
+           "directions": str(out / "directions.npz"), "path": str(out / "preflight" / f"{_safe(we_key(pjob))}.json")}
+    _pool(_check_task, [pre, *({"fn": "calibration", **t} for t in ctasks)], workers,
+          "calibrations + preflight base")
+    problems = preflight_problems(json.loads(Path(pre["path"]).read_text())["rows"][0], ref)
+    if problems:
+        raise Refused("; ".join(problems))
+    steps, problems = collect_steps(out, cals)
+    problems += calibration_match_problems(steps, ref.steps)
+    if problems:
+        raise Refused("; ".join(problems))
+    _write_atomic(out / "steps.json", {"steps": steps})
+    sf = [{"arm": a, "direction": a.split(":")[1], "step": float(ref.steps[a]["step"]), "source": "reference",
+           "directions": str(ref_dir / "directions.npz")}
+          for a in ref_arms() if a in ref.steps and not ref.steps[a]["void"] and ref.directions is not None
+          and a.split(":")[1] in ref.directions.get(CHECK_ROLE, {})]
+    sf += [{"arm": a, "direction": s["direction"], "step": float(s["step"]), "source": "check",
+            "directions": str(out / "directions.npz")} for a, s in steps.items() if not s["void"]]
+    static = {"fn": "static_flips", "calibration_jobs": ctasks[0]["calibration_jobs"],
+              "kl_decisions": ccfg.kl_decisions, "arms": sf, "path": str(out / "static_flips.json")}
+    plan = [[w, int(e), [a["arm"] for a in check_arms(ccfg, i, steps)]] for i, (w, e) in enumerate(ev)]
+    epath = out / "eval_plan.json"
+    if epath.exists():
+        if json.loads(epath.read_text())["plan"] != json.loads(json.dumps(plan)):
+            raise Refused("eval_plan.json differs from the arms this check would play: refusing to resume")
+    else:
+        _write_atomic(epath, {"plan": plan})
+    tasks = []
+    for i, (w, e) in enumerate(ev):
+        job = world_job(inp, w, e, ccfg, "credit_horizon_eval", dry_run)
+        tasks.append({"job": job, "arms": check_arms(ccfg, i, steps), "tag": "check",
+                      "directions": str(out / "directions.npz"),
+                      "path": str(out / "segments" / f"{_safe(we_key(job))}__check.json")})
+    tasks.sort(key=lambda t: -len(t["arms"]))  # the zero-step episodes first
+    _pool(_check_task, [static, *tasks], workers, "static flips + evaluation arms")
+    return {"plan": plan, "steps": steps}
+
+
+def _check_task(task: Mapping[str, Any]) -> dict[str, Any]:
+    """The check's pool tasks: the calibrations (with the preflight base beside them), the static flips (one task,
+    beside the episodes) and the episodes."""
+    fn = task.get("fn")
+    return (static_flips_task(task) if fn == "static_flips" else calibration_task(task) if fn == "calibration"
+            else eval_task(task))
+
+
+def preflight_problems(row: Mapping[str, Any], ref: Reference) -> list[str]:
+    """Refuse before any evaluation episode when the first episode's re-played base differs from the reference's
+    on REF_SIGNATURE (a host or build that does not reproduce EXP-0134 costs the calibration wave, not the run)."""
+    rb = next((r for r in ref.rows if r["arm"] == "base" and (str(r["world"]), int(r["episode"]))
+               == (str(row["world"]), int(row["episode"]))), None)
+    if rb is None:
+        return [f"preflight: the reference has no base row on {row['world']}|{row['episode']}"]
+    diff = sorted(k for k in REF_SIGNATURE if row.get(k) != rb.get(k))
+    return [f"preflight: the re-played base differs from the reference's on {row['world']}|{row['episode']} in "
+            f"{diff}"] if diff else []
+
+
+def collect_check(out: Path) -> tuple[list[dict[str, Any]], Reference, dict[str, Any], list[str]]:
+    """(the check's rows, the copied reference, its steps, validity problems). Invalid (D12): a copied reference
+    file whose SHA-256 differs from the plan's, a missing or doubled row, a calibration missing or on another
+    calibration set, a re-played base row whose signature differs from the reference's base row, a zero-step arm
+    that differs from the base, a row whose flip counts do not sum to its differing gate bits."""
+    from ..eval.provenance import sha256_file
+
+    pdoc = json.loads((out / "plan.json").read_text())
+    ccfg = CHConfig.from_dict(pdoc["config"])
+    problems: list[str] = []
+    rd = out / "reference"
+    for f in REF_COPIED:
+        if not (rd / f).exists() or sha256_file(str(rd / f)) != pdoc["reference_sha256"].get(f):
+            problems.append(f"reference/{f} is missing or differs from the plan's SHA-256")
+    ref = load_reference(rd) if all((rd / f).exists() for f in REF_COPIED) else Reference({}, {}, [], {}, None)
+    steps, sp = collect_steps(out, calibrations(ccfg))
+    problems += sp + (calibration_match_problems(steps, ref.steps) if ref.steps else [])
+    epath = out / "eval_plan.json"
+    plan = json.loads(epath.read_text())["plan"] if epath.exists() else []
+    if not plan:
+        problems.append("no eval_plan.json")
+    rows: list[dict[str, Any]] = []
+    for p in sorted((out / "segments").glob("*.json")) if (out / "segments").exists() else []:
+        rows += json.loads(p.read_text())["rows"]
+    got: dict[tuple[str, int, str], dict[str, Any]] = {}
+    for r in rows:
+        k = (str(r["world"]), int(r["episode"]), str(r["arm"]))
+        if k in got:
+            problems.append(f"row {k} appears twice")
+        got[k] = r
+    missing = [(w, int(e), a) for w, e, arms in plan for a in arms if (w, int(e), a) not in got]
+    if missing:
+        problems.append(f"{len(missing)} planned rows are missing (first: {missing[0]})")
+    ref_base = {(str(r["world"]), int(r["episode"])): r for r in ref.rows if r["arm"] == "base"}
+    for w, e, arms in plan:
+        base, rb = got.get((w, int(e), "base")), ref_base.get((w, int(e)))
+        if rb is None:
+            problems.append(f"the reference has no base row on {w}|{e}")
+        elif base is not None and ref_signature(base) != ref_signature(rb):
+            problems.append(f"the re-played base differs from the reference's on {w}|{e}")
+        for a in arms:
+            r = got.get((w, int(e), a))
+            if r is None or r["kind"] == "base":
+                continue
+            if r.get("flips") is not None and sum(r["flips"]["on"]) + sum(r["flips"]["off"]) != r["differ"][0]:
+                problems.append(f"{a} on {w}|{e}: flip counts do not sum to its differing gate bits")
+            if r["kind"] == "zero" and base is not None and (
+                    signature(r) != signature(base) or (r["differ"] or [0])[0] != 0
+                    or any(c[0] for c in (r.get("differ_turns") or {}).values())):
+                problems.append(f"zero-step arm {a} differs from the base on {w}|{e}")
+    rows.sort(key=lambda r: (str(r["world"]), int(r["episode"]), str(r["arm"])))
+    return rows, ref, steps, problems
+
+
+# --- D12's statistics and reading ---
+
+
+def clustered_se(vals: Mapping[tuple[str, int], float]) -> float | None:
+    """The SE of the mean with episodes clustered by world (CR1 sandwich: sqrt(G / (G − 1) · Σ_g S_g²) / n, S_g =
+    the world's sum of deviations from the mean); reported, never deciding."""
+    keys = list(vals)
+    n = len(keys)
+    if n < 2:
+        return None
+    m = fmean(float(vals[k]) for k in keys)
+    sg: dict[str, float] = {}
+    for k in keys:
+        sg[k[0]] = sg.get(k[0], 0.0) + float(vals[k]) - m
+    if len(sg) < 2:
+        return None
+    return math.sqrt(len(sg) / (len(sg) - 1) * sum(v * v for v in sg.values())) / n
+
+
+def _vstat(vals: Mapping[tuple[str, int], float]) -> dict[str, Any]:
+    return {**_stat([float(vals[k]) for k in sorted(vals)]), "se_world": clustered_se(vals)}
+
+
+def drop_top(vals: Mapping[tuple[str, int], float], k: int) -> dict[str, Any]:
+    """EXP-0134's sensitivity: the statistic without the k episodes of largest |value|."""
+    top = sorted(vals, key=lambda x: (-abs(float(vals[x])), x))[:k]
+    st = _stat([float(vals[x]) for x in sorted(vals) if x not in top])
+    return {**st, "dropped": [f"{w}|{e}" for w, e in top],
+            "t": st["mean"] / st["se"] if st["se"] else None}
+
+
+def check_index(rows: Sequence[Mapping[str, Any]], ref: Reference, ev: Sequence[Sequence[Any]]
+                ) -> dict[tuple[str, int], dict[str, Mapping[str, Any]]]:
+    """Per evaluation episode: the reference's base and gates + arms, and the check's arms (its re-played base,
+    equal to the reference's when the run is valid, is left out: Δ is taken against the reference's base)."""
+    keep = set(ref_arms()) | {"base"}
+    want = {(str(w), int(e)) for w, e in ev}
+    idx = {k: v for k, v in _index([r for r in ref.rows if str(r["arm"]) in keep]).items() if k in want}
+    for r in rows:
+        k = (str(r["world"]), int(r["episode"]))
+        if r["arm"] != "base" and k in idx:
+            idx[k][str(r["arm"])] = r
+    return idx
+
+
+def check_directions(idx: Mapping[tuple[str, int], Mapping[str, Mapping[str, Any]]],
+                     steps_all: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Per gates direction (3 gradient, 5 random): its played + arms (v24: a void + arm drops out), the per-episode
+    P_e on units and training reward on the episodes holding the base and every one of them, and P's statistics."""
+    out: dict[str, dict[str, Any]] = {}
+    for dn in FLIP_DIRECTIONS:
+        arms = [a for a in (arm_id(CHECK_ROLE, dn, s, t) for s, t in P_STEPS)
+                if a in steps_all and not steps_all[a].get("void")]
+        eps = _paired(idx, arms, "base") if arms else []
+        per = {o: {k: _avg_p(idx, k, arms, o) for k in eps} for o in OUTCOMES}
+        out[dn] = {"source": "check" if dn in CHECK_DIRECTIONS else "reference", "p_arms": arms,
+                   "k": check_k(dn) if dn in RANDOM_SET else None, "per_episode": per,
+                   "p_units": _vstat(per["units"]), "p_reward": _vstat(per["reward"])}
+    return out
+
+
+def r_values(dirs: Mapping[str, Mapping[str, Any]], o: str = "units", over: Sequence[str] = DECIDING_RANDOM
+             ) -> tuple[dict[tuple[str, int], float], list[str]]:
+    """(R_e = the mean over the defined directions of `over` of P_e, on the episodes every one of them holds; the
+    defined directions). A direction is defined when its P has at least one episode. Deciding: the 4 fresh
+    directions; `over=RANDOM_SET` gives the reported 5-direction mean (k = 0 included)."""
+    defined = [dn for dn in over if dirs[dn]["per_episode"][o]]
+    if not defined:
+        return {}, []
+    eps = set.intersection(*(set(dirs[dn]["per_episode"][o]) for dn in defined))
+    return {k: fmean(dirs[dn]["per_episode"][o][k] for dn in defined) for k in sorted(eps)}, defined
+
+
+def d_values(dirs: Mapping[str, Mapping[str, Any]], r: Mapping[tuple[str, int], float], o: str = "units"
+             ) -> dict[tuple[str, int], float]:
+    """D_e = P_e(g0.5) − R_e, paired by episode (reported only: g0.5's rows are EXP-0134's, already seen)."""
+    pg = dirs[CONTRAST_GRADIENT]["per_episode"][o]
+    return {k: pg[k] - r[k] for k in sorted(set(pg) & set(r))}
+
+
+def check_reading(dirs: Mapping[str, Mapping[str, Any]], r_stat: Mapping[str, Any]) -> dict[str, Any]:
+    """D12 (supervisor 4.1, option b: fresh data only). `perturbation_gain` if mean R (over the 4 new random
+    directions) > 0 and >= 3 SE and at least 3 of those 4 have P > 0 (an undefined P is not > 0); else
+    `no_general_gain`, naming each failed clause. k = 0 and every contrast are reported, never deciding."""
+    failed = []
+    if r_stat.get("se") is None:
+        failed.append("R: undefined (no new random direction with a played + arm, or < 2 episodes)")
+    elif not (r_stat["mean"] > 0 and r_stat["mean"] >= GAIN_SE * r_stat["se"]):
+        failed.append(f"R: mean {r_stat['mean']:+.2f} is not > 0 and >= {GAIN_SE:g} SE ({r_stat['se']:.2f})")
+    pos = [dn for dn in DECIDING_RANDOM
+           if dirs[dn]["p_units"]["mean"] is not None and dirs[dn]["p_units"]["mean"] > 0]
+    if len(pos) < MIN_POSITIVE:
+        failed.append(f"positive new random directions: {len(pos)} of {len(DECIDING_RANDOM)} < {MIN_POSITIVE}")
+    return {"gain": "no_general_gain" if failed else "perturbation_gain", "failed_clauses": failed, "positive": pos}
+
+
+def check_leads(gain: str | None) -> str | None:
+    """design.md D12, "What each reading leads to"."""
+    return None if gain is None else f"{CHECK_LEADS[gain]} {CHECK_LEADS['uncredited']}"
+
+
+def _contrast(vals: Mapping[tuple[str, int], float]) -> dict[str, Any]:
+    """A reported contrast: its statistic and its t against the SE (never a label)."""
+    st = _vstat(vals)
+    return {**st, "t": st["mean"] / st["se"] if st["se"] else None,
+            "sensitivity": {f"drop_{k}": drop_top(vals, k) for k in SENSITIVITY_DROP}}
+
+
+def _flip_sum(xs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    on = [sum(int(x["on"][j]) for x in xs) for j in range(3)]
+    off = [sum(int(x["off"][j]) for x in xs) for j in range(3)]
+    tot = sum(on) + sum(off)
+    return {"on": on, "off": off, "flipped": tot, "on_share": sum(on) / tot if tot else None,
+            "on_share_by_type": {t: (on[j] / (on[j] + off[j]) if on[j] + off[j] else None)
+                                 for j, t in enumerate(GATE_TYPES)}}
+
+
+def flip_table(idx: Mapping[tuple[str, int], Mapping[str, Mapping[str, Any]]], dirs: Mapping[str, Mapping[str, Any]],
+               static: Mapping[str, Any] | None) -> dict[str, dict[str, Any]]:
+    """Descriptive (D12): per gates direction, the deployed flips (the check's rows; EXP-0134's carry none) and the
+    static flips on the calibration set (all 8 directions), each summed over the direction's + arms, next to P."""
+    out = {}
+    for dn in FLIP_DIRECTIONS:
+        arms = dirs[dn]["p_arms"]
+        dep = [r["flips"] for k in idx for a in arms for r in [idx[k].get(a)] if r is not None and r.get("flips")]
+        dec = sum(int(r["differ"][1]) for k in idx for a in arms for r in [idx[k].get(a)]
+                  if r is not None and r.get("flips"))
+        st = [static["arms"][a] for a in arms if static and a in static["arms"]]
+        out[dn] = {"p_units": dirs[dn]["p_units"]["mean"],
+                   "deployed": ({**_flip_sum(dep), "gate_bits": dec} if dep else None),
+                   "static": ({**_flip_sum(st), "decisions": sum(int(x["decisions"]) for x in st)} if st else None)}
+    return out
+
+
+def _pearson(xs: Sequence[float], ys: Sequence[float]) -> float | None:
+    if len(xs) < 3 or float(np.std(xs)) == 0.0 or float(np.std(ys)) == 0.0:
+        return None
+    return float(np.corrcoef(xs, ys)[0, 1])
+
+
+def analyse_check(rows: Sequence[Mapping[str, Any]], ref: Reference, steps: Mapping[str, Mapping[str, Any]],
+                  ccfg: CHConfig, ev: Sequence[Sequence[Any]], static: Mapping[str, Any] | None,
+                  problems: Sequence[str], dry_run: bool) -> dict[str, Any]:
+    """reading.json of a D12 check. An invalid run keeps its statistics and gives no reading."""
+    idx = check_index(rows, ref, ev)
+    steps_all = {**{a: s for a, s in ref.steps.items() if a in ref_arms()}, **steps}
+    dirs = check_directions(idx, steps_all)
+    r, defined = r_values(dirs)
+    r5, defined5 = r_values(dirs, over=RANDOM_SET)
+    r_rw, _ = r_values(dirs, "reward")
+    r_stat = _vstat(r)
+    rd = check_reading(dirs, r_stat)
+    status = "invalid" if problems else "valid"
+    means = [dirs[dn]["p_units"]["mean"] for dn in RANDOM_SET if dirs[dn]["p_units"]["mean"] is not None]
+    means4 = [dirs[dn]["p_units"]["mean"] for dn in DECIDING_RANDOM if dirs[dn]["p_units"]["mean"] is not None]
+    flips = flip_table(idx, dirs, static)
+    pts = [(f["static"]["on_share"], f["p_units"]) for f in flips.values()
+           if f["static"] and f["static"]["on_share"] is not None and f["p_units"] is not None]
+    arms = {}
+    for a in [*ref_arms(), *(x["arm"] for x in stepped_arms(ccfg))]:
+        if any(a in v for v in idx.values()):
+            arms[a] = {"step": (steps_all.get(a) or {}).get("step"), **arm_stats(idx, a)}
+    zero_eps = {(str(x["world"]), int(x["episode"])) for x in rows if x["arm"] == f"zero:{CHECK_ROLE}"}
+    reading = {"gain": rd["gain"]} if status == "valid" else None
+    doc = {"format": CHECK_READING_FORMAT, "change": TAG, "check": CHECK, "status": status, "problems": list(problems),
+           "dry_run": dry_run, "not_a_reading": dry_run, "note": "not a reading (dry run)" if dry_run else None,
+           "thresholds": check_thresholds(), "config_sha256": config_hash(ccfg), "episodes": len(idx),
+           "reading": reading,
+           "gain": {"reading": rd["gain"] if reading else None, "failed_clauses": rd["failed_clauses"],
+                    "positive": rd["positive"], "defined": defined},
+           "R": {"units": r_stat, "reward": _vstat(r_rw), "over": list(DECIDING_RANDOM),
+                 "sensitivity": {f"drop_{k}": drop_top(r, k) for k in SENSITIVITY_DROP}},
+           "reported": {
+               "note": "never deciding: k = 0 and g0.5 are EXP-0134 rows the post-hoc comparison used; a pilot "
+                       "citing 'gradient beats random' needs this contrast on fresh evaluation episodes",
+               "k0": {k: v for k, v in dirs[REF_RANDOM].items() if k != "per_episode"},
+               "R5": {**_vstat(r5), "over": defined5},
+               "D": {"gradient": CONTRAST_GRADIENT, "against": "R (k = 1..4)", **_contrast(d_values(dirs, r))},
+               "D5": {"gradient": CONTRAST_GRADIENT, "against": "R5 (k = 0..4)", **_contrast(d_values(dirs, r5))}},
+           "directions": {dn: {k: v for k, v in x.items() if k != "per_episode"} for dn, x in dirs.items()},
+           "random_spread": {"means": dict(zip([dn for dn in RANDOM_SET if dirs[dn]["p_units"]["mean"] is not None],
+                                               means)),
+                             "sd": float(np.std(means, ddof=1)) if len(means) > 1 else None,
+                             "sd_new": float(np.std(means4, ddof=1)) if len(means4) > 1 else None},
+           "arms": arms, "flips": flips,
+           "flip_vs_p": {"static_on_share_r": _pearson([x for x, _ in pts], [y for _, y in pts]), "points": len(pts)},
+           "zero": {"n": len(zero_eps)},
+           "leads": check_leads(rd["gain"]) if reading else None}
+    return json.loads(json.dumps(doc, default=float, allow_nan=False))
+
+
+def check_doc(out: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    pdoc = json.loads((out / "plan.json").read_text())
+    rows, ref, steps, problems = collect_check(out)
+    sp = out / "static_flips.json"
+    static = json.loads(sp.read_text()) if sp.exists() else None
+    if static is None:
+        problems = [*problems, "no static_flips.json"]
+    doc = analyse_check(rows, ref, steps, CHConfig.from_dict(pdoc["config"]), pdoc["lists"]["eval"], static,
+                        problems, bool(pdoc["dry_run"]))
+    return doc, rows
+
+
+def _num(x: float | None, nd: int) -> str:
+    return "—" if x is None else f"{x:.{nd}f}"
+
+
+def result_md_check(doc: Mapping[str, Any], spec: Mapping[str, Any]) -> str:
+    """The RESULT.md skeleton of a D12 check (task 4.2 fills the prose)."""
+    L = ["# EXP-NNNN: the random-direction check (add-credit-horizon-test, design.md D12)", ""]
+    if doc["dry_run"]:
+        L += ["**Not a reading (dry run).** Nothing below decides anything.", ""]
+    if doc["status"] != "valid":
+        L += [f"**INVALID run:** {'; '.join(doc['problems'])}. No reading is given.", ""]
+    L += ["## In plain language", "",
+          "_Fill in (task 4.2): the question (does a random KL-matched step of F40's gates gain consumer units in "
+          "general?), what was measured, what the numbers mean, what changes because of them. The reading rests on "
+          "the 4 new random directions only; k = 0 and the γ 0.5 contrast are EXP-0134 rows already seen and are "
+          "reported, never deciding._", "",
+          "Terms: **P** = a direction's mean change in consumer units over the base, averaged over its + 0.1 and "
+          "+ 0.3 steps inside each episode; **R** = per episode the mean P over the 4 new random directions "
+          "(k = 1-4); **R5** = the same over all 5 (k = 0 from EXP-0134 included); **D** = P(γ 0.5) − R and "
+          "**D5** = P(γ 0.5) − R5, paired by episode (reported only); SE over episodes; `se_world` = the SE with "
+          "episodes clustered by world (reported only).", ""]
+    rd = doc.get("reading") or {}
+    rep = doc["reported"]
+    L += [f"- Gain (deciding): **{rd.get('gain') or 'no reading'}**"
+          + (f" (failed: {'; '.join(doc['gain']['failed_clauses'])})" if doc["gain"]["failed_clauses"] else ""),
+          f"- What it leads to: {doc['leads'] or '—'}", "",
+          "## R (deciding)", "",
+          f"- R: {_pse(doc['R']['units'])}, world-clustered SE {_num(doc['R']['units']['se_world'], 2)}; training "
+          f"reward {_pse(doc['R']['reward'], 3)}",
+          f"- Spread of the random P (SD across directions): new 4 {_num(doc['random_spread']['sd_new'], 1)}, all 5 "
+          f"{_num(doc['random_spread']['sd'], 1)}"]
+    for k, v in doc["R"]["sensitivity"].items():
+        L.append(f"- R {k.replace('_', ' ')}: {_pse(v)} (dropped {', '.join(v['dropped'])})")
+    L += ["", "## Reported, never deciding (EXP-0134 rows already seen)", "",
+          f"- k = 0 (EXP-0134's random): P {_pse(rep['k0']['p_units'])}",
+          f"- R5: {_pse(rep['R5'])}, world-clustered SE {_num(rep['R5']['se_world'], 2)}"]
+    for name in ("D", "D5"):
+        c = rep[name]
+        L.append(f"- {name} = P({CONTRAST_GRADIENT}) − {c['against']}: {_pse(c)}, t {_num(c['t'], 2)}, "
+                 f"world-clustered SE {_num(c['se_world'], 2)}")
+        for k, v in c["sensitivity"].items():
+            L.append(f"  - {k.replace('_', ' ')}: {_pse(v)} (dropped {', '.join(v['dropped'])})")
+    L.append("- A pilot citing \"gradient beats random\" needs this contrast on fresh evaluation episodes.")
+    L += ["", "## Directions", "", "| direction | source | P units | world SE | P reward | static ON share | "
+          "deployed ON share |", "|---|---|---|---:|---|---:|---:|"]
+    for dn, x in doc["directions"].items():
+        f = doc["flips"][dn]
+        st = f["static"]["on_share"] if f["static"] else None
+        dp = f["deployed"]["on_share"] if f["deployed"] else None
+        L.append(f"| {dn} | {x['source']} | {_pse(x['p_units'])} | {_num(x['p_units']['se_world'], 1)} | "
+                 f"{_pse(x['p_reward'], 3)} | {_share_str(st)} | {_share_str(dp)} |")
+    L += ["", f"Static ON share vs P across directions: r = {_fmt(doc['flip_vs_p']['static_on_share_r'], 2)} "
+          f"({doc['flip_vs_p']['points']} directions).", "", "## Per arm", "",
+          "| arm | ε | Δ units | Δ reward | deaths (base) | run-down (base) | gate differ | fund differ | accept "
+          "differ |", "|---|---:|---|---|---|---|---:|---:|---:|"]
+    for a, s in doc["arms"].items():
+        t = s.get("differ_turns") or {}
+        ts = {k: (v[0] / v[1] if v and v[1] else None) for k, v in t.items()}
+        L.append(f"| {a} | {_fmt(s['step'], 4)} | {_pse(s['d_units'])} | {_pse(s['d_reward'], 3)} | {s['deaths']} "
+                 f"({s['base_deaths']}) | {_share_str(s['rundown_share'])} ({_share_str(s['base_rundown_share'])}) | "
+                 f"{_share_str(s.get('differ_share'))} | {_share_str(ts.get('fund'))} | "
+                 f"{_share_str(ts.get('accept'))} |")
+    L += ["", f"Zero step: {doc['zero']['n']} episodes; the re-played base equals EXP-0134's on every episode unless "
+          "the run is invalid above.", ""]
+    return "\n".join(L)
+
+
+def finalize_check(out: Path, spec: dict[str, Any]) -> int:
+    doc, rows = check_doc(out)
+    spec = {**spec, "status": doc["status"], "problems": doc["problems"], "eval_rows": len(rows),
+            "reading": doc["reading"]}
+    if spec.get("dry_run"):
+        spec["reading"] = "not a reading (dry run)"
+    with open(out / "eval_rows.jsonl", "w") as fh:
+        for r in rows:
+            fh.write(json.dumps(r, sort_keys=True, default=float) + "\n")
+    _write_atomic(out / "reading.json", doc)
+    _write_atomic(out / "spec.json", spec)
+    (out / "RESULT.md").write_text(result_md_check(doc, spec))
+    print(f"[credit_horizon] check {doc['status']}{' (dry run: not a reading)' if doc['dry_run'] else ''}: "
+          f"{len(rows)} rows, reading {doc['reading']}, R {_pse(doc['R']['units'])}, D (reported) {_pse(doc['reported']['D'])}"
+          + (f"; problems {doc['problems']}" if doc["problems"] else ""), flush=True)
+    return 2 if doc["problems"] else 0
+
+
+def recompute_check(out: Path) -> int:
+    doc, _rows = check_doc(out)
+    same = _close(doc, json.loads((out / "reading.json").read_text()))
+    print(f"[credit_horizon] recompute check {'MATCH' if same else 'MISMATCH'} ({doc['status']})", flush=True)
+    return 0 if same and doc["status"] == "valid" else 2
+
+
+# --- D12's size rule: EXP-0134's measured costs, no cut ---
+
+
+def check_size(timing: Mapping[str, Any], ccfg: CHConfig, billed_so_far: float) -> dict[str, Any]:
+    """v24's estimate at the check's config (no gradient set; the 8 calibrations; base, 8 stepped arms and the zero
+    step per episode) from a timing.json; limit = (tranche − billed so far) / stop_factor; no cut: an estimate
+    above the limit, or a timing whose zero steps were not exact, says the check does not run."""
+    limit = (ccfg.tranche_vcpu_h - billed_so_far) / ccfg.stop_factor
+    est = estimate(timing, ccfg)
+    zero_ok = timing.get("zero_exact") is True
+    run_ = zero_ok and est["billed_vcpu_h"] <= limit
+    reason = (None if run_ else "timing.json's zero-step arms were not exact (or not recorded)" if not zero_ok
+              else "the estimate does not fit the tranche (no cut is registered)")
+    return {"check": CHECK, "run": run_, "limit_vcpu_h": limit, "billed_so_far": billed_so_far, "estimate": est,
+            "config": asdict(ccfg), "stop_vcpu_h": min(ccfg.stop_factor * est["billed_vcpu_h"],
+                                                       ccfg.tranche_vcpu_h - billed_so_far),
+            "reason": reason}
+
+
+def check_sizes_problems(sizes: Mapping[str, Any], ccfg: CHConfig, pinned: str | None = None) -> list[str]:
+    """A real check's sizes.json: from a real `--mode random-check-size` on EXP-0134's timing.json under the
+    pinned v25, saying it runs, and reproduced by the rule."""
+    pinned = PREREG_V25_SHA256 if pinned is None else pinned
+    p = []
+    if sizes.get("check") != CHECK:
+        p.append("sizes.json is not a random-check sizes file")
+    if sizes.get("dry_run") is not False:
+        p.append("sizes.json comes from a dry --mode random-check-size")
+    if sizes.get("timing_sha256") != EXP0134_TIMING_SHA256:
+        p.append("it was not sized on EXP-0134's timing.json")
+    if pinned is None or sizes.get("prereg_v25_sha256") != pinned:
+        p.append("it was not sized under the pinned v25")
+    if not sizes.get("run"):
+        p.append("it says the check must not run")
+    try:
+        redo = check_size(sizes["timing"], ccfg, float(sizes["billed_so_far"]))
+    except (KeyError, TypeError, ValueError) as e:
+        return p + [f"the size rule cannot be re-run on it ({e!r})"]
+    if not redo["run"] or json.loads(json.dumps(redo["config"])) != sizes.get("config"):
+        p.append("the registered rule does not reproduce it")
+    return p
+
+
+# --- the pre-registration v25 (task 4.1): extends v24, frozen before the check's data ---
+
+
+def registered_prereg_v25() -> dict[str, Any]:
+    """The v25 document: D12's arms, reference, guard, reading and size rule; every v24 rule it does not replace
+    applies unchanged."""
+    ccfg = check_config()
+    return {
+        "format": PREREG_V25_FORMAT, "change": TAG, "design": "design.md D12",
+        "task": "4.1 (frozen before the check's data; task 4.2 runs under it)",
+        "extends": {"file": PREREG_V24_PATH.name, "sha256": PREREG_V24_SHA256,
+                    "rule": "every v24 rule not replaced here applies unchanged: the policy, the checkpoints and "
+                            "inputs, the deployed path, the draw key, the stepped model, the KL, the calibration set, "
+                            "the bisection, the void rules, the row columns, the zero signature; a real check also "
+                            "refuses unless v24 matches its pin"},
+        "question": "does a KL-matched random step of F40's gates gain consumer units in general, and does "
+                    "EXP-0134's γ 0.5 gradient beat the random average?",
+        "reference": {
+            "run": "EXP-0134 artifacts/run (task 3.1, commit d5a72de): plan.json, steps.json, directions.npz, "
+                   "eval_rows.jsonl",
+            "files_sha256": dict(EXP0134_SHA256), "arms_used": ["base", *ref_arms()],
+            "equal_config_keys": list(CHECK_REF_KEYS),
+            "disclosure": "g0.5's arms (and every reference arm) are EXP-0134 data already seen; only the 4 new "
+                          "random directions are fresh"},
+        "config": asdict(ccfg), "config_sha256": config_hash(ccfg),
+        "directions": {"names": list(CHECK_DIRECTIONS), "k": list(RANDOM_CHECK_K), "role": CHECK_ROLE,
+                       "rule": "random_direction(n, 'gates', k) = m6_power.direction(n, 'producer', k) drawn in "
+                               "float32 (torch.Generator seed 7000 + 100 * m6_power.ROLES.index('producer') + k), "
+                               "renormalised in float64: v24's random rule at k = 1..4",
+                       "power_fingerprint": power_fingerprint(),
+                       "reference_random": "EXP-0134's gates `random` = k = 0; a check refuses when its "
+                                           "directions.npz holds another vector"},
+        "steps": {"steps": [list(s) for s in P_STEPS],
+                  "calibration": "v24's (KL at explore_temps, bisection, eps_search, kl_tolerance, void rules) on "
+                                 "the calibration set of EXP-0134's first calibration_seeds gradient seeds; every "
+                                 "new gates step's calibration digest must equal EXP-0134's gates steps' digest"},
+        "evaluation": {
+            "episodes": "EXP-0134's evaluation list (its plan.json lists.eval = v24 lists.eval), all 192, in order",
+            "arms": "base (re-played) and per direction random1..random4 the + 0.1 and + 0.3 arms (8) on every "
+                    "episode; zero:gates (random1 at ε = 0) on the first zero_episodes (8)",
+            "draw_key": "DrawKey(world, episode, eval_replicate) in every arm, as EXP-0134",
+            "flips": "on every gates row of the check (stepped and zero): per gate type (restore, upgrade, "
+                     "expand) the differing gate bits that turn an investment on (base off -> arm on) and off "
+                     "(on -> off); descriptive",
+            "static_flips": "per gates + arm of all 8 directions (EXP-0134's g0.5 / g0.8 / g0.99 / random at "
+                            "their recorded ε, the check's 8): the same counts of the greedy gate bit (logit > 0) on "
+                            "the gates calibration set; descriptive",
+            "gate_types": list(GATE_TYPES), "reference_signature": list(REF_SIGNATURE),
+            "zero_signature": list(ZERO_SIGNATURE)},
+        "validity": [
+            "every re-played base row equals EXP-0134's base row on REF_SIGNATURE (ZERO_SIGNATURE without "
+            "actions_digest, whose float32 action bytes can differ across hosts and torch builds on an identical "
+            "episode), else invalid, exit 2",
+            "preflight: the first evaluation episode's base is re-played beside the calibrations; a REF_SIGNATURE "
+            "difference refuses the check (exit 2) before any evaluation episode",
+            "the zero-step arm equals the re-played base on the full ZERO_SIGNATURE (same machine; no differing "
+            "gate bit, no differing turn decision), "
+            "else invalid, exit 2",
+            "every planned row present once; every calibration; one gates calibration digest, EXP-0134's",
+            "the copied reference files keep the SHA-256s plan.json records; flip counts sum to the differing bits",
+            "a real check refuses: v24 or v25 not matching its pin or the code; a reference file not EXP-0134's; "
+            "lists not v24's; an input or checkpoint hash not v24's; a source commit that is not 40-hex; a "
+            "sizes.json the rule does not reproduce; dry-run filters",
+            "no model is saved"],
+        "readings": {
+            "format": CHECK_READING_FORMAT, "thresholds": check_thresholds(),
+            "P": "v24's P per direction (mean over episodes of the average Δ units over its played + arms, Δ "
+                 "against EXP-0134's base row; SE ddof 1 over episodes)",
+            "R": "per episode the mean over the 4 new random directions (k = 1..4) of that direction's (Δ+0.1 + "
+                 "Δ+0.3) / 2; SE over the episodes",
+            "gain": {"perturbation_gain": "mean R > 0 and >= gain_se x SE, and at least min_positive of the 4 new "
+                                          "random directions with P > 0",
+                     "no_general_gain": "otherwise; the failed clauses are named"},
+            "fresh_only": "the deciding reading reads only the check's own rows (the 4 new directions) against "
+                          "EXP-0134's base row (re-played and equal); EXP-0134's k = 0 and g0.5 rows never decide",
+            "reported": ["k = 0's P ± SE; R5 = the same mean over all 5 random directions (k = 0 included)",
+                         "D = P(g0.5) − R and D5 = P(g0.5) − R5, paired by episode, with SE, t and the "
+                         "world-clustered SE; no label: a pilot citing 'gradient beats random' needs that contrast "
+                         "on fresh evaluation episodes",
+                         "each random direction's P ± SE; the SD of the random P across the 4 new and across all 5",
+                         "P and R with the SE clustered by world (CR1, 64 worlds x 3)",
+                         "per direction the ON / OFF flip shares (deployed: the check's arms; static: all 8 gates "
+                         "directions) against P, and their correlation across directions",
+                         "R, D and D5 without the 1 and 2 episodes of largest |value| (EXP-0134's sensitivity)",
+                         "per arm Δ units, Δ reward, deaths, run-down, starvation, gate and turn differ shares"],
+            "edge_rules": [
+                "a void + arm drops out of its direction's P (v24); both void -> that direction's P undefined",
+                "an undefined new random direction counts as not P > 0 and is left out of R; R is taken on the "
+                "episodes every defined new direction holds; no defined new direction -> R undefined -> "
+                "no_general_gain",
+                "bounds inclusive (>= / <=); P > 0 and R > 0 strict",
+                "the reported numbers never decide; deaths and run-down are reported, not clauses",
+                "an invalid run gives no reading; a dry run is marked not a reading"],
+            "leads": dict(CHECK_LEADS),
+            "lead_rule": "the gain's sentence, then the uncredited sentence"},
+        "size_rule": {
+            "timing": "EXP-0134 artifacts/timing/timing.json (task 2.1), SHA-256 below; no new timing seed",
+            "timing_sha256": EXP0134_TIMING_SHA256,
+            "estimate": "v24's estimate at this config: calibrations in rounds of pod_workers, the evaluation as "
+                        "max(CPU-s / pod_workers, the longest episode task), billed = (Σ walls + setup_seconds) x "
+                        "pod_workers / 3600, seconds x the timing's scale",
+            "billed_so_far_vcpu_h": CHECK_BILLED_SO_FAR, "tranche_vcpu_h": ccfg.tranche_vcpu_h,
+            "limit": "(tranche_vcpu_h − billed so far) / stop_factor",
+            "stop": "min(stop_factor x estimate, tranche_vcpu_h − billed so far)",
+            "cuts": "none: an estimate above the limit means the check does not run (exit 3), and it goes to the "
+                    "supervisor"},
+        "decisions_2026_11_27": DECISIONS_V25,
+    }
+
+
+def prereg_v25_problems(path: Path | None = None, pinned: str | None = None) -> list[str]:
+    """A real check needs the pinned v25, equal to the document the code writes."""
+    from ..eval.provenance import sha256_file
+
+    path = PREREG_V25_PATH if path is None else Path(path)
+    pinned = PREREG_V25_SHA256 if pinned is None else pinned
+    if pinned is None:
+        return ["no pinned m6_prereg_v25.json (task 4.1)"]
+    if not path.exists() or sha256_file(str(path)) != pinned:
+        return [f"{path.name} does not match its pinned SHA-256"]
+    doc = json.loads(path.read_text())
+    if doc.get("format") != PREREG_V25_FORMAT:
+        return [f"{path.name} is not a {PREREG_V25_FORMAT} document"]
+    code = json.loads(json.dumps(registered_prereg_v25()))
+    diff = sorted(k for k in set(doc) | set(code) if doc.get(k) != code.get(k))
+    return [f"the v25 pre-registration differs from the code in {diff}"] if diff else []
+
+
+def freeze_v25(reference: str | Path, timing: str | Path, path: Path | None = None) -> str:
+    """Write v25 from the code after checking that the pinned reference and timing files are the given ones;
+    returns its SHA-256, to pin in PREREG_V25_SHA256."""
+    from ..eval.provenance import sha256_file
+
+    p = [f"{f} is not EXP-0134's" for f in REF_FILES
+         if sha256_file(str(Path(reference) / f)) != EXP0134_SHA256[f]]
+    if sha256_file(str(timing)) != EXP0134_TIMING_SHA256:
+        p.append("--timing is not EXP-0134's timing.json")
+    if PREREG_V24_SHA256 is None or prereg_problems():
+        p.append("v24 does not match its pin")
+    if p:
+        raise Refused("cannot freeze v25: " + "; ".join(p))
+    path = PREREG_V25_PATH if path is None else Path(path)
+    path.write_text(json.dumps(registered_prereg_v25(), indent=1, sort_keys=True, ensure_ascii=False) + "\n")
+    return sha256_file(str(path))
+
+
+def check_registered_config(dry_run: bool) -> CHConfig:
+    """The pinned v25's config for a real check (v24 pinned too); `check_config()` for a dry run."""
+    if not dry_run:
+        p = prereg_problems() + prereg_v25_problems()
+        if p:
+            _refuse("not a valid real check (" + "; ".join(p) + "); pass --dry-run")
+        return CHConfig.from_dict(json.loads(PREREG_V25_PATH.read_text())["config"])
+    return check_config()
+
+
+def _apply_check_filters(ccfg: CHConfig, a: argparse.Namespace) -> CHConfig:
+    c = CHConfig.from_dict(asdict(ccfg))
+    for k in ("eval_episodes", "zero_episodes"):
+        if getattr(a, k) is not None:
+            setattr(c, k, int(getattr(a, k)))
+    c.eval_floor = min(c.eval_floor, c.eval_episodes)
+    if a.directions is not None:
+        bad = sorted(set(a.directions.split(",")) - set(CHECK_DIRECTIONS))
+        if bad:
+            _refuse(f"unknown check directions {bad} (the check plays {list(CHECK_DIRECTIONS)})")
+        c.directions = [d for d in CHECK_DIRECTIONS if d in a.directions.split(",")]
+        c.zero_direction = c.directions[0]
+    if a.steps is not None:
+        c.steps = [[-1 if s.strip().startswith("-") else 1, abs(float(s))] for s in a.steps.split(",")]
+        if any(s < 0 for s, _t in c.steps):
+            _refuse("the check plays + steps only")
+    return c
+
+
+def check_main(a: argparse.Namespace) -> int:
+    """--mode random-check-freeze / random-check-size / random-check (design.md D12)."""
+    from ..eval.provenance import sha256_file
+
+    out = Path(a.out_dir) if a.out_dir else None
+    bad = [k for k in DRY_FILTERS if getattr(a, k) is not None and k not in CHECK_DRY_FILTERS]
+    if bad:
+        _refuse(f"{', '.join('--' + k.replace('_', '-') for k in bad)}: not a check filter (the check takes "
+                "its horizon, calibration set and episodes from the reference)")
+    if a.mode == "random-check-freeze":
+        if not (a.reference and a.timing):
+            _refuse("--reference (EXP-0134's run directory) and --timing (its timing.json) are required")
+        try:
+            print(freeze_v25(a.reference, a.timing))
+        except Refused as e:
+            _refuse(str(e))
+        return 0
+    if a.mode == "random-check-size":
+        if a.billed_vcpu_h is None or not a.timing or out is None:
+            _refuse("--timing, --billed-vcpu-h and --out-dir are required")
+        timing = json.loads(Path(a.timing).read_text())
+        if timing.get("zero_exact") is not True:
+            _refuse("timing.json's zero-step arms were not exact (or not recorded): no sizes from it")
+        if not a.dry_run and sha256_file(a.timing) != EXP0134_TIMING_SHA256:
+            _refuse("--timing is not EXP-0134's timing.json")
+        ccfg = check_registered_config(a.dry_run)
+        if a.dry_run:
+            ccfg = _apply_check_filters(ccfg, a)
+        doc = check_size(timing, ccfg, a.billed_vcpu_h)
+        doc.update({"prereg_v25_sha256": PREREG_V25_SHA256, "prereg_v24_sha256": PREREG_V24_SHA256,
+                    "timing_sha256": sha256_file(a.timing), "timing": timing, "dry_run": a.dry_run})
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "sizes.json").write_text(json.dumps(doc, indent=1, default=float) + "\n")
+        print(f"[credit_horizon] check sizes run={doc['run']} estimate {doc['estimate']['billed_vcpu_h']:.2f} "
+              f"vCPU-h, limit {doc['limit_vcpu_h']:.2f}, stop {doc['stop_vcpu_h']:.2f}"
+              + (f"; {doc['reason']}" if doc["reason"] else ""), flush=True)
+        return 0 if doc["run"] else 3
+    if not a.reference or out is None:
+        _refuse("--reference (EXP-0134's run directory) and --out-dir are required")
+    ccfg = check_registered_config(a.dry_run)
+    ref = load_reference(a.reference)
+    if a.dry_run:
+        ccfg = replace(_apply_check_filters(ccfg, a), **{k: (ref.plan.get("config") or {}).get(k, getattr(ccfg, k))
+                                                          for k in CHECK_REF_KEYS})
+    else:
+        sizes = json.loads(Path(a.sizes).read_text()) if a.sizes else None
+        if sizes is None:
+            _refuse("--sizes (sizes.json from --mode random-check-size) is required")
+        p = check_sizes_problems(sizes, ccfg)
+        if p:
+            _refuse("not a valid sizes.json (" + "; ".join(p) + ")")
+        ccfg = CHConfig.from_dict(sizes["config"])
+    inp = load_inputs(a.training_dir, a.atlas, a.exp0110, a.turn_models, a.start_models)
+    lists = check_lists(ref, ccfg)
+    p = reference_problems(ref, ccfg, a.dry_run)
+    p += (list_problems(inp, lists, True) if a.dry_run
+          else real_run_problems(prereg=prereg_problems() + prereg_v25_problems(), inp=inp,
+                                 source_commit=a.source_commit, lists=lists))
+    if p:
+        _refuse("not a valid check (" + "; ".join(p) + ")")
+    spec = {"format": CHECK_FORMAT, "change": TAG, "mode": a.mode, "dry_run": a.dry_run,
+            "prereg_v24_sha256": PREREG_V24_SHA256, "prereg_v25_sha256": PREREG_V25_SHA256,
+            "config": asdict(ccfg), "config_sha256": config_hash(ccfg), "source_commit": a.source_commit or None,
+            "reference": str(a.reference), "reference_sha256": ref.sha256,
+            "sizes": a.sizes, "sizes_sha256": sha256_file(a.sizes) if a.sizes else None,
+            "inputs": {"turn_models_sha256": sha256_file(inp.turn_models),
+                       "start_models_sha256": sha256_file(inp.start_models),
+                       "calibration_sha256": sha256_file(inp.calibration_path),
+                       "training_worlds_hash": inp.ts.training.get("content_hash"), "atlas_hash": inp.atlas_hash}}
+    try:
+        run_check(inp, ccfg, ref, Path(a.reference), out, a.workers, a.dry_run)
+    except Refused as e:
+        _refuse(str(e))
+    return finalize_check(out, spec)
+
+
 # --- CLI ---
 
 
@@ -2481,9 +3477,10 @@ def _apply_filters(cfg: CHConfig, a: argparse.Namespace) -> CHConfig:
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--mode", choices=("run", "timing", "size", "preflight", "recompute", "freeze"), required=True)
+    ap.add_argument("--mode", choices=("run", "timing", "size", "preflight", "recompute", "freeze", "random-check",
+                                       "random-check-size", "random-check-freeze"), required=True)
     for x in ("--training-dir", "--atlas", "--exp0110", "--turn-models", "--start-models", "--out-dir", "--sizes",
-              "--timing", "--out"):
+              "--timing", "--out", "--reference"):
         ap.add_argument(x)
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--source-commit", default="")
@@ -2503,6 +3500,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     filters = [k for k in DRY_FILTERS if getattr(a, k) is not None]
     if filters and not a.dry_run:
         _refuse(f"{', '.join('--' + k.replace('_', '-') for k in filters)} are dry-run filters; pass --dry-run")
+    if a.mode.startswith("random-check"):
+        return check_main(a)
     if a.mode == "size":
         if a.billed_vcpu_h is None:
             _refuse("--billed-vcpu-h (the tranche ledger's cumulative billed spend) is required")

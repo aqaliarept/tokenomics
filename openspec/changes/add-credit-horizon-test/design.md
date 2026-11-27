@@ -139,6 +139,76 @@ See proposal.md for the motivation and `probes/README.md` for the post-hoc numbe
 - In every case the independent read of F40 + v15 on fresh worlds at 12 and 42 producers remains open; it is
   not part of this change.
 
+### D12. Random-direction check (added 2026-11-27, after EXP-0134; the user's choice)
+- **Question.** EXP-0134 read the gates `aligned` (P +33.2 ± 11.0 along γ 0.5), but its single random gates
+  direction (k = 0) gained +40.4 ± 12.8, and post hoc the gradient has no unit edge over random (−7.2 ± 9.4). Does a
+  KL-matched random step of F40's gates gain consumer units in general, or was k = 0 one lucky draw? And does the
+  γ 0.5 gradient beat the random average?
+- **Arms.** The gates role only.
+  - Random directions k = 1, 2, 3, 4: `m6_power.direction`, the same rule and seed formula as k = 0 in v24 (seed
+    7000 + 100·index + k, `'producer'`).
+  - Each KL-matched at + 0.1 and + 0.3 with v24's bisection, calibration set, tolerance and void rules: 8 new arms.
+  - On the same 192 evaluation world-episodes as EXP-0134, with the same draw key.
+  - The base re-played on all 192, and one zero-step arm on 8 episodes.
+- **Pairing and reproduction guard.**
+  - Every re-played base row must equal EXP-0134's base row exactly on `REF_SIGNATURE`: the zero-step
+    signature (`ZERO_SIGNATURE`) without `actions_digest`. That digest hashes raw float32 action bytes, which can
+    differ across hosts and torch builds on an identical episode (review of task 4.1: EXP-0134's first base,
+    re-played locally, matched every other field). The zero-step arm, compared on the same machine, must equal
+    the re-played base on the full `ZERO_SIGNATURE`. Otherwise the run is `invalid` (exit 2).
+  - **Preflight:** the first evaluation episode's base is re-played beside the calibrations. A `REF_SIGNATURE`
+    difference refuses the check (exit 2) before any evaluation episode, so a host that does not reproduce
+    EXP-0134 costs the calibration wave, not the run.
+  - The new steps must be calibrated on EXP-0134's gates calibration set (equal calibration digest).
+  - EXP-0134's rows (base; gates g0.5, g0.8, g0.99 and random k = 0 at + 0.1 / + 0.3) are read from its pulled
+    `eval_rows.jsonl`, pinned by SHA-256, and enter the analysis unchanged. Δ is taken against EXP-0134's base row.
+- **Flip direction (descriptive).**
+  - New row columns on every gates arm the check plays (stepped and zero), per gate type (restore, upgrade,
+    expand): among the gate decisions that differ from the base, the count that turn an investment **on**
+    (base 0 → stepped 1) and **off** (1 → 0).
+  - EXP-0134's rows carry no flip columns. So that all 8 gates directions can be compared, the same counts are also
+    taken on the gates calibration set (the start's states, not the deployed path) for every + arm: EXP-0134's
+    g0.5 / g0.8 / g0.99 / random at their recorded ε, and the 8 new arms. That costs no episodes.
+- **Reading** (pre-registered in v25 before any data; **fresh data only**, supervisor decision 4.1, option b).
+  R_e = per episode, the mean over the **4 new** random directions k = 1..4 of that direction's
+  (Δ+0.1 + Δ+0.3) / 2. SE over the 192 episodes.
+  - `perturbation_gain`: mean R > 0 and ≥ 3 SE, **and** at least 3 of the 4 new random directions have P > 0.
+  - `no_general_gain`: otherwise; the result names each clause that failed.
+  - Why fresh only: the spec's "a post-hoc analysis motivates and never decides". EXP-0134's random k = 0 and g0.5
+    rows were used by the post-hoc gradient-vs-random comparison that motivates this check, so they never decide.
+    Changing them cannot change the reading (tested).
+  - Edge rules: v24's (a void + arm drops out of its direction's P; both void → P undefined). An undefined new
+    direction is not P > 0 and is left out of R. R is undefined if all four are, and the gain is then
+    `no_general_gain`. Bounds inclusive; P > 0 and R > 0 strict.
+- **Reported, never deciding.**
+  - k = 0's P ± SE, and R5 = the same mean over all 5 random directions (k = 0 included).
+  - The direction contrast D = P(g0.5) − R and D5 = P(g0.5) − R5, paired by episode, with SE, t and the
+    world-clustered SE. No label. **A pilot that wants to cite "gradient beats random" needs that contrast on
+    fresh evaluation episodes**: D here re-uses the g0.5 rows that produced `aligned`.
+  - Each random direction's P ± SE; the SD of the random P across the 4 new and across all 5.
+  - P and R with the SE clustered by world (64 × 3).
+  - The ON / OFF flip shares per direction against P, for the 8 gates directions g0.5, g0.8, g0.99, random
+    (k = 0), random1–random4: deployed for the 4 new ones, on the calibration set for all 8.
+  - R, D and D5 without the 1 and 2 episodes of largest |value| (EXP-0134's sensitivity).
+  - Per arm: deaths, run-down, starvation, gate and turn-head differ shares.
+- **Limits.**
+  - Only the 4 new random directions are fresh; the base row and every reference arm are EXP-0134 data.
+  - Four random directions estimate the mean random gain, not its distribution's tail.
+  - The check does not separate the trunk / turn-head channel from the gate heads (all directions span the gates
+    role as registered, trunk included); the turn-head differ shares are reported.
+  - The calibration-set flips are taken on exploring states, not on the deployed trajectory.
+- **What each reading leads to.**
+
+| Reading | Leads to |
+|---|---|
+| `perturbation_gain` | The gates' unit gain is a property of perturbing F40's gates, not of the gradient. No pilot. DIAGNOSTICS 40 gets the branch, and the flip-direction evidence names the next diagnostic. |
+| `no_general_gain` | EXP-0134's random gain was one draw. |
+| either | The `aligned` reading's unit gain stays uncredited to the gradient. A pilot proposal citing "gradient beats random" needs that contrast measured on fresh evaluation episodes; D here is reported only. |
+
+- **Where.** `m6_credit_horizon.py --mode random-check` (with `random-check-size`, `random-check-freeze`;
+  `--mode recompute` reads a check directory too), pre-registration `registry/m6_prereg_v25.json` (links v24 by
+  SHA-256), task 4.2's sizes from EXP-0134's measured per-item costs (sizing.md, addendum).
+
 ## Risks / Trade-offs
 
 - [A line search along one fixed direction understates what iterated updates could reach] → `flat` is worded

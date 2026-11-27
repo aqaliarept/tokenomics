@@ -1524,3 +1524,430 @@ def test_e3_with_fewer_siblings_is_stage0s_formula() -> None:
     assert not two[0][4:].any()
     with pytest.raises(ValueError):
         ch._e3_any_g(rewards[:1], 0.5)
+
+
+# --- task 4.1: the random-direction check (design.md D12; pre-registration v25) ---
+
+EXP0134 = E / "EXP-0134-m6-credit-horizon/artifacts"
+needs_exp0134 = pytest.mark.skipif(not all((EXP0134 / "run" / f).exists() and _lfs(EXP0134 / "run" / f)
+                                           for f in ch.REF_FILES), reason="EXP-0134 records absent")
+_TURNS0 = {"fund": [0, 5], "accept": [0, 9]}
+
+
+def _check_synth(effects: dict[str, float], n: int = 40, noise: float = 10.0, seed: int = 3,
+                 void: set[str] = frozenset(), exact: bool = False
+                 ) -> tuple[Any, Any, list[dict[str, Any]], dict[str, Any], list[list[Any]]]:
+    """(check config, Reference, check rows, check steps, eval list): base units ~ 3000 ± 60; every + arm of
+    direction d = base + effects[d] + noise (`exact`: ± noise alternating by episode, so P = effect exactly); the
+    check's rows carry flip counts summing to their differing bits; its re-played base equals the reference's."""
+    rng = np.random.default_rng(seed)
+    ccfg = replace_cfg(ch.check_config(), eval_episodes=n, eval_floor=n, zero_episodes=2)
+    steps = {c["arm"]: {**c, "step": 0.01, "void": c["arm"] in void, "kl": c["target"], "calibration_digest": "D"}
+             for c in ch.calibrations(ccfg)}
+    ref_steps = {a: {"arm": a, "role": "gates", "direction": a.split(":")[1], "sign": 1, "target": float(a[-3:]),
+                     "step": 0.01, "void": a in void, "kl": float(a[-3:]), "calibration_digest": "D"}
+                 for a in ch.ref_arms()}
+    ref_rows, rows, ev = [], [], []
+    for i in range(n):
+        w, e = f"ws-test-12-{i % 8:04d}", 100 + i
+        ev.append([w, e])
+        base = {"world": w, "episode": e, "arm": "base", "kind": "base", "role": None, "units": 3000 + rng.normal(0, 60),
+                "reward": 40.0, "dead": False, "rundown": False, "starved": False, "differ": None,
+                "differ_turns": None}
+        ref_rows.append(base)
+        rows.append(dict(base))
+
+        def arm(a: str, dn: str) -> dict[str, Any]:
+            nz = (noise if i % 2 == 0 else -noise) if exact else rng.normal(0, noise)
+            return {**base, "arm": a, "kind": "stepped", "role": "gates", "direction": dn,
+                    "units": base["units"] + effects.get(dn, 0.0) + nz, "reward": 40.0 + 0.1 * effects.get(dn, 0.0),
+                    "differ": [3, 30], "differ_turns": {"fund": [1, 5], "accept": [0, 9]}}
+
+        ref_rows += [arm(a, a.split(":")[1]) for a in ch.ref_arms() if a not in void]
+        for a in ch.check_arms(ccfg, i, steps)[1:]:
+            if a["kind"] == "zero":
+                rows.append({**base, "arm": a["arm"], "kind": "zero", "role": "gates", "differ": [0, 30],
+                             "differ_turns": _TURNS0, "flips": {"on": [0, 0, 0], "off": [0, 0, 0]}})
+            else:
+                rows.append({**arm(a["arm"], a["direction"]), "flips": {"on": [1, 1, 0], "off": [0, 0, 1]}})
+    ref = ch.Reference({"config": ch.asdict(ccfg), "lists": {"eval": ev, "grad": []}, "dry_run": False}, ref_steps,
+                       ref_rows, {}, None)
+    return ccfg, ref, rows, steps, ev
+
+
+def _check_doc(effects: dict[str, float], **kw: Any) -> dict[str, Any]:
+    ccfg, ref, rows, steps, ev = _check_synth(effects, **kw)
+    return ch.analyse_check(rows, ref, steps, ccfg, ev, None, [], False)
+
+
+RANDOMS = {d: 40.0 for d in ch.RANDOM_SET}
+
+
+def test_check_reading_perturbation_gain() -> None:
+    doc = _check_doc({**RANDOMS, "g0.5": 40.0, "g0.8": 20.0})
+    assert doc["reading"] == {"gain": "perturbation_gain"}
+    assert doc["gain"]["failed_clauses"] == [] and doc["gain"]["positive"] == list(ch.CHECK_DIRECTIONS)
+    assert doc["R"]["over"] == list(ch.CHECK_DIRECTIONS) and doc["gain"]["defined"] == list(ch.CHECK_DIRECTIONS)
+    assert doc["R"]["units"]["n"] == 40 and abs(doc["R"]["units"]["mean"] - 40.0) < 5
+    assert "property of perturbing" in doc["leads"] and "DIAGNOSTICS 40" in doc["leads"]
+    assert "fresh evaluation episodes" in doc["leads"]
+    # the contrasts are reported with no label
+    rep = doc["reported"]
+    assert set(rep["D"]) >= {"mean", "se", "se_world", "t", "sensitivity"} and "reading" not in rep["D"]
+    assert rep["R5"]["over"] == list(ch.RANDOM_SET) and "contrast" not in doc
+
+
+def test_check_reading_no_general_gain_names_both_clauses() -> None:
+    doc = _check_doc({d: -1.0 for d in ch.RANDOM_SET} | {"g0.5": 60.0}, exact=True)
+    assert doc["reading"] == {"gain": "no_general_gain"}
+    f = doc["gain"]["failed_clauses"]
+    assert len(f) == 2 and f[0].startswith("R: mean") and f[1] == "positive new random directions: 0 of 4 < 3"
+    assert "one draw" in doc["leads"] and "DIAGNOSTICS" not in doc["leads"]
+    assert doc["reported"]["D"]["mean"] == pytest.approx(61.0)  # a large contrast, still never a label
+
+
+def test_check_reading_ignores_k0_and_the_gradient() -> None:
+    """Fresh only (supervisor 4.1, option b): changing EXP-0134's k = 0 or g0.5 rows cannot change the reading;
+    they move only the reported numbers."""
+    new = {d: 1.0 for d in ch.CHECK_DIRECTIONS}
+    docs = [_check_doc({**new, "random": k0, "g0.5": g}, noise=30.0, exact=True)
+            for k0, g in ((0.0, 0.0), (1000.0, 0.0), (-1000.0, 500.0), (1000.0, -500.0))]
+    assert all(d["reading"] == docs[0]["reading"] == {"gain": "no_general_gain"} for d in docs)
+    assert all(d["R"] == docs[0]["R"] and d["gain"] == docs[0]["gain"] for d in docs)
+    assert len({round(d["reported"]["R5"]["mean"], 6) for d in docs}) == 3
+    assert len({round(d["reported"]["D"]["mean"], 6) for d in docs}) == 3
+    gain = {d: 40.0 for d in ch.CHECK_DIRECTIONS}
+    docs = [_check_doc({**gain, "random": k0}) for k0 in (-2000.0, 0.0, 2000.0)]
+    assert all(d["reading"] == {"gain": "perturbation_gain"} and d["R"] == docs[0]["R"] for d in docs)
+
+
+def test_check_reading_three_of_four_clause_alone() -> None:
+    """R far above 3 SE but only 2 of the 4 new directions positive (k = 0 positive too, not counted) →
+    `no_general_gain` on the count clause only; 3 of 4 passes (bound inclusive)."""
+    two = {"random": 200.0, "random1": 200.0, "random2": 200.0, "random3": -5.0, "random4": -5.0}
+    doc = _check_doc(two, noise=1.0, exact=True)
+    assert doc["reading"]["gain"] == "no_general_gain" and doc["gain"]["positive"] == ["random1", "random2"]
+    assert doc["gain"]["failed_clauses"] == ["positive new random directions: 2 of 4 < 3"]
+    doc = _check_doc({**two, "random3": 5.0}, noise=1.0, exact=True)
+    assert doc["reading"]["gain"] == "perturbation_gain" and len(doc["gain"]["positive"]) == 3
+
+
+def test_check_reading_r_clause_alone() -> None:
+    """Every new random direction slightly positive but R below 3 SE → only the R clause fails."""
+    doc = _check_doc({d: 2.0 for d in ch.RANDOM_SET}, noise=30.0, exact=True)
+    assert doc["reading"]["gain"] == "no_general_gain" and len(doc["gain"]["positive"]) == 4
+    assert len(doc["gain"]["failed_clauses"]) == 1 and doc["gain"]["failed_clauses"][0].startswith("R: mean +2.00")
+
+
+def test_check_reading_void_direction_and_undefined_contrast() -> None:
+    """A new direction with both + arms void is not positive and leaves R; a void g0.5 leaves D empty."""
+    void = {a for a in ch.ref_arms() if ":g0.5:" in a} | {f"gates:random3:+{t:g}" for t in (0.1, 0.3)}
+    doc = _check_doc(RANDOMS, void=void)
+    assert doc["gain"]["defined"] == ["random1", "random2", "random4"]
+    assert "random3" not in doc["gain"]["positive"] and doc["reading"]["gain"] == "perturbation_gain"
+    assert doc["reported"]["D"]["n"] == 0 and doc["reported"]["D"]["t"] is None
+    # two void new directions → 2 of 4 positive → no_general_gain
+    void2 = {f"gates:random{k}:+{t:g}" for k in (3, 4) for t in (0.1, 0.3)}
+    assert _check_doc(RANDOMS, void=void2)["gain"]["failed_clauses"] == [
+        "positive new random directions: 2 of 4 < 3"]
+    # a void + 0.1 arm drops out of its direction's P (v24's rule): P rests on + 0.3
+    doc = _check_doc(RANDOMS, void={"gates:random2:+0.1"})
+    assert doc["directions"]["random2"]["p_arms"] == ["gates:random2:+0.3"]
+    # an invalid run keeps the statistics and gives no reading
+    ccfg, ref, rows, steps, ev = _check_synth(RANDOMS)
+    bad = ch.analyse_check(rows, ref, steps, ccfg, ev, None, ["x"], False)
+    assert bad["status"] == "invalid" and bad["reading"] is None and bad["leads"] is None
+    assert bad["R"]["units"]["mean"] is not None
+
+
+def test_check_reported_numbers_spread_cluster_sensitivity_and_flips() -> None:
+    doc = _check_doc({**RANDOMS, "random4": 100.0})
+    sp = doc["random_spread"]
+    assert len(sp["means"]) == 5 and sp["sd"] > 10 and sp["sd_new"] > sp["sd"]
+    assert doc["R"]["units"]["se_world"] is not None and doc["reported"]["D"]["se_world"] is not None
+    assert doc["reported"]["D5"]["sensitivity"]["drop_1"]["n"] == 39
+    assert doc["reported"]["k0"]["p_units"]["mean"] == pytest.approx(40.0, abs=5)
+    s1, s2 = doc["R"]["sensitivity"]["drop_1"], doc["R"]["sensitivity"]["drop_2"]
+    assert s1["n"] == 39 and s2["n"] == 38 and s2["dropped"][0] == s1["dropped"][0]
+    f = doc["flips"]["random1"]["deployed"]
+    assert f["on"] == [80, 80, 0] and f["off"] == [0, 0, 80] and f["on_share"] == pytest.approx(2 / 3)
+    assert f["on_share_by_type"] == {"restore": 1.0, "upgrade": 1.0, "expand": 0.0}
+    assert doc["flips"]["g0.5"]["deployed"] is None and doc["flips"]["g0.5"]["static"] is None
+    assert set(doc["flips"]) == set(ch.FLIP_DIRECTIONS) and len(ch.FLIP_DIRECTIONS) == 8
+
+
+def test_clustered_se_is_cr1_by_world() -> None:
+    vals = {("a", 1): 1.0, ("a", 2): 3.0, ("b", 1): 5.0, ("b", 2): 7.0, ("c", 1): 2.0}
+    m = 18.0 / 5
+    sg = {"a": 4.0 - 2 * m, "b": 12.0 - 2 * m, "c": 2.0 - m}
+    assert ch.clustered_se(vals) == pytest.approx(np.sqrt(3 / 2 * sum(v * v for v in sg.values())) / 5)
+    assert ch.clustered_se({("a", 1): 1.0, ("a", 2): 2.0}) is None
+
+
+def test_flip_observer_counts_on_and_off_per_gate_type() -> None:
+    from types import SimpleNamespace
+
+    env = SimpleNamespace(spec_=SimpleNamespace(num_inputs=1))
+    arm_a = np.array([0.5, 1.0, -1.0, 1.0], np.float32)  # restore on, upgrade off, expand on
+    base_a = np.array([0.1, -1.0, 1.0, 1.0], np.float32)  # restore off, upgrade on, expand on
+    c, fl = [0, 0], {"on": [0, 0, 0], "off": [0, 0, 0]}
+    w = ch._role_differ({"producing": lambda e, ag: arm_a}, {"producing": lambda e, ag: base_a}, "gates", c, None, fl)
+    w["producing"](env, "p")
+    w["producing"](env, "p")
+    assert c == [4, 6] and fl == {"on": [2, 0, 0], "off": [0, 2, 0]}
+    assert sum(fl["on"]) + sum(fl["off"]) == c[0]
+    # without a flips dict the observer is v24's
+    c2 = [0, 0]
+    ch._role_differ({"producing": lambda e, ag: arm_a}, {"producing": lambda e, ag: base_a}, "gates", c2)["producing"](
+        env, "p")
+    assert c2 == [2, 3]
+
+
+def test_check_random_directions_are_m6_powers_at_k_1_to_4() -> None:
+    from tokenomics.train import m6_power as pw
+
+    assert ch.CHECK_DIRECTIONS == ("random1", "random2", "random3", "random4")
+    assert [ch.check_k(d) for d in ch.RANDOM_SET] == [0, 1, 2, 3, 4]
+    n = 1000
+    for k in ch.RANDOM_CHECK_K:
+        d = ch.random_direction(n, "gates", k)
+        u = pw.direction(n, "producer", k).double().numpy()
+        gen = torch.Generator().manual_seed(7000 + 100 * pw.ROLES.index("producer") + k)
+        raw = torch.randn(n, generator=gen, dtype=torch.float32).double().numpy()
+        assert np.allclose(d, u / np.linalg.norm(u), rtol=0, atol=1e-12)
+        assert np.allclose(d, raw / np.linalg.norm(raw), rtol=0, atol=1e-7)
+    assert not np.allclose(ch.random_direction(n, "gates", 1), ch.random_direction(n, "gates", 0))
+    with pytest.raises(ValueError):
+        ch.check_k("g0.5")
+
+
+def test_check_v25_pin_refusal_and_v24_still_accepted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tokenomics.eval.provenance import sha256_file
+
+    assert ch.PREREG_V25_SHA256 == sha256_file(str(ch.PREREG_V25_PATH))
+    assert ch.prereg_v25_problems() == [] and ch.check_registered_config(dry_run=False) == ch.check_config()
+    # v24's real path still accepts its own pin, unchanged by v25
+    assert ch.prereg_problems() == [] and ch.registered_config(dry_run=False) == ch.CHConfig()
+    doc = json.loads(ch.PREREG_V25_PATH.read_text())
+    assert doc["extends"]["sha256"] == ch.PREREG_V24_SHA256 and doc["reference"]["files_sha256"] == ch.EXP0134_SHA256
+    monkeypatch.setattr(ch, "PREREG_V25_SHA256", None)
+    assert ch.prereg_v25_problems() == ["no pinned m6_prereg_v25.json (task 4.1)"]
+    with pytest.raises(SystemExit) as e:
+        ch.check_registered_config(dry_run=False)
+    assert e.value.code == 2
+    monkeypatch.setattr(ch, "PREREG_V25_SHA256", "0" * 64)
+    assert ch.prereg_v25_problems() == ["m6_prereg_v25.json does not match its pinned SHA-256"]
+    monkeypatch.undo()
+    # a constant the reading depends on differs from v25 → refused
+    monkeypatch.setattr(ch, "MIN_POSITIVE", 2)
+    assert ch.prereg_v25_problems() == ["the v25 pre-registration differs from the code in ['readings']"]
+    monkeypatch.undo()
+    monkeypatch.setattr(ch, "EXP0134_SHA256", {**ch.EXP0134_SHA256, "steps.json": "0" * 64})
+    assert "reference" in ch.prereg_v25_problems()[0]
+    monkeypatch.undo()
+    # v24 unpinned also refuses the check
+    monkeypatch.setattr(ch, "PREREG_V24_SHA256", None)
+    with pytest.raises(SystemExit) as e:
+        ch.check_registered_config(dry_run=False)
+    assert e.value.code == 2
+    monkeypatch.undo()
+    # a v24 filter the check does not take is refused
+    with pytest.raises(SystemExit) as e:
+        ch.main(["--mode", "random-check", "--dry-run", "--horizon", "3"])
+    assert e.value.code == 2
+
+
+@needs_exp0134
+def test_check_freeze_reproduces_the_pinned_v25(tmp_path: Path) -> None:
+    out = tmp_path / "v25.json"
+    assert ch.freeze_v25(EXP0134 / "run", EXP0134 / "timing/timing.json", out) == ch.PREREG_V25_SHA256
+    assert out.read_bytes() == ch.PREREG_V25_PATH.read_bytes()
+    with pytest.raises(ch.Refused):
+        ch.freeze_v25(EXP0134 / "run", EXP0134 / "run/steps.json", tmp_path / "x.json")
+
+
+@needs_exp0134
+def test_check_analysis_reproduces_exp0134_and_sizes_the_check(tmp_path: Path) -> None:
+    """On EXP-0134's own rows (no check row yet) the analysis gives its recorded P (and the post-hoc world SE and
+    D); the size rule on its timing.json fits the tranche left."""
+    ref = ch.load_reference(EXP0134 / "run")
+    ccfg = ch.check_config()
+    assert ch.reference_problems(ref, ccfg, dry_run=False) == []
+    doc = ch.analyse_check([], ref, {}, ccfg, ch.check_lists(ref, ccfg)["eval"], None, [], False)
+    d = doc["directions"]
+    assert d["g0.5"]["p_units"]["mean"] == pytest.approx(33.229, abs=1e-3)
+    assert d["g0.5"]["p_units"]["se"] == pytest.approx(10.953, abs=1e-3)
+    assert d["g0.5"]["p_units"]["se_world"] == pytest.approx(13.41, abs=0.01)
+    assert d["random"]["p_units"]["mean"] == pytest.approx(40.39, abs=0.01)
+    assert doc["reported"]["D5"]["mean"] == pytest.approx(-7.16, abs=0.01)  # R5 = k = 0 alone here
+    assert doc["reported"]["k0"]["p_units"]["mean"] == pytest.approx(40.39, abs=0.01)
+    assert doc["gain"]["defined"] == [] and doc["reading"] == {"gain": "no_general_gain"}
+    assert doc["reported"]["D"]["n"] == 0
+    timing = json.loads((EXP0134 / "timing/timing.json").read_text())
+    s = ch.check_size(timing, ccfg, ch.CHECK_BILLED_SO_FAR)
+    assert s["run"] and s["estimate"]["episodes"] == {"gradient": 0, "eval_base": 192, "eval_arms": 1536, "zero": 8,
+                                                       "tempered": 0}
+    assert s["estimate"]["calibrations"] == 8 and s["limit_vcpu_h"] == pytest.approx(14.54 / 1.5)
+    assert s["estimate"]["billed_vcpu_h"] == pytest.approx(9.526, abs=1e-3)
+    assert s["stop_vcpu_h"] == pytest.approx(min(1.5 * s["estimate"]["billed_vcpu_h"], 14.54))
+    assert not ch.check_size(timing, ccfg, 25.0)["run"] and not ch.check_size({**timing, "zero_exact": False}, ccfg,
+                                                                              ch.CHECK_BILLED_SO_FAR)["run"]
+    assert ch.main(["--mode", "random-check-size", "--timing", str(EXP0134 / "timing/timing.json"), "--billed-vcpu-h",
+                    "15.46", "--out-dir", str(tmp_path)]) == 0
+    sizes = json.loads((tmp_path / "sizes.json").read_text())
+    assert ch.check_sizes_problems(sizes, ccfg) == []
+    assert ch.check_sizes_problems({**sizes, "dry_run": True}, ccfg) == [
+        "sizes.json comes from a dry --mode random-check-size"]
+    assert ch.main(["--mode", "random-check-size", "--timing", str(EXP0134 / "timing/timing.json"), "--billed-vcpu-h",
+                    "25", "--out-dir", str(tmp_path / "over")]) == 3
+    # a dry reference is refused for a real check
+    bad = ch.Reference({**ref.plan, "dry_run": True}, ref.steps, ref.rows, {**ref.sha256, "plan.json": "0"}, None)
+    p = ch.reference_problems(bad, ccfg, dry_run=False)
+    assert "--reference plan.json is not EXP-0134's (SHA-256)" in p and "the reference is a dry run" in p
+    assert any(x.startswith("config horizon") for x in ch.reference_problems(ref, replace_cfg(ccfg, horizon=12), True))
+
+
+REF_TINY = dict(horizon=3, grad_episodes=1, calibration_seeds=1, eval_episodes=2, zero_episodes=1, tempered=False,
+                tempered_episodes=0, roles=["gates"], directions=["g0.5", "random"], steps=[[1, 0.3]], kl_decisions=20)
+
+
+def _check_rows(out: Path) -> list[dict[str, Any]]:
+    return [{k: v for k, v in r.items() if k != "seconds"} for r in ch.collect_check(out)[0]]
+
+
+@pytest.fixture(scope="module")
+def check_run(inputs: Any, tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
+    """A tiny dry v24 run as the reference, then a tiny dry check on it (random1 at + 0.3, 2 episodes)."""
+    cfg = ch.CHConfig(**REF_TINY)
+    ref_dir = tmp_path_factory.mktemp("ref")
+    ch.run(inputs, cfg, ch.fresh_lists(inputs.train_worlds, cfg, dry_run=True), ref_dir, 1, True)
+    assert ch.finalize(ref_dir, {"dry_run": True}) == 0
+    ref = ch.load_reference(ref_dir)
+    ccfg = replace_cfg(ch.check_config(), eval_episodes=2, eval_floor=2, zero_episodes=1, directions=["random1"],
+                       steps=[[1, 0.3]], **{k: getattr(cfg, k) for k in ch.CHECK_REF_KEYS})
+    assert ch.reference_problems(ref, ccfg, dry_run=True) == []
+    out = tmp_path_factory.mktemp("check")
+    ch.run_check(inputs, ccfg, ref, ref_dir, out, 1, True)
+    code = ch.finalize_check(out, {"dry_run": True})
+    return {"ccfg": ccfg, "ref": ref, "ref_dir": ref_dir, "out": out, "code": code}
+
+
+@needs_inputs
+def test_check_dry_run_is_valid_reproduces_the_base_and_counts_flips(check_run: dict[str, Any]) -> None:
+    out = check_run["out"]
+    assert check_run["code"] == 0
+    doc = json.loads((out / "reading.json").read_text())
+    assert doc["status"] == "valid" and doc["not_a_reading"] and doc["check"] == "random"
+    assert json.loads((out / "spec.json").read_text())["reading"] == "not a reading (dry run)"
+    rows = ch.collect_check(out)[0]
+    assert sorted(r["arm"] for r in rows) == ["base", "base", "gates:random1:+0.3", "gates:random1:+0.3",
+                                              "zero:gates"]
+    ref_base = {(r["world"], r["episode"]): r for r in check_run["ref"].rows if r["arm"] == "base"}
+    for r in rows:
+        if r["arm"] == "base":
+            assert ch.signature(r) == ch.signature(ref_base[(r["world"], r["episode"])]) and "flips" not in r
+        else:
+            assert sum(r["flips"]["on"]) + sum(r["flips"]["off"]) == r["differ"][0]
+    assert any(r["differ"][0] > 0 for r in rows if r["kind"] == "stepped")
+    assert all("flips" not in r for r in check_run["ref"].rows)  # v24 rows keep their columns
+    d1 = ch.load_directions(out / "directions.npz")["gates"]
+    assert set(d1) == {"random1"} and np.array_equal(d1["random1"], ch.random_direction(len(d1["random1"]), "gates", 1))
+    static = json.loads((out / "static_flips.json").read_text())
+    assert set(static["arms"]) == {"gates:g0.5:+0.3", "gates:random:+0.3", "gates:random1:+0.3"}
+    assert static["calibration_digest"] == check_run["ref"].steps["gates:g0.5:+0.3"]["calibration_digest"]
+    assert doc["flips"]["g0.5"]["static"] is not None and doc["flips"]["random1"]["deployed"] is not None
+    assert ch.main(["--mode", "recompute", "--out-dir", str(out)]) == 0
+
+
+@needs_inputs
+def test_check_guard_fires_on_a_1_unit_base_change(check_run: dict[str, Any], tmp_path: Path) -> None:
+    import shutil
+
+    out = tmp_path / "check"
+    shutil.copytree(check_run["out"], out)
+    seg = next(q for q in sorted((out / "segments").glob("*.json")) if "zero:gates" in q.read_text())
+    keep = seg.read_text()
+    d = json.loads(keep)
+    next(r for r in d["rows"] if r["arm"] == "base")["units"] += 1.0
+    seg.write_text(json.dumps(d))
+    assert ch.finalize_check(out, {"dry_run": True}) == 2
+    doc = json.loads((out / "reading.json").read_text())
+    assert doc["reading"] is None and any("re-played base differs from the reference's" in x for x in doc["problems"])
+    assert ch.recompute(out) == 2
+    # the zero step off the base, flips not summing to the differing bits, a tampered reference copy
+    d = json.loads(keep)
+    next(r for r in d["rows"] if r["arm"] == "zero:gates")["differ_turns"]["fund"][0] = 1
+    st = next(r for r in d["rows"] if r["kind"] == "stepped")
+    st["flips"]["on"][0] += 1
+    seg.write_text(json.dumps(d))
+    p = ch.collect_check(out)[3]
+    assert any("flip counts do not sum" in x for x in p)
+    assert any("zero-step arm zero:gates differs" in x for x in p)
+    seg.write_text(keep)
+    (out / "reference" / "eval_rows.jsonl").write_text("")
+    assert any("reference/eval_rows.jsonl is missing or differs" in x for x in ch.collect_check(out)[3])
+
+
+@needs_inputs
+def test_check_resume_completes_to_identical_rows(check_run: dict[str, Any], inputs: Any, tmp_path: Path) -> None:
+    import shutil
+
+    out = tmp_path / "check"
+    shutil.copytree(check_run["out"], out)
+    before = _check_rows(out)
+    sorted((out / "segments").glob("*.json"))[0].unlink()
+    (out / "static_flips.json").unlink()
+    next((out / "calibration").glob("*.json")).unlink()
+    assert ch.collect_check(out)[3]
+    ch.run_check(inputs, check_run["ccfg"], check_run["ref"], check_run["ref_dir"], out, 1, True)
+    assert ch.finalize_check(out, {"dry_run": True}) == 0 and _check_rows(out) == before
+    with pytest.raises(ch.Refused):  # another config
+        ch.run_check(inputs, replace_cfg(check_run["ccfg"], zero_episodes=2), check_run["ref"], check_run["ref_dir"],
+                     out, 1, True)
+    (out / "reference" / "steps.json").write_text("{}")
+    with pytest.raises(ch.Refused):  # a reference copy that changed
+        ch.run_check(inputs, check_run["ccfg"], check_run["ref"], check_run["ref_dir"], out, 1, True)
+
+
+def test_preflight_and_reference_guard_ignore_actions_digest_only() -> None:
+    """Review round 1: EXP-0134's base rows were recorded on another host; `actions_digest` (raw float32 action
+    bytes) may differ on an identical episode, every other field may not."""
+    assert ch.REF_SIGNATURE == tuple(k for k in ch.ZERO_SIGNATURE if k != "actions_digest")
+    rb = {"world": "w", "episode": 1, "arm": "base", **{k: f"v_{k}" for k in ch.ZERO_SIGNATURE}}
+    ref = ch.Reference({}, {}, [rb], {}, None)
+    assert ch.preflight_problems({**rb, "actions_digest": "other host"}, ref) == []
+    p = ch.preflight_problems({**rb, "units": "v_units+1"}, ref)
+    assert len(p) == 1 and p[0].endswith("in ['units']")
+    assert "no base row" in ch.preflight_problems({**rb, "episode": 2}, ref)[0]
+
+
+@needs_inputs
+def test_check_reference_guard_ignores_actions_digest_but_the_zero_step_does_not(check_run: dict[str, Any],
+                                                                                 tmp_path: Path) -> None:
+    import shutil
+
+    out = tmp_path / "check"
+    shutil.copytree(check_run["out"], out)
+    seg = next(q for q in sorted((out / "segments").glob("*.json")) if "zero:gates" in q.read_text())
+    d = json.loads(seg.read_text())
+    next(r for r in d["rows"] if r["arm"] == "base")["actions_digest"] = "another host's bytes"
+    seg.write_text(json.dumps(d))
+    p = ch.collect_check(out)[3]
+    assert not any("re-played base differs" in x for x in p)
+    assert any("zero-step arm zero:gates differs" in x for x in p)  # same machine: the full signature
+
+
+@needs_inputs
+def test_check_preflight_refuses_before_any_evaluation_episode(check_run: dict[str, Any], inputs: Any,
+                                                               tmp_path: Path) -> None:
+    ref = copy.deepcopy(check_run["ref"])
+    w0, e0 = ref.plan["lists"]["eval"][0]
+    next(r for r in ref.rows if r["arm"] == "base" and (r["world"], r["episode"]) == (w0, e0))["units"] += 1.0
+    out = tmp_path / "check"
+    with pytest.raises(ch.Refused, match="preflight: the re-played base differs"):
+        ch.run_check(inputs, check_run["ccfg"], ref, check_run["ref_dir"], out, 1, True)
+    assert (out / "preflight").exists() and not (out / "segments").exists()
+    assert not (out / "static_flips.json").exists()
+    # the fixture's own run wrote its preflight row, equal to the reference on REF_SIGNATURE
+    row = json.loads(next((check_run["out"] / "preflight").glob("*.json")).read_text())["rows"][0]
+    assert ch.preflight_problems(row, check_run["ref"]) == []

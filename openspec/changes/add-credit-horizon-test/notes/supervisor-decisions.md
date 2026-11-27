@@ -34,3 +34,18 @@
   shape-independent. No re-freeze. If the stop is hit before the run completes, the watchdog pulls and stops;
   the partial run is not resumed without a supervisor decision (only 30 − 0.22 − 26.91 = 2.87 vCPU-h would be
   left in the tranche).
+- 2026-11-27, task 4.1 (D12 vs the spec "A post-hoc analysis motivates and never decides"; before any check data).
+  Option (b): the deciding reading uses fresh data only. `perturbation_gain` = mean R over the 4 new random
+  directions (k = 1..4) ≥ 3 SE, R > 0, and ≥ 3 of the 4 with P > 0; else `no_general_gain` naming the failed
+  clause. k = 0 (EXP-0134) and the contrast D = P(g0.5) − R are reported, never deciding: both re-use rows the
+  post-hoc comparison already used. A pilot that wants to cite "gradient beats random" needs that contrast on fresh
+  evaluation episodes. Also approved: R > 0 clause, no registered cut (exit 3 over the limit), the check's own
+  sizes.json, calibration costed at 42.6 s, flip ON / OFF on the calibration set for all directions plus deployed
+  flips for the 4 new ones (descriptive).
+- 2026-11-27, task 4.1 review (D12 amendment, before any check data). Approved: the re-played base is compared with
+  EXP-0134's rows on `REF_SIGNATURE` = `ZERO_SIGNATURE` without `actions_digest` (a hash of raw float32 action
+  bytes, which differs across hosts / torch builds for an identical episode: EXP-0134's first evaluation episode
+  re-played locally differs from the pod row only there). `params_digest`, the rewards / fill / demand / shock
+  digests and every outcome stay in the guard. The zero-step arm keeps the full `ZERO_SIGNATURE` (same machine).
+  A preflight plays the first evaluation episode's base beside the calibrations and refuses (exit 2) on a
+  `REF_SIGNATURE` difference before any evaluation episode.

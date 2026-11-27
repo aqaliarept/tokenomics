@@ -49,3 +49,29 @@ setup: 13 to 17 billed vCPU-h.
 4. Never cut: the base, the + arms of γ 0.5, 0.8 and 0.99, the zero-step arms, the gradient set.
 5. **Floor:** 128 evaluation world-episodes and 48 gradient world-episodes. If the rule cannot hold them, the
    test does not run and the implementer reports the shortfall and the cost of the default sizes.
+
+## Addendum (2026-11-27): task 4.2, the random-direction check (design.md D12)
+
+- **No new timing seed.** The costs are EXP-0134's measured per-item seconds (`artifacts/timing/timing.json`,
+  SHA-256 `7690b8b1…`, pinned in v25), × its scale 1.0137: base episode 9.48 s, stepped gates episode 14.94 s
+  (the zero step costed as one), gates calibration 14.53 s search + 2 × 14.04 s set build (the calibration set is
+  sibling 0 of 2 gradient seeds, as in EXP-0134), setup 240 s, 32 workers.
+- **Tranche left:** 30 − 15.46 billed = **14.54 vCPU-h**. Limit = 14.54 / 1.5 = **9.69 vCPU-h**.
+
+| Part | Items | CPU-seconds (scaled) |
+|---|---:|---:|
+| Calibrations: 4 directions × 2 steps | 8 | 346 |
+| Base re-played | 192 | 1,846 |
+| Stepped arms: 4 directions × 2 steps × 192 | 1,536 | 23,264 |
+| Zero step | 8 | 121 |
+| Static flips (calibration set, 16 arms) | 1 task | ≈ 40, not in the estimate |
+| **Total** | | **25,577 (7.10 CPU-h)** |
+
+- Walls on 32 workers: calibrations 43 s (one round), evaluation 788 s, setup 240 s.
+  **Estimate = (43 + 788 + 240) × 32 / 3600 = 9.53 vCPU-h** (fits the 9.69 limit).
+- **Hard stop = min(1.5 × 9.53, 14.54) = 14.29 vCPU-h**, counted from pod creation (≈ 26.8 min wall at 32 vCPU).
+- No cut is registered: an estimate above the limit means the check does not run (`--mode random-check-size`
+  exit 3) and goes to the supervisor. EXP-0134's real setup was 53 s, not 240 s, so the billed cost is likely
+  near 7.9 vCPU-h.
+- After 4.2 the tranche keeps at least 30 − 15.46 − 14.29 = 0.25 vCPU-h, more by however much the run stays
+  under its stop.

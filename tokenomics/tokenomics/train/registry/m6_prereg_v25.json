@@ -1,0 +1,250 @@
+{
+ "change": "add-credit-horizon-test",
+ "config": {
+  "calibration_seeds": 2,
+  "directions": [
+   "random1",
+   "random2",
+   "random3",
+   "random4"
+  ],
+  "eval_episodes": 192,
+  "eval_floor": 192,
+  "eval_replicate": 100,
+  "grad_episodes": 0,
+  "grad_floor": 0,
+  "horizon": 100,
+  "kl_decisions": 600,
+  "minus_arms": false,
+  "pod_workers": 32,
+  "random_plus01": true,
+  "roles": [
+   "gates"
+  ],
+  "sample_seed": 2026112701,
+  "setup_seconds": 240.0,
+  "siblings": 4,
+  "steps": [
+   [
+    1,
+    0.1
+   ],
+   [
+    1,
+    0.3
+   ]
+  ],
+  "stop_factor": 1.5,
+  "tempered": false,
+  "tempered_episodes": 48,
+  "tempered_target": 0.3,
+  "tranche_vcpu_h": 30.0,
+  "zero_direction": "random1",
+  "zero_episodes": 8
+ },
+ "config_sha256": "f4b8b42bcf1acb70b3234118842dd07fe1decf6f6d5a87c363a4017648705a5e",
+ "decisions_2026_11_27": [
+  "user, 2026-11-27, after EXP-0134: run the random-direction check (4 more random gates directions) before any pilot, ~7-8 vCPU-h inside the change's tranche",
+  "supervisor, 2026-11-27, task 4.1: D12 as written (gates only, k = 1..4 at + KL 0.1 / 0.3 on EXP-0134's 192 evaluation world-episodes, base re-played and equal to EXP-0134's, zero step on 8, flip direction per gate type, the reading R / D at 3 SE and >= 3 of 5); sized from EXP-0134's measured per-item costs, no new timing seed",
+  "supervisor, 2026-11-27, task 4.1 (D12 vs the spec 'a post-hoc analysis motivates and never decides'; before any check data): option (b), the deciding reading on fresh data only: R over k = 1..4, >= 3 SE, R > 0 and >= 3 of those 4 with P > 0; k = 0 and the contrasts D = P(g0.5) − R and D5 = P(g0.5) − R5 are reported, never deciding; a pilot citing 'gradient beats random' needs that contrast on fresh evaluation episodes. Also approved: the R > 0 clause, no registered cut (exit 3), the check's own sizes.json, calibration costed at 42.6 s, flips on the calibration set for all 8 directions plus deployed flips for the 4 new ones",
+  "supervisor, 2026-11-27, task 4.1 review (D12 amendment, before any check data): the re-played base is compared with EXP-0134's rows on REF_SIGNATURE = ZERO_SIGNATURE without actions_digest (raw float32 action bytes differ across hosts / torch builds on an identical episode); params_digest, the rewards / fill / demand / shock digests and every outcome stay in; the zero-step arm keeps the full ZERO_SIGNATURE (same machine); a preflight plays the first evaluation episode's base beside the calibrations and refuses (exit 2) on a REF_SIGNATURE difference before any evaluation episode"
+ ],
+ "design": "design.md D12",
+ "directions": {
+  "k": [
+   1,
+   2,
+   3,
+   4
+  ],
+  "names": [
+   "random1",
+   "random2",
+   "random3",
+   "random4"
+  ],
+  "power_fingerprint": "76673d3d4ba5aa9b4a27e024bbcbf3545f101811d1e87ba1ffec5ce88077d02b",
+  "reference_random": "EXP-0134's gates `random` = k = 0; a check refuses when its directions.npz holds another vector",
+  "role": "gates",
+  "rule": "random_direction(n, 'gates', k) = m6_power.direction(n, 'producer', k) drawn in float32 (torch.Generator seed 7000 + 100 * m6_power.ROLES.index('producer') + k), renormalised in float64: v24's random rule at k = 1..4"
+ },
+ "evaluation": {
+  "arms": "base (re-played) and per direction random1..random4 the + 0.1 and + 0.3 arms (8) on every episode; zero:gates (random1 at ε = 0) on the first zero_episodes (8)",
+  "draw_key": "DrawKey(world, episode, eval_replicate) in every arm, as EXP-0134",
+  "episodes": "EXP-0134's evaluation list (its plan.json lists.eval = v24 lists.eval), all 192, in order",
+  "flips": "on every gates row of the check (stepped and zero): per gate type (restore, upgrade, expand) the differing gate bits that turn an investment on (base off -> arm on) and off (on -> off); descriptive",
+  "gate_types": [
+   "restore",
+   "upgrade",
+   "expand"
+  ],
+  "reference_signature": [
+   "units",
+   "env_units",
+   "reward",
+   "rewards_digest",
+   "r_start",
+   "r_end",
+   "holding",
+   "dead",
+   "cycles",
+   "starve_share",
+   "fill_digest",
+   "demand_digest",
+   "shock_digest",
+   "params_digest"
+  ],
+  "static_flips": "per gates + arm of all 8 directions (EXP-0134's g0.5 / g0.8 / g0.99 / random at their recorded ε, the check's 8): the same counts of the greedy gate bit (logit > 0) on the gates calibration set; descriptive",
+  "zero_signature": [
+   "units",
+   "env_units",
+   "reward",
+   "rewards_digest",
+   "r_start",
+   "r_end",
+   "holding",
+   "dead",
+   "cycles",
+   "starve_share",
+   "fill_digest",
+   "demand_digest",
+   "shock_digest",
+   "params_digest",
+   "actions_digest"
+  ]
+ },
+ "extends": {
+  "file": "m6_prereg_v24.json",
+  "rule": "every v24 rule not replaced here applies unchanged: the policy, the checkpoints and inputs, the deployed path, the draw key, the stepped model, the KL, the calibration set, the bisection, the void rules, the row columns, the zero signature; a real check also refuses unless v24 matches its pin",
+  "sha256": "2320cfc53aee567c627b7a2cd27ea2b7d3c7293ebd52d7130a0c14c5761b0ddc"
+ },
+ "format": "m6-prereg-v25",
+ "question": "does a KL-matched random step of F40's gates gain consumer units in general, and does EXP-0134's γ 0.5 gradient beat the random average?",
+ "readings": {
+  "P": "v24's P per direction (mean over episodes of the average Δ units over its played + arms, Δ against EXP-0134's base row; SE ddof 1 over episodes)",
+  "R": "per episode the mean over the 4 new random directions (k = 1..4) of that direction's (Δ+0.1 + Δ+0.3) / 2; SE over the episodes",
+  "edge_rules": [
+   "a void + arm drops out of its direction's P (v24); both void -> that direction's P undefined",
+   "an undefined new random direction counts as not P > 0 and is left out of R; R is taken on the episodes every defined new direction holds; no defined new direction -> R undefined -> no_general_gain",
+   "bounds inclusive (>= / <=); P > 0 and R > 0 strict",
+   "the reported numbers never decide; deaths and run-down are reported, not clauses",
+   "an invalid run gives no reading; a dry run is marked not a reading"
+  ],
+  "format": "m6-credit-horizon-random-check-reading-v1",
+  "fresh_only": "the deciding reading reads only the check's own rows (the 4 new directions) against EXP-0134's base row (re-played and equal); EXP-0134's k = 0 and g0.5 rows never decide",
+  "gain": {
+   "no_general_gain": "otherwise; the failed clauses are named",
+   "perturbation_gain": "mean R > 0 and >= gain_se x SE, and at least min_positive of the 4 new random directions with P > 0"
+  },
+  "lead_rule": "the gain's sentence, then the uncredited sentence",
+  "leads": {
+   "no_general_gain": "Random KL-matched steps of F40's gates do not gain units in general (4 fresh random directions): EXP-0134's random gain was one draw.",
+   "perturbation_gain": "Random KL-matched steps of F40's gates gain consumer units in general (4 fresh random directions): the gates' unit gain is a property of perturbing F40's gates, not of a gradient direction. No pilot. DIAGNOSTICS 40 gets the branch, and the flip-direction evidence (which way the changed gate decisions went) names the next diagnostic.",
+   "uncredited": "Either way the `aligned` reading's unit gain stays uncredited to the gradient: a pilot proposal citing \"gradient beats random\" needs that contrast on fresh evaluation episodes (D here re-uses EXP-0134's rows and is reported only)."
+  },
+  "reported": [
+   "k = 0's P ± SE; R5 = the same mean over all 5 random directions (k = 0 included)",
+   "D = P(g0.5) − R and D5 = P(g0.5) − R5, paired by episode, with SE, t and the world-clustered SE; no label: a pilot citing 'gradient beats random' needs that contrast on fresh evaluation episodes",
+   "each random direction's P ± SE; the SD of the random P across the 4 new and across all 5",
+   "P and R with the SE clustered by world (CR1, 64 worlds x 3)",
+   "per direction the ON / OFF flip shares (deployed: the check's arms; static: all 8 gates directions) against P, and their correlation across directions",
+   "R, D and D5 without the 1 and 2 episodes of largest |value| (EXP-0134's sensitivity)",
+   "per arm Δ units, Δ reward, deaths, run-down, starvation, gate and turn differ shares"
+  ],
+  "thresholds": {
+   "cluster": "world",
+   "contrast_gradient": "g0.5",
+   "contrast_se_reported": 3.0,
+   "deciding_random": [
+    "random1",
+    "random2",
+    "random3",
+    "random4"
+   ],
+   "gain_se": 3.0,
+   "min_positive": 3,
+   "p_steps": [
+    [
+     1,
+     0.1
+    ],
+    [
+     1,
+     0.3
+    ]
+   ],
+   "reported_random": [
+    "random",
+    "random1",
+    "random2",
+    "random3",
+    "random4"
+   ],
+   "sensitivity_drop": [
+    1,
+    2
+   ]
+  }
+ },
+ "reference": {
+  "arms_used": [
+   "base",
+   "gates:g0.5:+0.1",
+   "gates:g0.5:+0.3",
+   "gates:g0.8:+0.1",
+   "gates:g0.8:+0.3",
+   "gates:g0.99:+0.1",
+   "gates:g0.99:+0.3",
+   "gates:random:+0.1",
+   "gates:random:+0.3"
+  ],
+  "disclosure": "g0.5's arms (and every reference arm) are EXP-0134 data already seen; only the 4 new random directions are fresh",
+  "equal_config_keys": [
+   "horizon",
+   "eval_replicate",
+   "calibration_seeds",
+   "kl_decisions",
+   "sample_seed"
+  ],
+  "files_sha256": {
+   "directions.npz": "f1d6903468e3c46e8784e6ab4bf98d36d8a8865dc1616d244c360b499dc42283",
+   "eval_rows.jsonl": "b2156ea42dc951c8682b17b97e68f4b880de45da01b8f0d9f0a6f831597ddd76",
+   "plan.json": "75b7227af68bde2993038b73e5896c84251309d0ef91e5d3884ecd38fc0ae14a",
+   "steps.json": "871f60a8aecdb1b7f823be42c4120f34b24e3e750ba34763670e7bc2a34fba6f"
+  },
+  "run": "EXP-0134 artifacts/run (task 3.1, commit d5a72de): plan.json, steps.json, directions.npz, eval_rows.jsonl"
+ },
+ "size_rule": {
+  "billed_so_far_vcpu_h": 15.46,
+  "cuts": "none: an estimate above the limit means the check does not run (exit 3), and it goes to the supervisor",
+  "estimate": "v24's estimate at this config: calibrations in rounds of pod_workers, the evaluation as max(CPU-s / pod_workers, the longest episode task), billed = (Σ walls + setup_seconds) x pod_workers / 3600, seconds x the timing's scale",
+  "limit": "(tranche_vcpu_h − billed so far) / stop_factor",
+  "stop": "min(stop_factor x estimate, tranche_vcpu_h − billed so far)",
+  "timing": "EXP-0134 artifacts/timing/timing.json (task 2.1), SHA-256 below; no new timing seed",
+  "timing_sha256": "7690b8b1e9320ced7d92508f2574da92a5fd68e27f7ed7c0d76879139ad1dbea",
+  "tranche_vcpu_h": 30.0
+ },
+ "steps": {
+  "calibration": "v24's (KL at explore_temps, bisection, eps_search, kl_tolerance, void rules) on the calibration set of EXP-0134's first calibration_seeds gradient seeds; every new gates step's calibration digest must equal EXP-0134's gates steps' digest",
+  "steps": [
+   [
+    1,
+    0.1
+   ],
+   [
+    1,
+    0.3
+   ]
+  ]
+ },
+ "task": "4.1 (frozen before the check's data; task 4.2 runs under it)",
+ "validity": [
+  "every re-played base row equals EXP-0134's base row on REF_SIGNATURE (ZERO_SIGNATURE without actions_digest, whose float32 action bytes can differ across hosts and torch builds on an identical episode), else invalid, exit 2",
+  "preflight: the first evaluation episode's base is re-played beside the calibrations; a REF_SIGNATURE difference refuses the check (exit 2) before any evaluation episode",
+  "the zero-step arm equals the re-played base on the full ZERO_SIGNATURE (same machine; no differing gate bit, no differing turn decision), else invalid, exit 2",
+  "every planned row present once; every calibration; one gates calibration digest, EXP-0134's",
+  "the copied reference files keep the SHA-256s plan.json records; flip counts sum to the differing bits",
+  "a real check refuses: v24 or v25 not matching its pin or the code; a reference file not EXP-0134's; lists not v24's; an input or checkpoint hash not v24's; a source commit that is not 40-hex; a sizes.json the rule does not reproduce; dry-run filters",
+  "no model is saved"
+ ]
+}
