@@ -1500,7 +1500,7 @@ located (early growth), but not yet split between upgrades, expansions and input
 
 ## 35. A same-seed policy-gradient check reads `no_signal`: absent signal or an underpowered test?
 
-_Status: open (2026-11-06, EXP-0110); the two branches are not yet separated._
+_Status: open (2026-11-06, EXP-0110). Every reading up to EXP-0130 was taken at discount γ 0.99 (D0.2's rule). The orderer's gradient was read at γ 0.5 / 0.8 / 0.99 in EXP-0134 (2026-11-27): reproducible at 0.5 and 0.8, not at 0.99._
 
 **Problem (plain English):**
 - The critic-free Stage 0 asks whether the policy gradient estimated on half the seeds agrees with the other
@@ -1536,6 +1536,21 @@ _Status: open (2026-11-06, EXP-0110); the two branches are not yet separated._
   12 is measurably non-zero: |∇J|² 95% CI 5.7e4 … 8.7e5.
 - E3 needs 48 seeds per half for 80% power. Stage 0's 12 per half misses it, as expected.
 - The orderer and the 42-producer gradients stay undetectable. One exploration death at 42.
+
+**Discount of every reading above: γ 0.99.** EXP-0110 to EXP-0112 (and EXP-0127 / EXP-0130, DIAGNOSTICS 39)
+estimated E3 at γ 0.99, about 100 cycles of credit. D0.2 found no shorter horizon because siblings' rewards stay
+correlated through shared demand. So "absent" above means "absent at 0.99, shorter horizons not read".
+
+**Shorter horizons read (EXP-0134, 2026-11-27, F40 + v15, 48 fresh seeds × 4 siblings, full parameter space):**
+- Orderer, median split-half cosine against the no-signal 95th percentile:
+  - γ 0.5: 0.90 vs 0.67, `reproducible`;
+  - γ 0.8: 0.70 vs 0.65, `reproducible`;
+  - γ 0.99: 0.40 vs 0.67, `not_reproducible`.
+- Gates: γ 0.5 0.83 vs 0.51 and γ 0.8 0.71 vs 0.54 (`reproducible`); γ 0.99 0.34 vs 0.68 (`not_reproducible`).
+- So the orderer's gradient is not absent. It sits at a short credit horizon, and γ 0.99's long return buries it.
+- Whether it is useful is a separate question: a KL-matched step along the orderer's γ 0.5 gradient lost
+  −43.0 ± 13.5 consumer units per episode, so its Part B reading is `flat` (underpowered; DIAGNOSTICS 40).
+- When this check is next used, read it at more than one discount before calling a gradient `absent`.
 
 **Evidence (EXP-0110):**
 - Null q95 0.40–0.70.
@@ -1730,7 +1745,7 @@ cause; see entry 40.
 
 ## 40. Single decisions matter a lot, but whether a change helps depends on the unseen future
 
-_Status: diagnosed for F40's start at 12 producers (2026-11-27, EXP-0133), on the pre-registered readings._
+_Status: diagnosed for F40's start at 12 producers (2026-11-27, EXP-0133), on the pre-registered readings. Credit horizon measured 2026-11-27 (EXP-0134)._
 
 **Problem (plain English):**
 - A policy gradient, or any learner averaging over futures, reads "flat", yet the decisions clearly change outcomes.
@@ -1766,3 +1781,36 @@ by both branches. Measure:
 - RMS Δ ratio F40 / control 1.11.
 - Coordinated moves +1.6 against a singles sum of +38.1.
 - Full-horizon forks are also about 300× less informative per second than E3 (break-even Var(Δ) 0.025 against 7.5).
+
+**The credit horizon, as measured (EXP-0134, F40 + v15, 12 producers, fresh seeds; prereg v24):**
+- The unpredictability is a matter of horizon.
+  - E3's gradient is reproducible at γ 0.5 and 0.8 (about 2 and 5 cycles of credit) for both the gates and the
+    orderer. Split-half cosine: 0.83 / 0.71 gates, 0.90 / 0.70 orderer.
+  - It is not detectable at γ 0.99 with 48 seeds (0.34 / 0.40).
+  - What was measured: the short-horizon gradient is reproducible; the full-horizon gradient is not detectable at
+    this sample size.
+- Whether a short-horizon step converts into whole-episode units (KL-matched steps +0.1 / +0.3, 192 paired
+  deployed episodes, P = mean gain over both steps):
+  - **Gates `aligned`, barely and sensitively:** P = +33.2 ± 11.0 units along γ 0.5 (3.03 SE), no deaths, run-down
+    0.365 → 0.08–0.18; γ 0.99 gave −0.7 ± 9.9.
+    - Post hoc: 3.00 SE without one outlier episode (an unlucky base that every arm beats by +709 to +1,345), 2.83
+      without two, t 2.48 with world-clustered SE.
+    - **But** a random step matched on gate KL gained +40.4 ± 12.8, and γ 0.5 − random is −7.2 ± 9.4 units (post
+      hoc). That random step also moved the greedy turn heads through the shared trunk more than the gradient
+      steps (fund turn 3–4×, accept turn 3–7×).
+    - Post hoc, on this one evaluation set, the gradient beats random on run-down relief (training reward +5.8 ±
+      0.5).
+    - Why the random step gains units is open: one random direction; trunk / turn-head channel not separated; flip
+      direction not recorded.
+  - **Orderer `flat`, underpowered:** γ 0.5 −43.0 ± 13.5 (training reward −1.45 ± 0.56 too; no short-run gain was
+    measured), γ 0.8 +3.2 ± 12.2, γ 0.99 +12.9 ± 11.9, random −67.4 ± 11.7. `myopic_trap` needs both short discounts
+    below zero.
+- Paired noise of a stepped policy is far above a single fork's. Per-episode Δ has an RMS of 140–250 units (vs 72),
+  so 1 SE is 10–17 units at 192 episodes. A direction test must be sized on that, not on single-fork RMS.
+- About 60% of a stepped arm's per-episode Δ variance is base luck shared by every arm, so arms' P values are
+  correlated (0.70 between γ 0.5 and random). An outlier base episode can carry a 3 SE margin.
+- **New outcome branch:** a short-horizon direction reads `aligned`, but a random KL-matched step gains as much.
+  - Before a pilot, check whether the gain is a generic effect of perturbing the policy.
+  - Run several random directions, including ones restricted to the decision head's own parameters (not a shared
+    trunk).
+  - Report every other head's decision change per arm, and record which way the changed decisions went.

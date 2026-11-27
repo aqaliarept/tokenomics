@@ -1528,3 +1528,41 @@ across agents (≈ 1.1 orders per agent turn), so own-turn features cannot fix i
   is D12's "all exhausted" choice: an independent 42-producer read, or training over a wider world space.
 - **Cost.** 20.07 of the change's 25 vCPU-h. That includes 4.44 lost to two setup aborts on one slow host
   (infra-2).
+
+### Is the gradient there at a short credit horizon? (add-credit-horizon-test, EXP-0134)
+- **The question.** A post-hoc read of EXP-0133's data suggested a decision's effect is predictable for a few
+  cycles only. E3 was read at γ 0.99, about 100 cycles of credit. Does a gradient exist at γ 0.5 / 0.8 (about 2 / 5
+  cycles), and does a step along it improve whole episodes of the deployed policy?
+- **Setup.** From F40 + v15 at 12 producers:
+  - 48 fresh seeds × 4 siblings gave E3 gradients for the gates and the orderer at γ 0.5, 0.8 and 0.99;
+  - KL-matched steps (+0.1, +0.3) along each gradient and along one random direction;
+  - 192 fresh paired deployed episodes.
+  - The size rule cut the − arms (so the slope is not measured) and the tempered subsample.
+- **Part A, on fresh data.** Both roles' gradients are `reproducible` at γ 0.5 and 0.8 (split-half cosine 0.83 /
+  0.71 gates, 0.90 / 0.70 orderer) and not detectable at 0.99 with 48 seeds. M6's `absent` was a γ 0.99 reading.
+  For the orderer this is the first pre-registered reading on fresh data (the post-hoc probes had shown it on
+  recorded rows).
+- **Gates: `aligned`, barely and sensitively.**
+  - P = +33.2 ± 11.0 units along γ 0.5 (3.03 SE). No deaths; run-down 0.365 → 0.08–0.18. The γ 0.99 direction
+    gave −0.7.
+  - Post hoc: one outlier episode (all arms +709 to +1,345 over an unlucky base) carries part of it: 3.00 SE
+    without it, 2.83 without the top two, t 2.48 with world-clustered SE.
+  - The random step (matched on gate KL) gained +40.4 ± 12.8. It also moved the turn heads through the shared
+    trunk more than the gradient steps (fund turn 3–4×: differs on 33–41% of decisions vs 8–13%; accept
+    turn 3–7×).
+  - The γ 0.5 gradient does not beat random on units (−7.2 ± 9.4, post hoc). On this evaluation set it does beat
+    random on training reward and run-down (post hoc).
+  - So the unit gain is not credited to the gradient's direction. Why the random step gains units is
+    undiagnosed.
+- **Orderer: `flat`, underpowered (SE 13.5).** The γ 0.5 step lost units (−43.0 ± 13.5) and training reward
+  (−1.45 ± 0.56); γ 0.8 gave +3.2, γ 0.99 +12.9. Every perturbation tends to hurt (random −67.4). Orderer RL from this policy stays closed at short
+  horizons too.
+- **Noise.** The realised SE was 10–17 units, not the ≈ 5 designed. A stepped arm changes many decisions, so
+  per-episode Δ has an RMS of 140–250 units.
+- **Consequence.**
+  - `aligned` licenses only a proposal for a short-horizon gates pilot (design D11).
+  - The random-control result is a symptom to diagnose before any pilot: a pilot's unit gain would not show that
+    the gradient led it there. The diagnosis must separate the trunk / turn-head channel from the gates'.
+  - Recorded in DIAGNOSTICS 35 and 40.
+- **Cost.** 0.22 + 15.24 = 15.46 of the change's 30 vCPU-h. The 32-vCPU pod showed no slowdown against the 4-worker
+  timing.
