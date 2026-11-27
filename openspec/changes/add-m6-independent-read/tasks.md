@@ -21,7 +21,7 @@ training, no checkpoint selection, no change to a roster, registry, champion or 
 
 ## 2. The timing seed
 
-- [ ] 2.1 [experiment][remote:cpu4] Run `--mode timing` on one drawn world per size that the draw rule ranks after the pool (never a pool world): every arm, one episode, with every vCPU busy; count offline how many pool draws pass the load filter at each size; then `--mode size`. Start `/srv/research/tokenomics/experiments/EXP-NNNN-m6-independent-read/` with `timing.json` and `sizes.json`, and add the ledger row of spend. After 1.6. Verify: `timing.json` has each arm's cost per size and the load-filter counts; `sizes.json` either holds the floors inside the tranche or says the read must not run, in which case stop and report the shortfall.
+- [x] 2.1 [experiment][remote:cpu4] Run `--mode timing` on one drawn world per size that the draw rule ranks after the pool (never a pool world): every arm, one episode, with every vCPU busy; count offline how many pool draws pass the load filter at each size; then `--mode size`. Start `/srv/research/tokenomics/experiments/EXP-NNNN-m6-independent-read/` with `timing.json` and `sizes.json`, and add the ledger row of spend. After 1.6. Verify: `timing.json` has each arm's cost per size and the load-filter counts; `sizes.json` either holds the floors inside the tranche or says the read must not run, in which case stop and report the shortfall.
   - Resources: cpu4 fresh pod (--create-pod --cpu --python python3.12 --vcpu 4), ~5 min, ~0.4 vCPU-h (stop 0.8); runs commit after 1.6; stage `EXP-0126-m6-turn-imitation-v15/artifacts/models.pt` and `EXP-0110-m6-stage0/artifacts/start_models.pt` under `tokenomics/_pod_ckpts/`; pull the EXP directory; --verify-source-commit yes.
 
 ## 3. The read
