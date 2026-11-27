@@ -1745,7 +1745,7 @@ cause; see entry 40.
 
 ## 40. Single decisions matter a lot, but whether a change helps depends on the unseen future
 
-_Status: diagnosed for F40's start at 12 producers (2026-11-27, EXP-0133), on the pre-registered readings. Credit horizon measured 2026-11-27 (EXP-0134)._
+_Status: diagnosed for F40's start at 12 producers (2026-11-27, EXP-0133), on the pre-registered readings. Credit horizon measured 2026-11-27 (EXP-0134). Random-control branch checked 2026-11-27 (EXP-0135): `no_general_gain`._
 
 **Problem (plain English):**
 - A policy gradient, or any learner averaging over futures, reads "flat", yet the decisions clearly change outcomes.
@@ -1814,3 +1814,18 @@ by both branches. Measure:
   - Run several random directions, including ones restricted to the decision head's own parameters (not a shared
     trunk).
   - Report every other head's decision change per arm, and record which way the changed decisions went.
+- **That branch, checked (EXP-0135, design D12; 4 fresh random gates directions on EXP-0134's 192 episodes,
+  prereg v25): `no_general_gain`.**
+  - R (mean P over the 4 fresh directions) = −2.1 ± 10.1 units; 2 of 4 positive (+23.8, −10.4, −43.3, +21.5).
+    4 fresh directions do not support a general gain from perturbing F40's gates; EXP-0134's random +40.4 looks
+    like one draw. Not shown: a zero mean (95% interval −21.8 to +17.6; upper +23.8 with world SE).
+  - Random directions differ widely: SD of P across directions 31.6 units, about 2.5× one direction's SE. **A random
+    control needs several directions** (and their mean); one direction can land anywhere in a ±60-unit band.
+  - Flip direction: on the calibration states the gradient directions only turn investments on (deployed flips not
+    recorded for them); random directions mix (on-share 0.25–0.86). No relation between on-share and P is detectable
+    (r −0.16), but 8 points, 3 tied at 1.00, cannot test one; random3 (on-share 0.86, P −43) shows "more on" is not
+    enough by itself. Random arms leave run-down at 0.34–0.55 (base 0.365); the γ 0.5 / 0.8 gradient arms cut it to
+    0.08–0.18.
+  - Reported only (re-uses the rows that produced `aligned`): D = P(γ 0.5) − R = +35.3 ± 8.3 (t 4.24). **Before a
+    pilot cites "gradient beats random", measure D on fresh evaluation episodes** against ≥ 4 random directions.
+  - Not separated: the trunk / turn-head channel (all directions span the gates role with F40's shared trunk).

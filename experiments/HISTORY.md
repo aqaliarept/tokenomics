@@ -1566,3 +1566,25 @@ across agents (≈ 1.1 orders per agent turn), so own-turn features cannot fix i
   - Recorded in DIAGNOSTICS 35 and 40.
 - **Cost.** 0.22 + 15.24 = 15.46 of the change's 30 vCPU-h. The 32-vCPU pod showed no slowdown against the 4-worker
   timing.
+
+### Is the random control's gain general? (add-credit-horizon-test D12, EXP-0135)
+- **The question.** EXP-0134's single random gates direction gained as many units as the γ 0.5 gradient (+40.4 vs
+  +33.2). Does any KL-matched nudge of F40's gates gain units (then a unit gain credits nothing to the gradient),
+  or was that random direction a lucky draw?
+- **Setup.** Four fresh random gates directions (k = 1–4, v24's seed rule), KL-matched at +0.1 / +0.3 on EXP-0134's
+  calibration set, played on EXP-0134's 192 evaluation world-episodes with its draw key; base re-played (equal to
+  EXP-0134's on all 192), zero step exact. Deciding on the fresh directions only (supervisor decision 4.1): R = mean
+  P over k = 1–4; `perturbation_gain` needs R > 0, ≥ 3 SE and ≥ 3 of 4 positive.
+- **Result: `no_general_gain`.** R = −2.1 ± 10.1 units (95% interval −21.8 to +17.6; +23.8 upper with world SE); 2 of 4 positive (+23.8, −10.4, −43.3, +21.5). EXP-0134's
+  random +40.4 was one draw. Random directions differ widely (SD of P across directions 31.6, ~2.5 SE), so a single
+  random control cannot judge a direction. Random arms leave run-down at 0.34–0.55 (base 0.365); the γ 0.5 / 0.8
+  gradient arms cut it to 0.08–0.18. On the calibration states the gradient directions only turn gates on (random
+  directions mix); no relation between on-share and P is detectable (r −0.16), but 8 points, 3 tied at 1.00,
+  cannot test one.
+- **Reported only (re-used EXP-0134 rows):** D = P(γ 0.5) − R = +35.3 ± 8.3 (t 4.24), D5 (k = 0 included) +26.8 ±
+  7.8. Suggestive, but D sits on the rows that produced `aligned`; a pilot citing "gradient beats random" needs it
+  on fresh evaluation episodes.
+- **Consequence.** 4 fresh directions do not support a general gain from perturbing F40's gates (+ steps); a mean
+  random gain above about 18 units (about 24 with clustered SE) is unlikely, a smaller one is not excluded. The `aligned` unit gain stays uncredited to the gradient until a fresh-episode contrast; no pilot
+  started. DIAGNOSTICS 40 gets the branch.
+- **Cost.** 6.96 vCPU-h (estimate 9.53); change ledger 22.42 of 30.
