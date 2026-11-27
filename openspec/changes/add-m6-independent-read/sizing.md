@@ -24,13 +24,15 @@ finish.
 
 | Part | Runs | CPU-seconds |
 |---|---:|---:|
-| Bar screen at 12: about 80 draws × 2 episodes × 2 replicates | 320 | 320 |
-| Bar screen at 42: about 40 draws × 2 × 2 | 160 | 2,400 |
-| Learned arms at 12: 48 worlds × 2 × 2 × 3 arms | 576 | 4,608 |
-| Learned arms at 42: 24 worlds × 2 × 2 × 3 arms | 288 | 13,536 |
-| **Total** | | **≈ 20,900 (5.8 CPU-h)** |
+| Bar screen at 12 (screening episodes): about 80 draws × 2 episodes × 2 replicates | 320 | 320 |
+| Bar screen at 42 (screening episodes): about 40 draws × 2 × 2 | 160 | 2,400 |
+| Bar on the reading episodes: 48 × 2 × 2 at 12, 24 × 2 × 2 at 42 | 288 | 1,632 |
+| Learned arms at 12 (reading episodes): 48 worlds × 2 × 2 × 3 arms | 576 | 4,608 |
+| Learned arms at 42 (reading episodes): 24 worlds × 2 × 2 × 3 arms | 288 | 13,536 |
+| **Total** | | **≈ 22,500 (6.2 CPU-h)** |
 
-On 16 workers that is about 22 minutes plus setup, about 6.5 vCPU-h; with the slowdown seen in EXP-0133, about 8.
+On 16 workers that is about 23 minutes plus setup, about 7 vCPU-h; with the slowdown seen in EXP-0133, about
+8.5. The estimates in the table of runs stand.
 
 ## The size rule (frozen in the pre-registration before the timing seed)
 

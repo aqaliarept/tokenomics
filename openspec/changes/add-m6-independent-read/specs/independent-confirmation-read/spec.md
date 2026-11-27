@@ -28,6 +28,11 @@ in a fixed order, before any episode of the candidate is played.
 - **WHEN** the candidate's jobs are built
 - **THEN** they are built from a selection file whose hash was recorded before any candidate episode ran
 
+#### Scenario: Selection rows are not reading rows
+- **WHEN** a size's reading is computed
+- **THEN** no episode that decided a world's selection enters it, and the reference stack's reading rows come
+  from episodes played after the selection was frozen
+
 #### Scenario: A dropped world
 - **WHEN** a drawn world is under-loaded, saturated for the reference stack, or the reference stack dies on it
 - **THEN** it is dropped with its reason recorded, and the candidate never decides whether a world is kept

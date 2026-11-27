@@ -13,6 +13,13 @@
   - Both sizes decide. EXP-0131 let only 12 producers decide.
   - The floor is 3 standard errors over this read's worlds, because fresh worlds have no atlas noise floor.
   - After the read the worlds are reserved: they cannot be used for training or tuning.
+- 2026-11-27 (director decision, not asked of the user; before the pre-registration, no data): **selection and
+  reading use different episodes** (design.md D3). The superviser reported that selecting worlds on the bar's
+  survival and then reading the same rows gives the bar zero deaths by construction, so D5's death guard would
+  mean "the candidate must never die". The fix keeps every threshold and filter: the bar screens on 2 episodes
+  of the stage `m6-indep-screen`, and all arms, the bar included, play 2 other episodes of `m6-indep-read`.
+  Cost: about +0.5 vCPU-h. The superviser's options (state the asymmetry; a death tolerance; drop the bar-death
+  filter) were not taken.
 - **Next, outside this change:** the gradient by reward term (consumer units against the penalty terms) and the
   local reward share, the untried option of M6's design D1. It should precede any pilot, because it sets the
   pilot's reward. A 42-producer pilot needs this read, that step and a power check at 42 first.

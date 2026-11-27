@@ -48,16 +48,27 @@ See proposal.md for the motivation. What shapes the approach:
 - Reserved seeds: everything `order_es_worlds.reserved_seeds` lists, plus every `m4-es-train-v1` world seed and
   every episode seed of the stages played since (M4 training, the M5 and M6 reads, the fork audit, the
   credit-horizon runs). A draw that hits one is skipped and recorded.
-- Episodes: 2 per world under a new stage name, `m6-indep-read`.
-- After the read the set's seeds join `reserved_seeds`, so no later training or selection run can draw them.
+- Episodes: 2 **screening** episodes per world under the stage `m6-indep-screen`, played by the bar only, and 2
+  **reading** episodes under the stage `m6-indep-read`, played by every arm. The two stages share no seed.
+- After the read every seed of both stages joins `reserved_seeds`, so no later training or selection run can
+  draw them.
 
 ### D3. Eligibility, decided by the bar alone
 Applied in index order until 48 worlds at 12 producers and 24 at 42 are kept:
 1. measured ρ > 0.28 (offline);
-2. the bar does not die on either episode (replicates 0 and 1);
-3. the bar's fill is below 0.95.
+2. the bar does not die on either screening episode (replicates 0 and 1);
+3. the bar's fill on the screening episodes is below 0.95.
 
-- The selection file is written and hashed before any learned-stack episode is built.
+- **Selection rows are never reading rows** (director decision 2026-11-27, before the pre-registration; raised
+  by the superviser). The filters are evaluated on the screening episodes only. The bar plays the reading
+  episodes again as an arm, and a world stays in the read whatever the bar does there.
+  - **Why:** had the bar's screening rows also been its reading rows, the bar would have had no deaths and no
+    saturated world by selection. The death guard of D5 would then have meant "the candidate must never die",
+    and the units comparison would have been taken on rows chosen for the bar's own outcome. On separate rows
+    every guard stays a comparison of two stacks under the same conditions.
+  - **Alternatives rejected:** keeping one set of rows and stating the asymmetry; a death tolerance (a new
+    threshold); dropping the bar-death filter (a different population).
+- The selection file is written and hashed before any reading episode is built.
 - Fewer than 36 eligible worlds at 12 or 16 at 42 in the pool: the read does not run, and the implementer
   reports.
 - **Why the training population's filters:** the question is whether the stack holds on new worlds of the kind
@@ -68,6 +79,7 @@ Applied in index order until 48 worlds at 12 producers and 24 at 42 are kept:
 ### D4. Play
 - Horizon 100 at 12 producers and 200 at 42 (M6's convention).
 - Replicates 0 and 1 of the orderer's draw key, the same key in every arm.
+- The bar is an arm of the reading episodes like the others (D3).
 - Demand and shock digests must be equal across the arms of a world-episode.
 
 ### D5. The reading, per size
@@ -121,6 +133,9 @@ Applied in index order until 48 worlds at 12 producers and 24 at 42 are kept:
 - **`confirmed_12_only`:** the failed clause at 42 is the target. Missing units or a worse run-down share points
   to a short-horizon gates pilot at 42, after a power check there and after the gradient by reward term.
 - **A deficit cell at a size that passed:** a diagnosed weak region; a target for a later proposal.
+- **`confirmed_42_only`:** not expected, since 12 producers is where the stack was trained and read `better`.
+  The failed clause at 12 is diagnosed first (which worlds; imitation or RL) before anything is concluded from
+  42.
 - **`not_confirmed`:** EXP-0131's reading did not survive fresh worlds. The cause is diagnosed (which worlds,
   which arm: imitation or RL) before anything else.
 
