@@ -27,3 +27,10 @@
   SE > 8 units. Part A's null is computed on SVD-reduced gradients (48 × 48), which keeps every cosine; approved as
   a change of form only, conditional on the reviewer confirming `m6_power.detection`'s null depends on the data
   only through inner products. All frozen in pre-registration v24 (task 1.5).
+- 2026-11-27, task 3.1 (pod shape and stop). The run uses the largest secure cpu5c pod available in EUR-IS-1:
+  32 vCPU first; if 32 is out of stock after a few create attempts, 16 vCPU with `--workers 16`. The hard stop
+  stays in vCPU-h (`sizes.json` `stop_vcpu_h` = 26.91), so the wall stop is 26.91 / vCPU hours from pod
+  creation; the frozen 32-worker figure in v24 only feeds the billing estimate, which is per vCPU-h and roughly
+  shape-independent. No re-freeze. If the stop is hit before the run completes, the watchdog pulls and stops;
+  the partial run is not resumed without a supervisor decision (only 30 − 0.22 − 26.91 = 2.87 vCPU-h would be
+  left in the tranche).
