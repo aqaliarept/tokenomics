@@ -1,7 +1,8 @@
 """The independent confirmation read of M6's result, F40 + v15 turn heads, on fresh worlds at 12 and 42 producers
 (add-m6-independent-read). Task 1.1: the fresh worlds and the bar screen (design.md D2, D3). Task 1.2: the arms,
 the job layer, segments and the blind resume, `--mode timing` / `size` / `run` and the refusals (D1, D4, D7, D8;
-the section "task 1.2" below).
+the section "task 1.2" below). Task 1.3: the reading, the maps, `RESULT.md`'s skeleton and `--mode recompute` (D5, D6;
+the section "the reading" below).
 
 Fresh worlds (D2): the Latin hypercube of the world-space generator under the atlas name `ATLAS_NAME`, the atlas
 lever distribution, a pool of `POOL` draws per size in index order (as `order_es_worlds.fresh_candidates` under its
@@ -1024,12 +1025,333 @@ def learned_resume_problems(rows: Sequence[Mapping[str, str]], jobs: Sequence[Ma
     return p
 
 
-# --- the reading (task 1.3 hook) ---
+# --- the reading (task 1.3; design.md D5, D6) ---
+#
+# D5, per size: g = the mean over the read's worlds of (arm − bar) consumer units, each world's value the mean over
+# its episodes and replicates; floor = 3 × the SE of g over worlds (sample stdev / sqrt(n)); the guards are EXP-0102's
+# (`producer_read._flags` / `_guard_ok`): deaths, run-down share and starvation share not above the bar's, counted
+# over the arm's rows (world × episode × replicate) on the size's read worlds. `better` = g > floor and every guard;
+# `parity` = g ≥ −floor and every guard; `short` otherwise, naming every failed clause. Overall from `f40_v15` at 12
+# and 42. `f40_def` and `imit` by the same rule, reported. D6 (maps, reward terms, effects, per-world table,
+# concentration) is computed from the same rows and never enters a reading. Edge rules: notes/1.3.md.
+
+BETTER, PARITY, SHORT = "better", "parity", "short"
+CUT = "cut"  # a reference arm the size rule cut at this size (never deciding)
+UNDEFINED = "undefined"  # fewer than 2 worlds: no SE, no floor (impossible in a real run: floors 36 / 16)
+NOT_PLAYED = "not_played"  # a size a dry run did not play
+CONFIRMED, CONFIRMED_12, CONFIRMED_42, NOT_CONFIRMED = ("confirmed", "confirmed_12_only", "confirmed_42_only",
+                                                        "not_confirmed")
+READ_FLOOR_SE = 3.0
+DEFICIT_MIN_WORLDS = 4
+CLAUSES = ("units", "deaths", "rundown_share", "starvation_share")
+AXES = ("makers_per_product", "rho_tercile", "regime", "demand_pattern")
+EFFECTS = {"turn_heads": (DECIDING, F40_DEF), "rl": (F40_DEF, IMIT)}  # (a, b): a − b, world-paired
+TERMS = ("term_units", "term_rundown", "term_starving", "term_death")
+READ_RULE = ("design.md D5 per size: g = mean over worlds of (arm - k5_rf5 + MWWk) consumer units (each world = "
+             "mean over its episodes and replicates); floor = 3 x SE of g over worlds; guards (producer_read."
+             "_guard_ok, rows = world x episode x replicate): deaths, run-down share, starvation share not above the "
+             "bar's; better = g > floor and every guard; parity = g >= -floor and every guard; short otherwise "
+             "(failed clauses named). Overall from f40_v15: confirmed if 12 and 42 read parity or better, "
+             "confirmed_12_only / confirmed_42_only if one does, else not_confirmed. f40_def and imit by the same "
+             "rule, reported. Maps, reward terms, effects and the per-world table (D6) never decide.")
+D10 = {CONFIRMED: "M6's result holds independently at both sizes. Whether to make F40 + v15 the gate candidate, and "
+                  "the roster with k5_rf5 + MWWk such a gate needs, are the user's decisions.",
+       CONFIRMED_12: "The failed clause at 42 is the target. Missing units or a worse run-down share points to a "
+                     "short-horizon gates pilot at 42, after a power check there and after the gradient by reward "
+                     "term.",
+       CONFIRMED_42: "Not foreseen by design.md D10: the 12-producer reading failed while 42 held. Diagnose the "
+                     "failed clause at 12 before anything else.",
+       NOT_CONFIRMED: "EXP-0131's reading did not survive fresh worlds. Diagnose the cause (which worlds, which "
+                      "arm: imitation or RL) before anything else."}
+DEFICIT_D10 = "A deficit cell at a size that passed is a diagnosed weak region: a target for a later proposal."
+
+
+def mean_se(values: Sequence[float]) -> tuple[float | None, float | None]:
+    """(mean, SE = sample stdev / sqrt(n)); SE None below 2 values, mean None with none."""
+    import statistics
+
+    if not values:
+        return None, None
+    m = fmean(values)
+    return m, (statistics.stdev(values) / math.sqrt(len(values)) if len(values) >= 2 else None)
+
+
+def world_means(rows: Sequence[Mapping[str, str]], worlds: Sequence[str], field_: str = "units"
+                ) -> dict[str, dict[str, float]]:
+    """{world: {arm: mean of `field_` over the world's (episode, replicate) rows}}."""
+    acc: dict[str, dict[str, list[float]]] = {w: {} for w in worlds}
+    for r in rows:
+        if str(r["world"]) in acc:
+            acc[str(r["world"])].setdefault(str(r["arm"]), []).append(float(r[field_]))
+    return {w: {a: fmean(v) for a, v in sorted(av.items())} for w, av in acc.items()}
+
+
+def paired_gaps(units: Mapping[str, Mapping[str, float]], a: str, b: str) -> dict[str, float]:
+    return {w: u[a] - u[b] for w, u in units.items() if a in u and b in u}
+
+
+def gap_stats(gaps: Mapping[str, float]) -> dict[str, Any]:
+    """g, its SE over worlds and the floor = READ_FLOOR_SE × SE (None below 2 worlds)."""
+    g, se = mean_se(list(gaps.values()))
+    return {"g": g, "se": se, "floor": None if se is None else READ_FLOOR_SE * se, "worlds": len(gaps)}
+
+
+def arm_reading(stats: Mapping[str, Any], flags: Mapping[str, Any], bar_flags: Mapping[str, Any]
+                ) -> dict[str, Any]:
+    """D5 on one arm at one size: the reading, every clause and the failed ones."""
+    from .producer_read import _guard_ok
+
+    floor, g = stats["floor"], stats["g"]
+    guards = {"deaths": flags["deaths"] <= bar_flags["deaths"],
+              "rundown_share": (flags["rundown_share"] or 0) <= (bar_flags["rundown_share"] or 0),
+              "starvation_share": (flags["starvation_share"] or 0) <= (bar_flags["starvation_share"] or 0)}
+    if all(guards.values()) != _guard_ok(flags, bar_flags):  # the clauses named are EXP-0102's guard
+        raise AssertionError("guard clauses disagree with producer_read._guard_ok")
+    clauses = {"units": None if floor is None else g >= -floor, **guards}
+    failed = [c for c in CLAUSES if clauses[c] is False]
+    if floor is None:
+        reading = UNDEFINED
+        failed = ["floor undefined: fewer than 2 worlds", *failed]
+    elif failed:
+        reading = SHORT
+    else:
+        reading = BETTER if g > floor else PARITY
+    return {**stats, "reading": reading, "clauses": clauses, "failed": failed,
+            "deaths": flags["deaths"], "bar_deaths": bar_flags["deaths"],
+            "rundown_share": flags["rundown_share"], "bar_rundown_share": bar_flags["rundown_share"],
+            "starvation_share": flags["starvation_share"], "bar_starvation_share": bar_flags["starvation_share"]}
+
+
+def overall_reading(per_size: Mapping[int, str | None]) -> str:
+    ok = {s: per_size.get(s) in (BETTER, PARITY) for s in SIZES}
+    return (CONFIRMED if all(ok.values()) else CONFIRMED_12 if ok[12] else CONFIRMED_42 if ok[42]
+            else NOT_CONFIRMED)
+
+
+def world_axes(entry: Mapping[str, Any]) -> dict[str, str]:
+    """A read world's registered cells (D6) from its job-path entry: makers per product = the choice lever, regime,
+    demand pattern (the ρ tercile is per size, `rho_terciles`)."""
+    lv = entry["generator"]["params"]["levers"]
+    return {"makers_per_product": str(lv["choice"]), "regime": str(entry["regime"]),
+            "demand_pattern": str(lv["pattern"])}
+
+
+def rho_terciles(rhos: Mapping[str, float]) -> tuple[dict[str, str], list[float]]:
+    """Per size, fixed from the selection: the read's worlds sorted by (ρ, world id); rank i of n -> tercile
+    floor(3i / n) + 1 (sizes differ by at most one: 16 / 16 / 16 at 48 worlds, 8 / 8 / 8 at 24). Returns the cells
+    and the upper ρ of the first two terciles."""
+    order = sorted(rhos, key=lambda w: (rhos[w], w))
+    n = len(order)
+    cells = {w: f"t{3 * i // n + 1}" for i, w in enumerate(order)}
+    tops = [max((rhos[w] for w in order if cells[w] == f"t{k}"), default=None) for k in (1, 2)]
+    return cells, [t for t in tops if t is not None]
+
+
+def axis_cells(gaps: Mapping[str, float], axes: Mapping[str, Mapping[str, str]]) -> dict[str, dict[str, Any]]:
+    """Per axis and cell: worlds, mean gap ± SE, share negative, worst world; a deficit cell = at least
+    DEFICIT_MIN_WORLDS worlds with mean gap < −READ_FLOOR_SE × SE (reported, never deciding)."""
+    out: dict[str, dict[str, Any]] = {}
+    for ax in AXES:
+        groups: dict[str, list[str]] = {}
+        for w in sorted(gaps):
+            groups.setdefault(axes[w][ax], []).append(w)
+        cells = {}
+        for c, ws in sorted(groups.items()):
+            m, se = mean_se([gaps[w] for w in ws])
+            worst = min(ws, key=lambda w: (gaps[w], w))
+            cells[c] = {"worlds": ws, "n": len(ws), "mean_gap": m, "se": se,
+                        "share_negative": sum(gaps[w] < 0 for w in ws) / len(ws),
+                        "worst_world": worst, "worst_gap": gaps[worst],
+                        "deficit": se is not None and len(ws) >= DEFICIT_MIN_WORLDS and m < -READ_FLOOR_SE * se}
+        out[ax] = cells
+    return out
+
+
+def concentration(gaps: Mapping[str, float]) -> dict[str, Any]:
+    """The share of the total gap carried by the top quarter (ceil(n / 4)) of worlds by gap; None when the total is
+    not positive (no gain to concentrate)."""
+    order = sorted(gaps, key=lambda w: (-gaps[w], w))
+    k = math.ceil(len(order) / 4)
+    top, total = order[:k], sum(gaps.values())
+    return {"top_quarter": top, "top_quarter_gap": sum(gaps[w] for w in top), "total_gap": total,
+            "share": sum(gaps[w] for w in top) / total if total > 0 else None}
+
+
+def reward_terms(rows: Sequence[Mapping[str, str]], arm: str, worlds: Sequence[str]) -> dict[str, Any]:
+    """Per arm: the reward's raw terms (mean per episode row), deaths, run-down and starvation shares, holding."""
+    from .producer_read import _flags
+
+    f = _flags(rows, arm, set(worlds))
+    rs = [r for r in rows if r["arm"] == arm and r["world"] in set(worlds)]
+    return {"rows": f["rows"], **{t: fmean(float(r[t]) for r in rs) if rs else None for t in TERMS},
+            "units": fmean(float(r["units"]) for r in rs) if rs else None, "deaths": f["deaths"],
+            "rundown_share": f["rundown_share"], "starvation_share": f["starvation_share"],
+            "holding_units_per_cycle": f["holding_units_per_cycle"]}
+
+
+def size_reading(rows: Sequence[Mapping[str, str]], doc: Mapping[str, Any], plan: Plan, size: int
+                 ) -> dict[str, Any]:
+    """D5 and D6 at one size, from the rows of its read worlds."""
+    from .producer_read import _flags
+
+    entries = read_entries(doc, plan)[size]
+    worlds = [str(e["id"]) for e in entries]
+    rows = [r for r in rows if str(r["world"]) in set(worlds)]
+    sdoc = doc["sizes"][str(size)]
+    target = int(doc["inputs"]["target"][str(size)])
+    reduced = []
+    if plan.worlds[size] < target:
+        reduced.append(f"the size rule plays {plan.worlds[size]} of the target {target}")
+    if len(worlds) < plan.worlds[size]:
+        reduced.append(f"the selection kept {len(worlds)} ({sdoc['status']}: {sdoc['reason']})")
+    units = world_means(rows, worlds)
+    bar_flags = _flags(rows, BAR, set(worlds))
+    arms: dict[str, Any] = {}
+    gaps: dict[str, dict[str, float]] = {}
+    for a in LEARNED_ARMS:
+        if a not in plan.arms[size]:
+            arms[a] = {"reading": CUT, "failed": [], "note": "cut by the size rule (sizes.json): never deciding"}
+            continue
+        gaps[a] = paired_gaps(units, a, BAR)
+        arms[a] = arm_reading(gap_stats(gaps[a]), _flags(rows, a, set(worlds)), bar_flags)
+    effects = {}
+    for name, (a, b) in EFFECTS.items():
+        if a in plan.arms[size] and b in plan.arms[size]:
+            effects[name] = {"a": a, "b": b, **gap_stats(paired_gaps(units, a, b))}
+        else:
+            effects[name] = {"a": a, "b": b, "g": None, "note": "an arm was cut by the size rule"}
+    rho = {w["world"]: float(w["rho"]) for w in sdoc["worlds"] if w["world"] in set(worlds)}
+    terc, bounds = rho_terciles(rho)
+    axes = {str(e["id"]): {**world_axes(e), "rho_tercile": terc[str(e["id"])]} for e in entries}
+    maps = axis_cells(gaps[DECIDING], axes)
+    deaths = {a: {w: sum(r["dead"] in ("true", "True") for r in rows if r["arm"] == a and r["world"] == w)
+                  for w in worlds} for a in (*plan.arms[size], BAR)}
+    per_world = [{"world": w, "rho": rho[w], **axes[w], "units": units[w],
+                  "gap": {a: gaps[a][w] for a in gaps}, "deaths": {a: deaths[a][w] for a in deaths}}
+                 for w in worlds]
+    return {"worlds": worlds, "n_worlds": len(worlds), "target": target, "planned": plan.worlds[size],
+            "selection_status": sdoc["status"], "reduced": reduced, "arms": arms, "bar": bar_flags,
+            "reward_terms": {a: reward_terms(rows, a, worlds) for a in (*plan.arms[size], BAR)},
+            "effects": effects,
+            "maps": {"arm": DECIDING, "rho_tercile_upper": bounds, "cells": maps},
+            "deficit_cells": [{"axis": ax, "cell": c, **{k: v for k, v in cell.items() if k != "deficit"}}
+                              for ax, cs in maps.items() for c, cell in cs.items() if cell["deficit"]],
+            "per_world": per_world, "concentration": concentration(gaps[DECIDING])}
 
 
 def build_reading(rows: Sequence[Mapping[str, str]], doc: Mapping[str, Any], plan: Plan) -> dict[str, Any]:
-    """Task 1.3 replaces this: per size g, the floor, the guards, the overall reading, the maps (design.md D5, D6)."""
-    return {"reading": None, "pending": "task 1.3 (design.md D5, D6)"}
+    """D5 per size (the deciding arm decides, the reference arms are reported), the overall reading, and D6. Called
+    only with complete, valid rows (`rows_problems` empty)."""
+    per = {s: size_reading(rows, doc, plan, s) for s in SIZES if s in plan.worlds}
+    readings = {str(s): ({a: per[s]["arms"][a]["reading"] for a in LEARNED_ARMS} if s in per
+                         else {a: NOT_PLAYED for a in LEARNED_ARMS}) for s in SIZES}
+    overall = overall_reading({s: readings[str(s)][DECIDING] for s in SIZES})
+    return {"rule": READ_RULE, "deciding_arm": DECIDING, "reading": overall, "readings": readings,
+            "failed_clauses": {str(s): per[s]["arms"][DECIDING]["failed"] if s in per else [NOT_PLAYED]
+                               for s in SIZES},
+            "per_size": {str(s): v for s, v in per.items()}, "leads_to": D10[overall],
+            "deficit_cells_at_passing_sizes": [
+                {"size": s, "axis": c["axis"], "cell": c["cell"]} for s in per
+                if readings[str(s)][DECIDING] in (BETTER, PARITY) for c in per[s]["deficit_cells"]]}
+
+
+def reading_doc(run_pins: Mapping[str, Any], problems: Sequence[str], doc: Mapping[str, Any] | None, plan: Plan,
+                rows: Sequence[Mapping[str, str]]) -> dict[str, Any]:
+    """`reading.json`'s content (run and recompute build it alike): `invalid` on any problem, else the reading; a dry
+    run is marked "not a reading"."""
+    dry = bool(run_pins["dry_run"])
+    base = {"dry_run": dry, "not_a_reading": dry, "note": "dry run: not a reading" if dry else None,
+            "source_commit": run_pins["source_commit"], "prereg": run_pins["prereg"],
+            "selection_content_hash": None if doc is None else doc.get("content_hash"),
+            "plan": plan.to_dict(), "rows": len(rows)}
+    if problems:
+        return {**base, "reading": INVALID, "invalid": list(problems)}
+    assert doc is not None
+    return {**base, "invalid": [], **build_reading(rows, doc, plan)}
+
+
+def _canon_json(obj: Any) -> Any:
+    return json.loads(json.dumps(obj, sort_keys=True, default=str))
+
+
+# --- RESULT.md skeleton ---
+
+RESULT_MARKER = ("<!-- m6_indep_read skeleton: the driver rewrites this file while this line is here; delete the line "
+                 "once you edit it -->")
+
+
+def _fmt(x: Any, nd: int = 2) -> str:
+    return "–" if x is None else f"{x:.{nd}f}" if isinstance(x, float) else str(x)
+
+
+def result_skeleton(reading: Mapping[str, Any], doc: Mapping[str, Any] | None) -> str:
+    """The `RESULT.md` skeleton: the numbers the plain-language write-up (task 3.1) needs, with TODO slots."""
+    L = [RESULT_MARKER, "# EXP-NNNN: independent confirmation read of F40 + v15 (add-m6-independent-read)", ""]
+    if reading.get("dry_run"):
+        L += ["**Dry run: not a reading.**", ""]
+    L += ["## Question", "", "Is F40 + v15 turn heads not worse, or better, than k5_rf5 + MWWk on fresh worlds at 12 "
+          "and 42 producers (design.md D5)?", "", "## Result (plain English)", "", "TODO (task 3.1).", ""]
+    if reading.get("reading") == INVALID:
+        return "\n".join(L + ["## Reading", "", "**invalid**: no reading.", "",
+                              *[f"- {p}" for p in reading["invalid"]], ""])
+    L += ["## Reading", "", f"Overall: **{reading['reading']}**.", "",
+          "| size | arm | reading | g | SE | floor | worlds | deaths (bar) | run-down share (bar) | "
+          "starvation share (bar) | failed |", "|---|---|---|---:|---:|---:|---:|---|---|---|---|"]
+    for s, ps in sorted(reading["per_size"].items(), key=lambda kv: int(kv[0])):
+        for a in LEARNED_ARMS:
+            r = ps["arms"][a]
+            if r["reading"] == CUT:
+                L.append(f"| {s} | {a} | cut | | | | | | | | |")
+                continue
+            L.append(f"| {s} | {a} | {r['reading']} | {_fmt(r['g'])} | {_fmt(r['se'])} | {_fmt(r['floor'])} | "
+                     f"{r['worlds']} | {r['deaths']} ({r['bar_deaths']}) | {_fmt(r['rundown_share'], 3)} "
+                     f"({_fmt(r['bar_rundown_share'], 3)}) | {_fmt(r['starvation_share'], 3)} "
+                     f"({_fmt(r['bar_starvation_share'], 3)}) | {', '.join(r['failed']) or '–'} |")
+    L += ["", "## Effects (reported)", "", "| size | effect | g | SE | floor |", "|---|---|---:|---:|---:|"]
+    for s, ps in sorted(reading["per_size"].items(), key=lambda kv: int(kv[0])):
+        for name, e in ps["effects"].items():
+            L.append(f"| {s} | {name} ({e['a']} − {e['b']}) | {_fmt(e.get('g'))} | {_fmt(e.get('se'))} | "
+                     f"{_fmt(e.get('floor'))} |")
+    L += ["", "## Reward terms (mean per episode row; reported)", "",
+          "| size | arm | units | run-down term | starvation term | death term | deaths | run-down share | "
+          "starvation share | holding |", "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for s, ps in sorted(reading["per_size"].items(), key=lambda kv: int(kv[0])):
+        for a, t in ps["reward_terms"].items():
+            L.append(f"| {s} | {a} | {_fmt(t['units'])} | {_fmt(t['term_rundown'])} | {_fmt(t['term_starving'])} | "
+                     f"{_fmt(t['term_death'])} | {t['deaths']} | {_fmt(t['rundown_share'], 3)} | "
+                     f"{_fmt(t['starvation_share'], 3)} | {_fmt(t['holding_units_per_cycle'])} |")
+    L += ["", "## Axis maps (f40_v15 − bar; reported, never deciding)", "",
+          "| size | axis | cell | worlds | mean gap | SE | share negative | worst world (gap) | deficit |",
+          "|---|---|---|---:|---:|---:|---:|---|---|"]
+    for s, ps in sorted(reading["per_size"].items(), key=lambda kv: int(kv[0])):
+        for ax, cs in ps["maps"]["cells"].items():
+            for c, cell in cs.items():
+                L.append(f"| {s} | {ax} | {c} | {cell['n']} | {_fmt(cell['mean_gap'])} | {_fmt(cell['se'])} | "
+                         f"{_fmt(cell['share_negative'])} | {cell['worst_world']} ({_fmt(cell['worst_gap'])}) | "
+                         f"{'**deficit**' if cell['deficit'] else ''} |")
+    L += ["", "## Concentration of the gain", ""]
+    for s, ps in sorted(reading["per_size"].items(), key=lambda kv: int(kv[0])):
+        c = ps["concentration"]
+        L.append(f"- {s}: the top {len(c['top_quarter'])} of {ps['n_worlds']} worlds carry "
+                 f"{_fmt(c['top_quarter_gap'])} of a total gap {_fmt(c['total_gap'])} "
+                 f"(share {_fmt(c['share'])}).")
+    if doc is not None:
+        L += ["", "## Selection (dropped worlds)", ""]
+        for s, sd in sorted(doc["sizes"].items(), key=lambda kv: int(kv[0])):
+            L.append(f"- {s}: {sd['status']}; counts {json.dumps(sd['counts'], sort_keys=True)}")
+    L += ["", "## What it leads to (design.md D10)", "", reading["leads_to"]]
+    if reading.get("deficit_cells_at_passing_sizes"):
+        L += ["", DEFICIT_D10]
+    L += ["", "## Conclusions", "", "TODO (task 3.1).", ""]
+    return "\n".join(L)
+
+
+def write_result_skeleton(out: Path, reading: Mapping[str, Any], doc: Mapping[str, Any] | None) -> None:
+    """Write `RESULT.md` unless someone has edited it (the marker line is gone)."""
+    path = out / "RESULT.md"
+    if path.exists() and RESULT_MARKER not in path.read_text().splitlines()[:1]:
+        return
+    _write_atomic(path, result_skeleton(reading, doc))
 
 
 # --- --mode run ---
@@ -1137,8 +1459,7 @@ def run(out_dir: str | Path, *, turn_models: str, start_models: str, ledger: str
         learned_rows += pool.stream(left, lambda rs: save_segment(out, "arms", rs), seg, stamp=True)
     bar_keys = read_bar_keys(doc, plan)
     rows = [r for r in have if job_key(r) in bar_keys] + learned_rows
-    size_of = {str(e["id"]): int(e["size"]) for e in entries}
-    expected = {k: horizons_[size_of[k[0]]] for k in bar_keys | {job_key(j) for j in jobs}}
+    expected = expected_keys(doc, plan)
     rows = sorted(rows, key=job_key)
     _write_atomic(out / ROWS_FILE, _jsonl(rows))
     lock = json.loads(lock_path.read_text())
@@ -1159,20 +1480,64 @@ def lock_order_problems(lock: Mapping[str, Any], rows: Sequence[Mapping[str, str
 def _finish(out: Path, problems: Sequence[str], doc: Mapping[str, Any] | None, plan: Plan,
             log: Callable[[str], None], rows: Sequence[Mapping[str, str]] = ()) -> int:
     run_pins = json.loads((out / RUN_FILE).read_text())
-    base = {"dry_run": run_pins["dry_run"], "not_a_reading": bool(run_pins["dry_run"]),
-            "source_commit": run_pins["source_commit"], "prereg": run_pins["prereg"],
-            "selection_content_hash": None if doc is None else doc.get("content_hash"),
-            "plan": plan.to_dict(), "rows": len(rows)}
+    doc_out = _canon_json(reading_doc(run_pins, problems, doc, plan, rows))
+    _write_atomic(out / READING_FILE, json.dumps(doc_out, indent=1, sort_keys=True) + "\n")
+    write_result_skeleton(out, doc_out, doc)
     if problems:
-        doc_out = {**base, "reading": INVALID, "invalid": list(problems)}
-        _write_atomic(out / READING_FILE, json.dumps(doc_out, indent=1, sort_keys=True) + "\n")
         log(f"[indep_read] invalid: {list(problems)[:3]}")
         return INVALID_EXIT
-    assert doc is not None
-    doc_out = {**base, "invalid": [], **build_reading(rows, doc, plan)}
-    _write_atomic(out / READING_FILE, json.dumps(doc_out, indent=1, sort_keys=True, default=str) + "\n")
-    log(f"[indep_read] done: {len(rows)} rows, reading {doc_out.get('reading')}")
+    log(f"[indep_read] done: {len(rows)} rows, reading {doc_out.get('reading')} {doc_out.get('readings')}")
     return 0
+
+
+def expected_keys(doc: Mapping[str, Any], plan: Plan) -> dict[tuple[str, str, str, str], int]:
+    """{job key: horizon} of every row the read must hold: the bar's and the plan's learned arms' on the read worlds
+    of the verified selection, at the selection's horizons (run and recompute alike)."""
+    hz = {int(s): int(h) for s, h in doc["inputs"]["horizon"].items()}
+    out: dict[tuple[str, str, str, str], int] = {}
+    for s, es in read_entries(doc, plan).items():
+        for e in es:
+            out.update({(str(e["id"]), str(ep), str(r), BAR): hz[s] for ep in e["episode_seeds"] for r in REPLICATES})
+            out.update({job_key(j): hz[s] for j in learned_jobs(e, plan.arms[s], hz[s], "", "")})
+    return out
+
+
+def recompute(out_dir: str | Path, log: Callable[[str], None] = print) -> int:
+    """`--mode recompute`: rebuild `reading.json` from the pulled `episode_rows.jsonl`, the selection file (verified
+    against the lock) and `run.json`, then compare. MATCH 0; MISMATCH or invalid (recorded or rebuilt) 2."""
+    out = Path(out_dir)
+    recorded = json.loads((out / READING_FILE).read_text())
+    run_pins = json.loads((out / RUN_FILE).read_text())
+    plan = Plan.from_dict(run_pins["plan"])
+    problems: list[str] = []
+    doc: dict[str, Any] | None = None
+    rows: list[dict[str, str]] = []
+    lock_path = out / LOCK_FILE
+    if not lock_path.exists():
+        problems.append("no selection lock")
+    else:
+        lock = json.loads(lock_path.read_text())
+        try:
+            doc = load_selection(out / SELECTION_FILE, lock.get("selection_sha256"))
+        except (ValueError, OSError) as exc:
+            problems.append(f"selection: {exc}")
+        if doc is not None and doc.get("exit_status") != 0:
+            problems.append(f"the selection ended with exit {doc.get('exit_status')}")
+        if not (out / ROWS_FILE).exists():
+            problems.append(f"no {ROWS_FILE}")
+        if doc is not None and not problems:
+            rows = [json.loads(x) for x in (out / ROWS_FILE).read_text().splitlines() if x.strip()]
+            problems += rows_problems(rows, expected_keys(doc, plan)) + lock_order_problems(lock, rows)
+    rebuilt = _canon_json(reading_doc(run_pins, problems, doc, plan, rows))
+    if recorded.get("reading") == INVALID or rebuilt.get("reading") == INVALID:
+        log(f"[indep_read] recompute: invalid (recorded {recorded.get('invalid')}, rebuilt {rebuilt.get('invalid')})")
+        return INVALID_EXIT
+    if rebuilt == recorded:
+        log(f"[indep_read] recompute: MATCH ({rebuilt['reading']} {rebuilt['readings']})")
+        return 0
+    diff = sorted(k for k in set(rebuilt) | set(recorded) if rebuilt.get(k) != recorded.get(k))
+    log(f"[indep_read] recompute: MISMATCH in {diff}")
+    return INVALID_EXIT
 
 
 # --- --mode timing (task 2.1) ---
@@ -1406,7 +1771,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from . import m6_imitation as im
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--mode", choices=("timing", "size", "run"), required=True)
+    ap.add_argument("--mode", choices=("timing", "size", "run", "recompute"), required=True)
     ap.add_argument("--turn-models", default="", help="EXP-0126 models.pt")
     ap.add_argument("--start-models", default="", help="EXP-0110 start_models.pt")
     ap.add_argument("--ledger", default=str(im.HELDOUT_LEDGER), help="the held-out ledger (a staged copy on the pod)")
@@ -1433,6 +1798,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         window = tuple(SMOKE_START_WINDOW)
     try:
+        if a.mode == "recompute":
+            return recompute(a.out_dir)
         if a.mode == "size":
             return run_size(a.timing, a.billed_vcpu_h, a.out_dir, dry_run=a.dry_run)
         if a.mode == "timing":

@@ -1,11 +1,15 @@
 """add-m6-independent-read task 1.1: fresh draws disjoint from reserved seeds, the bar screen in waves, the hashed
-selection file (design.md D2, D3)."""
+selection file (design.md D2, D3). Task 1.2: arms, jobs, segments, resume, timing, size, refusals (D1, D4, D7, D8).
+Task 1.3: the reading, the maps and `--mode recompute` on synthetic rows (D5, D6)."""
 
 from __future__ import annotations
 
+import collections
 import hashlib
 import json
-from collections.abc import Mapping, Sequence
+import math
+import statistics
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +28,10 @@ def _row(job: Mapping[str, Any], *, dead: bool = False, fill: float = 0.8) -> di
     return {"arm": m.BAR, "subject": m.bar_subject(job["horizon"]), "horizon": str(job["horizon"]),
             "world": str(job["world"]), "episode": str(job["episode"]),
             "replicate": str(job["replicate"]), "units": repr(100.0 * fill), "dead": "true" if dead else "false",
-            "ordered_units": "100", "fulfilled_units": repr(100.0 * fill), "demand_digest": "d", "shock_digest": "s"}
+            "ordered_units": "100", "fulfilled_units": repr(100.0 * fill), "demand_digest": "d", "shock_digest": "s",
+            "r_start": "1.0", "r_end": "0.9", "consumer_fill_rate": json.dumps({"c0": fill}),
+            "holding_units_per_cycle": "2.0", "term_units": repr(100.0 * fill), "term_rundown": "0.0",
+            "term_starving": "0.0", "term_death": "0.0"}
 
 
 def _player(dead: set[str] = frozenset(), saturated: set[str] = frozenset(), log: list | None = None,
@@ -767,3 +774,309 @@ def test_run_invalid_when_lock_is_later_than_a_learned_row(tmp_path: Path) -> No
     reading = json.loads((tmp_path / m.READING_FILE).read_text())
     assert reading["reading"] == m.INVALID and "selection lock" in reading["invalid"][0]
     assert "later than the first learned row" in reading["invalid"][0]
+
+
+# --- task 1.3: the reading (D5), the maps (D6), recompute ---
+
+CHOICES = ("sparse_f2", "sparse_f4", "dense")
+
+
+def _syn_doc(n: Mapping[int, int], *, choice: Callable[[int, int], str] | None = None,
+             regime: Callable[[int, int], str] | None = None, rho: Callable[[int, int], float] | None = None,
+             status: str = m.COMPLETE) -> dict[str, Any]:
+    """A verified-shape selection doc with `n[size]` kept worlds (synthetic: no draws), plus three pool draws that
+    are not read: two dropped by the bar with rho below and above every kept world, and one skipped (rho None)."""
+    sizes = {}
+    for s, k in n.items():
+        ws = []
+        for i in range(k):
+            wid = f"ws-syn-{s}-{i:04d}"
+            lv = {"choice": (choice or (lambda s_, i_: CHOICES[i_ % 3]))(s, i), "pattern": ("cyclic", "burst")[i % 2]}
+            ws.append({"world": wid, "status": m.KEPT, "rho": (rho or (lambda s_, i_: 0.3 + 0.1 * i_))(s, i),
+                       "entry": {"id": wid, "size": s,
+                                 "regime": (regime or (lambda s_, i_: ("calm", "shocked")[i_ % 2]))(s, i),
+                                 "world_seed": 1000 * s + i, "episode_seeds": [11, 22],
+                                 "generator": {"generator": "world_space", "params": {"levers": lv}}}})
+        kept = [w["world"] for w in ws]
+        ws += [{"world": f"ws-syn-{s}-{k + j:04d}", "status": st, "rho": r}
+               for j, (st, r) in enumerate([(m.DROPPED_BAR_DEAD, 0.01), (m.DROPPED_SATURATED, 99.0),
+                                            (m.SKIPPED_RESERVED, None)])]
+        sizes[str(s)] = {"status": status, "reason": "", "kept": kept, "worlds": ws,
+                         "counts": {m.KEPT: k, m.DROPPED_BAR_DEAD: 1, m.DROPPED_SATURATED: 1,
+                                    m.SKIPPED_RESERVED: 1}}
+    return {"format": m.SELECTION_FORMAT, "inputs": {"target": {str(s): k for s, k in n.items()},
+                                                     "horizon": {str(s): 6 for s in n}},
+            "sizes": sizes, "exit_status": 0}
+
+
+def _syn_rows(doc: Mapping[str, Any], gaps: Mapping[int, Mapping[str, Sequence[float]]],
+              bad: Mapping[tuple[int, str], str] | None = None) -> list[dict[str, str]]:
+    """Rows of every arm on every (world, episode, replicate): bar = 100 + i, arm = bar + gaps[size][arm][i] ± 1
+    (the ±1 cancels in the world mean). `bad[(size, arm)]` flags the arm's first row: dead / rundown / starved."""
+    rows = []
+    for s, sd in doc["sizes"].items():
+        s = int(s)
+        for i, w in enumerate(sd["kept"]):
+            for ep in (11, 22):
+                for rep in m.REPLICATES:
+                    noise = (1.0 if (ep, rep) in ((11, 0), (22, 1)) else -1.0)
+                    for arm in (m.BAR, *gaps[s]):
+                        u = 100.0 + i + (0.0 if arm == m.BAR else gaps[s][arm][i] + noise)
+                        r = {"world": w, "episode": str(ep), "replicate": str(rep), "arm": arm, "units": repr(u),
+                             "dead": "false", "r_start": "1.0", "r_end": "0.95",
+                             "consumer_fill_rate": json.dumps({"c0": 0.9}), "holding_units_per_cycle": "2.0",
+                             "term_units": repr(u), "term_rundown": "0.5", "term_starving": "0.0",
+                             "term_death": "0.0", "demand_digest": "d", "shock_digest": "s", "horizon": "6"}
+                        kind = (bad or {}).get((s, arm))
+                        if kind and i == 0 and ep == 11 and rep == 0:
+                            r.update({"dead": {"dead": "true"}, "rundown": {"r_end": "0.5"},
+                                      "starved": {"consumer_fill_rate": json.dumps({"c0": 0.5})}}[kind])
+                        rows.append(r)
+    return rows
+
+
+UP = [10.0, 12.0, 8.0, 11.0, 9.0, 10.5, 9.5, 10.0]  # g = 10, SE ~0.45 -> better
+FLAT = [-5.0, 5.0, -4.0, 4.0, -6.0, 6.0, -3.0, 3.0]  # g = 0, floor ~5.7 -> parity
+DOWN = [-v for v in UP]  # g = -10 -> short by units
+
+
+def _read(gaps: Mapping[int, Mapping[str, Sequence[float]]], plan: m.Plan | None = None, **kw: Any) -> dict[str, Any]:
+    n = {s: len(next(iter(g.values()))) for s, g in gaps.items()}
+    doc = _syn_doc(n)
+    plan = plan or m.Plan({s: list(g) for s, g in gaps.items()}, n)
+    return m.build_reading(_syn_rows(doc, gaps, kw.get("bad")), doc, plan)
+
+
+def test_reading_better_parity_short_by_units() -> None:
+    r = _read({12: {m.DECIDING: UP, m.F40_DEF: FLAT, m.IMIT: DOWN}, 42: {m.DECIDING: FLAT}})
+    a = r["per_size"]["12"]["arms"]
+    assert a[m.DECIDING]["reading"] == m.BETTER and a[m.DECIDING]["g"] == pytest.approx(10.0)
+    assert a[m.DECIDING]["floor"] == pytest.approx(3 * statistics.stdev(UP) / math.sqrt(8))
+    assert a[m.F40_DEF]["reading"] == m.PARITY and a[m.F40_DEF]["failed"] == []  # the reference arms: same rule
+    assert a[m.IMIT]["reading"] == m.SHORT and a[m.IMIT]["failed"] == ["units"]
+    assert r["readings"]["42"] == {m.DECIDING: m.PARITY, m.F40_DEF: m.CUT, m.IMIT: m.CUT}
+    assert r["reading"] == m.CONFIRMED and r["leads_to"] == m.D10[m.CONFIRMED]
+    eff = r["per_size"]["12"]["effects"]
+    assert eff["turn_heads"]["g"] == pytest.approx(10.0) and eff["rl"]["g"] == pytest.approx(10.0)
+    assert r["per_size"]["42"]["effects"]["turn_heads"]["g"] is None  # f40_def cut at 42
+    # the boundaries: g exactly at -floor is parity, exactly at +floor is parity (not better)
+    st = {"g": -3.0, "se": 1.0, "floor": 3.0, "worlds": 8}
+    fl = {"deaths": 0, "rundown_share": 0.0, "starvation_share": 0.0}
+    assert m.arm_reading(st, fl, fl)["reading"] == m.PARITY
+    assert m.arm_reading({**st, "g": 3.0}, fl, fl)["reading"] == m.PARITY
+    assert m.arm_reading({**st, "g": 3.0001}, fl, fl)["reading"] == m.BETTER
+    assert m.arm_reading({**st, "g": -3.0001}, fl, fl)["failed"] == ["units"]
+
+
+@pytest.mark.parametrize("kind,clause", [("dead", "deaths"), ("rundown", "rundown_share"),
+                                         ("starved", "starvation_share")])
+def test_reading_short_by_each_guard(kind: str, clause: str) -> None:
+    r = _read({12: {m.DECIDING: UP}, 42: {m.DECIDING: UP}}, bad={(42, m.DECIDING): kind})
+    assert r["readings"]["12"][m.DECIDING] == m.BETTER
+    a = r["per_size"]["42"]["arms"][m.DECIDING]
+    assert a["reading"] == m.SHORT and a["failed"] == [clause] and a["g"] > a["floor"]  # units alone would be better
+    assert r["reading"] == m.CONFIRMED_12 and r["failed_clauses"]["42"] == [clause]
+    # the same flag on the bar's row: the arm is no longer above the bar
+    r2 = _read({12: {m.DECIDING: UP}, 42: {m.DECIDING: UP}}, bad={(42, m.DECIDING): kind, (42, m.BAR): kind})
+    assert r2["readings"]["42"][m.DECIDING] == m.BETTER
+
+
+def test_overall_readings() -> None:
+    r = _read({12: {m.DECIDING: UP}, 42: {m.DECIDING: DOWN}})
+    assert r["reading"] == m.CONFIRMED_12 and r["failed_clauses"]["42"] == ["units"]
+    assert r["leads_to"] == m.D10[m.CONFIRMED_12]
+    assert _read({12: {m.DECIDING: DOWN}, 42: {m.DECIDING: FLAT}})["reading"] == m.CONFIRMED_42
+    assert _read({12: {m.DECIDING: DOWN}, 42: {m.DECIDING: DOWN}})["reading"] == m.NOT_CONFIRMED
+    one = _read({12: {m.DECIDING: UP}})  # a dry run at 12 only: 42 not played, never confirmed
+    assert one["readings"]["42"][m.DECIDING] == m.NOT_PLAYED and one["reading"] == m.CONFIRMED_12
+    both = _read({12: {m.DECIDING: UP}, 42: {m.DECIDING: DOWN}}, bad={(42, m.DECIDING): "rundown"})
+    assert both["failed_clauses"]["42"] == ["units", "rundown_share"]  # every failed clause, in order
+    three = _read({12: {m.DECIDING: DOWN}, 42: {m.DECIDING: UP}}, bad={(12, m.DECIDING): "starved"})
+    assert three["per_size"]["12"]["arms"][m.DECIDING]["failed"] == ["units", "starvation_share"]
+    single = _read({12: {m.DECIDING: UP[:1]}, 42: {m.DECIDING: UP[:1]}})  # one world: no SE
+    assert single["readings"]["12"][m.DECIDING] == m.UNDEFINED and single["reading"] == m.NOT_CONFIRMED
+
+
+DEFICIT_GAPS = [30.0, 31.0, 29.0, 30.5, 29.5, 30.0, 31.0, 29.0, 30.0, 30.0, 30.5, 29.5,  # 12 sparse worlds
+                -4.5, -5.5, -4.8, -5.2]  # 4 dense worlds
+
+
+def _deficit_doc() -> dict[str, Any]:
+    return _syn_doc({12: 16, 42: 8}, choice=lambda s, i: "dense" if s == 12 and i >= 12 else "sparse_f2")
+
+
+def test_deficit_cell_is_flagged_and_never_decides() -> None:
+    doc = _deficit_doc()
+    gaps = {12: {m.DECIDING: DEFICIT_GAPS}, 42: {m.DECIDING: UP}}
+    r = m.build_reading(_syn_rows(doc, gaps), doc, m.Plan({12: [m.DECIDING], 42: [m.DECIDING]}, {12: 16, 42: 8}))
+    ps = r["per_size"]["12"]
+    assert ps["arms"][m.DECIDING]["reading"] == m.BETTER
+    cell = ps["maps"]["cells"]["makers_per_product"]["dense"]
+    assert cell["deficit"] and cell["n"] == 4 and cell["share_negative"] == 1.0
+    assert cell["mean_gap"] == pytest.approx(-5.0) and cell["worst_world"] == "ws-syn-12-0013"
+    assert [(c["axis"], c["cell"]) for c in ps["deficit_cells"]] == [("makers_per_product", "dense")]
+    assert r["deficit_cells_at_passing_sizes"] == [{"size": 12, "axis": "makers_per_product", "cell": "dense"}]
+    assert not ps["maps"]["cells"]["makers_per_product"]["sparse_f2"]["deficit"]
+    assert r["reading"] == m.CONFIRMED
+    # the same deficit cell at a size that reads short (a death at 42): listed there, not among the passing sizes
+    doc2 = _syn_doc({12: 16, 42: 16}, choice=lambda s, i: "dense" if i >= 12 else "sparse_f2")
+    gaps2 = {12: {m.DECIDING: DEFICIT_GAPS}, 42: {m.DECIDING: DEFICIT_GAPS}}
+    r2 = m.build_reading(_syn_rows(doc2, gaps2, {(42, m.DECIDING): "dead"}), doc2,
+                         m.Plan({12: [m.DECIDING], 42: [m.DECIDING]}, {12: 16, 42: 16}))
+    assert r2["readings"]["42"][m.DECIDING] == m.SHORT and r2["reading"] == m.CONFIRMED_12
+    assert [(c["axis"], c["cell"]) for c in r2["per_size"]["42"]["deficit_cells"]] == [("makers_per_product", "dense")]
+    assert r2["deficit_cells_at_passing_sizes"] == [{"size": 12, "axis": "makers_per_product", "cell": "dense"}]
+    # a cell of 3 negative worlds is never a deficit (fewer than 4)
+    cells = m.axis_cells({"a": -5.0, "b": -5.1, "c": -4.9, "d": 9.0},
+                         {w: {"makers_per_product": "x" if w != "d" else "y", "rho_tercile": "t1", "regime": "calm",
+                              "demand_pattern": "cyclic"} for w in "abcd"})
+    assert not cells["makers_per_product"]["x"]["deficit"]
+    # a negative cell of 4 worlds within 3 SE is not a deficit either
+    cells = m.axis_cells({"a": -1.0, "b": 1.0, "c": -2.0, "d": 1.5},
+                         {w: {"makers_per_product": "x", "rho_tercile": "t1", "regime": "calm",
+                              "demand_pattern": "cyclic"} for w in "abcd"})
+    assert cells["makers_per_product"]["x"]["mean_gap"] < 0 and not cells["makers_per_product"]["x"]["deficit"]
+    # the cell SE is the sample SE (stdev / sqrt(k)); a mean between -3 x population SE and -3 x sample SE (here
+    # -1.6 against -1.5 and -1.73) is not a deficit; a gap of 0 is not negative
+    four = {"a": -2.6, "b": -0.6, "c": -2.6, "d": -0.6}
+    ax = {w: {"makers_per_product": "x", "rho_tercile": "t1", "regime": "calm", "demand_pattern": "cyclic"}
+          for w in [*four, "z"]}
+    x = m.axis_cells(four, ax)["makers_per_product"]["x"]
+    assert x["se"] == pytest.approx(statistics.stdev(four.values()) / 2.0) and x["mean_gap"] == pytest.approx(-1.6)
+    assert -3 * statistics.pstdev(four.values()) / 2.0 > x["mean_gap"] >= -3 * x["se"] and not x["deficit"]
+    z = m.axis_cells({"a": -1.0, "b": 0.0, "c": 2.0, "z": 3.0}, ax)["makers_per_product"]["x"]
+    assert z["share_negative"] == 0.25
+
+
+def test_rho_terciles_and_concentration() -> None:
+    cells, bounds = m.rho_terciles({f"w{i}": 0.37 - 0.01 * i for i in range(8)})  # by rho, not by id
+    assert [cells[f"w{i}"] for i in range(7, -1, -1)] == ["t1"] * 3 + ["t2"] * 3 + ["t3"] * 2
+    assert bounds == pytest.approx([0.32, 0.35])
+    assert sorted(collections.Counter(m.rho_terciles({f"w{i}": float(i) for i in range(48)})[0].values()).values()) \
+        == [16, 16, 16]
+    # in a read, the terciles are over the read worlds only: the pool's dropped (rho 0.01, 99) and skipped (None)
+    # draws in selection.json never move a boundary
+    doc = _syn_doc({12: 6, 42: 6})
+    r = m.build_reading(_syn_rows(doc, {12: {m.DECIDING: UP[:6]}, 42: {m.DECIDING: UP[:6]}}), doc,
+                        m.Plan({12: [m.DECIDING], 42: [m.DECIDING]}, {12: 6, 42: 6}))
+    ps = r["per_size"]["12"]
+    assert [w["rho_tercile"] for w in ps["per_world"]] == ["t1", "t1", "t2", "t2", "t3", "t3"]
+    assert ps["maps"]["rho_tercile_upper"] == pytest.approx([0.4, 0.6])
+    assert ps["maps"]["cells"]["rho_tercile"]["t1"]["worlds"] == ["ws-syn-12-0000", "ws-syn-12-0001"]
+    c = m.concentration({"a": 10.0, "b": 1.0, "c": 1.0, "d": -2.0, "e": 0.0})  # top quarter = ceil(5 / 4) = 2
+    assert c["top_quarter"] == ["a", "b"] and c["share"] == pytest.approx(11.0 / 10.0)
+    assert m.concentration({"a": -1.0, "b": 0.5})["share"] is None  # no gain to concentrate
+
+
+def test_no_map_or_reference_arm_changes_a_size_reading() -> None:
+    gaps = {12: {m.DECIDING: DEFICIT_GAPS, m.F40_DEF: DEFICIT_GAPS, m.IMIT: DEFICIT_GAPS},
+            42: {m.DECIDING: FLAT, m.F40_DEF: FLAT, m.IMIT: FLAT}}
+    plan = m.Plan({12: list(m.LEARNED_ARMS), 42: list(m.LEARNED_ARMS)}, {12: 16, 42: 8})
+    doc = _deficit_doc()
+    rows = _syn_rows(doc, gaps)
+
+    def deciding(r: Mapping[str, Any]) -> list[Any]:
+        return [r["reading"], r["failed_clauses"]] + [
+            {k: r["per_size"][s]["arms"][m.DECIDING][k] for k in ("reading", "g", "se", "floor", "failed", "clauses")}
+            for s in ("12", "42")]
+
+    base = deciding(m.build_reading(rows, doc, plan))
+    # reference arms: far worse, dead, run down, starved
+    worse = [{**r, "units": repr(float(r["units"]) - 500), "dead": "true", "r_end": "0.1",
+              "consumer_fill_rate": json.dumps({"c0": 0.1})} if r["arm"] in (m.F40_DEF, m.IMIT) else r for r in rows]
+    alt = m.build_reading(worse, doc, plan)
+    assert deciding(alt) == base and alt["readings"]["12"][m.IMIT] == m.SHORT
+    # reference arms cut by the size rule
+    cut = m.Plan({12: [m.DECIDING], 42: [m.DECIDING]}, {12: 16, 42: 8})
+    assert deciding(m.build_reading([r for r in rows if r["arm"] in (m.DECIDING, m.BAR)], doc, cut)) == base
+    # every axis value moved: other cells, other deficits, the same readings
+    moved = _syn_doc({12: 16, 42: 8}, choice=lambda s, i: CHOICES[(i * 7) % 3], regime=lambda s, i: "shocked",
+                     rho=lambda s, i: 5.0 - 0.1 * i)
+    for s in ("12", "42"):
+        for w, w2 in zip(doc["sizes"][s]["worlds"], moved["sizes"][s]["worlds"]):
+            w2["world"] = w["world"]
+            if "entry" in w:
+                w2["entry"]["id"] = w["entry"]["id"]
+        moved["sizes"][s]["kept"] = doc["sizes"][s]["kept"]
+    alt = m.build_reading(rows, moved, plan)
+    assert alt["per_size"]["12"]["deficit_cells"] != m.build_reading(rows, doc, plan)["per_size"]["12"]["deficit_cells"]
+    assert deciding(alt) == base
+
+
+def test_reward_terms_per_world_table_and_reduced_count() -> None:
+    doc = _syn_doc({12: 8, 42: 8}, status=m.SHORT_OF_TARGET)
+    doc["inputs"]["target"] = {"12": 10, "42": 8}
+    gaps = {12: {m.DECIDING: UP, m.F40_DEF: FLAT}, 42: {m.DECIDING: UP}}
+    r = m.build_reading(_syn_rows(doc, gaps, {(12, m.F40_DEF): "dead"}), doc,
+                        m.Plan({12: [m.DECIDING, m.F40_DEF], 42: [m.DECIDING]}, {12: 10, 42: 6}))
+    ps = r["per_size"]["12"]
+    assert ps["n_worlds"] == 8 and ps["target"] == 10 and ps["planned"] == 10 and len(ps["reduced"]) == 1
+    assert r["per_size"]["42"]["n_worlds"] == 6 and "size rule" in r["per_size"]["42"]["reduced"][0]
+    t = ps["reward_terms"]
+    assert set(t) == {m.DECIDING, m.F40_DEF, m.BAR} and t[m.F40_DEF]["deaths"] == 1 and t[m.BAR]["deaths"] == 0
+    assert t[m.DECIDING]["rows"] == 8 * 4 and t[m.DECIDING]["term_rundown"] == pytest.approx(0.5)
+    assert t[m.DECIDING]["term_units"] == pytest.approx(t[m.BAR]["term_units"] + 10.0)
+    pw = {w["world"]: w for w in ps["per_world"]}
+    w0 = pw["ws-syn-12-0000"]
+    assert w0["gap"][m.DECIDING] == pytest.approx(UP[0]) and w0["deaths"][m.F40_DEF] == 1
+    assert w0["units"][m.BAR] == pytest.approx(100.0) and w0["makers_per_product"] == "sparse_f2"
+    assert ps["arms"][m.F40_DEF]["failed"] == ["deaths"]
+    # the maps and the concentration are the deciding arm's gap
+    calm = ps["maps"]["cells"]["regime"]["calm"]
+    assert ps["maps"]["arm"] == m.DECIDING and calm["mean_gap"] == pytest.approx(statistics.fmean(UP[0::2]))
+    assert ps["concentration"]["total_gap"] == pytest.approx(sum(UP))
+
+
+def test_recompute_checks_lock_order_and_selection(tmp_path: Path) -> None:
+    assert _run(tmp_path, _fake()) == 0
+    lock_path = tmp_path / m.LOCK_FILE
+    lock = json.loads(lock_path.read_text())
+    first = min(float(json.loads(x)[m.FINISHED_AT]) for x in (tmp_path / m.ROWS_FILE).read_text().splitlines()
+                if json.loads(x)["arm"] != m.BAR)
+    lock_path.write_text(json.dumps({**lock, "locked": first + 1.0}))
+    out: list[str] = []
+    assert m.recompute(tmp_path, log=out.append) == m.INVALID_EXIT and "lock" in out[0]
+    lock_path.write_text(json.dumps(lock))
+    assert m.recompute(tmp_path, log=lambda s: None) == 0
+    sel = tmp_path / m.SELECTION_FILE
+    sel.write_text(sel.read_text().replace('"exit_status": 0', '"exit_status": 0 '))  # other bytes, same content
+    out = []
+    assert m.recompute(tmp_path, log=out.append) == m.INVALID_EXIT and "SHA-256" in out[0]
+
+
+def test_recompute_match_mismatch_invalid(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert _run(tmp_path, _fake()) == 0
+    reading = json.loads((tmp_path / m.READING_FILE).read_text())
+    assert reading["note"] == "dry run: not a reading" and reading["reading"] in (
+        m.CONFIRMED, m.CONFIRMED_12, m.CONFIRMED_42, m.NOT_CONFIRMED)
+    assert reading["readings"]["12"][m.DECIDING] in (m.BETTER, m.PARITY, m.SHORT, m.UNDEFINED)
+    res = (tmp_path / "RESULT.md").read_text()
+    assert res.startswith(m.RESULT_MARKER) and "Dry run: not a reading" in res
+    assert m.main(["--mode", "recompute", "--out-dir", str(tmp_path)]) == 0
+    assert "MATCH" in capsys.readouterr().out
+    rows_path = tmp_path / m.ROWS_FILE
+    orig = rows_path.read_text()
+    rows = [json.loads(x) for x in orig.splitlines()]
+    i = next(k for k, r in enumerate(rows) if r["arm"] == m.DECIDING)
+    rows[i]["units"] = repr(float(rows[i]["units"]) + 7.0)
+    rows_path.write_text(m._jsonl(rows))
+    assert m.recompute(tmp_path, log=lambda s: None) == m.INVALID_EXIT  # MISMATCH
+    rows_path.write_text(m._jsonl(rows[1:]))  # a missing row: invalid
+    out: list[str] = []
+    assert m.recompute(tmp_path, log=out.append) == m.INVALID_EXIT and "invalid" in out[0]
+    rows_path.write_text(orig)
+    assert m.recompute(tmp_path, log=lambda s: None) == 0
+    doc = json.loads((tmp_path / m.READING_FILE).read_text())
+    (tmp_path / m.READING_FILE).write_text(json.dumps({**doc, "reading": m.CONFIRMED_42 if doc["reading"] !=
+                                                       m.CONFIRMED_42 else m.CONFIRMED}))
+    assert m.recompute(tmp_path, log=lambda s: None) == m.INVALID_EXIT  # MISMATCH on the recorded reading
+    # an edited RESULT.md is never overwritten
+    (tmp_path / "RESULT.md").write_text("# mine\n")
+    assert _run(tmp_path, _fake()) == 0 and (tmp_path / "RESULT.md").read_text() == "# mine\n"
+
+
+def test_recompute_of_an_invalid_run_exits_2(tmp_path: Path) -> None:
+    w = _playable(_pools(), 12)[0]
+    assert _run(tmp_path, _fake(digest={(w, m.F40_DEF): "other"})) == m.INVALID_EXIT
+    assert "invalid" in (tmp_path / "RESULT.md").read_text()
+    assert m.recompute(tmp_path, log=lambda s: None) == m.INVALID_EXIT
