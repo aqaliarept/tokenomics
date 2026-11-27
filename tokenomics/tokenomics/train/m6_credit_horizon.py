@@ -41,6 +41,13 @@ same on the training reward; the reading `aligned` / `myopic_trap` / `flat` with
 underpowered flag. Part A never changes the reading. Writes reading.json and the RESULT.md skeleton;
 `--mode recompute` rebuilds reading.json from the pulled files (MATCH 0, MISMATCH or invalid 2). Edge rules in
 notes/1.4.md.
+
+Task 1.5: the pre-registration v24 (`registry/m6_prereg_v24.json`, `--mode freeze` writes it from the code and the
+registered inputs; its SHA-256 is pinned in `PREREG_V24_SHA256`). It freezes the lists, the discounts, the steps,
+the size rule, the readings' thresholds and edge rules, the RNG keys, the hashes of every input and a fingerprint of
+`m6_power`'s null. A real run (timing, run) refuses when v24 does not match its pin, when the document the code would
+write on v24's lists differs from the file, when its rebuilt lists differ from the frozen ones, or when an input
+hash differs. `--siblings` (dry runs only) plays fewer siblings per gradient seed.
 """
 
 from __future__ import annotations
@@ -187,17 +194,33 @@ def play_sibling(job: Mapping[str, Any], sibling: int, model: op.F40Model, om: g
 
 def play_seed(job: Mapping[str, Any], model: op.F40Model, om: g.OrdererGNN,
               temps: op.Temps = EXPLORE_TEMPS) -> list[dict[str, Any]]:
-    """The G siblings of one world-episode, in sibling order."""
-    return [play_sibling(job, i, model, om, temps) for i in range(SIBLINGS)]
+    """The G siblings of one world-episode, in sibling order (G = the job's `siblings`, default 4; another G only
+    in a dry run, task 1.5)."""
+    return [play_sibling(job, i, model, om, temps) for i in range(int(job.get("siblings", SIBLINGS)))]
 
 
 # --- advantages and gradients ---
 
 
 def seed_advantages(sibs: Sequence[Mapping[str, Any]], gammas: Sequence[float] = GAMMAS) -> list[list[np.ndarray]]:
-    """[γ][sibling] the per-cycle E3 advantage A_t(γ) (`m6_stage0.advantages`; zero past the shortest sibling)."""
+    """[γ][sibling] the per-cycle E3 advantage A_t(γ) (`m6_stage0.advantages`; zero past the shortest sibling).
+    With G != 4 siblings (a dry run only, task 1.5) the same leave-one-out formula over G − 1 siblings."""
     seeds = {"s": [{"rewards": list(s["rewards"])} for s in sibs]}
-    return [s0.advantages(seeds, "E3", float(gm))["s"] for gm in gammas]
+    if len(sibs) == s0.G_SIBLINGS:
+        return [s0.advantages(seeds, "E3", float(gm))["s"] for gm in gammas]
+    return [_e3_any_g([s["rewards"] for s in sibs], float(gm)) for gm in gammas]
+
+
+def _e3_any_g(rewards: Sequence[Sequence[float]], gamma: float) -> list[np.ndarray]:
+    """`m6_stage0.advantages`' E3 branch with G = len(rewards) >= 2 (dry runs with fewer siblings)."""
+    g_ = len(rewards)
+    if g_ < 2:
+        raise ValueError("E3 needs at least 2 siblings")
+    rtg = [s0._returns_to_go(list(r), gamma) for r in rewards]
+    n = min(len(x) for x in rtg)
+    m = np.stack([x[:n] for x in rtg])
+    loo = (m.sum(0, keepdims=True) - m) / (g_ - 1)
+    return [np.concatenate([m[i] - loo[i], np.zeros(len(rtg[i]) - n)]) for i in range(g_)]
 
 
 def _flat(grads: Sequence[torch.Tensor | None], params: Sequence[torch.Tensor]) -> torch.Tensor:
@@ -230,12 +253,12 @@ def weighted_score(decisions: Sequence[Mapping[str, Any]], logp: LogpFn, params:
 
 
 def seed_gradients(sibs: Sequence[Mapping[str, Any]], model: op.F40Model, om: g.OrdererGNN,
-                   gammas: Sequence[float] = GAMMAS, temps: op.Temps = EXPLORE_TEMPS
+                   gammas: Sequence[float] = GAMMAS, temps: op.Temps = EXPLORE_TEMPS, siblings: int = SIBLINGS
                    ) -> dict[str, np.ndarray]:
     """Per role, (len(gammas), P): g_s(γ) = (1 / G) Σ_i Σ_t A_i,t(γ) ∇ log π (design.md D2) at the current
-    (unstepped) weights."""
-    if len(sibs) != SIBLINGS:
-        raise ValueError(f"{len(sibs)} siblings, E3 needs {SIBLINGS}")
+    (unstepped) weights. G = `siblings` (4 registered; fewer only in a dry run)."""
+    if len(sibs) != siblings or siblings < 2:
+        raise ValueError(f"{len(sibs)} siblings, E3 needs {siblings} (>= 2)")
     adv = seed_advantages(sibs, gammas)
     out = {}
     for role in ROLES:
@@ -245,7 +268,7 @@ def seed_gradients(sibs: Sequence[Mapping[str, Any]], model: op.F40Model, om: g.
         for i, s in enumerate(sibs):
             w = np.stack([adv[k][i] for k in range(len(gammas))], 1)  # (cycles, discounts)
             acc += weighted_score(s["decisions"][role], logp, params, w)
-        out[role] = acc / SIBLINGS
+        out[role] = acc / siblings
     return out
 
 
@@ -304,7 +327,7 @@ def gradient_job(job: Mapping[str, Any], gammas: Sequence[float] = GAMMAS) -> di
     sibs = play_seed(job, model, om)
     t_play = time.perf_counter() - t0
     t1 = time.perf_counter()
-    grads = seed_gradients(sibs, model, om, gammas)
+    grads = seed_gradients(sibs, model, om, gammas, siblings=int(job.get("siblings", SIBLINGS)))
     t_grad = time.perf_counter() - t1
     path = npz_path(job)
     save_npz(path, job, sibs, grads, gammas)
@@ -569,10 +592,11 @@ TEMPERED_RNG_TAG = 25  # the tempered subsample's exploration stream (the gradie
 TIMING_WORLD_EPISODES = 5  # one gradient seed + 4 evaluation episodes (tasks.md 2.1)
 TIMING_DIRECTION = "g0.8"  # the timing seed's stepped arms and calibrations: + KL 0.3 along g0.8
 PREREG_V24_PATH = Path(__file__).resolve().parent / "registry" / "m6_prereg_v24.json"
-PREREG_V24_SHA256: str | None = None  # task 1.5 freezes v24 and pins it here
+PREREG_V24_SHA256: str | None = "2320cfc53aee567c627b7a2cd27ea2b7d3c7293ebd52d7130a0c14c5761b0ddc"  # v24, task 1.5
 PREREG_FORMAT = "m6-prereg-v24"
 CALIBRATION_SHA256 = "d253502e9db5aa9646a2b27c49b820ebe4b78a4ce98799b161599711ec867330"  # EXP-0110 calibration.json
 TRAINING_WORLDS_HASH = "02abf7f7e247a4e68cc56460cd6ce9a0c335f2fd5af2454dcbfc0049295109d9"  # EXP-0058 bar content hash
+SCHEDULE_HASH = "122ebe64f117cc67892336f2e9da47819161b741ec4fd9a6ece143b67c72ca38"  # EXP-0058 bar schedule.json
 ZERO_SIGNATURE = ("units", "env_units", "reward", "rewards_digest", "r_start", "r_end", "holding", "dead", "cycles",
                   "starve_share", "fill_digest", "demand_digest", "shock_digest", "params_digest", "actions_digest")
 TURNS: tuple[str, ...] = ("fund", "accept")
@@ -607,6 +631,7 @@ class CHConfig:
     steps: list[list[Any]] = field(default_factory=lambda: [list(s) for s in STEPS])
     tempered_target: float = 0.3
     zero_direction: str = "random"
+    siblings: int = SIBLINGS  # per gradient seed (D2); another value only in a dry run (task 1.5)
     calibration_seeds: int = 2  # the calibration set: sibling 0 of the first 2 gradient seeds (notes/1.2.md)
     kl_decisions: int = KL_DECISIONS
     sample_seed: int = 2026112701  # the order of the worlds in each list
@@ -1174,7 +1199,8 @@ def _grad_tasks(inp: Inputs, cfg: CHConfig, grad: Sequence[Sequence[Any]], out: 
                 ) -> list[dict[str, Any]]:
     tasks = []
     for w, e in grad:
-        job = {**world_job(inp, w, e, cfg, "credit_horizon_grad", dry_run), "npz_dir": str(out / "grad")}
+        job = {**world_job(inp, w, e, cfg, "credit_horizon_grad", dry_run), "npz_dir": str(out / "grad"),
+               "siblings": cfg.siblings}
         tasks.append({"job": job, "path": str(out / "grad" / f"{_safe(we_key(job))}.json")})
     return tasks
 
@@ -1331,7 +1357,8 @@ def finalize(out: Path, spec: dict[str, Any]) -> int:
     _write_atomic(out / "reading.json", doc)
     _write_atomic(out / "spec.json", spec)
     (out / "RESULT.md").write_text(result_md(doc, spec))
-    print(f"[credit_horizon] {spec['status']}: {len(rows)} evaluation rows, {len(grows)} gradient seeds, readings "
+    print(f"[credit_horizon] {spec['status']}{' (dry run: not a reading)' if spec.get('dry_run') else ''}: "
+          f"{len(rows)} evaluation rows, {len(grows)} gradient seeds, readings "
           f"{doc['readings']}, reproducibility {doc['reproducibility']}"
           + (f"; problems {problems}" if problems else ""), flush=True)
     return 2 if problems else 0
@@ -1941,7 +1968,7 @@ def estimate(timing: Mapping[str, Any], cfg: CHConfig) -> dict[str, Any]:
              "eval": max(eval_cpu / w, longest if n else 0.0)}
     billed = (sum(walls.values()) + cfg.setup_seconds) * w / 3600.0
     return {"cpu_seconds": parts, "cpu_seconds_total": sum(parts.values()), "wall_seconds": walls,
-            "billed_vcpu_h": billed, "episodes": {"gradient": cfg.grad_episodes * SIBLINGS, "eval_base": n,
+            "billed_vcpu_h": billed, "episodes": {"gradient": cfg.grad_episodes * cfg.siblings, "eval_base": n,
                                                    "eval_arms": n * len(arms_), "zero": nz * len(cfg.roles),
                                                    "tempered": nt * n_temp_arms},
             "calibrations": len(cals)}
@@ -2030,7 +2057,9 @@ def sizes_problems(sizes: Mapping[str, Any], cfg: CHConfig, pinned: str | None =
 
 
 def prereg_problems(path: Path | None = None, pinned: str | None = None) -> list[str]:
-    """A real run needs the pinned v24 (task 1.5): present, SHA-256 equal to the pin, format v24."""
+    """A real run needs the pinned v24 (task 1.5): present, SHA-256 equal to the pin, format v24, and every
+    constant, threshold and rule the code would use equal to v24's (the document rebuilt from the code on v24's own
+    lists must equal the file)."""
     from ..eval.provenance import sha256_file
 
     path = PREREG_V24_PATH if path is None else Path(path)
@@ -2040,20 +2069,22 @@ def prereg_problems(path: Path | None = None, pinned: str | None = None) -> list
     if not path.exists() or sha256_file(str(path)) != pinned:
         return [f"{path.name} does not match its pinned SHA-256"]
     doc = json.loads(path.read_text())
-    if doc.get("format") != PREREG_FORMAT or "config" not in doc:
-        return [f"{path.name} is not a {PREREG_FORMAT} document with a config"]
+    if doc.get("format") != PREREG_FORMAT or "config" not in doc or "lists" not in doc:
+        return [f"{path.name} is not a {PREREG_FORMAT} document with a config and lists"]
+    code = json.loads(json.dumps(registered_prereg_v24(doc["lists"])))
+    diff = sorted(k for k in set(doc) | set(code) if doc.get(k) != code.get(k))
+    if diff:
+        return [f"the v24 pre-registration differs from the code in {diff}"]
     return []
 
 
-def real_run_problems(*, prereg: Sequence[str], inp: Inputs, source_commit: str,
-                      lists: Mapping[str, Sequence[Sequence[Any]]]) -> list[str]:
-    """D9: the pin, the checkpoint and input SHA-256s, a 40-hex source commit, train-split worlds with a recorded
-    bar, and no overlap between the lists or with an earlier stage (this change's own other stages included)."""
+def input_problems(inp: Inputs) -> list[str]:
+    """The checkpoint and input SHA-256s / content hashes v24 records (D9)."""
     from ..eval.provenance import sha256_file
     from . import m6_fork_audit as fa
     from . import m6_imitation as im
 
-    p = list(prereg)
+    p = []
     if sha256_file(inp.turn_models) != fa.TURN_MODELS_SHA256:
         p.append("--turn-models is not EXP-0126's models.pt")
     if sha256_file(inp.start_models) != fa.START_MODELS_SHA256:
@@ -2062,10 +2093,46 @@ def real_run_problems(*, prereg: Sequence[str], inp: Inputs, source_commit: str,
         p.append("--exp0110's calibration.json is not EXP-0110's")
     if inp.ts.training.get("content_hash") != TRAINING_WORLDS_HASH:
         p.append("--training-dir is not EXP-0058 bar's training set")
+    if inp.ts.schedule.get("content_hash") != SCHEDULE_HASH:
+        p.append("--training-dir's schedule.json is not EXP-0058 bar's")
     if inp.atlas_hash != im.REGISTERED_ATLAS_HASH:
         p.append("not the registered atlas v2")
+    return p
+
+
+def frozen_list_problems(frozen: Mapping[str, Any], lists: Mapping[str, Sequence[Sequence[Any]]],
+                         timing_scale: float | None = None) -> list[str]:
+    """The lists a real run rebuilds must be v24's: the gradient set whole, the evaluation set a prefix of the
+    frozen one (sizing.md's cut keeps a prefix, never below the floor), the timing seed and its scale exactly."""
+    p = []
+    for name, xs in lists.items():
+        got = [[str(w), int(e)] for w, e in xs]
+        ref = [[str(w), int(e)] for w, e in frozen.get(name) or []]
+        if name == "eval":
+            ok = len(got) <= len(ref) and got == ref[:len(got)]
+        else:
+            ok = got == ref
+        if not ok:
+            p.append(f"the {name} list differs from v24's frozen {name} list")
+    if "timing" in lists and timing_scale is not None and float(timing_scale) != float(frozen.get("timing_scale")):
+        p.append("the timing seed's cost scale differs from v24's")
+    return p
+
+
+def real_run_problems(*, prereg: Sequence[str], inp: Inputs, source_commit: str,
+                      lists: Mapping[str, Sequence[Sequence[Any]]], timing_scale: float | None = None,
+                      prereg_path: Path | None = None) -> list[str]:
+    """D9 and task 1.5: the pin (and the code equal to v24), the checkpoint and input SHA-256s, a 40-hex source
+    commit, the lists equal to v24's frozen lists, train-split worlds with a recorded bar, and no overlap between
+    the lists or with an earlier stage (this change's own other stages included)."""
+    p = list(prereg) + input_problems(inp)
     if not (len(source_commit) == 40 and all(ch in "0123456789abcdef" for ch in source_commit)):
         p.append("--source-commit is not a 40-hex commit")
+    path = PREREG_V24_PATH if prereg_path is None else Path(prereg_path)
+    if not prereg and path.exists():
+        p += frozen_list_problems(json.loads(path.read_text())["lists"], lists, timing_scale)
+    elif not prereg:
+        p.append(f"no {path.name} to compare the lists with")
     return p + list_problems(inp, lists, dry_run=False)
 
 
@@ -2143,11 +2210,239 @@ def preflight_md(doc: Mapping[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+# --- the pre-registration v24 (task 1.5): frozen before any data, pinned above ---
+
+LIST_KEYS: tuple[str, ...] = ("grad", "eval", "timing", "timing_scale")
+SUPERVISOR_DECISIONS_V24: list[str] = [
+    "2026-11-27, 1.1 -> 1.3 (reward scale on fresh world-episodes): unit_scale = horizon / the mean of the world's "
+    "recorded bars in EXP-0110's calibration.json; a real run refuses a world with no recorded bar; a dry run plays "
+    "scale 1.0, flagged unit_scale_from_bar false",
+    "2026-11-27, 1.1 (exploration RNG stream): default_rng([PROJ_SEED, 24, sha256(world), episode, sibling]) "
+    "instead of EXP-0130's [PROJ_SEED, 44, episode, sibling]",
+    "2026-11-27, 1.3 (tempered subsample base): the tempered subsample gets its own tempered base arm on the same "
+    "48 episodes with paired draws; its 48 episodes are in the estimate and are cut with the subsample",
+    "2026-11-27, 1.4 (edge rules of the readings, before any data): as readings.part_b.edge_rules; Part A's null on "
+    "SVD-reduced gradients (a change of form only: m6_power.detection's null depends on the data only through "
+    "inner products)",
+]
+
+
+def power_fingerprint() -> str:
+    """Content hash of what Part A's null and the random direction read from `m6_power`: the source of
+    `_cos_rows`, `detection` (its 0.95 quantile and its draw count's default) and `direction`, plus `DRAWS` and
+    `ROLES`. A fingerprint of these, not the whole file, so an unrelated edit of m6_power.py does not void v24."""
+    import inspect
+
+    src = "\n".join(inspect.getsource(f) for f in (pw._cos_rows, pw.detection, pw.direction))
+    src += json.dumps({"DRAWS": pw.DRAWS, "ROLES": list(pw.ROLES)}, sort_keys=True)
+    return hashlib.sha256(src.encode()).hexdigest()
+
+
+def registered_lists(inp: Inputs) -> dict[str, Any]:
+    """The lists the code builds from the registered inputs at the registered (uncut) config: the gradient and
+    evaluation sets (D2, D6) and the timing seed with its cost scale (task 2.1)."""
+    lists = fresh_lists(inp.train_worlds, CHConfig())
+    picks, scale = timing_list(inp.ts.costs, inp.train_worlds)
+    return {"grad": lists["grad"], "eval": lists["eval"], "timing": picks, "timing_scale": scale}
+
+
+def registered_prereg_v24(lists: Mapping[str, Any]) -> dict[str, Any]:
+    """The v24 document: the code's constants, thresholds and rules, with the given frozen lists."""
+    from . import m6_fork_audit as fa
+    from . import m6_imitation as im
+
+    cfg = CHConfig()
+    x, y = mp.side_effect_xy()
+    frozen = {k: [[str(w), int(e)] for w, e in lists[k]] for k in ("grad", "eval", "timing")}
+    frozen["timing_scale"] = float(lists["timing_scale"])
+    return {
+        "format": PREREG_FORMAT, "change": TAG,
+        "task": "1.5 (frozen before any data; the timing seed 2.1 and the direction test 3.1 run under it)",
+        "policy": "F40 + v15 turn heads (EXP-0126 models.pt; replenish and the turn heads greedy and frozen) with "
+                  "EXP-0110's start_models.pt replenish and EXP-0100's orderer (inside models.pt); the deployed arms "
+                  "through m6_onpolicy.deployed_policies, producer heads greedy, the orderer's keyed softmax draw",
+        "roles": {"gates": "F40's trunk + investment gates (model.trainable()); a step also moves the greedy turn "
+                           "heads' inputs through the shared trunk",
+                  "orderer": "every parameter of EXP-0100's orderer"},
+        "checkpoints_sha256": {"turn_models (EXP-0126 artifacts/models.pt)": fa.TURN_MODELS_SHA256,
+                               "start_models (EXP-0110 artifacts/start_models.pt)": fa.START_MODELS_SHA256},
+        "inputs_sha256": {"calibration.json (EXP-0110 artifacts), file SHA-256": CALIBRATION_SHA256,
+                          "training_worlds.json (EXP-0058 bar), content hash": TRAINING_WORLDS_HASH,
+                          "schedule.json (EXP-0058 bar), content hash": SCHEDULE_HASH,
+                          "atlas_v2.json (EXP-0052 reclassified), content hash": im.REGISTERED_ATLAS_HASH},
+        "config": asdict(cfg), "config_sha256": config_hash(cfg),
+        "lists": frozen,
+        "world_episodes": {
+            "training_worlds": "EXP-0058 bar's 12-producer train list (m6_imitation._training: the training set's "
+                               "world-episodes minus the monitor set); a world the atlas holds must be in its train "
+                               "split",
+            "stages": stage_names(False), "dry_run_stages": stage_names(True),
+            "episode_seeds": "world_space.episode_seeds(world, n, stage) (prefix-stable)",
+            "order": "worlds sorted by sha256(f'{sample_seed}|{grad or eval}|{world}'), episode j of every world "
+                     "before episode j + 1 of any (round_robin); the gradient set 1 episode on each of the first 48 "
+                     "worlds, the evaluation set 3 per world (192)",
+            "subsets": "zero-step arms on the first zero_episodes (8), the tempered subsample on the first "
+                       "tempered_episodes (48) evaluation episodes; the calibration set on the first "
+                       "calibration_seeds (2) gradient seeds",
+            "cut": "a cut of the evaluation set keeps a prefix of the frozen list (never below eval_floor)",
+            "timing": "the 5 train worlds whose recorded cost (training_worlds.json cost_s, the max over its "
+                      "entries) is nearest the train worlds' mean, one episode of the timing stage each; the first "
+                      "is the gradient seed, the other 4 the evaluation episodes; scale = that mean / the picks' "
+                      "mean, multiplied into every timed second",
+            "earlier_stages": list(earlier_stages()), "earlier_depth": EARLIER_DEPTH,
+            "collision_rule": "refused: a duplicate inside a list, a world-episode in two lists, any episode among "
+                              "the first earlier_depth of an earlier stage on that world, or of this change's other "
+                              "stages (timing, dry-run salts)"},
+        "gradient": {
+            "discounts": list(GAMMAS), "siblings": SIBLINGS,
+            "estimator": "g_s(γ) = (1 / G) Σ_siblings Σ_decisions A_t(γ) ∇ log π(a), A_t(γ) = E3's per-cycle "
+                         "leave-one-out advantage on the γ-discounted return-to-go (m6_stage0.advantages); the "
+                         "log-probability recomputed at the unstepped weights (m6_onpolicy.decision_logp, "
+                         "m6_mappo.orderer_logp); decisions past a sibling's rewards carry no weight",
+            "exploration": "EXP-0130's: gates Bernoulli(σ(logit / T)) at v9's temperatures, replenish and the turn "
+                           "heads greedy, the orderer's keyed softmax draw, EXP-0110's Φ at full λ",
+            "explore_temps": asdict(EXPLORE_TEMPS),
+            "exploration_rng": "numpy default_rng([PROJ_SEED, 24, int.from_bytes(sha256(world)[:8], 'big'), "
+                               "episode % 2**31, sibling])",
+            "proj_seed": s0.PROJ_SEED, "rng_tag": RNG_TAG,
+            "draw_key": "sibling i plays DrawKey(world, episode, replicate_base + i)", "replicate_base": REPLICATE_BASE,
+            "reward": "Φ (env.potential.PotentialTracker) with EXP-0110's calibration.json weights at full λ "
+                      "(lam, mu from per_size['12'], x, y, nu = horizon), per-cycle rewards times unit_scale",
+            "unit_scale_rule": "horizon / mean of the world's recorded bars (calibration.json 'bar', keys "
+                               "'world|episode'); a real run refuses a world with none",
+            "npz_format": NPZ_FORMAT},
+        "directions": {
+            "names": list(DIRECTIONS),
+            "gradient_directions": "g<γ> = unit(mean over the gradient seeds of g_s(γ)), float64, role_params order",
+            "random": "m6_power.direction(n, role', k), role' = 'producer' for the gates (as m6_stage0c.perturbed; "
+                      "torch.Generator seed 7000 + 100 * m6_power.ROLES.index(role') + k), renormalised in float64",
+            "random_k": {"gates": RANDOM_K, "orderer": RANDOM_K},
+            "random_k_note": "the gates' k = 0 is EXP-0130's direction k = 0; the orderer's is EXP-0111's orderer "
+                             "direction k = 0 in kind, on EXP-0100's orderer"},
+        "steps": {
+            "steps": [list(x) for x in STEPS], "kl_tolerance": KL_TOLERANCE, "tempered_target": cfg.tempered_target,
+            "stepped_model": "θ0 + ε·d on the role's parameters (ε·d in float64, rounded once to float32); the "
+                             "other role untouched; in memory only, never saved",
+            "kl": {"gates": "mean over the calibration set of m6_onpolicy.decision_kl(θ0 parts, stepped parts) = "
+                            "KL(π_θ0 ‖ π_θ0+εd) at explore_temps (Bernoulli KL of the tempered gates)",
+                   "orderer": "mean over the calibration set's stream decisions of Σ over slots with >= 2 eligible "
+                              "of KL(softmax(θ0 logits) ‖ softmax(stepped logits)), no temperature"},
+            "calibration_set": "per role: the decisions of sibling 0 of the first calibration_seeds gradient seeds "
+                               "(the start's exploring episode at explore_temps), concatenated in list order; every "
+                               "k-th kept, k = max(1, len // kl_decisions), at most kl_decisions (600) per role; one "
+                               "set per role (rows with two calibration digests make the run invalid)",
+            "kl_decisions": KL_DECISIONS,
+            "bisection": "m6_stage0c.eps_for's: geometric midpoint over [lo, hi] for a fixed number of halvings, "
+                         "kl(mid) > target -> hi = mid else lo = mid; ε = sqrt(lo * hi), KL re-evaluated there",
+            "eps_search": {r: list(v) for r, v in EPS_SEARCH.items()},
+            "minus_side": "a bisection on −d: ε > 0 with KL(θ0 − ε·d) = target; the arm plays step = −ε",
+            "void_rules": ["upper_bound: hi never moved (KL below the target up to the bound)",
+                           "lower_bound: lo never moved (KL above the target already at the lower bound)",
+                           "tolerance: |KL(ε) / target − 1| > kl_tolerance",
+                           "a void step plays no arm; it is reported"]},
+        "evaluation": {
+            "arms": "base; per role x direction x step the stepped arm (+0.1, +0.3, −0.3; 24); zero:<role> = the "
+                    "random direction at ε = 0 on the first zero_episodes; tempered:base and tempered:<role>:<d>:+0.3 "
+                    "(8) on the first tempered_episodes, reusing the deployed arms' calibrated +0.3 ε",
+            "draw_key": "DrawKey(world, episode, eval_replicate) in every arm", "eval_replicate": cfg.eval_replicate,
+            "deployed": "m6_onpolicy.deployed_policies(stepped model, stepped orderer)",
+            "tempered": "m6_onpolicy.OnPolicy(m, m, o, rng, explore_temps) with rng = default_rng([PROJ_SEED, 25, "
+                        "int.from_bytes(sha256(world)[:8], 'big'), episode % 2**31, 0]), the same stream in every "
+                        "tempered arm (paired); Δ against tempered:base (supervisor decision)",
+            "tempered_rng_tag": TEMPERED_RNG_TAG,
+            "rows": "units (Φ tracker), env units, training reward, death, r_start, r_end, run-down (r_end < X "
+                    "r_start), starved (a consumer fill < Y), starve share, holding, cycles, digests, step, the "
+                    "share of the role's greedy decisions differing from the base on the arm's own states, the "
+                    "differing fund / accept turn decisions",
+            "side_effect_xy": [x, y],
+            "zero_signature": list(ZERO_SIGNATURE),
+            "differ": "gates: each of the 3 investment gate bits per producing decision; orderer: every routed slot "
+                      "with >= 2 eligible producers (keyed pick under stepped vs base logits, same key); turns: "
+                      "fund fill order of >= 2 requests, accept bits and run order"},
+        "size_rule": {
+            "steps": ["billed = (Σ phase walls + setup_seconds) x pod_workers / 3600 from the timing seed (seconds x "
+                      "its scale) at the default sizes; phase walls: the gradient set and the calibrations in rounds "
+                      "of equal tasks, the evaluation as max(CPU-s / pod_workers, the longest episode task)",
+                      "limit = (tranche_vcpu_h − billed so far) / stop_factor",
+                      "cut in order until it fits: " + ", ".join(n for n, _f in SIZE_CUTS)
+                      + ", then the evaluation set down to the largest size >= eval_floor that fits",
+                      "never cut: the base, the + arms of g0.5 / g0.8 / g0.99, the zero-step arms, the gradient set",
+                      "floor: eval_floor evaluation and grad_floor gradient world-episodes, else the test does not "
+                      "run (exit 3) and the shortfall and the default size's cost go to the user",
+                      "stop = min(stop_factor x estimate, tranche_vcpu_h − billed so far)",
+                      "a timing seed whose zero-step arms were not exact sizes nothing"],
+            "cuts": [n for n, _f in SIZE_CUTS] + ["eval_episodes"],
+            "tranche_vcpu_h": cfg.tranche_vcpu_h, "stop_factor": cfg.stop_factor, "eval_floor": cfg.eval_floor,
+            "grad_floor": cfg.grad_floor, "pod_workers": cfg.pod_workers, "setup_seconds": cfg.setup_seconds},
+        "readings": {
+            "format": READING_FORMAT, "thresholds": thresholds(),
+            "part_a": {
+                "rule": "per role and γ: the median over part_a_splits random equal splits of the gradient seeds "
+                        "(first m // 2 vs next m // 2 of a permutation) of the cosine between the halves' mean "
+                        "gradients; reproducible iff the median > the null's q95, else not_reproducible",
+                "null": "m6_power.detection(c, 0.0, m // 2, rng)[1], unchanged (0.95 quantile, DRAWS draws)",
+                "form": "c = U·S of the thin SVD of the (seeds x parameters) gradient matrix: every inner product, "
+                        "so every cosine, is unchanged (supervisor decision 1.4)",
+                "streams": "splits default_rng([part_a_seed, role index, γ index, 0]), null [..., 1]; role index "
+                           "gates 0 / orderer 1, γ index into (0.5, 0.8, 0.99)",
+                "power_fingerprint": power_fingerprint(),
+                "power_fingerprint_rule": "sha256 of inspect.getsource of m6_power._cos_rows, detection, direction "
+                                          "+ json {DRAWS, ROLES}",
+                "enters_part_b": "never; it only changes the interpretation sentence"},
+            "part_b": {
+                "delta": "Δ_e = units(arm, e) − units(base, e) on the episodes both played; SE ddof 1 over episodes",
+                "P": "mean over episodes of the average of Δ_e over the direction's played + arms (+0.1, +0.3); SE "
+                     "over episodes after averaging inside each episode; the same on the training reward (reported)",
+                "slope": "mean over episodes of [Δ_e(+0.3) − Δ_e(−0.3)] / 2, paired",
+                "contrast": "P(short) − P(g0.99) paired by episode, for g0.5 and for g0.8",
+                "aligned": "some short discount (g0.5 or g0.8) has P > 0 and P >= aligned_se x SE, and every played "
+                           "+ arm of that direction has deaths <= the base's and run-down share <= the base's",
+                "myopic_trap": "both short P defined and < 0, and at least one <= −trap_se x SE",
+                "flat": "anything else; failed_clauses names each failed side-effect clause of a short discount "
+                        "that met the P clause",
+                "edge_rules": [
+                    "a void + arm drops out of P (P rests on the other + arm); both + arms void -> P undefined: no "
+                    "aligned for that direction, and it blocks myopic_trap; a void − arm makes the slope undefined",
+                    "arms cut by the size rule are shown cut and never enter a reading",
+                    "both short contrasts are reported; horizon_matters needs contrast > 0 and >= horizon_se x SE "
+                    "(one-sided); reported, never deciding",
+                    "aligned needs P > 0 as well as P >= aligned_se x SE; bounds inclusive (>= / <=)",
+                    "deaths and run-down are counted as episodes, over the episodes the arm shares with the base, on "
+                    "the + arms P uses; starvation is reported, not a clause",
+                    "underpowered = a flat reading whose larger short-discount SE > underpowered_se units",
+                    "an invalid run (D9) gives no reading; a dry run is marked not a reading"]}},
+        "validity": ["the zero-step arms equal the base exactly (signature incl. parameter and action digests, no "
+                     "differing decision or turn decision), else invalid, exit 2",
+                     "every planned row present once; every gradient seed's row and npz; every calibration; one "
+                     "calibration set per role",
+                     "a real run refuses: v24 not matching its pin; the code's constants, thresholds or rules not "
+                     "equal to v24's; lists not equal to v24's frozen lists (evaluation: a prefix); any checkpoint or "
+                     "input hash not v24's; a source commit that is not 40-hex; a world outside the train split or "
+                     "without a bar; an overlap; dry-run filters; a sizes.json the registered rule does not "
+                     "reproduce", "no model is saved (D9)"],
+        "supervisor_decisions_2026_11_27": SUPERVISOR_DECISIONS_V24,
+    }
+
+
+def freeze(inp: Inputs, path: Path | None = None) -> str:
+    """Write v24 from the code and the registered inputs (refused on any input or list problem); returns its
+    SHA-256, to pin in PREREG_V24_SHA256."""
+    from ..eval.provenance import sha256_file
+
+    lists = registered_lists(inp)
+    p = input_problems(inp) + list_problems(inp, {k: lists[k] for k in ("grad", "eval", "timing")}, dry_run=False)
+    if p:
+        raise Refused("cannot freeze v24: " + "; ".join(p))
+    path = PREREG_V24_PATH if path is None else Path(path)
+    path.write_text(json.dumps(registered_prereg_v24(lists), indent=1, sort_keys=True, ensure_ascii=False) + "\n")
+    return sha256_file(str(path))
+
+
 # --- CLI ---
 
 
-DRY_FILTERS = ("horizon", "grad_episodes", "eval_episodes", "zero_episodes", "tempered_episodes", "roles",
-               "directions", "steps", "kl_decisions", "calibration_seeds")
+DRY_FILTERS = ("horizon", "grad_episodes", "siblings", "eval_episodes", "zero_episodes", "tempered_episodes",
+               "roles", "directions", "steps", "kl_decisions", "calibration_seeds")
 
 
 def registered_config(dry_run: bool) -> CHConfig:
@@ -2162,8 +2457,8 @@ def registered_config(dry_run: bool) -> CHConfig:
 
 def _apply_filters(cfg: CHConfig, a: argparse.Namespace) -> CHConfig:
     c = CHConfig.from_dict(asdict(cfg))
-    for k in ("horizon", "grad_episodes", "eval_episodes", "zero_episodes", "tempered_episodes", "kl_decisions",
-              "calibration_seeds"):
+    for k in ("horizon", "grad_episodes", "siblings", "eval_episodes", "zero_episodes", "tempered_episodes",
+              "kl_decisions", "calibration_seeds"):
         if getattr(a, k) is not None:
             setattr(c, k, int(getattr(a, k)))
     if a.tempered_episodes == 0:
@@ -2179,12 +2474,14 @@ def _apply_filters(cfg: CHConfig, a: argparse.Namespace) -> CHConfig:
         c.steps = [[-1 if s.strip().startswith("-") else 1, abs(float(s))] for s in a.steps.split(",")]
     if c.calibration_seeds > c.grad_episodes:
         _refuse("--calibration-seeds exceeds --grad-episodes")
+    if c.siblings < 2:
+        _refuse("--siblings must be >= 2 (E3 leaves one out)")
     return c
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--mode", choices=("run", "timing", "size", "preflight", "recompute"), required=True)
+    ap.add_argument("--mode", choices=("run", "timing", "size", "preflight", "recompute", "freeze"), required=True)
     for x in ("--training-dir", "--atlas", "--exp0110", "--turn-models", "--start-models", "--out-dir", "--sizes",
               "--timing", "--out"):
         ap.add_argument(x)
@@ -2192,8 +2489,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--source-commit", default="")
     ap.add_argument("--billed-vcpu-h", type=float, default=None)
     ap.add_argument("--dry-run", action="store_true")
-    for x in ("--horizon", "--grad-episodes", "--eval-episodes", "--zero-episodes", "--tempered-episodes",
-              "--kl-decisions", "--calibration-seeds"):
+    for x in ("--horizon", "--grad-episodes", "--siblings", "--eval-episodes", "--zero-episodes",
+              "--tempered-episodes", "--kl-decisions", "--calibration-seeds"):
         ap.add_argument(x, type=int, default=None, help="dry run only")
     for x in ("--roles", "--directions", "--steps"):
         ap.add_argument(x, default=None, help="dry run only (comma lists; steps like +0.3,-0.3)")
@@ -2223,6 +2520,12 @@ def main(argv: Sequence[str] | None = None) -> int:
               flush=True)
         return 0 if doc["run"] else 3
     inp = load_inputs(a.training_dir, a.atlas, a.exp0110, a.turn_models, a.start_models)
+    if a.mode == "freeze":
+        try:
+            print(freeze(inp))
+        except Refused as e:
+            _refuse(str(e))
+        return 0
     cfg = registered_config(a.dry_run or a.mode == "preflight")
     if a.mode == "preflight":
         doc = preflight(inp, cfg)
@@ -2241,13 +2544,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         cfg = CHConfig.from_dict(sizes["config"])
     from ..eval.provenance import sha256_file
 
+    scale = None
     if a.mode == "timing":
         picks, scale = timing_list(inp.ts.costs, inp.train_worlds, a.dry_run)
         lists = {"timing": picks}
     else:
         lists = fresh_lists(inp.train_worlds, cfg, a.dry_run)
     p = (list_problems(inp, lists, True) if a.dry_run
-         else real_run_problems(prereg=prereg_problems(), inp=inp, source_commit=a.source_commit, lists=lists))
+         else real_run_problems(prereg=prereg_problems(), inp=inp, source_commit=a.source_commit, lists=lists,
+                                timing_scale=scale))
     if p:
         _refuse("not a valid run (" + "; ".join(p) + ")")
     spec = {"format": "m6-credit-horizon-run-v1", "change": TAG, "mode": a.mode, "dry_run": a.dry_run,

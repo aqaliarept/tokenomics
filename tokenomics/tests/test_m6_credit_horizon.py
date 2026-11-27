@@ -3,7 +3,8 @@ gradient is the PPO surrogate's (clip and KL off), the orderer's matches a finit
 three discounts come from one rollout set, the job is deterministic, and the recorded routing plays EXP-0130's
 episode. 1.2 (directions and matched steps): the directions are unit means and m6_power's random one, a zero step
 leaves every output identical, the calibrated KL is within tolerance for both roles, the bisection's void rules,
-and + and − steps of the same ε are mirror images in parameters. Horizon <= 6."""
+and + and − steps of the same ε are mirror images in parameters. 1.3 / 1.4: lists, arms, the size rule, the
+readings. 1.5: the pinned pre-registration v24 and the real-run refusals against it. Horizon <= 6."""
 
 from __future__ import annotations
 
@@ -651,20 +652,33 @@ def test_size_rule_cuts_in_the_registered_order_and_refuses_below_the_floor() ->
     assert not ch.size_rule({**TIMING, "zero_exact": False}, cfg, 0.0)["run"]
 
 
-def test_real_run_refuses_without_the_pin(tmp_path: Path) -> None:
+def test_real_run_refuses_without_the_pin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Task 1.5 (i): v24 is pinned and the packaged file matches; no pin, another file or another SHA refuses."""
+    from tokenomics.eval.provenance import sha256_file
+
+    assert ch.PREREG_V24_SHA256 == sha256_file(str(ch.PREREG_V24_PATH))
+    assert ch.prereg_problems() == []
+    assert ch.registered_config(dry_run=False) == ch.CHConfig()
+    monkeypatch.setattr(ch, "PREREG_V24_SHA256", None)
     assert ch.prereg_problems() == ["no pinned m6_prereg_v24.json (task 1.5)"]
     with pytest.raises(SystemExit) as e:
         ch.registered_config(dry_run=False)
     assert e.value.code == 2
-    p = tmp_path / "p.json"
-    p.write_text(json.dumps({"format": ch.PREREG_FORMAT, "config": {}}))
-    from tokenomics.eval.provenance import sha256_file
-
-    assert ch.prereg_problems(p, sha256_file(str(p))) == []
-    assert ch.prereg_problems(p, "0" * 64) == ["p.json does not match its pinned SHA-256"]
+    monkeypatch.setattr(ch, "PREREG_V24_SHA256", "0" * 64)
+    assert ch.prereg_problems() == ["m6_prereg_v24.json does not match its pinned SHA-256"]
+    with pytest.raises(SystemExit) as e:
+        ch.registered_config(dry_run=False)
+    assert e.value.code == 2
+    monkeypatch.undo()
+    tampered = tmp_path / "m6_prereg_v24.json"
+    tampered.write_text(ch.PREREG_V24_PATH.read_text().replace('"aligned_se": 3.0', '"aligned_se": 2.0'))
+    assert ch.prereg_problems(tampered) == ["m6_prereg_v24.json does not match its pinned SHA-256"]
     # a dry-run filter without --dry-run is refused before anything loads
     with pytest.raises(SystemExit) as e:
         ch.main(["--mode", "run", "--horizon", "3"])
+    assert e.value.code == 2
+    with pytest.raises(SystemExit) as e:
+        ch.main(["--mode", "run", "--siblings", "2"])
     assert e.value.code == 2
 
 
@@ -1361,3 +1375,152 @@ def test_bounds_are_inclusive_and_counts_use_the_same_episodes() -> None:
     s = ch.arm_stats(ch._index(rows), "gates:g0.8:+0.3")
     assert s["n"] == 39 and s["base_deaths"] == 0 and s["base_rundown_share"] == 0.0
     assert ch.arm_stats(ch._index(rows), "gates:g0.8:+0.1")["base_deaths"] == 1
+
+
+# --- task 1.5: the pre-registration v24 ---
+
+
+@needs_inputs
+def test_freeze_reproduces_the_pinned_v24(inputs: Any, tmp_path: Path) -> None:
+    """--mode freeze on the registered inputs writes the pinned file byte for byte; its lists are 1.3's
+    (notes/preflight.md), its config the design's defaults."""
+    out = tmp_path / "v24.json"
+    assert ch.freeze(inputs, out) == ch.PREREG_V24_SHA256
+    assert out.read_bytes() == ch.PREREG_V24_PATH.read_bytes()
+    doc = json.loads(out.read_text())
+    lists = ch.fresh_lists(inputs.train_worlds, ch.CHConfig())
+    assert doc["lists"]["grad"] == lists["grad"] and doc["lists"]["eval"] == lists["eval"]
+    assert len(doc["lists"]["grad"]) == 48 and len(doc["lists"]["eval"]) == 192 and len(doc["lists"]["timing"]) == 5
+    assert doc["config"] == json.loads(json.dumps(dataclasses_asdict(ch.CHConfig())))
+    assert doc["readings"]["thresholds"] == json.loads(json.dumps(ch.thresholds()))
+    assert doc["gradient"]["discounts"] == [0.5, 0.8, 0.99] and doc["gradient"]["rng_tag"] == 24
+    assert doc["steps"]["steps"] == [[1, 0.1], [1, 0.3], [-1, 0.3]] and doc["steps"]["kl_tolerance"] == 0.05
+    assert doc["directions"]["random_k"] == {"gates": 0, "orderer": 0}
+    assert doc["readings"]["part_a"]["power_fingerprint"] == ch.power_fingerprint()
+    assert len(doc["supervisor_decisions_2026_11_27"]) == 4
+    # freeze refuses on another input
+    bad = copy.copy(inputs)
+    bad.turn_models = str(START)
+    with pytest.raises(ch.Refused):
+        ch.freeze(bad, tmp_path / "x.json")
+
+
+def dataclasses_asdict(x: Any) -> dict[str, Any]:
+    from dataclasses import asdict
+
+    return asdict(x)
+
+
+@pytest.mark.parametrize("name,value,section", [
+    ("ALIGNED_SE", 2.0, "readings"), ("TRAP_SE", 2.5, "readings"), ("UNDERPOWERED_SE", 9.0, "readings"),
+    ("PART_A_SEED", 1, "readings"), ("KL_TOLERANCE", 0.1, "steps"), ("RNG_TAG", 44, "gradient"),
+    ("EPS_SEARCH", {"gates": (1e-5, 1e4, 26), "orderer": (1e-5, 1e3, 24)}, "steps"), ("RANDOM_K", 1, "directions"),
+    ("TEMPERED_RNG_TAG", 26, "evaluation"), ("CALIBRATION_SHA256", "0" * 64, "inputs_sha256"),
+    ("GAMMAS", (0.5, 0.9, 0.99), "gradient"), ("EARLIER_DEPTH", 8, "world_episodes")])
+def test_real_run_refuses_code_constants_that_differ_from_v24(monkeypatch: pytest.MonkeyPatch, name: str,
+                                                              value: Any, section: str) -> None:
+    """Task 1.5 (ii): a threshold, step, stream or hash the code would use that differs from v24's refuses."""
+    monkeypatch.setattr(ch, name, value)
+    p = ch.prereg_problems()
+    assert len(p) == 1 and p[0].startswith("the v24 pre-registration differs from the code") and section in p[0]
+    with pytest.raises(SystemExit) as e:
+        ch.registered_config(dry_run=False)
+    assert e.value.code == 2
+
+
+def test_real_run_refuses_a_config_default_or_m6_power_null_that_differs(monkeypatch: pytest.MonkeyPatch,
+                                                                        tmp_path: Path) -> None:
+    """Task 1.5 (ii): the size rule's numbers (CHConfig defaults) and m6_power's null are frozen too; a re-pinned
+    file whose rule differs from the code is refused as well."""
+    from tokenomics.eval.provenance import sha256_file
+    from tokenomics.train import m6_power as pw
+
+    monkeypatch.setattr(pw, "DRAWS", 1000)
+    assert "readings" in ch.prereg_problems()[0]
+    monkeypatch.undo()
+
+    def detection(x: np.ndarray, mu_norm: float, n: int, rng: np.random.Generator, draws: int = 2000
+                  ) -> tuple[float, float]:
+        return 0.0, float(np.quantile(rng.normal(size=draws), 0.9))
+
+    monkeypatch.setattr(pw, "detection", detection)
+    assert ch.prereg_problems() == ["the v24 pre-registration differs from the code in ['readings']"]
+    monkeypatch.undo()
+    from dataclasses import dataclass
+
+    @dataclass
+    class Lower(ch.CHConfig):
+        eval_floor: int = 100
+
+    monkeypatch.setattr(ch, "CHConfig", Lower)
+    assert ch.prereg_problems() == [
+        "the v24 pre-registration differs from the code in ['config', 'config_sha256', 'size_rule']"]
+    monkeypatch.undo()
+    doc = json.loads(ch.PREREG_V24_PATH.read_text())
+    doc["config"]["eval_floor"] = 100
+    doc["readings"]["part_b"]["edge_rules"] = doc["readings"]["part_b"]["edge_rules"][1:]
+    f = tmp_path / "m6_prereg_v24.json"
+    f.write_text(json.dumps(doc))
+    p = ch.prereg_problems(f, sha256_file(str(f)))
+    assert p == ["the v24 pre-registration differs from the code in ['config', 'readings']"]
+
+
+@needs_inputs
+def test_real_run_refuses_lists_or_inputs_that_differ_from_v24(inputs: Any, tmp_path: Path) -> None:
+    """Task 1.5 (iii) and (iv): the rebuilt lists must be v24's (the evaluation set a prefix of it), the timing seed
+    and its scale exactly; every input hash is checked."""
+    frozen = json.loads(ch.PREREG_V24_PATH.read_text())["lists"]
+    lists = ch.fresh_lists(inputs.train_worlds, ch.CHConfig())
+    ok = ch.real_run_problems(prereg=[], inp=inputs, source_commit="a" * 40, lists=lists)
+    assert ok == []
+    cut = {"grad": lists["grad"], "eval": lists["eval"][:128]}
+    assert ch.real_run_problems(prereg=[], inp=inputs, source_commit="a" * 40, lists=cut) == []
+    assert ch.frozen_list_problems(frozen, {"grad": lists["grad"][1:] + lists["grad"][:1]}) == [
+        "the grad list differs from v24's frozen grad list"]
+    assert ch.frozen_list_problems(frozen, {"eval": lists["eval"][1:129]}) == [
+        "the eval list differs from v24's frozen eval list"]
+    assert ch.frozen_list_problems(frozen, {"eval": lists["eval"] + [lists["grad"][0]]}) == [
+        "the eval list differs from v24's frozen eval list"]
+    # a list rebuilt from another sample seed (the code's lists changed) is refused in a real run
+    other = ch.fresh_lists(inputs.train_worlds, ch.CHConfig(sample_seed=1))
+    p = ch.real_run_problems(prereg=[], inp=inputs, source_commit="a" * 40, lists=other)
+    assert "the grad list differs from v24's frozen grad list" in p and "the eval list differs from v24's frozen " \
+        "eval list" in p
+    picks, scale = ch.timing_list(inputs.ts.costs, inputs.train_worlds)
+    assert ch.real_run_problems(prereg=[], inp=inputs, source_commit="a" * 40, lists={"timing": picks},
+                                timing_scale=scale) == []
+    assert ch.frozen_list_problems(frozen, {"timing": picks}, scale * 1.01) == [
+        "the timing seed's cost scale differs from v24's"]
+    assert ch.frozen_list_problems(frozen, {"timing": picks[::-1]}, scale) == [
+        "the timing list differs from v24's frozen timing list"]
+    # without the file the lists cannot be checked
+    assert ch.real_run_problems(prereg=[], inp=inputs, source_commit="a" * 40, lists=lists,
+                                prereg_path=tmp_path / "none.json") == ["no none.json to compare the lists with"]
+    # (iv) every input hash
+    bad = copy.copy(inputs)
+    bad.start_models, bad.calibration_path, bad.atlas_hash = str(TURNS), str(EXP0130_CAL), "x"
+    bad.ts = copy.copy(inputs.ts)
+    bad.ts.training = {**inputs.ts.training, "content_hash": "y"}
+    bad.ts.schedule = {**inputs.ts.schedule, "content_hash": "z"}
+    assert ch.input_problems(bad) == ["--start-models is not EXP-0110's start_models.pt",
+                                      "--exp0110's calibration.json is not EXP-0110's",
+                                      "--training-dir is not EXP-0058 bar's training set",
+                                      "--training-dir's schedule.json is not EXP-0058 bar's",
+                                      "not the registered atlas v2"]
+
+
+def test_e3_with_fewer_siblings_is_stage0s_formula() -> None:
+    """The dry run's --siblings: at G = 4 the generic leave-one-out equals m6_stage0.advantages; at G = 2 it is the
+    difference of the two returns-to-go; G < 2 is refused."""
+    rng = np.random.default_rng(5)
+    rewards = [rng.normal(size=n).tolist() for n in (6, 4, 6, 5)]
+    for gm in ch.GAMMAS:
+        ref = s0.advantages({"s": [{"rewards": r} for r in rewards]}, "E3", gm)["s"]
+        got = ch._e3_any_g(rewards, gm)
+        assert all(np.allclose(a, b, rtol=0, atol=1e-12) for a, b in zip(got, ref))
+    two = ch.seed_advantages([{"rewards": r} for r in rewards[:2]], (0.5,))[0]
+    rtg = [s0._returns_to_go(r, 0.5)[:4] for r in rewards[:2]]
+    assert np.allclose(two[0][:4], rtg[0] - rtg[1]) and np.allclose(two[1][:4], rtg[1] - rtg[0])
+    assert not two[0][4:].any()
+    with pytest.raises(ValueError):
+        ch._e3_any_g(rewards[:1], 0.5)
