@@ -15,6 +15,19 @@
   - **Edge reading when TTL 3 is cut at a size** (design.md D4): `erodes` if g reads `short` at TTL 4,
     otherwise `undetermined_ttl_cut`; `holds` is never read from one T. The superviser's edge rules in
     notes/1.2.md stand.
+- 2026-11-28 (**user**, in the director thread, after RunPod removed the read's pod with the account balance
+  at −0.065 USD): first "top up later, pause"; then **"добавил новый скилл разворачивания машины в хетзнер
+  пусть супервайзер использует его вместо ран под"**. The read resumes on a Hetzner worker (`hworker`).
+- 2026-11-28 (**director decision**, on the superviser's three checks for that route; reported to the user):
+  - One `cax41` worker (16 vCPU, arm64), 16 driver workers, cap 2.5 hours (40 vCPU-h, about 0.10 EUR),
+    stop = min(1.5 × the estimate from the measured rate, the cap). Inside the user's 100 vCPU-h per day
+    authority and the 40 vCPU-h per-run rule. The RunPod tranche is closed at 9.22 vCPU-h billed.
+  - Every reading row is played on one architecture: the 256 rows saved from the x86 pod are set aside unread
+    and replayed on the worker. Reason: a resume that mixed x86 and arm64 rows would tie the hardware to
+    particular arms, sizes or TTLs if rows are not equal bit for bit across architectures, and that is untested.
+    The screen and the selection lock stay.
+  - After the reading is written, the set-aside x86 rows are compared with their arm64 replays (equal or not,
+    per arm). Reported, never deciding: it tells later runs whether x86 reference rows reproduce on arm64.
 - **Planning assumptions the user has not been asked about** (raise them if they matter):
   - The estimate is about 13.5 vCPU-h, above the 10 named in the question: the 42-producer learned-stack
     episodes took 96 s in EXP-0137, and three TTLs are played.

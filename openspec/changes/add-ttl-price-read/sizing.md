@@ -53,3 +53,21 @@ On 32 workers that is about 22 minutes plus setup: about 12.5 billed vCPU-h, abo
    reading follows design.md D4 (`erodes` or `undetermined_ttl_cut`, never `holds`).
 5. **Floor:** 36 worlds at 12 producers and 16 at 42. If the rule cannot hold them, the read does not run and
    the implementer reports the shortfall and the cost of the default sizes.
+
+## Addendum 2026-11-28: the read resumes on a Hetzner worker
+
+RunPod removed the read's pod midway (task 3.1; account balance at −0.065 USD, notes/3.1.md). The user then
+moved CPU runs to ephemeral Hetzner workers (the `hworker` skill; `/srv/research/tokenomics/CLAUDE.md`). The
+read is finished there. Director decision, recorded in notes/user-decisions.md:
+
+- **RunPod part:** closed at what the ledger shows (9.22 vCPU-h billed). The 25 vCPU-h tranche and the
+  20.95 stop applied to RunPod billing and are not carried over.
+- **Hetzner part:** one `cax41` worker (16 vCPU, arm64), 16 driver workers. Hard cap 2.5 hours of worker
+  life (40 vCPU-h, about 0.10 EUR), counted from worker creation. After the first reading segments finish,
+  estimate the whole from the measured rate; the stop is min(1.5 × that estimate, the cap). An estimate above
+  the cap goes to the director before more is spent.
+- **Plan unchanged:** the worlds, arms, TTL values, episodes and replicates of `sizes.json`. Nothing is cut.
+  The worker count is an execution detail, not part of a reading.
+- **One architecture for every reading row.** The 256 reading rows saved from the RunPod pod (x86) are moved
+  out of the run directory unread and every reading row is played on the Hetzner worker (arm64). The screening
+  rows and the selection lock stay: screening rows select worlds and never enter a reading.

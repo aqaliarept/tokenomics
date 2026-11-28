@@ -13,3 +13,14 @@
   1.3 chooses a mechanism that keeps both valid (e.g. a source that closed pre-registrations exclude by name, or a
   separate later-sources registry that new drivers include) and shows v27, v28 and EXP-0137 / EXP-0138 recompute
   still pass.
+- 2026-11-28, task 3.1 (infra, after attempt 1's pod was deleted by RunPod mid-read; 256 / 1,728 reading rows saved
+  blind). Decision: blind resume per notes/1.3.md on the same `--out-dir` copy, inside task 3.1's remaining stop
+  (20.95 − 9.03 billed = 11.92 vCPU-h). Pod shape: cpu5c 32 vCPU in EUR-IS-1, retried for up to ~30 min; if still
+  out of stock, cpu5c 16 vCPU in EUR-IS-1 with `--workers 16` (run.json pins no worker count; billing per vCPU-h is
+  roughly shape-independent; the watchdog limit stays in vCPU-h: 11.92 / vCPU hours). No other data center (unpinned
+  pods lost SSH before). No rerun from scratch: the saved rows were not read.
+- 2026-11-28, task 3.1 (supersedes the previous entry's fallback). The director found, and the supervisor confirmed
+  with `runpodctl user`, a negative RunPod balance (clientBalance −0.065 USD, spend/hr 0, no pods): the likely cause
+  of the pod deletion and of the refused creates. Create retries stopped; no 16-vCPU fallback. The blind resume
+  waits for the user's top-up and a positive `runpodctl user` check, then runs as planned (EUR-IS-1, 32 vCPU first,
+  inside 3.1's remaining stop of 11.92 vCPU-h).
