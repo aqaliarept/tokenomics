@@ -1,11 +1,13 @@
-"""add-ttl-price-read task 1.1: the TTL read's jobs on `m6_indep_read`'s machinery (design.md D1 to D3): the bar screen
-at TTL 2 and its lock, both arms at TTL 2 / 3 / 4 on the same world-episodes and draw keys, validity, the blind
-resume, the size rule and the real-run refusals. Fake episodes (no play) except the job-config check."""
+"""add-ttl-price-read tasks 1.1 and 1.2: the TTL read's jobs on `m6_indep_read`'s machinery (design.md D1 to D3): the
+bar screen at TTL 2 and its lock, both arms at TTL 2 / 3 / 4 on the same world-episodes and draw keys, validity, the
+blind resume, the size rule and the real-run refusals; the readings (D4, D5) on synthetic rows, `reading.json`, the
+`RESULT.md` skeleton and `--mode recompute`. Fake episodes (no play) except the job-config checks and one short
+learned episode (`beyond_k`)."""
 
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -280,6 +282,7 @@ def test_resumed_run_completes_to_identical_rows(tmp_path: Path, crash_after: in
 # --- the size rule (sizing.md) ---
 
 LOADED = {12: 130, 42: 60}
+TRANCHE = 25.0  # sizing.md (director, 2026-11-28: 20 -> 25)
 SEC = {12: {2: {m.DECIDING: 9.0, m.BAR: 1.2}, 4: {m.DECIDING: 11.0, m.BAR: 1.4}},
        42: {2: {m.DECIDING: 96.0, m.BAR: 20.0}, 4: {m.DECIDING: 110.0, m.BAR: 24.0}}}
 
@@ -299,6 +302,7 @@ def _cfg(w12: int = 48, w42: int = 24, ttl42: Sequence[int] = (2, 3, 4)) -> m.Si
 
 
 def test_size_rule_estimate_and_ttl3_mean() -> None:
+    assert m.SizeConfig().tranche_vcpu_h == TRANCHE
     d = m.size_rule(_timing(), 0.0)
     est = d["default_estimate"]  # the default sizes (the rule may cut after)
     assert d["screen_draws_upper_bound"] == {"12": 130, "42": 60}
@@ -307,13 +311,13 @@ def test_size_rule_estimate_and_ttl3_mean() -> None:
     assert est["cpu_seconds"]["read"]["12"]["3"] == pytest.approx(48 * 4 * (10.0 + 1.3))
     assert est["cpu_seconds"]["read"]["42"]["4"] == pytest.approx(24 * 4 * 134.0)
     assert est["episodes"]["read"] == {"12": 48 * 4 * 2 * 3, "42": 24 * 4 * 2 * 3}
-    assert d["limit_vcpu_h"] == pytest.approx(20.0 / 1.5)
-    assert (d["cuts"] == []) == (est["billed_vcpu_h"] <= 20.0 / 1.5)
+    assert d["limit_vcpu_h"] == pytest.approx(TRANCHE / 1.5)
+    assert (d["cuts"] == []) == (est["billed_vcpu_h"] <= TRANCHE / 1.5)
 
 
 def test_size_rule_cuts_in_registered_order_and_refuses_below_floors() -> None:
     def at(bill: float) -> dict[str, Any]:  # billed so far such that a plan costing `bill` fits exactly
-        return m.size_rule(_timing(), 20.0 - 1.5 * bill - 1e-9)
+        return m.size_rule(_timing(), TRANCHE - 1.5 * bill - 1e-9)
 
     d = at(_bill(_cfg()))
     assert d["run"] and d["cuts"] == []
@@ -329,7 +333,7 @@ def test_size_rule_cuts_in_registered_order_and_refuses_below_floors() -> None:
     assert d["run"] and d["cuts"] == ["worlds@42:24->16", "ttl3@42", "worlds@12:48->40"]
     # nothing more to cut: below the floors the read does not run; the shortfall and the default cost are named
     floor_bill = _bill(_cfg(w12=36, w42=16, ttl42=(2, 4)))
-    d = m.size_rule(_timing(), 20.0 - 1.5 * floor_bill + 0.01)
+    d = m.size_rule(_timing(), TRANCHE - 1.5 * floor_bill + 0.01)
     assert not d["run"] and d["plan"]["worlds"] == {"12": 36, "42": 16} and "does not fit" in d["reason"]
     assert d["shortfall"]["default_vcpu_h"] == pytest.approx(d["default_estimate"]["billed_vcpu_h"])
     assert d["plan"]["ttls"]["12"] == [2, 3, 4]  # never TTL 2 / 4, never TTL 3 at 12, never an arm
@@ -470,7 +474,7 @@ def test_real_plan_must_be_one_the_size_rule_gives(tmp_path: Path, monkeypatch: 
     monkeypatch.setattr(m, "prereg_problems", lambda: [])
     monkeypatch.setattr(m, "PREREG_V29_SHA256", "p" * 64)
     t = tmp_path / "timing.json"
-    t.write_text(json.dumps(_timing(SEC, prereg="p" * 64)))
+    t.write_text(m.timing_text(_timing(SEC, prereg="p" * 64)))
     m.run_size(t, 0.0, tmp_path, log=lambda s: None)
     sizes = tmp_path / "sizes.json"
     good = json.loads(sizes.read_text())
@@ -495,3 +499,338 @@ def test_timing_records_beyond_k_per_ttl(tmp_path: Path) -> None:
     t = json.loads((tmp_path / "timing.json").read_text())
     assert t["beyond_k"] == {"12": {"2": 0, "4": 0}, "42": {"2": 0, "4": 0}}
     assert "beyond_k" in m.LEARNED_ROW_FIELDS
+
+
+# --- task 1.2: the readings on synthetic rows (design.md D4, D5) ---
+
+L = m.DECIDING
+B = m.BAR
+
+
+def _sdoc(n: dict[int, int]) -> dict[str, Any]:
+    """A minimal verified-shape selection doc with `n[size]` kept worlds (rho rising with the index, regimes
+    alternating)."""
+    sizes = {}
+    for s, k in n.items():
+        ws = []
+        for i in range(k):
+            wid = f"ws-syn-{s}-{i:04d}"
+            ws.append({"world": wid, "rho": 0.3 + 0.1 * i, "entry": {
+                "id": wid, "size": s, "regime": ("calm", "shocked")[i % 2], "world_seed": 1000 * s + i,
+                "episode_seeds": [10 * i + 1, 10 * i + 2],
+                "generator": {"params": {"levers": {"choice": 2, "pattern": "iid"}}}}})
+        sizes[str(s)] = {"status": ir.COMPLETE, "reason": None, "kept": [w["world"] for w in ws], "worlds": ws}
+    return {"inputs": {"target": {str(s): k for s, k in n.items()}, "horizon": {str(s): 6 for s in n}},
+            "sizes": sizes, "content_hash": "c"}
+
+
+Units = Callable[[int, str, int], float]  # (world index, arm, ttl) -> world value
+
+
+def _syn_rows(doc: Mapping[str, Any], units: Units, *, flag: Mapping[tuple[str, int], str] | None = None,
+              ttls: Mapping[int, Sequence[int]] | None = None) -> list[dict[str, str]]:
+    """Rows whose world means are exactly `units(i, arm, ttl)` (the two episodes ± 1 around it); `flag[(arm, ttl)]`
+    puts a death / run-down / starvation on the first episode of world 0."""
+    rows = []
+    for s, sd in doc["sizes"].items():
+        for i, w in enumerate(sd["worlds"]):
+            for j, ep in enumerate(w["entry"]["episode_seeds"]):
+                for rep in (0, 1):
+                    for arm in m.ARMS:
+                        for t in (ttls or {}).get(int(s), m.TTLS):
+                            u = units(i, arm, t) + (1.0 if j == 0 else -1.0)
+                            f = (flag or {}).get((arm, t)) if i == 0 and j == 0 else None
+                            r = {"world": w["world"], "episode": str(ep), "replicate": str(rep), "arm": arm,
+                                 m.TTL_FIELD: str(t), "horizon": "6", "units": repr(u), "fulfilled_units": repr(u),
+                                 "ordered_units": "1000.0", "dead": "true" if f == "deaths" else "false",
+                                 "r_start": "1.0", "r_end": "0.5" if f == "rundown_share" else "0.9",
+                                 "consumer_fill_rate": json.dumps({"c0": 0.5 if f == "starvation_share" else 0.9}),
+                                 "holding_units_per_cycle": "2.0"}
+                            r.update({fl: "3.0" for fl in m.LOSS_FIELDS})
+                            rows.append(r)
+    return rows
+
+
+def _plan(n: dict[int, int], ttls: Mapping[int, Sequence[int]] | None = None) -> m.Plan:
+    return m.Plan({s: list((ttls or {}).get(s, m.TTLS)) for s in n}, dict(n))
+
+
+def _jit(i: int) -> float:
+    """A per-world spread (mean 0 over 6 worlds) so the floor is positive (`FLOOR6`)."""
+    return (-2.5, -1.5, -0.5, 0.5, 1.5, 2.5)[i % 6]
+
+
+N = {12: 6}
+FLOOR6 = 3 * (17.5 / 5) ** 0.5 / 6 ** 0.5  # 3 x SE of _jit over 6 worlds = 2.2913
+
+
+def _read(units: Units, **kw: Any) -> dict[str, Any]:
+    doc = _sdoc(N)
+    return m.build_reading(_syn_rows(doc, units, **kw), doc, _plan(N, kw.get("ttls")))
+
+
+def test_price_reading_bounds() -> None:
+    for p, floor, want in ((3.0, 3.0, m.LEVEL), (-3.0, 3.0, m.LEVEL), (3.0001, 3.0, m.GAINS),
+                           (-3.0001, 3.0, m.LOSES), (0.0, 0.0, m.LEVEL), (1.0, None, m.UNDEFINED)):
+        assert m.price_reading({"p": p, "floor": floor}) == want, (p, floor)
+
+
+def test_price_gains_level_loses() -> None:
+    def units(i: int, arm: str, t: int) -> float:
+        base = 100.0 + 10 * i
+        if arm == L:  # +50 at TTL 3 (gains), -50 at TTL 4 (loses); the bar's +1 at TTL 3 is inside the floor
+            return base + 20 + {2: 0.0, 3: 50.0 + _jit(i), 4: -50.0 + _jit(i)}[t]
+        return base + {2: 0.0, 3: 1.0 + _jit(i), 4: 30.0 + _jit(i)}[t]
+
+    r = _read(units)
+    assert r["readings"]["12"]["price"] == {L: {"3": m.GAINS, "4": m.LOSES}, B: {"3": m.LEVEL, "4": m.GAINS}}
+    p = r["per_size"]["12"]["price"][L]["3"]
+    assert p["p"] == pytest.approx(50.0) and p["floor"] == pytest.approx(FLOOR6)
+    assert p["ttl2_units"] == pytest.approx(145.0) and p["share_of_ttl2"] == pytest.approx(50.0 / 145.0)
+    assert r["readings"]["42"]["edge_reading"] == m.NOT_PLAYED
+    assert r["per_size"]["12"]["fill"][L]["3"]["fill"] == pytest.approx((145.0 + 50.0) / 1000.0)
+
+
+def test_edge_holds_and_erodes_by_units() -> None:
+    def units(gap3: float, gap4: float) -> Units:
+        return lambda i, arm, t: 100.0 + 10 * i + ({2: 20.0, 3: gap3, 4: gap4}[t] + _jit(i) if arm == L else 0.0)
+
+    r = _read(units(20.0, 0.0))  # better at 3, parity at 4
+    assert r["readings"]["12"]["edge"] == {"3": m.BETTER, "4": m.PARITY}
+    assert r["readings"]["12"]["edge_reading"] == m.HOLDS and r["edge_failed"]["12"] == []
+    r = _read(units(20.0, -20.0))
+    assert r["readings"]["12"]["edge"] == {"3": m.BETTER, "4": m.SHORT}
+    assert r["readings"]["12"]["edge_reading"] == m.ERODES
+    (f,) = r["edge_failed"]["12"]
+    assert f["ttl"] == 4 and f["clauses"] == ["units"] and f["g"] == pytest.approx(-20.0)
+    assert "erodes" in {x["case"] for x in r["leads_to"]}
+    # parity is inclusive: g = -floor reads parity (the floor is 3 x SE of the same gaps)
+    se = m.ir.gap_stats({str(i): _jit(i) for i in range(6)})["floor"]
+    assert _read(units(20.0, -se))["readings"]["12"]["edge"]["4"] == m.PARITY
+
+
+@pytest.mark.parametrize("guard", ["deaths", "rundown_share", "starvation_share"])
+def test_edge_erodes_by_each_guard(guard: str) -> None:
+    units: Units = lambda i, arm, t: 100.0 + 10 * i + (20.0 + _jit(i) if arm == L else 0.0)  # noqa: E731
+    r = _read(units)
+    assert r["readings"]["12"]["edge_reading"] == m.HOLDS
+    r = _read(units, flag={(L, 3): guard})  # the learned stack worse than the bar at TTL 3 on one guard only
+    assert r["readings"]["12"]["edge"] == {"3": m.SHORT, "4": m.BETTER}
+    assert r["edge_failed"]["12"] == [{"ttl": 3, "g": pytest.approx(20.0), "floor": pytest.approx(FLOOR6),
+                                       "clauses": [guard]}]
+    # the guard is against the bar at the same TTL: the same flag on the bar too holds again
+    r = _read(units, flag={(L, 3): guard, (B, 3): guard})
+    assert r["readings"]["12"]["edge_reading"] == m.HOLDS
+    # the side effect against the same stack at TTL 2 is reported, never deciding
+    se = r["per_size"]["12"]["side_effects"][L]["3"]
+    assert se["above_ttl2"] == [guard] and r["readings"]["12"]["price"][L]["3"] == m.LEVEL
+
+
+def test_fewer_than_two_worlds_and_a_cut_ttl() -> None:
+    doc = _sdoc({12: 1})
+    units: Units = lambda i, arm, t: 100.0 + (5.0 if arm == L else 0.0)  # noqa: E731
+    r = m.build_reading(_syn_rows(doc, units), doc, _plan({12: 1}))
+    assert r["readings"]["12"]["price"][L] == {"3": m.UNDEFINED, "4": m.UNDEFINED}
+    assert r["readings"]["12"]["edge"] == {"3": m.UNDEFINED, "4": m.UNDEFINED}
+    assert r["readings"]["12"]["edge_reading"] == m.UNDEFINED
+    # TTL 3 cut at 42 by the size rule: its readings cut; the edge cannot read "holds at both T"
+    n = {12: 6, 42: 6}
+    doc = _sdoc(n)
+    ttls = {42: (2, 4)}
+    rows = _syn_rows(doc, lambda i, arm, t: 100.0 + (20.0 + _jit(i) if arm == L else 0.0), ttls=ttls)
+    r = m.build_reading(rows, doc, _plan(n, ttls))
+    assert r["readings"]["42"]["price"] == {L: {"3": m.CUT, "4": m.LEVEL}, B: {"3": m.CUT, "4": m.LEVEL}}
+    assert r["readings"]["42"]["edge"] == {"3": m.CUT, "4": m.BETTER}
+    assert r["readings"]["42"]["edge_reading"] == m.UNDETERMINED_CUT
+    assert r["readings"]["12"]["edge_reading"] == m.HOLDS
+    # ... but a short played T still erodes
+    rows = _syn_rows(doc, lambda i, arm, t: 100.0 + ((20.0 if t == 2 else -20.0) + _jit(i) if arm == L else 0.0),
+                     ttls=ttls)
+    assert m.build_reading(rows, doc, _plan(n, ttls))["readings"]["42"]["edge_reading"] == m.ERODES
+
+
+def test_no_reported_table_changes_a_reading(monkeypatch: pytest.MonkeyPatch) -> None:
+    def units(i: int, arm: str, t: int) -> float:
+        return 100.0 + 10 * i + (20.0 + _jit(i) if arm == L else 0.0) + (5.0 * t + _jit(i) if arm == B else 0.0)
+
+    doc = _sdoc(N)
+    rows = _syn_rows(doc, units, flag={(B, 4): "rundown_share"})
+    base = m.build_reading(rows, doc, _plan(N))
+    # 1. every input that only a reported table reads: lost-unit classes, holding, ordered / fulfilled units, rho,
+    #    regime, demand pattern and makers per product
+    import random
+
+    rnd = random.Random(7)
+    other = [{**r, **{f: repr(rnd.uniform(0, 500)) for f in m.LOSS_FIELDS},
+              "holding_units_per_cycle": repr(rnd.uniform(0, 50)), "ordered_units": repr(rnd.uniform(1000, 2000)),
+              "fulfilled_units": repr(rnd.uniform(0, 900))} for r in rows]
+    doc2 = json.loads(json.dumps(doc))
+    for w in doc2["sizes"]["12"]["worlds"]:
+        w["rho"] = rnd.uniform(0.3, 2.0)
+        w["entry"]["regime"] = rnd.choice(["calm", "shocked"])
+        w["entry"]["generator"]["params"]["levers"] = {"choice": rnd.choice([1, 3]), "pattern": "burst"}
+    moved = m.build_reading(other, doc2, _plan(N))
+    assert moved["readings"] == base["readings"] and moved["edge_failed"] == base["edge_failed"]
+    ps, ps2 = base["per_size"]["12"], moved["per_size"]["12"]
+    for k in ("fill", "loss_classes", "holding", "gain_by_axis", "per_world"):
+        assert ps[k] != ps2[k], k  # the reported tables did change
+    # 2. every reported builder replaced by junk: the readings are the same
+    for name in ("fill_rate", "loss_classes", "side_effects", "leads_to"):
+        monkeypatch.setattr(m, name, lambda *a, **k: {"junk": 1} if name != "leads_to" else [])
+    monkeypatch.setattr(m.ir, "axis_cells", lambda *a, **k: {})
+    monkeypatch.setattr(m.ir, "rho_terciles", lambda rho: ({w: "t9" for w in rho}, []))
+    junk = m.build_reading(rows, doc, _plan(N))
+    assert junk["readings"] == base["readings"] and junk["edge_failed"] == base["edge_failed"]
+
+
+def test_consistency_note_and_loss_classes_apart() -> None:
+    units: Units = lambda i, arm, t: 1000.0 + (135.0 if arm == L else 0.0) + _jit(i)  # noqa: E731
+    r = _read(units)
+    c = r["per_size"]["12"]["consistency"]
+    assert c["relative_ttl2"] == pytest.approx(0.135) and c["exp0137"]["relative"] == 0.135
+    assert "not a gate" in c["note"]
+    lc = r["per_size"]["12"]["loss_classes"][L]["2"]
+    assert lc["order_total"] == pytest.approx(3.0 * len(m.LOSS_REASONS)) and lc["bid_ttl_total"] == 6.0
+    assert lc["d4"] == {"expired_inputs_short": 3.0, "expired_inputs_ok": 3.0, "displaced": 3.0, "no_fit": 3.0}
+    assert "never added" in r["loss_note"]
+
+
+# --- task 1.2: reading.json, RESULT.md, recompute ---
+
+
+def test_reading_json_result_skeleton_and_recompute(tmp_path: Path) -> None:
+    _good_run(tmp_path)
+    r = _reading(tmp_path)
+    assert r["not_a_reading"] is True and r["invalid"] == []
+    assert set(r["readings"]) == {"12", "42"} and r["readings"]["12"]["edge_reading"] in (m.HOLDS, m.UNDEFINED)
+    res = (tmp_path / "RESULT.md").read_text()
+    assert res.startswith(m.RESULT_MARKER) and "Dry run: not a reading" in res
+    assert "Neither stack was rebuilt for TTL 3 or 4" in res and "without re-tuning or retraining" in res
+    log: list[str] = []
+    assert m.recompute(tmp_path, log=log.append) == 0 and "MATCH" in log[-1]
+    # a tampered reading.json is a MISMATCH
+    t = {**r, "readings": {**r["readings"], "12": {**r["readings"]["12"], "edge_reading": m.ERODES}}}
+    (tmp_path / m.READING_FILE).write_text(json.dumps(t))
+    assert m.recompute(tmp_path, log=log.append) == m.INVALID_EXIT and "MISMATCH" in log[-1]
+    (tmp_path / m.READING_FILE).write_text(json.dumps(r))
+    # a tampered row (units) gives another reading: MISMATCH; a dropped row: invalid
+    rows = (tmp_path / m.ROWS_FILE).read_text().splitlines()
+    first = json.loads(rows[0])
+    (tmp_path / m.ROWS_FILE).write_text("\n".join([json.dumps({**first, "units": "1e6"}), *rows[1:]]) + "\n")
+    assert m.recompute(tmp_path, log=log.append) == m.INVALID_EXIT and "MISMATCH" in log[-1]
+    (tmp_path / m.ROWS_FILE).write_text("\n".join(rows[1:]) + "\n")
+    assert m.recompute(tmp_path, log=log.append) == m.INVALID_EXIT and "invalid" in log[-1]
+    # an edited RESULT.md is never rewritten
+    (tmp_path / "RESULT.md").write_text("# mine\n")
+    m.write_result_skeleton(tmp_path, r, None)
+    assert (tmp_path / "RESULT.md").read_text() == "# mine\n"
+    assert m.main(["--mode", "recompute", "--out-dir", str(tmp_path)]) == m.INVALID_EXIT
+
+
+# --- task 1.2: two gaps of the 1.1 review ---
+
+
+def test_learned_rows_carry_beyond_k(tmp_path: Path) -> None:
+    rows, doc, lock, plan = _good_run(tmp_path)
+    learned = next(i for i, r in enumerate(rows) if r["arm"] == L)
+    bar = next(i for i, r in enumerate(rows) if r["arm"] == B)
+    assert all(r.get("beyond_k") not in (None, "") for r in rows if r["arm"] == L)
+    cut = [{k: v for k, v in r.items() if not (i == learned and k == "beyond_k")} for i, r in enumerate(rows)]
+    assert any("beyond_k" in p for p in m.read_problems(cut, doc, plan, lock))
+    no_bar = [{k: v for k, v in r.items() if not (i == bar and k == "beyond_k")} for i, r in enumerate(rows)]
+    assert m.read_problems(no_bar, doc, plan, lock) == []  # the bar's rows need none
+    # the real job path writes it on a learned row (one 3-cycle episode at TTL 4)
+    if not (Path(TURN).exists() and Path(START).exists()):
+        pytest.skip("checkpoints not pulled (git lfs)")
+    e = ir.entry_dict(next(d for d in _pools()[12] if d.screened is None))
+    job = next(j for j in m.ttl_jobs(e, [4], 3, TURN, START, "s") if j["arm"] == L)
+    row = m.play_ttl_job(job)
+    assert not ir.is_failure(row) and row["beyond_k"].isdigit()
+
+
+def test_sizes_problems_recheck_the_embedded_timing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(m, "prereg_problems", lambda: [])
+    monkeypatch.setattr(m, "PREREG_V29_SHA256", "p" * 64)
+    t = tmp_path / "timing.json"
+    t.write_text(m.timing_text(_timing(SEC, prereg="p" * 64)))
+    m.run_size(t, 0.0, tmp_path, log=lambda s: None)
+    good = json.loads((tmp_path / "sizes.json").read_text())
+    assert m.sizes_problems(good) == []
+
+    def problems(timing: Mapping[str, Any], rehash: bool = True) -> list[str]:
+        d = {**good, "timing": dict(timing)}
+        if rehash:  # a consistent forgery: the recorded SHA follows the edited timing
+            d["timing_sha256"] = __import__("hashlib").sha256(m.timing_text(timing).encode()).hexdigest()
+        return m.sizes_problems(d)
+
+    assert any("dry run" in p for p in problems({**good["timing"], "dry_run": True}))
+    assert any("pinned v29" in p for p in problems({**good["timing"], "prereg": "q" * 64}))
+    assert any("SHA-256" in p for p in problems({**good["timing"], "wall_seconds": 1.0}, rehash=False))
+    assert problems(good["timing"]) == []
+
+
+# --- task 1.2 review round 1 ---
+
+
+def test_edge_is_against_the_bar_at_the_same_ttl() -> None:
+    """Concern 1: the bar gains +30 at TTL 4. The learned stack +30 too keeps g(4) = 20 (better); a learned stack flat
+    across TTLs reads g(4) = -10 (short), never against the bar's TTL-2 units."""
+    def units(learned4: float) -> Units:
+        return lambda i, arm, t: 100.0 + 10 * i + (30.0 if t == 4 else 0.0) * (arm == B) + (
+            20.0 + _jit(i) + (learned4 if t == 4 else 0.0) if arm == L else 0.0)
+
+    r = _read(units(30.0))
+    assert r["per_size"]["12"]["edge"]["4"]["g"] == pytest.approx(20.0)
+    assert r["readings"]["12"]["edge"] == {"3": m.BETTER, "4": m.BETTER}
+    r = _read(units(0.0))
+    assert r["per_size"]["12"]["edge"]["4"]["g"] == pytest.approx(-10.0)
+    assert r["readings"]["12"]["edge"]["4"] == m.SHORT and r["readings"]["12"]["edge_reading"] == m.ERODES
+
+
+def test_side_effects_against_the_same_stack_at_ttl2() -> None:
+    """Concern 2: the bar runs down at TTL 2 (not at 3), the learned stack at TTL 3 (not at 2): each stack's
+    `above_ttl2` reads against its own TTL 2."""
+    units: Units = lambda i, arm, t: 100.0 + 10 * i + (20.0 + _jit(i) if arm == L else 0.0)  # noqa: E731
+    r = _read(units, flag={(B, 2): "rundown_share", (L, 3): "rundown_share"})
+    se = r["per_size"]["12"]["side_effects"]
+    assert se[L]["3"]["above_ttl2"] == ["rundown_share"] and se[L]["3"]["rundown_share_ttl2"] == 0.0
+    assert se[L]["4"]["above_ttl2"] == []
+    assert se[B]["3"]["above_ttl2"] == []
+    assert se[B]["3"]["rundown_share_delta"] == pytest.approx(-2 / 24)  # both replicates of one episode
+
+
+def test_recompute_checks_the_selection_against_the_lock(tmp_path: Path) -> None:
+    """Concern 3: a selection.json edited after the run (content re-hashed, so it still verifies on its own), or a
+    lock whose SHA-256 differs, makes recompute invalid (exit 2)."""
+    _good_run(tmp_path)
+    assert m.recompute(tmp_path, log=lambda s: None) == 0
+    sel = tmp_path / m.SELECTION_FILE
+    raw = sel.read_bytes()
+    doc = json.loads(raw)
+    doc["sizes"]["12"]["kept"] = doc["sizes"]["12"]["kept"][:1]
+    doc["content_hash"] = ir.content_hash(doc)
+    sel.write_text(json.dumps(doc))
+    m.load_selection(sel)  # verifies by its own content hash
+    log: list[str] = []
+    assert m.recompute(tmp_path, log=log.append) == m.INVALID_EXIT and "SHA-256" in log[-1]
+    sel.write_bytes(raw)
+    assert m.recompute(tmp_path, log=lambda s: None) == 0
+    lock_path = tmp_path / m.LOCK_FILE
+    lock = json.loads(lock_path.read_text())
+    lock_path.write_text(json.dumps({**lock, "selection_sha256": "0" * 64}))
+    assert m.recompute(tmp_path, log=log.append) == m.INVALID_EXIT and "SHA-256" in log[-1]
+
+
+def test_leads_to_undetermined_ttl_cut() -> None:
+    """Concern 4: D6's case for an edge known at TTL 4 only, never routed to `uncovered`."""
+    n = {12: 6, 42: 6}
+    doc = _sdoc(n)
+    ttls = {42: (2, 4)}
+    rows = _syn_rows(doc, lambda i, arm, t: 100.0 + (30.0 + _jit(i) if t == 4 else 0.0) + (20.0 if arm == L else 0.0),
+                     ttls=ttls)
+    r = m.build_reading(rows, doc, _plan(n, ttls))
+    assert r["readings"]["42"]["price"][L]["4"] == m.GAINS
+    assert r["readings"]["42"]["edge_reading"] == m.UNDETERMINED_CUT
+    cases = {x["case"]: x["text"] for x in r["leads_to"] if x["size"] == 42}
+    assert set(cases) == {"undetermined_ttl_cut"} and "known at TTL 4 only" in cases["undetermined_ttl_cut"]
+    assert "gains_holds" in {x["case"] for x in r["leads_to"] if x["size"] == 12}

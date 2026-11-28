@@ -72,6 +72,11 @@ World value = the mean over a world's 2 episodes × 2 replicates. Floor = 3 stan
    bar's at TTL T, read by EXP-0137's rule (`better` / `parity` / `short`, with the death, run-down and
    starvation guards against the bar at the same TTL).
    - Per size: `holds` if g reads `parity` or `better` at both T; else `erodes`, naming the value and clause.
+   - If the size rule cut a T at a size (sizing.md cut 2: TTL 3 at 42 producers), that T's price and edge read
+     `cut` there. The size's edge reading is then `erodes` if g reads `short` at the played T, and otherwise
+     `undetermined_ttl_cut`: `holds` is never read from one T. No threshold changes.
+   - Fewer than 2 worlds at a size: `undefined`. Precedence: `erodes` > `undefined` > `undetermined_ttl_cut` >
+     `holds`.
 3. **Side effects of the rule**, per stack and T: deaths, run-down share and starvation share against the same
    stack at TTL 2. Reported; EXP-0075 saw more run-down at longer TTL for MWWk.
 
@@ -94,6 +99,8 @@ These are the defaults; the pre-registration freezes them. A change before data 
 - **`level`:** today's stacks already recover what a longer TTL gave in EXP-0075. The remaining loss is lead
   time, and the open thread is input buying (the shift test proposed after EXP-0138).
 - **The edge `erodes`:** recorded as a property of the learned stack for any later rule change.
+- **The edge reads `undetermined_ttl_cut`:** the result says the edge at that size is known at TTL 4 only. It
+  licenses nothing more than the TTL-4 reading does.
 - **More run-down or deaths at a longer TTL:** reported next to the gain, as part of the price.
 
 ### D7. Where things live

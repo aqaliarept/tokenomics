@@ -45,6 +45,11 @@ gain and the candidate's gap to the reference under each value.
 - **THEN** the candidate's gap to the reference is read under each value by the registered rule, with the
   side-effect guards
 
+#### Scenario: A value cut by the size rule
+- **WHEN** the registered size rule drops a value at one size to fit the budget
+- **THEN** that value's readings at that size are marked as cut, and no reading that needs every value is
+  given as passed at that size
+
 ### Requirement: The result states what the stacks were built for
 The result of a rule read SHALL state that both stacks were built under the default value, and SHALL describe
 the measured gain as what the rule change gives without re-tuning or retraining.

@@ -1,7 +1,8 @@
 """The TTL price read (add-ttl-price-read): the learned stack (F40 + v15 turn heads) and the bar (k5_rf5 + MWWk) on the
 same fresh world-episodes at order TTL 2, 3 and 4, at 12 and 42 producers. Task 1.1: the jobs on `m6_indep_read`'s
-machinery (design.md D1 to D3); the readings and `--mode recompute` are task 1.2 (`build_reading`, a hook here), the
-reserved source and the pre-registration v29 task 1.3 (`ttl_read_seeds`, `PREREG_V29_SHA256`).
+machinery (design.md D1 to D3); task 1.2: the readings (D4, D5; `build_reading`), `reading.json`, the `RESULT.md`
+skeleton and `--mode recompute`; the reserved source and the pre-registration v29 are task 1.3 (`ttl_read_seeds`,
+`PREREG_V29_SHA256`).
 
 Worlds (D2): `m6_indep_read.draws` under the atlas name `ATLAS_NAME`, pools 192 / 96, targets 48 / 24, floors 36 / 16,
 2 screening episodes (stage `SCREEN_STAGE`) and 2 reading episodes (stage `STAGE`) per world, the two stages sharing no
@@ -321,12 +322,26 @@ def sizes_problems(sizes_doc: Mapping[str, Any]) -> list[str]:
     timing = sizes_doc.get("timing")
     if not isinstance(timing, Mapping) or "billed_so_far" not in sizes_doc:
         return ["--sizes embeds no timing (re-run --mode size)"]
+    p = []
+    if timing.get("format") != TIMING_FORMAT or timing.get("dry_run") is not False:
+        p.append("--sizes embeds a timing that is not a real timing.json (a dry run, or another format)")
+    if PREREG_V29_SHA256 is None or timing.get("prereg") != PREREG_V29_SHA256:
+        p.append("--sizes embeds a timing not timed under the pinned v29")
+    if sizes_doc.get("timing_sha256") != hashlib.sha256(timing_text(timing).encode()).hexdigest():
+        p.append("--sizes: the embedded timing's SHA-256 differs from the recorded timing_sha256")
+    if p:
+        return p
     try:
         again = size_rule(timing, float(sizes_doc["billed_so_far"]))
     except (ValueError, KeyError) as exc:
         return [f"--sizes: the size rule does not re-derive on its timing ({exc})"]
     diff = [k for k in ("run", "plan") if again[k] != sizes_doc.get(k)]
     return [f"--sizes differs from the size rule re-derived on its timing in {diff}"] if diff else []
+
+
+def timing_text(doc: Mapping[str, Any]) -> str:
+    """timing.json's bytes (run_timing writes them; `sizes_problems` re-hashes the embedded copy)."""
+    return json.dumps(doc, indent=1, sort_keys=True) + "\n"
 
 
 def key(r: Mapping[str, Any]) -> Key:
@@ -467,12 +482,265 @@ def checkpoint_problems(turn_models: str | None, start_models: str | None) -> li
     return p
 
 
-# --- the reading (task 1.2 hook) ---
+# --- the readings (task 1.2; design.md D4, D5) ---
+#
+# Everything deciding is in `readings` (per size: the price per stack and T, the edge per T and the edge reading);
+# every other table (fills, side effects, lost-unit classes, holding, per-world tables, the gain by rho tercile and
+# regime, the consistency note, D6's leads-to) is computed from the same rows and never enters a reading. Edge rules
+# (notes/1.2.md): strict / inclusive bounds as EXP-0137 (`gains` p > floor, `level` |p| <= floor, `loses` p < -floor;
+# the edge by `m6_indep_read.arm_reading`: better g > floor, parity g >= -floor, guards `<=` the bar's); fewer than 2
+# worlds -> `undefined`; a T not in the plan -> `cut`; the edge reading with a T cut and no played T short ->
+# `undetermined_ttl_cut` (D4 reads `holds` only "at both T"; director ruling 2026-11-28, notes/user-decisions.md).
+
+GAINS, LEVEL, LOSES = "gains", "level", "loses"
+HOLDS, ERODES = "holds", "erodes"
+BETTER, PARITY, SHORT = ir.BETTER, ir.PARITY, ir.SHORT
+CUT = ir.CUT  # a TTL the plan does not play at this size (the size rule's TTL-3 cut at 42, or a dry-run filter)
+UNDEFINED = ir.UNDEFINED  # fewer than 2 worlds: no SE, no floor (impossible in a real run: floors 36 / 16)
+NOT_PLAYED = ir.NOT_PLAYED  # a size a dry run did not play
+UNDETERMINED_CUT = "undetermined_ttl_cut"  # no played T short, but a T cut: D4's "at both T" cannot be read
+PRICE_TTLS = (3, 4)  # D4: p(T) and g(T) for T = 3 and 4 against / at TTL 2's companions
+STACKS = ARMS  # D4 item 1: the price per stack, the bar's too
+READ_AXES = ("rho_tercile", "regime")  # D4: the gain by rho tercile and regime (reported)
+EXP0137_GAP = {12: {"g": 478.7, "bar_units": 3551.0, "relative": 0.135},  # EXP-0137 RESULT.md (D3's note)
+               42: {"g": 2785.5, "bar_units": 31358.0, "relative": 0.089}}
+ORDER_LOSS_FIELDS = {r: f"trace_lost_units_consumer_{r}" for r in LOSS_REASONS}  # order units by last reason
+BID_TTL_FIELDS = {"inputs_short": "trace_ttl_lost_units_consumer_inputs_short",  # failed-bid units at TTL
+                  "inputs_ok": "trace_ttl_lost_units_consumer_inputs_ok"}
+D4_LOSS_CLASSES = {"expired_inputs_short": ("bid", "inputs_short"), "expired_inputs_ok": ("bid", "inputs_ok"),
+                   "displaced": ("order", "displaced"), "no_fit": ("order", "no_fit")}
+LOSS_NOTE = ("Two bases, never added: `order` = consumer order units lost, by the last reason of each lost order "
+             "(routing_trace.LOSS_REASONS; `ttl` = order units whose last reason was the TTL); `bid` = failed-bid "
+             "units at the TTL, split by input stock at routing (inputs short / ok). D4's four classes: expired with "
+             "inputs short / ok = bid.inputs_short / bid.inputs_ok, displaced = order.displaced, no fit = "
+             "order.no_fit.")
+PRICE_RULE = ("design.md D4 item 1, per size, stack and T in (3, 4): p(T) = mean over worlds of (units at TTL T - "
+              "units at TTL 2), each world = mean over its 2 episodes x 2 replicates; floor = 3 x SE of the per-world "
+              "differences; gains p > floor, level |p| <= floor, loses p < -floor; share = p / (mean over worlds of "
+              "TTL-2 units); fewer than 2 worlds -> undefined; a TTL not played -> cut.")
+EDGE_RULE = ("design.md D4 item 2, per size and T in (3, 4): g(T) = mean over worlds of (f40_v15 - k5_rf5 + MWWk) "
+             "units at TTL T, read by EXP-0137's rule (m6_indep_read.arm_reading: better g > floor and every guard, "
+             "parity g >= -floor and every guard, short otherwise, failed clauses named; guards deaths, run-down "
+             "share, starvation share not above the bar's at the same TTL). Per size: holds if g reads parity or "
+             "better at both T; erodes if g reads short at a played T (the T, g, floor and failed clauses named); "
+             "undefined below 2 worlds; undetermined_ttl_cut if a T was cut and no played T reads short.")
+REPORTED = ("Reported, never deciding: g at TTL 2 and the consistency note against EXP-0137; side effects per stack "
+            "and T against the same stack at TTL 2; fill rates; lost consumer units per class; holding; per-world "
+            "tables; the gain by rho tercile and regime.")
+NOT_REBUILT = ("Neither stack was rebuilt for TTL 3 or 4. The learned stack (F40 + v15 turn heads with EXP-0100's "
+               "orderer) was trained at TTL 2 and reads each order's remaining lifetime and each reservation's "
+               "remaining wait raw, so at TTL 3 and 4 it sees values it never saw in training; the bar (k5_rf5 + "
+               "MWWk) keeps the buffer k = 5 chosen by a sweep at TTL 2. Each price is what the longer TTL gives "
+               "these stacks without re-tuning or retraining, not the outcome of adopting the new value: a stack "
+               "rebuilt for it could gain more or less (design.md D5). An `erodes` is not a failure of M6's result, "
+               "which is confirmed at TTL 2 (EXP-0137); it says the stack would need retraining after a rule change.")
+D6 = {"gains_holds": "The learned stack gains clearly and the edge holds: the TTL is the larger remaining lever. "
+                     "Whether to change the world rule is the user's decision; adopting it would need an ADR, new "
+                     "gate inputs, and imitation plus RL repeated at the new value.",
+      "level": "The learned stack's price is level: today's stacks already recover what a longer TTL gave in "
+               "EXP-0075. The remaining loss is lead time, and the open thread is input buying (the shift test "
+               "proposed after EXP-0138).",
+      "erodes": "The edge erodes: recorded as a property of the learned stack for any later rule change.",
+      "undetermined_ttl_cut": "The edge reads undetermined_ttl_cut: the edge at this size is known at TTL 4 only. It "
+                              "licenses nothing more than the TTL-4 reading does.",
+      "side_effects": "More run-down or deaths at a longer TTL: reported next to the gain, as part of the price.",
+      "uncovered": "D6 names no consequence for this outcome: reported to the director thread as it is."}
+
+
+def ttl_rows(rows: Sequence[Mapping[str, str]], ttl: int) -> list[Mapping[str, str]]:
+    return [r for r in rows if str(r.get(TTL_FIELD)) == str(ttl)]
+
+
+def price_reading(stats: Mapping[str, Any]) -> str:
+    """D4 item 1's bounds: strict for gains / loses, inclusive for level."""
+    p, floor = stats["p"], stats["floor"]
+    if floor is None or p is None:
+        return UNDEFINED
+    return GAINS if p > floor else LOSES if p < -floor else LEVEL
+
+
+def price(units: Mapping[int, Mapping[str, Mapping[str, float]]], stack: str, t: int) -> dict[str, Any]:
+    """p(T) for one stack: the world-paired mean of units at T minus units at TTL 2, floor, reading, share."""
+    diffs = {w: units[t][w][stack] - units[2][w][stack] for w in units[2]
+             if stack in units[2][w] and stack in units.get(t, {}).get(w, {})}
+    st = ir.gap_stats(diffs)
+    base = ir.mean_se([units[2][w][stack] for w in diffs])[0]
+    out = {"p": st["g"], "se": st["se"], "floor": st["floor"], "worlds": st["worlds"], "ttl2_units": base,
+           "share_of_ttl2": None if st["g"] is None or not base else st["g"] / base}
+    return {**out, "reading": price_reading(out), "diffs": diffs}
+
+
+def edge_reading(edges: Mapping[int, Mapping[str, Any]]) -> dict[str, Any]:
+    """Per size from the edge at T = 3, 4: erodes (a played T short) > undefined > undetermined_ttl_cut > holds."""
+    short = [{"ttl": t, "g": e["g"], "floor": e["floor"], "clauses": list(e["failed"])}
+             for t, e in sorted(edges.items()) if e["reading"] == SHORT]
+    if short:
+        return {"reading": ERODES, "failed": short}
+    if any(e["reading"] == UNDEFINED for e in edges.values()):
+        return {"reading": UNDEFINED, "failed": ["floor undefined: fewer than 2 worlds"]}
+    cut = [t for t, e in sorted(edges.items()) if e["reading"] == CUT]
+    if cut:
+        return {"reading": UNDETERMINED_CUT, "failed": [],
+                "note": f"TTL {cut} not played: D4 reads holds only at both T (director ruling, 2026-11-28)"}
+    return {"reading": HOLDS, "failed": []}
+
+
+def side_effects(flags: Mapping[int, Mapping[str, Any]], stack: str, t: int) -> dict[str, Any]:
+    """D4 item 3 (reported): deaths, run-down share, starvation share and holding at T against TTL 2, same stack."""
+    a, b = flags[t], flags[2]
+    out: dict[str, Any] = {"ttl": t, "stack": stack}
+    for c in ("deaths", "rundown_share", "starvation_share", "holding_units_per_cycle"):
+        out[c], out[f"{c}_ttl2"] = a[c], b[c]
+        out[f"{c}_delta"] = None if a[c] is None or b[c] is None else a[c] - b[c]
+    out["above_ttl2"] = [c for c in ("deaths", "rundown_share", "starvation_share") if (a[c] or 0) > (b[c] or 0)]
+    return out
+
+
+def fill_rate(rows: Sequence[Mapping[str, str]]) -> dict[str, Any]:
+    """Pooled over the rows: Σ fulfilled / Σ ordered consumer units (the gate's fill), with both sums."""
+    o = sum(float(r["ordered_units"]) for r in rows)
+    f = sum(float(r["fulfilled_units"]) for r in rows)
+    return {"rows": len(rows), "ordered_units": o, "fulfilled_units": f, "fill": f / o if o else None}
+
+
+def loss_classes(rows: Sequence[Mapping[str, str]]) -> dict[str, Any]:
+    """Lost consumer units per class (reported), mean per episode row, the two bases apart (LOSS_NOTE)."""
+    n = len(rows)
+
+    def mean(f: str) -> float | None:
+        return sum(float(r[f]) for r in rows) / n if n else None
+
+    order = {k: mean(f) for k, f in ORDER_LOSS_FIELDS.items()}
+    bid = {k: mean(f) for k, f in BID_TTL_FIELDS.items()}
+    tot_o = sum(v for v in order.values() if v is not None) if n else None
+    tot_b = sum(v for v in bid.values() if v is not None) if n else None
+    return {"rows": n, "order": order, "order_total": tot_o, "bid_ttl": bid, "bid_ttl_total": tot_b,
+            "order_share": {k: (v / tot_o if tot_o else None) for k, v in order.items()},
+            "d4": {c: (bid if base == "bid" else order)[k] for c, (base, k) in D4_LOSS_CLASSES.items()}}
+
+
+def size_reading(rows: Sequence[Mapping[str, str]], doc: Mapping[str, Any], plan: Plan, size: int
+                 ) -> dict[str, Any]:
+    """D4 at one size from the rows of its read worlds: the deciding readings and every reported table."""
+    from .producer_read import _flags
+
+    entries = read_entries(doc, plan)[size]
+    worlds = [str(e["id"]) for e in entries]
+    ws = set(worlds)
+    rows = [r for r in rows if str(r["world"]) in ws]
+    sdoc = doc["sizes"][str(size)]
+    played = [t for t in TTLS if t in plan.ttls[size]]
+    by_t = {t: ttl_rows(rows, t) for t in played}
+    units = {t: ir.world_means(by_t[t], worlds) for t in played}
+    flags = {t: {a: _flags(by_t[t], a, ws) for a in STACKS} for t in played}
+    # 1. the price per stack and T (deciding)
+    prices: dict[str, dict[str, Any]] = {}
+    for a in STACKS:
+        prices[a] = {}
+        for t in PRICE_TTLS:
+            if t in played and 2 in played:
+                prices[a][str(t)] = price(units, a, t)
+            else:
+                prices[a][str(t)] = {"reading": CUT, "note": f"TTL {t if t not in played else 2} not in the plan"}
+    # 2. the edge per T (T = 3, 4 deciding; TTL 2 reported) and per size
+    edges: dict[int, dict[str, Any]] = {}
+    gaps: dict[int, dict[str, float]] = {}
+    for t in TTLS:
+        if t not in played:
+            edges[t] = {"reading": CUT, "failed": [], "note": f"TTL {t} not in the plan"}
+            continue
+        gaps[t] = ir.paired_gaps(units[t], DECIDING, BAR)
+        edges[t] = ir.arm_reading(ir.gap_stats(gaps[t]), flags[t][DECIDING], flags[t][BAR])
+    edge = edge_reading({t: edges[t] for t in PRICE_TTLS})
+    # reported tables
+    consistency: dict[str, Any] = {"note": "a note, not a gate: the worlds differ (design.md D3)",
+                                   "exp0137": EXP0137_GAP[size]}
+    if 2 in played:
+        bar2 = ir.mean_se([units[2][w][BAR] for w in worlds if BAR in units[2][w]])[0]
+        g2 = edges[2]["g"]
+        consistency.update({"g_ttl2": g2, "bar_units_ttl2": bar2,
+                            "relative_ttl2": None if g2 is None or not bar2 else g2 / bar2})
+    rho = {w["world"]: float(w["rho"]) for w in sdoc["worlds"] if w["world"] in ws}
+    terc, bounds = ir.rho_terciles(rho)
+    axes = {str(e["id"]): {**ir.world_axes(e), "rho_tercile": terc[str(e["id"])]} for e in entries}
+    gain_cells = {a: {t: {ax: c for ax, c in ir.axis_cells(p["diffs"], axes).items() if ax in READ_AXES}
+                      for t, p in prices[a].items() if "diffs" in p} for a in STACKS}
+    per_world = [{"world": w, "rho": rho[w], **{ax: axes[w][ax] for ax in READ_AXES},
+                  "units": {a: {str(t): units[t][w].get(a) for t in played} for a in STACKS},
+                  "price": {a: {t: p["diffs"].get(w) for t, p in prices[a].items() if "diffs" in p} for a in STACKS},
+                  "edge": {str(t): gaps[t].get(w) for t in gaps},
+                  "deaths": {a: {str(t): sum(r["dead"] in ("true", "True") for r in by_t[t]
+                                             if r["arm"] == a and r["world"] == w) for t in played} for a in STACKS}}
+                 for w in worlds]
+    reduced = []
+    target = int(doc["inputs"]["target"][str(size)])
+    if plan.worlds[size] < target:
+        reduced.append(f"the size rule plays {plan.worlds[size]} of the target {target}")
+    if len(worlds) < plan.worlds[size]:
+        reduced.append(f"the selection kept {len(worlds)} ({sdoc['status']}: {sdoc['reason']})")
+    return {"worlds": worlds, "n_worlds": len(worlds), "target": target, "planned": plan.worlds[size],
+            "ttls": played, "selection_status": sdoc["status"], "reduced": reduced,
+            "price": {a: {t: {k: v for k, v in p.items() if k != "diffs"} for t, p in prices[a].items()}
+                      for a in STACKS},
+            "edge": {str(t): e for t, e in edges.items()}, "edge_reading": edge,
+            "side_effects": {a: {str(t): side_effects({tt: flags[tt][a] for tt in played}, a, t)
+                                 for t in PRICE_TTLS if t in played and 2 in played} for a in STACKS},
+            "fill": {a: {str(t): fill_rate([r for r in by_t[t] if r["arm"] == a]) for t in played} for a in STACKS},
+            "loss_classes": {a: {str(t): loss_classes([r for r in by_t[t] if r["arm"] == a]) for t in played}
+                             for a in STACKS},
+            "holding": {a: {str(t): flags[t][a]["holding_units_per_cycle"] for t in played} for a in STACKS},
+            "flags": {a: {str(t): {k: v for k, v in flags[t][a].items() if k != "loss_classes"} for t in played}
+                      for a in STACKS},
+            "consistency": consistency,
+            "gain_by_axis": {"rho_tercile_upper": bounds, "cells": gain_cells},
+            "per_world": per_world}
+
+
+def leads_to(per: Mapping[int, Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """D6 (not tasked, never deciding): per size the consequences the readings point to."""
+    out = []
+    for s, ps in sorted(per.items()):
+        e = ps["edge_reading"]["reading"]
+        lp = {t: ps["price"][DECIDING][str(t)]["reading"] for t in PRICE_TTLS}
+        cases = []
+        if e == ERODES:
+            cases.append("erodes")
+        if e == UNDETERMINED_CUT:
+            cases.append("undetermined_ttl_cut")
+        if e == HOLDS and GAINS in lp.values():
+            cases.append("gains_holds")
+        if LEVEL in lp.values():
+            cases.append("level")
+        if any(se["above_ttl2"] for a in STACKS for se in ps["side_effects"][a].values()
+               if set(se["above_ttl2"]) & {"deaths", "rundown_share"}):
+            cases.append("side_effects")
+        if not cases or LOSES in lp.values() or (GAINS in lp.values() and e not in (HOLDS, ERODES, UNDETERMINED_CUT)):
+            cases.append("uncovered")
+        out += [{"size": s, "case": c, "learned_price": {str(t): r for t, r in lp.items()}, "edge": e,
+                 "text": D6[c]} for c in dict.fromkeys(cases)]
+    return out
 
 
 def build_reading(rows: Sequence[Mapping[str, str]], doc: Mapping[str, Any], plan: Plan) -> dict[str, Any]:
-    """Task 1.2 replaces this with D4's readings (called only with complete, valid rows)."""
-    return {"reading": None, "note": "readings: task 1.2"}
+    """D4 per size (called only with complete, valid rows): `readings` holds every deciding reading; the rest is
+    reported."""
+    per = {s: size_reading(rows, doc, plan, s) for s in SIZES if s in plan.worlds}
+    readings: dict[str, Any] = {}
+    for s in SIZES:
+        if s not in per:
+            readings[str(s)] = {"price": {a: {str(t): NOT_PLAYED for t in PRICE_TTLS} for a in STACKS},
+                                "edge": {str(t): NOT_PLAYED for t in PRICE_TTLS}, "edge_reading": NOT_PLAYED}
+            continue
+        ps = per[s]
+        readings[str(s)] = {"price": {a: {str(t): ps["price"][a][str(t)]["reading"] for t in PRICE_TTLS}
+                                      for a in STACKS},
+                            "edge": {str(t): ps["edge"][str(t)]["reading"] for t in PRICE_TTLS},
+                            "edge_reading": ps["edge_reading"]["reading"]}
+    return {"rule": {"price": PRICE_RULE, "edge": EDGE_RULE, "reported": REPORTED}, "deciding_arm": DECIDING,
+            "readings": readings,
+            "edge_failed": {str(s): per[s]["edge_reading"]["failed"] for s in per},
+            "not_rebuilt": NOT_REBUILT, "loss_note": LOSS_NOTE,
+            "per_size": {str(s): v for s, v in per.items()}, "leads_to": leads_to(per)}
 
 
 def reading_doc(run_pins: Mapping[str, Any], problems: Sequence[str], doc: Mapping[str, Any] | None, plan: Plan,
@@ -488,16 +756,173 @@ def reading_doc(run_pins: Mapping[str, Any], problems: Sequence[str], doc: Mappi
     return {**base, "invalid": [], **build_reading(rows, doc, plan)}
 
 
+# --- RESULT.md skeleton ---
+
+RESULT_MARKER = ("<!-- m6_ttl_read skeleton: the driver rewrites this file while this line is here; delete the line "
+                 "once you edit it -->")
+_fmt = ir._fmt
+
+
+def _sized(d: Mapping[str, Any]) -> list[tuple[str, Any]]:
+    return sorted(d.items(), key=lambda kv: int(kv[0]))
+
+
+def result_skeleton(reading: Mapping[str, Any], doc: Mapping[str, Any] | None) -> str:
+    """`RESULT.md`: the numbers task 3.1's plain-language write-up needs, TODO slots, and D5's statement (fixed)."""
+    L = [RESULT_MARKER, "# EXP-NNNN: the TTL's price for the learned stack and the bar (add-ttl-price-read)", ""]
+    if reading.get("dry_run"):
+        L += ["**Dry run: not a reading.**", ""]
+    L += ["## Question", "", "What does each stack (F40 + v15 turn heads; the bar k5_rf5 + MWWk) gain at order TTL 3 "
+          "and 4 over TTL 2 on the same fresh worlds, and does the learned stack keep its edge over the bar "
+          "(design.md D4)?", "", "## Result (plain English)", "", NOT_REBUILT, "", "TODO (task 3.1).", ""]
+    if reading.get("reading") == INVALID:
+        return "\n".join(L + ["## Reading", "", "**invalid**: no reading.", "",
+                              *[f"- {p}" for p in reading["invalid"]], ""])
+    per = reading["per_size"]
+    L += ["## Price of the TTL (deciding: D4 item 1)", "",
+          "| size | stack | T | reading | p(T) | SE | floor | share of TTL-2 units | worlds |",
+          "|---|---|---|---|---:|---:|---:|---:|---:|"]
+    for s, ps in _sized(per):
+        for a in STACKS:
+            for t, p in _sized(ps["price"][a]):
+                L.append(f"| {s} | {a} | {t} | {p['reading']} | {_fmt(p.get('p'))} | {_fmt(p.get('se'))} | "
+                         f"{_fmt(p.get('floor'))} | {_fmt(p.get('share_of_ttl2'), 3)} | {p.get('worlds', '–')} |")
+    L += ["", "`level` = no gain beyond the floor, not a gain of zero (the floor at 42 producers is wide: design.md "
+          "Risks)."]
+    L += ["", "## Edge under the rule (deciding: D4 item 2)", "",
+          "| size | TTL | reading | g | SE | floor | deaths (bar) | run-down share (bar) | starvation share (bar) | "
+          "failed |", "|---|---|---|---:|---:|---:|---|---|---|---|"]
+    for s, ps in _sized(per):
+        for t, e in _sized(ps["edge"]):
+            if e["reading"] == CUT:
+                L.append(f"| {s} | {t} | cut | | | | | | | |")
+                continue
+            L.append(f"| {s} | {t}{' (reported)' if t == '2' else ''} | {e['reading']} | {_fmt(e['g'])} | "
+                     f"{_fmt(e['se'])} | {_fmt(e['floor'])} | {e['deaths']} ({e['bar_deaths']}) | "
+                     f"{_fmt(e['rundown_share'], 3)} ({_fmt(e['bar_rundown_share'], 3)}) | "
+                     f"{_fmt(e['starvation_share'], 3)} ({_fmt(e['bar_starvation_share'], 3)}) | "
+                     f"{', '.join(e['failed']) or '–'} |")
+    L.append("")
+    for s, ps in _sized(per):
+        er = ps["edge_reading"]
+        named = [f"TTL {f['ttl']}: g {_fmt(f['g'])}, floor {_fmt(f['floor'])}, failed {', '.join(f['clauses'])}"
+                 for f in er["failed"] if isinstance(f, Mapping)]
+        L.append(f"- {s} producers: edge **{er['reading']}**" + (f" ({'; '.join(named)})" if named else "")
+                 + (f" ({er['note']})" if er.get("note") else ""))
+    L += ["", "## Side effects against the same stack at TTL 2 (reported)", "",
+          "| size | stack | T | deaths (TTL 2) | run-down share (TTL 2) | starvation share (TTL 2) | holding (TTL 2) | "
+          "above TTL 2 |", "|---|---|---|---|---|---|---|---|"]
+    for s, ps in _sized(per):
+        for a in STACKS:
+            for t, se in _sized(ps["side_effects"][a]):
+                L.append(f"| {s} | {a} | {t} | {se['deaths']} ({se['deaths_ttl2']}) | {_fmt(se['rundown_share'], 3)} "
+                         f"({_fmt(se['rundown_share_ttl2'], 3)}) | {_fmt(se['starvation_share'], 3)} "
+                         f"({_fmt(se['starvation_share_ttl2'], 3)}) | {_fmt(se['holding_units_per_cycle'])} "
+                         f"({_fmt(se['holding_units_per_cycle_ttl2'])}) | {', '.join(se['above_ttl2']) or '–'} |")
+    L += ["", "## Fill rates (pooled fulfilled / ordered consumer units; reported)", "",
+          "| size | stack | TTL | fill | fulfilled | ordered |", "|---|---|---|---:|---:|---:|"]
+    for s, ps in _sized(per):
+        for a in STACKS:
+            for t, f in _sized(ps["fill"][a]):
+                L.append(f"| {s} | {a} | {t} | {_fmt(f['fill'], 3)} | {_fmt(f['fulfilled_units'], 0)} | "
+                         f"{_fmt(f['ordered_units'], 0)} |")
+    L += ["", "## Where the lost units go (mean per episode; reported)", "", reading["loss_note"], "",
+          "| size | stack | TTL | expired, inputs short (bid) | expired, inputs ok (bid) | displaced (order) | "
+          "no fit (order) | order-level total | " + " | ".join(f"order {r}" for r in LOSS_REASONS) + " |",
+          "|---|---|---|" + "---:|" * (5 + len(LOSS_REASONS))]
+    for s, ps in _sized(per):
+        for a in STACKS:
+            for t, lc in _sized(ps["loss_classes"][a]):
+                d4 = lc["d4"]
+                L.append(f"| {s} | {a} | {t} | {_fmt(d4['expired_inputs_short'], 1)} | "
+                         f"{_fmt(d4['expired_inputs_ok'], 1)} | {_fmt(d4['displaced'], 1)} | {_fmt(d4['no_fit'], 1)} | "
+                         f"{_fmt(lc['order_total'], 1)} | "
+                         + " | ".join(_fmt(lc["order"][r], 1) for r in LOSS_REASONS) + " |")
+    L += ["", "## Consistency with EXP-0137 at TTL 2 (a note, not a gate: the worlds differ)", ""]
+    for s, ps in _sized(per):
+        c = ps["consistency"]
+        L.append(f"- {s}: g at TTL 2 {_fmt(c.get('g_ttl2'))} = {_fmt(c.get('relative_ttl2'), 3)} of the bar's "
+                 f"{_fmt(c.get('bar_units_ttl2'))}; EXP-0137 {c['exp0137']['g']} = {c['exp0137']['relative']} of "
+                 f"{c['exp0137']['bar_units']}.")
+    L += ["", "## The gain by rho tercile and regime (p(T) per world; reported, never deciding)", "",
+          "| size | stack | T | axis | cell | worlds | mean gain | SE | share negative |",
+          "|---|---|---|---|---|---:|---:|---:|---:|"]
+    for s, ps in _sized(per):
+        for a in STACKS:
+            for t, axs in _sized(ps["gain_by_axis"]["cells"][a]):
+                for ax, cs in axs.items():
+                    for c, cell in cs.items():
+                        L.append(f"| {s} | {a} | {t} | {ax} | {c} | {cell['n']} | {_fmt(cell['mean_gap'])} | "
+                                 f"{_fmt(cell['se'])} | {_fmt(cell['share_negative'])} |")
+    if doc is not None:
+        L += ["", "## Selection (dropped worlds)", "",
+              f"Decided at TTL 2 by the bar on the screening episodes ({doc['inputs'].get('screen_stage')}) only; "
+              f"both stacks at every TTL were read on other episodes ({doc['inputs'].get('stage')}).", ""]
+        for s, sd in _sized(doc["sizes"]):
+            L.append(f"- {s}: {sd['status']}; counts {json.dumps(sd['counts'], sort_keys=True)}")
+    L += ["", "## What it leads to (design.md D6)", ""]
+    L += [f"- {x['size']} producers ({x['case']}): {x['text']}" for x in reading["leads_to"]] or ["- –"]
+    L += ["", "## Conclusions", "", "TODO (task 3.1).", ""]
+    return "\n".join(L)
+
+
+def write_result_skeleton(out: Path, reading: Mapping[str, Any], doc: Mapping[str, Any] | None) -> None:
+    """Write `RESULT.md` unless someone has edited it (the marker line is gone)."""
+    path = out / "RESULT.md"
+    if path.exists() and RESULT_MARKER not in path.read_text().splitlines()[:1]:
+        return
+    ir._write_atomic(path, result_skeleton(reading, doc))
+
+
 def _finish(out: Path, problems: Sequence[str], doc: Mapping[str, Any] | None, plan: Plan,
             log: Callable[[str], None], rows: Sequence[Mapping[str, str]] = ()) -> int:
     run_pins = json.loads((out / RUN_FILE).read_text())
-    doc_out = json.loads(json.dumps(reading_doc(run_pins, problems, doc, plan, rows), sort_keys=True, default=str))
+    doc_out = ir._canon_json(reading_doc(run_pins, problems, doc, plan, rows))
     ir._write_atomic(out / READING_FILE, json.dumps(doc_out, indent=1, sort_keys=True) + "\n")
+    write_result_skeleton(out, doc_out, doc)
     if problems:
         log(f"[ttl_read] invalid: {list(problems)[:3]}")
         return INVALID_EXIT
-    log(f"[ttl_read] done: {len(rows)} rows")
+    log(f"[ttl_read] done: {len(rows)} rows, readings {doc_out.get('readings')}")
     return 0
+
+
+def recompute(out_dir: str | Path, log: Callable[[str], None] = print) -> int:
+    """`--mode recompute`: rebuild `reading.json` from the pulled `episode_rows.jsonl`, the selection file (verified
+    against the lock) and `run.json`, then compare. MATCH 0; MISMATCH or invalid (recorded or rebuilt) 2."""
+    out = Path(out_dir)
+    recorded = json.loads((out / READING_FILE).read_text())
+    run_pins = json.loads((out / RUN_FILE).read_text())
+    plan = Plan.from_dict(run_pins["plan"])
+    problems: list[str] = []
+    doc: dict[str, Any] | None = None
+    rows: list[dict[str, str]] = []
+    lock_path = out / LOCK_FILE
+    if not lock_path.exists():
+        problems.append("no selection lock")
+    else:
+        lock = json.loads(lock_path.read_text())
+        try:
+            doc = load_selection(out / SELECTION_FILE, lock.get("selection_sha256"))
+        except (ValueError, OSError) as exc:
+            problems.append(f"selection: {exc}")
+        if doc is not None and doc.get("exit_status") != 0:
+            problems.append(f"the selection ended with exit {doc.get('exit_status')}")
+        if not (out / ROWS_FILE).exists():
+            problems.append(f"no {ROWS_FILE}")
+        if doc is not None and not problems:
+            rows = [json.loads(x) for x in (out / ROWS_FILE).read_text().splitlines() if x.strip()]
+            problems += read_problems(rows, doc, plan, lock)
+    rebuilt = ir._canon_json(reading_doc(run_pins, problems, doc, plan, rows))
+    if recorded.get("reading") == INVALID or rebuilt.get("reading") == INVALID:
+        log(f"[ttl_read] recompute: invalid (recorded {recorded.get('invalid')}, rebuilt {rebuilt.get('invalid')})")
+        return INVALID_EXIT
+    if rebuilt == recorded:
+        log(f"[ttl_read] recompute: MATCH ({rebuilt['readings']})")
+        return 0
+    diff = sorted(k for k in set(rebuilt) | set(recorded) if rebuilt.get(k) != recorded.get(k))
+    log(f"[ttl_read] recompute: MISMATCH in {diff}")
+    return INVALID_EXIT
 
 
 # --- the blind resume ---
@@ -726,7 +1151,7 @@ def run_timing(out_dir: str | Path, *, turn_models: str, start_models: str, work
            "turn_models_sha256": sha256_file(turn_models) if turn_models and Path(turn_models).exists() else None,
            "start_models_sha256": sha256_file(start_models) if start_models and Path(start_models).exists() else None,
            "invalid": problems}
-    ir._write_atomic(Path(out_dir) / "timing.json", json.dumps(doc, indent=1, sort_keys=True) + "\n")
+    ir._write_atomic(Path(out_dir) / "timing.json", timing_text(doc))
     log(f"[ttl_read] timing {json.dumps(seconds)} load filter "
         f"{ {s: v['pass_rho'] for s, v in doc['load_filter'].items()} } {problems}")
     return INVALID_EXIT if problems else 0
@@ -739,7 +1164,7 @@ def run_timing(out_dir: str | Path, *, turn_models: str, start_models: str, work
 class SizeConfig:
     """sizing.md's numbers (frozen into v29 by task 1.3)."""
 
-    tranche_vcpu_h: float = 20.0
+    tranche_vcpu_h: float = 25.0  # sizing.md: 20 -> 25 (director, 2026-11-28, notes/user-decisions.md)
     stop_factor: float = 1.5
     pod_workers: int = 32  # cpu32 (sizing.md, task 3.1)
     setup_seconds: float = 240.0
@@ -873,7 +1298,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     import argparse
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--mode", choices=("timing", "size", "run"), required=True)
+    ap.add_argument("--mode", choices=("timing", "size", "run", "recompute"), required=True)
     ap.add_argument("--turn-models", default="", help="EXP-0126 models.pt")
     ap.add_argument("--start-models", default="", help="EXP-0110 start_models.pt")
     ap.add_argument("--out-dir", required=True)
@@ -899,6 +1324,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         window = tuple(SMOKE_START_WINDOW)
     try:
+        if a.mode == "recompute":
+            return recompute(a.out_dir)
         if a.mode == "size":
             return run_size(a.timing, a.billed_vcpu_h, a.out_dir, dry_run=a.dry_run)
         if a.mode == "timing":

@@ -1,7 +1,12 @@
 # Sizing
 
-**Tranche: 20 vCPU-h** for the whole change, billed, setup included. Set under the user's authority of
+**Tranche: 25 vCPU-h** for the whole change, billed, setup included. Set under the user's authority of
 2026-11-27 (up to 100 vCPU-h per day without asking). The user may lower it.
+
+Raised from 20 on 2026-11-28 by the director, before the pre-registration and before any spend
+(notes/user-decisions.md). The estimate is unchanged. At 20 the size rule allowed a plan of
+(20 − 0.5) / 1.5 = 13.0 against an estimate of about 13, so any slowdown at TTL 4 would have cut the design.
+At 25 it allows 16.3, which covers TTL 3 and 4 episodes running up to about 25% slower than at TTL 2.
 
 ## Rates (EXP-0137 as run, at TTL 2)
 - Learned stack: about 9 s per 12-producer episode; about 96 s per 42-producer episode at horizon 200.
@@ -14,7 +19,7 @@
 |---|---|---|---|---|
 | 2.1 | Timing seed: one world per size, both arms, TTL 2 and 4, one episode | cpu4 | 0.5 | 1.0 |
 | 3.1 | The read: bar screen at TTL 2, selection, both arms at TTL 2, 3, 4 | cpu32 | ≈ 13 | min(1.5 × the timed estimate, what is left of the tranche) |
-| **Total** | | | **≈ 13.5** | **20** |
+| **Total** | | | **≈ 13.5** | **25** |
 
 Stops count from job start; abort after 5 minutes of setup and retry once on a fresh pod (terminate and
 recreate if the pod lands on host 185.226.156.244). Created CPU pods have no volume: pull segments as they
@@ -44,5 +49,7 @@ On 32 workers that is about 22 minutes plus setup: about 12.5 billed vCPU-h, abo
    2. TTL 3 at 42 producers (TTL 2 and 4 stay);
    3. the worlds at 12 producers, from 48 down to no fewer than 36.
 4. Never cut: either arm, TTL 2 or TTL 4, the bar screen.
+   If cut 2 is applied, the price and the edge at TTL 3 read `cut` at 42 producers, and the 42-producer edge
+   reading follows design.md D4 (`erodes` or `undetermined_ttl_cut`, never `holds`).
 5. **Floor:** 36 worlds at 12 producers and 16 at 42. If the rule cannot hold them, the read does not run and
    the implementer reports the shortfall and the cost of the default sizes.

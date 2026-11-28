@@ -49,4 +49,4 @@ The user chose this read (2026-11-28) as evidence for their own decision about t
   follows it since task 7.16), the routing tracer's loss classes.
 - **Unchanged:** `domain/`, `env/`, every checkpoint, the default TTL, every gate file. EXP-0137's worlds stay
   reserved and are not played.
-- **Budget:** a tranche of 20 vCPU-h (sizing.md), inside the user's 100 vCPU-h per day authority.
+- **Budget:** a tranche of 25 vCPU-h (sizing.md; the estimate is about 13.5), inside the user's 100 vCPU-h per day authority.
