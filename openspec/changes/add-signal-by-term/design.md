@@ -59,8 +59,11 @@ See proposal.md for the motivation. What shapes the approach:
 - Per decision: cycle, agent, the projected score of the exploring family.
 - Per sibling and cycle: the four raw terms of Φ for the whole economy; and per producer p: its run-down term
   max(0, X − ρ_p,t) and the consumer units it completed.
-- Per world: each producer's direct neighbours, from the configuration: the producers that declare a product p's
-  recipes consume, and the producers whose recipes consume a product p declares.
+- Per world: each producer's direct neighbours, from the configuration, in two sets:
+  - **recipe neighbours:** the producers that declare a product p's recipes consume, and the producers whose
+    recipes consume a product p declares;
+  - **investment neighbours:** in addition, the producers that declare a restoration, upgrade or
+    inventory-expansion product p buys, and the producers that buy such a product from p.
 - **A producer's consumer units are credited when the order completes** (director decision 2026-11-28, on the
   superviser's task 1.1 finding). The tracker keeps each order's delivered units per producer; in the cycle the
   order completes, each producer is credited its share; partly delivered units of a rejected order go to nobody.
@@ -80,7 +83,15 @@ For a decision of producer p at cycle t, the advantage is E3's: the γ-discounte
 stream, minus the mean of the other three siblings' at the same cycle.
 - **`team`:** the whole economy's term.
 - **`own`:** p's own part of the term: the consumer units p completed, or p's own run-down term.
-- **`k1`:** p's part plus its direct neighbours' (D2), the κ = 1 local share of M5's first design.
+- **`k1`:** p's part plus its **recipe** neighbours' (D2). This is the deciding local rule.
+- **`k1i`** (reported, never deciding): p's part plus its recipe and investment neighbours'.
+- **How this relates to the source** (director decision 2026-11-28, on the superviser's review question). M5's
+  first design credits "the producers it routes to or buys from". Read literally that is `k1i`. On 12-producer
+  worlds `k1i` gives a producer 9.0 of the 11 others as neighbours on average, against 5.33 for `k1`, and on
+  `phase1.json` every producer; it is then close to `team` credit and tests little. So `k1` decides, and
+  `k1i` is reported to show what the recipe-only neighbourhood leaves out. An investment purchase does load its
+  seller's capacity, so for the gates `k1` may disagree with `team` where `k1i` agrees; that is a finding, read
+  from the reported cells.
 - `starving` is a property of consumers and is read under `team` only.
 - **What local credit can miss:** an effect on producers outside the neighbourhood, for example through the
   shared investment fund. That is why D6 requires agreement with `team`, not only reproducibility.
@@ -150,7 +161,8 @@ These are the defaults; the pre-registration freezes them. A change before data 
   this run only screens; D7 sends every positive reading to a direction test.
 - [Input-buying noise of 0.02 may be too small to move outcomes, or large enough to cause deaths] → the timing
   seed reports the realised change and any death; the pre-registration fixes σ before the run.
-- [`own` and `k1` leave out effects through the investment fund] → D6 requires agreement with `team`.
+- [`own` and `k1` leave out effects through the investment fund and on the sellers of investment products] → D6
+  requires agreement with `team`, and `k1i` is reported beside `k1`.
 - [A 256-direction projection adds noise to cosines] → the same projection as EXP-0110 to EXP-0130; the `phi`
   cell must reproduce EXP-0134's reading, which was taken in full parameter space.
 - [96 seeds may not resolve a weak consumer-units gradient] → every cell's seeds needed is reported, so `none`

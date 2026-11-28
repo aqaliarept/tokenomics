@@ -27,7 +27,8 @@ term max(0, X − ρ_p,t) and the consumer units it completed. A consumer order'
 the cycle the ORDER completes (the cycle `units_t` counts them), each producer by its completed
 sub-orders of that order; a rejected order's partly delivered units credit nobody (director decision
 2026-11-28, design D2). So both per-producer terms sum exactly to the team terms on every cycle (D8).
-`producer_neighbours` gives the κ = 1 neighbourhood the `k1` credit rule reads (D2, D4).
+`producer_neighbours` gives the κ = 1 neighbourhood the `k1` credit rule reads (D2, D4), and with
+`investment=True` the reported `k1i` neighbourhood (recipe + investment purchases).
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from ..domain.common import ConsumerId, OrderId, ProducerId, Product
-from ..domain.config import Configuration
+from ..domain.config import Configuration, ProducingAgentConfig
 from ..domain.system import CycleResult, System
 
 if TYPE_CHECKING:
@@ -179,13 +180,25 @@ def fold_sum(values: Iterable[float]) -> float:
     return total
 
 
-def producer_neighbours(config: Configuration) -> dict[ProducerId, tuple[ProducerId, ...]]:
+def investment_products(pc: ProducingAgentConfig) -> tuple[Product, ...]:
+    """The means-of-production products a producer buys: its restoration, upgrade and (if any)
+    inventory-expansion products."""
+    out = [pc.restoration.require, pc.upgrade.require]
+    if pc.inventory_expansion is not None:
+        out.append(pc.inventory_expansion.require)
+    return tuple(dict.fromkeys(out))
+
+
+def producer_neighbours(config: Configuration, investment: bool = False
+                        ) -> dict[ProducerId, tuple[ProducerId, ...]]:
     """Each producer's direct (κ = 1) neighbours from a world configuration (add-signal-by-term D2):
     the producers declaring (`produces`, ADR-0028) a product that p's recipes consume, and the
-    producers whose recipes consume a product p declares. Recipes = the process sheets of declared
-    products; investment products (restoration / upgrade / expansion) are not recipe inputs and do not
-    count. Symmetric by construction; a producer is never its own neighbour. Neighbours are listed in
-    the configuration's producer order."""
+    producers whose recipes consume a product p declares (the **recipe neighbours**, `k1`, the
+    deciding local rule). Recipes = the process sheets of declared products. With `investment`
+    (`k1i`, reported only; director 2026-11-28) also the **investment neighbours**: the producers
+    declaring a restoration, upgrade or inventory-expansion product p buys, and the producers that
+    buy such a product from p. Symmetric by construction; a producer is never its own neighbour.
+    Neighbours are listed in the configuration's producer order."""
     inputs_of: dict[Product, set[Product]] = {}
     for sheet in config.process_sheets:
         inputs_of.setdefault(sheet.product, set()).update(sheet.inputs)
@@ -194,12 +207,23 @@ def producer_neighbours(config: Configuration) -> dict[ProducerId, tuple[Produce
         for product in pc.produces:
             declarers.setdefault(product, []).append(pc.id)
     found: dict[ProducerId, set[ProducerId]] = {pc.id: set() for pc in config.producer_configs}
+
+    def link(buyer: ProducerId, bought: Iterable[Product]) -> None:
+        for inp in bought:
+            for supplier in declarers.get(inp, ()):
+                if supplier != buyer:
+                    found[buyer].add(supplier)
+                    found[supplier].add(buyer)
+
     for pc in config.producer_configs:
         for product in pc.produces:
-            for inp in inputs_of.get(product, ()):
-                for supplier in declarers.get(inp, ()):
-                    if supplier != pc.id:
-                        found[pc.id].add(supplier)
-                        found[supplier].add(pc.id)
+            link(pc.id, inputs_of.get(product, ()))
+        if investment:
+            link(pc.id, investment_products(pc))
     order = {pc.id: i for i, pc in enumerate(config.producer_configs)}
     return {pid: tuple(sorted(n, key=order.__getitem__)) for pid, n in found.items()}
+
+
+def neighbour_sets(config: Configuration) -> dict[str, dict[ProducerId, tuple[ProducerId, ...]]]:
+    """{"k1": the recipe neighbours (deciding), "k1i": recipe + investment neighbours (reported)}."""
+    return {"k1": producer_neighbours(config), "k1i": producer_neighbours(config, investment=True)}

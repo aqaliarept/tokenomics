@@ -18,5 +18,11 @@
   sum of delivered sub-orders differs from `units_t` when an order is split. The completion rule sums to
   `units_t` exactly and stays inside `env/`. It changes no number of this run: the deployed orderer never
   splits (split share 0.0 on all 1,152 rows of EXP-0137).
+- 2026-11-28 (director decision, not asked of the user; before the pre-registration, no data): **the deciding
+  local rule `k1` uses recipe neighbours only; `k1i`, with investment purchases added, is reported and never
+  decides** (design.md D2, D4). The source (M5's first design) read literally is `k1i`, but it makes 9 of 11
+  producers neighbours on 12-producer worlds, close to team credit. The superviser recommended recipes only
+  with no second rule; the second rule was added because an investment purchase loads its seller's capacity,
+  which matters for the gates.
 - **Not decided, and outside this change:** whether F40 + v15 becomes the gate candidate, and the roster with
   k5_rf5 + MWWk that such a gate needs.
