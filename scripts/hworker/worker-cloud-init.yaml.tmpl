@@ -1,0 +1,6 @@
+#cloud-config
+# Ephemeral Hetzner worker — expects a pre-baked snapshot with Tailscale installed.
+# Placeholders replaced by hworker-create: __TS_AUTH_KEY__, __HOSTNAME__
+runcmd:
+  - tailscale up --ssh --authkey=__TS_AUTH_KEY__ --hostname=__HOSTNAME__ --accept-dns=false
+  - touch /var/lib/cloud/instance/worker-ready

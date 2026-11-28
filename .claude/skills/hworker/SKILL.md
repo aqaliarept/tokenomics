@@ -1,0 +1,1 @@
+../../../.agents/skills/hworker/SKILL.md

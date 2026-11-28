@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Create an ephemeral Hetzner worker VM.
+#
+# Usage:
+#   hworker-create NAME [--type cax11] [--location hel1] [--snapshot ID]
+#
+# Boots the worker-base snapshot, joins tailnet as "worker-NAME", attaches the
+# worker-no-public firewall (zero inbound rules). Public IPs are assigned by
+# Hetzner but unreachable from the internet.
+set -euo pipefail
+
+usage() {
+  echo "Usage: hworker-create NAME [--type cax11] [--location hel1] [--snapshot ID]"
+  exit 1
+}
+
+[ $# -lt 1 ] && usage
+NAME=$1; shift
+TYPE=cax11
+LOCATION=hel1
+SNAPSHOT_ID=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --type)     TYPE=$2; shift 2;;
+    --location) LOCATION=$2; shift 2;;
+    --snapshot) SNAPSHOT_ID=$2; shift 2;;
+    *) echo "unknown flag: $1"; usage;;
+  esac
+done
+
+: "${HCLOUD_TOKEN:?HCLOUD_TOKEN not set (source ~/hcloud.env or ~/.bashrc)}"
+
+# Default snapshot = most recent with label role=worker-base
+if [ -z "$SNAPSHOT_ID" ]; then
+  SNAPSHOT_ID=$(hcloud image list --type snapshot --selector role=worker-base \
+                  -o json | jq '.[0].id // empty')
+  [ -z "$SNAPSHOT_ID" ] && { echo "no worker-base snapshot found"; exit 2; }
+fi
+
+TS_KEY=$(grep ^TS_AUTH_KEY= ~/.config/hworker/tailscale.env | cut -d= -f2-)
+[ -z "$TS_KEY" ] && { echo "TS_AUTH_KEY not found"; exit 3; }
+
+HOSTNAME="worker-$NAME"
+CLOUD_INIT=$(mktemp)
+trap 'rm -f "$CLOUD_INIT"' EXIT
+sed -e "s|__TS_AUTH_KEY__|$TS_KEY|g" -e "s|__HOSTNAME__|$HOSTNAME|g" \
+    ~/.config/hworker/worker-cloud-init.yaml.tmpl > "$CLOUD_INIT"
+
+echo "launching $HOSTNAME ($TYPE in $LOCATION, snapshot=$SNAPSHOT_ID)"
+hcloud server create \
+  --name "$HOSTNAME" \
+  --type "$TYPE" \
+  --location "$LOCATION" \
+  --image "$SNAPSHOT_ID" \
+  --firewall worker-no-public \
+  --ssh-key research-worker \
+  --user-data-from-file "$CLOUD_INIT" \
+  --label role=worker,task="$NAME" >/dev/null
+
+echo "waiting for $HOSTNAME to join tailnet..."
+for i in $(seq 1 36); do
+  if tailscale status 2>/dev/null | grep -q "$HOSTNAME"; then
+    IP=$(tailscale status | awk -v h="$HOSTNAME" '$2==h {print $1}')
+    echo "ready: $HOSTNAME @ $IP"
+    echo
+    echo "connect:   ssh -i ~/.ssh/hcloud_worker_ed25519 root@$IP"
+    echo "sync code: hworker-sync $NAME"
+    echo "destroy:   hworker-destroy $NAME"
+    exit 0
+  fi
+  sleep 5
+done
+echo "timeout waiting for tailnet registration (check hcloud server describe $HOSTNAME)"
+exit 4

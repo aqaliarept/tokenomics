@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# List current ephemeral Hetzner workers.
+set -euo pipefail
+: "${HCLOUD_TOKEN:?HCLOUD_TOKEN not set}"
+hcloud server list --selector role=worker \
+  -o columns=name,server_type,location,status,age,labels

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Destroy an ephemeral Hetzner worker.
+#
+# Usage:
+#   hworker-destroy NAME
+#
+# The tailnet node is ephemeral and auto-deregisters on shutdown.
+set -euo pipefail
+
+[ $# -ne 1 ] && { echo "Usage: hworker-destroy NAME"; exit 1; }
+NAME=$1
+
+: "${HCLOUD_TOKEN:?HCLOUD_TOKEN not set}"
+
+HOSTNAME="worker-$NAME"
+echo "destroying $HOSTNAME..."
+hcloud server delete "$HOSTNAME"
+echo "done. tailnet entry will clear in a moment (ephemeral key)."

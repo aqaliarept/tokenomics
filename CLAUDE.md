@@ -49,9 +49,9 @@ When referencing a file to the user, always give the **absolute path** (e.g. `/s
 - **Blocking question → AskUserQuestion tool.** When work waits on the user's decision, ask with the tool (concrete options, recommended first), never a question buried at the end of a chat message. Non-blocking offers may stay as text. (Failure seen: "Shall I launch EXP-0051?" in plain text sat unanswered for hours.)
 
 ## Where training + experiments run (HARD RULE)
-**All real training AND every experiment run on cloud infra (Runpod), never locally.** Wrap every real run with `run_pod_training.py` (see "Remote GPU training" / "Experiments" below — `--cpu` for CPU pods). "Real" = anything beyond a smoke check: `clone_fidelity` DAgger, scorer distillation, EXP-0042 bounded-rollout search, any multi-topology or multi-iter run.
+**All real training AND every experiment run on cloud infra, never locally.** CPU runs go to ephemeral Hetzner Cloud workers via the `hworker` skill (`.agents/skills/hworker/SKILL.md`). GPU runs go to Runpod via `run_pod_training.py`. "Real" = anything beyond a smoke check: `clone_fidelity` DAgger, scorer distillation, EXP-0042 bounded-rollout search, any multi-topology or multi-iter run.
 
-**Experiments go to the cloud.** Any run that materializes an `EXP-NNNN` result — the full multi-seed / multi-task / multi-topology run that produces `summary.csv` + `artifacts/` (training, transfer matrices, replay suites, acceptance sweeps) — runs on Runpod, wrapped with `run_pod_training.py --pull` to bring the EXP dir back. The **only** things that stay local: stage-appropriate smoke checks (a replay of 1-2 archived tasks, a single-cell sanity check, a fast `--dry-run`) and **quick one-shot diagnostics/evals** (`signal_check`, `producer_trace`, a single-seed trace). Build/TDD the experiment driver locally against a tiny subset (`--dry-run`, 1–2 cells, ≤1 seed) to prove it runs, then launch the **full** run on the cloud. If unsure, it goes to the cloud.
+**Experiments go to the cloud.** Any run that materializes an `EXP-NNNN` result — the full multi-seed / multi-task / multi-topology run that produces `summary.csv` + `artifacts/` (training, transfer matrices, replay suites, acceptance sweeps) — runs on an hworker (CPU) or Runpod (GPU), with the EXP dir rsync'd back. The **only** things that stay local: stage-appropriate smoke checks (a replay of 1-2 archived tasks, a single-cell sanity check, a fast `--dry-run`) and **quick one-shot diagnostics/evals** (`signal_check`, `producer_trace`, a single-seed trace). Build/TDD the experiment driver locally against a tiny subset (`--dry-run`, 1–2 cells, ≤1 seed) to prove it runs, then launch the **full** run on the cloud. If unsure, it goes to the cloud.
 
 **Classify by COMPUTE PROFILE + PURPOSE, not task count** (this is where the rule gets broken). "1-2 archived tasks" is necessary but NOT sufficient for local — a run stays local only if it is *also* fast AND throwaway. It goes to the **cloud** if ANY of these is true:
 - it materializes a result you will base a **go/no-go decision** on (representability check, gate, acceptance read) — that's a verification run, not a diagnostic;
@@ -62,6 +62,8 @@ When referencing a file to the user, always give the **absolute path** (e.g. `/s
 A genuine local smoke has ALL knobs pinned tiny: `horizon ≤ ~12`, `iters ≤ ~5`, `eval_seeds ≤ 1`, 1-2 tasks, finishes in **seconds**. If any knob sits at a "real" value, it is the real run → cloud.
 
 **Naming trap:** calling something a "smoke" — in your plan, a function name, a CLI flag — does NOT make it one. Check the profile against the list above, never the label you gave it. (Failure seen: a `run_representability_smoke` at `--iters 300 --eval-seeds 3 --horizon 100` over 2 tasks with per-cycle search — ~14 heavy search episodes, 18+ min — was run locally because it was *called* a smoke and touched only 2 tasks. Both wrong: it was a decision-gating verification run and belonged on the pod.)
+
+**Which provider:** CPU → `hworker` (Hetzner, ephemeral, tailnet-only; see `.agents/skills/hworker/SKILL.md`). GPU → Runpod (see "Remote GPU training" below). The research VM never hosts a real run — it holds state (code, experiments/, agent sessions) and launches things elsewhere.
 
 ## Parallel work (use the cores)
 Inference here is batch-1 and rollouts are sequential Python, so extra cores do nothing for a
@@ -80,14 +82,35 @@ a `RESULT.md` skeleton). Then fill in `RESULT.md`'s Conclusions, add an index ro
 `experiments/README.md`, and — if the result closes or opens an arc — a paragraph in
 `experiments/HISTORY.md`.
 
-**Off-box**: wrap the same command with the Runpod driver below — `--train` runs it on the
+**Off-box — CPU (Hetzner, preferred):** spin up an ephemeral worker, sync code, run, pull, destroy. The `hworker` skill (`.agents/skills/hworker/SKILL.md`) has the full workflow; the short form:
+```
+hworker-create exp0042 --type cax31          # bigger for memory-heavy runs
+hworker-sync exp0042
+hworker-ssh exp0042 'cd /opt/tokenomics && \
+    nohup .venv/bin/python -u -m <driver module> ... \
+          --out-dir /opt/tokenomics/runs/exp > /var/log/task.log 2>&1 & disown'
+# ... when the run completes ...
+IP=$(tailscale status | awk '/worker-exp0042/ {print $1}')
+rsync -a -e "ssh -i ~/.ssh/hcloud_worker_ed25519 -o StrictHostKeyChecking=no" \
+    "root@$IP:/opt/tokenomics/runs/exp/" ./experiments/EXP-NNNN-<title>/
+hworker-destroy exp0042
+```
+
+**Off-box — GPU (Runpod):** wrap the driver with `run_pod_training.py` — `--train` runs it on the
 pod, `--pull` brings the EXP dir back:
 ```
-python run_pod_training.py --pod-id <id> --cpu --python python3.12 \
+python run_pod_training.py --pod-id <id> --python python3.12 \
   --train "-u -m <driver module> ... --out-dir /workspace/tokenomics/runs/exp" \
   --pull "/workspace/tokenomics/runs/exp:./experiments/EXP-NNNN-<title>"
 ```
 `-u` keeps the driver's stdout unbuffered (per-cell logs already flush live to their files).
+
+## Remote CPU training (Hetzner, `hworker`)
+Ephemeral Hetzner Cloud VMs, tailnet-only (no public inbound). Pre-baked snapshot has Tailscale, uv/Python 3.12, and the tokenomics venv editable-installed. One worker per task; destroy when results are pulled.
+
+See `.agents/skills/hworker/SKILL.md` for the full playbook (sizing, troubleshooting, snapshot rebuild). Cost: ~€0.005/h (`cax11`) to ~€0.04/h (`cax41`). A forgotten `cax11` costs ~€3.6/month, so **always `hworker-destroy` after pulling results**.
+
+Scripts live at `scripts/hworker/`; `bash scripts/hworker/install.sh` installs the CLI helpers on a fresh machine (the research VM already has them).
 
 ## Remote GPU training (Runpod)
 `run_pod_training.py` (repo root) drives a full off-box run: **start pod → rsync code → venv+install → train (detached) → pull results → stop pod**. Pod stop runs in a `finally`, so the pod is stopped even on error / Ctrl-C (the whole point: don't pay for an idle pod). Needs `runpodctl` authed (`runpodctl doctor`), plus `ssh`+`rsync` locally.

@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Rsync /srv/research/tokenomics/ to a worker's /opt/tokenomics/.
+# Preserves the worker's .venv (skipped from rsync).
+#
+# Usage:
+#   hworker-sync NAME [extra rsync args]
+set -euo pipefail
+
+[ $# -lt 1 ] && { echo "Usage: hworker-sync NAME [rsync args]"; exit 1; }
+NAME=$1; shift
+
+HOSTNAME="worker-$NAME"
+IP=$(tailscale status | awk -v h="$HOSTNAME" '$2==h {print $1; exit}')
+[ -z "$IP" ] && { echo "$HOSTNAME not found on tailnet"; exit 2; }
+
+rsync -a --delete \
+  -e "ssh -i $HOME/.ssh/hcloud_worker_ed25519 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR" \
+  --exclude .venv --exclude __pycache__ --exclude '*.pyc' \
+  --exclude .claude/cache --exclude .claude/sessions \
+  --exclude '.git/credentials' \
+  "$@" \
+  /srv/research/tokenomics/ "root@$IP:/opt/tokenomics/"
+echo "synced to $HOSTNAME:/opt/tokenomics/"

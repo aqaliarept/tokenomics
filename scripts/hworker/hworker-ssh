@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# SSH into a worker using the Hetzner-injected key (bypasses Tailscale SSH re-auth).
+#
+# Usage:
+#   hworker-ssh NAME [command...]
+set -euo pipefail
+
+[ $# -lt 1 ] && { echo "Usage: hworker-ssh NAME [command...]"; exit 1; }
+NAME=$1; shift
+
+HOSTNAME="worker-$NAME"
+IP=$(tailscale status | awk -v h="$HOSTNAME" '$2==h {print $1; exit}')
+[ -z "$IP" ] && { echo "$HOSTNAME not found on tailnet"; exit 2; }
+
+exec ssh -i ~/.ssh/hcloud_worker_ed25519 \
+  -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+  -o LogLevel=ERROR \
+  "root@$IP" "$@"
