@@ -1126,22 +1126,32 @@ def test_ledger_entry_missing_closed_or_other_hashes_refuses(tmp_path: Path, mon
     assert not (tmp_path / "out" / m.RUN_FILE).exists()
 
 
-def test_repo_ledger_holds_the_pending_entry() -> None:
-    """experiments/m6_heldout_ledger.json holds exactly one pending held-out/m6-indep-v1 entry naming v27 and both
-    checkpoints, in the existing entries' format; the other keys' checks are unchanged."""
+def test_repo_ledger_holds_the_closed_entry_and_refuses_a_second_shot() -> None:
+    """After EXP-0137 (task 3.1): experiments/m6_heldout_ledger.json holds exactly one held-out/m6-indep-v1 entry,
+    closed (`done`) with EXP-0137's reading (`confirmed`), v27 and both checkpoint SHAs, in the closed entries'
+    format; the real-run ledger check now refuses a launch against it (one shot spent, D7), as EXP-0131's key."""
     from tokenomics.train import m6_final_read as fr
     from tokenomics.train import m6_imitation as im
 
     if not im.HELDOUT_LEDGER.exists():
         pytest.skip("no experiments/ tree")
-    assert m.ledger_problems(im.HELDOUT_LEDGER) == []
     led = json.loads(im.HELDOUT_LEDGER.read_text())
     assert led["format"] == "m6-heldout-ledger-v1"
     (e,) = [x for x in led["entries"] if x["key"] == m.LEDGER_KEY]
     prev = next(x for x in led["entries"] if x["key"] == fr.LEDGER_KEY)
-    assert set(e) == set(prev) - {"exp", "closed", "reading"}
-    assert (e["status"], e["prereg"], e["turn_models_sha256"], e["replenish_models_sha256"]) == (
-        "pending", m.PREREG_V27_SHA256, fr.TURN_MODELS_SHA256, fr.REPLENISH_MODELS_SHA256)
+    assert set(e) == set(prev)
+    assert (e["status"], e["exp"], e["prereg"], e["turn_models_sha256"], e["replenish_models_sha256"]) == (
+        "done", "EXP-0137", m.PREREG_V27_SHA256, m.TURN_MODELS_SHA256, m.START_MODELS_SHA256)
+    assert (m.TURN_MODELS_SHA256, m.START_MODELS_SHA256) == (fr.TURN_MODELS_SHA256, fr.REPLENISH_MODELS_SHA256)
+    assert e["reading"].startswith("confirmed:") and e["closed"] >= e["opened"]
+    # EXP-0137's own reading.json (git-lfs; checked only when pulled) says the same
+    rd = im.HELDOUT_LEDGER.parent / "EXP-0137-m6-independent-read" / "artifacts" / "run" / "reading.json"
+    if rd.exists() and not rd.read_text().startswith("version https://git-lfs"):
+        doc = json.loads(rd.read_text())
+        assert (doc["reading"], doc["prereg"], doc["dry_run"]) == ("confirmed", m.PREREG_V27_SHA256, False)
+    # one shot spent: the launch check refuses the repo ledger, and so does the real run's refusal list
+    assert m.ledger_problems(im.HELDOUT_LEDGER) == [
+        f"the held-out ledger does not hold exactly one pending entry (and none closed) for {m.LEDGER_KEY}"]
     assert fr.ledger_problems(im.HELDOUT_LEDGER)  # EXP-0131's entry is closed: its own launch stays refused
 
 
