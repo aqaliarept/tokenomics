@@ -21,15 +21,23 @@ X and Y are the frozen side-effect params v2, passed in (the env does not read `
 set by the RL pre-registration (M5's noise-scaled rule for λ and μ; ν ≈ the episode's base units). The
 tracker only reads: it wraps `System.complete_cycle` like the routing tracer and changes no reward the env
 emits, so every existing reader and reward stays as it was. The domain stays pure.
+
+Per-producer terms (add-signal-by-term D2), additive: per played cycle each producer's own run-down
+term max(0, X − ρ_p,t) and the consumer units it completed. A consumer order's units are credited in
+the cycle the ORDER completes (the cycle `units_t` counts them), each producer by its completed
+sub-orders of that order; a rejected order's partly delivered units credit nobody (director decision
+2026-11-28, design D2). So both per-producer terms sum exactly to the team terms on every cycle (D8).
+`producer_neighbours` gives the κ = 1 neighbourhood the `k1` credit rule reads (D2, D4).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ..domain.common import ConsumerId
+from ..domain.common import ConsumerId, OrderId, ProducerId, Product
+from ..domain.config import Configuration
 from ..domain.system import CycleResult, System
 
 if TYPE_CHECKING:
@@ -74,6 +82,12 @@ class PotentialTracker:
 
     weights: PotentialWeights
     terms: list[PotentialTerms] = field(default_factory=list)
+    # D2, additive, one dict per played cycle (parallel to `terms`), keyed by every producer in
+    # producer order: own run-down term (0.0 if it owns no type) and consumer units credited
+    producer_rundown: list[dict[ProducerId, float]] = field(default_factory=list)
+    producer_units: list[dict[ProducerId, int]] = field(default_factory=list)
+    # consumer units each producer delivered per still-open consumer order (the completion ledger)
+    _delivered: dict[OrderId, dict[ProducerId, int]] = field(default_factory=dict)
     _ordered: dict[ConsumerId, int] = field(default_factory=dict)
     _fulfilled: dict[ConsumerId, int] = field(default_factory=dict)
 
@@ -89,6 +103,7 @@ class PotentialTracker:
 
     def _start(self, env: "TokenomicsAECEnv") -> None:
         self.terms = []
+        self.producer_rundown, self.producer_units, self._delivered = [], [], {}
         self._ordered, self._fulfilled = {}, {}
         system: System = env.system
         original: Callable[[], CycleResult] = system.complete_cycle
@@ -110,14 +125,37 @@ class PotentialTracker:
                 self._fulfilled[out.consumer_id] = self._fulfilled.get(out.consumer_id, 0) + out.quantity
         w = self.weights
         rundown = 0.0
+        own_rundown: dict[ProducerId, float] = {}
         for snap in result.end_capacities:
             r = producer_ratio(snap.capacities, snap.max_capacities)
+            own_rundown[snap.producer_id] = 0.0
             if r is not None:
                 rundown += max(0.0, w.x - r)
+                own_rundown[snap.producer_id] = max(0.0, w.x - r)
+        self.producer_rundown.append(own_rundown)
+        self.producer_units.append(self._credit_units(result))
         starving = sum(1 for cid, q in self._ordered.items()
                        if q > 0 and self._fulfilled.get(cid, 0) / q < w.y)
         self.terms.append(PotentialTerms(float(result.consumer_completed_units), rundown, starving,
                                          int(dead)))
+
+    def _credit_units(self, result: CycleResult) -> dict[ProducerId, int]:
+        """This cycle's consumer units per producer under the completion rule (module docstring).
+        Every sub_completed is a `completed` BidOutcome, so a completed order's ledger sums to its
+        quantity and the credited units sum to `consumer_completed_units`."""
+        for b in result.bid_outcomes:
+            if b.order_kind == "consumer" and b.outcome == "completed":
+                per = self._delivered.setdefault(b.order_id, {})
+                per[b.producer_id] = per.get(b.producer_id, 0) + b.quantity
+        units = {snap.producer_id: 0 for snap in result.end_capacities}
+        for res in result.order_resolutions:
+            if res.order_kind != "consumer":
+                continue
+            per = self._delivered.pop(res.order_id, {})  # resolved: a rejected order's units drop
+            if res.completed:
+                for pid, q in per.items():
+                    units[pid] = units.get(pid, 0) + q
+        return units
 
     def rewards(self, unit_scale: float = 1.0) -> list[float]:
         """Φ_t per played cycle (the identical-interest team reward), units scaled by `unit_scale`."""
@@ -129,3 +167,39 @@ class PotentialTracker:
                 "rundown": sum(t.rundown for t in self.terms),
                 "starving": float(sum(t.starving for t in self.terms)),
                 "death": float(sum(t.death for t in self.terms))}
+
+
+def fold_sum(values: Iterable[float]) -> float:
+    """Left fold from 0.0, the team run-down's own summation order: Σ of `producer_rundown[t]` in
+    producer order equals `terms[t].rundown` exactly. Python >= 3.12's `sum()` of floats is
+    compensated (Neumaier) and can differ in the last bit, so D8's equality check uses this."""
+    total = 0.0
+    for v in values:
+        total += v
+    return total
+
+
+def producer_neighbours(config: Configuration) -> dict[ProducerId, tuple[ProducerId, ...]]:
+    """Each producer's direct (κ = 1) neighbours from a world configuration (add-signal-by-term D2):
+    the producers declaring (`produces`, ADR-0028) a product that p's recipes consume, and the
+    producers whose recipes consume a product p declares. Recipes = the process sheets of declared
+    products; investment products (restoration / upgrade / expansion) are not recipe inputs and do not
+    count. Symmetric by construction; a producer is never its own neighbour. Neighbours are listed in
+    the configuration's producer order."""
+    inputs_of: dict[Product, set[Product]] = {}
+    for sheet in config.process_sheets:
+        inputs_of.setdefault(sheet.product, set()).update(sheet.inputs)
+    declarers: dict[Product, list[ProducerId]] = {}
+    for pc in config.producer_configs:
+        for product in pc.produces:
+            declarers.setdefault(product, []).append(pc.id)
+    found: dict[ProducerId, set[ProducerId]] = {pc.id: set() for pc in config.producer_configs}
+    for pc in config.producer_configs:
+        for product in pc.produces:
+            for inp in inputs_of.get(product, ()):
+                for supplier in declarers.get(inp, ()):
+                    if supplier != pc.id:
+                        found[pc.id].add(supplier)
+                        found[supplier].add(pc.id)
+    order = {pc.id: i for i, pc in enumerate(config.producer_configs)}
+    return {pid: tuple(sorted(n, key=order.__getitem__)) for pid, n in found.items()}

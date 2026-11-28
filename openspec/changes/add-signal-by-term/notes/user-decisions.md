@@ -13,5 +13,10 @@
   - The local share follows M5's first design (commit 980c307, D2 option c) at κ = 1, with an `own` variant
     added.
   - A positive reading leads to a direction test as a separate proposal, not to training.
+- 2026-11-28 (director decision, not asked of the user; before any code or data): **a producer's consumer
+  units are credited in the cycle the order completes** (design.md D2). The superviser found that a per-cycle
+  sum of delivered sub-orders differs from `units_t` when an order is split. The completion rule sums to
+  `units_t` exactly and stays inside `env/`. It changes no number of this run: the deployed orderer never
+  splits (split share 0.0 on all 1,152 rows of EXP-0137).
 - **Not decided, and outside this change:** whether F40 + v15 becomes the gate candidate, and the roster with
   k5_rf5 + MWWk that such a gate needs.

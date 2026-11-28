@@ -61,6 +61,13 @@ See proposal.md for the motivation. What shapes the approach:
   max(0, X − ρ_p,t) and the consumer units it completed.
 - Per world: each producer's direct neighbours, from the configuration: the producers that declare a product p's
   recipes consume, and the producers whose recipes consume a product p declares.
+- **A producer's consumer units are credited when the order completes** (director decision 2026-11-28, on the
+  superviser's task 1.1 finding). The tracker keeps each order's delivered units per producer; in the cycle the
+  order completes, each producer is credited its share; partly delivered units of a rejected order go to nobody.
+  - **Why:** it is the only rule whose per-producer sum equals `units_t` on every cycle (D8), and it is what Φ
+    rewards. Crediting a sub-order when it is delivered would break that sum whenever an order is split.
+  - **It does not change this run's numbers:** the deployed orderer never splits an order (split share 0.0 on
+    all 1,152 rows of EXP-0137, both sizes), so both rules coincide here.
 - `PotentialTracker` gains the per-producer terms as additive fields. `rewards()` and `totals()` stay
   byte-identical (a golden test).
 
@@ -152,5 +159,4 @@ These are the defaults; the pre-registration freezes them. A change before data 
 
 ## Open Questions
 
-- Whether the diagnostic trace attributes each completed consumer bid to one producer when a consumer order was
-  split. Task 1.1 settles it; a split order's units go to each producer by its completed sub-order.
+None. Task 1.1 settled the attribution of consumer units (D2).
