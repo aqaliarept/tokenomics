@@ -312,8 +312,29 @@ def reserved_seeds() -> dict[str, set[int]]:
     return out
 
 
+def later_reserved_seeds() -> dict[str, set[int]]:
+    """Reserved sources added after `reserved_seeds` was frozen into closed pre-registrations: v27 rebuilds its
+    reserved digest from `reserved_seeds` and v28 fingerprints its source, so a new source there would void both
+    (add-ttl-price-read task 1.3, supervisor constraint). Kept apart; `reserved_union` (every training draw) and every
+    later driver (`all_reserved_seeds`) include them. `m6_ttl`: every `m6-ttl-v1` pool draw with its `m6-ttl-screen`
+    and `m6-ttl-read` episode seeds, and the `m6-ttl-v1-timing` LHS with its `m6-ttl-timing` episode seeds."""
+    from .m6_ttl_read import RESERVED_SOURCE as TTL_SOURCE
+    from .m6_ttl_read import ttl_read_seeds
+
+    return {TTL_SOURCE: ttl_read_seeds()}
+
+
+def all_reserved_seeds() -> dict[str, set[int]]:
+    """Every reserved source, closed (`reserved_seeds`) and later (`later_reserved_seeds`); a later source never
+    reuses a closed source's name."""
+    closed, later = reserved_seeds(), later_reserved_seeds()
+    if set(closed) & set(later):
+        raise ValueError(f"a later reserved source reuses a closed name: {sorted(set(closed) & set(later))}")
+    return {**closed, **later}
+
+
 def reserved_union() -> set[int]:
-    return set().union(*reserved_seeds().values())
+    return set().union(*all_reserved_seeds().values())
 
 
 # --- candidates ---

@@ -1,0 +1,453 @@
+{
+ "arms": {
+  "arms": [
+   "f40_v15",
+   "k5_rf5"
+  ],
+  "bar": "k5_rf5",
+  "deciding": "f40_v15",
+  "never_cut": [
+   "f40_v15",
+   "k5_rf5",
+   "TTL 2",
+   "TTL 4",
+   "the bar screen"
+  ],
+  "reference_arms": []
+ },
+ "change": "add-ttl-price-read",
+ "checkpoints_sha256": {
+  "start_models (EXP-0110 artifacts/start_models.pt)": "697d94c08321fffe08cb6a44bfeaba14988da21821cbed502ec78d54fb528d2c",
+  "turn_models (EXP-0126 artifacts/models.pt)": "c62a3ce88befa54754cfe7407aebd0c2b3b12209ec7208d33fa9cf2674cbb2d8"
+ },
+ "code_fingerprints": {
+  "draws_and_reserved": "1ec8733d795d8b211657fae11eb0afd52097bd556393a0c9beec7c107fb1f962",
+  "jobs": "c54dc3fe4cd06895a166adb8d51c0bbab610519a6c81aa67854bfde210fbf0e0:7af722562c5e22df7168e18a1ffa1a5c3da87c8188cbbdb79bcfcfc5c17ba7fb",
+  "load_filter": "68c3545d7d1c6078de74714efaf510c33cf9995c6bb3986aa4b222e3215989fa",
+  "readings": "1a1106a53deab25a61ac1f2c2647ddff73d1bdcd43820d7e38aa3361e42869af",
+  "sampling_and_seeds": "f10169e37b614289664b8f108180fe21672459b9bfa0edb1c4b99c6d692d8cab",
+  "selection": "bd6f3d7853ecaa93d76e6025ef253c099ed246355d918e143ac92a2436d1abd0",
+  "size_rule": "cb8022f53db5321808ef9eda201c9d5a32c3fba3e0901a897f7b3e79a84ac53c",
+  "validity": "d94b04e056ee0f34862ee611ad0d44c2f6c934a4b743a974eeb3b0863da36b2b"
+ },
+ "decisions": {
+  "director_2026-11-28_cut_ttl_edge": "when TTL 3 is cut at a size: erodes if g reads short at TTL 4, otherwise undetermined_ttl_cut; holds is never read from one T; precedence erodes > undefined > undetermined_ttl_cut > holds",
+  "director_2026-11-28_tranche": "tranche 20 -> 25 vCPU-h (the estimate stays about 13.5)",
+  "supervisor_2026-11-28_digests": "demand and shock digests compared across the arms, TTLs and replicates of each world-episode (design.md D3's wording)",
+  "supervisor_2026-11-28_ledger": "no held-out ledger (design.md D7 names none)",
+  "supervisor_2026-11-28_pod": "32 pod workers and 240 s setup, as v27",
+  "supervisor_2026-11-28_reserved_mechanism": "the read's seeds join order_es_worlds.later_reserved_seeds (source m6_ttl), not order_es_worlds.reserved_seeds, so the closed v27 and v28 and their recomputes stay valid; reserved_union (every training draw) and all_reserved_seeds (every later driver) include it",
+  "supervisor_2026-11-28_screen_pricing": "the size rule prices the bar screen at every draw that passes the load filter (timing.json's pass_rho, 133 / 64 on the real pools), as v27 did; sizing.md's 80 / 40 reported beside it",
+  "supervisor_2026-11-28_screen_timing": "the screen priced from the bar's TTL-2 seconds on the timing episode",
+  "supervisor_2026-11-28_timing_worlds": "a Latin-hypercube draw changes with the pool size, so the timing worlds are drawn under their own atlas name m6-ttl-v1-timing (same generator, same reserved-seed skip, never a pool world); task 1.3 reserves their seeds with the set"
+ },
+ "eligibility": {
+  "filters": [
+   "measured rho > 0.28 (offline)",
+   "the bar alive on both screening episodes at replicates 0 and 1, at TTL 2",
+   "the bar's fill on the screening episodes at TTL 2 < 0.95"
+  ],
+  "order": "applied in index order on the screening episodes only until target worlds are kept",
+  "rho_loaded": 0.28,
+  "saturation_fill": 0.95,
+  "selection_file": "selection.json (m6-ttl-selection-v1), content-hashed, every draw with its status and reason; its file SHA-256 written to selection_lock.json before any reading job is built",
+  "selection_rows": "the bar's screening episodes at TTL 2 only; a screening row of another TTL makes the screen invalid; never reading rows (design.md D2)",
+  "waves": "m6_indep_read.screen: the fewest draws that can still reach the target (plus up to workers more for idle workers)"
+ },
+ "format": "m6-prereg-v29",
+ "formats": {
+  "run": "m6-ttl-run-v1",
+  "selection": "m6-ttl-selection-v1",
+  "sizes": "m6-ttl-sizes-v1",
+  "timing": "m6-ttl-timing-v1"
+ },
+ "inputs_sha256": {
+  "eval/registry/side_effect_params_v2.json (X / Y of the guards)": "8ccbcea9d55c39b0228110850ba2ba4ae6f3950585eb230803ebdd70e6c1dc6c",
+  "eval/registry/worlds_v1.json (reserved seeds)": "e68e326533e009686a5e2ca6e212fb6b89b214d5c805bee0aae514d6a7a77525",
+  "eval/registry/worlds_v2.json (reserved seeds)": "be0c68a307a5a1db5be365f86644ff585d0bd65d6a5326993fd6f4a688eb16da"
+ },
+ "outcomes": {
+  "leads_to": {
+   "erodes": "The edge erodes: recorded as a property of the learned stack for any later rule change.",
+   "gains_holds": "The learned stack gains clearly and the edge holds: the TTL is the larger remaining lever. Whether to change the world rule is the user's decision; adopting it would need an ADR, new gate inputs, and imitation plus RL repeated at the new value.",
+   "level": "The learned stack's price is level: today's stacks already recover what a longer TTL gave in EXP-0075. The remaining loss is lead time, and the open thread is input buying (the shift test proposed after EXP-0138).",
+   "side_effects": "More run-down or deaths at a longer TTL: reported next to the gain, as part of the price.",
+   "uncovered": "D6 names no consequence for this outcome: reported to the director thread as it is.",
+   "undetermined_ttl_cut": "The edge reads undetermined_ttl_cut: the edge at this size is known at TTL 4 only. It licenses nothing more than the TTL-4 reading does."
+  }
+ },
+ "planning_assumptions": [
+  "The estimate is about 13.5 vCPU-h, above the 10 named in the question: the 42-producer learned-stack episodes took 96 s in EXP-0137, and three TTLs are played.",
+  "The bar plays every TTL too, and TTL 2 is played again on the new worlds, so every comparison is paired.",
+  "Worlds are fresh draws; EXP-0137's set is left untouched.",
+  "Neither stack is re-tuned or retrained for TTL 3 or 4, so the result is the price without rebuilding."
+ ],
+ "play": {
+  "digests": "demand and shock digests equal across the arms, TTLs and replicates of every world-episode",
+  "draw_key": "DrawKey(world, episode, replicate), the same at every TTL and in each arm (the key never holds the TTL)",
+  "horizons": {
+   "12": 100,
+   "42": 200
+  },
+  "job_key": "(world, episode, replicate, arm, order_ttl)",
+  "learned_row_fields": [
+   "beyond_k"
+  ],
+  "loss_reasons": [
+   "outage",
+   "no_fit",
+   "displaced",
+   "declined",
+   "dropped",
+   "ttl",
+   "ttl_outage",
+   "never_bid"
+  ],
+  "order": "longest first: 42 then 12, TTL 4 then 3 then 2",
+  "replicates": [
+   0,
+   1
+  ],
+  "row_fields": [
+   "world",
+   "episode",
+   "replicate",
+   "arm",
+   "horizon",
+   "order_ttl",
+   "units",
+   "ordered_units",
+   "fulfilled_units",
+   "dead",
+   "flag_dead",
+   "flag_rundown",
+   "flag_starved",
+   "holding_units_per_cycle",
+   "demand_digest",
+   "shock_digest",
+   "r_start",
+   "r_end",
+   "consumer_fill_rate",
+   "trace_lost_units_consumer_outage",
+   "trace_lost_units_consumer_no_fit",
+   "trace_lost_units_consumer_displaced",
+   "trace_lost_units_consumer_declined",
+   "trace_lost_units_consumer_dropped",
+   "trace_lost_units_consumer_ttl",
+   "trace_lost_units_consumer_ttl_outage",
+   "trace_lost_units_consumer_never_bid",
+   "trace_ttl_lost_units_consumer_inputs_short",
+   "trace_ttl_lost_units_consumer_inputs_ok"
+  ],
+  "side_effect_xy": [
+   0.7515841609654592,
+   0.7301724137931035
+  ]
+ },
+ "reading": {
+  "axes": [
+   "rho_tercile",
+   "regime"
+  ],
+  "bid_ttl_fields": {
+   "inputs_ok": "trace_ttl_lost_units_consumer_inputs_ok",
+   "inputs_short": "trace_ttl_lost_units_consumer_inputs_short"
+  },
+  "clauses": [
+   "units",
+   "deaths",
+   "rundown_share",
+   "starvation_share"
+  ],
+  "d4_loss_classes": {
+   "displaced": [
+    "order",
+    "displaced"
+   ],
+   "expired_inputs_ok": [
+    "bid",
+    "inputs_ok"
+   ],
+   "expired_inputs_short": [
+    "bid",
+    "inputs_short"
+   ],
+   "no_fit": [
+    "order",
+    "no_fit"
+   ]
+  },
+  "edge_readings": [
+   "better",
+   "parity",
+   "short",
+   "undefined",
+   "cut",
+   "not_played"
+  ],
+  "edge_rule": "design.md D4 item 2, per size and T in (3, 4): g(T) = mean over worlds of (f40_v15 - k5_rf5 + MWWk) units at TTL T, read by EXP-0137's rule (m6_indep_read.arm_reading: better g > floor and every guard, parity g >= -floor and every guard, short otherwise, failed clauses named; guards deaths, run-down share, starvation share not above the bar's at the same TTL). Per size: holds if g reads parity or better at both T; erodes if g reads short at a played T (the T, g, floor and failed clauses named); undefined below 2 worlds; undetermined_ttl_cut if a T was cut and no played T reads short.",
+  "edge_rules": [
+   "price bounds: gains p > floor (strict), level |p| <= floor (inclusive), loses p < -floor (strict)",
+   "edge bounds: EXP-0137's arm_reading: better g > floor and every guard, parity g >= -floor and every guard, else short; guards <= the bar's at the same TTL",
+   "floor: 3 x SE over worlds (sample stdev / sqrt(n)) of the per-world differences; SE = 0 gives floor 0 (then any p != 0 gains / loses)",
+   "fewer than 2 worlds: price and edge undefined (no SE); edge reading undefined",
+   "a TTL not in the plan: its price and edge cut; a price needs TTL 2 and T played",
+   "edge with a T cut: erodes if a played T is short, else undetermined_ttl_cut; never holds from one T",
+   "edge precedence: erodes > undefined > undetermined_ttl_cut > holds",
+   "a size not played (dry run): every reading not_played",
+   "share of TTL-2 units: p(T) / (mean over the same worlds of the stack's TTL-2 world values), the paired base; None if that mean is 0",
+   "fill rate: pooled per stack and TTL, sum fulfilled_units / sum ordered_units over the rows",
+   "lost-unit classes: mean per episode row, the order base (trace_lost_units_consumer_<reason>) and the bid base (trace_ttl_lost_units_consumer_inputs_short / _inputs_ok) kept apart and never added; D4's four classes: expired inputs short / ok = bid, displaced / no fit = order",
+   "consistency note: relative TTL-2 gap = g(2) / mean over worlds of the bar's TTL-2 units, beside EXP-0137's 478.7 / 3,551 (13.5%) at 12 and 2,785.5 / 31,358 (8.9%) at 42; a note, not a gate",
+   "side effects flagged: above_ttl2 = deaths, run-down share, starvation share strictly above the same stack's TTL 2 (reported)",
+   "D6 cases (never deciding): erodes; undetermined_ttl_cut; gains_holds (edge holds and the learned price gains at a T); level (the learned price level at a T); side_effects (deaths or run-down above TTL 2 for either stack at a T); uncovered when the learned price loses, when it gains with an edge undefined, or when no case applies"
+  ],
+  "exp0137_gap": {
+   "12": {
+    "bar_units": 3551.0,
+    "g": 478.7,
+    "relative": 0.135
+   },
+   "42": {
+    "bar_units": 31358.0,
+    "g": 2785.5,
+    "relative": 0.089
+   }
+  },
+  "exp0137_rule": "design.md D5 per size: g = mean over worlds of (arm - k5_rf5 + MWWk) consumer units (each world = mean over its episodes and replicates); floor = 3 x SE of g over worlds; guards (producer_read._guard_ok, rows = world x episode x replicate): deaths, run-down share, starvation share not above the bar's; better = g > floor and every guard; parity = g >= -floor and every guard; short otherwise (failed clauses named). Overall from f40_v15: confirmed if 12 and 42 read parity or better, confirmed_12_only / confirmed_42_only if one does, else not_confirmed. f40_def and imit by the same rule, reported. Maps, reward terms, effects and the per-world table (D6) never decide.",
+  "floor_se": 3.0,
+  "loss_note": "Two bases, never added: `order` = consumer order units lost, by the last reason of each lost order (routing_trace.LOSS_REASONS; `ttl` = order units whose last reason was the TTL); `bid` = failed-bid units at the TTL, split by input stock at routing (inputs short / ok). D4's four classes: expired with inputs short / ok = bid.inputs_short / bid.inputs_ok, displaced = order.displaced, no fit = order.no_fit.",
+  "never_deciding": "no reported table (fills, side effects, lost-unit classes, holding, per-world tables, the gain by rho tercile and regime, the consistency note, D6's leads-to) changes a reading",
+  "order_loss_fields": {
+   "declined": "trace_lost_units_consumer_declined",
+   "displaced": "trace_lost_units_consumer_displaced",
+   "dropped": "trace_lost_units_consumer_dropped",
+   "never_bid": "trace_lost_units_consumer_never_bid",
+   "no_fit": "trace_lost_units_consumer_no_fit",
+   "outage": "trace_lost_units_consumer_outage",
+   "ttl": "trace_lost_units_consumer_ttl",
+   "ttl_outage": "trace_lost_units_consumer_ttl_outage"
+  },
+  "precedence": [
+   "erodes",
+   "undefined",
+   "undetermined_ttl_cut",
+   "holds"
+  ],
+  "price_readings": [
+   "gains",
+   "level",
+   "loses",
+   "undefined",
+   "cut",
+   "not_played"
+  ],
+  "price_rule": "design.md D4 item 1, per size, stack and T in (3, 4): p(T) = mean over worlds of (units at TTL T - units at TTL 2), each world = mean over its 2 episodes x 2 replicates; floor = 3 x SE of the per-world differences; gains p > floor, level |p| <= floor, loses p < -floor; share = p / (mean over worlds of TTL-2 units); fewer than 2 worlds -> undefined; a TTL not played -> cut.",
+  "reported": "Reported, never deciding: g at TTL 2 and the consistency note against EXP-0137; side effects per stack and T against the same stack at TTL 2; fill rates; lost consumer units per class; holding; per-world tables; the gain by rho tercile and regime.",
+  "size_edge_readings": [
+   "holds",
+   "erodes",
+   "undefined",
+   "undetermined_ttl_cut",
+   "not_played"
+  ],
+  "stacks": [
+   "f40_v15",
+   "k5_rf5"
+  ],
+  "world_value": "the mean over a world's 2 episodes x 2 replicates"
+ },
+ "reserved": {
+  "collision_rule": "a read world whose world or episode seed is reserved refuses the run, naming the seed",
+  "digest_rule": "sha256 of the canonical JSON of the sorted union of every source",
+  "earlier_stages": [
+   "",
+   "confirm",
+   "m4-es-train",
+   "m4-es-validate",
+   "m5-heldout",
+   "m6-collect-42",
+   "m6-drain",
+   "m6-f40-confirm",
+   "m6-turn-closed-loop",
+   "m6-turn-imit-v15-closed-loop",
+   "m6-turn-imit-v15-heldout",
+   "m6-turn-imit-42",
+   "m6-final-read",
+   "m6-final-heldout",
+   "m6-final-timing",
+   "m6-credit-horizon-grad",
+   "m6-credit-horizon-eval",
+   "m6-credit-horizon-timing",
+   "m6-credit-horizon-grad-dry",
+   "m6-credit-horizon-eval-dry",
+   "m6-credit-horizon-timing-dry",
+   "m6-credit-horizon-contrast-dry",
+   "m6-credit-horizon-contrast",
+   "m6-indep-read",
+   "m6-indep-read-dry",
+   "m6-indep-screen",
+   "m6-indep-screen-dry",
+   "m6-indep-timing",
+   "m6-indep-timing-dry",
+   "m6-signal-terms",
+   "m6-signal-terms-timing",
+   "m6-signal-terms-dry",
+   "m6-signal-terms-timing-dry"
+  ],
+  "own_set": {
+   "registry": "order_es_worlds.later_reserved_seeds",
+   "rule": "every m6-ttl-v1 pool draw (kept, dropped or skipped) with its world seed and its m6-ttl-screen and m6-ttl-read episode seeds, plus the m6-ttl-v1-timing LHS with its m6-ttl-timing episode seeds; order_es_worlds.reserved_union (every training draw) and all_reserved_seeds (every later driver) include it; this read's own reserved set leaves it out; order_es_worlds.reserved_seeds (closed: v27 rebuilds it, v28 fingerprints it) is unchanged",
+   "seeds": 1472,
+   "sha256": "45cdbc8447161e47aa924ead73b1b1b5b33d65738655a5a08a3bb38358e0984d",
+   "source": "m6_ttl"
+  },
+  "rule": "every order_es_worlds.all_reserved_seeds source (the closed reserved_seeds sources, EXP-0137's m6_indep set with its worlds and its screen / read / timing episodes included, and the later sources) except this read's own m6_ttl; every m4-es-train-v1 world seed (the first registry.M4_RESERVED_INDICES indices at 12 and 42); the first m6_credit_horizon.EARLIER_DEPTH episode seeds of every stage in earlier_stages on every m6_indep_read.earlier_worlds world",
+  "sha256": "93c436944492b5d87f52eec82dfbdf32041cbdd481ff5dce3ca1a426fbf018a4",
+  "sources": {
+   "m4_train_world": 8192,
+   "order_es:atlas_confirm_episode": 1280,
+   "order_es:atlas_screen_episode": 640,
+   "order_es:atlas_world": 640,
+   "order_es:exp0050": 128,
+   "order_es:m6_indep": 1488,
+   "order_es:registry": 696,
+   "stage_episode": 1891558
+  }
+ },
+ "size_rule": {
+  "config": {
+   "floors": {
+    "12": 36,
+    "42": 16
+   },
+   "pod_workers": 32,
+   "screen_draws": null,
+   "setup_seconds": 240.0,
+   "stop_factor": 1.5,
+   "tranche_vcpu_h": 25.0,
+   "ttls": {
+    "12": [
+     2,
+     3,
+     4
+    ],
+    "42": [
+     2,
+     3,
+     4
+    ]
+   },
+   "worlds": {
+    "12": 48,
+    "42": 24
+   }
+  },
+  "cuts": [
+   "worlds@42",
+   "ttl3@42",
+   "worlds@12"
+  ],
+  "sizing_md_screen_draws": {
+   "12": 80,
+   "42": 40
+  },
+  "steps": [
+   "estimate from timing.json at the default sizes, each TTL's own cost, TTL 3 = the mean of TTL 2 and 4: the bar screen = screen_draws x episodes x replicates x the bar's TTL-2 seconds, screen_draws = every draw passing the load filter (supervisor decision; sizing.md's 80 / 40 reported beside it); the read = sum over the plan's TTLs of worlds x episodes x replicates x (f40_v15 + bar seconds at that TTL); each phase's wall = max(CPU-s / pod_workers, its longest episode); billed = (screen wall + read wall + setup_seconds) x pod_workers / 3600",
+   "limit = (tranche_vcpu_h - billed so far) / stop_factor",
+   "cut in order until it fits: worlds@42 one at a time down to the floor 16, ttl3@42, worlds@12 one at a time down to the floor 36; a later cut never undoes an earlier one",
+   "never cut: either arm, TTL 2 or TTL 4, TTL 3 at 12, the bar screen",
+   "below the floors, not fitting after every cut, or an invalid timing: run false, exit 3, the shortfall and the default sizes' cost named",
+   "stop = min(stop_factor x estimate, tranche_vcpu_h - billed so far)",
+   "a real size refuses a dry timing or one not timed under the pinned v29; a real run re-derives run and plan from the timing sizes.json embeds (format, dry flag, pin, SHA-256 checked) and refuses a plan the rule cannot give"
+  ]
+ },
+ "stages": {
+  "dry_run_rule": "a dry run plays the -dry salts only, so the registered stages stay unplayed",
+  "dry_run_salts": [
+   "m6-ttl-screen-dry",
+   "m6-ttl-read-dry",
+   "m6-ttl-timing-dry"
+  ],
+  "episode_seeds": "world_space.episode_seeds(world_id, episodes_per_world, stage) = grid_seed(world_id, stage, j) for j < episodes_per_world (prefix-stable); the two stages share no seed by the skip rule",
+  "episodes_per_world": 2,
+  "read": {
+   "name": "m6-ttl-read",
+   "role": "both arms at every TTL; the only reading rows; played after the selection lock"
+  },
+  "screen": {
+   "name": "m6-ttl-screen",
+   "role": "the bar only, at TTL 2; decides the selection; never a reading row"
+  },
+  "timing": {
+   "name": "m6-ttl-timing",
+   "role": "the timing seed only (task 2.1)"
+  }
+ },
+ "subject": {
+  "bar": "k5_rf5 + MWWk on EXP-0131's base path (m6_imitation.side_effect_job(kind='monitor_base'))",
+  "learned": "F40 + v15 turn heads: m6_onpolicy.load_start with EXP-0126 models.pt (F40's trunk, gates, v15 turn heads, EXP-0100's orderer) and the EXP-0110 start's replenish head, played through m6_onpolicy.deployed_policies in the producer-turn env (m6_indep_read.play_job, arm f40_v15)",
+  "not_rebuilt": "Neither stack was rebuilt for TTL 3 or 4. The learned stack (F40 + v15 turn heads with EXP-0100's orderer) was trained at TTL 2 and reads each order's remaining lifetime and each reservation's remaining wait raw, so at TTL 3 and 4 it sees values it never saw in training; the bar (k5_rf5 + MWWk) keeps the buffer k = 5 chosen by a sweep at TTL 2. Each price is what the longer TTL gives these stacks without re-tuning or retraining, not the outcome of adopting the new value: a stack rebuilt for it could gain more or less (design.md D5). An `erodes` is not a failure of M6's result, which is confirmed at TTL 2 (EXP-0137); it says the stack would need retraining after a rule change."
+ },
+ "task": "1.3 (frozen before any data; the timing seed 2.1 and the read 3.1 run under it)",
+ "timing": {
+  "atlas": "m6-ttl-v1-timing",
+  "copies": "ceil(workers / (arms x timed TTLs)) copies per size over replicates 0.., 42 first, every worker busy",
+  "episodes": 1,
+  "pool": 8,
+  "records": "seconds[size][ttl][arm], samples, the pool's offline load-filter counts, the learned arm's largest beyond_k per size and TTL (reported); exit 2 on a failed job, a missing cell or a digest difference across the arms or TTLs",
+  "stage": "m6-ttl-timing",
+  "ttls": [
+   2,
+   4
+  ],
+  "world_rule": "per size the first playable draw (not reserved, no seed of the pool, rho > 0.28) of the m6-ttl-v1-timing LHS; never a pool world (supervisor decision 2026-11-28)"
+ },
+ "ttls": {
+  "price_ttls": [
+   3,
+   4
+  ],
+  "screen_ttl": 2,
+  "timed": [
+   2,
+   4
+  ],
+  "values": [
+   2,
+   3,
+   4
+  ],
+  "wiring": "every job carries order_ttl; routing_audit.job_config rebuilds the world with replace(cfg, order_ttl=job's) and validates it; play_ttl_job refuses (a failure row) a world whose TTL is not the job's; every row, failure rows too, is stamped with order_ttl"
+ },
+ "validity": [
+  "a real timing, size or run refuses: v29 not matching its pin; the document rebuilt from the code (on the run's reserved set) differing from v29 (the sections named); a checkpoint SHA-256 not v29's; a source commit that is not 40-hex; a dry-run filter; a sizes.json that is not a real one sized under the pinned v29 or that the size rule does not re-derive",
+  "a failed job, an action or observation outside its space, a missing, duplicate or foreign row, a row of another horizon or lacking a registered field, a digest difference across the arms, TTLs or replicates of a world-episode, a screening row not at TTL 2, a reading row on a screening episode or of another stage, or a reading row stamped before the selection lock: invalid, exit 2, no reading",
+  "segments saved as they finish; a resume is blind (same commit, pre-registration, plan, job fingerprint, reserved digest, sizes); --mode recompute rebuilds reading.json from the pulled rows, the selection verified against the lock (MATCH 0, MISMATCH or invalid 2)",
+  "no held-out ledger; the roster, registry, champion and gate parameter files are not written; no training, no re-tuning, no change of the default TTL"
+ ],
+ "worlds": {
+  "atlas_name": "m6-ttl-v1",
+  "draw_rule": "world_space.sample_worlds(atlas_name, size, pool[size]): the Latin hypercube of the world-space generator over the atlas lever distribution, in index order; world i's seed = sha256(atlas_name, size, i); 12 before 42, one duplicate check across both sizes (m6_indep_read.draws)",
+  "floor": {
+   "12": 36,
+   "42": 16
+  },
+  "floor_rule": "fewer eligible worlds than the floor at either size: the read does not run (exit 3)",
+  "generator_version": "world-space-v1",
+  "pool": {
+   "12": 192,
+   "42": 96
+  },
+  "short_of_target": "pool exhausted with floor <= kept < target: the read runs on the kept worlds",
+  "sizes": [
+   12,
+   42
+  ],
+  "skip_rule": "a draw whose world seed, a reading seed or a screening seed is reserved is skipped (skipped_reserved_seed, the seed, its kind and its holder recorded); a seed an earlier draw holds, or one seed twice in a draw, is skipped (skipped_duplicate_seed); the next draw takes its place",
+  "target": {
+   "12": 48,
+   "42": 24
+  }
+ }
+}

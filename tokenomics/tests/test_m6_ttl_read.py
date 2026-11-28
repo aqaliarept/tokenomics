@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -161,13 +162,15 @@ def test_reserved_sources(monkeypatch: pytest.MonkeyPatch) -> None:
     assert not {m.STAGE, m.SCREEN_STAGE, m.TIMING_STAGE} & set(stages)
     w = world_id(oew.FRESH_ATLAS, 12, 7)
     monkeypatch.setattr(ir, "earlier_worlds", lambda: [w])
-    monkeypatch.setattr(oew, "reserved_seeds", lambda: {ir.RESERVED_SOURCE: {1}, m.RESERVED_SOURCE: {2}})
+    monkeypatch.setattr(oew, "reserved_seeds", lambda: {ir.RESERVED_SOURCE: {1}})
+    monkeypatch.setattr(oew, "later_reserved_seeds", lambda: {m.RESERVED_SOURCE: {2}, "later": {3}})
     m.reserved_seeds.cache_clear()
     try:
         r = m.reserved_seeds()
     finally:
         m.reserved_seeds.cache_clear()
-    assert r["order_es:m6_indep"] == {1} and not any(m.RESERVED_SOURCE in k for k in r)
+    # closed and later sources both reach this read; its own later source does not
+    assert r["order_es:m6_indep"] == {1} and r["order_es:later"] == {3} and not any(m.RESERVED_SOURCE in k for k in r)
     assert set(episode_seeds(w, EARLIER_DEPTH, "m6-signal-terms")) <= r["stage_episode"]
     assert set(episode_seeds(w, EARLIER_DEPTH, "m6-signal-terms-timing")) <= r["stage_episode"]
     # this read's own seeds (task 1.3's source): the pools with both stages and the timing LHS
@@ -348,9 +351,9 @@ def test_run_size_exit_and_refusals(tmp_path: Path) -> None:
     assert json.loads((tmp_path / "sizes.json").read_text())["format"] == m.SIZES_FORMAT
     with pytest.raises(ValueError, match="real timing"):
         m.run_size(t, 0.0, tmp_path, log=lambda s: None)
-    t.write_text(json.dumps(_timing(SEC)))
-    with pytest.raises(ValueError, match="v29"):
-        m.run_size(t, 0.0, tmp_path, log=lambda s: None)  # no pinned v29 yet (task 1.3)
+    t.write_text(json.dumps(_timing(SEC, prereg="0" * 64)))
+    with pytest.raises(ValueError, match="not timed under the pinned v29"):
+        m.run_size(t, 0.0, tmp_path, log=lambda s: None)
     slow = {s: {tt: {a: v * 50 for a, v in av.items()} for tt, av in tv.items()} for s, tv in SEC.items()}
     t.write_text(json.dumps(_timing(slow, dry_run=True)))
     assert m.run_size(t, 0.0, tmp_path, dry_run=True, log=lambda s: None) == m.SIZE_EXIT
@@ -368,8 +371,11 @@ def test_real_run_refusals(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
                                                               "horizons": None, "source_commit": "a" * 40, **kw})
         assert not (tmp_path / "out" / m.RUN_FILE).exists()  # refused before anything is written
 
-    refused("no pinned m6_prereg_v29")
-    monkeypatch.setattr(m, "prereg_problems", lambda: [])
+    with monkeypatch.context() as mp:
+        mp.setattr(m, "PREREG_V29_SHA256", None)
+        refused("no pinned m6_prereg_v29")
+    refused(r"v29 pre-registration differs from the code in \['reserved.sha256', 'reserved.sources'\]")  # NO_RESERVED
+    monkeypatch.setattr(m, "prereg_problems", lambda reserved=None: [])
     refused("40-hex", source_commit="abc")
     refused("--turn-models SHA-256", turn_models=START)
     refused("filter", pools=POOLS)
@@ -382,6 +388,7 @@ def test_real_run_refusals(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     refused("sized under the pinned v29", sizes_path=s)
     with pytest.raises(ValueError, match="no pinned m6_prereg_v29"):
         monkeypatch.undo()
+        monkeypatch.setattr(m, "PREREG_V29_SHA256", None)
         m.run_timing(tmp_path / "t", turn_models=TURN, start_models=START, source_commit="a" * 40,
                      reserved=NO_RESERVED, job_fn=_fake(), log=lambda s: None)
     # a real plan never drops TTL 2 or 4
@@ -471,7 +478,7 @@ def test_real_plan_must_be_one_the_size_rule_gives(tmp_path: Path, monkeypatch: 
                         (m.Plan({12: [2, 3, 4], 42: [2, 3, 4]}, {12: 49, 42: 24}), "target 48")):
         assert any(match in x for x in m.plan_problems(plan)), (plan, m.plan_problems(plan))
     # a real run re-derives sizes.json from the timing it embeds
-    monkeypatch.setattr(m, "prereg_problems", lambda: [])
+    monkeypatch.setattr(m, "prereg_problems", lambda reserved=None: [])
     monkeypatch.setattr(m, "PREREG_V29_SHA256", "p" * 64)
     t = tmp_path / "timing.json"
     t.write_text(m.timing_text(_timing(SEC, prereg="p" * 64)))
@@ -749,7 +756,7 @@ def test_learned_rows_carry_beyond_k(tmp_path: Path) -> None:
 
 
 def test_sizes_problems_recheck_the_embedded_timing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(m, "prereg_problems", lambda: [])
+    monkeypatch.setattr(m, "prereg_problems", lambda reserved=None: [])
     monkeypatch.setattr(m, "PREREG_V29_SHA256", "p" * 64)
     t = tmp_path / "timing.json"
     t.write_text(m.timing_text(_timing(SEC, prereg="p" * 64)))
@@ -834,3 +841,257 @@ def test_leads_to_undetermined_ttl_cut() -> None:
     cases = {x["case"]: x["text"] for x in r["leads_to"] if x["size"] == 42}
     assert set(cases) == {"undetermined_ttl_cut"} and "known at TTL 4 only" in cases["undetermined_ttl_cut"]
     assert "gains_holds" in {x["case"] for x in r["leads_to"] if x["size"] == 12}
+
+
+# --- task 1.3: the reserved source and the pre-registration v29 ---
+
+needs_models = pytest.mark.skipif(not (Path(TURN).exists() and Path(START).exists()),
+                                  reason="EXP-0126 / EXP-0110 checkpoints not pulled (git lfs)")
+USER_DECISIONS = Path(__file__).resolve().parents[2] / "openspec/changes/add-ttl-price-read/notes/user-decisions.md"
+
+
+def test_the_read_seeds_join_the_later_sources_not_the_closed_ones() -> None:
+    """The supervisor's constraint: `order_es_worlds.reserved_seeds` (v27 rebuilds it, v28 fingerprints it) gains no
+    source; the read's seeds are a later source that every training draw and every later driver includes."""
+    from tokenomics.train import order_es_worlds as oew
+
+    own = m.ttl_read_seeds()
+    assert len(own) == 1472
+    assert set(oew.reserved_seeds()) == {"atlas_world", "atlas_screen_episode", "atlas_confirm_episode", "exp0050",
+                                         "registry", ir.RESERVED_SOURCE}  # the closed sources, unchanged
+    assert oew.later_reserved_seeds() == {m.RESERVED_SOURCE: own}
+    assert set(oew.all_reserved_seeds()) == {*oew.reserved_seeds(), m.RESERVED_SOURCE}
+    assert own <= oew.reserved_union() and ir.confirmation_seeds() <= oew.reserved_union()
+    # the two m6 read sets and their stages share no seed
+    assert not own & ir.confirmation_seeds()
+
+
+def test_all_reserved_seeds_refuses_a_later_source_reusing_a_closed_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tokenomics.train import order_es_worlds as oew
+
+    monkeypatch.setattr(oew, "later_reserved_seeds", lambda: {ir.RESERVED_SOURCE: {1}})
+    with pytest.raises(ValueError, match="reuses a closed name"):
+        oew.all_reserved_seeds()
+
+
+def test_a_training_world_draw_on_a_new_seed_is_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A future training-world draw (`order_es_worlds.fresh_candidates`, reserved = `reserved_union`) on a world or an
+    episode seed of this read's set is skipped; the next draw is unchanged."""
+    from tokenomics.train import order_es_worlds as oew
+
+    real = m.ttl_read_seeds()
+    fresh = oew.fresh_candidates(23, pool=4)
+    assert not {s for c in fresh for s in (c.point.seed, *c.episodes)} & real
+    for seed in (fresh[0].point.seed, fresh[0].episodes[1]):  # a world seed, an episode seed
+        monkeypatch.setattr(m, "ttl_read_seeds", lambda s=seed: real | {int(s)})
+        again = oew.fresh_candidates(23, pool=4)
+        assert again[0].screened == oew.SKIPPED_SEED and again[1].world == fresh[1].world
+        assert again[1].screened == fresh[1].screened
+
+
+def test_prereg_v29_is_pinned_and_holds_the_registered_values() -> None:
+    """The pinned file equals the code's document on the real reserved set and holds design.md's, sizing.md's and the
+    decision notes' values."""
+    from tokenomics.eval.provenance import sha256_file
+
+    assert m.PREREG_V29_SHA256 and sha256_file(str(m.PREREG_V29_PATH)) == m.PREREG_V29_SHA256
+    assert m.prereg_problems() == []
+    d = json.loads(m.PREREG_V29_PATH.read_text())
+    assert d["format"] == "m6-prereg-v29" and d["change"] == "add-ttl-price-read"
+    w = d["worlds"]
+    assert (w["atlas_name"], w["pool"], w["target"], w["floor"]) == (
+        "m6-ttl-v1", {"12": 192, "42": 96}, {"12": 48, "42": 24}, {"12": 36, "42": 16})
+    assert (d["stages"]["screen"]["name"], d["stages"]["read"]["name"], d["stages"]["timing"]["name"],
+            d["stages"]["episodes_per_world"]) == ("m6-ttl-screen", "m6-ttl-read", "m6-ttl-timing", 2)
+    assert d["arms"]["arms"] == ["f40_v15", "k5_rf5"] and d["arms"]["reference_arms"] == []
+    assert (d["ttls"]["values"], d["ttls"]["screen_ttl"], d["ttls"]["timed"]) == ([2, 3, 4], 2, [2, 4])
+    assert d["play"]["horizons"] == {"12": 100, "42": 200} and d["play"]["replicates"] == [0, 1]
+    assert (d["eligibility"]["rho_loaded"], d["eligibility"]["saturation_fill"]) == (0.28, 0.95)
+    cfg = d["size_rule"]["config"]
+    assert (cfg["tranche_vcpu_h"], cfg["stop_factor"], cfg["pod_workers"], cfg["setup_seconds"], cfg["screen_draws"],
+            cfg["worlds"], cfg["floors"]) == (25.0, 1.5, 32, 240.0, None, {"12": 48, "42": 24}, {"12": 36, "42": 16})
+    assert d["size_rule"]["cuts"] == ["worlds@42", "ttl3@42", "worlds@12"]
+    assert d["size_rule"]["sizing_md_screen_draws"] == {"12": 80, "42": 40}
+    r = d["reading"]
+    assert r["floor_se"] == 3.0 and r["clauses"] == ["units", "deaths", "rundown_share", "starvation_share"]
+    assert r["precedence"] == ["erodes", "undefined", "undetermined_ttl_cut", "holds"]
+    assert r["price_rule"] == m.PRICE_RULE and r["edge_rule"] == m.EDGE_RULE and len(r["edge_rules"]) == 14
+    assert d["outcomes"]["leads_to"] == m.D6 and "undetermined_ttl_cut" in m.D6
+    # the four planning assumptions, as written in notes/user-decisions.md
+    notes = " ".join(USER_DECISIONS.read_text().split())
+    assert len(d["planning_assumptions"]) == 4 and all(a in notes for a in d["planning_assumptions"])
+    assert set(d["checkpoints_sha256"].values()) == {m.TURN_MODELS_SHA256, m.START_MODELS_SHA256}
+    assert {"director_2026-11-28_tranche", "director_2026-11-28_cut_ttl_edge", "supervisor_2026-11-28_ledger",
+            "supervisor_2026-11-28_screen_pricing", "supervisor_2026-11-28_digests", "supervisor_2026-11-28_pod",
+            "supervisor_2026-11-28_timing_worlds", "supervisor_2026-11-28_reserved_mechanism",
+            "supervisor_2026-11-28_screen_timing"} == set(d["decisions"])
+    res = d["reserved"]
+    assert res["sha256"] == ir.reserved_digest(m.reserved_seeds()) == (
+        "93c436944492b5d87f52eec82dfbdf32041cbdd481ff5dce3ca1a426fbf018a4")
+    assert res["sources"]["order_es:m6_indep"] == 1488 and not any("m6_ttl" in k for k in res["sources"])
+    assert res["own_set"]["seeds"] == 1472 and res["own_set"]["registry"] == "order_es_worlds.later_reserved_seeds"
+    assert {"m6-signal-terms", "m6-signal-terms-timing", ir.STAGE, ir.SCREEN_STAGE, ir.TIMING_STAGE} <= set(
+        res["earlier_stages"])
+    assert (d["timing"]["atlas"], d["timing"]["stage"]) == ("m6-ttl-v1-timing", "m6-ttl-timing")
+    assert set(d["code_fingerprints"]) == {"jobs", "draws_and_reserved", "load_filter", "sampling_and_seeds",
+                                           "selection", "validity", "size_rule", "readings"}
+
+
+@dataclass
+class _TrancheTwenty(m.SizeConfig):
+    tranche_vcpu_h: float = 20.0
+
+
+def test_prereg_v29_refusals_name_the_section(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A changed constant, rule text or implementation, another reserved set, checkpoint or input hash, and an edited
+    file (re-pinned or not) each refuse, naming the section."""
+    from tokenomics.eval import gate
+
+    base = m.reserved_seeds()
+    assert m.prereg_problems(base) == []
+    params = tmp_path / "params.json"
+    params.write_text(Path(gate.DEFAULT_PARAMS).read_text() + " ")
+
+    def other(*a: Any, **k: Any) -> Any:  # another source than any registered function
+        raise AssertionError("never called")
+
+    cases = [(m, "POOL", {12: 191, 42: 96}, "worlds.pool"), (m, "TTLS", (2, 4), "ttls.values"),
+             (m, "SCREEN_TTL", 3, "ttls.screen_ttl"), (m, "SCREEN_STAGE", "m6-ttl-other", "stages.screen"),
+             (m, "SIZE_CUTS", ("ttl3@42", "worlds@42", "worlds@12"), "size_rule.cuts"),
+             (m, "EDGE_RULE", m.EDGE_RULE + " ", "reading.edge_rule"),
+             (m, "READING_EDGE_RULES", m.READING_EDGE_RULES[:-1], "reading.edge_rules"),
+             (ir, "READ_FLOOR_SE", 2.0, "reading.floor_se"), (m, "D6", {**m.D6, "level": "x"}, "outcomes.leads_to"),
+             (m, "PLANNING_ASSUMPTIONS", m.PLANNING_ASSUMPTIONS[:3], "planning_assumptions"),
+             (m, "DECISIONS_V29", {}, "decisions"), (m, "edge_reading", other, "code_fingerprints.readings"),
+             (m, "TURN_MODELS_SHA256", "f" * 64, "checkpoints_sha256"),
+             (gate, "DEFAULT_PARAMS", params, "inputs_sha256")]
+    for mod, attr, val, section in cases:
+        with monkeypatch.context() as mp:
+            mp.setattr(mod, attr, val)
+            p = m.prereg_problems(base)
+            assert len(p) == 1 and "differs from the code" in p[0] and section in p[0], (attr, p)
+    with monkeypatch.context() as mp:  # another tranche: the recorded config and the size rule's source
+        mp.setattr(m, "SizeConfig", _TrancheTwenty)
+        p = m.prereg_problems(base)
+        assert "size_rule.config" in p[0] and "code_fingerprints.size_rule" in p[0], p
+    p = m.prereg_problems({"other": {1, 2}})
+    assert "reserved.sha256" in p[0] and "reserved.sources" in p[0]
+    # an edited file: unpinned -> the pin; re-pinned -> the section; another format
+    from tokenomics.eval.provenance import sha256_file
+
+    pre = tmp_path / "v29.json"
+    doc = json.loads(m.PREREG_V29_PATH.read_text())
+    monkeypatch.setattr(m, "PREREG_V29_PATH", pre)
+    pre.write_text(json.dumps({**doc, "reading": {**doc["reading"], "floor_se": 2.0}}, indent=1, sort_keys=True))
+    assert m.prereg_problems(base) == ["m6_prereg_v29.json does not match its pinned SHA-256"]
+    monkeypatch.setattr(m, "PREREG_V29_SHA256", sha256_file(str(pre)))
+    assert m.prereg_problems(base) == ["the v29 pre-registration differs from the code in ['reading.floor_se']"]
+    pre.write_text(json.dumps({**doc, "format": "m6-prereg-v28"}))
+    monkeypatch.setattr(m, "PREREG_V29_SHA256", sha256_file(str(pre)))
+    assert "not a m6-prereg-v29" in m.prereg_problems(base)[0]
+
+
+def _other_source(*a: Any, **k: Any) -> Any:  # a stand-in with another source than any registered function
+    raise AssertionError("never called")
+
+
+@pytest.mark.parametrize("module,name,section", [
+    ("tokenomics.train.m6_ttl_read", "ttl_jobs", "jobs"),
+    ("tokenomics.train.m6_ttl_read", "play_ttl_job", "jobs"),
+    ("tokenomics.eval.routing_audit", "job_config", "jobs"),  # how order_ttl reaches the world
+    ("tokenomics.train.m6_indep_read", "play_job", "jobs"),
+    ("tokenomics.train.m6_ttl_read", "ttl_read_seeds", "draws_and_reserved"),
+    ("tokenomics.train.m6_ttl_read", "earlier_stages", "draws_and_reserved"),
+    ("tokenomics.train.order_es_worlds", "later_reserved_seeds", "draws_and_reserved"),
+    ("tokenomics.train.order_es_worlds", "reserved_union", "draws_and_reserved"),
+    ("tokenomics.train.m6_indep_read", "draws", "draws_and_reserved"),
+    ("tokenomics.train.order_es_worlds", "_rho", "load_filter"),
+    ("tokenomics.eval.world_space", "sample_worlds", "sampling_and_seeds"),
+    ("tokenomics.eval.world_space", "episode_seeds", "sampling_and_seeds"),
+    ("tokenomics.train.m6_indep_read", "select", "selection"),
+    ("tokenomics.train.m6_ttl_read", "screen_ttl_problems", "selection"),
+    ("tokenomics.train.m6_ttl_read", "digest_problems", "validity"),
+    ("tokenomics.train.m6_ttl_read", "sizes_problems", "validity"),
+    ("tokenomics.train.m6_ttl_read", "run", "validity"),
+    ("tokenomics.train.m6_ttl_read", "size_rule", "size_rule"),
+    ("tokenomics.train.m6_ttl_read", "estimate", "size_rule"),
+    ("tokenomics.train.m6_ttl_read", "price", "readings"),
+    ("tokenomics.train.m6_ttl_read", "leads_to", "readings"),
+    ("tokenomics.train.m6_indep_read", "arm_reading", "readings"),
+    ("tokenomics.train.producer_read", "_guard_ok", "readings"),
+    ("tokenomics.train.order_es_validate", "row_flags", "readings"),
+])
+def test_a_changed_fingerprinted_function_names_its_section(module: str, name: str, section: str,
+                                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    import importlib
+
+    before = m.code_fingerprints()
+    monkeypatch.setattr(importlib.import_module(module), name, _other_source)
+    after = m.code_fingerprints()
+    assert [k for k in before if before[k] != after[k]] == [section]
+
+
+def test_real_timing_size_and_run_refuse_a_v29_mismatch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The code no longer matching the frozen v29 refuses a real timing and a real run before anything is played or
+    written, and a real size before sizes.json is written."""
+    base = m.reserved_seeds()
+    monkeypatch.setattr(m, "SIZE_CUTS", ("ttl3@42", "worlds@42", "worlds@12"))
+    with pytest.raises(ValueError, match=r"differs from the code in \['size_rule.cuts'\]"):
+        _run(tmp_path / "out", _fake(), dry_run=False, pools=None, targets=None, floors=None, horizons=None,
+             reserved=base, source_commit="a" * 40)
+    assert not (tmp_path / "out").exists()
+    with pytest.raises(ValueError, match=r"size_rule.cuts"):
+        m.run_timing(tmp_path / "t", turn_models=TURN, start_models=START, source_commit="a" * 40, reserved=base,
+                     job_fn=_fake(), log=lambda s: None)
+    assert not (tmp_path / "t").exists()
+    t = tmp_path / "timing.json"
+    t.write_text(m.timing_text(_timing(SEC)))
+    with pytest.raises(ValueError, match=r"size_rule.cuts"):
+        m.run_size(t, 0.0, tmp_path, log=lambda s: None)
+    assert not (tmp_path / "sizes.json").exists()
+    monkeypatch.undo()
+    assert m.run_size(t, 0.0, tmp_path, log=lambda s: None) == 0  # the pinned v29 and its timing: sized
+    assert json.loads((tmp_path / "sizes.json").read_text())["prereg"] == m.PREREG_V29_SHA256
+
+
+@needs_models
+def test_freeze_rewrites_the_pinned_v29_from_the_code(tmp_path: Path) -> None:
+    from tokenomics.eval.provenance import sha256_file
+
+    out = tmp_path / "v29.json"
+    assert m.freeze(TURN, START, path=out) == m.PREREG_V29_SHA256 == sha256_file(str(m.PREREG_V29_PATH))
+    assert out.read_bytes() == m.PREREG_V29_PATH.read_bytes()
+    with pytest.raises(ValueError, match="cannot freeze v29"):
+        m.freeze(START, START, path=tmp_path / "x.json")
+    assert not (tmp_path / "x.json").exists()
+
+
+@pytest.fixture
+def no_real_play(monkeypatch: pytest.MonkeyPatch) -> None:
+    """For CLI tests of non-dry modes: if a refusal regressed, fail in seconds instead of playing on this box. Only the
+    worker pool is replaced (every job is played through it); it is outside v29's code fingerprints."""
+
+    def stop(*_a: Any, **_k: Any) -> Any:
+        raise AssertionError("a test reached a real run")
+
+    monkeypatch.setattr(ir, "WorkerPool", stop)
+
+
+@needs_models
+def test_the_cli_refuses_real_modes_and_a_dry_freeze(tmp_path: Path, no_real_play: None,
+                                                    capsys: pytest.CaptureFixture[str]) -> None:
+    ck = ["--turn-models", TURN, "--start-models", START]
+    assert m.main(["--mode", "timing", "--workers", "1", *ck, "--out-dir", str(tmp_path / "t")]) == m.INVALID_EXIT
+    assert "40-hex" in capsys.readouterr().err and not (tmp_path / "t").exists()
+    assert m.main(["--mode", "run", "--workers", "1", "--source-commit", "a" * 40, *ck,
+                   "--out-dir", str(tmp_path / "r")]) == m.INVALID_EXIT
+    assert "--sizes" in capsys.readouterr().err and not (tmp_path / "r").exists()
+    assert m.main(["--mode", "run", "--source-commit", "a" * 40, "--horizon", "12", *ck,
+                   "--out-dir", str(tmp_path / "r")]) == m.INVALID_EXIT  # a filter on a real run
+    assert "filter" in capsys.readouterr().err
+    # the guard itself: past every refusal, a real timing would reach the worker pool and fail here, never play
+    with pytest.raises(AssertionError, match="a test reached a real run"):
+        m.main(["--mode", "timing", "--workers", "1", "--source-commit", "a" * 40, *ck, "--out-dir",
+                str(tmp_path / "t")])
+    assert m.main(["--mode", "freeze", "--dry-run", *ck]) == m.INVALID_EXIT
+    assert "no dry run" in capsys.readouterr().err
