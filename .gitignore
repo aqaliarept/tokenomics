@@ -33,3 +33,5 @@ experiments/EXP-0112-m6-stage0b/artifacts/local/
 experiments/EXP-0105-m6-imitation-v3/artifacts/collect/
 experiments/EXP-0127-m6-power-onpolicy/artifacts/local/
 experiments/EXP-0129-m6-power-start/artifacts/local/
+experiments/EXP-*-m6-signal-terms/artifacts/local/
+experiments/EXP-*-m6-signal-terms/artifacts/timing/timing_work/local/
