@@ -113,7 +113,12 @@ random equal splits of the 96 seeds, exceeds the 95th percentile of `m6_power.de
 2. **`terms_relation`**, at the shortest discount where both `units` and `rundown` are reproducible under `team`:
    the cosine between the two mean gradients, with a 95% bootstrap interval over seeds.
    - `aligned`: the interval is above 0. `opposed`: it is below 0. `unrelated`: it holds 0.
-   - `undefined`: one of the two is not reproducible at any discount.
+   - `undefined`: one of the two is not reproducible at any discount, or each is reproducible only at discounts
+     the other is not (director decision 2026-11-28). `reading.json` names which case. A direction that is not
+     reproducible is noise, so a cosine taken with it would read `unrelated` when the honest answer is "cannot
+     tell".
+   - In the second case the cosine between the two gradients, each at its own shortest reproducible discount, is
+     reported with its interval and never decides: it compares two credit horizons.
 3. **`local_credit`**, per term (`units`, `rundown`) and rule (`own`, `k1`), at the same discount as reading 2
    (or the shortest where `team` is reproducible):
    - `helps`: the local gradient is reproducible, its cosine with the `team` gradient has a 95% bootstrap interval

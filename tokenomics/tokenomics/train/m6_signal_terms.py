@@ -1,5 +1,15 @@
-"""The signal-by-term diagnostic (add-signal-by-term; design.md D1, D2, D8, sizing.md). Task 1.2: the two rollout sets
-and the job layer. Readings (task 1.3) and the pre-registration v28 (task 1.4) plug in at the hooks named below.
+"""The signal-by-term diagnostic (add-signal-by-term; design.md D1 to D8, sizing.md). Task 1.2: the two rollout sets
+and the job layer. Task 1.3: the offline readings (D3 to D6) and `--mode recompute`. The pre-registration v28 (task
+1.4) plugs in at the hooks named below.
+
+Readings (task 1.3; edge rules in the change's notes/1.3.md): per head family (gates from set G, input buying from set
+R), term (units, run-down, starving, Φ), credit rule (team, own, k1 deciding; k1i reported) and discount (0.5, 0.8,
+0.95, 0.99), the per-seed E3 estimates with a per-agent reward stream (`m6_stage0.advantages`' E3 generalised;
+equal to `m6_power.per_seed_estimates` under team credit and Φ), EXP-0134's split-half reading against
+`m6_power.detection`'s null (95th; reading 1: 99th), seeds needed (`m6_power.n80`, debiased mean norm), the
+bootstrap intervals, each term's share of Φ's gradient, `units_signal` / `terms_relation` / `local_credit` with the
+failed conditions named, reading.json and a RESULT.md skeleton. `--mode recompute --out-dir D` rebuilds reading.json
+from the rows, plan.json and score files: MATCH 0, MISMATCH or invalid 2.
 
 Two rollout sets, one head family exploring in each (D1), on the SAME fresh world-episodes x G = 4 siblings at 12
 producers (train-split worlds of EXP-0058 `bar`, EXP-0110's Φ at full λ, as EXP-0134):
@@ -35,6 +45,7 @@ import argparse
 import copy
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -51,6 +62,7 @@ import torch
 from . import m6_credit_horizon as ch
 from . import m6_gnn as g
 from . import m6_onpolicy as op
+from . import m6_power as pw
 from . import m6_stage0 as s0
 from . import m6_stage0b as sb
 
@@ -65,7 +77,7 @@ SIBLINGS = s0.G_SIBLINGS
 REPLICATE_BASE = s0.STAGE0_REPLICATE_BASE  # sibling i plays DrawKey replicate 100 + i, as EXP-0130 / EXP-0134
 RNG_TAG = 28  # this change's exploration streams: [PROJ_SEED, 28, set index, world digest, episode, sibling]
 SCORE_FORMAT = "m6-signal-terms-scores-v1"
-ROW_FORMAT = "m6-signal-terms-row-v1"
+ROW_FORMAT = "m6-signal-terms-row-v2"  # v2 (task 1.3): + `weights`, the Φ weights the terms are read with
 TERMS: tuple[str, ...] = ("units", "rundown", "starving", "death")  # `PotentialTerms`' raw fields
 
 # EXP-0127's replenish calibration (m6_stage0c.run -> m6_onpolicy.calibrate on EXP-0105's monitor samples, 1,350
@@ -288,6 +300,7 @@ def play_task(task: Mapping[str, Any]) -> dict[str, Any]:
     row = {"format": ROW_FORMAT, "set": set_name, "exploring": EXPLORING[set_name], "world": str(job["world"]),
            "episode": int(job["episode"]), "sibling": sib, "replicate": int(jj["replicate"]),
            "unit_scale": float(job["unit_scale"]), "unit_scale_from_bar": bool(job["unit_scale_from_bar"]),
+           "weights": {k: float(v) for k, v in job["weights"].items()},
            "horizon": int(job["horizon"]), "cycles": len(tr.terms), "dead": bool(env.episode_stats["dead"]),
            "rewards": [float(x) for x in tr.rewards(float(job["unit_scale"]))],
            "terms": {k: [getattr(t, k) for t in tr.terms] for k in TERMS},
@@ -486,6 +499,10 @@ def row_problems(r: Mapping[str, Any]) -> list[str]:
     k = f"{r['set']}:{r['world']}|{r['episode']}:s{r['sibling']}"
     p = []
     n = int(r["cycles"])
+    w = r.get("weights")
+    if not isinstance(w, Mapping) or any(k not in w for k in ("lam", "mu", "nu")):
+        p.append(f"{k}: no Φ weights recorded (row format before {ROW_FORMAT})")
+        return p
     if not (len(r["producer_rundown"]) == len(r["producer_units"]) == n
             and all(len(r["terms"][t]) == n for t in TERMS) and len(r["rewards"]) == n):
         p.append(f"{k}: per-cycle records of unequal length")
@@ -494,6 +511,13 @@ def row_problems(r: Mapping[str, Any]) -> list[str]:
            or sum(r["producer_units"][t]) != r["terms"]["units"][t]]
     if bad:
         p.append(f"{k}: the per-producer terms do not sum to the team terms on {len(bad)} cycles (first {bad[0]})")
+    us, tm = float(r["unit_scale"]), r["terms"]
+    # D3's decomposition: Φ_t = s·units − λ·rundown − μ·starving − ν·death, in `PotentialTerms.phi`'s order (exact)
+    off = [t for t in range(n) if us * tm["units"][t] - w["lam"] * tm["rundown"][t] - w["mu"] * tm["starving"][t]
+           - w["nu"] * tm["death"][t] != r["rewards"][t]]
+    if off:
+        p.append(f"{k}: the recorded Φ is not s·units − λ·rundown − μ·starving − ν·death on {len(off)} cycles "
+                 f"(first {off[0]})")
     c = r["deployed_check"]
     if r["set"] == "R" and c["gate_differs"]:
         p.append(f"{k}: {c['gate_differs']} gate bits differ from the deployed (greedy) gates in set R")
@@ -567,8 +591,8 @@ def set_summary(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 
 
 def finalize(out: Path, spec: dict[str, Any]) -> int:
-    """spec.json with the validity verdict and the rows as JSON lines (rows.jsonl, without timing: the recompute
-    input). Task 1.3 adds reading.json and the RESULT.md skeleton here. Exit 2 when invalid."""
+    """spec.json with the validity verdict, the rows as JSON lines (rows.jsonl, without timing), reading.json (D6;
+    `--mode recompute` rebuilds it) and a RESULT.md skeleton (written only when none exists). Exit 2 when invalid."""
     rows, problems = collect(out)
     status = "invalid" if problems else "valid"
     spec = {**spec, "status": status, "problems": problems, "rows": len(rows), "sets": set_summary(rows)}
@@ -578,10 +602,528 @@ def finalize(out: Path, spec: dict[str, Any]) -> int:
         for r in rows:
             fh.write(json.dumps(row_signature(r), sort_keys=True, default=float) + "\n")
     ch._write_atomic(out / "spec.json", spec)
+    rdoc = reading_doc(out, (rows, problems))
+    ch._write_atomic(out / "reading.json", json.loads(json.dumps(rdoc, default=float)))
+    if not (out / "RESULT.md").exists():
+        (out / "RESULT.md").write_text(result_skeleton(rdoc))
     print(f"[signal_terms] {status}{' (dry run: not a reading)' if spec.get('dry_run') else ''}: {len(rows)} rows, "
           f"sets {json.dumps(spec['sets'], default=float)}" + (f"; problems {problems}" if problems else ""),
           flush=True)
     return INVALID_EXIT if problems else 0
+
+
+# --- the offline readings (task 1.3; design.md D3 to D6) ---
+
+READING_FORMAT = "m6-signal-terms-reading-v1"
+FAMILIES: dict[str, str] = {"gates": "G", "replenish": "R"}  # head family -> the set it explores in (D1, D6)
+GAMMAS: tuple[float, ...] = (0.5, 0.8, 0.95, 0.99)  # D5, shortest first
+SIGNAL_GAMMAS: tuple[float, ...] = (0.5, 0.8, 0.95)  # D6 reading 1's three discounts
+READ_TERMS: tuple[str, ...] = ("units", "rundown", "starving", "phi")  # D3; deaths: a count, no gradient
+LOCAL_TERMS: tuple[str, ...] = ("units", "rundown")  # the terms with a per-producer part (D4)
+RULES: tuple[str, ...] = ("team", "own", "k1", "k1i")  # D4; `k1i` reported only
+LOCAL_RULES: tuple[str, ...] = ("own", "k1")  # D6 reading 3's deciding local rules
+REPORTED_RULES: tuple[str, ...] = ("k1i",)  # computed in every cell, never read by a reading (director)
+SPLITS = ch.PART_A_SPLITS  # D6: 2,000 random equal splits (EXP-0134's rule)
+REPRO_Q = 0.95  # D6: `reproducible` = median split-half cosine > the null's 95th percentile
+SIGNAL_Q = 0.99  # D6 reading 1: the 99th percentile (three discounts x three rules)
+BOOT_DRAWS = 2000  # the 95% bootstrap intervals over seeds (notes/1.3.md)
+BOOT_CI = 0.95
+BOOT_QUANTILES: tuple[float, float] = (0.025, 0.975)  # the 95% interval, exact (not (1 − 0.95) / 2 in floats)
+SEEDS_RATIO = 0.5  # D6 reading 3: local seeds needed <= half of team's
+READING_SEED = 2026112803  # every stream: [seed, family, term, rule, discount, purpose]
+PURPOSE = {"splits": 0, "null": 1, "n80": 2, "boot": 3}
+
+
+def reading_rules() -> dict[str, Any]:
+    """Every number and rule the readings depend on; reading.json records it and v28 (task 1.4) freezes it."""
+    return {"gammas": list(GAMMAS), "signal_gammas": list(SIGNAL_GAMMAS), "terms": list(READ_TERMS),
+            "local_terms": list(LOCAL_TERMS), "rules": list(RULES), "local_rules": list(LOCAL_RULES),
+            "reported_rules": list(REPORTED_RULES), "splits": SPLITS, "null_draws": pw.DRAWS,
+            "reproducible_quantile": REPRO_Q, "units_signal_quantile": SIGNAL_Q, "boot_draws": BOOT_DRAWS,
+            "boot_ci": BOOT_CI, "boot_quantiles": list(BOOT_QUANTILES), "seeds_grid_per_half": list(pw.NS), "power": 0.8, "seeds_ratio": SEEDS_RATIO,
+            "reading_seed": READING_SEED, "purposes": dict(PURPOSE),
+            "advantage": "E3: per agent, the γ-discounted return-to-go of its reward stream minus the mean of the "
+                         "other siblings' at the same cycle (cycles below the siblings' shortest episode; 0 after)",
+            "streams": "team: the economy's term (every agent); own: the producer's own part; k1 / k1i: own plus "
+                       "the recipe / recipe + investment neighbours' parts (plan.json worlds)",
+            "null": "m6_power.detection's zero-signal null (its draws, unchanged) at m // 2 seeds per half, on the "
+                    "row-space coordinates of the per-seed estimates (m6_credit_horizon.row_space_coords)",
+            "seeds_needed": "m6_power.n80 on the per-seed estimates, μ = the debiased mean norm "
+                            "sqrt(max(0, |x̄|² − Σ|x − x̄|² / (m (m − 1))))"}
+
+
+def cell_key(term: str, rule: str, gamma: float) -> str:
+    return f"{term}|{rule}|{ch._gkey(gamma)}"
+
+
+def cells() -> list[tuple[str, str]]:
+    """(term, rule): units and run-down under every rule; starving (a consumer property) and Φ under `team` (D4)."""
+    return [(t, r) for t in READ_TERMS for r in (RULES if t in LOCAL_TERMS else ("team",))]
+
+
+def credit_matrix(producers: Sequence[str], neighbours: Mapping[str, Sequence[str]] | None) -> np.ndarray:
+    """M[q, p] = 1 when producer q's part is in producer p's credit: q = p, or q a neighbour of p (`None` = own)."""
+    idx = {p: i for i, p in enumerate(producers)}
+    m = np.eye(len(producers))
+    for p, ns in (neighbours or {}).items():
+        for q in ns:
+            m[idx[q], idx[p]] = 1.0
+    return m
+
+
+def reward_streams(row: Mapping[str, Any], world: Mapping[str, Any]) -> np.ndarray:
+    """(cells, cycles, producers): each (term, rule)'s per-agent reward stream (D3, D4). units = s · units, run-down
+    = −λ · rundown, starving = −μ · starving, Φ = the recorded reward; `team` is the economy's term for every agent,
+    `own` the producer's part (task 1.1's `producer_units` / `producer_rundown`), `k1` / `k1i` own plus the
+    neighbours' parts. Producers in the row's order."""
+    prods = list(row["producers"])
+    w, us = row["weights"], float(row["unit_scale"])
+    tm = row["terms"]
+    team = {"units": us * np.asarray(tm["units"], np.float64),
+            "rundown": -w["lam"] * np.asarray(tm["rundown"], np.float64),
+            "starving": -w["mu"] * np.asarray(tm["starving"], np.float64),
+            "phi": np.asarray(row["rewards"], np.float64)}
+    part = {"units": us * np.asarray(row["producer_units"], np.float64).reshape(-1, len(prods)),
+            "rundown": -w["lam"] * np.asarray(row["producer_rundown"], np.float64).reshape(-1, len(prods))}
+    mats = {"own": credit_matrix(prods, None),
+            **{r: credit_matrix(prods, {p: world[r][p] for p in prods}) for r in ("k1", "k1i")}}
+    out = []
+    for t, r in cells():
+        if r == "team":
+            out.append(np.repeat(team[t][:, None], len(prods), 1))
+        else:
+            out.append(part[t] @ mats[r])
+    return np.stack(out) if out else np.zeros((0, len(row["rewards"]), len(prods)))
+
+
+def returns_to_go(z: np.ndarray, gamma: float) -> np.ndarray:
+    """`m6_stage0._returns_to_go` along axis -2 (cycles) of a (..., cycles, agents) array."""
+    out = np.zeros_like(z)
+    acc = np.zeros(z.shape[:-2] + z.shape[-1:])
+    for t in reversed(range(z.shape[-2])):
+        acc = z[..., t, :] + gamma * acc
+        out[..., t, :] = acc
+    return out
+
+
+def e3_advantages(streams: Sequence[np.ndarray], gammas: Sequence[float] = GAMMAS) -> list[np.ndarray]:
+    """E3 generalised to per-agent streams and G siblings (`m6_stage0.advantages`' E3): per sibling, (gammas, cells,
+    cycles, agents) = the return-to-go minus the mean of the other G − 1 siblings' at the same cycle, for cycles below
+    the shortest sibling's length, 0 after."""
+    g_ = len(streams)
+    rtg = [np.stack([returns_to_go(z, gm) for gm in gammas]) for z in streams]
+    n = min(x.shape[-2] for x in rtg)
+    m = np.stack([x[..., :n, :] for x in rtg])
+    loo = (m.sum(0, keepdims=True) - m) / (g_ - 1)
+    out = []
+    for i, x in enumerate(rtg):
+        a = np.zeros_like(x)
+        a[..., :n, :] = m[i] - loo[i]
+        out.append(a)
+    return out
+
+
+ScoreLoader = Callable[[Mapping[str, Any]], tuple[np.ndarray, np.ndarray, np.ndarray]]
+
+
+def npz_scores(out: Path) -> ScoreLoader:
+    """A row's (cycle, agent, score) from its score npz under `out`."""
+    def load(r: Mapping[str, Any]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        z = np.load(out / r["scores"])
+        return np.asarray(z["cycle"]), np.asarray(z["agent"]), np.asarray(z["score"], np.float64)
+    return load
+
+
+def seed_estimate(sibs: Sequence[Mapping[str, Any]], scores: ScoreLoader, world: Mapping[str, Any],
+                  gammas: Sequence[float] = GAMMAS) -> np.ndarray:
+    """One seed's (gammas, cells, K) estimates: (1 / G) Σ_i Σ_d A_i[c_d, agent_d] · s_d over the siblings' recorded
+    decisions (EXP-0134's per-seed E3, `m6_power.per_seed_estimates`, with a per-agent advantage)."""
+    if any(list(r["producers"]) != list(sibs[0]["producers"]) for r in sibs):
+        raise ValueError(f"{sibs[0]['world']}|{sibs[0]['episode']}: siblings list their producers in different orders "
+                         "(the E3 baseline subtracts by position)")
+    adv = e3_advantages([reward_streams(r, world) for r in sibs], gammas)
+    est = None
+    for r, a in zip(sibs, adv):
+        cyc, agent, s = scores(r)
+        idx = {p: i for i, p in enumerate(r["producers"])}
+        unknown = sorted({str(x) for x in agent} - set(idx))
+        if unknown:
+            raise ValueError(f"{r['world']}|{r['episode']}:s{r['sibling']}: decisions of unknown agents {unknown}")
+        k = s.shape[1] if s.ndim == 2 else s0.PROJ_K
+        if est is None:
+            est = np.zeros((len(gammas), a.shape[1], k))
+        cyc = np.asarray(cyc, np.int64)
+        ok = cyc < a.shape[-2]
+        ai = np.asarray([idx[str(x)] for x in agent], np.int64)
+        wts = a[:, :, cyc[ok], ai[ok]]  # (gammas, cells, decisions)
+        est += wts @ s[ok]
+    assert est is not None
+    return est / len(sibs)
+
+
+def family_estimates(rows: Sequence[Mapping[str, Any]], scores: ScoreLoader, worlds: Mapping[str, Any],
+                     set_name: str, gammas: Sequence[float] = GAMMAS) -> tuple[list[str], dict[str, np.ndarray]]:
+    """Per (term, rule, discount) cell, the (seeds, K) per-seed estimates of one set's exploring family; seeds =
+    world-episodes in (world, episode) order, each with every sibling."""
+    by: dict[tuple[str, int], list[Mapping[str, Any]]] = {}
+    for r in rows:
+        if r["set"] == set_name:
+            by.setdefault((str(r["world"]), int(r["episode"])), []).append(r)
+    keys = sorted(by)
+    sizes = {len(v) for v in by.values()}
+    if len(sizes) > 1 or (sizes and min(sizes) < 2):
+        raise ValueError(f"set {set_name}: seeds with unequal or fewer than 2 siblings ({sorted(sizes)})")
+    per = [seed_estimate(sorted(by[k], key=lambda r: int(r["sibling"])), scores, worlds[k[0]], gammas) for k in keys]
+    out: dict[str, np.ndarray] = {}
+    for ci, (t, ru) in enumerate(cells()):
+        for gi, gm in enumerate(gammas):
+            out[cell_key(t, ru, gm)] = np.stack([e[gi, ci] for e in per]) if per else np.zeros((0, s0.PROJ_K))
+    return [f"{w}|{e}" for w, e in keys], out
+
+
+def null_draws(x: np.ndarray, n: int, rng: np.random.Generator, draws: int = pw.DRAWS) -> np.ndarray:
+    """`m6_power.detection`'s zero-signal null itself (its first `halves(0)`, the same draws in the same order), so
+    that its 99th percentile can be read too; its 95th equals `detection(x, 0.0, n, rng)[1]` (tested)."""
+    res = x - x.mean(0, keepdims=True)
+    m = len(res)
+    c1 = rng.multinomial(n, [1.0 / m] * m, size=draws) / n
+    c2 = rng.multinomial(n, [1.0 / m] * m, size=draws) / n
+    return pw._cos_rows(c1 @ res, c2 @ res)
+
+
+def debiased_mean_norm(x: np.ndarray) -> float:
+    """|μ| estimated without the noise's share: sqrt(max(0, |x̄|² − Σ|x − x̄|² / (m (m − 1))))."""
+    m = len(x)
+    mu = x.mean(0)
+    res = x - mu
+    return math.sqrt(max(0.0, float(mu @ mu) - float((res ** 2).sum()) / (m * (m - 1))))
+
+
+def _rng(fi: int, term: str, rule: str, gamma: float, purpose: str) -> np.random.Generator:
+    return np.random.default_rng([READING_SEED, fi, READ_TERMS.index(term), RULES.index(rule),
+                                  GAMMAS.index(gamma), PURPOSE[purpose]])
+
+
+def cell_stats(x: np.ndarray, fi: int, term: str, rule: str, gamma: float) -> dict[str, Any]:
+    """D6 per cell: the median split-half cosine over `SPLITS` equal splits against the null's 95th / 99th
+    percentiles at m // 2 per half; the noise RMS, mean norm (raw and debiased) and seeds needed (per half)."""
+    x = np.asarray(x, np.float64)
+    m = len(x)
+    rec: dict[str, Any] = {"term": term, "rule": rule, "gamma": gamma, "deciding": rule not in REPORTED_RULES,
+                           "seeds": m, "per_half": m // 2}
+    if m < 4:
+        return {**rec, "median_cos": None, "null_q95": None, "null_q99": None, "reproducible": False,
+                "passes_q99": False, "noise_rms": None, "mean_norm": None, "mean_norm_debiased": None,
+                "seeds_needed_per_half": None, "power": {}, "reason": "fewer than 4 seeds (2 per half)"}
+    rec.update({"noise_rms": pw.noise_rms(x), "mean_norm": float(np.linalg.norm(x.mean(0))),
+                "mean_norm_debiased": debiased_mean_norm(x)})
+    if not np.any(x):
+        return {**rec, "median_cos": None, "null_q95": None, "null_q99": None, "reproducible": False,
+                "passes_q99": False, "seeds_needed_per_half": None, "power": {},
+                "reason": "zero gradient (every per-seed estimate is 0)"}
+    c = ch.row_space_coords(x)
+    cos = ch.split_half_cosines(c, _rng(fi, term, rule, gamma, "splits"), SPLITS)
+    null = null_draws(c, m // 2, _rng(fi, term, rule, gamma, "null"))
+    med = float(np.median(cos))
+    q95, q99 = float(np.quantile(null, REPRO_Q)), float(np.quantile(null, SIGNAL_Q))
+    mu = rec["mean_norm_debiased"]
+    if mu > 0:
+        n, powers = pw.n80(x, mu, _rng(fi, term, rule, gamma, "n80"))
+    else:
+        n, powers = None, {}
+    return {**rec, "median_cos": med, "cos_q05": float(np.quantile(cos, 0.05)),
+            "cos_q95": float(np.quantile(cos, 0.95)), "null_q95": q95, "null_q99": q99,
+            "reproducible": med > q95, "passes_q99": med > q99, "seeds_needed_per_half": n, "power": powers,
+            **({} if mu > 0 else {"reason_seeds": "debiased mean norm 0: no seed count detects it"})}
+
+
+def boot_cos(xa: np.ndarray, xb: np.ndarray, rng: np.random.Generator, draws: int = BOOT_DRAWS
+             ) -> dict[str, Any]:
+    """The cosine of two cells' mean gradients and its percentile bootstrap interval over seeds (paired resampling:
+    one draw resamples the same seeds for both)."""
+    xa, xb = np.asarray(xa, np.float64), np.asarray(xb, np.float64)
+    m = len(xa)
+    point = pw._cos_rows(xa.mean(0)[None], xb.mean(0)[None])[0]
+    if m < 2:
+        return {"cos": float(point), "lo": None, "hi": None, "draws": 0}
+    w = rng.multinomial(m, [1.0 / m] * m, size=draws) / m
+    bc = pw._cos_rows(w @ xa, w @ xb)
+    lo, hi = np.quantile(bc, list(BOOT_QUANTILES))
+    return {"cos": float(point), "lo": float(lo), "hi": float(hi), "draws": draws}
+
+
+def _seeds_ok(local: int | None, team: int | None) -> bool:
+    """D6: local seeds needed <= half of team's. A count above the grid is None: a team count above the grid means
+    half of it is above grid[-1] / 2, so a local count <= grid[-1] / 2 passes; a local count above the grid fails."""
+    if local is None:
+        return False
+    if team is None:
+        return local <= SEEDS_RATIO * pw.NS[-1]
+    return local <= SEEDS_RATIO * team
+
+
+def units_signal(st: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    """D6 reading 1 (99th percentile): `team` if units under team passes at γ 0.5, 0.8 or 0.95; `local_only` if not,
+    but under `own` or `k1`; `none` otherwise. `k1i` never enters."""
+    def passing(rules: Sequence[str]) -> list[str]:
+        return [cell_key("units", r, g) for r in rules for g in SIGNAL_GAMMAS if st[cell_key("units", r, g)]["passes_q99"]]
+
+    team, local = passing(("team",)), passing(LOCAL_RULES)
+    reading = "team" if team else "local_only" if local else "none"
+    return {"reading": reading, "team_passing": team, "local_passing": local,
+            "rule": "units under team > null q99 at γ 0.5 / 0.8 / 0.95 -> team; else under own or k1 -> local_only; "
+                    "else none",
+            "team_seeds_needed_per_half": {ch._gkey(g): st[cell_key("units", "team", g)]["seeds_needed_per_half"]
+                                           for g in SIGNAL_GAMMAS},
+            "team_noise_rms": {ch._gkey(g): st[cell_key("units", "team", g)]["noise_rms"] for g in SIGNAL_GAMMAS}}
+
+
+def relation_gamma(st: Mapping[str, Mapping[str, Any]]) -> float | None:
+    """D6 reading 2's discount: the shortest where units and run-down are both reproducible under team."""
+    return next((g for g in GAMMAS if st[cell_key("units", "team", g)]["reproducible"]
+                 and st[cell_key("rundown", "team", g)]["reproducible"]), None)
+
+
+def terms_relation(st: Mapping[str, Mapping[str, Any]], x: Mapping[str, np.ndarray], fi: int) -> dict[str, Any]:
+    """D6 reading 2: at `relation_gamma`, the cosine of the units and run-down gradients (team) with its 95% bootstrap
+    interval: `aligned` (above 0), `opposed` (below 0), `unrelated` (holds 0); `undefined` when one is never
+    reproducible (`case: never_reproducible`) or when no discount has both (`case: no_common_discount`, director
+    2026-11-28). In the second case only, the cosine of the two gradients each at its own shortest reproducible
+    discount, with its bootstrap interval, is reported (`reported_cross_discount`, never deciding)."""
+    g = relation_gamma(st)
+    rep = {t: [ch._gkey(gm) for gm in GAMMAS if st[cell_key(t, "team", gm)]["reproducible"]]
+           for t in LOCAL_TERMS}
+    if g is None:
+        never = [t for t in LOCAL_TERMS if not rep[t]]
+        if never:
+            return {"reading": "undefined", "case": "never_reproducible", "gamma": None,
+                    "reason": f"{' and '.join(never)} never reproducible under team", "reproducible_at": rep}
+        gu, gr = (next(gm for gm in GAMMAS if st[cell_key(t, "team", gm)]["reproducible"]) for t in LOCAL_TERMS)
+        b = boot_cos(x[cell_key("units", "team", gu)], x[cell_key("rundown", "team", gr)],
+                     _rng(fi, "units", "team", gu, "boot"))
+        return {"reading": "undefined", "case": "no_common_discount", "gamma": None,
+                "reason": "units and run-down are each reproducible, but at no common discount",
+                "reproducible_at": rep,
+                "reported_cross_discount": {"deciding": False, "units_gamma": gu, "rundown_gamma": gr, **b}}
+    b = boot_cos(x[cell_key("units", "team", g)], x[cell_key("rundown", "team", g)],
+                 _rng(fi, "units", "team", g, "boot"))
+    rd = "aligned" if b["lo"] > 0 else "opposed" if b["hi"] < 0 else "unrelated"
+    return {"reading": rd, "case": None, "gamma": g, **b, "reproducible_at": rep}
+
+
+def local_gamma(st: Mapping[str, Mapping[str, Any]], term: str, rel: Mapping[str, Any]) -> float | None:
+    """D6 reading 3's discount: reading 2's, else the shortest where `term` is reproducible under team; None when
+    neither exists (notes/1.3.md: then no local rule can help)."""
+    if rel.get("gamma") is not None:
+        return float(rel["gamma"])
+    return next((g for g in GAMMAS if st[cell_key(term, "team", g)]["reproducible"]), None)
+
+
+def local_verdict(st: Mapping[str, Mapping[str, Any]], x: Mapping[str, np.ndarray], fi: int, term: str, rule: str,
+                  g: float | None) -> dict[str, Any]:
+    """D6 reading 3 for one term and rule: `helps` iff reproducible, cosine with team's 95% interval above 0 and seeds
+    needed <= half of team's; else `no_help` with every failed condition named."""
+    if g is None:
+        return {"reading": "no_help", "gamma": None, "failed": ["no_discount"],
+                "reason": f"{term} under team is never reproducible and reading 2 has no discount"}
+    loc, team = st[cell_key(term, rule, g)], st[cell_key(term, "team", g)]
+    b = boot_cos(x[cell_key(term, rule, g)], x[cell_key(term, "team", g)], _rng(fi, term, rule, g, "boot"))
+    failed = []
+    if not loc["reproducible"]:
+        failed.append("not_reproducible")
+    if b["lo"] is None or not b["lo"] > 0:
+        failed.append("cosine_with_team_not_above_zero")
+    if not _seeds_ok(loc["seeds_needed_per_half"], team["seeds_needed_per_half"]):
+        failed.append("seeds_needed_not_half_of_team")
+    return {"reading": "no_help" if failed else "helps", "gamma": g, "failed": failed, "cos_with_team": b,
+            "seeds_needed_per_half": loc["seeds_needed_per_half"],
+            "team_seeds_needed_per_half": team["seeds_needed_per_half"], "median_cos": loc["median_cos"],
+            "null_q95": loc["null_q95"]}
+
+
+def term_shares(x: Mapping[str, np.ndarray]) -> dict[str, Any]:
+    """Reported: per discount, each term's share of Φ's mean gradient (team): the projection ⟨g_term, g_Φ⟩ / |g_Φ|²
+    (the terms' shares sum to 1 less the death term's and rounding) and the norm ratio |g_term| / |g_Φ|."""
+    out: dict[str, Any] = {}
+    for g in GAMMAS:
+        gp = x[cell_key("phi", "team", g)].mean(0) if len(x[cell_key("phi", "team", g)]) else None
+        rec: dict[str, Any] = {}
+        n2 = float(gp @ gp) if gp is not None else 0.0
+        for t in ("units", "rundown", "starving"):
+            gt = x[cell_key(t, "team", g)].mean(0) if gp is not None else None
+            rec[t] = ({"projection_share": float(gt @ gp) / n2, "norm_ratio": math.sqrt(float(gt @ gt) / n2)}
+                      if n2 > 0 and gt is not None else {"projection_share": None, "norm_ratio": None})
+        shares = [rec[t]["projection_share"] for t in ("units", "rundown", "starving")]
+        rec["residual"] = None if None in shares else 1.0 - sum(shares)  # type: ignore[arg-type]
+        out[ch._gkey(g)] = rec
+    return out
+
+
+def family_reading(fi: int, x: Mapping[str, np.ndarray]) -> dict[str, Any]:
+    """Every cell's statistics and the three readings of one head family (D6); `k1i` cells reported beside."""
+    st = {cell_key(t, r, g): cell_stats(x[cell_key(t, r, g)], fi, t, r, g) for t, r in cells() for g in GAMMAS}
+    m = len(next(iter(x.values()))) if x else 0
+    if m < 4:
+        return {"seeds": m, "cells": st, "units_signal": None, "terms_relation": None, "local_credit": None,
+                "local_credit_k1i_reported": None, "term_shares": None, "phi_reproducible": None,
+                "reason": "fewer than 4 seeds: no reading"}
+    rel = terms_relation(st, x, fi)
+    lc: dict[str, Any] = {}
+    k1i: dict[str, Any] = {}
+    for t in LOCAL_TERMS:
+        g = local_gamma(st, t, rel)
+        lc[t] = {r: local_verdict(st, x, fi, t, r, g) for r in LOCAL_RULES}
+        k1i[t] = {r: local_verdict(st, x, fi, t, r, g) for r in REPORTED_RULES}
+    return {"seeds": m, "cells": st, "units_signal": units_signal(st), "terms_relation": rel, "local_credit": lc,
+            "local_credit_k1i_reported": k1i, "term_shares": term_shares(x),
+            "phi_reproducible": {ch._gkey(g): st[cell_key("phi", "team", g)]["reproducible"] for g in GAMMAS}}
+
+
+def _realised(rows: Sequence[Mapping[str, Any]], set_name: str) -> dict[str, Any]:
+    """Deaths and the exploration as realised (`set_summary` without wall-clock seconds)."""
+    s = set_summary([{**r, "timing": {"seconds": 0.0}} for r in rows]).get(set_name, {})
+    return {k: v for k, v in s.items() if k != "seconds_per_episode"}
+
+
+def readings(rows: Sequence[Mapping[str, Any]], scores: ScoreLoader, worlds: Mapping[str, Any]) -> dict[str, Any]:
+    """Per head family, the D6 readings from the rows (each family from the set it explores in)."""
+    fams: dict[str, Any] = {}
+    sets = {str(r["set"]) for r in rows}
+    for fi, (fam, set_name) in enumerate(FAMILIES.items()):
+        if set_name not in sets:
+            continue
+        keys, x = family_estimates(rows, scores, worlds, set_name)
+        fams[fam] = {"set": set_name, "seed_keys": keys, **family_reading(fi, x),
+                     "realised": _realised(rows, set_name)}
+    return {"families": fams, "phi_consistency": phi_consistency((fams.get("gates") or {}).get("phi_reproducible"))}
+
+
+def phi_consistency(gp: Mapping[str, bool] | None) -> dict[str, Any] | None:
+    """D6's consistency check: the gates' Φ under team is reproducible at γ 0.5 and 0.8, as in EXP-0134."""
+    return None if not gp else {"rule": "gates, phi under team, reproducible at γ 0.5 and 0.8 (EXP-0134)",
+                                "holds": bool(gp["g0.5"] and gp["g0.8"]), "phi_reproducible": dict(gp)}
+
+
+def reading_doc(out: Path, collected: tuple[list[dict[str, Any]], list[str]] | None = None) -> dict[str, Any]:
+    """reading.json from the pulled rows, plan.json and score files (the `--mode recompute` input; `collected` =
+    `collect(out)` when the caller has it). An invalid run (D8) gets no reading."""
+    pdoc = json.loads((out / "plan.json").read_text())
+    rows, problems = collect(out) if collected is None else collected
+    doc: dict[str, Any] = {"format": READING_FORMAT, "change": TAG, "dry_run": bool(pdoc["dry_run"]),
+                           "config_sha256": pdoc["config_sha256"], "rules": reading_rules(),
+                           "status": "invalid" if problems else "valid", "problems": problems, "rows": len(rows)}
+    if pdoc["dry_run"]:
+        doc["note"] = "not a reading (dry run)"
+    if problems:
+        return {**doc, "families": None, "phi_consistency": None, "reason": "invalid run: no reading (D8)"}
+    return {**doc, **readings(rows, npz_scores(out), pdoc["worlds"])}
+
+
+def recompute(out: Path) -> int:
+    """`--mode recompute`: rebuild reading.json and compare (`m6_credit_horizon._close`: non-floats equal, floats
+    within 1e-9 relative). MATCH of a valid run exits 0; a MISMATCH or an invalid run exits 2."""
+    if not (out / "reading.json").exists() or not (out / "plan.json").exists():
+        print(f"[signal_terms] recompute refused: no reading.json / plan.json in {out}", file=sys.stderr, flush=True)
+        return INVALID_EXIT
+    doc = reading_doc(out)
+    old = json.loads((out / "reading.json").read_text())
+    same = ch._close(json.loads(json.dumps(doc, default=float)), old)
+    print(f"[signal_terms] recompute {'MATCH' if same else 'MISMATCH'} ({doc['status']})", flush=True)
+    return 0 if same and doc["status"] == "valid" else INVALID_EXIT
+
+
+# --- RESULT.md skeleton (D7) ---
+
+
+def leads_to(doc: Mapping[str, Any]) -> list[str]:
+    """design.md D7: which consequences the readings select (not tasked; the director and the user decide)."""
+    f = doc.get("families") or {}
+    if not f:
+        return ["No reading (invalid run, or too few seeds): nothing follows."]
+    c = doc.get("phi_consistency")
+    if c is not None and not c["holds"]:
+        return ["The consistency check failed (the gates' whole-reward gradient is not reproducible at γ 0.5 and "
+                "0.8 as in EXP-0134), so the readings are not interpreted."]
+    us = {k: (v.get("units_signal") or {}).get("reading") for k, v in f.items()}
+    rel = {k: (v.get("terms_relation") or {}).get("reading") for k, v in f.items()}
+    out = []
+    if us.get("replenish") in ("team", "local_only"):
+        out.append("Input buying reads a consumer-units signal: the first learnable signal for the decision behind "
+                   "most of the remaining loss. A direction test of the input-buying head follows (EXP-0136's "
+                   "design, several random controls, fresh episodes), as its own proposal.")
+    if us.get("gates") in ("team", "local_only") and rel.get("gates") == "aligned":
+        out.append("The gates read a consumer-units signal aligned with the penalty gradient: the gradient RL "
+                   "followed also serves deliveries; nothing new to test at 12 producers.")
+    if us.get("gates") in ("team", "local_only") and rel.get("gates") == "opposed":
+        out.append("The gates read a consumer-units signal opposed to the penalty gradient: deliveries and capacity "
+                   "health pull apart. A consumer-units-weighted pilot would give back run-down relief; that trade "
+                   "goes to the user.")
+    if us and all(v == "none" for v in us.values()) and set(us) == set(FAMILIES):
+        out.append("Neither head has a short-horizon signal for deliveries: RL for consumer units from this policy "
+                   "is closed at 12 producers with that reason; what remains is world design (the TTL), which is "
+                   "the user's decision.")
+    helps = [f"{fam} / {t} / {r}" for fam, v in f.items() for t, rr in (v.get("local_credit") or {}).items()
+             for r, x in rr.items() if x["reading"] == "helps"]
+    if helps:
+        out.append(f"Local credit helps ({', '.join(helps)}): any later direction test or pilot uses that rule for "
+                   "its gradient.")
+    return out or ["No D7 branch applies to these readings; the next step is the director's call."]
+
+
+def _fmt(v: Any) -> str:
+    return "—" if v is None else f"{v:.3f}" if isinstance(v, float) else str(v)
+
+
+def result_skeleton(doc: Mapping[str, Any]) -> str:
+    """RESULT.md: plain language first, numbers from reading.json, the Conclusions left to task 3.1."""
+    L = ["# EXP-NNNN: signal by reward term (add-signal-by-term)", ""]
+    if doc.get("note"):
+        L += [f"**{doc['note']}.**", ""]
+    L += ["## What was asked", "",
+          "Does the training reward's gradient for the investment gates and for input buying contain a reproducible "
+          "signal for consumer units alone (not only for the penalty terms), does it point with or against the "
+          "run-down penalty, and does crediting each producer only its own (or its recipe neighbours') part give "
+          "the same direction with less noise? Nothing was trained; the gradients were only estimated.", "",
+          "A gradient is called *reproducible* when two random halves of the world-episodes point the same way "
+          "more often than pure noise would (median cosine over 2,000 splits above the noise's 95th percentile). "
+          "*Seeds needed* is how many world-episodes per half would detect the gradient 80% of the time.", "",
+          f"Status: **{doc['status']}**" + (f" ({'; '.join(doc['problems'])})" if doc.get("problems") else ""), ""]
+    c = doc.get("phi_consistency")
+    if c is not None:
+        L += [f"Consistency check (gates, whole reward, γ 0.5 and 0.8 reproducible as in EXP-0134): "
+              f"**{'holds' if c['holds'] else 'failed'}**.", ""]
+    for fam, v in (doc.get("families") or {}).items():
+        L += [f"## {fam} (set {v['set']}, {v['seeds']} world-episodes)", ""]
+        us, rel = v.get("units_signal"), v.get("terms_relation")
+        if us is None:
+            L += [v.get("reason", "no reading"), ""]
+            continue
+        L += [f"- units_signal: **{us['reading']}** (passing: {', '.join(us['team_passing'] + us['local_passing']) or 'none'})",
+              f"- terms_relation: **{rel['reading']}**" + (f" at γ {rel['gamma']:g}, cosine {_fmt(rel['cos'])} "
+                                                         f"[{_fmt(rel['lo'])}, {_fmt(rel['hi'])}]"
+                                                         if rel.get("gamma") is not None else f" ({rel['reason']})")
+              + (f"; reported only: cosine at γ {rel['reported_cross_discount']['units_gamma']:g} / "
+                 f"{rel['reported_cross_discount']['rundown_gamma']:g} "
+                 f"{_fmt(rel['reported_cross_discount']['cos'])} [{_fmt(rel['reported_cross_discount']['lo'])}, "
+                 f"{_fmt(rel['reported_cross_discount']['hi'])}]" if rel.get("reported_cross_discount") else "")]
+        for t, rr in v["local_credit"].items():
+            for r, x in rr.items():
+                L.append(f"- local_credit {t} / {r}: **{x['reading']}**" + (f" (failed: {', '.join(x['failed'])})"
+                                                                         if x["failed"] else ""))
+        L += ["", "| term | rule | γ | median cos | null q95 | null q99 | reproducible | noise RMS | mean norm "
+                  "(debiased) | seeds needed / half |", "|---|---|---|---|---|---|---|---|---|---|"]
+        for k, s in v["cells"].items():
+            L.append(f"| {s['term']} | {s['rule']}{'' if s['deciding'] else ' (reported)'} | {s['gamma']:g} | "
+                     f"{_fmt(s['median_cos'])} | {_fmt(s['null_q95'])} | {_fmt(s['null_q99'])} | "
+                     f"{s['reproducible']} | {_fmt(s['noise_rms'])} | {_fmt(s['mean_norm_debiased'])} | "
+                     f"{_fmt(s['seeds_needed_per_half'])} |")
+        L += ["", "Share of the whole reward's gradient (projection) by term: " + "; ".join(
+            f"γ {g[1:]}: " + ", ".join(f"{t} {_fmt(v['term_shares'][g][t]['projection_share'])}"
+                                      for t in ("units", "rundown", "starving")) for g in v["term_shares"]), "",
+              f"Realised: {json.dumps(v['realised'], default=float)}", ""]
+    L += ["## What it leads to (design.md D7)", "", *[f"- {x}" for x in leads_to(doc)], "",
+          "## Conclusions", "", "(task 3.1)", ""]
+    return "\n".join(L)
 
 
 # --- timing and the size rule (sizing.md) ---
@@ -756,7 +1298,7 @@ def _apply_filters(cfg: STConfig, a: argparse.Namespace) -> STConfig:
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--mode", choices=("timing", "size", "run"), required=True)
+    ap.add_argument("--mode", choices=("timing", "size", "run", "recompute"), required=True)
     ap.add_argument("--training-dir")
     ap.add_argument("--atlas")
     ap.add_argument("--exp0110", help="EXP-0110 artifacts (calibration.json)")
@@ -775,6 +1317,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--sets")
     a = ap.parse_args(argv)
     out = Path(a.out_dir)
+    if a.mode == "recompute":
+        return recompute(out)
     cfg = _apply_filters(registered_config(a.dry_run), a)
     if a.mode == "size":
         if a.timing is None or a.billed_vcpu_h is None:

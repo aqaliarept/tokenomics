@@ -700,3 +700,544 @@ def test_the_atlas_world_exemption_covers_train_split_atlas_worlds_only(inputs: 
     assert st.reserved_problems(lst, {w: seed}, src, frozenset(atlas_train)) == []
     p = st.reserved_problems(lst, {w: seed}, src, frozenset())
     assert any(f"world {w} (seed {seed}) is reserved by 'atlas_world'" in x for x in p)
+
+
+# --- task 1.3: the offline readings (design D3 to D6) on synthetic rows ---
+
+
+def _synth(m: int, P: int, *, a_u: float = 0.0, a_r: float = 0.0, d_r: str = "same", cross: float = 0.0,
+           G: int = 4, T: int = 6, K: int = 8, noise: float = 1.0, seed: int = 0,
+           k1: dict | None = None, k1i: dict | None = None, short: int = 0, us: float = 1.0
+           ) -> tuple[list[dict], Callable, dict]:
+    """Synthetic set-G rows: per seed G siblings of T cycles, P producers each deciding every cycle with an
+    N(0, I_K) score s. Producer p's own consumer units = a_u <s_p, e0> + cross <s_{p+1}, −e0> + noise, its own
+    run-down term (λ = 1) = a_r <s_p, d> + noise, d = e0 / −e0 / e1 (`same` / `opposite` / `orth`). Team terms
+    are the per-producer sums (D8 holds exactly), Φ = us · units − run-down raw − 0.5 · starving. `short` = cycles the last sibling of
+    each seed lacks (a shorter episode)."""
+    import numpy as np
+
+    rng = np.random.default_rng(seed)
+    e0 = np.eye(K)[0]
+    d = {"same": e0, "opposite": -e0, "orth": np.eye(K)[1]}[d_r]
+    prods = [f"p{i}" for i in range(P)]
+    rows, scores = [], {}
+    w = {"lam": 1.0, "mu": 0.5, "nu": 100.0, "x": 0.7, "y": 0.7}
+    for j in range(m):
+        for i in range(G):
+            n = T - (short if i == G - 1 else 0)
+            s = rng.normal(size=(n, P, K))
+            u = a_u * s @ e0 + cross * np.roll(s, -1, axis=1) @ (-e0) + noise * rng.normal(size=(n, P))
+            rd = -(a_r * s @ d + noise * rng.normal(size=(n, P)))  # raw: the term is −λ · raw
+            pr = [[float(x) for x in rd[t]] for t in range(n)]
+            pu = [[float(x) for x in u[t]] for t in range(n)]
+            fold = []
+            for t in range(n):
+                acc = 0.0
+                for v in pr[t]:
+                    acc += v
+                fold.append(acc)
+            st_ = [int(rng.integers(0, 2)) for _ in range(n)]
+            terms = {"units": [sum(pu[t]) for t in range(n)], "rundown": fold, "starving": st_, "death": [0] * n}
+            rew = [us * terms["units"][t] - w["lam"] * terms["rundown"][t] - w["mu"] * st_[t] - w["nu"] * 0
+                   for t in range(n)]
+            rows.append({"set": "G", "exploring": "gates", "world": f"w{j:03d}", "episode": j, "sibling": i,
+                         "replicate": 100 + i, "unit_scale": us, "unit_scale_from_bar": True, "weights": w,
+                         "horizon": T, "cycles": n, "dead": False, "rewards": rew, "terms": terms,
+                         "producers": prods, "producer_rundown": pr, "producer_units": pu, "decisions": n * P,
+                         "family_sq": {"gates": 1.0, "replenish": 0.0}, "counts": {"gate_flips": [1, 10]},
+                         "dfrac": [0.0, 0], "timing": {"seconds": 1.0},
+                         "deployed_check": {"gate_differs": 0, "input_differs": 0, "input_raw_max_abs": 0.0}})
+            scores[(j, i)] = (np.repeat(np.arange(n), P), np.asarray(prods * n), s.reshape(n * P, K))
+    none = {p: [] for p in prods}
+    worlds = {f"w{j:03d}": {"producers": prods, "k1": k1 or none, "k1i": k1i or k1 or none} for j in range(m)}
+    return rows, (lambda r: scores[(int(r["episode"]), int(r["sibling"]))]), worlds
+
+
+def _gates(**kw: Any) -> dict:
+    from tokenomics.train import m6_signal_terms as st
+
+    rows, sc, worlds = _synth(**kw)
+    return st.readings(rows, sc, worlds)["families"]["gates"]
+
+
+def test_team_credit_whole_reward_equals_m6_powers_per_seed_e3() -> None:
+    """D4: with `team` credit and Φ, the estimate is `m6_power.per_seed_estimates(..., "E3", γ)` on the same rows
+    (per-cycle summed scores, s0's seed layout), at every discount; a shorter sibling included."""
+    import numpy as np
+
+    from tokenomics.train import m6_power as pw
+    from tokenomics.train import m6_stage0 as s0
+    from tokenomics.train import m6_signal_terms as st
+
+    rows, sc, worlds = _synth(5, 3, a_u=0.5, K=s0.PROJ_K, T=5, short=2, seed=3)
+    keys, x = st.family_estimates(rows, sc, worlds, "G")
+    seeds: dict[str, list[dict]] = {}
+    for r in rows:
+        cyc, _ag, s = sc(r)
+        agg = np.zeros((len(r["rewards"]), s0.PROJ_K))
+        np.add.at(agg, cyc, s)
+        seeds.setdefault(f"{r['world']}|{r['episode']}", []).append(
+            {"rewards": r["rewards"], "scores": {"producer": agg, "orderer": np.zeros((0, s0.PROJ_K))}})
+    assert sorted(seeds) == keys
+    for g in st.GAMMAS:
+        ref = pw.per_seed_estimates(seeds, "E3", g)["producer"]
+        got = x[st.cell_key("phi", "team", g)]
+        assert np.abs(ref).max() > 0
+        np.testing.assert_allclose(got, ref, rtol=1e-10, atol=1e-12)
+
+
+def test_per_agent_credit_matches_a_loop_by_hand() -> None:
+    """D4's per-agent streams (own, k1, k1i from task 1.1's fields and the neighbour sets) and the E3 advantage,
+    against a plain loop over siblings, decisions and cycles; G = 3, a shorter sibling."""
+    import numpy as np
+
+    from tokenomics.train import m6_signal_terms as st
+
+    k1 = {"p0": ["p1"], "p1": ["p0"], "p2": []}
+    k1i = {"p0": ["p1", "p2"], "p1": ["p0"], "p2": ["p0"]}
+    rows, sc, worlds = _synth(2, 3, a_u=0.4, a_r=0.3, G=3, T=4, K=3, short=1, k1=k1, k1i=k1i, seed=5, us=1.7)
+    keys, x = st.family_estimates(rows, sc, worlds, "G")
+
+    def stream(r: dict, term: str, rule: str, p: str) -> list[float]:
+        i = r["producers"].index(p)
+        if rule == "team":
+            if term == "phi":
+                return list(r["rewards"])
+            w = {"units": 1.7, "rundown": -1.0, "starving": -0.5}[term]
+            return [w * v for v in r["terms"][term]]
+        key = "producer_units" if term == "units" else "producer_rundown"
+        sgn = 1.7 if term == "units" else -1.0
+        who = [p] + ([] if rule == "own" else {"k1": k1, "k1i": k1i}[rule][p])
+        return [sgn * sum(c[r["producers"].index(q)] for q in who) for c in r[key]]
+
+    def rtg(v: list[float], g: float) -> list[float]:
+        out, acc = [0.0] * len(v), 0.0
+        for t in reversed(range(len(v))):
+            acc = v[t] + g * acc
+            out[t] = acc
+        return out
+
+    for si, key in enumerate(keys):
+        sibs = [r for r in rows if f"{r['world']}|{r['episode']}" == key]
+        n = min(len(r["rewards"]) for r in sibs)
+        for term, rule in st.cells():
+            for g in st.GAMMAS:
+                want = np.zeros(3)
+                for i, r in enumerate(sibs):
+                    cyc, ag, s = sc(r)
+                    for c, a, v in zip(cyc, ag, s):
+                        if c >= n:
+                            continue
+                        own = rtg(stream(r, term, rule, str(a)), g)[c]
+                        others = [rtg(stream(o, term, rule, str(a)), g)[c] for o in sibs if o is not r]
+                        want += (own - sum(others) / len(others)) * v
+                np.testing.assert_allclose(x[st.cell_key(term, rule, g)][si], want / len(sibs), rtol=1e-10,
+                                           atol=1e-12)
+
+
+def test_null_draws_are_m6_powers_detection_null() -> None:
+    import numpy as np
+
+    from tokenomics.train import m6_power as pw
+    from tokenomics.train import m6_signal_terms as st
+
+    x = np.random.default_rng(1).normal(size=(20, 6))
+    null = st.null_draws(x, 10, np.random.default_rng(7))
+    assert float(np.quantile(null, 0.95)) == pw.detection(x, 0.0, 10, np.random.default_rng(7))[1]
+
+
+def test_debiased_mean_norm_and_the_seeds_rule() -> None:
+    import numpy as np
+
+    from tokenomics.train import m6_signal_terms as st
+
+    x = np.random.default_rng(2).normal(size=(4000, 5)) + np.asarray([0.3, 0, 0, 0, 0])
+    assert st.debiased_mean_norm(x) == pytest.approx(0.3, abs=0.04)
+    assert st.debiased_mean_norm(np.random.default_rng(3).normal(size=(4000, 5))) < 0.04
+    assert st._seeds_ok(12, 24) and not st._seeds_ok(24, 24) and not st._seeds_ok(None, 24)
+    assert st._seeds_ok(192, None) and not st._seeds_ok(384, None) and not st._seeds_ok(None, None)
+
+
+@pytest.mark.parametrize("want,kw", [
+    ("team", {"m": 32, "P": 3, "a_u": 1.0}),
+    ("local_only", {"m": 32, "P": 12, "a_u": 0.12}),  # team's noise is 12 producers' units: only own passes q99
+    ("none", {"m": 32, "P": 12}),
+])
+def test_units_signal_readings(want: str, kw: dict) -> None:
+    us = _gates(**kw)["units_signal"]
+    assert us["reading"] == want, us
+    if want == "local_only":
+        assert us["team_passing"] == [] and us["local_passing"]
+
+
+@pytest.mark.parametrize("want,kw", [
+    ("aligned", {"d_r": "same"}),
+    ("opposed", {"d_r": "opposite"}),
+    ("unrelated", {"d_r": "orth"}),
+    ("undefined", {"a_r": 0.0}),
+])
+def test_terms_relation_readings(want: str, kw: dict) -> None:
+    rel = _gates(**{"m": 32, "P": 3, "a_u": 1.0, "a_r": 1.0, **kw})["terms_relation"]
+    assert rel["reading"] == want, rel
+    if want == "undefined":
+        assert rel["reason"] == "rundown never reproducible under team" and rel["gamma"] is None
+        assert rel["case"] == "never_reproducible" and "reported_cross_discount" not in rel
+    else:
+        assert rel["gamma"] == 0.5 and rel["draws"] == 2000
+
+
+def test_terms_relation_undefined_when_no_discount_has_both() -> None:
+    """Director 2026-11-28: no common discount -> `undefined` (case `no_common_discount`), with the cosine of the
+    two gradients each at its own shortest reproducible discount reported beside, never deciding: aligned,
+    opposed or orthogonal gradients there leave the reading `undefined`."""
+    import numpy as np
+
+    from tokenomics.train import m6_signal_terms as st
+
+    s = {st.cell_key(t, "team", g): {"reproducible": (t == "units" and g == 0.5) or (t == "rundown" and g >= 0.95)}
+         for t in st.LOCAL_TERMS for g in st.GAMMAS}
+    rng = np.random.default_rng(8)
+    u = np.eye(4)[0] + 0.05 * rng.normal(size=(20, 4))
+    seen = {}
+    for name, r in (("aligned", u + 0.05 * rng.normal(size=u.shape)), ("opposed", -u),
+                    ("unrelated", np.eye(4)[1] + 0.05 * rng.normal(size=u.shape))):
+        x = {st.cell_key(t, "team", g): (u if t == "units" else r if g == 0.95 else 0 * u)
+             for t in st.LOCAL_TERMS for g in st.GAMMAS}
+        rel = st.terms_relation(s, x, 0)
+        assert rel["reading"] == "undefined" and rel["case"] == "no_common_discount" and rel["gamma"] is None
+        assert "no common discount" in rel["reason"]
+        rc = rel["reported_cross_discount"]
+        assert rc["deciding"] is False and (rc["units_gamma"], rc["rundown_gamma"]) == (0.5, 0.95)
+        assert rc["draws"] == st.BOOT_DRAWS and rc["lo"] <= rc["cos"] <= rc["hi"]
+        seen[name] = rc
+        # and local credit's discount does not come from it (reading 2 has none)
+        assert st.local_gamma(s, "rundown", rel) == 0.95 and st.local_gamma(s, "units", rel) == 0.5
+    assert seen["aligned"]["lo"] > 0 and seen["opposed"]["hi"] < 0
+    assert seen["unrelated"]["lo"] < 0 < seen["unrelated"]["hi"]
+
+
+def test_local_credit_helps_and_cosine_failure_planted() -> None:
+    """helps: 12 producers, own credit drops 11 producers' noise (seeds needed <= half of team's) and points with
+    team; no_help (cosine): each producer's score moves its neighbour's units the other way, so team points
+    against own."""
+    g = _gates(m=48, P=12, a_u=0.3)
+    assert g["units_signal"]["reading"] == "team"
+    lc = g["local_credit"]["units"]["own"]
+    assert lc["reading"] == "helps" and lc["failed"] == [], lc
+    assert lc["seeds_needed_per_half"] <= lc["team_seeds_needed_per_half"] / 2
+    g = _gates(m=32, P=4, a_u=0.5, cross=1.0)
+    lc = g["local_credit"]["units"]["own"]
+    assert lc["reading"] == "no_help" and "cosine_with_team_not_above_zero" in lc["failed"], lc
+    assert lc["cos_with_team"]["hi"] < 0
+
+
+def test_local_credit_seeds_failure_planted() -> None:
+    """One producer: own = k1 = team, the same seeds needed, never half."""
+    g = _gates(m=32, P=1, a_u=1.0)
+    for r in ("own", "k1"):
+        lc = g["local_credit"]["units"][r]
+        assert lc["reading"] == "no_help" and lc["failed"] == ["seeds_needed_not_half_of_team"], lc
+
+
+@pytest.mark.parametrize("cond", ["not_reproducible", "cosine_with_team_not_above_zero",
+                                  "seeds_needed_not_half_of_team", "no_discount"])
+def test_each_no_help_condition_alone(cond: str) -> None:
+    """D6 reading 3, one failed condition at a time on synthetic cells (the others pass)."""
+    import numpy as np
+
+    from tokenomics.train import m6_signal_terms as st
+
+    rng = np.random.default_rng(4)
+    team = rng.normal(size=(20, 5)) * 0.1 + np.eye(5)[0]
+    loc = -team if cond == "cosine_with_team_not_above_zero" else team + rng.normal(size=(20, 5)) * 0.01
+    s = {st.cell_key("units", "team", 0.5): {"reproducible": True, "seeds_needed_per_half": 48,
+                                              "median_cos": 0.9, "null_q95": 0.5},
+         st.cell_key("units", "own", 0.5): {"reproducible": cond != "not_reproducible",
+                                             "seeds_needed_per_half": 48 if cond == "seeds_needed_not_half_of_team"
+                                             else 12, "median_cos": 0.9, "null_q95": 0.5}}
+    x = {st.cell_key("units", "team", 0.5): team, st.cell_key("units", "own", 0.5): loc}
+    v = st.local_verdict(s, x, 0, "units", "own", None if cond == "no_discount" else 0.5)
+    assert v["reading"] == "no_help" and v["failed"] == [cond], v
+    if cond == "not_reproducible":
+        s[st.cell_key("units", "own", 0.5)]["reproducible"] = True
+        assert st.local_verdict(s, x, 0, "units", "own", 0.5)["reading"] == "helps"
+
+
+def test_no_k1i_cell_changes_any_reading() -> None:
+    """Director's addition: `k1i` is computed in every cell, marked reported, and never decides `units_signal`,
+    `terms_relation` or `local_credit`: replacing every k1i cell (zeros, team's, a strong signal, noise) or the
+    k1i neighbour sets leaves all three unchanged."""
+    import numpy as np
+
+    from tokenomics.train import m6_signal_terms as st
+
+    for kw in ({"m": 32, "P": 12, "a_u": 0.12}, {"m": 32, "P": 3, "a_u": 1.0, "a_r": 1.0, "d_r": "orth"}):
+        rows, sc, worlds = _synth(**kw)
+        _keys, x = st.family_estimates(rows, sc, worlds, "G")
+        base = st.family_reading(0, x)
+        assert all(not c["deciding"] for c in base["cells"].values() if c["rule"] == "k1i")
+        assert all(c["deciding"] for c in base["cells"].values() if c["rule"] != "k1i")
+        three = ("units_signal", "terms_relation", "local_credit")
+        rng = np.random.default_rng(9)
+        for plant in ("zeros", "team", "strong", "noise"):
+            y = dict(x)
+            for k in [k for k in x if k.split("|")[1] == "k1i"]:
+                team = x[k.replace("|k1i|", "|team|")]
+                y[k] = {"zeros": np.zeros_like(team), "team": team, "strong": 50.0 * np.ones_like(team),
+                        "noise": rng.normal(size=team.shape) * 10}[plant]
+            alt = st.family_reading(0, y)
+            assert {k: alt[k] for k in three} == {k: base[k] for k in three}, plant
+        every = {p: [q for q in worlds["w000"]["producers"] if q != p] for p in worlds["w000"]["producers"]}
+        w2 = {w: {**v, "k1i": every} for w, v in worlds.items()}
+        alt = st.readings(rows, sc, w2)["families"]["gates"]
+        assert {k: alt[k] for k in three} == {k: base[k] for k in three}
+
+
+def _write_run(out: Path, rows: list[dict], sc: Callable, worlds: dict, dry_run: bool = True) -> None:
+    """A run directory from synthetic rows: plan.json, segments, score npz (the collect / recompute input)."""
+    import json
+    from dataclasses import asdict
+
+    import numpy as np
+
+    from tokenomics.train import m6_signal_terms as st
+
+    cfg = st.STConfig(world_episodes=len(worlds), siblings=4, sets=["G"], horizon=rows[0]["horizon"])
+    lst = sorted({(r["world"], r["episode"]) for r in rows})
+    (out / "plan.json").parent.mkdir(parents=True, exist_ok=True)
+    (out / "plan.json").write_text(json.dumps({"format": "m6-signal-terms-plan-v1", "config": asdict(cfg),
+                                               "config_sha256": st.config_hash(cfg), "dry_run": dry_run,
+                                               "lists": {"read": [list(x) for x in lst]}, "worlds": worlds}))
+    for r in rows:
+        cyc, ag, s = sc(r)
+        sp = st.score_path(out, "G", r["world"], r["episode"], r["sibling"])
+        sp.parent.mkdir(parents=True, exist_ok=True)
+        np.savez(sp, format=np.asarray(st.SCORE_FORMAT), cycle=cyc.astype(np.int32), agent=ag.astype(str),
+                 score=s.astype(np.float32))
+        rr = {**r, "scores": str(sp.relative_to(out)), "scores_sha256": st._sha256(sp)}
+        rp = st.row_path(out, "G", r["world"], r["episode"], r["sibling"])
+        rp.parent.mkdir(parents=True, exist_ok=True)
+        rp.write_text(json.dumps(rr))
+
+
+def test_finalize_writes_the_reading_and_recompute_matches(tmp_path: Path) -> None:
+    import json
+
+    from tokenomics.train import m6_signal_terms as st
+
+    rows, sc, worlds = _synth(8, 3, a_u=1.0, a_r=1.0, T=4)
+    out = tmp_path / "run"
+    _write_run(out, rows, sc, worlds)
+    assert st.finalize(out, {"dry_run": True}) == 0
+    doc = json.loads((out / "reading.json").read_text())
+    assert doc["status"] == "valid" and doc["note"] == "not a reading (dry run)"
+    g = doc["families"]["gates"]
+    assert g["units_signal"]["reading"] in ("team", "local_only", "none")
+    assert set(g["local_credit"]) == {"units", "rundown"} and set(g["local_credit"]["units"]) == {"own", "k1"}
+    assert set(g["cells"]) == {st.cell_key(t, r, gm) for t, r in st.cells() for gm in st.GAMMAS}
+    assert set(g["term_shares"]["g0.5"]) == {"units", "rundown", "starving", "residual"}
+    assert doc["phi_consistency"]["rule"].startswith("gates")
+    res = (out / "RESULT.md").read_text()
+    assert "not a reading (dry run)" in res and "## What it leads to (design.md D7)" in res
+    assert st.main(["--mode", "recompute", "--out-dir", str(out)]) == 0
+    doc["families"]["gates"]["cells"][st.cell_key("units", "team", 0.5)]["median_cos"] += 1e-6
+    (out / "reading.json").write_text(json.dumps(doc))
+    assert st.recompute(out) == 2
+    # a row that breaks D8 (Φ is not the sum of its terms): invalid, no reading, exit 2
+    rp = st.row_path(out, "G", rows[0]["world"], rows[0]["episode"], 0)
+    r = json.loads(rp.read_text())
+    r["rewards"][1] += 1e-9
+    rp.write_text(json.dumps(r))
+    assert st.finalize(out, {"dry_run": True}) == 2
+    doc = json.loads((out / "reading.json").read_text())
+    assert doc["status"] == "invalid" and doc["families"] is None
+    assert any("recorded Φ is not" in p for p in doc["problems"])
+    assert st.recompute(out) == 2
+
+
+def test_a_row_without_weights_is_invalid() -> None:
+    from tokenomics.train import m6_signal_terms as st
+
+    rows, _sc, _w = _synth(1, 2, T=3)
+    assert st.row_problems(rows[0]) == []
+    r = {k: v for k, v in rows[0].items() if k != "weights"}
+    assert any("no Φ weights recorded" in p for p in st.row_problems(r))
+
+
+def test_leads_to_follows_d7() -> None:
+    from tokenomics.train import m6_signal_terms as st
+
+    def doc(gu: str, gr: str, ru: str, helps: bool = False, holds: bool = True) -> dict:
+        lc = {"units": {"own": {"reading": "helps" if helps else "no_help"}}}
+        return {"phi_consistency": {"holds": holds},
+                "families": {"gates": {"units_signal": {"reading": gu}, "terms_relation": {"reading": gr},
+                                       "local_credit": lc},
+                             "replenish": {"units_signal": {"reading": ru}, "terms_relation": {"reading": "undefined"},
+                                           "local_credit": {}}}}
+
+    assert "Input buying reads" in st.leads_to(doc("none", "undefined", "team"))[0]
+    assert "aligned" in st.leads_to(doc("team", "aligned", "none"))[0]
+    assert "goes to the user" in st.leads_to(doc("local_only", "opposed", "none"))[0]
+    assert "closed at 12 producers" in st.leads_to(doc("none", "undefined", "none"))[0]
+    assert any("gates / units / own" in x for x in st.leads_to(doc("none", "undefined", "none", helps=True)))
+    assert "not interpreted" in st.leads_to(doc("team", "aligned", "team", holds=False))[0]
+
+
+@needs_models
+def test_the_dry_run_writes_a_reading_marked_not_a_reading_and_recompute_matches(dry_run: Path) -> None:
+    import json
+
+    from tokenomics.train import m6_signal_terms as st
+
+    doc = json.loads((dry_run / "reading.json").read_text())
+    assert doc["note"] == "not a reading (dry run)" and doc["status"] == "valid"
+    assert set(doc["families"]) == {"gates", "replenish"}
+    assert all(v["units_signal"] is None and "fewer than 4 seeds" in v["reason"] for v in doc["families"].values())
+    assert "not a reading (dry run)" in (dry_run / "RESULT.md").read_text()
+    assert st.main(["--mode", "recompute", "--out-dir", str(dry_run)]) == 0
+
+
+def test_units_signal_reads_the_99th_percentile() -> None:
+    """Reading 1 counts a cell only above the null's 99th percentile: reproducible at the 95th is not enough."""
+    from tokenomics.train import m6_signal_terms as st
+
+    def stats(team95: bool, team99: bool, own99: bool) -> dict:
+        return {st.cell_key("units", r, g): {"reproducible": team95 if r == "team" else True,
+                                             "passes_q99": (team99 if r == "team" else own99),
+                                             "seeds_needed_per_half": 48, "noise_rms": 1.0}
+                for r in st.RULES for g in st.GAMMAS}
+
+    assert st.units_signal(stats(True, False, False))["reading"] == "none"
+    assert st.units_signal(stats(True, False, True))["reading"] == "local_only"
+    assert st.units_signal(stats(True, True, True))["reading"] == "team"
+    s = stats(False, False, False)
+    s[st.cell_key("units", "team", 0.99)]["passes_q99"] = True  # 0.99 is not one of reading 1's discounts
+    assert st.units_signal(s)["reading"] == "none"
+
+
+def test_reproducible_is_strictly_above_the_null_quantiles() -> None:
+    """A median just below the null's 95th percentile is not reproducible (found among cells with a weak planted
+    signal of growing size)."""
+    import numpy as np
+
+    from tokenomics.train import m6_signal_terms as st
+
+    near = 0
+    for sd in range(300):
+        x = np.random.default_rng(sd).normal(size=(8, 4)) + 0.02 * (sd % 50) * np.eye(4)[0]
+        c = st.cell_stats(x, 0, "units", "team", 0.5)
+        assert c["reproducible"] == (c["median_cos"] > c["null_q95"])
+        assert c["passes_q99"] == (c["median_cos"] > c["null_q99"])
+        if c["null_q95"] - 0.05 < c["median_cos"] <= c["null_q95"]:
+            near += 1
+            assert not c["reproducible"]
+    assert near >= 1
+
+
+def test_local_credit_needs_the_interval_not_the_point_cosine() -> None:
+    """A positive point cosine whose 95% interval holds 0 fails the agreement condition."""
+    import numpy as np
+
+    from tokenomics.train import m6_signal_terms as st
+
+    rng = np.random.default_rng(6)
+    team = np.eye(5)[0] + 0.01 * rng.normal(size=(20, 5))
+    loc = np.eye(5)[1] + 0.1 * np.eye(5)[0] + rng.normal(size=(20, 5))
+    s = {st.cell_key("units", r, 0.5): {"reproducible": True, "seeds_needed_per_half": 48 if r == "team" else 12,
+                                         "median_cos": 0.9, "null_q95": 0.5} for r in ("team", "own")}
+    x = {st.cell_key("units", "team", 0.5): team, st.cell_key("units", "own", 0.5): loc}
+    v = st.local_verdict(s, x, 0, "units", "own", 0.5)
+    assert v["cos_with_team"]["cos"] > 0 and v["cos_with_team"]["lo"] < 0
+    assert v["failed"] == ["cosine_with_team_not_above_zero"]
+
+
+def test_local_credit_reads_at_reading_twos_discount_first() -> None:
+    from tokenomics.train import m6_signal_terms as st
+
+    s = {st.cell_key(t, "team", g): {"reproducible": True} for t in st.LOCAL_TERMS for g in st.GAMMAS}
+    assert st.local_gamma(s, "units", {"gamma": 0.8}) == 0.8
+    assert st.local_gamma(s, "units", {"gamma": None}) == 0.5
+    s[st.cell_key("units", "team", 0.5)]["reproducible"] = False
+    assert st.local_gamma(s, "units", {"gamma": None}) == 0.8
+    assert st.local_gamma({k: {"reproducible": False} for k in s}, "units", {"gamma": None}) is None
+
+
+def test_the_consistency_check_needs_both_short_discounts() -> None:
+    from tokenomics.train import m6_signal_terms as st
+
+    def gp(a: bool, b: bool) -> dict:
+        return {"g0.5": a, "g0.8": b, "g0.95": True, "g0.99": True}
+
+    assert st.phi_consistency(gp(True, True))["holds"] is True
+    assert st.phi_consistency(gp(True, False))["holds"] is False
+    assert st.phi_consistency(gp(False, True))["holds"] is False
+    assert st.phi_consistency(None) is None
+
+
+def test_cell_stats_pins_the_null_the_debiasing_and_seeds_needed() -> None:
+    """Review r1: the null is m6_power.detection's at m // 2 per half on the row-space coordinates (95th exact, 99th
+    from the same draws); μ̂ = sqrt(max(0, |x̄|² − Σ|x − x̄|² / (m (m − 1)))) exactly; seeds needed = n80 at μ̂ (not the
+    raw mean norm) on the cell's own stream."""
+    import math
+
+    import numpy as np
+
+    from tokenomics.train import m6_credit_horizon as ch
+    from tokenomics.train import m6_power as pw
+    from tokenomics.train import m6_signal_terms as st
+
+    x5 = np.asarray([[1.0, 2.0], [0.5, -1.0], [2.0, 0.0], [-1.0, 1.5], [0.0, 0.5]])
+    mu = x5.mean(0)
+    want = math.sqrt(max(0.0, float(mu @ mu) - float(((x5 - mu) ** 2).sum()) / (5 * 4)))
+    assert st.debiased_mean_norm(x5) == want and want > 0
+    assert st.debiased_mean_norm(x5) != math.sqrt(max(0.0, float(mu @ mu) - float(((x5 - mu) ** 2).sum()) / 25))
+
+    x = np.random.default_rng(11).normal(size=(10, 20)) + 0.6 * np.eye(20)[0]  # K > m: the reduction is active
+    c = st.cell_stats(x, 1, "rundown", "k1", 0.8)
+    rc = ch.row_space_coords(x)
+    assert rc.shape == (10, 10)
+    assert c["per_half"] == 5
+    assert c["null_q95"] == pw.detection(rc, 0.0, 5, st._rng(1, "rundown", "k1", 0.8, "null"))[1]
+    null = st.null_draws(rc, 5, st._rng(1, "rundown", "k1", 0.8, "null"))
+    assert c["null_q99"] == float(np.quantile(null, 0.99))
+    mh, raw = st.debiased_mean_norm(x), float(np.linalg.norm(x.mean(0)))
+    assert c["mean_norm_debiased"] == mh and c["mean_norm"] == raw and mh < raw
+    n, powers = pw.n80(x, mh, st._rng(1, "rundown", "k1", 0.8, "n80"))
+    assert (c["seeds_needed_per_half"], c["power"]) == (n, powers)
+    assert pw.n80(x, raw, st._rng(1, "rundown", "k1", 0.8, "n80")) != (n, powers)
+
+
+def test_boot_cos_is_the_95_percent_interval_of_paired_draws() -> None:
+    import numpy as np
+
+    from tokenomics.train import m6_power as pw
+    from tokenomics.train import m6_signal_terms as st
+
+    rng = np.random.default_rng(12)
+    a, b = rng.normal(size=(15, 6)) + np.eye(6)[0], rng.normal(size=(15, 6)) + 0.5 * np.eye(6)[0]
+    got = st.boot_cos(a, b, np.random.default_rng(5))
+    w = np.random.default_rng(5).multinomial(15, [1 / 15] * 15, size=st.BOOT_DRAWS) / 15
+    bc = pw._cos_rows(w @ a, w @ b)
+    assert (got["lo"], got["hi"]) == tuple(float(q) for q in np.quantile(bc, [0.025, 0.975]))
+    assert got["draws"] == 2000 and st.BOOT_CI == 0.95
+    assert got["cos"] == float(pw._cos_rows(a.mean(0)[None], b.mean(0)[None])[0])
+
+
+def test_relation_gamma_reaches_099() -> None:
+    from tokenomics.train import m6_signal_terms as st
+
+    s = {st.cell_key(t, "team", g): {"reproducible": g == 0.99} for t in st.LOCAL_TERMS for g in st.GAMMAS}
+    assert st.relation_gamma(s) == 0.99
+    s[st.cell_key("units", "team", 0.8)]["reproducible"] = True
+    s[st.cell_key("rundown", "team", 0.8)]["reproducible"] = True
+    assert st.relation_gamma(s) == 0.8
+
+
+def test_siblings_with_other_producer_orders_and_recompute_without_a_reading_are_refused(tmp_path: Path) -> None:
+    from tokenomics.train import m6_signal_terms as st
+
+    rows, sc, worlds = _synth(1, 3, T=3)
+    rows[1] = {**rows[1], "producers": list(reversed(rows[1]["producers"]))}
+    with pytest.raises(ValueError, match="different orders"):
+        st.family_estimates(rows, sc, worlds, "G")
+    assert st.main(["--mode", "recompute", "--out-dir", str(tmp_path / "nothing")]) == 2
