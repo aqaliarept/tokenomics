@@ -91,3 +91,13 @@ except timing. Director decision, recorded in notes/user-decisions.md:
 - **One architecture for every reading row, the screen's:** the 64 arm64 reading rows are set aside unread
   with their hashes, like the 256 RunPod rows, and every reading row is played on the x86 worker.
 - **Plan unchanged.** Nothing is cut.
+
+## Addendum 3 (2026-11-28): the account's dedicated-core quota
+
+Hetzner refused `ccx53` and `ccx43` in hel1, fsn1 and nbg1 with `dedicated core limit exceeded`: the
+account's quota of dedicated cores is below 16. Nothing was created or billed. Director decision: the worker
+is `ccx33` (8 dedicated vCPU, 8 driver workers; about 75 minutes plus the build, about 11 vCPU-h by the x86
+timing). If `ccx33` is refused too, `cpx51` (16 shared vCPU, 16 driver workers) is allowed for this one run:
+shared cores change the wall time, not a row. Every other condition of Addendum 2 holds, with the cap at
+40 vCPU-h of worker life (5 h at 8 vCPU, 2.5 h at 16). If both are refused, the user is asked to raise the
+quota.

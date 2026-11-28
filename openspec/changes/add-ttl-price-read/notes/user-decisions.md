@@ -36,6 +36,10 @@
   architecture. After the reading, both set-aside sets are compared with their replays (RunPod x86 against
   Hetzner x86; arm64 against Hetzner x86), reported and never deciding. The user's instruction to use Hetzner
   stands; no shared hworker script, snapshot or firewall is changed for this run.
+- 2026-11-28 (**director decision**, reported to the user): Hetzner refused 32 and 16 dedicated vCPU
+  (`dedicated core limit exceeded`, an account quota). The read runs on `ccx33` (8 dedicated vCPU), or on
+  `cpx51` (16 shared vCPU) if that is refused too; the cap stays 40 vCPU-h and Addendum 2's other conditions
+  hold. Raising the quota is the user's action and is not needed for this run.
 - **Planning assumptions the user has not been asked about** (raise them if they matter):
   - The estimate is about 13.5 vCPU-h, above the 10 named in the question: the 42-producer learned-stack
     episodes took 96 s in EXP-0137, and three TTLs are played.
