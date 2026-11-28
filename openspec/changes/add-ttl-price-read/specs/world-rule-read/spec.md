@@ -1,0 +1,67 @@
+# Spec Delta
+
+## Purpose
+
+Defines how the cost of a world rule, such as the order TTL, is measured without changing the rule: which worlds
+are played, how values of the rule are compared, and what the result may and may not be used for.
+
+## ADDED Requirements
+
+### Requirement: A rule read changes no rule
+A world-rule read SHALL NOT change the default value of the rule, a registry, a roster, a champion or a gate
+parameter file, and SHALL NOT train or re-tune a policy.
+
+#### Scenario: Read completes
+- **WHEN** the read finishes with any reading
+- **THEN** the default rule value and every gate file are as before the run, and no checkpoint was written
+
+### Requirement: Worlds are selected under the default rule
+The worlds of a rule read SHALL be selected under the rule's default value, from the reference stack's episodes
+and offline measures only, before any episode under another value is played.
+
+#### Scenario: Selection is frozen first
+- **WHEN** an episode under a non-default value is built
+- **THEN** it is built from a selection file whose hash was recorded before any such episode ran
+
+### Requirement: Rule values are compared on the same world-episodes
+Every value of the rule SHALL be played on the same world-episodes with the same draw keys, and a comparison
+between values SHALL be paired by world.
+
+#### Scenario: Demand differs between values
+- **WHEN** a world-episode's demand digest under one value differs from its digest under another
+- **THEN** the run is marked `invalid` and gives no reading
+
+#### Scenario: Paired gain
+- **WHEN** the gain of a value over the default is reported
+- **THEN** it is the mean over worlds of each world's own difference, with its floor from the spread of those
+  differences
+
+### Requirement: Both stacks play every value
+A rule read SHALL play the candidate and the reference stack under every value, and SHALL report each stack's
+gain and the candidate's gap to the reference under each value.
+
+#### Scenario: Gap under a non-default value
+- **WHEN** the read completes
+- **THEN** the candidate's gap to the reference is read under each value by the registered rule, with the
+  side-effect guards
+
+### Requirement: The result states what the stacks were built for
+The result of a rule read SHALL state that both stacks were built under the default value, and SHALL describe
+the measured gain as what the rule change gives without re-tuning or retraining.
+
+#### Scenario: Result written
+- **WHEN** the result reports a gain under a non-default value
+- **THEN** it names which parts of each stack were tuned or trained under the default, and does not present the
+  gain as the outcome of adopting the new value
+
+### Requirement: Rule read readings are pre-registered on fresh worlds
+The worlds, values, arms, readings and floors SHALL be frozen under a content hash before any data, and the
+worlds SHALL be disjoint by construction from every earlier world set.
+
+#### Scenario: Unpinned run
+- **WHEN** a real run starts and the pre-registration's hash does not match the pinned value
+- **THEN** the run refuses to start
+
+#### Scenario: A reserved world is drawn
+- **WHEN** a drawn world's seed or one of its episode seeds belongs to an earlier world set or stage
+- **THEN** that draw is skipped and recorded

@@ -1,0 +1,48 @@
+# Sizing
+
+**Tranche: 20 vCPU-h** for the whole change, billed, setup included. Set under the user's authority of
+2026-11-27 (up to 100 vCPU-h per day without asking). The user may lower it.
+
+## Rates (EXP-0137 as run, at TTL 2)
+- Learned stack: about 9 s per 12-producer episode; about 96 s per 42-producer episode at horizon 200.
+- Bar: about 1.2 s and 20 s.
+- At TTL 3 and 4 more orders stay alive, so episodes may be slower (**unmeasured**; the timing seed times TTL 4).
+
+## Runs
+
+| Task | Content | Profile | Estimate vCPU-h | Stop |
+|---|---|---|---|---|
+| 2.1 | Timing seed: one world per size, both arms, TTL 2 and 4, one episode | cpu4 | 0.5 | 1.0 |
+| 3.1 | The read: bar screen at TTL 2, selection, both arms at TTL 2, 3, 4 | cpu32 | ≈ 13 | min(1.5 × the timed estimate, what is left of the tranche) |
+| **Total** | | | **≈ 13.5** | **20** |
+
+Stops count from job start; abort after 5 minutes of setup and retry once on a fresh pod (terminate and
+recreate if the pod lands on host 185.226.156.244). Created CPU pods have no volume: pull segments as they
+finish.
+
+## Default sizes
+
+| Part | Runs | CPU-seconds |
+|---|---:|---:|
+| Bar screen at TTL 2: about 80 draws at 12 and 40 at 42, × 2 episodes × 2 replicates | 480 | 2,700 |
+| Learned stack at 12: 48 worlds × 2 × 2 × 3 TTLs | 576 | 5,200 |
+| Learned stack at 42: 24 worlds × 2 × 2 × 3 TTLs | 288 | 27,600 |
+| Bar at 12: 48 × 2 × 2 × 3 | 576 | 700 |
+| Bar at 42: 24 × 2 × 2 × 3 | 288 | 5,800 |
+| **Total** | | **≈ 42,000 (11.7 CPU-h)** |
+
+On 32 workers that is about 22 minutes plus setup: about 12.5 billed vCPU-h, about 13 if TTL 4 episodes run
+10% slower.
+
+## The size rule (frozen in the pre-registration before the timing seed)
+
+1. Compute the billed estimate from the timing seed's costs at the default sizes, with each TTL's own cost
+   (TTL 3 taken as the mean of TTL 2 and 4).
+2. The read may plan at most (tranche − billed so far) / 1.5.
+3. If it does not fit, cut in this order:
+   1. the worlds at 42 producers, from 24 down to no fewer than 16;
+   2. TTL 3 at 42 producers (TTL 2 and 4 stay);
+   3. the worlds at 12 producers, from 48 down to no fewer than 36.
+4. Never cut: either arm, TTL 2 or TTL 4, the bar screen.
+5. **Floor:** 36 worlds at 12 producers and 16 at 42. If the rule cannot hold them, the read does not run and
+   the implementer reports the shortfall and the cost of the default sizes.
