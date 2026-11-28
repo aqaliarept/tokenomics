@@ -71,3 +71,23 @@ read is finished there. Director decision, recorded in notes/user-decisions.md:
 - **One architecture for every reading row.** The 256 reading rows saved from the RunPod pod (x86) are moved
   out of the run directory unread and every reading row is played on the Hetzner worker (arm64). The screening
   rows and the selection lock stay: screening rows select worlds and never enter a reading.
+
+## Addendum 2 (2026-11-28): arm64 is too slow, the read moves to an x86 Hetzner worker
+
+The first Hetzner attempt (`cax41`, arm64) was stopped at the estimate check and the worker destroyed
+(notes/3.1.md): after 64 reading rows at 42 producers the learned stack ran 5.1× slower per job than on the
+x86 timing seed and the bar 2.1× slower, so the whole read projected to about 2.76 hours, over the 2.5 hour
+cap. Billed: 0.305 h, 4.88 vCPU-h. The dry rows (horizon 12) were equal between x86 and arm64 in every field
+except timing. Director decision, recorded in notes/user-decisions.md:
+
+- **Worker:** one dedicated-vCPU x86 Hetzner worker with 32 vCPU (`ccx53`), 32 driver workers; `ccx43`
+  (16 vCPU) if the account cannot create 32. Not a shared-vCPU type: the run holds every core at full load.
+  The environment is built on a plain x86 image for this run only. The worker stays tailnet-only, and no
+  shared script, snapshot or firewall is changed.
+- **Cap:** 40 vCPU-h of worker life from creation (1.25 h at 32 vCPU, 2.5 h at 16), environment build
+  included. After the first reading segments finish, the stop is min(1.5 × the estimate from the measured
+  rate, the cap); an estimate above the cap goes to the director first. Expected: about 12 vCPU-h plus the
+  build.
+- **One architecture for every reading row, the screen's:** the 64 arm64 reading rows are set aside unread
+  with their hashes, like the 256 RunPod rows, and every reading row is played on the x86 worker.
+- **Plan unchanged.** Nothing is cut.
