@@ -1633,3 +1633,39 @@ across agents (≈ 1.1 orders per agent turn), so own-turn features cannot fix i
   stages' seeds are now reserved. The gradient by reward term and the local reward share stay the next proposed step.
 - **Cost.** 9.32 vCPU-h on 16 vCPU (estimate 8.47, stop 12.70; 42-producer learned episodes ~1.6× the timing seed) +
   0.155 timing; tranche 9.48 of 15.
+
+### Which reward term does the gradient follow? (add-signal-by-term, EXP-0138)
+- **The question.** EXP-0134 found the gates' short-horizon gradient of the whole reward reproducible. Does a
+  reproducible gradient exist for consumer units alone, for the gates and for input buying? Does it point with or
+  against the run-down penalty? Does crediting each producer only its own (or its recipe neighbours') part find it
+  with less noise?
+- **Setup.** F40 + v15 at 12 producers, 96 fresh world-episodes × 4 siblings in each of two sets:
+  - set G: the gates explore at the v9 temperatures;
+  - set R: input buying explores, with σ_r frozen from EXP-0127 at a target |Δfrac| of 0.02;
+  - every other head plays as deployed.
+  The 256-direction projected E3 scores were read per term (units, rundown, starving, Φ), per credit rule (`team`,
+  `own`, `k1`; `k1i` reported only) and per γ (0.5, 0.8, 0.95, 0.99). The split-half rule and the readings were
+  frozen in v28.
+- **Result: `units_signal` `none` for both families.**
+  - Gates: consumer units are never reproducible. The `team` cosines are −0.11 / −0.01 / 0.20 / 0.04, against a
+    q99 of 0.60–0.75, and `own` / `k1` do no better. Not detected above about 0.4× the run-down norm at γ 0.5
+    (detectable |μ| 21 / 28 at q95 / q99 against run-down's 71), 0.5× at 0.8, about 1× at 0.95; a smaller units
+    gradient is not excluded. Run-down is reproducible at every γ under every rule (`team` 0.98 / 0.98 / 0.91 /
+    0.67; 12 seeds per half at γ 0.5–0.95, 96 at 0.99) and carries 97% / 92% / 76% of Φ's gradient at γ 0.5 /
+    0.8 / 0.95 (the γ 0.99 shares are of a non-reproducible mean and carry no meaning).
+  - Input buying: nothing is reproducible, Φ included; units not detected above 254 / 370 (team, γ 0.5) in set
+    R's own projection (set R scores only the replenish head, so its norms are not comparable with the gates').
+    **Read at a realised |Δfrac| of 0.0148, 74% of the 0.02 target, with only 21% of the scored decisions (97,250
+    of 460,800) changing the purchase made.**
+  - `terms_relation` is `undefined` (`never_reproducible`) for both.
+  - `local_credit` is `no_help` in every deciding cell. Consumer units have no discount to compare at. For the
+    gates' run-down at γ 0.5 the test could not show help (`team` at the grid floor of 12; off the grid every rule
+    reaches 80% power at 3 per half, so the answer stands). Reported only: at γ 0.95 / 0.99 `own` cuts run-down
+    noise sharply (off-grid seeds 3 vs 12, 6 vs 96).
+  - The Φ consistency check against EXP-0134 holds (0.93 / 0.87 at γ 0.5 / 0.8; 0.02 at 0.99). No deaths.
+- **Consequence (D7).** What RL followed for the gates is run-down relief. Neither head shows a short-horizon
+  consumer-units signal above the sizes this run could detect. RL for consumer units from this policy is closed
+  at 12 producers for that reason (D7 as pre-registered), and
+  world design (the TTL) is the user's decision. No direction test follows, because no reading was positive.
+  DIAGNOSTICS 40 updated.
+- **Cost.** 4.23 vCPU-h on 16 vCPU (estimate 4.25, stop 6.38) + 0.136 timing; tranche 4.37 of 8.

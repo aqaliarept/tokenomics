@@ -1745,7 +1745,7 @@ cause; see entry 40.
 
 ## 40. Single decisions matter a lot, but whether a change helps depends on the unseen future
 
-_Status: diagnosed for F40's start at 12 producers (2026-11-27, EXP-0133), on the pre-registered readings. Credit horizon measured 2026-11-27 (EXP-0134). Random-control branch checked 2026-11-27 (EXP-0135): `no_general_gain`. Fresh contrast 2026-11-27 (EXP-0136): `gradient_beats_random`, rank clause narrow._
+_Status: diagnosed for F40's start at 12 producers (2026-11-27, EXP-0133), on the pre-registered readings. Credit horizon measured 2026-11-27 (EXP-0134). Random-control branch checked 2026-11-27 (EXP-0135): `no_general_gain`. Fresh contrast 2026-11-27 (EXP-0136): `gradient_beats_random`, rank clause narrow. Gradient by reward term 2026-11-28 (EXP-0138): `units_signal` `none` for the gates and for input buying; the gates' gradient follows run-down._
 
 **Problem (plain English):**
 - A policy gradient, or any learner averaging over futures, reads "flat", yet the decisions clearly change outcomes.
@@ -1842,3 +1842,60 @@ by both branches. Measure:
     the rank-margin and clustered-SE caveats. A pilot's unit gain must be judged against random-direction steps of
     the same KL, not against the base alone.
   - Not separated: the trunk / turn-head channel (all directions span the gates role with F40's shared trunk).
+- **What the gradient follows, by term (EXP-0138, add-signal-by-term; F40 + v15, 12 producers, 96 fresh
+  world-episodes × 4 siblings per set; prereg v28).**
+  - Terms: units, rundown, starving, Φ. Credit rules: `team`, `own`, `k1` (recipe neighbours; `k1i`, with
+    investment neighbours added, is reported only). Readings use the 256-direction projected E3 scores.
+  - A cell is reproducible when its median split-half cosine is above the null's q95. `units_signal` uses the
+    null's q99.
+  - **Gates (set G: the gates explore at the v9 temperatures; `units_signal` `none`).** The gradient follows
+    **run-down**.
+    - Units are reproducible in no cell:
+      - `team` γ 0.5 / 0.8 / 0.95 / 0.99: −0.11 / −0.01 / 0.20 / 0.04 (q99 0.63 / 0.60 / 0.67 / 0.75);
+      - `own`: 0.61 / 0.44 / 0.14 / 0.17 (q99 0.87 / 0.82 / 0.81 / 0.79);
+      - `k1`: 0.34 / 0.26 / 0.21 / 0.21 (q99 0.74 / 0.74 / 0.66 / 0.64).
+    - Run-down is reproducible in every cell:
+      - `team`: 0.98 / 0.98 / 0.91 / 0.67, seeds needed per half 12 / 12 / 12 / 96;
+      - `own`: 0.99 / 0.99 / 0.99 / 0.96;
+      - `k1`: 0.99 / 0.98 / 0.95 / 0.86.
+    - Starving (`team` only) is reproducible nowhere (−0.02 / 0.02 / −0.16 / −0.47).
+    - Φ under `team` is reproducible at 0.5 / 0.8 / 0.95 (0.93 / 0.87 / 0.56) and not at 0.99 (0.02). This is
+      EXP-0134's reading, the consistency check.
+    - Share of Φ's mean gradient by projection, units / run-down / starving: γ 0.5 0.02 / 0.97 / 0.01; γ 0.8
+      0.05 / 0.92 / 0.03; γ 0.95 0.18 / 0.76 / 0.06. (γ 0.99: 0.38 / 0.54 / 0.07, shares of a mean that is not
+      reproducible, debiased norm 0; no meaning.)
+    - Smallest units gradient the test would detect (80% power, 48 per half, projected norm; reviewer's run of
+      `m6_power.detection`'s construction), q95 / q99: `team` 21 / 28 (γ 0.5), 28 / 37 (0.8), 65 / 86 (0.95);
+      `own` γ 0.5 29 / 38; `k1` γ 0.5 25 / 36. Against the gates' run-down norm 71–81, units is **not detected
+      above about 0.4× run-down at γ 0.5, 0.5× at 0.8, about 1× at 0.95**; smaller is not excluded. Units `own`
+      γ 0.5 (debiased norm 10.4) would need 384 per half, about 8× this run.
+    - So the reproducible part of what EXP-0134 to EXP-0136 stepped along was run-down relief. That fits
+      EXP-0136, where the gradient's distinct edge over random directions was run-down, not units.
+    - `terms_relation` is `undefined` (`never_reproducible`).
+    - `local_credit` is `no_help` in every deciding cell. Units have no discount (`no_discount`). For run-down at
+      the pre-registered γ 0.5, `own` and `k1` have a cosine with `team` of 0.997 / 0.999, but `team` already needs
+      12 seeds, the grid's minimum, so the test could not show help (`seeds_needed_not_half_of_team`). Off the
+      grid (n = 2…12) `team`, `own`, `k1` and `k1i` all reach 80% power at 3 per half: no help at γ 0.5. Reported
+      only: at longer discounts `own` cuts run-down noise sharply (γ 0.99: 12 vs 96 on the grid, 6 vs 96 off it,
+      noise RMS 140 vs 424; γ 0.95: 3 vs 12 off grid).
+  - **Input buying (set R: input buying explores, σ_r 0.42329; `units_signal` `none`).** No cell is
+    reproducible: no term, no rule, no discount, Φ included.
+    - **Read at a realised |Δfrac| of 0.0148, 74% of the 0.02 target** (timing seed 0.0199; 77 of 384 episodes
+      below 0.01). Only 97,250 of 460,800 scored decisions (21.1%) changed the purchase made (timing 32.2%), while
+      every decision's score enters the estimate.
+    - The highest cell overall: starving `team` γ 0.8 0.52 against q95 0.86. The highest deciding units cell:
+      `k1` γ 0.95 0.43 against q95 0.81.
+    - Units not detected above 254 / 370 (`team` γ 0.5, q95 / q99) or 90 / 143 (`own` γ 0.5) in set R's
+      projected norm. Set R scores only the replenish head (`replenish_only`), set G the trunk and gates
+      (`gates_only`), each with its own projection: norms and noise are not comparable across the two sets.
+    - EXP-0127 read the whole producer gradient `absent` (every head exploring, λ / 4 reward, 24 seeds; E3 would
+      need 192 per half; replenish noise held 81% of the squared score; no discount sweep). Here input buying
+      explored alone over four discounts, and nothing was reproducible either.
+  - **New outcome branch: `none` for both families** (design.md D7 of add-signal-by-term).
+    - No short-horizon gradient for consumer units was detected in either head from this policy, above the
+      sizes listed above. The reproducible signal RL sees is the run-down penalty, through the gates.
+    - RL for consumer units from F40 + v15 is closed at 12 producers for that reason. What remains is world
+      design (the TTL), the user's decision.
+    - Check before reopening: any proposal to train for units must name a reproducible units cell. This entry's
+      cells are the baseline, with the detectable sizes above (gates: about 0.4× run-down's norm at γ 0.5; input
+      buying: 254 / 370 in its own projection, read at 74% of the target exploration).
