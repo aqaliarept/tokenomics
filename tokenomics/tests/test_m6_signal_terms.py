@@ -481,9 +481,10 @@ def test_a_reserved_world_and_a_played_episode_are_refused(inputs: Any) -> None:
     w137 = sample_worlds(ir.ATLAS_NAME, 12, 1)[0].world_id
     p = st.list_problems(inputs, {**lst, "read": [*lst["read"][1:], [w137, e0]]}, dry_run=False)
     assert any(f"{w137} is not a training world" in x for x in p)
-    # the real-run refusals: no v28 pin (task 1.4), a short source commit
+    # the real-run refusals: a short source commit; the pinned v28 and its frozen lists pass (task 1.4)
     p = st.real_run_problems(inp=inputs, source_commit="abc", lists=lst)
-    assert any("m6_prereg_v28" in x for x in p) and any("40-hex" in x for x in p)
+    assert p == ["--source-commit is not a 40-hex commit"]
+    assert st.real_run_problems(inp=inputs, source_commit="a" * 40, lists=lst) == []
     assert st.real_run_problems(inp=inputs, source_commit="a" * 40, lists=lst, prereg=[]) == []
 
 
@@ -596,16 +597,37 @@ def test_the_size_rule_cuts_96_72_48_and_refuses_below_48() -> None:
     assert 3.0 < est[96] < 3.6
 
 
-@needs_models
-def test_filters_and_real_runs_without_the_pin_are_refused(tmp_path: Path) -> None:
+@pytest.fixture
+def no_real_play(monkeypatch: pytest.MonkeyPatch) -> None:
+    """For CLI tests of non-dry modes: if a refusal regressed, the test fails in seconds instead of playing the
+    registered timing seed or read list on this box (review round 1). Only the worker pools are replaced (every task
+    is played through them); they are outside v28's code fingerprints, so the guard itself never trips the v28
+    check, and a test still sees the refusal it is about."""
+    from tokenomics.train import m6_credit_horizon as ch
     from tokenomics.train import m6_signal_terms as st
 
-    for argv in (["--mode", "run", "--horizon", "6", *_argv(tmp_path / "a")],
-                 ["--mode", "timing", "--source-commit", "a" * 40, *_argv(tmp_path / "b")]):
-        with pytest.raises(SystemExit) as e:
-            st.main(argv)
-        assert e.value.code == 2
-    assert not (tmp_path / "b").exists()
+    def stop(*_a: Any, **_k: Any) -> Any:
+        raise AssertionError("a test reached a real run")
+
+    for mod, name in ((st, "_pool"), (ch, "_pool")):
+        monkeypatch.setattr(mod, name, stop)
+
+
+@needs_models
+def test_filters_and_real_runs_without_the_pin_are_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                           no_real_play: None) -> None:
+    from tokenomics.train import m6_signal_terms as st
+
+    # without the pin (or off it) a real timing must refuse before playing; with v28 pinned it would play the timing
+    # seed, so the pin is removed / replaced here
+    for pin in (None, "0" * 64):
+        monkeypatch.setattr(st, "PREREG_V28_SHA256", pin)
+        for argv in (["--mode", "run", "--horizon", "6", *_argv(tmp_path / "a")],
+                     ["--mode", "timing", "--source-commit", "a" * 40, *_argv(tmp_path / "b")]):
+            with pytest.raises(SystemExit) as e:
+                st.main(argv)
+            assert e.value.code == 2
+        assert not (tmp_path / "b").exists()
 
 
 def test_each_set_and_sibling_draws_its_own_exploration_stream() -> None:
@@ -633,7 +655,7 @@ def test_sizes_problems_refuses_each_unfit_sizes_json() -> None:
     cfg, pin = st.STConfig(), "p" * 64
     good = _sizes(_timing(11.0))
     assert good["run"] and st.sizes_problems(good, cfg, pinned=pin) == []
-    assert st.sizes_problems(good, cfg) != []  # no v28 pinned yet (task 1.4)
+    assert st.sizes_problems(good, cfg) != []  # sized under another pin than the registered v28
     cases = {
         "dry size": ({**good, "dry_run": True}, "comes from a dry --mode size"),
         "dry timing": ({**good, "timing": {**good["timing"], "dry_run": True}}, "timing.json comes from a dry run"),
@@ -1241,3 +1263,202 @@ def test_siblings_with_other_producer_orders_and_recompute_without_a_reading_are
     with pytest.raises(ValueError, match="different orders"):
         st.family_estimates(rows, sc, worlds, "G")
     assert st.main(["--mode", "recompute", "--out-dir", str(tmp_path / "nothing")]) == 2
+
+
+# --- task 1.4: the pre-registration v28 (freeze, pin, refusals) ---
+
+
+@needs_models
+def test_freeze_rewrites_the_pinned_v28_from_the_code(inputs: Any, tmp_path: Path) -> None:
+    import json
+
+    from tokenomics.eval.provenance import sha256_file
+    from tokenomics.train import m6_signal_terms as st
+
+    assert st.PREREG_V28_SHA256 is not None and sha256_file(str(st.PREREG_V28_PATH)) == st.PREREG_V28_SHA256
+    if not _real(EXP0127_CAL):
+        pytest.skip("EXP-0127 calibration.json absent (git lfs pull)")
+    out = tmp_path / "v28.json"
+    assert st.freeze(inputs, path=out) == st.PREREG_V28_SHA256
+    assert out.read_bytes() == st.PREREG_V28_PATH.read_bytes()
+    assert st.prereg_problems() == []
+    doc = json.loads(out.read_text())
+    # what the task names: the lists, each set's exploration and σ, terms, rules, discounts, readings, size rule, SHAs
+    assert doc["frozen"] == json.loads(json.dumps(st.frozen_section(inputs)))
+    assert len(doc["frozen"]["lists"]["read"]) == 96 and len(doc["frozen"]["lists"]["timing"]) == 1
+    assert None not in doc["frozen"]["unit_scales"].values()
+    assert doc["sets"]["R"]["temps"]["replenish_sigma"] == st.EXP0127_REPLENISH_SIGMA
+    assert doc["sets"]["G"]["temps"]["replenish_sigma"] == 0.0
+    assert doc["sets"]["replenish_sigma"]["calibration_sha256"] == st.EXP0127_CALIBRATION_SHA256
+    assert doc["discounts"] == [0.5, 0.8, 0.95, 0.99] and doc["credit"]["rules"] == ["team", "own", "k1", "k1i"]
+    assert doc["credit"]["local_rules"] == ["own", "k1"] and doc["credit"]["reported_rules"] == ["k1i"]
+    assert doc["readings"]["rules"] == json.loads(json.dumps(st.reading_rules()))
+    assert doc["readings"]["rules"]["boot_quantiles"] == [0.025, 0.975]
+    assert doc["size_rule"]["config"]["size_steps"] == [96, 72, 48] and doc["size_rule"]["config"]["tranche_vcpu_h"] == 8.0
+    assert doc["stages"]["read"]["name"] == "m6-signal-terms" and doc["stages"]["timing"]["name"] == "m6-signal-terms-timing"
+    assert "m6_indep" in doc["reserved"]["sources"] and doc["reserved"]["world_seed_exempt"] == ["atlas_world"]
+    assert doc["formats"]["row"] == "m6-signal-terms-row-v2"
+    assert set(doc["code_fingerprints"]) == {"jobs", "score", "potential", "lists_and_reserved", "validity",
+                                             "size_rule", "readings"}
+    # the four planning assumptions, as written in notes/user-decisions.md
+    notes = REPO / "openspec/changes/add-signal-by-term/notes/user-decisions.md"
+    if notes.exists():
+        flat = " ".join(notes.read_text().split())
+        assert all(a in flat for a in doc["planning_assumptions"]) and len(doc["planning_assumptions"]) == 4
+
+
+def test_a_v28_off_its_pin_or_off_the_code_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+
+    from tokenomics.eval.provenance import sha256_file
+    from tokenomics.train import m6_signal_terms as st
+
+    assert st.prereg_problems(pinned="0" * 64) == ["m6_prereg_v28.json does not match its pinned SHA-256"]
+    assert st.prereg_problems(path=tmp_path / "absent.json") == ["absent.json does not match its pinned SHA-256"]
+    doc = json.loads(st.PREREG_V28_PATH.read_text())
+
+    def check(d: dict) -> list[str]:
+        p = tmp_path / "v28.json"
+        p.write_text(json.dumps(d))
+        return st.prereg_problems(path=p, pinned=sha256_file(str(p)))
+
+    assert check(doc) == []
+    edited = {**doc, "readings": {**doc["readings"], "rules": {**doc["readings"]["rules"], "units_signal_quantile": 0.95}}}
+    assert check(edited) == ["the v28 pre-registration differs from the code in ['readings.rules']"]
+    assert check({**doc, "discounts": [0.5, 0.8, 0.99]}) == ["the v28 pre-registration differs from the code in ['discounts']"]
+    assert "not a m6-prereg-v28 document" in check({**doc, "format": "m6-prereg-v27"})[0]
+    # a constant or a fingerprinted function changed in the code: the section is named
+    monkeypatch.setattr(st, "SIGNAL_Q", 0.98)
+    assert check(doc) == ["the v28 pre-registration differs from the code in ['readings.rules']"]
+    monkeypatch.undo()
+    real = st.code_fingerprints()
+    monkeypatch.setattr(st, "code_fingerprints", lambda: {**real, "potential": "0" * 64})
+    assert check(doc) == ["the v28 pre-registration differs from the code in ['code_fingerprints.potential']"]
+    monkeypatch.undo()
+    srcs = st.reserved_sources()
+    p = tmp_path / "v28.json"
+    p.write_text(json.dumps(doc))
+    assert st.prereg_problems(path=p, pinned=sha256_file(str(p)),
+                              reserved={**srcs, "m6_indep": srcs["m6_indep"] | {7}}) == [
+        "the v28 pre-registration differs from the code in ['reserved.sources']"]
+
+
+@needs_models
+def test_real_runs_refuse_other_lists_inputs_or_commits(inputs: Any, tmp_path: Path) -> None:
+    import json
+    from dataclasses import replace
+
+    from tokenomics.train import m6_signal_terms as st
+
+    frozen = json.loads(st.PREREG_V28_PATH.read_text())["frozen"]
+    cfg = st.STConfig()
+    lst = st.fresh_lists(inputs.train_worlds, cfg)
+    assert st.frozen_problems(frozen, inputs, lst) == []
+    for n in (72, 48):  # the size rule's cuts: prefixes
+        assert st.frozen_problems(frozen, inputs, st.fresh_lists(inputs.train_worlds, replace(cfg, world_episodes=n))) == []
+    rr = lst["read"]
+    assert st.frozen_problems(frozen, inputs, {**lst, "read": rr[:50]}) == [
+        "the read list (50) is not a registered prefix of v28's (96)"]
+    assert st.frozen_problems(frozen, inputs, {**lst, "read": [rr[1], rr[0], *rr[2:]]}) == [
+        "the read list (96) is not a registered prefix of v28's (96)"]
+    assert st.frozen_problems(frozen, inputs, {**lst, "timing": [[rr[0][0], 1]]}) == [
+        "the timing list differs from v28's"]
+    # a frozen section the inputs no longer rebuild (another list seed, other weights)
+    other = {**frozen, "lists": {**frozen["lists"], "read": st.read_list(inputs.train_worlds, replace(cfg, sample_seed=1))}}
+    assert "the frozen lists of v28 differs from what the inputs rebuild" in st.frozen_problems(other, inputs, lst)
+    w = {**frozen, "weights": {**frozen["weights"], "lam": 1.0}}
+    assert st.frozen_problems(w, inputs, lst) == ["the frozen weights of v28 differs from what the inputs rebuild"]
+    # the real-run gate applies the frozen check itself (v28 read from the pinned file)
+    assert st.real_run_problems(inp=inputs, source_commit="a" * 40, lists={**lst, "read": rr[:50]}) == [
+        "the read list (50) is not a registered prefix of v28's (96)"]
+    assert st.real_run_problems(inp=inputs, source_commit="a" * 40, lists={**lst, "timing": [[rr[0][0], 1]]}) == [
+        "the timing list differs from v28's"]
+    # an input hash mismatch, a short commit
+    bad = replace(inputs, turn_models=inputs.start_models)
+    p = st.real_run_problems(inp=bad, source_commit="a" * 40, lists=lst)
+    assert p == ["--turn-models is not EXP-0126's models.pt"]
+    assert st.real_run_problems(inp=inputs, source_commit="A" * 40, lists=lst) == ["--source-commit is not a 40-hex commit"]
+
+
+@needs_models
+def test_the_cli_refuses_a_real_timing_without_a_commit_and_a_dry_freeze(tmp_path: Path, no_real_play: None,
+                                                                       capsys: pytest.CaptureFixture[str]) -> None:
+    from tokenomics.train import m6_signal_terms as st
+
+    with pytest.raises(SystemExit) as e:
+        st.main(["--mode", "timing", "--workers", "1", *_argv(tmp_path / "t")])
+    assert e.value.code == 2 and not (tmp_path / "t").exists()
+    assert capsys.readouterr().err.strip() == "[signal_terms] refused: --source-commit is not a 40-hex commit"
+    # the guard itself: past every refusal, a real timing would reach run_timing and fail here, never play
+    with pytest.raises(AssertionError, match="a test reached a real run"):
+        st.main(["--mode", "timing", "--workers", "1", "--source-commit", "a" * 40, *_argv(tmp_path / "t")])
+    with pytest.raises(SystemExit) as e:
+        st.main(["--mode", "freeze", "--dry-run", *_argv(tmp_path / "f")])
+    assert e.value.code == 2
+
+
+def _other_source(*a: Any, **k: Any) -> Any:  # a stand-in with another source than any registered function
+    raise AssertionError("never called")
+
+
+@pytest.mark.parametrize("module,name,section", [
+    ("tokenomics.env.potential", "fold_sum", "potential"),
+    ("tokenomics.env.potential", "neighbour_sets", "potential"),
+    ("tokenomics.env.potential", "PotentialTracker", "potential"),
+    ("tokenomics.train.m6_stage0", "advantages", "readings"),
+    ("tokenomics.train.m6_power", "detection", "readings"),
+    ("tokenomics.train.m6_power", "n80", "readings"),
+    ("tokenomics.train.m6_signal_terms", "cell_stats", "readings"),
+    ("tokenomics.train.m6_signal_terms", "row_problems", "validity"),
+    ("tokenomics.train.m6_signal_terms", "size_rule", "size_rule"),
+    ("tokenomics.train.m6_signal_terms", "read_list", "lists_and_reserved"),
+    ("tokenomics.train.order_es_worlds", "reserved_seeds", "lists_and_reserved"),
+    ("tokenomics.train.m6_signal_terms", "play_task", "jobs"),
+    ("tokenomics.train.m6_stage0", "projection", "score"),
+    ("tokenomics.train.m6_onpolicy", "decision_logp", "score"),
+    ("tokenomics.train.m6_onpolicy", "prod_parts", "score"),
+    ("tokenomics.train.m6_onpolicy", "turn_env", "score"),
+    ("tokenomics.train.m6_credit_horizon", "_int_digest", "score"),
+])
+def test_a_changed_fingerprinted_function_names_its_section(module: str, name: str, section: str,
+                                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    import importlib
+
+    from tokenomics.train import m6_signal_terms as st
+
+    before = st.code_fingerprints()
+    monkeypatch.setattr(importlib.import_module(module), name, _other_source)
+    after = st.code_fingerprints()
+    assert [k for k in before if before[k] != after[k]] == [section]
+
+
+def test_a_rewired_parts_registry_names_the_score_section(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tokenomics.train import m6_onpolicy as op
+    from tokenomics.train import m6_signal_terms as st
+
+    before = st.code_fingerprints()
+    monkeypatch.setattr(op, "PARTS", {**op.PARTS, "prod": op.fund_parts})
+    after = st.code_fingerprints()
+    assert [k for k in before if before[k] != after[k]] == ["score"]
+
+
+def test_the_grid_and_null_draws_are_frozen_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tokenomics.train import m6_power as pw
+    from tokenomics.train import m6_signal_terms as st
+
+    assert st.prereg_problems() == []
+    monkeypatch.setattr(pw, "NS", (12, 24, 48, 96, 192))
+    assert st.prereg_problems() == ["the v28 pre-registration differs from the code in ['readings.rules']"]
+
+
+@needs_models
+def test_freeze_refuses_another_exp0127_calibration(inputs: Any, tmp_path: Path) -> None:
+    from tokenomics.train import m6_signal_terms as st
+
+    fake = tmp_path / "calibration.json"
+    fake.write_text('{"temps": {"replenish_sigma": 0.42329326889848934}}')
+    with pytest.raises(st.Refused, match="not EXP-0127's calibration.json"):
+        st.freeze(inputs, path=tmp_path / "v28.json", exp0127_calibration=fake)
+    with pytest.raises(st.Refused, match="not EXP-0127's calibration.json"):
+        st.freeze(inputs, path=tmp_path / "v28.json", exp0127_calibration=tmp_path / "absent.json")
+    assert not (tmp_path / "v28.json").exists()

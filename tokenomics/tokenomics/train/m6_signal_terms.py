@@ -88,7 +88,7 @@ EXP0127_CALIBRATION_SHA256 = "a6411a35dceeb4c611595e83a0d9fd30f9761166689f2c3e09
 
 # task 1.4: the pre-registration v28 (the freeze writes it; its SHA-256 is pinned here)
 PREREG_V28_PATH = Path(__file__).resolve().parent / "registry" / "m6_prereg_v28.json"
-PREREG_V28_SHA256: str | None = None
+PREREG_V28_SHA256: str | None = "1637d2a74ee9558791a026ac507931d56c6c4697f42022f578c83a60ed218cc4"  # v28 (task 1.4)
 
 INVALID_EXIT = 2
 NOT_RUN_EXIT = 3
@@ -1206,8 +1206,11 @@ def size_rule(timing: Mapping[str, Any], cfg: STConfig, billed_so_far: float) ->
 # --- refusals (D8) ---
 
 
-def prereg_problems(path: Path | None = None, pinned: str | None = None) -> list[str]:
-    """Task 1.4's hook: a real run needs the pinned v28 whose content the code would write."""
+def prereg_problems(path: Path | None = None, pinned: str | None = None,
+                    reserved: Mapping[str, frozenset[int]] | None = None) -> list[str]:
+    """A real run needs the pinned v28 (task 1.4): present, SHA-256 equal to the pin, a v28 document, and the
+    document the code rebuilds (on v28's own `frozen` section, and the reserved sources) equal to the file; a
+    difference names its sections. The frozen section itself is checked against the inputs by `frozen_problems`."""
     from ..eval.provenance import sha256_file
 
     path = PREREG_V28_PATH if path is None else Path(path)
@@ -1216,11 +1219,12 @@ def prereg_problems(path: Path | None = None, pinned: str | None = None) -> list
         return ["no pinned m6_prereg_v28.json (task 1.4)"]
     if not path.exists() or sha256_file(str(path)) != pinned:
         return [f"{path.name} does not match its pinned SHA-256"]
-    check = REGISTERED_PREREG_CHECK
-    return [] if check is None else list(check(json.loads(path.read_text())))
-
-
-REGISTERED_PREREG_CHECK: Callable[[Mapping[str, Any]], Sequence[str]] | None = None  # task 1.4 sets it
+    doc = json.loads(path.read_text())
+    if doc.get("format") != PREREG_FORMAT or not isinstance(doc.get("frozen"), Mapping):
+        return [f"{path.name} is not a {PREREG_FORMAT} document with a frozen section"]
+    code = json.loads(json.dumps(registered_prereg_v28(doc["frozen"], reserved)))
+    diff = prereg_diff(doc, code)
+    return [f"the v28 pre-registration differs from the code in {diff}"] if diff else []
 
 
 def input_problems(inp: ch.Inputs) -> list[str]:
@@ -1257,13 +1261,387 @@ _HEX40 = re.compile(r"[0-9a-f]{40}")
 
 def real_run_problems(*, inp: ch.Inputs, source_commit: str, lists: Mapping[str, Sequence[Sequence[Any]]],
                       prereg: Sequence[str] | None = None,
-                      sources: Mapping[str, frozenset[int]] | None = None) -> list[str]:
-    """D8: the pin, the checkpoint SHA-256s, a 40-hex source commit, and the list checks (train split, earlier stages,
-    reserved worlds and episodes, recorded bars)."""
-    p = list(prereg_problems() if prereg is None else prereg) + input_problems(inp)
+                      sources: Mapping[str, frozenset[int]] | None = None,
+                      frozen: Mapping[str, Any] | None = None) -> list[str]:
+    """D8: the pin and the code's document (`prereg_problems`), the lists, unit scales, weights and timing scale the
+    inputs rebuild equal to v28's frozen section (`frozen_problems`; the read list a registered prefix), the
+    checkpoint and input SHA-256s, a 40-hex source commit, and the list checks (train split, earlier stages, reserved
+    worlds and episodes, recorded bars). With `prereg` given, the frozen section is checked only when `frozen` is."""
+    if prereg is None:
+        pre = prereg_problems(reserved=sources)
+        if not pre:
+            frozen = json.loads(PREREG_V28_PATH.read_text())["frozen"]
+    else:
+        pre = list(prereg)
+    p = pre + input_problems(inp)
     if not _HEX40.fullmatch(source_commit or ""):
         p.append("--source-commit is not a 40-hex commit")
-    return p + list_problems(inp, lists, dry_run=False, sources=sources)
+    p += list_problems(inp, lists, dry_run=False, sources=sources)
+    if frozen is not None:
+        p += frozen_problems(frozen, inp, lists)
+    return p
+
+
+# --- the pre-registration v28 (task 1.4) ---
+#
+# `registered_prereg_v28(frozen)` is the whole document from the code: every constant, threshold, rule and format
+# the run and its readings depend on, the planning assumptions and director decisions as written, the input and
+# checkpoint hashes, the reserved sources' digests and the code fingerprints. `frozen` = what the registered inputs
+# give (`frozen_section`: the read list at its registered 96, the timing seed and its cost scale, the Φ weights, each
+# listed world's unit scale). `--mode freeze` writes it; a real run rebuilds both halves and refuses on a difference.
+
+PREREG_FORMAT = "m6-prereg-v28"
+EXP0127_CALIBRATION_PATH = (Path(__file__).resolve().parents[3] / "experiments" / "EXP-0127-m6-power-onpolicy"
+                            / "artifacts" / "stage0c" / "calibration.json")  # read by `freeze` only (local)
+
+# notes/user-decisions.md, "Planning assumptions the user has not been asked about", as written
+PLANNING_ASSUMPTIONS: tuple[str, ...] = (
+    "12 producers only, and only the gates and input buying. The orderer and the turn heads are left out.",
+    "The reward's weights are not changed; its terms are read separately.",
+    "The local share follows M5's first design (commit 980c307, D2 option c) at κ = 1, with an `own` variant added.",
+    "A positive reading leads to a direction test as a separate proposal, not to training.",
+)
+
+# notes/user-decisions.md and design.md D2 / D4 / D6: the director's rulings of 2026-11-28, before any data
+DIRECTOR_DECISIONS_V28: dict[str, str] = {
+    "completion_rule": "a producer's consumer units are credited in the cycle the order completes: each producer its "
+                       "completed sub-order quantity of every consumer order completing at t; partly delivered "
+                       "units of a rejected order credit nobody (design.md D2; env.potential.PotentialTracker)",
+    "k1_deciding_k1i_reported": "the deciding local rule k1 uses recipe neighbours only; k1i (recipe + investment "
+                                "neighbours: restoration, upgrade and inventory-expansion products bought or sold) is "
+                                "computed in every cell, reported, and never read by a reading (design.md D2, D4)",
+    "d6_undefined_cases": "terms_relation reads undefined with case never_reproducible when units or run-down is "
+                          "never reproducible under team, and case no_common_discount when each is reproducible at "
+                          "some discount but never at the same one (design.md D6)",
+    "d6_reported_cross_discount": "in case no_common_discount only, the cosine of the units and run-down team "
+                                  "gradients each at its own shortest reproducible discount, with its 95% bootstrap "
+                                  "interval, is reported as reported_cross_discount (deciding false) and never "
+                                  "changes terms_relation; reading 3 then takes its discount by edge rule 3",
+}
+
+# notes/1.3.md "Edge rules chosen", approved as written (rule 2 as ruled by the director)
+READING_EDGE_RULES: tuple[str, ...] = (
+    "1 bootstrap: percentile interval over seeds, boot_draws paired draws (each draw resamples the same seeds, with "
+    "replacement, for both gradients: multinomial counts / m), the exact quantiles boot_quantiles (0.025, 0.975); "
+    "aligned iff lo > 0, opposed iff hi < 0 (strict); an endpoint exactly at 0 is unrelated",
+    "2 reading 2's discount: the shortest of gammas where units and run-down are both reproducible (q95) under team; "
+    "undefined names its case (director: never_reproducible / no_common_discount, reported_cross_discount in the "
+    "second only); a defined reading carries case null",
+    "3 reading 3's discount, per term: reading 2's if it has one; else the shortest where that term is reproducible "
+    "under team; else none, and both local rules read no_help with failed condition no_discount",
+    "4 ties: reproducible = median split-half cosine > the null's q95, strict; the same for q99",
+    "5 zero or degenerate cells: fewer than 4 seeds (2 per half) -> no statistics and no reading for the family; "
+    "every per-seed estimate 0 -> not reproducible, seeds needed none (zero gradient); zero spread with a non-zero "
+    "mean -> every split cosine 1 against a null of zero vectors, reproducible",
+    "6 null: m6_power.detection's zero-signal null (its draws, in its order) at m // 2 seeds per half (48 at 96, 36 / "
+    "24 at 72 / 48); its q95 equals detection(x, 0, m // 2, rng)[1]",
+    "7 coordinates: split-half cosines and the null on m6_credit_horizon.row_space_coords; seeds needed on the full "
+    "256 projected dimensions",
+    "8 seeds needed = m6_power.n80(x, mu, rng) per half on the grid seeds_grid_per_half; none = not detected at the "
+    "grid's last count; debiasing mu = sqrt(max(0, |x̄|² − Σ_j |x_j − x̄|² / (m (m − 1)))); mu = 0 -> none, n80 not run",
+    "9 off-grid seeds: 'at most half of team's' when team's is none (above the grid) passes a local count <= "
+    "seeds_ratio x the grid's last count; a local none fails",
+    "10 reading 1 uses signal_gammas for team, own and k1 at the q99; k1i never enters; readings 2 and 3 use q95",
+    "11 shares of Φ's gradient (reported, team, per discount): projection <g_term, g_Φ> / |g_Φ|² and norm ratio "
+    "|g_term| / |g_Φ|; residual = 1 − the three shares",
+    "12 consistency check: phi_consistency.holds iff Φ under team for the gates is reproducible at γ 0.5 and 0.8; "
+    "when it fails the readings are not interpreted",
+    "13 RNG streams: [reading_seed, family index (gates 0, replenish 1), term index, rule index, discount index, "
+    "purpose]; purposes splits 0, null 1, n80 2, boot 3; local vs team bootstrap on the local cell's indices; the "
+    "reported cross-discount cosine on [units, team, units_gamma, boot]",
+    "14 k1i cells: computed in every cell, deciding false, read by local_credit's rule under "
+    "local_credit_k1i_reported only; no reading reads them",
+    "15 D7 leads_to: 'reads units_signal' = team or local_only; the 'none for both' branch needs both families read",
+    "16 an invalid run (any collect problem): reading.json status invalid, families null, no reading from partial "
+    "rows; a dry run is marked 'not a reading (dry run)' in spec.json, reading.json and RESULT.md",
+    "17 recompute rebuilds reading.json from collect(out) (score hashes verified) and compares with "
+    "m6_credit_horizon._close (non-floats equal, floats within 1e-9 relative): MATCH of a valid run 0, MISMATCH or "
+    "invalid 2",
+    "18 RESULT.md is written by finalize only when none exists",
+)
+
+
+def _sources(fns: Sequence[Any]) -> str:
+    """sha256 of the functions' / classes' sources; a str entry (a registry's wiring, e.g. `m6_onpolicy.PARTS`) is
+    hashed as given."""
+    import inspect
+
+    return hashlib.sha256("".join(f if isinstance(f, str) else inspect.getsource(f) for f in fns).encode()).hexdigest()
+
+
+def code_fingerprints() -> dict[str, str]:
+    """sha256 of the sources that implement each registered rule or recorded quantity (any edit to one changes v28's
+    document): the job layer and the exploring policy, the per-producer terms and neighbours (env/potential.py),
+    the lists and reserved checks, validity, the size rule and the readings (with `m6_stage0.advantages`, which E3
+    generalises, and `m6_power`'s null / n80)."""
+    from ..env import potential as pot
+    from ..eval import world_space as ws
+    from . import m6_indep_read as ir
+    from . import order_es_worlds as oew
+    from . import producer_es as pe
+
+    return {
+        "jobs": _sources([explore_temps, replenish_only, load_set_models, _models, SignalPolicy, sibling_rng,
+                          score_path, row_path, play_task, world_job, world_neighbours, tasks_for, run_sets, plan_doc,
+                          op.Temps, op.OnPolicy, op.greedy_producing_policy, op.load_start, op._sigmoid,
+                          ch.load_models, ch._env_tracker, ch.reward_weights, ch.fresh_unit_scale, ch.world_bars,
+                          pe.make_job]),
+        # what every score npz holds and how the exploration streams are seeded (review round 1): the
+        # log-probability `OnPolicy._score` differentiates (`decision_logp`, `PARTS` and its three parts), the
+        # 256-direction projection, the producer features it reads, the env it plays, the streams' world digest
+        "score": _sources([op.decision_logp, f"PARTS={ {k: v.__name__ for k, v in op.PARTS.items()} }",
+                           op.prod_parts, op.fund_parts, op.accept_parts, s0.projection, g.producer_features,
+                           g.producer_context, op.turn_env, ch._int_digest]),
+        "potential": _sources([pot.PotentialWeights, pot.PotentialTerms, pot.producer_ratio, pot.PotentialTracker,
+                               pot.fold_sum, pot.investment_products, pot.producer_neighbours, pot.neighbour_sets]),
+        "lists_and_reserved": _sources([stage_names, earlier_stages, read_list, timing_list, fresh_lists,
+                                        reserved_sources, reserved_problems, list_problems, timing_scale,
+                                        frozen_section, ch.round_robin, ch.seed_problems, ch.split_problems,
+                                        ch.bar_problems, oew.reserved_seeds, ir.earlier_stages, ir.confirmation_seeds,
+                                        ws.episode_seeds]),
+        "validity": _sources([row_problems, collect, row_signature, set_summary, finalize, _plan, sizes_problems,
+                              real_run_problems, input_problems, ch.input_problems, prereg_problems, frozen_problems,
+                              registered_config, _apply_filters]),
+        "size_rule": _sources([estimate, size_rule, run_timing, ch._rounds]),
+        "readings": _sources([cells, credit_matrix, reward_streams, returns_to_go, e3_advantages, npz_scores,
+                              seed_estimate, family_estimates, null_draws, debiased_mean_norm, _rng, cell_stats,
+                              boot_cos, _seeds_ok, units_signal, relation_gamma, terms_relation, local_gamma,
+                              local_verdict, term_shares, family_reading, _realised, readings, phi_consistency,
+                              reading_doc, recompute, leads_to, s0.advantages, s0._returns_to_go, pw._cos_rows,
+                              pw.detection, pw.noise_rms, pw.n80, pw.per_seed_estimates, ch.row_space_coords,
+                              ch.split_half_cosines, ch._close, ch._gkey]),
+    }
+
+
+def _digest(xs: Any) -> str:
+    return hashlib.sha256(json.dumps(sorted(xs), separators=(",", ":")).encode()).hexdigest()
+
+
+def frozen_section(inp: ch.Inputs) -> dict[str, Any]:
+    """What the registered inputs give at the registered config: the read list at `size_steps[0]` (96), the timing
+    seed and its cost scale, the Φ weights at the registered horizon, and each listed world's unit scale (horizon /
+    the mean of its recorded EXP-0110 bars; a world without a bar is recorded as null and refused by `bar_problems`)."""
+    cfg = STConfig()
+    lists = fresh_lists(inp.train_worlds, cfg)
+    scales: dict[str, float | None] = {}
+    for w in sorted({str(w) for xs in lists.values() for w, _e in xs}):
+        try:
+            scales[w] = ch.fresh_unit_scale(inp.cal, w, cfg.horizon, False)[0]
+        except ch.Refused:
+            scales[w] = None
+    return json.loads(json.dumps({
+        "lists": {k: [[str(w), int(e)] for w, e in v] for k, v in lists.items()},
+        "timing_scale": timing_scale(inp, cfg, lists["timing"]),
+        "weights": ch.reward_weights(inp.cal, cfg.horizon), "unit_scales": scales}))
+
+
+def frozen_problems(frozen: Mapping[str, Any], inp: ch.Inputs, lists: Mapping[str, Sequence[Sequence[Any]]]
+                    ) -> list[str]:
+    """The inputs must rebuild v28's frozen section exactly (each differing key named), and the run's lists must be
+    v28's: the timing seed equal, the read list a prefix of the frozen one at a registered size (sizing.md's cut)."""
+    code = frozen_section(inp)
+    p = [f"the frozen {k} of v28 differs from what the inputs rebuild" for k in sorted(set(code) | set(frozen))
+         if code.get(k) != frozen.get(k)]
+    fl = frozen.get("lists") or {}
+    for name, xs in lists.items():
+        got = [[str(w), int(e)] for w, e in xs]
+        want = fl.get(name)
+        if want is None:
+            p.append(f"v28 freezes no {name!r} list")
+        elif name == "read":
+            if len(got) not in STConfig().size_steps or got != want[:len(got)]:
+                p.append(f"the read list ({len(got)}) is not a registered prefix of v28's ({len(want)})")
+        elif got != want:
+            p.append(f"the {name} list differs from v28's")
+    return p
+
+
+def registered_prereg_v28(frozen: Mapping[str, Any], reserved: Mapping[str, frozenset[int]] | None = None
+                          ) -> dict[str, Any]:
+    """The v28 document from the code, with the given frozen section (`frozen_section` for a freeze, the file's own
+    for a check) and the reserved sources (`reserved_sources()` for a real run)."""
+    from ..eval.gate import DEFAULT_PARAMS
+    from ..eval.provenance import sha256_file
+    from ..eval.registry import REGISTRY_V1, REGISTRY_V2
+    from . import m6_fork_audit as fa
+    from . import m6_imitation as im
+    from . import m6_indep_read as ir
+    from . import m6_mappo as mp
+
+    cfg = STConfig()
+    src = reserved_sources() if reserved is None else reserved
+    x, y = mp.side_effect_xy()
+    return {
+        "format": PREREG_FORMAT, "change": TAG,
+        "task": "1.4 (frozen before any data; the timing seed 2.1 and the diagnostic 3.1 run under it)",
+        "policy": "F40 + v15 turn heads (EXP-0126 models.pt: F40's trunk, gates, v15 turn heads, EXP-0100's orderer) "
+                  "with EXP-0110 start_models.pt's replenish network for input buying; 12 producers; no step of the "
+                  "policy, no training",
+        "checkpoints_sha256": {"turn_models (EXP-0126 artifacts/models.pt)": fa.TURN_MODELS_SHA256,
+                               "start_models (EXP-0110 artifacts/start_models.pt)": fa.START_MODELS_SHA256},
+        "inputs_sha256": {
+            "EXP-0110 artifacts/calibration.json (Φ weights, bars)": ch.CALIBRATION_SHA256,
+            "EXP-0058 bar training_worlds.json content_hash": ch.TRAINING_WORLDS_HASH,
+            "EXP-0058 bar schedule.json content_hash": ch.SCHEDULE_HASH,
+            "EXP-0052 reclassified atlas_v2.json content_hash": im.REGISTERED_ATLAS_HASH,
+            "EXP-0127 artifacts/stage0c/calibration.json (σ_r; checked by --mode freeze, not read by a run)":
+                EXP0127_CALIBRATION_SHA256,
+            "eval/registry/side_effect_params_v2.json": sha256_file(str(DEFAULT_PARAMS)),
+            "eval/registry/worlds_v1.json (reserved seeds)": sha256_file(str(REGISTRY_V1)),
+            "eval/registry/worlds_v2.json (reserved seeds)": sha256_file(str(REGISTRY_V2))},
+        "sets": {
+            "families": dict(FAMILIES), "exploring": dict(EXPLORING), "siblings": cfg.siblings,
+            "replicate_rule": f"sibling i plays DrawKey replicate {REPLICATE_BASE} + i (EXP-0130)",
+            "G": {"exploration": "EXP-0130 / EXP-0134 exactly: m6_credit_horizon.load_models (trunk + investment "
+                                 "gates trainable), OnPolicy.producing with the gates Bernoulli(σ(logit / T)) at v9's "
+                                 "temperatures, input buying as deployed (σ_r 0), fund / accept turns greedy",
+                  "temps": asdict(explore_temps("G", cfg.replenish_sigma)), "scored": "gates"},
+            "R": {"exploration": "input buying frac = σ(z + σ_r ε), ε ~ N(0, 1) per input; gates greedy (logit > 0, "
+                                 "no generator draw); turns greedy; only rep.replenish.* trainable",
+                  "temps": asdict(explore_temps("R", cfg.replenish_sigma)), "scored": "replenish"},
+            "replenish_sigma": {"value": cfg.replenish_sigma, "source": "EXP-0127 m6_onpolicy.calibrate on EXP-0105's "
+                                "monitor samples (1,350 replenish rows of the same F40 + v15 start), offline, reused "
+                                "as defined; not re-calibrated", "target_mean_abs_dfrac": EXP0127_TARGET_DFRAC,
+                                "calibration_sha256": EXP0127_CALIBRATION_SHA256},
+            "exploration_stream": f"np.random.default_rng([m6_stage0.PROJ_SEED {s0.PROJ_SEED}, RNG_TAG {RNG_TAG}, "
+                                  "set index (G 0, R 1), m6_credit_horizon._int_digest(world), episode mod 2^31, "
+                                  "sibling])",
+            "score": f"OnPolicy(score=True): each decision's score of the exploring family projected on "
+                     f"{s0.PROJ_K} random directions (m6_stage0's projection); the orderer not scored",
+            "deployed_check": "every producer decision against an independently loaded greedy_producing_policy: set R "
+                              "no gate bit may differ, set G no decoded input purchase; a family other than the "
+                              "exploring one with a score: invalid"},
+        "stages": {
+            "read": {"name": STAGE, "role": "the episode-seed salt of the read list: both sets play its "
+                                            "world-episodes"},
+            "timing": {"name": TIMING_STAGE, "role": "the salt of the timing seed's episode (task 2.1), on the world "
+                                                     "the read list ranks next after its registered last entry"},
+            "dry_run_salts": [*stage_names(True).values()],
+            "dry_run_rule": "a dry run plays the -dry salts only, so the registered stages stay unplayed",
+            "list_rule": f"m6_credit_horizon.round_robin over the train-split 12-producer worlds of EXP-0058 bar, "
+                         f"sample seed {cfg.sample_seed}, tag {LIST_TAG!r}: episode j of every world before episode "
+                         "j + 1 of any; a cut keeps a prefix",
+            "timing_rule": "rank size_steps[0] of the read list's world order (cut-invariant), episode "
+                           "world_space.episode_seeds(world, 1, timing stage)[0]; seconds x timing_scale = the read "
+                           "list's mean recorded cost / the timing world's"},
+        "reserved": {
+            "rule": "order_es_worlds.reserved_seeds (atlas v1 sample worlds and their screen / confirm episodes, "
+                    "EXP-0050, gate registries v1 / v2, EXP-0137's confirmation set as m6_indep): an episode seed in "
+                    "any source, or a world seed in any source, refuses the run naming it; atlas_world is exempt "
+                    "only for the atlas worlds of the train split (in the training set by construction)",
+            "world_seed_exempt": sorted(WORLD_SEED_EXEMPT), "m6_indep_source": ir.RESERVED_SOURCE,
+            "sources": {k: {"seeds": len(v), "sha256": _digest(v)} for k, v in sorted(src.items())},
+            "earlier_stages": {"stages": earlier_stages(), "depth": ch.EARLIER_DEPTH,
+                               "rule": "an episode in the first depth episodes per world of any earlier stage (real "
+                                       "or dry) or of this change's other salts refuses the run"}},
+        "frozen": json.loads(json.dumps(frozen)),
+        "terms": {"raw": list(TERMS), "read": list(READ_TERMS), "local": list(LOCAL_TERMS),
+                  "phi": "Φ_t = s · units_t − λ · rundown_t − μ · starving_t − ν · death_t "
+                         "(env.potential.PotentialTerms.phi's order); units = s · units, rundown = −λ · rundown, "
+                         "starving = −μ · starving, phi = the recorded reward; deaths a count, no gradient",
+                  "weights_rule": "m6_credit_horizon.reward_weights(EXP-0110 calibration, horizon): λ, μ at full λ, "
+                                  "ν = horizon (EXP-0130 / EXP-0134); frozen.weights",
+                  "unit_scale_rule": "horizon / the mean of the world's recorded EXP-0110 bars "
+                                     "(m6_credit_horizon.fresh_unit_scale); frozen.unit_scales",
+                  "side_effect_xy": [x, y]},
+        "credit": {"rules": list(RULES), "local_rules": list(LOCAL_RULES), "reported_rules": list(REPORTED_RULES),
+                   "team": "the economy's term, the same for every agent",
+                   "own": "p's own part: its completion-rule consumer units or its run-down term max(0, X − ρ_p,t)",
+                   "k1": "own plus p's recipe neighbours' parts (env.potential.producer_neighbours); deciding",
+                   "k1i": "own plus p's recipe and investment neighbours' parts; reported, never deciding",
+                   "starving_and_phi": "team only",
+                   "advantage": "E3 per agent: the γ-discounted return-to-go of its stream minus the mean of the "
+                                "other siblings' at the same cycle (cycles below the siblings' shortest; 0 after); "
+                                "per-seed estimate (1 / G) Σ_i Σ_d A_i[c_d, agent_d] · s_d"},
+        "discounts": list(GAMMAS),
+        "readings": {
+            "rules": reading_rules(),
+            "reproducible": "median cosine between the mean estimates of two halves over splits random equal splits "
+                            "of the seeds > the null's reproducible_quantile (EXP-0134's rule)",
+            "units_signal": "team if units under team passes the null's q99 at γ 0.5, 0.8 or 0.95; local_only if "
+                            "not, but under own or k1; none otherwise",
+            "terms_relation": "at the shortest discount where units and run-down are both reproducible under team, "
+                              "the cosine of the two mean gradients with its 95% bootstrap interval over seeds: "
+                              "aligned (above 0), opposed (below 0), unrelated (holds 0); undefined with its case",
+            "local_credit": "per term (units, rundown) and rule (own, k1), at reading 2's discount (else the "
+                            "shortest where team is reproducible): helps iff the local gradient is reproducible, its "
+                            "cosine with team's has a 95% interval above 0, and its seeds needed <= seeds_ratio x "
+                            "team's; else no_help with each failed condition named",
+            "seeds_needed": "the smallest count in m6_power's grid at which the estimator detects its own mean with "
+                            "80% power (the mean's norm debiased by the noise)",
+            "edge_rules": list(READING_EDGE_RULES),
+            "reported": "every cell's noise RMS, mean norm and split-half cosine; each term's share of Φ's gradient; "
+                        "the phi cell (consistency with EXP-0134 at γ 0.5 and 0.8); deaths and flip rates per set; "
+                        "the k1i cells",
+            "leads_to": "design.md D7 (leads_to), never tasked"},
+        "size_rule": {
+            "config": asdict(cfg),
+            "steps": ["estimate from timing.json's per-set seconds (x timing_scale) at the default sizes: rollout "
+                      "wall = max(sets x n x siblings episodes' CPU-s / pod_workers, rounds of pod_workers tasks at "
+                      "the faster set's cost), + readings_cpu_seconds x n / 96 / pod_workers, + setup_seconds; billed "
+                      "= wall x pod_workers / 3600",
+                      "limit = (tranche_vcpu_h − billed so far) / stop_factor",
+                      "cut both sets together through size_steps (96, 72, 48): the first whose estimate fits",
+                      "floor 48 world-episodes per set: below it, or an invalid timing, run false, exit 3, the "
+                      "shortfall and the default sizes' cost named",
+                      "stop = min(stop_factor x estimate, tranche_vcpu_h − billed so far)",
+                      "a real size refuses a dry timing or one not timed under the pinned v28; a real run refuses a "
+                      "sizes.json the registered rule does not reproduce"]},
+        "formats": {"row": ROW_FORMAT, "scores": SCORE_FORMAT, "plan": "m6-signal-terms-plan-v1",
+                    "reading": READING_FORMAT, "timing": "m6-signal-terms-timing-v1",
+                    "spec": "m6-signal-terms-spec-v1",
+                    "row_v2": "per cycle rewards (Φ at unit_scale), terms {units, rundown, starving, death} (raw), "
+                              "producers (end_capacities order), producer_rundown, producer_units; weights (λ, μ, ν, "
+                              "X, Y); per episode unit_scale, cycles, dead, decisions, family_sq, counts, dfrac, "
+                              "deployed_check, scores + scores_sha256, timing (not in row_signature)",
+                    "score_files": "local/scores/<set>/<world|episode>__s<i>.npz (cycle, agent, score N x 256); "
+                                   "under the EXP directory's artifacts/local/, untracked, hashes in the rows (D9)"},
+        "validity": ["D8 per cycle: fold_sum(producer_rundown[t]) == terms.rundown[t] and Σ producer_units[t] == "
+                     "terms.units[t], exactly",
+                     "the Φ identity: the recorded Φ equals s·units − λ·rundown − μ·starving − ν·death on every "
+                     "cycle, exactly; a row without weights is invalid",
+                     "a missing, doubled or unplanned row; a set R gate difference or a set G purchase difference; "
+                     "a non-exploring family with a score; a score file missing or with another hash: invalid, "
+                     "exit 2, no reading",
+                     "a real run refuses (exit 2): v28 not matching its pin; the document the code rebuilds "
+                     "differing from v28 (sections named); the lists, timing scale, weights or unit scales the "
+                     "inputs rebuild differing from v28's frozen section (the read list a registered prefix); a "
+                     "checkpoint or input hash mismatch; a source commit that is not 40-hex; a world outside the "
+                     "train split, without a bar, reserved, or an episode an earlier stage played; dry-run "
+                     "filters; a sizes.json that is not a real one sized under the pinned v28",
+                     "segments saved per task and pulled as they finish; a rerun on the same --out-dir plays only "
+                     "the missing tasks (a different plan.json refuses); --mode recompute rebuilds reading.json"],
+        "planning_assumptions": list(PLANNING_ASSUMPTIONS),
+        "director_decisions_2026_11_28": dict(DIRECTOR_DECISIONS_V28),
+        "code_fingerprints": code_fingerprints(),
+    }
+
+
+def prereg_diff(a: Mapping[str, Any], b: Mapping[str, Any]) -> list[str]:
+    """The differing sections of two documents, one level down where both hold a dict (e.g. `readings.rules`)."""
+    from . import m6_indep_read as ir
+
+    return ir.prereg_diff(a, b)
+
+
+def freeze(inp: ch.Inputs, path: Path | None = None, exp0127_calibration: Path | None = None) -> str:
+    """Write v28 from the code and the registered inputs (refused on an input, list or EXP-0127 calibration problem);
+    returns its SHA-256, to pin in PREREG_V28_SHA256."""
+    from ..eval.provenance import sha256_file
+
+    cal = EXP0127_CALIBRATION_PATH if exp0127_calibration is None else Path(exp0127_calibration)
+    frozen = frozen_section(inp)
+    p = input_problems(inp) + list_problems(inp, frozen["lists"], dry_run=False)
+    if not cal.exists() or sha256_file(str(cal)) != EXP0127_CALIBRATION_SHA256:
+        p.append(f"{cal} is not EXP-0127's calibration.json (git lfs pull)")
+    elif json.loads(cal.read_text())["temps"]["replenish_sigma"] != EXP0127_REPLENISH_SIGMA:
+        p.append("EXP-0127's calibrated σ_r is not EXP0127_REPLENISH_SIGMA")
+    if p:
+        raise Refused("cannot freeze v28: " + "; ".join(p))
+    path = PREREG_V28_PATH if path is None else Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(registered_prereg_v28(frozen), indent=1, sort_keys=True, ensure_ascii=False) + "\n")
+    return sha256_file(str(path))
 
 
 # --- the CLI ---
@@ -1298,7 +1676,7 @@ def _apply_filters(cfg: STConfig, a: argparse.Namespace) -> STConfig:
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--mode", choices=("timing", "size", "run", "recompute"), required=True)
+    ap.add_argument("--mode", choices=("freeze", "timing", "size", "run", "recompute"), required=True)
     ap.add_argument("--training-dir")
     ap.add_argument("--atlas")
     ap.add_argument("--exp0110", help="EXP-0110 artifacts (calibration.json)")
@@ -1309,14 +1687,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--billed-vcpu-h", type=float, help="the tranche billed so far (--mode size)")
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--source-commit", default="")
-    ap.add_argument("--out-dir", required=True)
+    ap.add_argument("--out-dir", help="every mode but freeze")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--horizon", type=int)
     ap.add_argument("--world-episodes", type=int)
     ap.add_argument("--siblings", type=int)
     ap.add_argument("--sets")
     a = ap.parse_args(argv)
-    out = Path(a.out_dir)
+    if a.mode != "freeze" and not a.out_dir:
+        ap.error(f"--mode {a.mode} needs --out-dir")
+    out = Path(a.out_dir or ".")
     if a.mode == "recompute":
         return recompute(out)
     cfg = _apply_filters(registered_config(a.dry_run), a)
@@ -1344,6 +1724,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     from . import m6_imitation as im
 
     inp = ch.load_inputs(a.training_dir, a.atlas, a.exp0110, a.turn_models, a.start_models)
+    if a.mode == "freeze":
+        if a.dry_run or any(getattr(a, f) is not None for f in DRY_FILTERS):
+            _refuse("--mode freeze takes no --dry-run or dry-run filter")
+        try:
+            sha = freeze(inp)
+        except Refused as e:
+            _refuse(str(e))
+        print(f"[signal_terms] froze {PREREG_V28_PATH.name}: sha256 {sha} (pin it in PREREG_V28_SHA256)", flush=True)
+        return 0
     if a.mode == "run" and not a.dry_run:
         if a.sizes is None:
             _refuse("a real run needs --sizes")
