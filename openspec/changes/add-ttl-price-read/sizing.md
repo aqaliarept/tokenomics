@@ -77,7 +77,7 @@ read is finished there. Director decision, recorded in notes/user-decisions.md:
 The first Hetzner attempt (`cax41`, arm64) was stopped at the estimate check and the worker destroyed
 (notes/3.1.md): after 64 reading rows at 42 producers the learned stack ran 5.1× slower per job than on the
 x86 timing seed and the bar 2.1× slower, so the whole read projected to about 2.76 hours, over the 2.5 hour
-cap. Billed: 0.305 h, 4.88 vCPU-h. The dry rows (horizon 12) were equal between x86 and arm64 in every field
+cap. Billed: 0.305 h, 4.88 vCPU-h. *(Implementer note, 2026-11-28, after the ccx33 run: the 5.1× / 2.1× compare against the timing seed and are mostly job mix; on the same jobs arm64 took 2.0× / 1.2× the ccx33's time, and arm64 changed 27 of 28 learned-stack rows: notes/3.1.md, EXP-0139 RESULT.md.)* The dry rows (horizon 12) were equal between x86 and arm64 in every field
 except timing. Director decision, recorded in notes/user-decisions.md:
 
 - **Worker:** one dedicated-vCPU x86 Hetzner worker with 32 vCPU (`ccx53`), 32 driver workers; `ccx43`

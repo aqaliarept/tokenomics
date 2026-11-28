@@ -30,7 +30,7 @@
     per arm). Reported, never deciding: it tells later runs whether x86 reference rows reproduce on arm64.
 - 2026-11-28 (**director decision**, on the superviser's stop at the estimate check; reported to the user):
   the arm64 worker ran the learned stack 5.1× slower per job than the x86 timing seed, so the read projected
-  over the 2.5 hour cap and was stopped at 4.88 vCPU-h. The read moves to a dedicated-vCPU **x86** Hetzner
+  over the 2.5 hour cap and was stopped at 4.88 vCPU-h. *(Implementer note, 2026-11-28, after the ccx33 run: the 5.1× / 2.1× compare against the timing seed and are mostly job mix; on the same jobs arm64 took 2.0× / 1.2× the ccx33's time, and arm64 changed 27 of 28 learned-stack rows: notes/3.1.md, EXP-0139 RESULT.md.)* The read moves to a dedicated-vCPU **x86** Hetzner
   worker with 32 vCPU (`ccx53`; `ccx43` if 32 cannot be created), cap 40 vCPU-h of worker life, the same
   stop rule. The 64 arm64 reading rows are set aside unread; every reading row is played on x86, the screen's
   architecture. After the reading, both set-aside sets are compared with their replays (RunPod x86 against

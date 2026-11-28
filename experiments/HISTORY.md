@@ -1669,3 +1669,38 @@ across agents (≈ 1.1 orders per agent turn), so own-turn features cannot fix i
   world design (the TTL) is the user's decision. No direction test follows, because no reading was positive.
   DIAGNOSTICS 40 updated.
 - **Cost.** 4.23 vCPU-h on 16 vCPU (estimate 4.25, stop 6.38) + 0.136 timing; tranche 4.37 of 8.
+
+### What does a longer TTL buy each stack? (add-ttl-price-read, EXP-0139)
+
+- **Question.** The order TTL is fixed at 2. On fresh worlds, what do TTL 3 and 4 give the learned stack (F40 + v15,
+  trained at TTL 2) and the bar (k5_rf5 + MWWk), and does the learned stack's edge survive? Neither stack was
+  rebuilt, so this is the price without retraining.
+- **Setup.** v29: atlas `m6-ttl-v1`, 48 worlds at 12 / 24 at 42 producers selected by the bar at TTL 2 on screening
+  episodes. Both stacks were read at TTL 2 / 3 / 4 on other episodes (2 × 2 replicates, the same demand and shocks at
+  every TTL, 1,728 rows). Price p(T) = gain over the same stack at TTL 2, floor 3 SE over worlds. Edge g = EXP-0137's
+  rule at each TTL.
+- **Result.**
+  - 12 producers: price **`gains`** for both stacks. Learned +73.9 / +78.5 (floors 32.9 / 61.4, ≈ 2% of units); bar
+    +129.9 / +168.2 (4–5%). Edge `better` at every TTL (+502.7 → +446.7 → +413.0, floors ≈ 220–240): **`holds`**,
+    narrowing because the bar gains more.
+  - 42 producers: price **`level`** for both (positive point estimates of 1.4–3.2% of units inside floors of
+    627–1,450). Edge `better` at every TTL (+5,083 → +5,038 → +4,800, floors ≈ 3,650–3,870): **`holds`**.
+  - With a longer TTL fewer units are lost to expiry and more to displacement / no fit (aggregate last-reason
+    counts, not traced per order; at 12 the learned stack's TTL-lost units fall 1,993 → 1,680, displaced + no-fit
+    rise 499 → 679, delivered +78.5), held units per cycle rise 12–14% at 42, and run-down rises, mostly the bar's (0.870 → 0.911
+    at 12, 0.854 → 0.969 at 42). The learned stack had no deaths and kept lower run-down and starvation than the
+    bar at every TTL.
+- **Consequence (D6, pre-registered mapping, not a measured finding).** At 12 (`gains_holds`) D6 maps the outcome to
+  "the TTL is the larger remaining lever"; no other lever was measured, and the gain is about 2% of units (EXP-0075:
+  +14–24% for round-robin / MWWk). At 42 (`level`) D6 maps it to "today's stacks already recover what a longer TTL
+  gave in EXP-0075; input buying is the open thread"; `level` only means not distinguishable at this sample (3-SE
+  upper ends 3.2% / 5.6% of units for the learned stack, 4.4% / 8.2% for the bar; EXP-0075's +707–1,198 at 42 lie
+  inside them). Changing
+  the default TTL is the user's world-design decision (ADR, new gate inputs, imitation + RL at the new value).
+- **Infrastructure findings.** RunPod removed the first pod midway (negative balance). The read finished on a
+  Hetzner ccx33 (x86), with all 1,728 reading rows on one architecture, the screen's. Set-aside rows replayed: two x86
+  machines give identical rows (256 / 256). arm64 gives different learned-stack episodes (1 / 28 equal; mean
+  |Δunits| 1.0% over the 27 that differ), while the bar is identical (36 / 36). arm64 is also 2.0× slower per learned-stack job than the
+  ccx33. Learned-stack runs, and any comparison against x86 references, stay on x86.
+- **Cost.** RunPod 9.22 vCPU-h (timing + attempt 1), Hetzner cax41 4.88 (stopped at the estimate), ccx33 18.94
+  (2.37 h × 8 vCPU, €0.565 billed).

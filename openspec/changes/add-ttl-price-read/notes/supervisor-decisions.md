@@ -24,3 +24,7 @@
   of the pod deletion and of the refused creates. Create retries stopped; no 16-vCPU fallback. The blind resume
   waits for the user's top-up and a positive `runpodctl user` check, then runs as planned (EUR-IS-1, 32 vCPU first,
   inside 3.1's remaining stop of 11.92 vCPU-h).
+- 2026-11-28, task 3.1 (after the read; records only). Accepted: the Python patch release and numpy version of the
+  screen (RunPod, not recorded) and of the reading rows (Hetzner ccx33: Python 3.12.3, numpy 2.5.5; torch 2.15.0+cpu
+  and the `.[train,lp]` extras the same on both). No reading row depends on it: screening rows never enter a
+  reading, and the 256 RunPod reading rows replay identically on the ccx33 (256 / 256).
