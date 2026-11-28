@@ -26,3 +26,6 @@
   which matters for the gates.
 - **Not decided, and outside this change:** whether F40 + v15 becomes the gate candidate, and the roster with
   k5_rf5 + MWWk that such a gate needs.
+- 2026-11-28 (user, in the director thread, after the EXP-0138 report): "Push + archive" — sync the
+  `learning-signal-audit` delta, archive the change and push `new-model`. Next (outside this change): "Цена TTL",
+  a read of the learned stack and the bar at TTL 3 and 4 on fresh worlds.
