@@ -23,3 +23,6 @@
 - **Next, outside this change:** the gradient by reward term (consumer units against the penalty terms) and the
   local reward share, the untried option of M6's design D1. It should precede any pilot, because it sets the
   pilot's reward. A 42-producer pilot needs this read, that step and a power check at 42 first.
+- 2026-11-28 (user, in the director thread, after the EXP-0137 report): "Push + archive" — sync the
+  `independent-confirmation-read` spec, archive the change and push `new-model`. Gate candidacy and the roster
+  remain open user decisions.
