@@ -1960,3 +1960,57 @@ runs on a Hetzner x86 worker):
 - **Branch: `unstable`.** Reported with the shares; no single lever is named. If the check is repeated, the
   question to settle first is whether the tight worlds (tightest ρ tercile coordination 0.55–0.66) change the
   picture.
+
+**Follow-up check: when would the missing input have had to be made? (add-input-timing-split, task 1.4; EXP
+pending, task 2.1.)**
+
+_Question in plain English._ Class B (input timing) holds about half of the lost units in EXP-0140, but its bound
+lets an input be made in any earlier cycle and ignores the inventory limit. It mixes two different cases. In the
+first, the input could still have been made after the consumer order appeared and arrived inside the order's
+window: a purchase that reacts to the order would have been enough. In the second, the input had to be made before
+the order existed: only stock held ahead or a forecast helps, and that stock may not fit the inventory limit. The
+two call for different work, so the split decides which one comes next.
+
+_Check_ (`train/m6_input_timing.py` + `eval/slack_timing.py`; CLAUDE.md "Input timing split"; pinned to v31
+`9ee29eed…`; real runs on a Hetzner x86 worker). On EXP-0140's saved traces only, no replay:
+- Four more bounds per bound-set episode sit between F_A and F_B. They restrict when an extra input may be made
+  relative to the lost order's placement cycle a, and whether the stock held ahead fits the inventory limit:
+  F_R1 (a direct input made in a + 1, after routing), F_R (a direct input made in a or a + 1), F_RX (every level of
+  the recipe made in a or a + 1), F_L (any earlier cycle, within the limit). They must nest
+  F_A ≤ F_R1 ≤ F_R ≤ F_RX ≤ F_L ≤ F_B, and F_A and F_B must reproduce EXP-0140's values.
+- Class B divides into five sub-classes: B1 bought after routing, B2 bought when the order appeared, B2x only with
+  demand visible further upstream (the producer of an input of the input cannot see the demand today), B3 made
+  ahead within the stock limit, B4 made ahead beyond it.
+- Reading per size and stack, on w = (B1 + B2 + B2x) / B, the share that could have been made after the order
+  appeared, with a 95% bootstrap interval over worlds: `within_window` (lower end above 0.5), `made_ahead` (upper
+  end below 0.5), `mixed` otherwise, `undefined` below 2 worlds. The leading sub-class needs a 0.10 lead, else
+  `none`. The prizes F_R1 / F_R / F_RX / F_L − F_A are given against delivered units.
+- Reported only: r = (B1 + B2) / B, the share reactive under today's observations. Every consumer product on these
+  worlds is a three-step chain, so at TTL 2 r is near zero by the recipes and the TTL, whatever the policy. The
+  recipe-depth table and the demand persistence per world are reported beside it.
+- Every prize is a hindsight upper bound. The no-refill tie counts the stock-and-replace swap as B3, so the
+  reactive side is undercounted. The limit row is looser than the domain's decision-time rule.
+
+_Outcome branches_ (design.md D5 of add-input-timing-split, as rewritten by the director):
+- **`within_window`, B2x leading:** the inputs could have been made after the order appeared, but only if the whole
+  chain started in the order's first cycle, and the upstream producers cannot see the demand then. Two candidates
+  follow, and the check claims neither:
+  - an observation change that passes open demand up the recipe (the demand each product inherits from the final
+    products it goes into). That is an observation design decision with an ADR, the user's call, and the stacks
+    would have to be rebuilt on it;
+  - a read of why the chain does not run when the calendar allows it.
+  - Caution: at TTL 3 the same chain fits today's observations, and the unrebuilt stacks gained only about 2%
+    (EXP-0139). Visibility alone may not be enough.
+- **`within_window`, B1 or B2 leading:** a reactive purchase on today's observations would have been enough. The
+  lever is the learned input-buying head; F_R − F_A is its ceiling.
+- **`made_ahead`, B3 leading:** stock ahead of demand. Demand persistence says how much a policy without hindsight
+  could know. The next proposal is the planner with dual prices
+  (`/srv/research/tokenomics/docs/research/exo-mdp-literature-note.md`).
+- **B4 leading** (any reading): the inventory limit binds; the expansion gate for stock is the lever.
+- **`mixed`:** the shares and prizes are reported, and the larger prize is named as the first candidate.
+- **No branch named by D5:** `within_window` with no leading sub-class (`none`) or with B3 leading, and
+  `made_ahead` with neither B3 nor B4 leading. The RESULT.md skeleton marks such a cell "none named by D5"; whether
+  the result may name one is the director's call.
+- A reading says which kind of decision the loss sits behind, not that a policy will recover it.
+
+_Outcome:_ open. EXP pending, task 2.1.
