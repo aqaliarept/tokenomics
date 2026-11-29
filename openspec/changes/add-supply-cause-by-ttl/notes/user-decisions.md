@@ -9,6 +9,12 @@
   TTL 10 is added at 12 producers as a reported limit case. It needs the domain's TTL cap raised from 4 to 10
   (the default stays 2; a short ADR) and the supply observer's history made longer. The tranche rises from 20
   to 30 vCPU-h and the estimate from about 11 to about 17, under the compute authority below.
+- 2026-11-29 (user): offered **"Можно уменьшить TTL до восьми если это избавит от необходимости модифицировать
+  движек"**. The director checked: the domain refuses any TTL above 4 through one validation constant
+  (`MAX_ORDER_TTL`, used only in `domain/config.py` and one test), so TTL 8 and TTL 10 need the same one-bound
+  change and no change of the simulation's logic; TTL 8 would only spare the supply observer's history
+  parameter. Asked with three options (TTL 8; TTL 10 as planned; no domain change, TTL 4 the maximum), the
+  user chose **"TTL 10, как в плане"**. The plan stands as written.
 - **Compute authority** (user, 2026-11-27): up to 100 vCPU-h per day without asking. The tranche of sizing.md is
   set under it.
 - **Planning assumptions the user has not been asked about** (raise them if they matter):
