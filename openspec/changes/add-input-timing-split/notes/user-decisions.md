@@ -20,6 +20,14 @@
   3. **Inventory limit** is checked on stock after the cycle's deliveries, kept as implemented.
   With 1 and 2 the reactive share is conservative on both sides. The estimate rises to about 7.5 vCPU-h; the
   tranche stays 15.
+- 2026-11-29 (**director ruling before the v31 freeze**, on the superviser's hold after task 1.2; reported to
+  the user): the early check and the dry run showed B2 near zero. The cause is structural and was checked on
+  every world's recipes from the saved traces: in all 72 worlds every unit of consumer demand is for a
+  three-step product, so at TTL 2 no purchase visible to its buyer can start the chain in time. A share fixed by
+  the recipes cannot decide a reading. **The deciding share becomes w = (B1 + B2 + B2x) / B**, "the inputs
+  could have been made after the order appeared", with labels `within_window` / `made_ahead` / `mixed` and the
+  same interval rule. r = (B1 + B2) / B is reported with the structural fact. This is a change of the reading
+  rule before the freeze, after seeing two worlds of the sample; the reason is the recipes, not those values.
 - **Planning assumptions the user has not been asked about** (raise them if they matter):
   - The reactive part is divided in two: a purchase decided after the order was routed (input made in the
     order's second cycle) and one decided in the order's first cycle from open demand. The user was told of one

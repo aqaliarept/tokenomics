@@ -108,9 +108,18 @@ A miss makes the run `invalid` (exit 2); no reading is given from partial rows.
 
 ### D4. Readings, per size and stack
 Shares are pooled over the bounded episodes: sub-class units divided by all class B units.
-1. **Reactive or not.** r = (B1 + B2) / B, with a 95% bootstrap interval over worlds.
-   - `reactive` if the interval's lower end is above 0.5.
-   - `beyond_reactive` if its upper end is below 0.5.
+
+**A structural fact found before the freeze (task 1.2's early check, then checked on every world's recipes).**
+In all 72 worlds every consumer product is a three-step chain: raw, intermediate, final. With TTL 2 and inputs
+usable one cycle after they are made, a final unit without stock needs the raw input made in the order's first
+cycle, the intermediate in its second and the assembly in its third. Only the assembler sees the demand in the
+first cycle. So the share that is reactive under today's observations, (B1 + B2) / B, is near zero by the
+recipes and the TTL, whatever the policy. It is reported and cannot be the deciding line.
+
+1. **Inside the order's window or made ahead.** w = (B1 + B2 + B2x) / B: the missing inputs could all have been
+   made after the order appeared. A 95% bootstrap interval over worlds.
+   - `within_window` if the interval's lower end is above 0.5.
+   - `made_ahead` if its upper end is below 0.5.
    - `mixed` otherwise.
    - `undefined` with fewer than 2 worlds or no class B unit.
 2. **Leading sub-class:** the largest of the five if it leads the runner-up by at least 0.10, else `none`.
@@ -121,27 +130,30 @@ Why an interval rule and not EXP-0140's point threshold: there a few heavy world
 `unstable`, and the registered branch then named no lever. Here the interval decides directly.
 
 Reported, never deciding:
+- r = (B1 + B2) / B, the share reactive under today's observations, with the structural fact above;
+- per size, the recipe depth of the consumer products, from the traces' process sheets;
 - the shares with every world weighted equally, and the per-world table;
 - the shares by regime and ρ tercile;
 - the paired difference between the stacks per sub-class;
 - **demand persistence** per world: over all cycles and products, the share of a cycle's consumer demand that
   the previous cycle's demand for the same product already covered (sum of the smaller of the two, over the
-  sum of the cycle's demand), from the trace's demand table; and its correlation with the world's anticipation
-  share.
+  sum of the cycle's demand), from the trace's demand table; and its correlation with the world's made-ahead
+  share (B3 + B4) / B.
 
 These are the defaults; the pre-registration freezes them. A change before data goes to the director thread.
 
 ### D5. What each outcome leads to (not tasked)
-- **`reactive`, B1 leading:** the input could have been bought the cycle after the order was routed and still
-  arrive. Today's reservation-driven buying is failing in execution (funding, routing of the input order,
-  upstream acceptance). The next read names the failing step; no forecast is involved.
-- **`reactive`, B2 leading:** the purchase has to be decided in the order's first cycle, from open demand. That
-  signal is already in the producer's observation. The lever is the learned input-buying head reacting to it;
-  the next proposal is a learning change for that head, with F_R − F_A as its ceiling.
-- **`beyond_reactive`, B2x leading:** the calendar allows it but the upstream producer cannot see the demand. A
-  change of what producers observe (demand pressure passed further up the recipe) is the lever. That is an
-  observation design decision with an ADR, the user's call.
-- **`beyond_reactive`, B3 leading:** stock ahead of demand. Demand persistence says how much a policy without
+- **`within_window`, B2x leading:** the inputs could have been made after the order appeared, but only if the
+  whole chain started in the order's first cycle, and the upstream producers cannot see the demand then. Two
+  candidates follow, neither a claim:
+  - an observation change that passes open demand up the recipe (the demand each product inherits from the
+    final products it goes into). That is an observation design decision with an ADR, the user's call, and the
+    stacks would have to be rebuilt on it;
+  - a read of why the chain does not run when the calendar allows it. At TTL 3 the same chain fits today's
+    observations, and the unrebuilt stacks gained only about 2% (EXP-0139). Visibility alone may not be enough.
+- **`within_window`, B1 or B2 leading:** a reactive purchase on today's observations would have been enough.
+  The lever is the learned input-buying head; F_R − F_A is its ceiling.
+- **`made_ahead`, B3 leading:** stock ahead of demand. Demand persistence says how much a policy without
   hindsight could know. The next proposal is the planner with dual prices
   (`/srv/research/tokenomics/docs/research/exo-mdp-literature-note.md`).
 - **B4 leading:** the inventory limit binds; the expansion gate for stock is the lever.

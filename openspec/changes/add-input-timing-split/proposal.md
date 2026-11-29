@@ -32,7 +32,7 @@ The user chose this step on 2026-11-29 ("Разбор времени входо�
   ahead fits the inventory limit.
 - **Class B divided into five sub-classes:** bought after routing, bought when the order appeared, reachable
   only with demand visible further upstream, made ahead within the stock limit, made ahead beyond it.
-- **One pre-registered reading per size and stack:** `reactive`, `beyond_reactive` or `mixed`, decided by a
+- **One pre-registered reading per size and stack:** `within_window`, `made_ahead` or `mixed`, decided by a
   bootstrap interval over worlds, with the prize of each sub-class against delivered units.
 - **Reported:** how persistent each world's demand is from one cycle to the next, as a first measure of how
   much of the anticipation part a policy without hindsight could know.
