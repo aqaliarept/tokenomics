@@ -92,15 +92,26 @@ See proposal.md for the motivation. What shapes the approach:
   timing and the observer's own fields. `f40_def` rows equal the same job played without the observer.
 - **Consistency.** For every row and traced loss reason, the classes sum to the routing tracer's lost consumer
   units, and the observer's check counters are zero.
-- **Arm-level outcome.** A required arm that fails a check makes the run `invalid` (exit 2). `f40_v15` failing
-  consistency is reported as not read, with the failing check; its neutrality failure makes the run `invalid`,
-  since that would mean the observer changed the episode.
+- **Arm-level outcome.** A required arm that fails a check on a deciding cell (12 producers, TTL 2 to 4) makes
+  the run `invalid` (exit 2). `f40_v15` failing consistency on the deciding cells is reported as not read, with
+  the failing check.
+- **Neutrality anywhere.** A neutrality failure on any cell of any arm makes the run `invalid`: it means an
+  observer changed an episode.
+- **Reported-only cells** (TTL 10; 42 producers). A consistency failure there drops that cell's tables, with
+  the failing check named, and leaves validity and the 12-producer reading alone. This holds for every arm.
+- **The timing recorder's own checks** (its (b2) units equal to the observer's; placement equal to first seen)
+  are not consistency in this sense. The timing tables are reported only, so a failure drops that arm's timing
+  tables, names the check, and leaves the reading and validity alone.
+- **TTL 10 jobs.** A learned arm whose job fails at TTL 10 is reported as not played there and the run stays
+  valid. The bar failing there makes the run `invalid`.
 - A failed job, an observation or action outside its space, a missing or doubled row: `invalid`.
 - Real runs are x86 only, as in EXP-0139 and EXP-0140.
 
 ### D4. Readings, at 12 producers, per arm that is read
-1. **The cause at TTL 3.** Shares of lost consumer units by top-level class (a, b1, b2, b3, b4, c, d, and
-   declined where turns are learned), pooled over episodes, with a bootstrap over worlds.
+1. **The cause at TTL 3.** Shares of lost consumer units by top-level class (a, b1, b2, b3, b4, c, d, never
+   bid, and declined where turns are learned), pooled over episodes, with a bootstrap over worlds. "Never bid"
+   is the observer's own class and stays separate, so the shares sum to one. A bootstrap draw in which two
+   classes tie for the largest counts for neither.
    - A class is `leading` if it has the largest share in at least 90% of the bootstrap draws and its pooled
      share leads the runner-up's by at least 0.10.
    - Otherwise the reading is `no_single_cause`, and the two largest classes are named.

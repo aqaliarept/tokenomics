@@ -15,6 +15,11 @@
   change and no change of the simulation's logic; TTL 8 would only spare the supply observer's history
   parameter. Asked with three options (TTL 8; TTL 10 as planned; no domain change, TTL 4 the maximum), the
   user chose **"TTL 10, как в плане"**. The plan stands as written.
+- 2026-11-29 (**director rulings before the v32 freeze**, on the superviser's five rule questions after task 1.3;
+  none asked of the user): "never bid" stays a ninth class; a tied bootstrap draw counts for neither class; the
+  timing recorder's own checks drop only its tables; a consistency failure on a reported-only cell (TTL 10,
+  42 producers) drops only that cell's tables, while a neutrality failure anywhere invalidates the run;
+  `f40_v15` is judged on the deciding cells only. All five as the superviser recommended.
 - **Compute authority** (user, 2026-11-27): up to 100 vCPU-h per day without asking. The tranche of sizing.md is
   set under it.
 - **Planning assumptions the user has not been asked about** (raise them if they matter):
