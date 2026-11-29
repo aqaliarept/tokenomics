@@ -2021,3 +2021,68 @@ Demand persistence 0.72–0.74, negatively correlated with the made-ahead share.
 the order's first cycle, which upstream producers cannot see; candidates are upstream demand visibility (ADR,
 user) or a read of why the chain does not run when the calendar allows it, with the EXP-0139 TTL-3 caution (≈ 2%).
 A reactive input purchase on today's observations is not the lever.
+
+## 42. A longer order lifetime lets the supply chain fit the calendar, but deliveries hardly rise
+
+_Added 2026-11-29 (add-supply-cause-by-ttl, task 1.5). Check run: EXP pending, task 2.1._
+
+**Problem in plain English.**
+- Every consumer product on the EXP-0139 worlds is a three-step chain: raw → intermediate → final. An input can
+  be used one cycle after it is made. Under today's buying rule a maker of intermediates learns of demand only
+  when an order for its product waits on it, so the reactive chain takes four cycles. It cannot fit TTL 2. It
+  fits TTL 3 with no slack and TTL 4 with one cycle of slack.
+- Yet in EXP-0139, without rebuilding the stacks, the learned stack at 12 producers delivered only about 2% more at
+  TTL 3 (+73.9 units) and at TTL 4 (+78.5) than at TTL 2; the bar gained +129.9 and +168.2. Lost units moved
+  from expiry to "displaced" and "no fit".
+- So time was not the only thing stopping the chain. Before anyone changes what agents observe (for example,
+  passing demand up the recipe, entry 41's follow-up), the cause that loses the units when the calendar does
+  allow the chain has to be named.
+
+**Discriminating check** (`train/m6_supply_ttl.py` + `eval/supply_trace.py`, `eval/chain_timing.py`,
+`eval/fund_trace.py`; CLAUDE.md "Supply cause by TTL"; pinned to v32 `ce8e9bbf…`; real runs on a Hetzner x86
+`ccx33`):
+- Replay EXP-0139's locked selection at 12 producers (48 worlds, 2 episodes × replicates 0 / 1, horizon 100) at
+  TTL 2, 3 and 4 with the supply observer of EXP-0074, for the bar `k5_rf5`, the learned stack with default turns
+  `f40_def` (both required) and the deployed stack `f40_v15` (read only if the observer is consistent on it).
+  TTL 10, a limit case where time cannot be what stops the chain, and 42 producers are reported only.
+- Every lost consumer unit falls in one of nine classes: (a) capacity short, (b1) input never ordered, (b2) input
+  ordered but not delivered (sub-causes late, short, unfunded, open, lost upstream by reason), (b3) nothing
+  upstream could make it, (b4) another waiting assembly took the stock, (c) outbid, (d) outage, (e) declined by a
+  learned accept turn, and never bid. The observer changes no episode (every row equals EXP-0139's or the same
+  job played without it, else the run is invalid), and its classes must sum to the routing tracer's losses.
+- Readings at 12 producers: the cause at TTL 3 (`leading` if one class is largest in ≥ 90% of a bootstrap over
+  worlds and leads the runner-up by ≥ 0.10, else `no_single_cause` with the two largest named), and per class
+  whether lost units `fall`, stay `level` or `rise` from TTL 2 to 3 and from 3 to 4 (floor 3 SE over worlds).
+- Reported beside the readings, never deciding: a chain timing table (how many cycles each step took, from order
+  placement to being held, funded, accepted upstream and delivered, against the minimum the calendar allows) and
+  fund accounting tables (whether the investment fund binds: budgets, tokens asked for and not granted, budget left
+  unspent at other producers in the same cycle, how much of each producer's blocked input shortfall exceeded its
+  budget, and which bid set each producer's cut-off price).
+- The stacks were built at TTL 2. A cause at TTL 3 may be a habit of a TTL-2 stack, not a property of the world.
+
+**Outcome branches** (design.md D5 of add-supply-cause-by-ttl; each names a candidate, none is tested):
+- **(b1) leading at TTL 3:** the input was never ordered, even with time. The lever is the input-buying head, on
+  today's observations.
+- **(b2) leading, late or lost upstream:** the chain starts and runs slower than the calendar. The timing table
+  names the slow step:
+  - the raw order placed one cycle after the intermediate's maker reserved: the lag that passing demand up the
+    recipe would remove. This is the evidence for the observation change (an ADR, the user's call);
+  - funding: the fund and the fund turn are the lever (but a producer order is funded in its first cycle or never,
+    so a funding *delay* cannot be the slow step; only "never funded" can);
+  - acceptance upstream: capacity held by reservations and the accept turn (entry 36).
+- **(a) or (c) leading:** the consumer order was not held by an assembler in time, or was outbid; with a longer
+  TTL more reservations wait and hold capacity. The lever is acceptance and how long reservations hold; an
+  observation change would not help.
+- **(b4) leading:** inputs arrive and another waiting assembly takes them. The lever is the priority among waiting
+  reservations.
+- **`no_single_cause`:** the two largest classes and the timing table are reported; no lever is named.
+- **The fund tables, a cross-check and not a branch:** if much of the blocked shortfall exceeds its producer's
+  budget while budget sits unspent elsewhere, the fund's split is a candidate cause whatever class leads. The next
+  step would be a read of fund-rule variants as diagnostic arms. Making the fund's rule adaptive, or giving it to a
+  third kind of agent, is a world-design decision of the user's with an ADR.
+- **TTL 10, a cross-check and not a branch:** deliveries still flat when time is plentiful → time is not the limit,
+  and the causes left at TTL 10 are the ones to look at; deliveries rising strongly → the chain runs given enough
+  slack, and the question becomes how much; deliveries falling → long-lived orders and reservations clog the
+  economy. None licenses a rule change, which stays the user's call.
+
+**Outcome:** EXP pending, task 2.1.
