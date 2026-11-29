@@ -61,5 +61,5 @@ The user chose this step on 2026-11-29 ("Учёт загрузки мощнос�
   `produce` wrapper), the atlas's linear-program tooling (scipy through the `lp` extra).
 - **Unchanged:** `domain/`, `env/`, every checkpoint, every gate file. No new world is drawn: the read replays
   EXP-0139's selection.
-- **Budget:** a tranche of 20 vCPU-h on a Hetzner x86 worker (sizing.md; the estimate is about 9), inside the
+- **Budget:** a tranche of 36 vCPU-h on a Hetzner x86 worker (sizing.md; the estimate is about 19.5), inside the
   user's 100 vCPU-h per day authority.

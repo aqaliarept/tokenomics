@@ -10,6 +10,12 @@
   set under it.
 - **CPU runs go to Hetzner workers** (user, 2026-11-28; `/srv/research/tokenomics/CLAUDE.md`). The account's
   quotas on 2026-11-28: dedicated cores below 16, shared vCPU 50.
+- 2026-11-29 (**director decision under that authority, reported to the user**), on the superviser's sizing
+  warning before the v30 freeze, with nothing spent: the four bounds at 42 producers take 6.5 to 9 minutes per
+  episode (research VM), which sizing.md had left unmeasured. **Tranche 20 → 36 vCPU-h**, and the default set
+  of bounds at 42 producers is **replicate 0 only**; every episode is still replayed. The program is not
+  reformulated unless the timing seed on the worker refuses the floor. Expected spend about 19.5 vCPU-h (about
+  0.5 EUR on a `ccx33`).
 - **Planning assumptions the user has not been asked about** (raise them if they matter):
   - The estimate is about 9 vCPU-h, above "a few": the replays alone are about 6, and the cost of the bounds is
     unmeasured.
