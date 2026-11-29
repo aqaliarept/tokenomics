@@ -27,12 +27,12 @@ The user chose this step on 2026-11-29 ("Разбор времени входо�
 
 ## What Changes
 
-- **Three more slack bounds per episode, on EXP-0140's saved traces.** They sit between F_A and F_B and
+- **Four more slack bounds per episode, on EXP-0140's saved traces.** They sit between F_A and F_B and
   restrict when an extra input may be made relative to the lost order's placement, and whether the stock held
   ahead fits the inventory limit.
-- **Class B divided into four sub-classes:** bought after routing, bought when the order appeared, made ahead
-  within the stock limit, made ahead beyond it.
-- **One pre-registered reading per size and stack:** `reactive`, `anticipation` or `mixed`, decided by a
+- **Class B divided into five sub-classes:** bought after routing, bought when the order appeared, reachable
+  only with demand visible further upstream, made ahead within the stock limit, made ahead beyond it.
+- **One pre-registered reading per size and stack:** `reactive`, `beyond_reactive` or `mixed`, decided by a
   bootstrap interval over worlds, with the prize of each sub-class against delivered units.
 - **Reported:** how persistent each world's demand is from one cycle to the next, as a first measure of how
   much of the anticipation part a policy without hindsight could know.
@@ -52,12 +52,12 @@ The user chose this step on 2026-11-29 ("Разбор времени входо�
 
 ## Impact
 
-- **New code:** `tokenomics/tokenomics/eval/slack_timing.py` (the three programs and the sub-classes),
+- **New code:** `tokenomics/tokenomics/eval/slack_timing.py` (the four programs and the sub-classes),
   `tokenomics/tokenomics/train/m6_input_timing.py` (the read on saved traces, readings, recompute), their
   tests, pre-registration `train/registry/m6_prereg_v31.json`.
 - **Reused:** `eval/slack_trace.py` (trace format, buckets, the F_A and F_B programs, the solver), EXP-0140's
   rows and traces, `m6_slack_read`'s segment and reading helpers.
 - **Unchanged:** `eval/slack_trace.py` and `train/m6_slack_read.py` as pinned by v30, `domain/`, `env/`, every
   checkpoint, every gate file. No world is drawn and no episode is played.
-- **Budget:** a tranche of 15 vCPU-h on a Hetzner x86 worker (sizing.md; the estimate is about 6), inside the
+- **Budget:** a tranche of 15 vCPU-h on a Hetzner x86 worker (sizing.md; the estimate is about 7.5), inside the
   user's 100 vCPU-h per day authority.

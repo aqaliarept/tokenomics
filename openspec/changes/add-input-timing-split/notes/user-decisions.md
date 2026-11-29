@@ -9,6 +9,17 @@
   implementation by the superviser.
 - **Compute authority** (user, 2026-11-27): up to 100 vCPU-h per day without asking. The tranche of sizing.md is
   set under it.
+- 2026-11-29 (**director rulings before the v31 freeze**, on the superviser's three choices after task 1.1;
+  reported to the user):
+  1. **Deeper inputs.** F_R counts only direct inputs of the lost product in the order's first cycle. A producer
+     of an input of an input cannot see the final demand then (notes/1.1.md), so that case is not reactive under
+     today's observations. It gets its own bound F_RX and sub-class B2x, "with demand visible upstream". The
+     reading label `anticipation` becomes `beyond_reactive`.
+  2. **No refill** is kept: using leftover stock now and buying its replacement counts as made ahead. This
+     undercounts the reactive side and the result says so.
+  3. **Inventory limit** is checked on stock after the cycle's deliveries, kept as implemented.
+  With 1 and 2 the reactive share is conservative on both sides. The estimate rises to about 7.5 vCPU-h; the
+  tranche stays 15.
 - **Planning assumptions the user has not been asked about** (raise them if they matter):
   - The reactive part is divided in two: a purchase decided after the order was routed (input made in the
     order's second cycle) and one decided in the order's first cycle from open demand. The user was told of one

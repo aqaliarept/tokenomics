@@ -15,8 +15,11 @@ See proposal.md for the motivation. What shapes the approach:
     not know yet which producer the order will be routed to.
   - From its decision in cycle a + 1 it knows the orders routed to it in a (its reservations and claims).
 - **So a reactive purchase has two forms.**
-  - Decided in cycle a from open demand: the input is made in a, usable in a + 1 or a + 2. A two-level chain
-    also fits (an input of the input made in a, the input in a + 1, the assembly in a + 2).
+  - Decided in cycle a from open demand: the input is made in a, usable in a + 1 or a + 2. Only the assembler
+    sees that demand. The producer of an input of the input does not: open demand shows only for products a
+    producer declares and, as pressure, for its direct inputs (task 1.1, notes/1.1.md). So a two-level chain
+    inside the window (an input of the input made in a, the input in a + 1, the assembly in a + 2) fits the
+    calendar but not today's observations.
   - Decided in cycle a + 1 after routing: the input is made in a + 1 and the assembly must run in a + 2, the
     order's last cycle.
 - **EXP-0140's material.** 576 rows with a trace per episode (`slack-trace-v1`, hash in the row). The trace
@@ -58,27 +61,38 @@ order placed in cycle a:
 | bound | when an extra input may be made | stock held ahead |
 |---|---|---|
 | F_A (recorded) | never: leftover stock only | n/a |
-| F_R1, bought after routing | in cycle a + 1 only | within the inventory limit |
-| F_R, bought when the order appeared | in cycle a or a + 1, at every level of the recipe | within the inventory limit |
+| F_R1, bought after routing | a direct input of the lost product, in cycle a + 1 only | within the inventory limit |
+| F_R, bought when the order appeared | a direct input of the lost product, in cycle a or a + 1; deeper inputs from leftover stock only | within the inventory limit |
+| F_RX, with demand visible upstream | in cycle a or a + 1, at every level of the recipe | within the inventory limit |
 | F_L, made ahead within the stock limit | in any earlier cycle | within the inventory limit |
 | F_B (recorded) | in any earlier cycle | unlimited |
 
 - "Within the inventory limit": at every producer and cycle the recorded stock plus the extra inputs held there
   does not exceed that producer's recorded inventory limit.
-- An extra input made for one order may not serve an order placed later than the input was made in F_R1 and
-  F_R. That is what ties the input to "after the order appeared".
-- They nest: F_A ≤ F_R1 ≤ F_R ≤ F_L ≤ F_B.
+- **Inventory limit row:** stock after the cycle's deliveries (stock after production plus the recorded
+  deliveries) plus the extra inputs held, against the limit recorded for that cycle. A limit of 0 means no
+  limit, as in the domain. Recorded stock already over the limit leaves no room; such cases are reported. This
+  is looser than the domain's decision-time rule, which also counts inbound orders the trace does not hold.
+- **The tie, in F_R1, F_R and F_RX:** an extra input made for one order may not serve an order placed later than
+  the input was made, and may not replace leftover stock that a later realised assembly needed. So "use the
+  stock now and buy its replacement" counts as made ahead (B3), not as reactive. This undercounts the reactive
+  side; the result says so.
+- They nest: F_A ≤ F_R1 ≤ F_R ≤ F_RX ≤ F_L ≤ F_B.
 
-Class B (F_B − F_A) divides into four sub-classes:
+Class B (F_B − F_A) divides into five sub-classes:
 
 | sub-class | units | what would have been needed |
 |---|---|---|
 | B1, bought after routing | F_R1 − F_A | a purchase decided once the order was routed to the assembler; today's reservation-driven buying |
-| B2, bought when the order appeared | F_R − F_R1 | a purchase decided in the order's first cycle, from open demand, before routing |
-| B3, made ahead within the stock limit | F_L − F_R | stock held before the order existed: a buffer or a forecast |
+| B2, bought when the order appeared | F_R − F_R1 | a purchase by the assembler in the order's first cycle, from the open demand it sees, before routing |
+| B2x, with demand visible upstream | F_RX − F_R | the same, plus a deeper input made in the order's first cycle by a producer that cannot see the demand today |
+| B3, made ahead within the stock limit | F_L − F_RX | stock held before the order existed: a buffer or a forecast |
 | B4, made ahead beyond the stock limit | F_B − F_L | the same, and more room for stock |
 
-B1 and B2 are *reactive*: the order exists when the purchase is decided. B3 and B4 are *anticipation*.
+B1 and B2 are *reactive under today's observations*: the order exists and the buyer can see it when the
+purchase is decided. B2x needs an observation the upstream producer does not have. B3 and B4 are
+*anticipation*. B1 and B2 are counted conservatively on two sides: deeper inputs are excluded, and the
+stock-and-replace swap is excluded.
 
 Relaxations, so each bound stays an upper bound: hindsight over the whole episode; orders divisible; extra
 inputs need no funding; any declaring producer may assemble, and any declaring producer may make the input,
@@ -88,19 +102,20 @@ whichever producer the order or the purchase was really routed to.
 - Every trace's hash equals the one in its row.
 - F_A and F_B solved again from the trace equal EXP-0140's recorded values within the registered tolerance.
 - Every bound is optimal and the chain nests within tolerance.
-- The four sub-classes sum to the episode's recorded class B.
+- The five sub-classes sum to the episode's recorded class B.
 
 A miss makes the run `invalid` (exit 2); no reading is given from partial rows.
 
 ### D4. Readings, per size and stack
 Shares are pooled over the bounded episodes: sub-class units divided by all class B units.
-1. **Reactive or anticipation.** r = (B1 + B2) / B, with a 95% bootstrap interval over worlds.
+1. **Reactive or not.** r = (B1 + B2) / B, with a 95% bootstrap interval over worlds.
    - `reactive` if the interval's lower end is above 0.5.
-   - `anticipation` if its upper end is below 0.5.
+   - `beyond_reactive` if its upper end is below 0.5.
    - `mixed` otherwise.
    - `undefined` with fewer than 2 worlds or no class B unit.
-2. **Leading sub-class:** the largest of the four if it leads the runner-up by at least 0.10, else `none`.
-3. **Prizes**, reported with the reading: F_R1 − F_A, F_R − F_A and F_L − F_A as shares of delivered units.
+2. **Leading sub-class:** the largest of the five if it leads the runner-up by at least 0.10, else `none`.
+3. **Prizes**, reported with the reading: F_R1 − F_A, F_R − F_A, F_RX − F_A and F_L − F_A as shares of
+   delivered units.
 
 Why an interval rule and not EXP-0140's point threshold: there a few heavy worlds flagged every cell
 `unstable`, and the registered branch then named no lever. Here the interval decides directly.
@@ -123,7 +138,10 @@ These are the defaults; the pre-registration freezes them. A change before data 
 - **`reactive`, B2 leading:** the purchase has to be decided in the order's first cycle, from open demand. That
   signal is already in the producer's observation. The lever is the learned input-buying head reacting to it;
   the next proposal is a learning change for that head, with F_R − F_A as its ceiling.
-- **`anticipation`, B3 leading:** stock ahead of demand. Demand persistence says how much a policy without
+- **`beyond_reactive`, B2x leading:** the calendar allows it but the upstream producer cannot see the demand. A
+  change of what producers observe (demand pressure passed further up the recipe) is the lever. That is an
+  observation design decision with an ADR, the user's call.
+- **`beyond_reactive`, B3 leading:** stock ahead of demand. Demand persistence says how much a policy without
   hindsight could know. The next proposal is the planner with dual prices
   (`/srv/research/tokenomics/docs/research/exo-mdp-literature-note.md`).
 - **B4 leading:** the inventory limit binds; the expansion gate for stock is the lever.

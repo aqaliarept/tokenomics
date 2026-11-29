@@ -14,16 +14,16 @@
 ## Rates (EXP-0140 as run on the ccx33)
 - 12 producers: the four bounds took about 1 s per episode; F_B 0.3 s.
 - 42 producers: the four bounds took 55 to 59 s per episode on average (up to 346 s); F_B 15 to 17 s.
-- The three new programs carry one more index and are **unmeasured**. The timing step measures them.
+- The four new programs carry one more index and are **unmeasured**. The timing step measures them.
 
 ## Estimate
 | Part | Episodes | CPU-hours |
 |---|---:|---:|
-| 12 producers: F_A, F_B again and the three new bounds | 384 | ≈ 0.3 |
-| 42 producers: the same, assuming each new bound costs three times F_B | 96 | ≈ 4.5 |
-| **Total** | | **≈ 4.8** |
+| 12 producers: F_A, F_B again and the four new bounds | 384 | ≈ 0.4 |
+| 42 producers: the same, assuming each new bound costs three times F_B | 96 | ≈ 5.9 |
+| **Total** | | **≈ 6.3** |
 
-On 8 workers that is about 40 minutes plus setup: **about 6 vCPU-h** of worker life.
+On 8 workers that is about 50 minutes plus setup: **about 7.5 vCPU-h** of worker life.
 
 ## One worker, three steps
 1. **Timing:** the first kept world per size, first episode, both arms: every bound of the chain. On the worker.
