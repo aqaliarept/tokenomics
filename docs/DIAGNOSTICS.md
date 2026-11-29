@@ -1899,3 +1899,52 @@ by both branches. Measure:
     - Check before reopening: any proposal to train for units must name a reproducible units cell. This entry's
       cells are the baseline, with the detectable sizes above (gates: about 0.4× run-down's norm at γ 0.5; input
       buying: 254 / 370 in its own projection, read at 74% of the target exploration).
+
+## 41. Units are lost while capacity may be idle: where does the loss sit?
+
+_Added 2026-11-29 (add-capacity-slack-read, task 1.5). Check pending: EXP-NNNN (the slack read, tasks 2.1 / 3.1)._
+
+**Problem in plain English.**
+- Both stacks lose consumer units on the EXP-0139 worlds. Some producers may have had capacity that did no work
+  in the cycles where those units were lost.
+- If idle capacity and the needed inputs existed, the loss is a coordination problem: routing, acceptance, input
+  buying or reservations stood in the way. If not, it is a capacity problem: degradation not restored, or more
+  demand than the installed capacity can make.
+- The two call for different levers, so the next proposal for a lever needs to know which one, and how many
+  units it could at most recover, before it is tried.
+
+**Discriminating check** (`train/m6_slack_read.py` + `eval/slack_trace.py`; CLAUDE.md "Capacity slack read"; real
+runs on a Hetzner x86 worker):
+- Replay EXP-0139's locked selection at TTL 2, both stacks, with a read-only observer that records per producer,
+  capacity type and cycle the capacity worked (by order kind), held by waiting reservations, free and degraded,
+  the stock after production, and every lost consumer order. Every replayed row must equal its EXP-0139 row.
+- Per episode, four nested bounds (one linear program each, realised production held fixed) count how many lost
+  units could have been made from what went unused: F_A with free capacity and leftover stock; F_B also with
+  inputs made ahead on idle capacity; F_C also with capacity released from waiting reservations; F_D at max
+  capacity.
+- Every lost unit falls in one class: A fillable as is, B input timing, C reservation holds, D below max
+  capacity, E beyond installed capacity. Coordination share = A + B + C, capacity share = D + E, pooled per size
+  and stack.
+- Reading: `coordination` (coordination share ≥ 0.60), `capacity` (capacity share ≥ 0.60) or `mixed`; flagged
+  `unstable` when the deciding share's bootstrap interval over worlds crosses 0.60; a leading class when it leads
+  the runner-up by ≥ 0.10; the prize F_A / F_B / F_C against the delivered units.
+- The bounds relax hindsight, order divisibility, funding and the inventory limit: A–D are upper bounds, E a
+  lower bound. They are not a ceiling for what a policy can deliver.
+
+**Outcome branches** (design.md D7 of add-capacity-slack-read):
+- **`coordination`, A leading:** units were lost while a producer had free capacity and stock. The lever is
+  routing and the accept turn; F_A is its ceiling.
+- **`coordination`, B leading:** input buying is the lever. The shift test proposed after EXP-0138 becomes the
+  next proposal, with F_B − F_A as its ceiling.
+- **`coordination`, C leading:** reservations hold capacity that does not work (entry 36). An acceptance study
+  follows.
+- **`capacity`, D leading:** restoration. The paired comparison between the stacks says how much of it RL
+  already took.
+- **`capacity`, E leading:** the stack uses what is installed. More units need expansion, a different product
+  mix, or other priorities between consumer orders and the producers' own orders (the capacity shares show how
+  the worked capacity divides). Routing and buying have no slack to find on these worlds. The gate path and
+  scale are the directions left, and both are the user's call.
+- **`mixed` or `unstable`:** reported with the shares; no single lever is named.
+- A `coordination` reading says slack existed. It does not say a policy can reach it.
+
+**Outcome.** Open: the read has not run (tasks 2.1 / 3.1).
