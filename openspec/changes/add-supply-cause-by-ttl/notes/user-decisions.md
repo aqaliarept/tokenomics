@@ -5,6 +5,10 @@
   a read of why the chain does not run when the calendar allows it): **"Второй вопрос наиболее интересен и
   лучше диагностировать его прежде чем менять наблюдения агентов"**. That directs this change: diagnose first,
   no observation change before its result.
+- 2026-11-29 (user, in the director thread, after the plan was reported): **"Добавь TTL 10 ради эксперимента"**.
+  TTL 10 is added at 12 producers as a reported limit case. It needs the domain's TTL cap raised from 4 to 10
+  (the default stays 2; a short ADR) and the supply observer's history made longer. The tranche rises from 20
+  to 30 vCPU-h and the estimate from about 11 to about 17, under the compute authority below.
 - **Compute authority** (user, 2026-11-27): up to 100 vCPU-h per day without asking. The tranche of sizing.md is
   set under it.
 - **Planning assumptions the user has not been asked about** (raise them if they matter):
@@ -16,5 +20,7 @@
   - 12 producers decide; 42 producers are reported on a reduced set and are the first cut.
   - The stacks are not rebuilt for TTL 3 or 4, as in EXP-0139.
   - The change starts after add-input-timing-split's read is reported (one stream of work).
+- **Planning assumption on TTL 10:** its tables are reported and decide nothing; the deciding reading stays the
+  cause at TTL 3. A learned arm that cannot play TTL 10 is reported as not played there.
 - **Not decided, and outside this change:** any change of what agents observe (an ADR, the user's call); a
   learning change for the input-buying head; the planner with dual prices; a change of the default TTL.

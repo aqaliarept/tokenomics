@@ -52,7 +52,7 @@ See proposal.md for the motivation. What shapes the approach:
 
 ### D1. Sample, arms and values
 - EXP-0139's locked selection at 12 producers: 48 worlds, 2 episodes × replicates 0 / 1, horizon 100, the same
-  draw keys. TTL 2, 3 and 4.
+  draw keys. TTL 2, 3 and 4, and TTL 10 as a reported limit case.
 - Arms:
   - `k5_rf5`, the bar (required);
   - `f40_def`, the learned producer and orderer with default turns (required);
@@ -60,6 +60,18 @@ See proposal.md for the motivation. What shapes the approach:
 - 42 producers are **reported only**: replicate 0, TTL 2 and 3, arms `k5_rf5` and `f40_def`. This is the first
   thing sizing.md cuts.
 - No world is drawn.
+- **TTL 10, added at the user's request (2026-11-29, "ради эксперимента").** The same 12-producer episodes are
+  also played at TTL 10, the limit case where an order lives eleven cycles and time cannot be what stops the
+  chain. Its tables are **reported, never deciding**.
+  - The domain caps the TTL at 4 (`MAX_ORDER_TTL`, `domain/config.py`). The cap is raised to 10; the default
+    stays 2 and no gate world sets it. This is a domain change of one validation bound and gets a short ADR.
+  - The supply observer keeps 8 cycles of history, sized for a TTL of at most 4. At TTL 10 it must keep at
+    least 12. The history length becomes a parameter whose default leaves every earlier read unchanged.
+  - The stacks were built at TTL 2. At TTL 10 the learned arms read lifetimes far outside what they saw, and
+    the accept turn's fixed slots may overflow. A learned arm that fails a contract check at TTL 10 is
+    reported as not played there; `k5_rf5` is the arm that must play it.
+  - EXP-0139 holds no row at TTL 10, so every arm's neutrality reference there is the same job without the
+    observer.
 
 ### D2. What is recorded
 - **Cause classes** of every lost consumer unit, as `SupplyObserver` defines them, with (b2)'s sub-causes.
@@ -96,6 +108,11 @@ See proposal.md for the motivation. What shapes the approach:
 2. **What a longer TTL changes.** Per class, the paired change in lost units per episode from TTL 2 to 3 and
    from 3 to 4, mean over worlds, floor 3 standard errors: `falls`, `level` or `rises`.
 
+**TTL 10, reported only**, with the same tables: the cause shares; the change per class from TTL 4 to 10; the
+paired change in delivered units against TTL 2 with its floor; deaths, run-down and starvation shares, held
+inventory and the investment rejection rate; the chain timing; and how many bids and claims fell beyond the
+accept turn's slots.
+
 Reported, never deciding: the chain timing tables; the delivered units and fill rates against EXP-0139's; the
 distance of `f40_def` from `f40_v15` per TTL; the 42-producer tables; the per-world tables.
 
@@ -117,6 +134,10 @@ These are the defaults; the pre-registration freezes them. A change before data 
 - **(b4) leading:** inputs arrive and another waiting assembly takes them. The lever is the priority among
   waiting reservations.
 - **`no_single_cause`:** the two largest classes and the timing table are reported; no lever is named.
+- **TTL 10 as a cross-check, not a branch.** If deliveries still do not rise when time is plentiful, time is
+  not the limit and the causes left at TTL 10 are the ones to look at. If they rise strongly, the chain does
+  run given enough slack, and the question becomes how much slack. If they fall, long-lived orders and
+  reservations clog the economy. Each is reported; none licenses a rule change, which stays the user's call.
 
 Every outcome names a candidate. No fix is tested here.
 
@@ -146,4 +167,10 @@ sizing.md holds the estimate, the machine and the cut order. Timing, size and th
   observer's own link (the buyer's live input orders in the reservation's window); the result states it.
 - **The stacks were built at TTL 2** → a cause at TTL 3 may be a habit of a TTL-2 stack, not a property of the
   world. The result says so; rebuilding at TTL 3 is outside this change.
+- **Raising the domain's TTL cap touches code many reads share** → the default path must stay byte-identical:
+  the goldens and the full suite hold it, every earlier pre-registration must still match its pin, and no gate
+  world or registry sets a TTL above 4.
+- **TTL 10 may break more than the cap** (observation bounds, slot counts, the observer's history) → task 1.1
+  plays every arm at TTL 10 on a horizon long enough for an order to live its whole life before anything is
+  frozen, and reports what fails.
 - **Hidden state** → the classes read outages and other producers' stock. They are diagnostics only.

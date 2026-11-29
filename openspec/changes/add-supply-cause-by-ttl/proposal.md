@@ -25,7 +25,8 @@ been read at TTL 3 or 4 for today's stacks.
 
 ## What Changes
 
-- **A cause read at TTL 2, 3 and 4** on EXP-0139's worlds at 12 producers: the bar, and the learned producer with
+- **A cause read at TTL 2, 3 and 4, with TTL 10 as a reported limit case** (added at the user's request), on
+  EXP-0139's worlds at 12 producers: the bar, and the learned producer with
   default turns (the part RL trained, which carries most of the learned stack's lead), each replayed with the
   supply observer. The deployed stack with learned turn heads is read too if the observer's own consistency
   checks hold on it.
@@ -35,8 +36,10 @@ been read at TTL 3 or 4 for today's stacks.
 - **Two pre-registered readings per stack:** the leading cause of lost units at TTL 3, and which causes fall or
   rise when the TTL grows.
 - **Records:** an EXP directory, HISTORY, a DIAGNOSTICS entry.
+- **A small domain change:** the cap on a world's order TTL rises from 4 to 10 so that TTL 10 can be played. The
+  default stays 2.
 - **Not in this change:** any change of what agents observe; any training or re-tuning; any change of the
-  default TTL, the domain, or a gate file.
+  default TTL or of a gate file.
 
 ## Capabilities
 
@@ -57,7 +60,9 @@ been read at TTL 3 or 4 for today's stacks.
 - **Reused:** `eval/supply_trace.py` (`SupplyObserver`, its classes and consistency checks),
   `train/m6_ttl_read.py` and `train/m6_indep_read.py` (EXP-0139's locked selection, the job paths of the arms,
   the env-builder seam), EXP-0139's rows as the neutrality reference.
-- **Unchanged:** `domain/`, `env/`, every checkpoint, every observation, every gate file, and the code that
-  earlier pre-registrations pin. No world is drawn.
-- **Budget:** a tranche of 20 vCPU-h on a Hetzner x86 worker (sizing.md; the estimate is about 11), inside the
+- **Changed in `domain/`:** `MAX_ORDER_TTL` in `domain/config.py`, 4 → 10, with a short ADR. In `eval/`: the
+  supply observer's history length becomes a parameter (default unchanged).
+- **Unchanged:** the default TTL, `env/`, every checkpoint, every observation, every gate file, and the code
+  that earlier pre-registrations pin. No world is drawn.
+- **Budget:** a tranche of 30 vCPU-h on a Hetzner x86 worker (sizing.md; the estimate is about 17), inside the
   user's 100 vCPU-h per day authority.
