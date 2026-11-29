@@ -199,7 +199,7 @@ Hetzner `ccx33` (8 vCPU, x86_64), one worker, created 16:11:11Z, deleted 17:40:4
 11.95 vCPU-h** (tranche 15). The work itself ended at 16:43:14Z (≈ 4.4 vCPU-h of life); the worker then sat idle for
 about 57 minutes because the implementing agent's turn was paused, and it passed the read's stop (6.9 vCPU-h,
 ≈ 17:03Z) before it was destroyed. The on-worker recompute was skipped to stop spending; the local recompute gave
-MATCH. Details: `/srv/research/tokenomics/openspec/changes/add-input-timing-split/notes/2.1.md`.
+MATCH. Details: `/srv/research/tokenomics/openspec/changes/archive/2026-11-29-add-input-timing-split/notes/2.1.md`.
 
 ## Files
 
