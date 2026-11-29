@@ -1,5 +1,5 @@
-"""The input-timing read driver (add-input-timing-split task 1.2) on a synthetic EXP-0140 directory built from the
-hand-built traces of test_slack_timing.py, and its readings on synthetic world sums."""
+"""The input-timing read driver (add-input-timing-split tasks 1.2, 1.3) on a synthetic EXP-0140 directory built from
+the hand-built traces of test_slack_timing.py, and its readings on synthetic world sums."""
 
 from __future__ import annotations
 
@@ -95,9 +95,15 @@ def test_a_dry_run_reproduces_the_recorded_bounds_and_reads(exp: Path, tmp_path:
         assert sum(float(r[f"it_sub_{c}"]) for c in stm.SUB_CLASSES) == pytest.approx(float(r["it_recorded_B"]))
         assert float(r["it_F_A"]) == float(r["it_recorded_F_A"]) and float(r["it_F_B"]) == float(r["it_recorded_F_B"])
     st = doc["per_size"]["12"]["stacks"][mit.DECIDING]
-    # B1 4, B2x 3, B3 4, B4 4, B2 4 over the five worlds; r = 8 / 19
+    # B1 4, B2x 3, B3 4, B4 4, B2 4 over the five worlds; w = 11 / 19 (deciding), r = 8 / 19 (reported)
     assert st["sub_class_units"] == {"B1": 4.0, "B2": 4.0, "B2x": 3.0, "B3": 4.0, "B4": 4.0}
-    assert st["r"] == pytest.approx(8 / 19)
+    assert st["w"] == pytest.approx(11 / 19) and "r" not in st
+    assert doc["readings"]["12"][mit.DECIDING]["w"] == pytest.approx(11 / 19)
+    assert "r" not in doc["readings"]["12"][mit.DECIDING]
+    ps = doc["per_size"]["12"]
+    assert ps["reactive_under_today"][mit.DECIDING]["r"] == pytest.approx(8 / 19)
+    assert ps["reactive_under_today"]["fact"] == mit.STRUCTURAL_FACT
+    assert set(ps["recipe_depth"][mit.DECIDING]["units"]) <= {"1", "2", "3"}
     assert st["prize_units"] == {"F_R1": 4.0, "F_R": 8.0, "F_RX": 11.0, "F_L": 15.0}
     assert st["prize"]["F_R"] == pytest.approx(8 / 50)
     assert doc["readings"]["42"][mit.DECIDING]["reading"] == mit.NOT_PLAYED and "42" not in doc["per_size"]
@@ -107,6 +113,8 @@ def test_a_dry_run_reproduces_the_recorded_bounds_and_reads(exp: Path, tmp_path:
         assert f"**{c}**" in text
     assert "ProductRow.open_demand_qty" in text and "undercounted" in text and "decision-time rule" in text
     assert "never units a policy has recovered or will recover" in text
+    assert "Two candidates follow, and neither is a claim" in text and "EXP-0139" in text
+    assert "recipe depth" in text and "reactive" not in doc["readings"]["12"][mit.DECIDING]["reading"]
     assert mit.recompute(out, exp0140=exp, log=quiet) == 0
 
 
@@ -241,20 +249,35 @@ def ws(*worlds: dict[str, float]) -> dict[str, dict[str, float]]:
     return out
 
 
-def test_reactive_when_the_interval_is_above_the_line() -> None:
-    x = mit.stack_reading(ws({"B1": 8, "B3": 2}, {"B2": 9, "B4": 1}, {"B1": 7, "B2x": 3}), "12|a")
-    assert x["reading"] == mit.REACTIVE_READING and x["interval"][0] > mit.LINE
+def test_within_window_when_the_interval_is_above_the_line() -> None:
+    x = mit.stack_reading(ws({"B2x": 8, "B3": 2}, {"B2": 9, "B4": 1}, {"B1": 7, "B2x": 3}), "12|a")
+    assert x["reading"] == mit.WITHIN_WINDOW_READING and x["interval"][0] > mit.LINE
 
 
-def test_beyond_reactive_when_the_interval_is_below_the_line() -> None:
-    x = mit.stack_reading(ws({"B3": 8, "B1": 2}, {"B2x": 9, "B2": 1}, {"B4": 7, "B1": 3}), "12|a")
-    assert x["reading"] == mit.BEYOND_REACTIVE_READING and x["interval"][1] < mit.LINE
+def test_within_window_counts_b2x_where_r_would_be_near_zero() -> None:
+    # the structural case: nearly all of class B is B2x; w is high, r is 0
+    x = mit.stack_reading(ws({"B2x": 9, "B3": 1}, {"B2x": 8, "B3": 2}, {"B2x": 9, "B4": 1}), "12|a")
+    assert x["reading"] == mit.WITHIN_WINDOW_READING and x["leading"] == "B2x"
+    assert mit.reactive_table(ws({"B2x": 9, "B3": 1}, {"B2x": 8, "B3": 2}))["r"] == 0.0
+
+
+def test_made_ahead_when_the_interval_is_below_the_line() -> None:
+    x = mit.stack_reading(ws({"B3": 8, "B1": 2}, {"B4": 9, "B2x": 1}, {"B3": 7, "B2": 3}), "12|a")
+    assert x["reading"] == mit.MADE_AHEAD_READING and x["interval"][1] < mit.LINE
 
 
 def test_mixed_when_the_interval_crosses_the_line() -> None:
-    x = mit.stack_reading(ws({"B1": 10}, {"B3": 10}, {"B2": 10}, {"B2x": 10}), "12|a")
+    x = mit.stack_reading(ws({"B1": 10}, {"B3": 10}, {"B2x": 10}, {"B4": 10}), "12|a")
     assert x["reading"] == mit.MIXED and x["interval"][0] <= mit.LINE <= x["interval"][1]
-    assert x["r"] == pytest.approx(0.5)
+    assert x["w"] == pytest.approx(0.5)
+
+
+def test_no_reactive_or_beyond_reactive_label_is_left() -> None:
+    labels = {mit.WITHIN_WINDOW_READING, mit.MADE_AHEAD_READING, mit.MIXED, mit.UNDEFINED}
+    assert labels == {"within_window", "made_ahead", "mixed", "undefined"}
+    assert not hasattr(mit, "REACTIVE_READING") and not hasattr(mit, "BEYOND_REACTIVE_READING")
+    assert not hasattr(stm, "BEYOND_REACTIVE") and stm.WITHIN_WINDOW == ("B1", "B2", "B2x")
+    assert set(mit.registered_prereg_v31()["reading"]["labels"]) == labels
 
 
 def test_undefined_with_fewer_than_two_worlds_or_no_class_b() -> None:
@@ -294,6 +317,31 @@ def test_no_reported_table_changes_a_reading(exp: Path, monkeypatch: pytest.Monk
     assert other["per_size"]["12"]["extra"][mit.DECIDING]["probe"]["units"] == pytest.approx(15.0)
 
 
+def test_r_and_the_recipe_depth_never_change_a_reading(exp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    src_rows, meta = mit.load_source(exp)
+    rows = [mit.timing_job(j) for j in mit.jobs_for(src_rows, meta, exp, mit.default_plan())]
+    base = mit.build_reading(rows, meta)
+    rows2 = [{**r, "it_demand_by_depth": json.dumps({"1": 5.0, "unknown": 2.0})} for r in rows]
+    monkeypatch.setattr(stm, "REACTIVE", ("B4",))  # r redefined: the reported r moves, no reading does
+    other = mit.build_reading(rows2, meta)
+    assert other["readings"] == base["readings"]
+    r0 = base["per_size"]["12"]["reactive_under_today"][mit.DECIDING]["r"]
+    r1 = other["per_size"]["12"]["reactive_under_today"][mit.DECIDING]["r"]
+    assert r0 != r1
+    assert other["per_size"]["12"]["recipe_depth"][mit.DECIDING]["units"] == {"1": 25.0, "unknown": 10.0}
+
+
+def test_recipe_depth_from_the_process_sheets() -> None:
+    tr = trace_b2x()  # products 4 = 1 x 5, 5 = 1 x 6, 6 primal; 2 = 1 x 3
+    d = mit.recipe_depths(tr)
+    assert (d[6], d[5], d[4], d[2], d[1]) == (1, 2, 3, 2, 1)
+    tr["demand"] = [[1, 4, 3], [2, 4, 2], [2, 2, 1], [3, 99, 4]]
+    assert mit.demand_by_depth(tr) == {"2": 1.0, "3": 5.0, "unknown": 4.0}
+    cyc = {"producers": {"p": {"produces": [1], "sheets": [[1, {"c": 1}, [[2, 1]]], [2, {"c": 1}, [[1, 1]]]]}},
+           "demand": [[1, 1, 2]]}
+    assert mit.recipe_depths(cyc) == {1: None, 2: None} and mit.demand_by_depth(cyc) == {"unknown": 2.0}
+
+
 def test_an_extra_bound_is_solved_per_episode_and_reported_only(exp: Path, tmp_path: Path,
                                                                 monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(mit.EXTRA_BOUNDS, "fa_again", lambda tr: stm.solve(tr, stm.F_A))
@@ -317,8 +365,9 @@ def test_demand_persistence_counts_what_the_previous_cycle_already_covered() -> 
 # --- refusals ---
 
 
-def test_every_real_mode_refuses_while_v31_is_not_pinned(exp: Path, tmp_path: Path) -> None:
-    assert mit.PREREG_V31_SHA256 is None  # task 1.3 freezes and pins it
+def test_every_real_mode_refuses_while_v31_is_not_pinned(exp: Path, tmp_path: Path,
+                                                         monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mit, "PREREG_V31_SHA256", None)  # the unpinned case (v31 is pinned since task 1.3)
     with pytest.raises(ValueError, match="v31"):
         mit.run(tmp_path / "o", exp0140=exp, source_commit="a" * 40, log=quiet)
     with pytest.raises(ValueError, match="v31"):
@@ -345,9 +394,35 @@ def test_a_pinned_v31_still_refuses_a_bad_commit_a_filter_or_an_input_hash(exp: 
     assert mit.real_problems(exp, "a" * 40, {"worlds": {12: 1}}) == ["a filter is set (['worlds'])"]
     monkeypatch.setattr(mit, "EXP0140_ROWS_SHA256", "0" * 64)
     assert any("episode_rows.jsonl" in p for p in mit.real_problems(exp, "a" * 40, {}))
+    monkeypatch.setattr(mit.platform, "machine", lambda: "aarch64")
+    assert any("not x86" in p for p in mit.real_problems(exp, "a" * 40, {}))
+    monkeypatch.setattr(mit.platform, "machine", lambda: "x86_64")
     monkeypatch.setattr(mit, "LINE", 0.6)  # a reading rule edited after the freeze
     monkeypatch.setattr(mit, "READING_RULE", mit.READING_RULE + " edited")
     assert any("reading" in p for p in mit.prereg_problems())
+
+
+def test_real_timing_and_run_refuse_a_host_that_is_not_x86(exp: Path, tmp_path: Path,
+                                                          monkeypatch: pytest.MonkeyPatch,
+                                                          capsys: pytest.CaptureFixture[str]) -> None:
+    pin_v31(tmp_path, exp, monkeypatch)
+    monkeypatch.setattr(mit.platform, "machine", lambda: "aarch64")
+    assert mit.arch_problems() and mit.host_arch() == "aarch64"
+    with pytest.raises(ValueError, match="not x86"):
+        mit.run_timing(tmp_path / "t", exp0140=exp, source_commit="a" * 40, log=quiet)
+    assert not (tmp_path / "t").exists()
+    assert mit.main(["--mode", "run", "--exp0140", str(exp), "--source-commit", "a" * 40,
+                     "--out-dir", str(tmp_path / "r")]) == mit.INVALID_EXIT
+    assert "not x86" in capsys.readouterr().err and not (tmp_path / "r").exists()
+    # a dry run records the architecture and does not refuse it
+    assert mit.run(tmp_path / "d", exp0140=exp, dry_run=True, worlds={12: 1}, log=quiet) == 0
+    assert json.loads((tmp_path / "d" / mit.RUN_FILE).read_text())["host_arch"] == "aarch64"
+    for m in ("x86_64", "AMD64"):
+        monkeypatch.setattr(mit.platform, "machine", lambda m=m: m)
+        assert mit.arch_problems() == []
+    doc = mit.registered_prereg_v31()
+    assert doc["size_rule"]["machine"]["hosts"] == list(mit.X86) and "x86 only" in \
+        doc["size_rule"]["machine"]["architecture"]
 
 
 def test_a_dry_run_refuses_inputs_whose_hash_differs(exp: Path, tmp_path: Path,
@@ -357,10 +432,18 @@ def test_a_dry_run_refuses_inputs_whose_hash_differs(exp: Path, tmp_path: Path,
         mit.run(tmp_path / "o", exp0140=exp, dry_run=True, log=quiet)
 
 
-def test_a_real_bound_set_must_be_the_registered_one(exp: Path) -> None:
+def test_a_real_bound_set_must_be_the_registered_one(exp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     src_rows, meta = mit.load_source(exp)
     assert mit.source_problems(src_rows, meta, real=False) == []
     assert any("not the registered" in p for p in mit.source_problems(src_rows, meta, real=True))
+    # registered counts met (patched to the synthetic set): the trace digest still decides
+    monkeypatch.setattr(mit, "BOUND_SET", {12: 10, 42: 0})
+    monkeypatch.setattr(mit, "BOUND_REPLICATES", {12: [0], 42: []})
+    assert mit.source_problems(src_rows, meta, real=True) == ["the bound set's trace hashes differ from the "
+                                                              "registered digest"]
+    monkeypatch.setattr(mit, "BOUND_TRACES", 10)
+    monkeypatch.setattr(mit, "BOUND_TRACES_SHA256", mit.bound_traces_digest(src_rows)[1])
+    assert mit.source_problems(src_rows, meta, real=True) == []
     bad = [{**r, "slack_F_B_status": stc.UNSOLVED} if i == 0 else r for i, r in enumerate(src_rows)]
     assert any("lack optimal" in p for p in mit.source_problems(bad, meta, real=False))
 
@@ -431,3 +514,23 @@ def test_the_driver_follows_slack_timings_chain() -> None:
 
 def test_v30_still_matches_its_pin() -> None:
     assert sr.PREREG_V30_SHA256 is not None and sr.prereg_problems() == []
+    assert _sha(sr.PREREG_V30_PATH) == sr.PREREG_V30_SHA256
+
+
+def test_v31_equals_its_pin_and_the_code() -> None:
+    assert mit.PREREG_V31_SHA256 is not None and mit.PREREG_V31_PATH.is_file()
+    assert _sha(mit.PREREG_V31_PATH) == mit.PREREG_V31_SHA256
+    assert mit.prereg_problems() == []
+    doc = json.loads(mit.PREREG_V31_PATH.read_text())
+    assert doc["reading"]["line"] == 0.5 and doc["reading"]["deciding_share"] == "w = (B1 + B2 + B2x) / B"
+    assert doc["inputs_sha256"]["traces"]["bound_set_digest"] == mit.BOUND_TRACES_SHA256
+    assert doc["bound_set"]["episodes"] == {"12": 384, "42": 96}
+
+
+def test_the_registered_bound_set_digest_matches_exp0140_when_present() -> None:
+    d = Path(__file__).resolve().parents[2] / "experiments" / "EXP-0140-m6-slack-read" / "artifacts" / "run"
+    if mit.input_problems(d):
+        pytest.skip("EXP-0140's run files are not lfs-pulled here")
+    src_rows, meta = mit.load_source(d)
+    assert mit.bound_traces_digest(src_rows) == (mit.BOUND_TRACES, mit.BOUND_TRACES_SHA256)
+    assert mit.source_problems(src_rows, meta, real=True) == []

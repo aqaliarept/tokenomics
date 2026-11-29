@@ -8,11 +8,14 @@ bound set is the rows that carry bounds (every episode at 12 producers, replicat
 
 Per episode (`timing_job`): the trace verified by hash, the chain of `eval/slack_timing.py` solved
 (`slack_timing.timing_bounds`, F_A and F_B compared with EXP-0140's values, nesting and the sum to the recorded
-class B: D3), demand persistence from the trace's demand table, and the reported-only `EXTRA_BOUNDS`. The driver
-takes the chain, its sub-classes and the reactive side from `slack_timing` (`CHAIN`, `SUB_CLASSES`, `REACTIVE`), so a
-change of the chain needs no edit here. Readings (D4) pool over the bounded episodes per size and stack.
+class B: D3), demand persistence from the trace's demand table, the demand by recipe depth from its process sheets,
+and the reported-only `EXTRA_BOUNDS`. The driver takes the chain, its sub-classes and their groups from `slack_timing`
+(`CHAIN`, `SUB_CLASSES`, `WITHIN_WINDOW`, `REACTIVE`, `ANTICIPATION`), so a change of the chain needs no edit here.
+Readings (D4, the director's ruling after task 1.2) pool over the bounded episodes per size and stack and decide on
+w = (B1 + B2 + B2x) / B; r = (B1 + B2) / B is reported only. Real modes run on x86 only, as v30. Pinned to
+pre-registration v31 (task 1.3).
 `eval/slack_trace.py` and `train/m6_slack_read.py` (pinned by v30) are imported, never edited. Settled details:
-notes/1.2.md of the change.
+notes/1.2.md and notes/1.3.md of the change.
 """
 
 from __future__ import annotations
@@ -43,6 +46,10 @@ DECIDING, BAR = sr.DECIDING, sr.BAR
 KEPT = dict(sr.KEPT)  # EXP-0139's kept worlds: 48 / 24
 ROWS_IN, SELECTION_FILE = "episode_rows.jsonl", sr.SELECTION_FILE
 EXP0140_ROWS_SHA256 = "51765f86e5c8f9d26c318ca12466e7f4c1ab1eb24e96894d226e8dd46f0c20dc"
+# the bound set's traces as EXP-0140's rows carry them: sha256 of the compact JSON of the sorted [trace, SHA-256]
+# pairs (480; `bound_traces_digest`); every trace is also verified by its own SHA-256 when it is read
+BOUND_TRACES = 480
+BOUND_TRACES_SHA256 = "faa39ffdaf0b4b2240eb7d78a1b15e218a064c6fa48bd82b2d63a9edb8da985c"
 SELECTION_SHA256 = sr.SELECTION_SHA256  # EXP-0140's copy of EXP-0139's selection (a898dd35…)
 BOUND_SET = {12: 384, 42: 96}  # D1: EXP-0140's bound set, episodes over both arms
 BOUND_REPLICATES = {12: [0, 1], 42: [0]}
@@ -56,16 +63,18 @@ READ_SEGMENT = ir.READ_SEGMENT
 INVALID, INVALID_EXIT, SIZE_EXIT = ir.INVALID, ir.INVALID_EXIT, ir.SIZE_EXIT
 UNDEFINED, NOT_PLAYED = ir.UNDEFINED, ir.NOT_PLAYED
 PREREG_V31_PATH = Path(__file__).resolve().parent / "registry" / "m6_prereg_v31.json"
-PREREG_V31_SHA256: str | None = None  # task 1.3 freezes v31 and pins it here; until then every real mode refuses
+PREREG_V31_SHA256: str | None = "5b1e30a1cfdf51b8714ddd37d7d8685809ab6c107961cf82270a6abbebbde097"  # task 1.3
 PREREG_FORMAT = "m6-prereg-v31"
 
-# D4 (the defaults; v31 freezes them)
-LINE = 0.5  # r = reactive share of class B, against its 95% interval
+# D4 (director 2026-11-29 after task 1.2; v31 freezes them)
+LINE = 0.5  # w = (B1 + B2 + B2x) / B, the deciding share, against its 95% interval
 LEAD_MARGIN = 0.10
 BOOTSTRAP_DRAWS = 10_000
 BOOTSTRAP_SALT = "m6-input-timing-bootstrap-v1"
 INTERVAL = (0.025, 0.975)
-REACTIVE_READING, BEYOND_REACTIVE_READING, MIXED, NONE = "reactive", "beyond_reactive", "mixed", "none"
+WITHIN_WINDOW_READING, MADE_AHEAD_READING, MIXED, NONE = "within_window", "made_ahead", "mixed", "none"
+X86 = sr.X86  # real modes run on x86 only, as v30 (EXP-0140's F_A / F_B were solved on x86)
+UNKNOWN_DEPTH = "unknown"  # a demanded product without a process sheet in the trace, or on a recipe cycle
 PRIZE_BOUNDS = stm.CHAIN[1:-1]  # F_R1, F_R, F_RX, F_L: each bound - F_A over delivered units
 # the recompute sample (notes/1.2.md): per size and arm, the first n bound-set episodes in sha256(salt|key) order
 RESOLVE_SAMPLE = {12: 4, 42: 1}
@@ -96,6 +105,12 @@ def _sha(path: Path) -> str | None:
 
 def host_arch() -> str:
     return platform.machine().lower()
+
+
+def arch_problems() -> list[str]:
+    """Real modes refuse a host that is not x86, as v30: EXP-0140's recorded F_A / F_B were solved on x86."""
+    a = host_arch()
+    return [] if a in X86 else [f"host architecture {a!r} is not x86 (EXP-0140's bounds were solved on x86)"]
 
 
 def scipy_version() -> str | None:
@@ -132,6 +147,12 @@ def bound_rows(rows: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     return [r for r in rows if not ir.is_failure(r) and r.get("slack_bounds") == "true"]
 
 
+def bound_traces_digest(rows: Sequence[Mapping[str, Any]]) -> tuple[int, str]:
+    """(count, sha256 of the compact JSON of the sorted [slack_trace, slack_trace_sha256] pairs) of the bound set."""
+    pairs = sorted([str(r["slack_trace"]), str(r["slack_trace_sha256"])] for r in bound_rows(rows))
+    return len(pairs), hashlib.sha256(json.dumps(pairs, separators=(",", ":")).encode()).hexdigest()
+
+
 def source_problems(rows: Sequence[Mapping[str, Any]], meta: Mapping[str, Mapping[str, Any]],
                     real: bool) -> list[str]:
     """The bound set as EXP-0140 recorded it: every bound row with optimal F_A and F_B, no recorded bound problem and
@@ -154,6 +175,8 @@ def source_problems(rows: Sequence[Mapping[str, Any]], meta: Mapping[str, Mappin
         if count != BOUND_SET or reps != BOUND_REPLICATES:
             p.append(f"the EXP-0140 bound set is {count} with replicates {reps}, not the registered {BOUND_SET} "
                      f"with {BOUND_REPLICATES}")
+        elif bound_traces_digest(rows) != (BOUND_TRACES, BOUND_TRACES_SHA256):
+            p.append("the bound set's trace hashes differ from the registered digest")
     return p
 
 
@@ -244,6 +267,44 @@ def demand_persistence(trace: Mapping[str, Any]) -> dict[str, float]:
     return {"covered": float(covered), "demand": float(demand)}
 
 
+def recipe_depths(trace: Mapping[str, Any]) -> dict[int, int | None]:
+    """D4 (reported): each product's recipe depth from the trace's process sheets (every producer's sheets; the
+    sheets are exogenous): 1 for a primal product (no inputs), else 1 + the deepest input. None for a product on a
+    recipe cycle. Several sheets of one product: the deepest."""
+    inputs: dict[int, set[int]] = {}
+    for v in trace["producers"].values():
+        for x, _need, ins in v["sheets"]:
+            inputs.setdefault(int(x), set()).update(int(i) for i, _ in ins)
+    depth: dict[int, int | None] = {}
+
+    def visit(x: int, path: frozenset[int]) -> int | None:
+        if x in depth:
+            return depth[x]
+        if x in path or x not in inputs:
+            return None
+        sub = [visit(i, path | {x}) for i in sorted(inputs[x])]
+        d = None if any(s is None for s in sub) else 1 + max((s for s in sub if s is not None), default=0)
+        depth[x] = d
+        return d
+
+    for x in sorted(inputs):
+        visit(x, frozenset())
+    return depth
+
+
+def demand_by_depth(trace: Mapping[str, Any]) -> dict[str, float]:
+    """D4 (reported): the episode's consumer demand units (every row of the trace's demand table) per recipe depth of
+    the demanded product; `unknown` for a product without a sheet or on a recipe cycle."""
+    di = {k: i for i, k in enumerate(stc.DEMAND_COLUMNS)}
+    depth = recipe_depths(trace)
+    out: dict[str, float] = {}
+    for row in trace["demand"]:
+        d = depth.get(int(row[di["product"]]))
+        k = UNKNOWN_DEPTH if d is None else str(d)
+        out[k] = out.get(k, 0.0) + float(row[di["units"]])
+    return dict(sorted(out.items()))
+
+
 def chain_cells(res: stm.TimingResult) -> dict[str, str]:
     """An episode's chain fields: every bound's value and status, the sub-classes, class B, program sizes and solve
     seconds (generic over `slack_timing.CHAIN` / `SUB_CLASSES`)."""
@@ -293,7 +354,8 @@ def timing_job(job: Mapping[str, Any]) -> dict[str, str]:
         if res.lost != int(_f(src["slack_lost"])):
             problems.append(f"lost units {res.lost} != the row's {src['slack_lost']}")
         cells = {**chain_cells(res), **{f"{P}persistence_{k}": repr(v) for k, v in
-                                        demand_persistence(trace).items()}, **extra_cells(trace)}
+                                        demand_persistence(trace).items()},
+                 f"{P}demand_by_depth": json.dumps(demand_by_depth(trace), sort_keys=True), **extra_cells(trace)}
     except Exception as exc:  # noqa: BLE001 - the episode's problem; the run is then invalid
         problems, cells = [f"error: {type(exc).__name__}: {exc}"], {}
     return {**base, **cells, f"{P}problems": json.dumps(problems), f"{P}seconds": repr(time.perf_counter() - t0)}
@@ -357,7 +419,8 @@ def value_problems(r: Mapping[str, Any]) -> list[str]:
 
 
 def trace_recheck_problems(root: Path, rows: Sequence[Mapping[str, Any]]) -> list[str]:
-    """Recompute: every row's trace present with the row's SHA-256, and its demand persistence re-derived equal."""
+    """Recompute: every row's trace present with the row's SHA-256, and its demand persistence and demand by recipe
+    depth re-derived equal."""
     p = []
     for r in rows:
         trace, bad = sr.read_trace(root, {"slack_trace": r.get(f"{P}trace"),
@@ -371,6 +434,8 @@ def trace_recheck_problems(root: Path, rows: Sequence[Mapping[str, Any]]) -> lis
         dp = demand_persistence(trace)
         if any(_f(r.get(f"{P}persistence_{k}")) != v for k, v in dp.items()):
             p.append(f"trace {r[f'{P}trace']}: demand persistence differs from its row")
+        if json.loads(r.get(f"{P}demand_by_depth") or "null") != demand_by_depth(trace):
+            p.append(f"trace {r[f'{P}trace']}: demand by recipe depth differs from its row")
     return [f"{len(p)} trace problems, e.g. {p[:3]}"] if p else []
 
 
@@ -378,17 +443,29 @@ def trace_recheck_problems(root: Path, rows: Sequence[Mapping[str, Any]]) -> lis
 
 READING_RULE = (
     "design.md D4, per size and stack, pooled over the bounded episodes read: a sub-class's share = its units / all "
-    f"class B units; r = ({' + '.join(stm.REACTIVE)}) / B, with a 95% percentile interval from a bootstrap over worlds "
-    f"({BOOTSTRAP_DRAWS} draws with replacement, the pooled ratio, seeded by sha256(salt|size|stack)); reactive if the "
-    f"interval's lower end is above {LINE}, beyond_reactive if its upper end is below {LINE}, else mixed; fewer than 2 "
-    f"worlds or no class B unit -> undefined; leading sub-class = the largest of {', '.join(stm.SUB_CLASSES)} if it "
-    f"leads the runner-up by >= {LEAD_MARGIN}, else none; prizes = ({', '.join(PRIZE_BOUNDS)}) - F_A, pooled, over the "
-    "delivered consumer units (the rows' units) of the same episodes, on the chain made monotone (cumulative "
-    "sub-classes).")
-REPORTED = ("Reported, never deciding: equal-weight shares (each world's share, averaged), the per-world table, shares "
-            "by regime and rho tercile, the paired difference f40_v15 - bar per sub-class, demand persistence per "
-            "world and its correlation with the world's anticipation share, recorded stock over its limit, any extra "
-            "bound.")
+    f"class B units; the deciding share w = ({' + '.join(stm.WITHIN_WINDOW)}) / B (the missing inputs could all have "
+    f"been made after the order appeared), with a 95% percentile interval from a bootstrap over worlds "
+    f"({BOOTSTRAP_DRAWS} draws with replacement, the pooled ratio, seeded by sha256(salt|size|stack)); "
+    f"{WITHIN_WINDOW_READING} if the interval's lower end is above {LINE}, {MADE_AHEAD_READING} if its upper end is "
+    f"below {LINE}, else {MIXED}; fewer than 2 worlds or no class B unit -> undefined; leading sub-class = the largest "
+    f"of {', '.join(stm.SUB_CLASSES)} if it leads the runner-up by >= {LEAD_MARGIN}, else {NONE}; prizes = "
+    f"({', '.join(PRIZE_BOUNDS)}) - F_A, pooled, over the delivered consumer units (the rows' units) of the same "
+    "episodes, on the chain made monotone (cumulative sub-classes).")
+REPORTED = (f"Reported, never deciding: r = ({' + '.join(stm.REACTIVE)}) / B, the share reactive under today's "
+            "observations, with the structural fact; per size the consumer demand units by recipe depth of the "
+            "demanded product (the traces' process sheets); equal-weight shares (each world's share, averaged), the "
+            "per-world table, shares by regime and rho tercile, the paired difference f40_v15 - bar per sub-class, "
+            "demand persistence per world and its correlation with the world's made-ahead share "
+            f"({' + '.join(stm.ANTICIPATION)}) / B, recorded stock over its limit, any extra bound.")
+STRUCTURAL_FACT = (
+    "Found before the freeze (task 1.2's early check, then on every world's recipes from the saved traces): in all 72 "
+    "worlds every consumer product is a three-step chain (raw, intermediate, final; every unit of consumer demand at "
+    "recipe depth 3: 302,097 units at 12 producers and 1,282,529 at 42 in the director's count, one episode per "
+    "world, the first at replicate 0, of the bar; the table below counts every episode read). With TTL 2 and inputs "
+    "usable one cycle after they are made, a final unit without stock needs the raw input made in the order's first "
+    "cycle, the intermediate in its second and the assembly in its third, and only the assembler sees the demand in "
+    "the first cycle. So r is near zero by the recipes and the TTL, whatever the policy: it is reported and cannot be "
+    "the deciding line (design.md D4).")
 SUB_CLASS_NEEDS = {
     "B1": ("bought after routing (F_R1 - F_A): a direct input of the lost product made in the order's second cycle, "
            "once the order was routed to the assembler. From its decision in that cycle the assembler sees the order "
@@ -438,18 +515,24 @@ def shares(sums: Sequence[Mapping[str, float]]) -> dict[str, float] | None:
     return None if b <= 0 else {c: sum(s[c] for s in sums) / b for c in stm.SUB_CLASSES}
 
 
+def within_window_share(s: Mapping[str, float]) -> float:
+    """w, the deciding share (D4)."""
+    return sum(s[c] for c in stm.WITHIN_WINDOW)
+
+
 def reactive_share(s: Mapping[str, float]) -> float:
+    """r, reported only (D4)."""
     return sum(s[c] for c in stm.REACTIVE)
 
 
 def bootstrap_interval(ws: Mapping[str, Mapping[str, float]], seed_key: str) -> tuple[float, float] | None:
-    """95% percentile interval of the pooled r, resampling worlds with replacement (a draw with no class B unit counts
-    r = 0, as v30's bootstrap counts a draw with no lost unit)."""
+    """95% percentile interval of the pooled w, resampling worlds with replacement (a draw with no class B unit counts
+    w = 0, as v30's bootstrap counts a draw with no lost unit)."""
     names = sorted(ws)
     if len(names) < 2:
         return None
     rng = random.Random(int(hashlib.sha256(f"{BOOTSTRAP_SALT}|{seed_key}".encode()).hexdigest()[:16], 16))
-    num = [sum(ws[w][c] for c in stm.REACTIVE) for w in names]
+    num = [sum(ws[w][c] for c in stm.WITHIN_WINDOW) for w in names]
     den = [ws[w]["B"] for w in names]
     n, vals = len(names), []
     for _ in range(BOOTSTRAP_DRAWS):
@@ -462,7 +545,7 @@ def bootstrap_interval(ws: Mapping[str, Mapping[str, float]], seed_key: str) -> 
 
 
 def stack_reading(ws: Mapping[str, Mapping[str, float]], seed_key: str) -> dict[str, Any]:
-    """D4 items 1-3 on one size and stack from its per-world sub-class sums (nothing else enters)."""
+    """D4 items 1-3 on one size and stack from its per-world sub-class sums (nothing else enters; r is not here)."""
     sh = shares(list(ws.values()))
     base: dict[str, Any] = {"worlds": len(ws), "episodes": int(sum(w["episodes"] for w in ws.values())),
                             "class_b_units": sum(w["B"] for w in ws.values()),
@@ -470,12 +553,13 @@ def stack_reading(ws: Mapping[str, Mapping[str, float]], seed_key: str) -> dict[
                             "delivered_units": sum(w["units"] for w in ws.values()),
                             "sub_class_units": {c: sum(w[c] for w in ws.values()) for c in stm.SUB_CLASSES}}
     if sh is None or len(ws) < 2:
-        return {**base, "reading": UNDEFINED, "leading": None, "shares": sh, "r": None if sh is None else
-                reactive_share(sh), "interval": None, "note": "no class B unit" if sh is None else "fewer than 2 worlds"}
-    r = reactive_share(sh)
+        return {**base, "reading": UNDEFINED, "leading": None, "shares": sh, "w": None if sh is None else
+                within_window_share(sh), "interval": None,
+                "note": "no class B unit" if sh is None else "fewer than 2 worlds"}
+    w = within_window_share(sh)
     iv = bootstrap_interval(ws, seed_key)
     assert iv is not None
-    reading = REACTIVE_READING if iv[0] > LINE else BEYOND_REACTIVE_READING if iv[1] < LINE else MIXED
+    reading = WITHIN_WINDOW_READING if iv[0] > LINE else MADE_AHEAD_READING if iv[1] < LINE else MIXED
     order = sorted(stm.SUB_CLASSES, key=lambda c: (-sh[c], c))
     leading = order[0] if sh[order[0]] - sh[order[1]] >= LEAD_MARGIN - 1e-12 else NONE
     cum, prize_units = 0.0, {}
@@ -483,8 +567,27 @@ def stack_reading(ws: Mapping[str, Mapping[str, float]], seed_key: str) -> dict[
         cum += base["sub_class_units"][c]
         prize_units[n] = cum
     d = base["delivered_units"]
-    return {**base, "reading": reading, "leading": leading, "shares": sh, "r": r, "interval": list(iv),
+    return {**base, "reading": reading, "leading": leading, "shares": sh, "w": w, "interval": list(iv),
             "prize": {n: (v / d if d > 0 else None) for n, v in prize_units.items()}, "prize_units": prize_units}
+
+
+def reactive_table(ws: Mapping[str, Mapping[str, float]]) -> dict[str, Any]:
+    """r = (B1 + B2) / B pooled, and per world (reported only; next to the structural fact)."""
+    sh = shares(list(ws.values()))
+    return {"r": None if sh is None else reactive_share(sh),
+            "per_world": {w: (None if (x := shares([v])) is None else reactive_share(x))
+                          for w, v in sorted(ws.items())}}
+
+
+def depth_table(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Consumer demand units by recipe depth over the rows' episodes (reported only), with each depth's share."""
+    units: dict[str, float] = {}
+    for r in rows:
+        for d, u in json.loads(r.get(f"{P}demand_by_depth") or "{}").items():
+            units[d] = units.get(d, 0.0) + float(u)
+    tot = sum(units.values())
+    return {"units": dict(sorted(units.items())), "total": tot,
+            "share": {d: (u / tot if tot > 0 else None) for d, u in sorted(units.items())}, "episodes": len(rows)}
 
 
 def equal_weight_shares(ws: Mapping[str, Mapping[str, float]]) -> dict[str, float] | None:
@@ -543,9 +646,9 @@ def paired_differences(a: Mapping[str, Mapping[str, float]], b: Mapping[str, Map
 
 def build_reading(rows: Sequence[Mapping[str, Any]], meta: Mapping[str, Mapping[str, Any]],
                   sizes: Sequence[int] = SIZES) -> dict[str, Any]:
-    """`readings` (deciding: per size and stack the reading, the leading sub-class, r and its interval, the prizes)
-    and `per_size` (every number, the reported tables included). The readings come from `stack_reading` on the
-    sub-class sums only."""
+    """`readings` (deciding: per size and stack the reading, the leading sub-class, w and its interval, the prizes)
+    and `per_size` (every number, the reported tables included: r with the structural fact, the recipe depth). The
+    readings come from `stack_reading` on the sub-class sums only."""
     size_of = {w: int(m["size"]) for w, m in meta.items()}
     readings: dict[str, Any] = {}
     per: dict[str, Any] = {}
@@ -556,11 +659,13 @@ def build_reading(rows: Sequence[Mapping[str, Any]], meta: Mapping[str, Mapping[
         sums = {a: world_sums([r for r in rows if r.get("arm") == a and size_of.get(str(r["world"])) == s])
                 for a in ARMS}
         st = {a: stack_reading(sums[a], f"{s}|{a}") for a in ARMS}
-        readings[str(s)] = {a: {k: st[a].get(k) for k in ("reading", "leading", "r", "interval", "prize")}
+        readings[str(s)] = {a: {k: st[a].get(k) for k in ("reading", "leading", "w", "interval", "prize")}
                             for a in ARMS}
         read = [r for r in rows if size_of.get(str(r["world"])) == s]
         per[str(s)] = {
             "stacks": st,
+            "reactive_under_today": {"fact": STRUCTURAL_FACT, **{a: reactive_table(sums[a]) for a in ARMS}},
+            "recipe_depth": {a: depth_table([r for r in read if r.get("arm") == a]) for a in ARMS},
             "episodes_read": {"episodes": len(read), "worlds": len({r["world"] for r in read}),
                               "replicates": sorted({int(r["replicate"]) for r in read})},
             "equal_weight_shares": {a: equal_weight_shares(sums[a]) for a in ARMS},
@@ -581,7 +686,8 @@ def reading_doc(pins: Mapping[str, Any], problems: Sequence[str], rows: Sequence
     doc: dict[str, Any] = {"format": READING_FORMAT, "dry_run": bool(pins.get("dry_run")),
                            "note": "dry run: not a reading" if pins.get("dry_run") else None, "plan": pins.get("plan"),
                            "chain": list(stm.CHAIN), "sub_classes": list(stm.SUB_CLASSES),
-                           "reactive": list(stm.REACTIVE), "rule": READING_RULE, "reported": REPORTED,
+                           "within_window": list(stm.WITHIN_WINDOW), "reactive": list(stm.REACTIVE),
+                           "rule": READING_RULE, "reported": REPORTED, "structural_fact": STRUCTURAL_FACT,
                            "sub_class_needs": dict(SUB_CLASS_NEEDS), "relaxations": RELAXATIONS,
                            "rows": len(rows), "invalid": list(problems)}
     if problems or meta is None:
@@ -590,6 +696,49 @@ def reading_doc(pins: Mapping[str, Any], problems: Sequence[str], rows: Sequence
 
 
 # --- RESULT.md skeleton ---
+
+D5_BRANCHES = (
+    ("within_window, B2x leading",
+     "the inputs could have been made after the order appeared, but only if the whole chain started in the order's "
+     "first cycle, and the upstream producers cannot see the demand then. Two candidates follow, and neither is a "
+     "claim: (1) an observation change that passes open demand up the recipe (the demand each product inherits from "
+     "the final products it goes into): an observation design decision with an ADR, the user's call, and the stacks "
+     "would have to be rebuilt on it; (2) a read of why the chain does not run when the calendar allows it. Caution: "
+     "at TTL 3 the same chain fits today's observations, and the unrebuilt stacks gained only about 2% (EXP-0139), so "
+     "visibility alone may not convert into units."),
+    ("within_window, B1 or B2 leading",
+     "a reactive purchase on today's observations would have been enough. The lever is the learned input-buying head; "
+     "F_R - F_A is its ceiling."),
+    ("made_ahead, B3 leading",
+     "stock ahead of demand. Demand persistence says how much a policy without hindsight could know. The next proposal "
+     "is the planner with dual prices (/srv/research/tokenomics/docs/research/exo-mdp-literature-note.md)."),
+    ("B4 leading", "the inventory limit binds; the expansion gate for stock is the lever."),
+    ("mixed", "the shares and prizes are reported, and the larger prize is named as the first candidate."))
+CAVEATS = (
+    "No refill: using leftover stock now and buying its replacement counts as made ahead (B3), so the reactive and "
+    "within-window side is undercounted.",
+    "The inventory-limit row compares the stock after the cycle's deliveries plus the extra inputs held with the "
+    "recorded limit; that is looser than the domain's decision-time rule, which also counts inbound orders the trace "
+    "does not hold.",
+    "Every prize is a hindsight upper bound. A reading says which kind of decision the loss sits behind, not that a "
+    "policy will recover it.")
+
+
+def d5_branch(reading: str | None, leading: str | None) -> str | None:
+    """The design.md D5 branch a cell's reading and leading sub-class fall into (skeleton only; never in
+    reading.json); None when D5 names no branch for the pair (task 2.1 then says so)."""
+    if leading == "B4":
+        return "B4 leading"
+    if reading == MIXED:
+        return "mixed"
+    if reading == WITHIN_WINDOW_READING and leading == "B2x":
+        return "within_window, B2x leading"
+    if reading == WITHIN_WINDOW_READING and leading in ("B1", "B2"):
+        return "within_window, B1 or B2 leading"
+    if reading == MADE_AHEAD_READING and leading == "B3":
+        return "made_ahead, B3 leading"
+    return None
+
 
 RESULT_MARKER = ("<!-- m6_input_timing skeleton: the driver rewrites this file while this line is here; delete the "
                  "line once you edit it -->")
@@ -608,22 +757,24 @@ def result_skeleton(reading: Mapping[str, Any]) -> str:
           "## Result (plain English)", "", "TODO (task 2.1).", "",
           "## What each sub-class would have needed", ""]
     L += [f"- **{c}**, {SUB_CLASS_NEEDS[c]}" for c in stm.SUB_CLASSES]
-    L += ["", f"{' and '.join(stm.REACTIVE)} are reactive under today's observations: the order exists and the buyer "
-          "can see it when the purchase is decided. The rest is beyond that.", "",
-          "## What the bounds relax", "", RELAXATIONS, ""]
+    L += ["", f"{', '.join(stm.WITHIN_WINDOW)} are inside the order's window: the missing inputs could all have been "
+          f"made after the order appeared (the deciding share w). Of these, {' and '.join(stm.REACTIVE)} are reactive "
+          f"under today's observations: the order exists and the buyer can see it when the purchase is decided (r, "
+          f"reported only). {' and '.join(stm.ANTICIPATION)} needed stock made before the order existed.", "",
+          "## What the bounds relax", "", RELAXATIONS, "", "Caveats:", "", *[f"- {c}" for c in CAVEATS], ""]
     if reading.get("reading") == INVALID:
         return "\n".join(L + ["## Reading", "", "**invalid**: no reading.", "",
                               *[f"- {p}" for p in reading["invalid"]], ""])
     subs = list(stm.SUB_CLASSES)
     L += ["## Readings (deciding: D4)", "", reading["rule"], "",
-          "| size | stack | reading | leading | r | interval | " + " | ".join(subs) + " | worlds | episodes |",
+          "| size | stack | reading | leading | w | interval | " + " | ".join(subs) + " | worlds | episodes |",
           "|---|---|---|---|---:|---|" + "---:|" * len(subs) + "---:|---:|"]
     for s, ps in sorted(reading["per_size"].items(), key=lambda kv: int(kv[0])):
         for a in ARMS:
             x = ps["stacks"][a]
             sh = x.get("shares") or {}
             iv = x.get("interval")
-            L.append(f"| {s} | {a} | {x['reading']} | {x['leading']} | {_fmt(x.get('r'), 3)} | "
+            L.append(f"| {s} | {a} | {x['reading']} | {x['leading']} | {_fmt(x.get('w'), 3)} | "
                      f"{'–' if iv is None else f'{iv[0]:.3f} .. {iv[1]:.3f}'} | "
                      + " | ".join(_fmt(sh.get(c), 3) for c in subs) + f" | {x['worlds']} | {x['episodes']} |")
     L += ["", "## The prizes (each bound - F_A as a share of delivered consumer units; with the reading)", "",
@@ -635,9 +786,20 @@ def result_skeleton(reading: Mapping[str, Any]) -> str:
             pz = x.get("prize") or {}
             L.append(f"| {s} | {a} | " + " | ".join(_fmt(pz.get(n), 4) for n in PRIZE_BOUNDS)
                      + f" | {_fmt(x['delivered_units'], 0)} | {_fmt(x['class_b_units'], 1)} |")
+    L += ["", "## Reactive under today's observations, and the recipe depth (reported, never deciding)", "",
+          reading["structural_fact"], "",
+          f"r = ({' + '.join(stm.REACTIVE)}) / B, and the consumer demand units of the episodes read by the recipe "
+          "depth of the demanded product (the traces' process sheets):", "",
+          "| size | stack | r | demand units by depth | depth shares |", "|---|---|---:|---|---|"]
+    for s, ps in sorted(reading["per_size"].items(), key=lambda kv: int(kv[0])):
+        for a in ARMS:
+            dt = ps["recipe_depth"][a]
+            L.append(f"| {s} | {a} | {_fmt(ps['reactive_under_today'][a]['r'], 3)} | "
+                     + ", ".join(f"{d}: {_fmt(u, 0)}" for d, u in dt["units"].items()) + " | "
+                     + ", ".join(f"{d}: {_fmt(v, 3)}" for d, v in dt["share"].items()) + " |")
     L += ["", "## Demand persistence (reported)", "", "Per world: the share of a cycle's consumer demand that the "
           "previous cycle's demand for the same product already covered. Correlation over worlds with the world's "
-          f"anticipation share ({' + '.join(stm.ANTICIPATION)}) / B.", "",
+          f"made-ahead share ({' + '.join(stm.ANTICIPATION)}) / B.", "",
           "| size | stack | pooled persistence | correlation | worlds |", "|---|---|---:|---:|---:|"]
     for s, ps in sorted(reading["per_size"].items(), key=lambda kv: int(kv[0])):
         for a in ARMS:
@@ -654,7 +816,16 @@ def result_skeleton(reading: Mapping[str, Any]) -> str:
         e = ps["episodes_read"]
         L.append(f"- {s} producers: {e['episodes']} episodes ({e['worlds']} worlds, replicates {e['replicates']}, "
                  "both stacks).")
-    L += ["", "## What it leads to (design.md D5)", "", "TODO (task 2.1).", "", "## Conclusions", "",
+    L += ["", "## What it leads to (design.md D5)", "",
+          "The registered branches (not tasked; each prize is a hindsight upper bound):", ""]
+    L += [f"- **{name}:** {text}" for name, text in D5_BRANCHES]
+    L += ["", "| size | stack | reading | leading | D5 branch |", "|---|---|---|---|---|"]
+    for s, ps in sorted(reading["per_size"].items(), key=lambda kv: int(kv[0])):
+        for a in ARMS:
+            x = ps["stacks"][a]
+            L.append(f"| {s} | {a} | {x['reading']} | {x['leading']} | "
+                     f"{d5_branch(x['reading'], x['leading']) or 'none named by D5 (task 2.1 says so)'} |")
+    L += ["", "TODO (task 2.1): the plain-language reading of the branch per cell.", "", "## Conclusions", "",
           "TODO (task 2.1).", ""]
     return "\n".join(L)
 
@@ -692,9 +863,10 @@ def prereg_problems() -> list[str]:
 
 
 def real_problems(exp0140: str | Path, source_commit: str, filters: Mapping[str, Any]) -> list[str]:
-    """Every real-run refusal: the pin, the input hashes, the source commit, a filter."""
+    """Every real timing / run refusal: the pin, the input hashes, the source commit, a host that is not x86 (as
+    v30), a filter."""
     set_ = sorted(k for k, v in filters.items() if v is not None)
-    return (prereg_problems() + input_problems(exp0140) + ir.commit_problems(source_commit)
+    return (prereg_problems() + input_problems(exp0140) + ir.commit_problems(source_commit) + arch_problems()
             + ([f"a filter is set ({set_})"] if set_ else []))
 
 
@@ -709,9 +881,10 @@ def _filters_pin(filters: Mapping[str, Any]) -> dict[str, Any]:
 def job_fingerprint() -> str:
     """The job path and the chain it solves: a resume needs the same."""
     return ir._sources([jobs_for, recorded_seconds, timing_job, chain_cells, extra_cells, recorded_of,
-                        demand_persistence, sr.read_trace, stm.timing_bounds, stm.solve, stm.program,
-                        stm._tied_program, stm._aggregate_program, stm._aggregate_limit_rows, stm.limit_room,
-                        stm.chain_problems, stm.sub_classes]) + f":{list(stm.CHAIN)}:{sorted(EXTRA_BOUNDS)}"
+                        demand_persistence, recipe_depths, demand_by_depth, sr.read_trace, stm.timing_bounds,
+                        stm.solve, stm.program, stm._tied_program, stm._aggregate_program,
+                        stm._aggregate_limit_rows, stm.limit_room, stm.chain_problems, stm.sub_classes]) \
+        + f":{list(stm.CHAIN)}:{sorted(EXTRA_BOUNDS)}"
 
 
 def run(out_dir: str | Path, *, exp0140: str | Path, workers: int = 1, source_commit: str = "",
@@ -1036,7 +1209,47 @@ STOP_RULE = ("stop = min(1.5 x the estimate from the first segments' measured ra
 MACHINE = {"provider": "Hetzner x86 worker with dedicated vCPU (hworker): ccx33, 8 vCPU",
            "image": "plain ubuntu-24.04 with a one-off cloud-init as in EXP-0140; the same package versions (scipy "
                     "for the F_A / F_B reproduction); no shared script, snapshot or firewall changed",
-           "architecture": "x86, as EXP-0140, so that F_A and F_B reproduce its recorded values"}
+           "architecture": "x86 only, as EXP-0140 and v30: a real timing or run on another host refuses; host_arch "
+                           "is recorded in timing.json and run.json and pinned for a resume",
+           "hosts": list(X86)}
+
+
+SETTLED = (
+    "inputs (D1): --exp0140 is EXP-0140's artifacts/run; episode_rows.jsonl and selection.json by SHA-256; each trace "
+    "by its row's slack_trace_sha256; a hash mismatch refuses a real and a dry run alike",
+    "bound set: EXP-0140's rows with slack_bounds true, each with optimal recorded F_A / F_B, no recorded bound "
+    "problem and a class B; a real run: 384 / 96 episodes, replicates {12: [0, 1], 42: [0]}, the trace digest",
+    "per-episode it_ fields: the six bounds and statuses, the five sub-classes, class B, program sizes and seconds, "
+    "stock over its limit, demand persistence, demand by recipe depth, extra bounds; the recorded F_A, F_B, class B "
+    "copied in; the trace's lost units equal to the row's slack_lost",
+    "one tolerance NEST_TOL = 1e-6 x max(1, lost units) for reproduction, nesting, the sum and recompute",
+    "director 2026-11-29 (after 1.1): F_R direct inputs only; F_RX every level; B2x; no refill (the stock-and-replace "
+    "swap is B3); the limit row on stock after the cycle's deliveries",
+    "director 2026-11-29 (after 1.2): the deciding share w = (B1 + B2 + B2x) / B with labels within_window / "
+    "made_ahead / mixed / undefined; r = (B1 + B2) / B reported with the structural fact; the recipe-depth table "
+    "reported; demand persistence against (B3 + B4) / B",
+    "labels by strict inequalities (lower end > 0.5; upper end < 0.5); the leading sub-class sorted by share then "
+    "name, leading at >= 0.10 - 1e-12 (v30's float slack)",
+    "bootstrap: 10,000 draws over worlds with replacement on the pooled ratio, seeded by "
+    "sha256(m6-input-timing-bootstrap-v1|size|stack), the 2.5 / 97.5 percentile as v30 indexes it; a draw with no "
+    "class B unit counts w = 0",
+    "prizes F_R1, F_R, F_RX, F_L minus F_A from the cumulative sub-classes, over the rows' units (whole completed "
+    "orders), as v30",
+    "reported tables never enter a reading: stack_reading takes the per-world sub-class sums only",
+    "EXTRA_BOUNDS (reported only) empty",
+    "size rule: plan {12: 48, 42: 24} kept worlds; one cut worlds@42:first16; floor {12: 48, 42: 16}; limit = "
+    "(15 - billed so far) / 1.5; per bound-set episode EXP-0140's recorded F_A + F_B seconds x the timing ratio of its "
+    "size and arm; wall = max(CPU-s / 8, longest); billed = (wall + 145 s) x 8 / 3600",
+    "timing: per size kept world 0, its first episode, replicate 0, both arms (4 jobs)",
+    "recompute: sample {12: 4, 42: 1} per arm in sha256(m6-input-timing-resolve-v1|key) order re-solved; every row "
+    "re-checked from its values against EXP-0140's rows; every trace's hash, persistence and depth re-checked; "
+    "reading.json rebuilt and compared; MATCH 0, MISMATCH / invalid 2",
+    "dry run: filters --worlds --episodes --replicates --arms; sizes outside the jobs not_played; output marked "
+    "'dry run: not a reading'",
+    "segments every --segment-rows rows (default max(8, 4 x workers)); a resume needs identical run.json pins "
+    "(commit, v31, job fingerprint, plan, host_arch, scipy, tolerance, sizes, filters)",
+    "real timing and run refuse a host that is not x86 (as v30); host_arch and the scipy version recorded in "
+    "timing.json and run.json")
 
 
 def code_fingerprints() -> dict[str, str]:
@@ -1048,13 +1261,15 @@ def code_fingerprints() -> dict[str, str]:
                       stm._aggregate_program, stm._aggregate_limit_rows, stm._closure, stm._tied_program,
                       stm.program, stm.solve, stm.chain_problems, stm.sub_classes, stm.timing_bounds]),
         "jobs": job_fingerprint(),
-        "validity": src([input_problems, load_source, bound_rows, source_problems, row_problems, value_problems,
-                         trace_recheck_problems, prereg_problems, real_problems, sizes_problems, plan_problems, run,
+        "validity": src([input_problems, load_source, bound_rows, bound_traces_digest, source_problems, row_problems,
+                         value_problems, trace_recheck_problems, prereg_problems, host_arch, arch_problems,
+                         real_problems, sizes_problems, plan_problems, run,
                          run_timing, run_size, _finish, recompute, resolve_sample, resolve_problems, sr.read_trace,
                          ir.commit_problems, ir.resume_problems, ir.refuse]),
         "size_rule": src([default_plan, apply_cut, SizeConfig, estimate, size_rule, timing_jobs]),
-        "readings": src([world_sums, shares, reactive_share, bootstrap_interval, stack_reading, equal_weight_shares,
-                         persistence_table, pearson, axis_shares, paired_differences, build_reading, reading_doc,
+        "readings": src([world_sums, shares, within_window_share, reactive_share, bootstrap_interval, stack_reading,
+                         reactive_table, depth_table, equal_weight_shares, persistence_table, pearson, axis_shares,
+                         paired_differences, build_reading, reading_doc,
                          sr.world_meta, ir.rho_terciles, ir.mean_se]),
     }
 
@@ -1066,16 +1281,56 @@ def registered_prereg_v31() -> dict[str, Any]:
         "task": "1.3 (frozen before any data; the timing, size and read of task 2.1 run under it)",
         "inputs_sha256": {f"EXP-0140 artifacts/run/{ROWS_IN}": EXP0140_ROWS_SHA256,
                           f"EXP-0140 artifacts/run/{SELECTION_FILE}": SELECTION_SHA256,
-                          "traces": "each by the slack_trace_sha256 of its EXP-0140 row"},
+                          "traces": {"rule": "each by the slack_trace_sha256 of its EXP-0140 row, checked when read",
+                                     "bound_set_traces": BOUND_TRACES,
+                                     "bound_set_digest": BOUND_TRACES_SHA256,
+                                     "digest_rule": "sha256 of the compact JSON of the sorted [slack_trace, "
+                                                    "slack_trace_sha256] pairs of the bound set's rows"}},
         "bound_set": {"episodes": {str(s): n for s, n in BOUND_SET.items()},
                       "replicates": {str(s): v for s, v in BOUND_REPLICATES.items()},
                       "rule": "EXP-0140's rows with slack_bounds true; no episode played, no seed drawn"},
-        "chain": {"order": list(stm.CHAIN), "sub_classes": list(stm.SUB_CLASSES), "reactive": list(stm.REACTIVE),
-                  "beyond_reactive": list(stm.BEYOND_REACTIVE), "anticipation": list(stm.ANTICIPATION),
+        "chain": {"order": list(stm.CHAIN), "sub_classes": list(stm.SUB_CLASSES),
+                  "within_window": list(stm.WITHIN_WINDOW), "reactive": list(stm.REACTIVE),
+                  "anticipation": list(stm.ANTICIPATION),
+                  "definitions": {"F_A": "recorded (EXP-0140): leftover stock only, free capacity",
+                                  "F_R1": "a direct input of the lost product made in cycle a + 1 only; deeper inputs "
+                                          "from leftover stock; within the inventory limit; tied to its order",
+                                  "F_R": "a direct input made in cycle a or a + 1; deeper inputs from leftover stock; "
+                                         "within the limit; tied",
+                                  "F_RX": "every recipe level made in cycle a or a + 1; within the limit; tied",
+                                  "F_L": "F_B's program plus the inventory-limit rows",
+                                  "F_B": "recorded (EXP-0140): inputs made in any earlier cycle, no stock limit",
+                                  "nesting": "F_A <= F_R1 <= F_R <= F_RX <= F_L <= F_B <= lost, within the tolerance",
+                                  "sub_classes": "B1 = F_R1 - F_A, B2 = F_R - F_R1, B2x = F_RX - F_R, "
+                                                 "B3 = F_L - F_RX, B4 = F_B - F_L on the chain made monotone; they "
+                                                 "sum to the recorded class B",
+                                  "limit_row": "stock after the cycle's deliveries plus the extra inputs held <= the "
+                                               "recorded limit; limit 0 = none; recorded stock over the limit leaves "
+                                               "no room (reported)",
+                                  "tie": "an extra input made for one order serves no order placed later than it was "
+                                         "made, and never replaces leftover stock a later realised assembly needed "
+                                         "(no refill)"},
                   "make_offset": dict(stm.MAKE_OFFSET), "levels": dict(stm.LEVELS), "limited": list(stm.LIMITED),
                   "tolerance": TOL, "solver": stc.SOLVER, "sub_class_needs": dict(SUB_CLASS_NEEDS),
                   "relaxations": RELAXATIONS},
         "reading": {"rule": READING_RULE, "reported": REPORTED, "line": LINE, "lead_margin": LEAD_MARGIN,
+                    "deciding_share": f"w = ({' + '.join(stm.WITHIN_WINDOW)}) / B",
+                    "labels": {WITHIN_WINDOW_READING: f"the interval's lower end > {LINE}",
+                               MADE_AHEAD_READING: f"the interval's upper end < {LINE}", MIXED: "otherwise",
+                               UNDEFINED: "fewer than 2 worlds or no class B unit"},
+                    "leading": f"the largest of the five sub-classes if it leads the runner-up by >= {LEAD_MARGIN}, "
+                               f"else {NONE}",
+                    "reported_r": f"r = ({' + '.join(stm.REACTIVE)}) / B, never deciding",
+                    "structural_fact": STRUCTURAL_FACT,
+                    "recipe_depth": "per size and stack, the consumer demand units of the episodes read by the recipe "
+                                    "depth of the demanded product: 1 for a primal product, else 1 + its deepest "
+                                    "input, from every producer's process sheets in the trace; 'unknown' without a "
+                                    "sheet or on a recipe cycle; reported only",
+                    "demand_persistence": "per world, sum over consecutive played cycles and products of "
+                                          "min(d[t - 1], d[t]) over sum d[t], pooled over the world's read episodes; "
+                                          f"Pearson over worlds (>= 3) with the made-ahead share "
+                                          f"({' + '.join(stm.ANTICIPATION)}) / B; reported only",
+                    "leads_to": {name: text for name, text in D5_BRANCHES}, "caveats": list(CAVEATS),
                     "bootstrap": {"draws": BOOTSTRAP_DRAWS, "salt": BOOTSTRAP_SALT, "interval": list(INTERVAL),
                                   "resamples": "worlds, with replacement; the pooled ratio; a draw with no class B "
                                                "unit counts r = 0"},
@@ -1091,15 +1346,17 @@ def registered_prereg_v31() -> dict[str, Any]:
                                 "MISMATCH or invalid 2"},
         "validity": ["a real timing, size or run refuses: v31 not matching its pin; the document rebuilt from the code "
                      "differing from v31 (the sections named); an input SHA-256 not v31's; a source commit that is "
-                     "not 40-hex; a dry-run filter; a sizes.json that is not a real one sized under the pinned v31 or "
-                     "that the size rule does not re-derive",
+                     "not 40-hex; a host that is not x86 (timing, run; as v30); a dry-run filter; a sizes.json that "
+                     "is not a real one sized under the pinned v31 or that the size rule does not re-derive",
                      "invalid, exit 2, never read from partial rows (design.md D3): a trace whose hash differs from "
                      "its row; F_A or F_B not reproduced; a bound not optimal; a chain that does not nest; sub-classes "
                      "off the recorded class B; a missing, doubled or foreign row; an EXP-0140 bound row without "
-                     "optimal recorded bounds; the bound set not the registered one",
+                     "optimal recorded bounds; the bound set not the registered one, or its trace hashes not the "
+                     "registered digest",
                      "segments saved as they finish; a resume needs the same pins (commit, v31, job fingerprint, "
                      "plan, host architecture, scipy, sizes)"],
         "formats": {"run": RUN_FORMAT, "timing": TIMING_FORMAT, "sizes": SIZES_FORMAT, "reading": READING_FORMAT},
+        "settled": list(SETTLED),
         "code_fingerprints": code_fingerprints(),
     }
 

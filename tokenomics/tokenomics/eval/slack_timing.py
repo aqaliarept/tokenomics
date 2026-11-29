@@ -42,9 +42,10 @@ F_R1, F_R, F_RX, F_L = "F_R1", "F_R", "F_RX", "F_L"
 CHAIN = (F_A, F_R1, F_R, F_RX, F_L, F_B)  # the fixed chain order (design D2)
 # SUB_CLASSES[i] = CHAIN[i + 1] - CHAIN[i] on the chain made monotone
 SUB_CLASSES = ("B1", "B2", "B2x", "B3", "B4")
-# reactive under today's observations (D4's r); beyond it: B2x (an observation upstream producers
-# lack) and the anticipation sub-classes B3, B4
-REACTIVE, BEYOND_REACTIVE, ANTICIPATION = ("B1", "B2"), ("B2x", "B3", "B4"), ("B3", "B4")
+# D4 (director 2026-11-29, after 1.2): WITHIN_WINDOW = the inputs could all have been made after the
+# order appeared (the deciding share w); REACTIVE = reactive under today's observations (r, reported
+# only); ANTICIPATION = made before the order existed (against demand persistence, reported)
+WITHIN_WINDOW, REACTIVE, ANTICIPATION = ("B1", "B2", "B2x"), ("B1", "B2"), ("B3", "B4")
 # First cycle an extra input for a bucket placed in a may be made, as an offset from a (D2);
 # the last is the window's last cycle - 1 (an input made in t is usable from t + 1).
 MAKE_OFFSET = {F_R1: 1, F_R: 0, F_RX: 0}
@@ -559,7 +560,7 @@ def lp_size(trace: Mapping[str, Any], name: str) -> tuple[int, int, int]:
     return lp.n, len(lp.ub_rhs) + lp.n_eq, len(lp.ub) + len(lp.eq)
 
 
-__all__ = ["ALL_LEVELS", "ANTICIPATION", "BEYOND_REACTIVE", "CHAIN", "DIRECT", "F_L", "F_R",
+__all__ = ["ALL_LEVELS", "ANTICIPATION", "CHAIN", "DIRECT", "F_L", "F_R",
            "F_R1", "F_RX", "LEVELS", "LIMITED", "LostBucket", "MAKE_OFFSET", "REACTIVE",
-           "SUB_CLASSES", "TIED", "TimingResult", "chain_problems",
+           "SUB_CLASSES", "TIED", "TimingResult", "WITHIN_WINDOW", "chain_problems",
            "limit_room", "lp_size", "program", "solve", "sub_classes", "timing_bounds"]

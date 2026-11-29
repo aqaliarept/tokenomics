@@ -1,0 +1,222 @@
+{
+ "bound_set": {
+  "episodes": {
+   "12": 384,
+   "42": 96
+  },
+  "replicates": {
+   "12": [
+    0,
+    1
+   ],
+   "42": [
+    0
+   ]
+  },
+  "rule": "EXP-0140's rows with slack_bounds true; no episode played, no seed drawn"
+ },
+ "chain": {
+  "anticipation": [
+   "B3",
+   "B4"
+  ],
+  "definitions": {
+   "F_A": "recorded (EXP-0140): leftover stock only, free capacity",
+   "F_B": "recorded (EXP-0140): inputs made in any earlier cycle, no stock limit",
+   "F_L": "F_B's program plus the inventory-limit rows",
+   "F_R": "a direct input made in cycle a or a + 1; deeper inputs from leftover stock; within the limit; tied",
+   "F_R1": "a direct input of the lost product made in cycle a + 1 only; deeper inputs from leftover stock; within the inventory limit; tied to its order",
+   "F_RX": "every recipe level made in cycle a or a + 1; within the limit; tied",
+   "limit_row": "stock after the cycle's deliveries plus the extra inputs held <= the recorded limit; limit 0 = none; recorded stock over the limit leaves no room (reported)",
+   "nesting": "F_A <= F_R1 <= F_R <= F_RX <= F_L <= F_B <= lost, within the tolerance",
+   "sub_classes": "B1 = F_R1 - F_A, B2 = F_R - F_R1, B2x = F_RX - F_R, B3 = F_L - F_RX, B4 = F_B - F_L on the chain made monotone; they sum to the recorded class B",
+   "tie": "an extra input made for one order serves no order placed later than it was made, and never replaces leftover stock a later realised assembly needed (no refill)"
+  },
+  "levels": {
+   "F_R": "direct",
+   "F_R1": "direct",
+   "F_RX": "all"
+  },
+  "limited": [
+   "F_R1",
+   "F_R",
+   "F_RX",
+   "F_L"
+  ],
+  "make_offset": {
+   "F_R": 0,
+   "F_R1": 1,
+   "F_RX": 0
+  },
+  "order": [
+   "F_A",
+   "F_R1",
+   "F_R",
+   "F_RX",
+   "F_L",
+   "F_B"
+  ],
+  "reactive": [
+   "B1",
+   "B2"
+  ],
+  "relaxations": "What the bounds relax: each looks back over the whole episode with hindsight; orders are divisible; extra inputs need no funding (the traces do not record the fund); any declaring producer may assemble and any declaring producer may make the input, whoever the order or the purchase was really routed to; only free capacity is offered and the realised production is held fixed, so nothing that ran loses its capacity or inputs. So every sub-class is an upper bound on what a decision of that kind could have recovered, never units a policy has recovered or will recover. Two choices make the reactive side (B1 + B2) smaller than it could be: deeper inputs are excluded from it (they are B2x), and an extra input may not refill leftover stock that a later realised assembly needed, so 'use the stock now and buy its replacement' counts as made ahead (B3): the reactive side is undercounted. The inventory-limit row compares the stock after the cycle's deliveries plus the extra inputs held with the limit recorded in that cycle; that is looser than the domain's decision-time rule, which also counts inbound orders the trace does not hold.",
+  "solver": "highs-ipm",
+  "sub_class_needs": {
+   "B1": "bought after routing (F_R1 - F_A): a direct input of the lost product made in the order's second cycle, once the order was routed to the assembler. From its decision in that cycle the assembler sees the order as its reservations and the inputs they wait for (ProductRow.active_reservation_qty, InputRow.blocked_reservation_qty): today's reservation-driven buying.",
+   "B2": "bought when the order appeared (F_R - F_R1): a direct input made in the order's first cycle (or second), decided by the assembler from the open consumer demand it sees at its decision in the first cycle (ProductRow.open_demand_qty), before the order is routed.",
+   "B2x": "with demand visible upstream (F_RX - F_R): as B2, plus a deeper input (an input of an input) made in the order's first cycle by a producer that today does not see that demand: open demand shows only for the products a producer declares and, as pressure, for their direct inputs.",
+   "B3": "made ahead within the stock limit (F_L - F_RX): an input made before the order existed and held as stock within the recorded inventory limit: a buffer or a forecast of demand.",
+   "B4": "made ahead beyond the stock limit (F_B - F_L): the same, but the stock would not have fit the recorded inventory limit: more room for stock as well."
+  },
+  "sub_classes": [
+   "B1",
+   "B2",
+   "B2x",
+   "B3",
+   "B4"
+  ],
+  "tolerance": 1e-06,
+  "within_window": [
+   "B1",
+   "B2",
+   "B2x"
+  ]
+ },
+ "change": "add-input-timing-split",
+ "code_fingerprints": {
+  "chain": "996bf82d6cf7cfbd8097d5d0e1102f8687e56e26e01e2121d52831c71bb6c0f9",
+  "jobs": "10d19557139fb7ca000f845dcebb36e20582fce9ae87c308d86e126f47d3b1cf:['F_A', 'F_R1', 'F_R', 'F_RX', 'F_L', 'F_B']:[]",
+  "readings": "e03f7907185ceef204c6073018b2dc68f3662ed77f513c577a6fb5977614b257",
+  "size_rule": "55d27e3c9cf4d70ae5a6f9c3a5f21b9834f476810860a78cf82b2b920bbf9963",
+  "validity": "cd60493460460e53a5686da6d3d2060481745fa8246785cda7d5d33320082053"
+ },
+ "format": "m6-prereg-v31",
+ "formats": {
+  "reading": "m6-input-timing-reading-v1",
+  "run": "m6-input-timing-run-v1",
+  "sizes": "m6-input-timing-sizes-v1",
+  "timing": "m6-input-timing-timing-v1"
+ },
+ "inputs_sha256": {
+  "EXP-0140 artifacts/run/episode_rows.jsonl": "51765f86e5c8f9d26c318ca12466e7f4c1ab1eb24e96894d226e8dd46f0c20dc",
+  "EXP-0140 artifacts/run/selection.json": "a898dd354ae8c69b715ede95d2d4db9df3f0e4960e67f6875954ae67b388eafe",
+  "traces": {
+   "bound_set_digest": "faa39ffdaf0b4b2240eb7d78a1b15e218a064c6fa48bd82b2d63a9edb8da985c",
+   "bound_set_traces": 480,
+   "digest_rule": "sha256 of the compact JSON of the sorted [slack_trace, slack_trace_sha256] pairs of the bound set's rows",
+   "rule": "each by the slack_trace_sha256 of its EXP-0140 row, checked when read"
+  }
+ },
+ "reading": {
+  "bootstrap": {
+   "draws": 10000,
+   "interval": [
+    0.025,
+    0.975
+   ],
+   "resamples": "worlds, with replacement; the pooled ratio; a draw with no class B unit counts r = 0",
+   "salt": "m6-input-timing-bootstrap-v1"
+  },
+  "caveats": [
+   "No refill: using leftover stock now and buying its replacement counts as made ahead (B3), so the reactive and within-window side is undercounted.",
+   "The inventory-limit row compares the stock after the cycle's deliveries plus the extra inputs held with the recorded limit; that is looser than the domain's decision-time rule, which also counts inbound orders the trace does not hold.",
+   "Every prize is a hindsight upper bound. A reading says which kind of decision the loss sits behind, not that a policy will recover it."
+  ],
+  "deciding_share": "w = (B1 + B2 + B2x) / B",
+  "demand_persistence": "per world, sum over consecutive played cycles and products of min(d[t - 1], d[t]) over sum d[t], pooled over the world's read episodes; Pearson over worlds (>= 3) with the made-ahead share (B3 + B4) / B; reported only",
+  "extra_bounds": [],
+  "labels": {
+   "made_ahead": "the interval's upper end < 0.5",
+   "mixed": "otherwise",
+   "undefined": "fewer than 2 worlds or no class B unit",
+   "within_window": "the interval's lower end > 0.5"
+  },
+  "lead_margin": 0.1,
+  "leading": "the largest of the five sub-classes if it leads the runner-up by >= 0.1, else none",
+  "leads_to": {
+   "B4 leading": "the inventory limit binds; the expansion gate for stock is the lever.",
+   "made_ahead, B3 leading": "stock ahead of demand. Demand persistence says how much a policy without hindsight could know. The next proposal is the planner with dual prices (/srv/research/tokenomics/docs/research/exo-mdp-literature-note.md).",
+   "mixed": "the shares and prizes are reported, and the larger prize is named as the first candidate.",
+   "within_window, B1 or B2 leading": "a reactive purchase on today's observations would have been enough. The lever is the learned input-buying head; F_R - F_A is its ceiling.",
+   "within_window, B2x leading": "the inputs could have been made after the order appeared, but only if the whole chain started in the order's first cycle, and the upstream producers cannot see the demand then. Two candidates follow, and neither is a claim: (1) an observation change that passes open demand up the recipe (the demand each product inherits from the final products it goes into): an observation design decision with an ADR, the user's call, and the stacks would have to be rebuilt on it; (2) a read of why the chain does not run when the calendar allows it. Caution: at TTL 3 the same chain fits today's observations, and the unrebuilt stacks gained only about 2% (EXP-0139), so visibility alone may not convert into units."
+  },
+  "line": 0.5,
+  "prize_bounds": [
+   "F_R1",
+   "F_R",
+   "F_RX",
+   "F_L"
+  ],
+  "recipe_depth": "per size and stack, the consumer demand units of the episodes read by the recipe depth of the demanded product: 1 for a primal product, else 1 + its deepest input, from every producer's process sheets in the trace; 'unknown' without a sheet or on a recipe cycle; reported only",
+  "reported": "Reported, never deciding: r = (B1 + B2) / B, the share reactive under today's observations, with the structural fact; per size the consumer demand units by recipe depth of the demanded product (the traces' process sheets); equal-weight shares (each world's share, averaged), the per-world table, shares by regime and rho tercile, the paired difference f40_v15 - bar per sub-class, demand persistence per world and its correlation with the world's made-ahead share (B3 + B4) / B, recorded stock over its limit, any extra bound.",
+  "reported_r": "r = (B1 + B2) / B, never deciding",
+  "rule": "design.md D4, per size and stack, pooled over the bounded episodes read: a sub-class's share = its units / all class B units; the deciding share w = (B1 + B2 + B2x) / B (the missing inputs could all have been made after the order appeared), with a 95% percentile interval from a bootstrap over worlds (10000 draws with replacement, the pooled ratio, seeded by sha256(salt|size|stack)); within_window if the interval's lower end is above 0.5, made_ahead if its upper end is below 0.5, else mixed; fewer than 2 worlds or no class B unit -> undefined; leading sub-class = the largest of B1, B2, B2x, B3, B4 if it leads the runner-up by >= 0.1, else none; prizes = (F_R1, F_R, F_RX, F_L) - F_A, pooled, over the delivered consumer units (the rows' units) of the same episodes, on the chain made monotone (cumulative sub-classes).",
+  "structural_fact": "Found before the freeze (task 1.2's early check, then on every world's recipes from the saved traces): in all 72 worlds every consumer product is a three-step chain (raw, intermediate, final; every unit of consumer demand at recipe depth 3: 302,097 units at 12 producers and 1,282,529 at 42 in the director's count, one episode per world, the first at replicate 0, of the bar; the table below counts every episode read). With TTL 2 and inputs usable one cycle after they are made, a final unit without stock needs the raw input made in the order's first cycle, the intermediate in its second and the assembly in its third, and only the assembler sees the demand in the first cycle. So r is near zero by the recipes and the TTL, whatever the policy: it is reported and cannot be the deciding line (design.md D4)."
+ },
+ "recompute": {
+  "checks": "D3 re-checked on every row from its values; every trace's hash and demand persistence re-checked; reading.json rebuilt and compared; the sample's chain re-solved from its traces within the tolerance x max(1, lost units); MATCH 0, MISMATCH or invalid 2",
+  "salt": "m6-input-timing-resolve-v1",
+  "sample": {
+   "12": 4,
+   "42": 1
+  },
+  "tolerance": 1e-06
+ },
+ "settled": [
+  "inputs (D1): --exp0140 is EXP-0140's artifacts/run; episode_rows.jsonl and selection.json by SHA-256; each trace by its row's slack_trace_sha256; a hash mismatch refuses a real and a dry run alike",
+  "bound set: EXP-0140's rows with slack_bounds true, each with optimal recorded F_A / F_B, no recorded bound problem and a class B; a real run: 384 / 96 episodes, replicates {12: [0, 1], 42: [0]}, the trace digest",
+  "per-episode it_ fields: the six bounds and statuses, the five sub-classes, class B, program sizes and seconds, stock over its limit, demand persistence, demand by recipe depth, extra bounds; the recorded F_A, F_B, class B copied in; the trace's lost units equal to the row's slack_lost",
+  "one tolerance NEST_TOL = 1e-6 x max(1, lost units) for reproduction, nesting, the sum and recompute",
+  "director 2026-11-29 (after 1.1): F_R direct inputs only; F_RX every level; B2x; no refill (the stock-and-replace swap is B3); the limit row on stock after the cycle's deliveries",
+  "director 2026-11-29 (after 1.2): the deciding share w = (B1 + B2 + B2x) / B with labels within_window / made_ahead / mixed / undefined; r = (B1 + B2) / B reported with the structural fact; the recipe-depth table reported; demand persistence against (B3 + B4) / B",
+  "labels by strict inequalities (lower end > 0.5; upper end < 0.5); the leading sub-class sorted by share then name, leading at >= 0.10 - 1e-12 (v30's float slack)",
+  "bootstrap: 10,000 draws over worlds with replacement on the pooled ratio, seeded by sha256(m6-input-timing-bootstrap-v1|size|stack), the 2.5 / 97.5 percentile as v30 indexes it; a draw with no class B unit counts w = 0",
+  "prizes F_R1, F_R, F_RX, F_L minus F_A from the cumulative sub-classes, over the rows' units (whole completed orders), as v30",
+  "reported tables never enter a reading: stack_reading takes the per-world sub-class sums only",
+  "EXTRA_BOUNDS (reported only) empty",
+  "size rule: plan {12: 48, 42: 24} kept worlds; one cut worlds@42:first16; floor {12: 48, 42: 16}; limit = (15 - billed so far) / 1.5; per bound-set episode EXP-0140's recorded F_A + F_B seconds x the timing ratio of its size and arm; wall = max(CPU-s / 8, longest); billed = (wall + 145 s) x 8 / 3600",
+  "timing: per size kept world 0, its first episode, replicate 0, both arms (4 jobs)",
+  "recompute: sample {12: 4, 42: 1} per arm in sha256(m6-input-timing-resolve-v1|key) order re-solved; every row re-checked from its values against EXP-0140's rows; every trace's hash, persistence and depth re-checked; reading.json rebuilt and compared; MATCH 0, MISMATCH / invalid 2",
+  "dry run: filters --worlds --episodes --replicates --arms; sizes outside the jobs not_played; output marked 'dry run: not a reading'",
+  "segments every --segment-rows rows (default max(8, 4 x workers)); a resume needs identical run.json pins (commit, v31, job fingerprint, plan, host_arch, scipy, tolerance, sizes, filters)",
+  "real timing and run refuse a host that is not x86 (as v30); host_arch and the scipy version recorded in timing.json and run.json"
+ ],
+ "size_rule": {
+  "config": {
+   "setup_seconds": 145.0,
+   "stop_factor": 1.5,
+   "tranche_vcpu_h": 15.0,
+   "workers": 8
+  },
+  "cuts": [
+   "worlds@42:first16"
+  ],
+  "default_plan": {
+   "12": 48,
+   "42": 24
+  },
+  "floor": {
+   "12": 48,
+   "42": 16
+  },
+  "machine": {
+   "architecture": "x86 only, as EXP-0140 and v30: a real timing or run on another host refuses; host_arch is recorded in timing.json and run.json and pinned for a resume",
+   "hosts": [
+    "x86_64",
+    "amd64"
+   ],
+   "image": "plain ubuntu-24.04 with a one-off cloud-init as in EXP-0140; the same package versions (scipy for the F_A / F_B reproduction); no shared script, snapshot or firewall changed",
+   "provider": "Hetzner x86 worker with dedicated vCPU (hworker): ccx33, 8 vCPU"
+  },
+  "never_cut": "a bound of the chain, an arm, the 12-producer set",
+  "per_run_limit_vcpu_h": 40.0,
+  "stop": "stop = min(1.5 x the estimate from the first segments' measured rate, what is left of the 15 vCPU-h tranche), counted from worker creation; segments pulled every few minutes; the worker destroyed after the final pull; no local step while a worker lives apart from the pulls"
+ },
+ "task": "1.3 (frozen before any data; the timing, size and read of task 2.1 run under it)",
+ "validity": [
+  "a real timing, size or run refuses: v31 not matching its pin; the document rebuilt from the code differing from v31 (the sections named); an input SHA-256 not v31's; a source commit that is not 40-hex; a host that is not x86 (timing, run; as v30); a dry-run filter; a sizes.json that is not a real one sized under the pinned v31 or that the size rule does not re-derive",
+  "invalid, exit 2, never read from partial rows (design.md D3): a trace whose hash differs from its row; F_A or F_B not reproduced; a bound not optimal; a chain that does not nest; sub-classes off the recorded class B; a missing, doubled or foreign row; an EXP-0140 bound row without optimal recorded bounds; the bound set not the registered one, or its trace hashes not the registered digest",
+  "segments saved as they finish; a resume needs the same pins (commit, v31, job fingerprint, plan, host architecture, scipy, sizes)"
+ ]
+}
