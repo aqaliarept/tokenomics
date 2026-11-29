@@ -1961,8 +1961,8 @@ runs on a Hetzner x86 worker):
   question to settle first is whether the tight worlds (tightest ρ tercile coordination 0.55–0.66) change the
   picture.
 
-**Follow-up check: when would the missing input have had to be made? (add-input-timing-split, task 1.4; EXP
-pending, task 2.1.)**
+**Follow-up check: when would the missing input have had to be made? (add-input-timing-split, task 1.4; run as
+EXP-0141, task 2.1.)**
 
 _Question in plain English._ Class B (input timing) holds about half of the lost units in EXP-0140, but its bound
 lets an input be made in any earlier cycle and ignores the inventory limit. It mixes two different cases. In the
@@ -2013,4 +2013,11 @@ _Outcome branches_ (design.md D5 of add-input-timing-split, as rewritten by the 
   the result may name one is the director's call.
 - A reading says which kind of decision the loss sits behind, not that a policy will recover it.
 
-_Outcome:_ open. EXP pending, task 2.1.
+_Outcome_ (EXP-0141, `/srv/research/tokenomics/experiments/EXP-0141-m6-input-timing/RESULT.md`): **`within_window`,
+B2x leading in all four cells** (12 / 42 producers × learned / bar). w = 0.73 at 12 (interval 0.69–0.78, both
+stacks) and 0.81–0.82 at 42 (0.74–0.89); B2x 71–81% of class B, B3 17–26%, B1 1–2%, B2 ≈ 0, B4 ≤ 2%; r 0.012–0.017.
+Prizes over delivered units: F_R − F_A 0.3–0.6%, F_RX − F_A 0.23–0.35, F_L − F_A 0.28–0.45 (hindsight upper bounds).
+Demand persistence 0.72–0.74, negatively correlated with the made-ahead share. Branch: the chain must start in
+the order's first cycle, which upstream producers cannot see; candidates are upstream demand visibility (ADR,
+user) or a read of why the chain does not run when the calendar allows it, with the EXP-0139 TTL-3 caution (≈ 2%).
+A reactive input purchase on today's observations is not the lever.

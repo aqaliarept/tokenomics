@@ -1743,3 +1743,34 @@ Director's addendum (descriptive, not registered; RESULT.md end): at 42 the gain
 - **Director addendum** (RESULT.md, descriptive, not registered; readings and `unstable` unchanged): per world the
   input-timing prize (F_B − F_A over delivered) has median 0.30 at 12 and 0.22 at 42 for the learned stack; without the
   three heaviest worlds the pooled coordination share is 0.79 / 0.96; free capacity is 0.48 / 0.60 of max.
+
+### When would the missing inputs have had to be made? (add-input-timing-split, EXP-0141)
+
+- **Question.** EXP-0140's class B (input timing, about half of all lost consumer units) lets the missing input be
+  made in any earlier cycle with no inventory limit. Which part could a purchase made after the order appeared have
+  recovered, which part needed a deeper input made by a producer that cannot see the demand, and which part needed
+  stock made before the order existed?
+- **Setup.** v31. EXP-0140's 480 bound-set traces only (every episode at 12, replicate 0 at 42), no replay. Four more
+  nested hindsight LP bounds between F_A and F_B, by when an extra input may be made relative to the lost order's
+  placement cycle a: F_R1 (direct input in a + 1, after routing), F_R (direct input in a or a + 1), F_RX (every recipe
+  level in a or a + 1), F_L (any earlier cycle, within the inventory limit). Five sub-classes: B1 bought after
+  routing, B2 bought when the order appeared, B2x with demand visible upstream, B3 made ahead within the stock limit,
+  B4 beyond it. Deciding share w = (B1 + B2 + B2x) / B with a bootstrap interval over worlds against 0.5.
+- **Result.** All four cells **`within_window`, B2x leading**: w 0.73 at 12 (both stacks, 0.69–0.78), 0.81–0.82 at
+  42 (0.74–0.89); per-world median 0.81–0.90, stable over worlds. B2x 71–81% of class B, B3 17–26%, B1 1–2%, B2 ≈ 0,
+  B4 ≤ 2%. r = (B1 + B2) / B 0.012–0.017, near zero by structure (every consumer product is three-step; at TTL 2 only
+  the assembler sees the demand when the chain must start). Prizes over delivered units (hindsight upper bounds): a
+  reactive purchase on today's observations 0.3–0.6%; the whole chain started in the order's first cycle 24% / 34%
+  (learned / bar, 12) and 23% / 35% (42); plus stock within the limit 33% / 45% and 28% / 43%. Demand persistence
+  0.72–0.74, negatively correlated with the made-ahead share. The learned stack's class-B lead over the bar is mostly
+  B2x (−199 of −266 per episode at 12, −2,445 of −2,888 at 42).
+- **Consequence (D5, pre-registered).** "`within_window`, B2x leading": the inputs fit the window only if the whole
+  chain starts in the order's first cycle, which upstream producers cannot see today. Candidates (neither claimed):
+  an observation change passing open demand up the recipe (ADR, the user's call, stacks rebuilt), or a read of why
+  the chain does not run when the calendar allows it (`add-supply-cause-by-ttl`, queued). Caution: at TTL 3 the chain
+  fits today's observations and the unrebuilt stacks gained only ≈ 2% (EXP-0139). Closes the class-B timing
+  question opened by EXP-0140; DIAGNOSTICS 41 follow-up outcome filled. Learned input buying on today's
+  observations is not the lever (≤ 0.6% prize).
+- **Cost.** Hetzner ccx33 x86, one worker: 11.95 vCPU-h of the 15 tranche (the work took ≈ 4.4; the worker then idled
+  ≈ 57 min while the agent's turn was paused and passed the 6.9 vCPU-h stop). Recompute MATCH locally; the on-worker
+  recompute was skipped to stop spending.
