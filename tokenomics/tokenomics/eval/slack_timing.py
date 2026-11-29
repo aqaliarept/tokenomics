@@ -2,24 +2,29 @@
 read (F_B - F_A, `eval/slack_trace.py` D4) divided by when the missing input would have had to be
 made, relative to the lost order's placement.
 
-Three more bounds per episode, over a saved `slack-trace-v1` trace, between F_A and F_B:
-- F_R1, bought after routing: an extra input (any level) for a lost order placed in a is made in
-  a + 1 .. last - 1 of the order's window (TTL 2: a + 1 only); stock within the inventory limit;
-- F_R, bought when the order appeared: made in a .. last - 1 (TTL 2: a or a + 1), at every level
-  of the recipe; stock within the inventory limit;
+Four more bounds per episode, over a saved `slack-trace-v1` trace, between F_A and F_B (the
+director's ruling of 2026-11-29, design D2):
+- F_R1, bought after routing: an extra direct input of the lost product for a lost order placed in
+  a is made in a + 1 .. last - 1 of the order's window (TTL 2: a + 1 only); deeper inputs from
+  leftover stock only; stock within the inventory limit;
+- F_R, bought when the order appeared: an extra direct input made in a .. last - 1 (TTL 2: a or
+  a + 1); deeper inputs from leftover stock only; stock within the inventory limit;
+- F_RX, with demand visible upstream: as F_R, at every level of the recipe;
 - F_L, made ahead within the stock limit: F_B's program (inputs made in any earlier cycle) plus
   the inventory-limit rows.
-They nest F_A <= F_R1 <= F_R <= F_L <= F_B, and class B divides into B1 = F_R1 - F_A (bought after
-routing), B2 = F_R - F_R1 (bought when the order appeared), B3 = F_L - F_R (made ahead within the
-limit), B4 = F_B - F_L (made ahead beyond it).
+They nest F_A <= F_R1 <= F_R <= F_RX <= F_L <= F_B, and class B divides into B1 = F_R1 - F_A
+(bought after routing), B2 = F_R - F_R1 (bought when the order appeared), B2x = F_RX - F_R (a
+deeper input made in the order's first cycles, by a producer that cannot see the demand today),
+B3 = F_L - F_RX (made ahead within the limit), B4 = F_B - F_L (made ahead beyond it).
 
 `eval/slack_trace.py` is pinned by pre-registration v30 and is not edited: this module reuses its
 buckets (`lost_buckets`), offer (`_offer`), program record (`_SlackLp`), solver (`SOLVER`) and
 tolerance (`NEST_TOL`). F_A, F_B and F_L are built by `_aggregate_program`, a copy of
 `slack_trace._program` that also returns its variable maps (so the limit rows can be added); with
-no limit rows it builds the identical program (tested). F_R1 and F_R are built by
+no limit rows it builds the identical program (tested). F_R1, F_R and F_RX are built by
 `_tied_program`, whose extra production is indexed by the lost-demand bucket it serves (the tie of
-an input to its order). Settled details: notes/1.1.md of the change.
+an input to its order). F_R1 / F_R / F_RX differ only in `MAKE_OFFSET` and `LEVELS`. Settled
+details: notes/1.1.md and notes/1.2.md of the change.
 """
 
 from __future__ import annotations
@@ -33,15 +38,22 @@ from . import slack_trace as stc
 from .slack_trace import (DELIVERIES_COLUMNS, F_A, F_B, NEST_TOL, OPTIMAL, PRODUCER_CYCLE_COLUMNS,
                           SOLVER, STOCK_COLUMNS, UNSOLVED, BoundResult, LostBucket)
 
-F_R1, F_R, F_L = "F_R1", "F_R", "F_L"
-CHAIN = (F_A, F_R1, F_R, F_L, F_B)  # the fixed chain order (design D2)
-SUB_CLASSES = ("B1", "B2", "B3", "B4")
-REACTIVE, ANTICIPATION = ("B1", "B2"), ("B3", "B4")
+F_R1, F_R, F_RX, F_L = "F_R1", "F_R", "F_RX", "F_L"
+CHAIN = (F_A, F_R1, F_R, F_RX, F_L, F_B)  # the fixed chain order (design D2)
+# SUB_CLASSES[i] = CHAIN[i + 1] - CHAIN[i] on the chain made monotone
+SUB_CLASSES = ("B1", "B2", "B2x", "B3", "B4")
+# reactive under today's observations (D4's r); beyond it: B2x (an observation upstream producers
+# lack) and the anticipation sub-classes B3, B4
+REACTIVE, BEYOND_REACTIVE, ANTICIPATION = ("B1", "B2"), ("B2x", "B3", "B4"), ("B3", "B4")
 # First cycle an extra input for a bucket placed in a may be made, as an offset from a (D2);
 # the last is the window's last cycle - 1 (an input made in t is usable from t + 1).
-MAKE_OFFSET = {F_R1: 1, F_R: 0}
+MAKE_OFFSET = {F_R1: 1, F_R: 0, F_RX: 0}
+# Which recipe levels may be made extra in the make cycles: the lost product's direct inputs only
+# (deeper inputs from leftover stock), or every level (D2, director 2026-11-29)
+DIRECT, ALL_LEVELS = "direct", "all"
+LEVELS = {F_R1: DIRECT, F_R: DIRECT, F_RX: ALL_LEVELS}
 TIED = tuple(MAKE_OFFSET)
-LIMITED = (F_R1, F_R, F_L)  # the bounds with inventory-limit rows
+LIMITED = (F_R1, F_R, F_RX, F_L)  # the bounds with inventory-limit rows
 
 Key3 = tuple[str, int, int]
 
@@ -257,7 +269,7 @@ def _aggregate_limit_rows(trace: Mapping[str, Any], lp: stc._SlackLp, gmap: Mapp
             lp.ub.append((r, j, c))
 
 
-# --- F_R1, F_R: extra production tied to the bucket it serves ---
+# --- F_R1, F_R, F_RX: extra production tied to the bucket it serves ---
 
 
 def _closure(x: int, inputs_of: Mapping[int, set[int]]) -> set[int]:
@@ -273,10 +285,11 @@ def _closure(x: int, inputs_of: Mapping[int, set[int]]) -> set[int]:
 
 
 def _tied_program(trace: Mapping[str, Any], name: str) -> stc._SlackLp:
-    """F_R1 / F_R (design D2). Per bucket b (lost units of one product placed in cycle a):
-    - z[b, m, y, t] extra units of y made by m in t: the lost product in b's window, an input of
-      any level of its recipe in b's make cycles a + MAKE_OFFSET .. b.last - 1 (m declares y, not
-      in outage, every needed type offered); capacity rows (free capacity) shared by all buckets;
+    """F_R1 / F_R / F_RX (design D2). Per bucket b (lost units of one product placed in cycle a):
+    - z[b, m, y, t] extra units of y made by m in t: the lost product in b's window, an input in
+      b's make cycles a + MAKE_OFFSET .. b.last - 1 (a direct input of the lost product for F_R1 /
+      F_R, any level of its recipe for F_RX: `LEVELS`; m declares y, not in outage, every needed
+      type offered); capacity rows (free capacity) shared by all buckets;
     - a[b, t] extra consumer units; balance per (b, y, t): a + sum_k w <= sum_m z;
     - w[b, k, i, t] extra units of i delivered to k at the end of t, usable from t + 1, and only by
       b's own use at k (T[b, k, i, s] <= b's use of i at k in s; cumulative T <= deliveries before
@@ -290,6 +303,7 @@ def _tied_program(trace: Mapping[str, Any], name: str) -> stc._SlackLp:
     buckets = stc.lost_buckets(trace)
     offer, outage = stc._offer(trace, F_A)  # free capacity
     off = MAKE_OFFSET[name]
+    levels = LEVELS[name]
     sheets = _declared_sheets(trace)
     inputs_of: dict[int, set[int]] = {}
     for (_, y), (_, inputs) in sheets.items():
@@ -304,7 +318,8 @@ def _tied_program(trace: Mapping[str, Any], name: str) -> stc._SlackLp:
     for bi, b in enumerate(buckets):
         window = [t for t in played if b.first <= t <= b.last]
         make = [t for t in played if b.placement + off <= t <= b.last - 1]
-        closure = _closure(b.product, inputs_of)
+        closure = (_closure(b.product, inputs_of) if levels == ALL_LEVELS
+                   else set(inputs_of.get(b.product, ())))
         windows.append(window)
         makes.append(make)
         closures.append(closure)
@@ -467,7 +482,8 @@ def solve(trace: Mapping[str, Any], name: str) -> BoundResult:
 
 def chain_problems(values: Mapping[str, float | None], lost: float,
                    tol: float = NEST_TOL) -> list[str]:
-    """0 <= F_A <= F_R1 <= F_R <= F_L <= F_B <= lost, each within tol * max(1, lost) (D3)."""
+    """0 <= F_A <= F_R1 <= F_R <= F_RX <= F_L <= F_B <= lost, each within tol * max(1, lost)
+    (D3)."""
     eps = tol * max(1.0, float(lost))
     chain = [("0", 0.0)] + [(n, values[n]) for n in CHAIN] + [("lost", float(lost))]
     out = []
@@ -480,23 +496,24 @@ def chain_problems(values: Mapping[str, float | None], lost: float,
 
 
 def sub_classes(values: Mapping[str, float], lost: float) -> dict[str, float]:
-    """B1..B4 on the chain made monotone: F_A and F_B exactly as `slack_trace.slack_classes`
-    makes them (so B1 + .. + B4 = its class B), each middle bound clamped between them and run
-    through a running max; on a nesting chain this moves no value by more than the tolerance."""
+    """SUB_CLASSES on the chain made monotone: F_A and F_B exactly as `slack_trace.slack_classes`
+    makes them (so the sub-classes sum to its class B), each middle bound clamped between them and
+    run through a running max; on a nesting chain this moves no value by more than the
+    tolerance."""
     lo = min(float(lost), max(0.0, float(values[F_A])))
     hi = min(float(lost), max(lo, float(values[F_B])))
     prev, out = lo, {}
-    for n, cls in zip((F_R1, F_R, F_L), SUB_CLASSES):
+    for n, cls in zip(CHAIN[1:-1], SUB_CLASSES[:-1]):
         v = min(hi, max(prev, float(values[n])))
         out[cls] = v - prev
         prev = v
-    out["B4"] = hi - prev
+    out[SUB_CLASSES[-1]] = hi - prev
     return out
 
 
 def timing_bounds(trace: Mapping[str, Any], recorded: Mapping[str, float] | None = None,
                   tol: float = NEST_TOL) -> TimingResult:
-    """The five bounds of CHAIN, D3's checks and the four sub-classes of one episode's trace.
+    """The six bounds of CHAIN, D3's checks and the five sub-classes of one episode's trace.
     `recorded` (EXP-0140's row): F_A and F_B, optionally the class "B"; each re-solved bound must
     equal its record within tol * max(1, lost), and the sub-classes must sum to the recorded
     class B (F_B - F_A when "B" is absent) within the same tolerance. Any miss -> `problems`."""
@@ -542,6 +559,7 @@ def lp_size(trace: Mapping[str, Any], name: str) -> tuple[int, int, int]:
     return lp.n, len(lp.ub_rhs) + lp.n_eq, len(lp.ub) + len(lp.eq)
 
 
-__all__ = ["ANTICIPATION", "CHAIN", "F_L", "F_R", "F_R1", "LIMITED", "LostBucket",
-           "MAKE_OFFSET", "REACTIVE", "SUB_CLASSES", "TIED", "TimingResult", "chain_problems",
+__all__ = ["ALL_LEVELS", "ANTICIPATION", "BEYOND_REACTIVE", "CHAIN", "DIRECT", "F_L", "F_R",
+           "F_R1", "F_RX", "LEVELS", "LIMITED", "LostBucket", "MAKE_OFFSET", "REACTIVE",
+           "SUB_CLASSES", "TIED", "TimingResult", "chain_problems",
            "limit_room", "lp_size", "program", "solve", "sub_classes", "timing_bounds"]

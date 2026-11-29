@@ -1,4 +1,5 @@
-"""The input-timing chain (add-input-timing-split design D2 / D3, task 1.1) on hand-built traces.
+"""The input-timing chain (add-input-timing-split design D2 / D3, tasks 1.1 and 1.2's amendment) on
+hand-built traces.
 
 Products: 1 primal; 2 = 1 x 3; 3 primal; 4 = 1 x 5; 5 = 1 x 6; 6 primal; 7 primal (filler stock);
 8 = 1 x 9; 10 = 1 x 11; 12 = 1 x 13; 9, 11, 13 primal. One capacity type "c", one unit of it
@@ -99,6 +100,15 @@ def trace_b4() -> dict[str, Any]:  # as B3, but the assembler's stock fills its 
     return trace_b3(limit=3, filler=3)
 
 
+def trace_b2x() -> dict[str, Any]:
+    """4 <- 5 <- 6, order placed in 1: only a deeper input made in the order's first cycle
+    recovers it (6 made in 1, 5 in 2, 4 assembled in 3). F_R makes direct inputs only (5, in 1
+    or 2, needs 6 from leftover stock: none); F_RX makes every level (director 2026-11-29)."""
+    rows = (cap_rows("a", CYC, {3: 5}) + cap_rows("u", CYC, {2: 5})
+            + cap_rows("v", CYC, {1: 5}))
+    return make_trace({"a": [4], "u": [5], "v": [6]}, rows, [(4, 1, 3)])
+
+
 @pytest.mark.parametrize("build,cls", [(trace_b1, "B1"), (trace_b2, "B2"), (trace_b3, "B3"),
                                        (trace_b4, "B4")])
 def test_each_sub_class_in_isolation(build: Any, cls: str) -> None:
@@ -109,17 +119,31 @@ def test_each_sub_class_in_isolation(build: Any, cls: str) -> None:
 
 def test_the_chain_values_of_the_isolated_sub_classes() -> None:
     names = stm.CHAIN
-    assert chain(check(trace_b1())) == dict(zip(names, (0, 4, 4, 4, 4)))
-    assert chain(check(trace_b2())) == dict(zip(names, (0, 0, 4, 4, 4)))
-    assert chain(check(trace_b3())) == dict(zip(names, (0, 0, 0, 4, 4)))
-    assert chain(check(trace_b4())) == dict(zip(names, (0, 0, 0, 0, 4)))
+    assert chain(check(trace_b1())) == dict(zip(names, (0, 4, 4, 4, 4, 4)))
+    assert chain(check(trace_b2())) == dict(zip(names, (0, 0, 4, 4, 4, 4)))
+    assert chain(check(trace_b2x())) == dict(zip(names, (0, 0, 0, 3, 3, 3)))
+    assert chain(check(trace_b3())) == dict(zip(names, (0, 0, 0, 0, 4, 4)))
+    assert chain(check(trace_b4())) == dict(zip(names, (0, 0, 0, 0, 0, 4)))
+
+
+def test_b2x_in_isolation_a_deeper_input_made_in_the_first_cycle() -> None:
+    res = check(trace_b2x())
+    assert subs(res) == {c: (3.0 if c == "B2x" else 0.0) for c in stm.SUB_CLASSES}
+    assert res.class_b == pytest.approx(3.0)
+    # the deeper input in leftover stock: the direct input made in 2 (after routing) suffices,
+    # B1 then, not B2x
+    tr = trace_b2x()
+    tr["stock"] = [[t, "u", 6, 3] for t in CYC]
+    assert subs(check(tr)) == {c: (3.0 if c == "B1" else 0.0) for c in stm.SUB_CLASSES}
 
 
 def test_the_inventory_limit_counts_recorded_stock_and_zero_means_none() -> None:
     # room 4 - 2 = 2: two units held ahead fit, two do not
-    assert subs(check(trace_b3(limit=4, filler=2))) == {"B1": 0, "B2": 0, "B3": 2, "B4": 2}
+    assert subs(check(trace_b3(limit=4, filler=2))) == {"B1": 0, "B2": 0, "B2x": 0, "B3": 2,
+                                                         "B4": 2}
     # limit 0 = no limit (ProducingAgentConfig.inventory_limit)
-    assert subs(check(trace_b3(limit=0, filler=3))) == {"B1": 0, "B2": 0, "B3": 4, "B4": 0}
+    assert subs(check(trace_b3(limit=0, filler=3))) == {"B1": 0, "B2": 0, "B2x": 0, "B3": 4,
+                                                         "B4": 0}
 
 
 def test_the_limit_binds_reactive_stock_too() -> None:
@@ -127,7 +151,7 @@ def test_the_limit_binds_reactive_stock_too() -> None:
     rows = cap_rows("a", CYC, {2: 5, 3: 5}) + cap_rows("u", CYC, {1: 5})
     tr = make_trace({"a": [2], "u": [3]}, rows, [(2, 1, 4)],
                     stock=[(t, "a", 7, 3) for t in CYC], limits={"a": 3})
-    assert chain(check(tr)) == dict(zip(stm.CHAIN, (0, 0, 0, 0, 4)))
+    assert chain(check(tr)) == dict(zip(stm.CHAIN, (0, 0, 0, 0, 0, 4)))
 
 
 def test_recorded_deliveries_count_against_the_limit() -> None:
@@ -141,13 +165,16 @@ def test_recorded_deliveries_count_against_the_limit() -> None:
 # --- the chain's structure ---
 
 
-def test_a_two_level_chain_fits_inside_the_reactive_window() -> None:
-    """4 <- 5 <- 6, order placed in 1: 6 made in 1, 5 in 2, 4 assembled in 3 (F_R); after
-    routing (F_R1, making only in 2) the chain does not fit."""
-    rows = (cap_rows("a", CYC, {3: 5}) + cap_rows("u", CYC, {2: 5})
-            + cap_rows("v", CYC, {1: 5}))
-    tr = make_trace({"a": [4], "u": [5], "v": [6]}, rows, [(4, 1, 3)])
-    assert chain(check(tr)) == dict(zip(stm.CHAIN, (0, 0, 3, 3, 3)))
+def test_a_two_level_chain_fits_inside_the_reactive_window_only_in_f_rx() -> None:
+    """4 <- 5 <- 6, order placed in 1: 6 made in 1, 5 in 2, 4 assembled in 3 fits F_RX (every
+    level); F_R and F_R1 make direct inputs only (director 2026-11-29)."""
+    assert chain(check(trace_b2x())) == dict(zip(stm.CHAIN, (0, 0, 0, 3, 3, 3)))
+
+
+def test_f_r1_and_f_r_make_direct_inputs_only() -> None:
+    assert stm.LEVELS == {stm.F_R1: stm.DIRECT, stm.F_R: stm.DIRECT, stm.F_RX: stm.ALL_LEVELS}
+    tr = trace_b2x()
+    assert stm.lp_size(tr, stm.F_R)[0] < stm.lp_size(tr, stm.F_RX)[0]
 
 
 def test_an_input_made_for_one_order_does_not_serve_a_later_order() -> None:
@@ -158,8 +185,8 @@ def test_an_input_made_for_one_order_does_not_serve_a_later_order() -> None:
     cyc = (1, 2, 3, 4, 5)
     rows = cap_rows("a", cyc, {3: 9, 5: 5}) + cap_rows("u", cyc, {2: 5})
     tr = make_trace({"a": [2], "u": [3]}, rows, [(2, 1, 1), (2, 3, 4)])
-    assert chain(check(tr)) == dict(zip(stm.CHAIN, (0, 1, 1, 5, 5)))
-    assert subs(check(tr)) == {"B1": 1, "B2": 0, "B3": 4, "B4": 0}
+    assert chain(check(tr)) == dict(zip(stm.CHAIN, (0, 1, 1, 1, 5, 5)))
+    assert subs(check(tr)) == {"B1": 1, "B2": 0, "B2x": 0, "B3": 4, "B4": 0}
 
 
 def test_an_extra_unit_never_takes_stock_a_realised_assembly_needed() -> None:
@@ -167,58 +194,61 @@ def test_an_extra_unit_never_takes_stock_a_realised_assembly_needed() -> None:
     rows = cap_rows("a", CYC, 5)
     used = make_trace({"a": [2]}, rows, [(2, 1, 2)],
                       stock=[(1, "a", 3, 2)] + [(t, "a", 3, 0) for t in (2, 3, 4)])
-    assert chain(check(used)) == dict(zip(stm.CHAIN, (0, 0, 0, 0, 0)))
+    assert chain(check(used)) == dict(zip(stm.CHAIN, (0, 0, 0, 0, 0, 0)))
     half = make_trace({"a": [2]}, rows, [(2, 1, 2)],
                       stock=[(1, "a", 3, 2)] + [(t, "a", 3, 1) for t in (2, 3, 4)])
-    assert chain(check(half)) == dict(zip(stm.CHAIN, (1, 1, 1, 1, 1)))
+    assert chain(check(half)) == dict(zip(stm.CHAIN, (1, 1, 1, 1, 1, 1)))
 
 
 def test_a_tied_input_does_not_refill_stock_a_realised_assembly_needed() -> None:
     """Settled detail (notes/1.1.md): the assembler is idle in 1 and (1 unit) in 4; its stock 2
     in 1 is needed by a realised assembly in 2; the upstream is idle only in 1. F_B / F_L spend
     the stock in 1 for the order placed in 1 and refill it with inputs made in 1, one more of
-    which serves the order placed in 3 in cycle 4. F_R / F_R1 may not refill (the refilled stock
-    could then pass an input made for one order to a later one): both orders get 0."""
+    which serves the order placed in 3 in cycle 4. F_R1 / F_R / F_RX may not refill (the refilled
+    stock could then pass an input made for one order to a later one): both orders get 0; the
+    stock-and-replace swap counts as B3 (director 2026-11-29: kept)."""
     rows = cap_rows("a", CYC, {1: 5, 4: 9}) + cap_rows("u", CYC, {1: 5})
     tr = make_trace({"a": [2], "u": [3]}, rows, [(2, 1, 2), (2, 3, 1)],
                     stock=[(1, "a", 3, 2)] + [(t, "a", 3, 0) for t in (2, 3, 4)])
-    assert chain(check(tr)) == dict(zip(stm.CHAIN, (0, 0, 0, 3, 3)))
+    assert chain(check(tr)) == dict(zip(stm.CHAIN, (0, 0, 0, 0, 3, 3)))
     # without a later extra use at the assembler slack_trace creates no delivery: no refill
     only_first = make_trace({"a": [2], "u": [3]}, cap_rows("a", CYC, {1: 5})
                             + cap_rows("u", CYC, {1: 5}), [(2, 1, 2)],
                             stock=[(1, "a", 3, 2)] + [(t, "a", 3, 0) for t in (2, 3, 4)])
-    assert chain(check(only_first)) == dict(zip(stm.CHAIN, (0, 0, 0, 0, 0)))
+    assert chain(check(only_first)) == dict(zip(stm.CHAIN, (0, 0, 0, 0, 0, 0)))
 
 
 def test_leftover_stock_serves_every_bound_from_f_a_on() -> None:
     rows = cap_rows("a", CYC, 5)
     tr = make_trace({"a": [2]}, rows, [(2, 1, 4)], stock=[(t, "a", 3, 10) for t in CYC])
-    assert chain(check(tr)) == dict(zip(stm.CHAIN, (4, 4, 4, 4, 4)))
+    assert chain(check(tr)) == dict(zip(stm.CHAIN, (4, 4, 4, 4, 4, 4)))
     assert subs(check(tr)) == {c: 0.0 for c in stm.SUB_CLASSES}
 
 
 def test_the_sub_classes_sum_to_class_b() -> None:
-    """A, B1, B2, B3, B4 in one trace on disjoint products and producers."""
+    """A, B1, B2, B2x, B3, B4 in one trace on disjoint products and producers."""
     rows = (cap_rows("a0", CYC, 5)  # A: product 1 with free capacity
             + cap_rows("a1", CYC, {3: 5, 4: 5}) + cap_rows("u1", CYC, {2: 5})  # B1 on 2 <- 3
             + cap_rows("a2", CYC, {2: 5, 3: 5}) + cap_rows("u2", CYC, {1: 5})  # B2 on 8 <- 9
             + cap_rows("a3", CYC, {2: 5, 3: 5, 4: 5}) + cap_rows("u3", CYC, {1: 5})  # B3 10 <- 11
-            + cap_rows("a4", CYC, {2: 5, 3: 5, 4: 5}) + cap_rows("u4", CYC, {1: 5}))  # B4 12 <- 13
+            + cap_rows("a4", CYC, {2: 5, 3: 5, 4: 5}) + cap_rows("u4", CYC, {1: 5})  # B4 12 <- 13
+            + cap_rows("a5", CYC, {3: 5}) + cap_rows("u5", CYC, {2: 5})  # B2x on 4 <- 5 <- 6
+            + cap_rows("v5", CYC, {1: 5}))
     tr = make_trace({"a0": [1], "a1": [2], "u1": [3], "a2": [8], "u2": [9], "a3": [10],
-                     "u3": [11], "a4": [12], "u4": [13]}, rows,
-                    [(1, 1, 3), (2, 1, 4), (8, 1, 4), (10, 2, 4), (12, 2, 4)],
+                     "u3": [11], "a4": [12], "u4": [13], "a5": [4], "u5": [5], "v5": [6]}, rows,
+                    [(1, 1, 3), (2, 1, 4), (8, 1, 4), (10, 2, 4), (12, 2, 4), (4, 1, 3)],
                     stock=[(t, "a4", 7, 3) for t in CYC], limits={"a4": 3})
     res = check(tr)
-    assert chain(res) == dict(zip(stm.CHAIN, (3, 7, 11, 15, 19)))
-    assert subs(res) == {"B1": 4, "B2": 4, "B3": 4, "B4": 4}
+    assert chain(res) == dict(zip(stm.CHAIN, (3, 7, 11, 14, 18, 22)))
+    assert subs(res) == {"B1": 4, "B2": 4, "B2x": 3, "B3": 4, "B4": 4}
     ref = stc.slack_bounds(tr)
-    assert ref.classes is not None and sum(res.sub_classes.values()) == ref.classes["B"] == 16
+    assert ref.classes is not None and sum(res.sub_classes.values()) == ref.classes["B"] == 19
 
 
 # --- F_A and F_B from this module's path ---
 
 
-ALL_TRACES = [trace_b1, trace_b2, trace_b3, trace_b4]
+ALL_TRACES = [trace_b1, trace_b2, trace_b2x, trace_b3, trace_b4]
 
 
 @pytest.mark.parametrize("build", ALL_TRACES)
@@ -258,7 +288,8 @@ def test_f_a_and_f_b_match_on_a_played_trace() -> None:
 
 
 def test_a_chain_that_does_not_nest_is_a_problem() -> None:
-    vals = {stc.F_A: 1.0, stm.F_R1: 2.0, stm.F_R: 1.5, stm.F_L: 3.0, stc.F_B: 3.0}
+    vals = {stc.F_A: 1.0, stm.F_R1: 2.0, stm.F_R: 1.5, stm.F_RX: 2.5, stm.F_L: 3.0,
+            stc.F_B: 3.0}
     assert len(stm.chain_problems(vals, 5)) == 1
     vals[stm.F_R] = 2.0 - 1e-9  # within tolerance
     assert stm.chain_problems(vals, 5) == []
