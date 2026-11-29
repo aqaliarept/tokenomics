@@ -20,31 +20,37 @@ episode can be repeated without its networks.
 
 ## What Changes
 
-- **A complete per-cycle event record from the domain**, opt-in (`record_events`), returned in `CycleResult`.
-  The domain stays pure: it returns data and writes nothing. With the flag off every path is byte-identical.
-- **A completeness proof:** the simulator's state is rebuilt from the events after every cycle and compared
-  with the live state, on all three production paths. A decision log lets any episode be replayed exactly
-  without a network.
+Scope cut on 2026-11-29 after the director's cost assessment (the user chose the reduced variant;
+`notes/user-decisions.md`).
+
+- **A per-cycle record from the domain**, opt-in (`record_events`), returned in `CycleResult`: the agents'
+  decisions, the flows of the cycle, and a full snapshot of the state. The domain stays pure: it returns data
+  and writes nothing. With the flag off every path is byte-identical.
+- **Completeness without a second simulator:** the snapshot is the whole state by construction (a test fails
+  when a state attribute is neither recorded nor excluded with a reason), and any episode replays exactly from
+  its recorded decisions without a network when a flow turns out to be missing.
 - **An event store:** typed Parquet files in a private Hetzner Object Storage bucket, one immutable dataset per
   run, sealed by a manifest of hashes kept in git.
-- **ClickHouse as the engine**, pinned by version, with no permanent server: `clickhouse local` for readings
-  and tests, a server on an ephemeral worker for an analysis session. Nothing durable lives in the server.
-- **Analyses read only the store.** The first two (fund accounting, loss reasons) are checked cell by cell
-  against today's observers.
-- **A reference dataset:** EXP-0142's job set recorded once (12 and 42 producers, TTL 2 / 3 / 4 / 10), neutral
-  against EXP-0142's rows, so later ports of the remaining observers need no replay.
+- **ClickHouse as the engine**, one pinned version, run as `clickhouse local` (no daemon). A server on an
+  ephemeral worker stays possible and is built when an analysis session needs it.
+- **One analysis in this change:** fund accounting, checked against today's observer. Others are ported one at
+  a time, when a question needs them.
+- **A verification slice** on a worker: recorded episodes equal EXP-0139's rows, with the measured overhead and
+  data volume.
 
-Not in this change: the port of the supply-cause, chain-timing and slack observers (follow-up change), making
-event recording the default of every driver, any change of what agents observe, of `env/` spaces, of a rule,
-roster, registry, champion or gate parameter.
+Not in this change: a proof of completeness by folding events into state, server scripts, a program of
+observer ports, a reference dataset of EXP-0142's whole job set, making recording the default of every driver,
+any change of what agents observe, of `env/` spaces, of a rule, roster, registry, champion or gate parameter.
+The first consumer is the fund-rule diagnostic (its own change): it records events from its first run, with no
+observer and no twin.
 
 ## Impact
 
-- New: `domain/events.py`, `eval/events/` (fold, replay, writer, schema, CLI, analyses), `scripts/events/`,
-  ADR-0064, spec `event-store`.
-- Changed: `domain/system.py`, `domain/producing_agent.py` (emit events when the flag is on),
-  `CycleResult` (one additive field).
-- New tool: the `clickhouse` binary (worker cloud-init, research VM for small queries). No new Python
-  dependency.
-- Needs from the user: a bucket and S3 credentials.
-- Compute: tranche 20 vCPU-h for the reference dataset (director's authority; estimate ≈ 12).
+- New: `domain/events.py`, `eval/events/` (replay, writer, schema, CLI, one analysis), `scripts/events/`
+  (done, task 0.1), ADR-0064, spec `event-store`.
+- Changed: `domain/system.py`, `domain/producing_agent.py` (record when the flag is on), `CycleResult`
+  (one additive field).
+- New tool: the `clickhouse` binary, pinned 26.8.51.4 (installed on the research VM; a worker installs it with
+  the same script). No new Python dependency.
+- Needs from the user: a bucket and S3 credentials (`notes/0.1.md` has the three steps).
+- Compute: tranche 8 vCPU-h for the verification slice (director's authority; estimate ≈ 4).

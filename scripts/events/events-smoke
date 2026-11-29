@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Environment check for the event store (add-event-store): JSON lines -> typed Parquet -> query, on files;
+# then, when the bucket config exists, upload -> hash check -> query against the bucket.
+# Leaves one small object, events/_smoke/smoke.parquet, overwritten on every run.
+#
+# Usage: events-smoke [--local-only]
+set -euo pipefail
+
+CH="${CLICKHOUSE_BIN:-$(command -v clickhouse || echo "$HOME/.local/bin/clickhouse")}"
+CFG="${EVENTS_S3_CONFIG:-$HOME/.config/tokenomics/clickhouse-s3.xml}"
+LOCAL_ONLY=0; [ "${1:-}" = "--local-only" ] && LOCAL_ONLY=1
+[ -x "$CH" ] || { echo "no clickhouse binary: run scripts/events/clickhouse-install"; exit 2; }
+
+TMP=$(mktemp -d -p /var/tmp); trap 'rm -rf "$TMP"' EXIT
+cd "$TMP"
+LIMITS=(--max_threads 1 --max_memory_usage 500000000)
+STRUCT='episode_id UInt64, cycle UInt16, seq UInt32, producer String, units Int64, price Float32'
+
+"$CH" local "${LIMITS[@]}" -q "
+  SELECT intDiv(number, 500) AS episode_id, toUInt16(number % 100) AS cycle, toUInt32(number) AS seq,
+         concat('p', toString(number % 12)) AS producer, toInt64(number % 7) AS units,
+         toFloat32(number) / 3 AS price
+  FROM numbers(5000) INTO OUTFILE 'events.jsonl.gz' FORMAT JSONEachRow"
+"$CH" local "${LIMITS[@]}" -q "
+  SELECT * FROM file('events.jsonl.gz', JSONEachRow, '$STRUCT') ORDER BY episode_id, cycle, seq
+  INTO OUTFILE 'events.parquet' FORMAT Parquet
+  SETTINGS output_format_parquet_compression_method = 'zstd'"
+WANT=$("$CH" local -q "SELECT sum(number % 7), count() FROM numbers(5000) FORMAT TSV")
+GOT=$("$CH" local "${LIMITS[@]}" -q "SELECT sum(units), count() FROM file('events.parquet', Parquet) FORMAT TSV")
+[ "$WANT" = "$GOT" ] || { echo "local round trip MISMATCH: want [$WANT] got [$GOT]"; exit 1; }
+SHA=$(sha256sum events.parquet | cut -d' ' -f1)
+echo "local: MATCH ($("$CH" local --version | sed -E 's/.*version ([0-9.]+).*/\1/'), $(stat -c %s events.parquet) bytes, 5000 rows)"
+
+if [ "$LOCAL_ONLY" = 1 ]; then exit 0; fi
+if [ ! -f "$CFG" ]; then echo "bucket: skipped (no $CFG; fill s3.env, run events-s3-config)"; exit 0; fi
+
+"$CH" local "${LIMITS[@]}" --config-file "$CFG" -q "
+  INSERT INTO FUNCTION s3(events_s3, filename = '_smoke/smoke.parquet', format = 'RawBLOB', structure = 'raw String')
+  SELECT * FROM file('events.parquet', RawBLOB, 'raw String')
+  SETTINGS s3_truncate_on_insert = 1"
+RSHA=$("$CH" local "${LIMITS[@]}" --config-file "$CFG" -q "
+  SELECT lower(hex(SHA256(raw))) FROM s3(events_s3, filename = '_smoke/smoke.parquet', format = 'RawBLOB', structure = 'raw String')")
+[ "$SHA" = "$RSHA" ] || { echo "bucket hash MISMATCH"; exit 1; }
+RGOT=$("$CH" local "${LIMITS[@]}" --config-file "$CFG" -q "
+  SELECT sum(units), count() FROM s3(events_s3, filename = '_smoke/*.parquet', format = 'Parquet') FORMAT TSV")
+[ "$WANT" = "$RGOT" ] || { echo "bucket query MISMATCH: want [$WANT] got [$RGOT]"; exit 1; }
+echo "bucket: MATCH (upload, hash, glob query)"

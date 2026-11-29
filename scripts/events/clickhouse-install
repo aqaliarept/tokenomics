@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Install the pinned ClickHouse binary: the event store's engine (add-event-store, design.md D7).
+# One version writes and reads every dataset; a manifest records it. Change the pin only with the
+# checksums below, and never for a dataset already sealed.
+#
+# Usage: clickhouse-install [--prefix DIR]     default ~/.local/bin; on a worker: --prefix /usr/local/bin
+#        clickhouse-install --version          print the pinned version
+set -euo pipefail
+
+VERSION=26.8.51.4
+CHANNEL=lts
+SHA512_amd64=cd10645dea68501ba538a97c939e3293dcd65b09d3a99b24a27b06ef9bba4c56d0a5dbd0c103a6876e6cd28294bf3cb91a6cc2692eba7717e15a70a61e82672a
+SHA512_arm64=b8b5b458131f32252cd7ce0a91a953975885c616e1275163a170ddd918c09e13f8e80b9295085a1eec783a70d9c81fb923ef6315a24e51489a97f40274b93ee1
+
+PREFIX="$HOME/.local/bin"
+while [ $# -gt 0 ]; do
+  case $1 in
+    --prefix)  PREFIX=$2; shift 2;;
+    --version) echo "$VERSION"; exit 0;;
+    *) echo "usage: clickhouse-install [--prefix DIR] | --version"; exit 1;;
+  esac
+done
+
+case "$(uname -m)" in
+  x86_64)        ARCH=amd64; SUM=$SHA512_amd64;;
+  aarch64|arm64) ARCH=arm64; SUM=$SHA512_arm64;;
+  *) echo "unsupported architecture: $(uname -m)"; exit 2;;
+esac
+
+BIN="$PREFIX/clickhouse"
+if [ -x "$BIN" ] && "$BIN" local --version 2>/dev/null | grep -q "version $VERSION "; then
+  echo "clickhouse $VERSION already installed: $BIN"
+  exit 0
+fi
+
+# /tmp is a small tmpfs on the research VM: unpack on disk.
+TMP=$(mktemp -d -p /var/tmp)
+trap 'rm -rf "$TMP"' EXIT
+NAME="clickhouse-common-static-$VERSION-$ARCH.tgz"
+curl -fsSL --retry 3 -o "$TMP/$NAME" "https://packages.clickhouse.com/tgz/$CHANNEL/$NAME"
+echo "$SUM  $TMP/$NAME" | sha512sum -c --quiet -
+tar -xzf "$TMP/$NAME" -C "$TMP" "clickhouse-common-static-$VERSION/usr/bin/clickhouse"
+mkdir -p "$PREFIX"
+install -m 755 "$TMP/clickhouse-common-static-$VERSION/usr/bin/clickhouse" "$BIN"
+"$BIN" local --version

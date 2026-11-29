@@ -28,13 +28,14 @@ except timing fields, on every production path.
 - **WHEN** a recorded episode row differs from its reference row in a non-timing field
 - **THEN** the run is invalid and no dataset is sealed
 
-### Requirement: The event record is complete
-The simulator's state SHALL be reconstructible from the static world tables and the events after every played
-cycle, and the reconstruction SHALL be tested against the live state on every production path.
+### Requirement: The record holds the whole state every cycle
+The record SHALL include a snapshot of the simulator's state at the end of every played cycle. Every mutable
+attribute of the simulator's state SHALL be either in the snapshot or on an exclusion list with a reason, and
+a test SHALL enforce it.
 
-#### Scenario: A state field has no event
-- **WHEN** the state rebuilt from the events differs from the live state after a cycle
-- **THEN** the test fails and names the field
+#### Scenario: A new state attribute is added to the domain
+- **WHEN** a mutable attribute exists that is neither recorded nor excluded with a reason
+- **THEN** the coverage test fails and names the attribute
 
 ### Requirement: An episode replays from its recorded decisions
 Every recorded episode SHALL carry the agents' decoded decisions, and playing those decisions with scripted
