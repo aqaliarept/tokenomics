@@ -276,10 +276,173 @@ def test_missing_or_doubled_row_is_invalid() -> None:
     assert _reading(rows + rows[:1], jobs, ref, meta)["reading"] == m.INVALID
 
 
-def test_recorder_check_counts_as_consistency() -> None:
+def test_a_failing_recorder_check_drops_only_that_arms_timing_tables() -> None:
+    """Director ruling 3: the recorder's own checks are not D3 consistency."""
     rows, jobs, ref, meta = _synthetic(_base_units)
-    next(r for r in rows if r["arm"] == m.K5)[ct.CT_PLACEMENT_MISMATCH] = "1.0"
-    assert _reading(rows, jobs, ref, meta)["reading"] == m.INVALID
+    before = _reading(rows, jobs, ref, meta)
+    r = next(r for r in rows if r["arm"] == m.K5 and r[tr.TTL_FIELD] == "3")
+    r[ct.CT_PLACEMENT_MISMATCH] = "1.0"
+    ref[tr.key(r)] = dict(r)
+    doc = _reading(rows, jobs, ref, meta)
+    assert doc["reading"] == "valid", doc["invalid"]
+    assert doc["readings"] == before["readings"] and doc["readings"][m.K5]["status"] == m.READ
+    st_ = doc["arms"][m.K5]
+    assert st_["timing_tables"] == "dropped" and "ct_placement_mismatch" in st_["timing_failing"][0]
+    assert st_["dropped_cells"] == {} and st_["failing"] == {}
+    timing = doc["reported"]["12"]["chain_timing"]
+    assert timing[m.K5] == {"dropped": st_["timing_failing"]}
+    assert set(timing[m.DEF]) == {"2", "3", "4", "10"} and doc["arms"][m.DEF]["timing_tables"] == "kept"
+    assert doc["reported"]["12"]["side_effects"] == before["reported"]["12"]["side_effects"]
+    r[ct.CT_B2_UNITS] = "999.0"  # the other recorder check: b2 units timed differ from the observer's
+    r[ct.CT_PLACEMENT_MISMATCH] = "0.0"
+    ref[tr.key(r)] = dict(r)
+    doc = _reading(rows, jobs, ref, meta)
+    assert doc["reading"] == "valid" and doc["arms"][m.K5]["timing_tables"] == "dropped"
+    assert "b2 timed 999.0" in doc["arms"][m.K5]["timing_failing"][0]
+    text = m.result_skeleton(doc)
+    assert "dropped (" in text
+
+
+def _with_42(rows: list[dict[str, str]], jobs: list[dict[str, Any]], ref: dict, meta: dict) -> dict:
+    """Add a reported 42-producer part (2 worlds, k5_rf5 and f40_def, TTL 2 / 3, replicate 0); returns the meta."""
+    meta42 = dict(meta, **{"x00": {"size": 42, "index": 0, "regime": "calm", "rho": 0.5},
+                           "x01": {"size": 42, "index": 1, "regime": "calm", "rho": 0.6}})
+    for w in ("x00", "x01"):
+        for ep in (0, 1):
+            for arm in (m.K5, m.DEF):
+                for t in (2, 3):
+                    kind = m.EXP0139 if arm == m.K5 else m.TWIN
+                    row = _row(w, 200 + ep, 0, arm, t, {"a_held": 99.0}, kind, size=42, horizon=200)
+                    rows.append(row)
+                    jobs.append({"world": w, "episode": 200 + ep, "replicate": 0, "arm": arm, "subject": arm,
+                                 "size": 42, "horizon": 200, tr.TTL_FIELD: t, "sc_reference": kind})
+                    if kind == m.EXP0139:
+                        ref[tr.key(row)] = dict(row)
+    return meta42
+
+
+def test_neutrality_failure_on_a_reported_only_cell_is_invalid() -> None:
+    """Director ruling 4: a neutrality difference on any cell of any arm keeps the run invalid."""
+    for arm in m.ARMS:  # TTL 10 (twin reference), every arm
+        rows, jobs, ref, meta = _synthetic(_base_units)
+        r = next(r for r in rows if r["arm"] == arm and r[tr.TTL_FIELD] == "10")
+        r["sc_twin_diff"] = '["units"]'
+        doc = _reading(rows, jobs, ref, meta)
+        assert doc["reading"] == m.INVALID and any("neutrality" in p for p in doc["invalid"]), arm
+    for arm in (m.K5, m.DEF):  # 42 producers: EXP-0139's row (bar) or the twin (f40_def)
+        rows, jobs, ref, meta = _synthetic(_base_units)
+        meta42 = _with_42(rows, jobs, ref, meta)
+        r = next(r for r in rows if r["arm"] == arm and r["size"] == "42")
+        if arm == m.K5:
+            ref[tr.key(r)] = {**ref[tr.key(r)], "units": "1.0"}
+        else:
+            r["sc_twin_diff"] = '["demand_digest"]'
+        doc = _reading(rows, jobs, ref, meta42, m.Plan())
+        assert doc["reading"] == m.INVALID and any(f"{arm}: neutrality" in p for p in doc["invalid"]), arm
+
+
+def test_consistency_failure_on_a_reported_only_cell_drops_only_that_cell() -> None:
+    """Director ruling 4: a consistency failure at TTL 10 or at 42 producers drops that cell's tables, names the
+    check, and leaves validity and the 12-producer TTL 2-4 reading alone, for every arm."""
+    rows, jobs, ref, meta = _synthetic(_base_units)
+    meta42 = _with_42(rows, jobs, ref, meta)
+    before = _reading(rows, jobs, ref, meta42, m.Plan())
+    assert before["reading"] == "valid", before["invalid"]
+    for r in rows:
+        if (r["arm"] == m.K5 and r[tr.TTL_FIELD] == "10") or (r["arm"] == m.DEF and r[tr.TTL_FIELD] == "10" and
+                                                                r["world"] == "w00"):
+            _break_consistency(r)
+        if r["arm"] == m.K5 and r["size"] == "42" and r[tr.TTL_FIELD] == "2":
+            r["st_qty_mismatch"] = "1.0"  # an observer check counter
+            ref[tr.key(r)] = dict(r)
+    for r in rows:  # a twin row's stored hash is of its comparable fields (own st_ fields aside: unchanged)
+        assert r.get("sc_reference") != m.TWIN or r["sc_twin_sha256"] == m.comparable_sha(r)
+    doc = _reading(rows, jobs, ref, meta42, m.Plan())
+    assert doc["reading"] == "valid", doc["invalid"]
+    assert doc["readings"] == before["readings"]
+    assert doc["detail"] == before["detail"]
+    assert set(doc["arms"][m.K5]["dropped_cells"]) == {"12:ttl10", "42:ttl2"}
+    assert "rows fail a check" in doc["arms"][m.K5]["dropped_cells"]["12:ttl10"][0]
+    assert set(doc["arms"][m.DEF]["dropped_cells"]) == {"12:ttl10"}
+    assert doc["arms"][m.V15]["dropped_cells"] == {}
+    rep12, rep42 = doc["reported"]["12"], doc["reported"]["42"]
+    for table in ("cause", "side_effects", "chain_timing", "per_world", "against_exp0139", "units_vs_ttl2"):
+        assert "10" not in rep12[table][m.K5] and "10" not in rep12[table][m.DEF], table
+        assert "10" in rep12[table][m.V15], table
+    assert "4_10" not in rep12["change"][m.K5] and "4_10" in rep12["change"][m.V15]
+    assert "2" not in rep42["cause"][m.K5] and "3" in rep42["cause"][m.K5] and "2" in rep42["cause"][m.DEF]
+    assert "2_3" not in rep42["change"][m.K5] and "2_3" in rep42["change"][m.DEF]
+    assert doc["arms"][m.K5]["status"] == m.READ and doc["arms"][m.K5]["failing"] == {}
+    assert "12:ttl10" in m.result_skeleton(doc)
+
+
+def test_v15_judged_on_deciding_cells_only() -> None:
+    """Director ruling 5: f40_v15 failing consistency at TTL 10 loses only its TTL-10 tables; it is still read."""
+    rows, jobs, ref, meta = _synthetic(_base_units)
+    before = _reading(rows, jobs, ref, meta)
+    for r in rows:
+        if r["arm"] == m.V15 and r[tr.TTL_FIELD] == "10":
+            r["st_history_missing"] = "1.0"
+    doc = _reading(rows, jobs, ref, meta)
+    assert doc["reading"] == "valid", doc["invalid"]
+    assert doc["readings"][m.V15]["status"] == m.READ and doc["readings"] == before["readings"]
+    assert set(doc["arms"][m.V15]["dropped_cells"]) == {"12:ttl10"}
+    assert "10" not in doc["reported"]["12"]["side_effects"][m.V15]
+    assert "4" in doc["reported"]["12"]["side_effects"][m.V15]
+    assert "10" not in doc["reported"]["12"]["f40_def_minus_f40_v15"]
+    assert "10" in doc["reported"]["12"]["side_effects"][m.DEF]
+    # failing at a deciding TTL instead: not read, its failing cell dropped, its consistent cells still reported
+    rows, jobs, ref, meta = _synthetic(_base_units)
+    for r in rows:
+        if r["arm"] == m.V15 and r[tr.TTL_FIELD] == "4":
+            r["st_history_missing"] = "1.0"
+            ref[tr.key(r)] = dict(r)
+    doc = _reading(rows, jobs, ref, meta)
+    assert doc["reading"] == "valid" and doc["readings"][m.V15]["status"] == m.NOT_READ
+    assert set(doc["arms"][m.V15]["dropped_cells"]) == {"12:ttl4"}
+    assert "4" not in doc["reported"]["12"]["side_effects"][m.V15]
+    assert "2" in doc["reported"]["12"]["side_effects"][m.V15]
+
+
+def test_never_bid_is_a_ninth_class_that_can_lead() -> None:
+    """Director ruling 1: never_bid stays a ninth top-level class; the nine shares sum to one."""
+    def units(w: int, ep: int, rep: int, arm: str, t: int) -> dict[str, float]:
+        return {"never_bid": 60.0 + w, "b2_late": 20.0, "c_displaced": 10.0}
+
+    rows, jobs, ref, meta = _synthetic(units)
+    doc = _reading(rows, jobs, ref, meta)
+    c = doc["readings"][m.K5]["cause_at_ttl3"]
+    assert c["reading"] == m.LEADING and c["class"] == "never_bid"
+    shares = doc["detail"][m.K5]["cause_at_ttl3_detail"]["shares"]
+    assert set(shares) == set(m.CLASS_ORDER) and len(shares) == 9
+    assert sum(shares.values()) == pytest.approx(1.0)
+    assert m.registered_prereg_v32()["reading"]["classes"][-1] == "never_bid"
+    assert "ninth" in m.registered_prereg_v32()["reading"]["ninth_class"]
+
+
+def test_a_tied_bootstrap_draw_counts_for_neither_class() -> None:
+    """Director ruling 2: two classes tied for the largest share in every draw: frequency 0 for both."""
+    ws = {f"w{i}": {"x": 5.0, "y": 5.0, "z": 1.0 + i, "lost": 11.0 + i, "episodes": 1.0} for i in range(4)}
+    freq = m.top_frequency(ws, ("x", "y", "z"), "lost", "tie")
+    assert freq["x"] == 0.0 and freq["y"] == 0.0
+    out = m.leading_rule(ws, ("x", "y", "z"), "lost", "tie")
+    assert out["reading"] == m.NO_SINGLE_CAUSE and out["lead"] == 0.0
+    assert "counts for none" in m.registered_prereg_v32()["reading"]["tie_rule"]
+
+
+def test_result_skeleton_units_fill_table_funding_and_caveats() -> None:
+    rows, jobs, ref, meta = _synthetic(_base_units)
+    text = m.result_skeleton(_reading(rows, jobs, ref, meta))
+    assert "## Leading cause and deliveries per TTL (12 producers)" in text
+    assert "| arm | TTL | cause | delivered units / episode | fill rate |" in text
+    for a in m.ARMS:
+        for t in m.ALL_TTLS:
+            assert any(line.startswith(f"| {a} | {t} | ") and line.endswith(" | 0.500 |") for line in
+                       text.splitlines()), (a, t)
+    assert "| k5_rf5 | 3 | leading b2_not_delivered | 100.0 | 0.500 |" in text
+    assert m.FUNDING_LAG in text and "funded in its first cycle or it expires" in text
+    for c in m.TIMING_CAVEATS:
+        assert c in text
 
 
 # --- reported tables never change a reading ---
@@ -434,8 +597,8 @@ def test_ttl3_priced_as_the_mean_of_2_and_4() -> None:
 # --- refusals and the pin ---
 
 
-def test_empty_pin_refuses_every_real_mode(tmp_path: Path) -> None:
-    assert m.PREREG_V32_SHA256 == ""
+def test_empty_pin_refuses_every_real_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(m, "PREREG_V32_SHA256", "")  # the unpinned case (v32 is pinned since task 1.4)
     assert m.prereg_problems() == ["no pinned m6_prereg_v32.json (task 1.4: freeze and pin it)"]
     with pytest.raises(ValueError, match="no pinned m6_prereg_v32"):
         m.run(tmp_path / "r", exp0139=tmp_path, turn_models="", start_models="", source_commit="a" * 40)
@@ -450,6 +613,7 @@ def test_empty_pin_refuses_every_real_mode(tmp_path: Path) -> None:
 
 
 def test_real_problems_name_every_refusal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(m, "PREREG_V32_SHA256", "")  # the unpinned case names itself too
     monkeypatch.setattr(sr, "host_arch", lambda: "aarch64")
     p = m.real_problems(tmp_path, "", "", "abc", {"worlds": None, "arms": ["k5_rf5"]})
     text = " | ".join(p)
@@ -530,3 +694,50 @@ def test_run_resume_and_recompute(tmp_path: Path) -> None:
     rows[0]["st_a_held"] = "77.0"
     (out / m.ROWS_FILE).write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in rows))
     assert m.recompute(out, exp0139=EXP0139, job_fn=_fake_job, log=lambda s: None) == m.INVALID_EXIT
+
+
+# --- the frozen pre-registration (task 1.4) ---
+
+
+def test_v32_equals_its_pin_and_the_code(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(m, "BOOTSTRAP_DRAWS", 10_000)  # the registered value (the autouse fixture lowers it)
+    assert len(m.PREREG_V32_SHA256) == 64 and m.PREREG_V32_PATH.is_file()
+    assert sr._sha(m.PREREG_V32_PATH) == m.PREREG_V32_SHA256
+    assert m.prereg_problems() == []
+    doc = json.loads(m.PREREG_V32_PATH.read_text())
+    assert doc["format"] == m.PREREG_FORMAT
+    assert doc["sample"]["required"] == ["k5_rf5", "f40_def"] and set(doc["sample"]["paths"]) == set(m.ARMS)
+    assert doc["sample"]["limit_ttl"]["reported_only"] is True and doc["sample"]["limit_ttl"]["must_play"] == m.K5
+    assert doc["reading"]["classes"] == list(m.CLASS_ORDER) and len(doc["reading"]["classes"]) == 9
+    assert (doc["reading"]["top_frequency"], doc["reading"]["lead_margin"], doc["reading"]["floor_se"]) == (
+        0.90, 0.10, 3.0)
+    assert doc["checkpoints_sha256"] == {"turn_models (EXP-0126 artifacts/models.pt)": tr.TURN_MODELS_SHA256,
+                                         "start_models (EXP-0110 artifacts/start_models.pt)": tr.START_MODELS_SHA256}
+    assert tr.TURN_MODELS_SHA256.startswith("c62a3ce8") and tr.START_MODELS_SHA256.startswith("697d94c0")
+    assert doc["domain"]["max_order_ttl"] == 10
+    assert set(doc["code_fingerprints"]) == {"jobs", "observer", "chain_timing", "validity", "size_rule", "readings",
+                                             "reported"}
+    assert any("neutrality on every cell" in x for x in doc["checks"])
+    assert any("recorder's own checks" in x and "not consistency" in x for x in doc["checks"])
+
+
+def test_v32_names_an_edit_of_the_observer_or_the_recorder(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The imported code the read runs on is fingerprinted: a changed observer constant or recorder file shows."""
+    monkeypatch.setattr(m, "BOOTSTRAP_DRAWS", 10_000)
+    assert m.prereg_problems() == []
+    monkeypatch.setattr(st, "PC_FIELDS", (*st.PC_FIELDS, "new_field"))
+    assert m.prereg_problems() == ["the v32 pre-registration differs from the code in ['code_fingerprints.observer']"]
+    monkeypatch.setattr(st, "PC_FIELDS", st.PC_FIELDS[:-1])
+    assert m.prereg_problems() == []
+    monkeypatch.setattr(m, "chain_timing_fingerprint", lambda: "0" * 64)
+    assert m.prereg_problems() == [
+        "the v32 pre-registration differs from the code in ['code_fingerprints.chain_timing']"]
+
+
+def test_earlier_preregistrations_stay_on_their_pins() -> None:
+    from tokenomics.train import m6_input_timing as mit
+
+    assert tr.PREREG_V29_SHA256 and sr._sha(tr.PREREG_V29_PATH) == tr.PREREG_V29_SHA256
+    assert sr.PREREG_V30_SHA256 and sr._sha(sr.PREREG_V30_PATH) == sr.PREREG_V30_SHA256
+    assert mit.PREREG_V31_SHA256 and sr._sha(mit.PREREG_V31_PATH) == mit.PREREG_V31_SHA256
+    assert sr.prereg_problems() == [] and mit.prereg_problems() == []

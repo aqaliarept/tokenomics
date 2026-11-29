@@ -212,7 +212,10 @@ def test_job_world_carries_its_ttl() -> None:
     for t in m.TTLS:
         j = m.ttl_jobs(e, [t], 6, TURN, START, "s")[0]
         assert job_config(j).ttl == t
-    bad = {**m.ttl_jobs(e, [2], 6, TURN, START, "s")[0], m.TTL_FIELD: 5}  # beyond the domain's limit
+    from tokenomics.domain.config import MAX_ORDER_TTL
+
+    # beyond the domain's limit (ADR-0063 raised it from 4 to 10, add-supply-cause-by-ttl task 1.1)
+    bad = {**m.ttl_jobs(e, [2], 6, TURN, START, "s")[0], m.TTL_FIELD: MAX_ORDER_TTL + 1}
     assert ir.is_failure(m.play_ttl_job(bad))
 
 

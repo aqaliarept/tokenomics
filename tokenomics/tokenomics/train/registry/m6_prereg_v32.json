@@ -1,0 +1,376 @@
+{
+ "change": "add-supply-cause-by-ttl",
+ "checkpoints_sha256": {
+  "start_models (EXP-0110 artifacts/start_models.pt)": "697d94c08321fffe08cb6a44bfeaba14988da21821cbed502ec78d54fb528d2c",
+  "turn_models (EXP-0126 artifacts/models.pt)": "c62a3ce88befa54754cfe7407aebd0c2b3b12209ec7208d33fa9cf2674cbb2d8"
+ },
+ "checks": [
+  "neutrality on every cell of every arm (TTL 10 and 42 producers included): any row differing from its reference (EXP-0139's row at the same TTL, or the same job played without the observer) makes the run invalid, exit 2",
+  "consistency (per row and traced loss reason the classes sum to the routing tracer's lost consumer units; the observer's check counters zero) decides on the deciding cells only (12 producers, TTL 2 to 4)",
+  "a required arm (k5_rf5, f40_def) failing consistency on a deciding cell, or with a failed job: invalid",
+  "f40_v15 failing consistency on a deciding cell: not read, with the failing check; the run stays valid; f40_v15 with a failed job: invalid; f40_v15 is judged on the deciding cells only",
+  "a cell failing consistency (size, arm, TTL) has its tables dropped with the failing check named; on a reported-only cell (TTL 10, 42 producers) of any arm that is all it does: validity and the 12-producer TTL 2-4 reading stay as they are",
+  "the chain timing recorder's own checks (its b2 units equal to the observer's; placement equal to first seen) are not consistency: a failure drops that arm's timing tables, names the check, and leaves the reading and validity alone",
+  "a learned arm's failed job at TTL 10: not played at TTL 10, the run stays valid; k5_rf5's: invalid",
+  "a failed job elsewhere, an observation or action outside its space, a missing, doubled or foreign row, a row of another horizon or lacking a registered field, a demand or shock digest differing across arms, TTLs or replicates: invalid",
+  "real runs on x86 only (host_arch recorded and pinned for a resume)"
+ ],
+ "code_fingerprints": {
+  "chain_timing": "bcc9b525863c94f7ad57d8f2d4d88e8548b15673322739542d6541d6747f7405",
+  "jobs": "5513f3275c66a62284abf85a698650b3bd091be73e2dea0cf2d7c83371158bc0:c54dc3fe4cd06895a166adb8d51c0bbab610519a6c81aa67854bfde210fbf0e0:7af722562c5e22df7168e18a1ffa1a5c3da87c8188cbbdb79bcfcfc5c17ba7fb",
+  "observer": "236687cd4a8c06f1d8390af64606a9332818560e7c8a2bac88097e0140d17f37",
+  "readings": "28bdecf39355c1c1d430ed29fb78fd696b793fb81ed2230e58d673b00e409f30",
+  "reported": "cf2396fc1ee59c8669537ca4a4b6c67e708b3b40d7d72a5c39c9719ab7a49b12",
+  "size_rule": "aed7ed24e5f333b67a422632784d9738cb979def11c2ed673c24b0a2b47d3068",
+  "validity": "9eebdd66ee2469b2297a975fb242d67da66a31c461888dcb944467b9778bcd55"
+ },
+ "domain": {
+  "default_order_ttl": 2,
+  "max_order_ttl": 10,
+  "note": "ADR of task 1.1: the cap raised from 4 to 10 for the reported limit case; no gate world or registry sets a TTL above 4"
+ },
+ "exit_marker": {
+  "file": "<out-dir>/<mode>.exit",
+  "format": "m6-supply-ttl-exit-v1"
+ },
+ "format": "m6-prereg-v32",
+ "formats": {
+  "reading": "m6-supply-ttl-reading-v1",
+  "run": "m6-supply-ttl-run-v1",
+  "sizes": "m6-supply-ttl-sizes-v1",
+  "timing": "m6-supply-ttl-timing-v1"
+ },
+ "inputs_sha256": {
+  "EXP-0139 artifacts/run/episode_rows.jsonl": "93413026657723cbc72d94ea7801b0bc9c7e095220ef022026ad561be08f9c2e",
+  "EXP-0139 artifacts/run/selection.json": "a898dd354ae8c69b715ede95d2d4db9df3f0e4960e67f6875954ae67b388eafe",
+  "EXP-0139 artifacts/run/selection_lock.json": "6ed85782b062c1046d3260a8d17d998ed6fd120aad36381f954f3391d52458b4"
+ },
+ "neutrality": {
+  "hosts": [
+   "x86_64",
+   "amd64"
+  ],
+  "own_prefixes": [
+   "st_",
+   "ct_",
+   "sc_"
+  ],
+  "reference": {
+   "every arm at TTL 10": "twin",
+   "f40_def at 42 producers": "twin on the first kept world (both episodes, replicate 0, TTL 2 and 3); else none",
+   "f40_def at TTL 2 / 3 / 4, 12 producers": "twin (replicates per the plan; else none)",
+   "k5_rf5, f40_v15 at TTL 2 / 3 / 4": "exp0139"
+  },
+  "timing_fields": [
+   "seconds",
+   "finished_at"
+  ],
+  "twin_exclude": [
+   "seconds",
+   "finished_at",
+   "stage"
+  ]
+ },
+ "observer": {
+  "calendar_min": {
+   "consumer_held": 0,
+   "consumer_resolved": 0,
+   "input_accept": 0,
+   "input_delivery": 0,
+   "input_funding": 0,
+   "input_use_after_delivery": 1
+  },
+  "check_counters": [
+   "history_missing",
+   "unregistered_orders",
+   "qty_mismatch"
+  ],
+  "class": "eval.chain_timing.ChainTimingObserver (supply_trace.SupplyObserver + ct_* cells)",
+  "classes": [
+   "a_held",
+   "a_degraded",
+   "a_max",
+   "a_dropped",
+   "b1_not_ordered",
+   "b3_upstream_unable",
+   "b4_contention",
+   "b2_late",
+   "b2_short",
+   "b2_unfunded",
+   "b2_open",
+   "b2_lost_outage",
+   "b2_lost_no_fit",
+   "b2_lost_displaced",
+   "b2_lost_dropped",
+   "b2_lost_ttl",
+   "b2_lost_ttl_outage",
+   "b2_lost_declined",
+   "c_displaced",
+   "d_outage",
+   "d_ttl_outage",
+   "never_bid",
+   "e_declined"
+  ],
+  "groups": {
+   "a_capacity": [
+    "a_held",
+    "a_degraded",
+    "a_max",
+    "a_dropped"
+   ],
+   "b1_not_ordered": [
+    "b1_not_ordered"
+   ],
+   "b2_not_delivered": [
+    "b2_late",
+    "b2_short",
+    "b2_unfunded",
+    "b2_open",
+    "b2_lost_outage",
+    "b2_lost_no_fit",
+    "b2_lost_displaced",
+    "b2_lost_dropped",
+    "b2_lost_ttl",
+    "b2_lost_ttl_outage",
+    "b2_lost_declined"
+   ],
+   "b3_upstream_unable": [
+    "b3_upstream_unable"
+   ],
+   "b4_contention": [
+    "b4_contention"
+   ],
+   "c_outbid": [
+    "c_displaced"
+   ],
+   "d_outage": [
+    "d_outage",
+    "d_ttl_outage"
+   ],
+   "e_declined": [
+    "e_declined"
+   ],
+   "never_bid": [
+    "never_bid"
+   ]
+  },
+  "history": "supply_trace.history_cycles_for(ttl): 8 up to TTL 6, TTL + 2 above",
+  "recorder_checks": [
+   "ct_placement_mismatch"
+  ],
+  "timing_caveats": [
+   "A (b2) unit is timed against the observer's own link, the latest input order live in the reservation's window, so that the table agrees with the (b2) class; the earliest live order follows (`ordered_first`, `arrival_first`). A re-order placed later wins the latest link.",
+   "\"Held\" counts a bid accepted, reserved or completed. Under learned turn heads (f40_v15) an accepted bid may wait as a pending claim that holds no capacity; it counts as held, because the cycle results cannot tell a claim from a reservation.",
+   "Input orders never funded and never accepted are shown over all placed input orders; never accepted is also shown over funded orders. Orders still open at the episode's end count only in the placed total."
+  ]
+ },
+ "reading": {
+  "b2_sub_causes": [
+   "late",
+   "short",
+   "unfunded",
+   "open",
+   "lost_outage",
+   "lost_no_fit",
+   "lost_displaced",
+   "lost_dropped",
+   "lost_ttl",
+   "lost_ttl_outage",
+   "lost_declined"
+  ],
+  "bootstrap": {
+   "draws": 10000,
+   "resamples": "worlds, with replacement; pooled shares per draw; a draw with no unit or a tied top counts for none",
+   "salt": "m6-supply-ttl-bootstrap-v1"
+  },
+  "change_pairs": [
+   [
+    2,
+    3
+   ],
+   [
+    3,
+    4
+   ]
+  ],
+  "classes": [
+   "a_capacity",
+   "b1_not_ordered",
+   "b2_not_delivered",
+   "b3_upstream_unable",
+   "b4_contention",
+   "c_outbid",
+   "d_outage",
+   "e_declined",
+   "never_bid"
+  ],
+  "floor_se": 3.0,
+  "lead_margin": 0.1,
+  "limit_pair": [
+   4,
+   10
+  ],
+  "ninth_class": "never_bid (the observer's own class) is a ninth top-level class beside a, b1, b2, b3, b4, c, d and declined; it can lead, and the nine shares sum to one (director ruling 2026-11-29)",
+  "not_rebuilt": "The stacks were built at TTL 2. Neither was rebuilt or re-tuned for TTL 3, 4 or 10, so a cause at a longer TTL may be a habit of a TTL-2 stack rather than a property of the world. No fix was tested: every cause named here points to a decision or rule as a candidate (design.md D5), never to a measured improvement.",
+  "read_ttl": 3,
+  "reported": "Reported, never deciding: the cause shares at TTL 2, 4 and 10 and at 42 producers; the change per class from TTL 4 to 10 and from 2 to 3 at 42 producers; the paired change in delivered units against TTL 2; deaths, run-down and starvation shares, held inventory and the investment rejection rate; the chain timing tables; bids and claims beyond the accept turn's slots; delivered units and fill rates against EXP-0139's; f40_def against f40_v15 per TTL; the per-world tables.",
+  "rule": "design.md D4, at 12 producers, per arm that is read (k5_rf5 and f40_def required; f40_v15 only if the observer is consistent on it): (1) the cause at TTL 3: shares of lost consumer units by top-level class (supply_trace.GROUPS: a, b1, b2, b3, b4, c, d, declined, never bid), pooled over the episodes (class units / all lost consumer units), with a bootstrap over worlds (10000 draws, worlds resampled with replacement, the pooled shares per draw, seeded by sha256(salt|size|arm|TTL)); a class is leading if it has the strictly largest share in at least 90% of the draws and its pooled share leads the runner-up's by at least 0.10; otherwise no_single_cause with the two largest classes named; within b2 the largest sub-cause is named by the same rule on shares of b2's units (reported). (2) per class, the paired change in lost units per episode from TTL 2 to 3 and from 3 to 4: per world the mean over its episodes x replicates of (units at the higher TTL - units at the lower), the mean over worlds, floor = 3 standard errors over worlds: rises if the mean > floor, falls if < -floor, else level. Fewer than 2 worlds, or no lost unit: undefined.",
+  "tie_rule": "a bootstrap draw in which two or more classes tie for the largest pooled share counts for none of them (director ruling 2026-11-29)",
+  "top_frequency": 0.9
+ },
+ "recompute": {
+  "checks": "reading.json rebuilt from the rows; neutrality against EXP-0139 and the twins' hashes and consistency re-checked; the sample's jobs replayed on x86 and equal to their rows on every field but timing; MATCH 0, MISMATCH or invalid 2",
+  "salt": "m6-supply-ttl-recompute-v1",
+  "sample": {
+   "12": 2,
+   "42": 1
+  }
+ },
+ "result_md": {
+  "funding_lag": "Funding lag is always 0 or never: a producer order is funded in its first cycle or it expires. That rules out funding delay as a slow step of the chain and leaves only \"never funded\".",
+  "timing_caveats": [
+   "A (b2) unit is timed against the observer's own link, the latest input order live in the reservation's window, so that the table agrees with the (b2) class; the earliest live order follows (`ordered_first`, `arrival_first`). A re-order placed later wins the latest link.",
+   "\"Held\" counts a bid accepted, reserved or completed. Under learned turn heads (f40_v15) an accepted bid may wait as a pending claim that holds no capacity; it counts as held, because the cycle results cannot tell a claim from a reservation.",
+   "Input orders never funded and never accepted are shown over all placed input orders; never accepted is also shown over funded orders. Orders still open at the episode's end count only in the placed total."
+  ],
+  "units_and_fill_table": "next to the leading cause at each TTL: delivered units per episode and the fill rate per arm at TTL 2, 3, 4 and 10 (reported only)"
+ },
+ "sample": {
+  "arms": [
+   "k5_rf5",
+   "f40_def",
+   "f40_v15"
+  ],
+  "deciding_cells": "12 producers at TTL 2, 3 and 4",
+  "deciding_size": 12,
+  "episodes_per_world": 2,
+  "horizons": {
+   "12": 100,
+   "42": 200
+  },
+  "jobs": "m6_indep_read.learned_jobs on the EXP-0139 selection (stage m6-ttl-read, EXP-0139's draw keys) with order_ttl set, played by m6_ttl_read.play_ttl_job unchanged; no seed drawn",
+  "kept": {
+   "12": 48,
+   "42": 24
+  },
+  "limit_ttl": {
+   "arms": [
+    "k5_rf5",
+    "f40_def",
+    "f40_v15"
+   ],
+   "learned_arms": "played unless their timing job fails there (then planned without TTL 10); a failed TTL-10 job in the run: not played there",
+   "must_play": "k5_rf5",
+   "reported_only": true,
+   "ttl": 10
+  },
+  "paths": {
+   "f40_def": "default turns: m6_onpolicy.turn_env with the default fund / accept policies",
+   "f40_v15": "learned turn heads: m6_onpolicy.turn_env with the v15 fund / accept heads",
+   "k5_rf5": "plain auction: m6_imitation._episode_env (side_effect_job, kind monitor_base), no turns"
+  },
+  "replicates": [
+   0,
+   1
+  ],
+  "reported_42": {
+   "arms": [
+    "k5_rf5",
+    "f40_def"
+   ],
+   "replicates": [
+    0
+   ],
+   "ttls": [
+    2,
+    3
+   ]
+  },
+  "required": [
+   "k5_rf5",
+   "f40_def"
+  ],
+  "ttls": [
+   2,
+   3,
+   4
+  ]
+ },
+ "settled_details": [
+  "the unobserved twin runs inside the job (first plain, then observed); the row keeps sc_twin_diff (must be empty) and sc_twin_sha256 (must equal the stored row's comparable hash, so recompute re-verifies it without replaying)",
+  "fields left out of neutrality: seconds, finished_at; plus stage for the in-job twin; plus the own prefixes st_, ct_, sc_",
+  "f40_def at 42 producers: its twin on the first kept world (both episodes, replicate 0, TTL 2 and 3: 4 jobs); its other 42-producer rows have reference none",
+  "the size cuts in order: 42:whole, f40_v15@12 (every TTL), ttl10:replicate1 (every arm, twins included), twin:replicate1 (f40_def's replicate-1 rows at TTL 2-4 then have reference none); the floor = every cut applied; a real plan = the default after its first k cuts",
+  "classes = supply_trace.GROUPS in D4's order with never_bid last; shares over st_lost_consumer_total",
+  "bootstrap: worlds resampled with replacement, seed sha256(salt|size|arm|TTL), pooled shares per draw; a draw counts for a class only if it is strictly largest and the draw has a lost unit; leading needs top frequency >= 0.90 and a pooled lead >= 0.10 (tolerance 1e-12)",
+  "change per class: per world the mean over its (episode, replicate) keys present at both TTLs of (higher - lower); mean and SE (sample stdev / sqrt n) over worlds; rises if mean > 3 SE, falls if mean < -3 SE, else level; fewer than 2 worlds: undefined; a TTL not played: not_played",
+  "b2 sub-cause: the same rule on shares of b2's units (seed key + |b2), reported",
+  "timing step: per size the first kept world's first episode, replicate 0, every arm the size plays at TTL 2 and 4 (and 10 at 12), each with its twin; f40_v15 failing consistency there is recorded, not a timing problem",
+  "size: TTL 3 priced as the mean of the timed TTL 2 and 4; wall = max(CPU-s / 8, longest job); billed = (wall + 145 s) x 8 / 3600 <= (30 - billed so far) / 1.5; stop_vcpu_h = min(1.5 x estimate, 30 - billed so far)",
+  "recompute: reading.json rebuilt from the rows, validity re-checked; per size and arm played the first {12: 2, 42: 1} rows in sha256(salt|key) order replayed on x86 and equal on every field but seconds, finished_at, stage, sc_play_seconds, sc_twin_seconds",
+  "a dry run off the registered horizon: every job's neutrality reference is its unobserved twin",
+  "resume: blind on the same out dir when every run.json pin matches (commit, v32, job fingerprint, plan, neutrality mode, host architecture, inputs, sizes, checkpoint paths, filters)",
+  "the exit marker <out-dir>/<mode>.exit is the mode's last act (exit 0 valid / MATCH, 2 invalid / refused / MISMATCH, 3 no run, 1 uncaught error); a research-VM watchdog pulls and destroys the worker on run.exit",
+  "a not-read f40_v15 and any arm keep their consistent cells in the reported tables; a cell that failed consistency is left out of every table"
+ ],
+ "size_rule": {
+  "config": {
+   "setup_seconds": 145.0,
+   "stop_factor": 1.5,
+   "tranche_vcpu_h": 30.0,
+   "workers": 8
+  },
+  "cuts": [
+   "42:whole",
+   "f40_v15@12",
+   "ttl10:replicate1",
+   "twin:replicate1"
+  ],
+  "default": {
+   "sizes": [
+    12,
+    42
+   ],
+   "ttl10_arms": [
+    "k5_rf5",
+    "f40_def",
+    "f40_v15"
+   ],
+   "ttl10_replicates": [
+    0,
+    1
+   ],
+   "twin_replicates": [
+    0,
+    1
+   ],
+   "v15": true
+  },
+  "floor": {
+   "sizes": [
+    12
+   ],
+   "ttl10_arms": [
+    "k5_rf5",
+    "f40_def",
+    "f40_v15"
+   ],
+   "ttl10_replicates": [
+    0
+   ],
+   "twin_replicates": [
+    0
+   ],
+   "v15": false
+  },
+  "machine": {
+   "architecture": "x86 only: arm64 changes the learned arms' rows (EXP-0139) and the read needs neutrality",
+   "image": "plain ubuntu-24.04 with a one-off cloud-init as in EXP-0140; tailnet-only; no shared script, snapshot or firewall changed",
+   "provider": "Hetzner x86 worker with dedicated vCPU (hworker): ccx33, 8 vCPU"
+  },
+  "per_run_limit_vcpu_h": 40.0,
+  "stop": "stop = min(1.5 x the estimate from the first segments' measured rate, what is left of the 30 vCPU-h tranche), counted from worker creation; segments pulled every few minutes; the worker destroyed after the final pull by a research-VM watchdog on the run's exit marker (`run.exit`, notes/1.3.md); no local step while a worker lives apart from the pulls",
+  "ttl3_priced": "mean of the timed TTL 2 and 4"
+ },
+ "task": "1.4 (frozen before any data; the read 2.1 runs under it)"
+}

@@ -14,10 +14,12 @@ timing cells), history `supply_trace.history_cycles_for(ttl)`, attached through 
 `m6_indep_read._reward_terms` (`_observed`).
 
 Checks (D3): neutrality (`k5_rf5` / `f40_v15` rows equal EXP-0139's at the same TTL; `f40_def` and every TTL-10 row
-equal the same job played without the observer, in the job: the "twin"), consistency (classes sum to the routing
-tracer per reason; the observer's and the recorder's check counters are zero), the arm-level outcome (a required arm
-failing a check: `invalid`; `f40_v15` inconsistent: not read, the run stays valid; `f40_v15` not neutral: `invalid`;
-a learned arm whose job fails at TTL 10: not played there). Readings (D4): the cause at TTL 3 (`leading` /
+equal the same job played without the observer, in the job: the "twin"; a difference on any cell: `invalid`),
+consistency (classes sum to the routing tracer per reason; the observer's check counters are zero; it decides on the
+deciding cells, 12 producers at TTL 2 to 4: a required arm failing it there is `invalid`, `f40_v15` is not read; a
+reported-only cell failing it loses its tables only), the recorder's own checks (a failure drops that arm's timing
+tables only), a learned arm whose job fails at TTL 10: not played there (director rulings 2026-11-29). Readings (D4):
+the cause at TTL 3 (`leading` /
 `no_single_cause`, a bootstrap over worlds) and the change per class from TTL 2 to 3 and 3 to 4 (`falls` / `level` /
 `rises`). Everything else is reported and never enters `readings`.
 
@@ -80,7 +82,7 @@ READ_SEGMENT = ir.READ_SEGMENT
 INVALID, INVALID_EXIT, SIZE_EXIT = ir.INVALID, ir.INVALID_EXIT, ir.SIZE_EXIT
 ERROR_EXIT = 1  # an uncaught error (the exit marker carries its traceback)
 PREREG_V32_PATH = Path(__file__).resolve().parent / "registry" / "m6_prereg_v32.json"
-PREREG_V32_SHA256 = ""  # task 1.4 freezes v32 and pins it here; empty: every real mode refuses
+PREREG_V32_SHA256 = "02e19a2bebea1ca8168314036d8f8b66bdbd4e4085666873a89a92a5b713ae3f"  # task 1.4 (empty: every real mode refuses)
 PREREG_FORMAT = "m6-prereg-v32"
 
 # D4 (the defaults; v32 freezes them)
@@ -401,39 +403,68 @@ def neutrality_problems(rows: Sequence[Mapping[str, Any]], expected: Mapping[Key
     return p
 
 
+def deciding_cell(size: int, ttl: int) -> bool:
+    """D3 / D4: the cells that decide are 12 producers at TTL 2, 3 and 4; TTL 10 and 42 producers are reported only."""
+    return int(size) == DECIDING_SIZE and int(ttl) in TTLS
+
+
+def cell_name(size: int, ttl: int) -> str:
+    return f"{int(size)}:ttl{int(ttl)}"
+
+
 def consistency_problems(rows: Sequence[Mapping[str, Any]]) -> list[str]:
-    """D3: per row and traced loss reason the classes sum to the routing tracer's lost consumer units, the observer's
-    check counters are zero, and the recorder's checks hold (`chain_timing.timing_problems`)."""
-    from ..eval.chain_timing import timing_problems
+    """D3 consistency: per row and traced loss reason the classes sum to the routing tracer's lost consumer units,
+    and the observer's check counters are zero (`supply_trace.consistency`). The recorder's own checks are not part
+    of it (`recorder_problems`; director ruling 2026-11-29)."""
     from ..eval.supply_trace import consistency
 
     p = [msg for _, msg in consistency(rows)]
-    p += [f"{tr.key(r)}: {bad}" for r in rows if (bad := timing_problems(r))]
     return [f"{len(p)} rows fail a check, e.g. {p[:2]}"] if p else []
+
+
+def recorder_problems(rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """The chain timing recorder's own checks (`chain_timing.timing_problems`: its b2 units equal the observer's,
+    placement equal to first seen). A failure drops the arm's timing tables only (D3)."""
+    from ..eval.chain_timing import timing_problems
+
+    p = [f"{tr.key(r)}: {bad}" for r in rows if (bad := timing_problems(r))]
+    return [f"{len(p)} rows fail a recorder check, e.g. {p[:2]}"] if p else []
 
 
 def arm_checks(rows: Sequence[Mapping[str, Any]], jobs: Sequence[Mapping[str, Any]],
                reference: Mapping[Key, Mapping[str, Any]] | None) -> dict[str, dict[str, Any]]:
-    """Per arm in the jobs: failed jobs (a learned arm's at TTL 10 apart: not played there, D1), neutrality and
-    consistency problems on its played rows."""
+    """Per arm in the jobs: failed jobs (a learned arm's at TTL 10 apart: not played there, D1), neutrality on every
+    played row, consistency on its deciding cells (12 producers, TTL 2 to 4), every cell that fails consistency with
+    its check (`cells`; a reported-only cell's tables are dropped), and the recorder's checks."""
     expected = {tr.key(j): str(j["sc_reference"]) for j in jobs}
+    size_of = {tr.key(j): int(j["size"]) for j in jobs}
     out: dict[str, dict[str, Any]] = {}
     for arm in [a for a in ARMS if any(j["arm"] == a for j in jobs)]:
         fails = [r for r in rows if ir.is_failure(r) and _arm(r) == arm]
         t10 = [r for r in fails if arm in LEARNED and _ttl(r) == LIMIT_TTL]
         played = [r for r in rows if not ir.is_failure(r) and _arm(r) == arm]
+        cells: dict[tuple[int, int], list[Mapping[str, Any]]] = {}
+        for r in played:
+            cells.setdefault((int(size_of.get(tr.key(r), r.get("size") or DECIDING_SIZE)), _ttl(r)), []).append(r)
+        bad_cells = {c: q for c, rs in sorted(cells.items()) if (q := consistency_problems(rs))}
         out[arm] = {"failures": [_fail_text(r) for r in fails if r not in t10],
                     "ttl10_not_played": [_fail_text(r) for r in t10],
                     "ttl10_rows": sum(_ttl(r) == LIMIT_TTL for r in played),
                     "neutrality": neutrality_problems(played, expected, reference),
-                    "consistency": consistency_problems(played)}
+                    "consistency": consistency_problems([r for c, rs in cells.items() if deciding_cell(*c)
+                                                         for r in rs]),
+                    "cells": {cell_name(*c): q for c, q in bad_cells.items()},
+                    "recorder": recorder_problems(played)}
     return out
 
 
 def arm_outcome(checks: Mapping[str, Mapping[str, Any]]) -> tuple[list[str], dict[str, dict[str, Any]]]:
-    """D3's arm-level outcome: (problems that make the run invalid, per arm {status, failing checks}). A required
-    arm failing any check, or `f40_v15` with a failed job or a neutrality difference: invalid. `f40_v15` failing only
-    consistency: not read, the run stays valid."""
+    """D3's arm-level outcome (director rulings 2026-11-29): (problems that make the run invalid, per arm status).
+    A neutrality difference on any cell of any arm: invalid. A required arm with a failed job or failing consistency
+    on a deciding cell: invalid. `f40_v15` with a failed job: invalid; failing consistency on a deciding cell: not
+    read, the run stays valid. A cell failing consistency has its tables dropped (`dropped_cells`, check named); on a
+    reported-only cell that is all it does. A recorder check failing drops the arm's timing tables
+    (`timing_tables`), never the reading or validity."""
     invalid: list[str] = []
     status: dict[str, dict[str, Any]] = {}
     for arm, c in checks.items():
@@ -442,10 +473,15 @@ def arm_outcome(checks: Mapping[str, Mapping[str, Any]]) -> tuple[list[str], dic
             invalid += [f"required arm {arm}: {k}: {v[:2]}" for k, v in bad.items()]
         elif arm == V15 and (bad.get("failures") or bad.get("neutrality")):
             invalid += [f"{arm}: {k}: {bad[k][:2]}" for k in ("failures", "neutrality") if k in bad]
+        elif bad.get("neutrality"):  # not reached with today's arms; kept so no arm escapes the rule
+            invalid += [f"{arm}: neutrality: {bad['neutrality'][:2]}"]
         st_ = READ if not bad else NOT_READ
         played10 = not c["ttl10_not_played"] and c.get("ttl10_rows", 0) > 0
         status[arm] = {"status": st_, "failing": bad, "ttl10": "played" if played10 else NOT_PLAYED,
-                       "ttl10_failures": list(c["ttl10_not_played"])}
+                       "ttl10_failures": list(c["ttl10_not_played"]),
+                       "dropped_cells": dict(c.get("cells") or {}),
+                       "timing_tables": "dropped" if c.get("recorder") else "kept",
+                       "timing_failing": list(c.get("recorder") or [])}
     return invalid, status
 
 
@@ -500,6 +536,9 @@ TIMING_CAVEATS = (  # notes/supervisor-decisions.md, 2026-11-29
     "a reservation.",
     "Input orders never funded and never accepted are shown over all placed input orders; never accepted is also "
     "shown over funded orders. Orders still open at the episode's end count only in the placed total.")
+FUNDING_LAG = (  # notes/supervisor-decisions.md, 2026-11-29 (director)
+    "Funding lag is always 0 or never: a producer order is funded in its first cycle or it expires. That rules out "
+    "funding delay as a slow step of the chain and leaves only \"never funded\".")
 
 
 def _f(x: Any) -> float:
@@ -681,8 +720,10 @@ def per_world(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 
 
 def reported_tables(rows: Sequence[Mapping[str, Any]], size_of: Mapping[str, int], arms_played: Mapping[int, list[str]],
-                    reference: Mapping[Key, Mapping[str, Any]] | None) -> dict[str, Any]:
-    """Every reported table (never deciding; nothing here enters `readings`)."""
+                    reference: Mapping[Key, Mapping[str, Any]] | None,
+                    timing_dropped: Mapping[str, Sequence[str]] | None = None) -> dict[str, Any]:
+    """Every reported table (never deciding; nothing here enters `readings`). An arm whose recorder checks failed
+    gets no chain timing table, only the failing check (D3)."""
     from ..eval.chain_timing import pool
 
     out: dict[str, Any] = {}
@@ -701,11 +742,14 @@ def reported_tables(rows: Sequence[Mapping[str, Any]], size_of: Mapping[str, int
                 if not (s == DECIDING_SIZE and t == READ_TTL):  # the TTL-3 cause at 12 is the deciding reading
                     t_["cause"][a][str(t)] = cause_reading(r, f"{s}|{a}|{t}")
                 t_["side_effects"][a][str(t)] = side_effects(r)
-                t_["chain_timing"][a][str(t)] = pool(r)
+                if a not in (timing_dropped or {}):
+                    t_["chain_timing"][a][str(t)] = pool(r)
                 t_["against_exp0139"][a][str(t)] = against_exp0139(r, reference)
                 t_["per_world"][a][str(t)] = per_world(r)
                 if t != ttls[0] and at[(a, ttls[0])]:
                     t_["units_vs_ttl2"][a][str(t)] = paired_change(at[(a, ttls[0])], r, lambda x: _f(x.get("units")))
+            if a in (timing_dropped or {}):
+                t_["chain_timing"][a] = {"dropped": list(timing_dropped[a])}
             pairs = [LIMIT_PAIR] if s == DECIDING_SIZE else [tuple(REPORTED_42["ttls"])]
             for lo, hi in pairs:
                 if at.get((a, lo)) and at.get((a, hi)):
@@ -723,11 +767,17 @@ def build_reading(rows: Sequence[Mapping[str, Any]], meta: Mapping[str, Mapping[
                   status: Mapping[str, Mapping[str, Any]], plan: Plan, reference: Mapping[Key, Mapping[str, Any]] | None,
                   arms: Sequence[str] | None = None) -> dict[str, Any]:
     """`readings` (deciding: per arm at 12 producers its status and, if read, D4's two readings) and `reported`
-    (every other table). A TTL-10 arm not played there is left out of the reported tables at TTL 10."""
+    (every other table). A TTL-10 arm not played there is left out of the reported tables at TTL 10; a cell that
+    failed consistency (`dropped_cells`) is left out of every table; an arm whose recorder checks failed gets no
+    chain timing table (D3, director rulings 2026-11-29)."""
     size_of = {w: int(m["size"]) for w, m in meta.items()}
     drop = {a for a, v in status.items() if v.get("ttl10_failures")}  # D1: not played at TTL 10
+    cells = {(a, c) for a, v in status.items() for c in (v.get("dropped_cells") or {})}
     rows = [r for r in rows if not ir.is_failure(r)
-            and not (r.get("arm") in drop and str(r.get(TTL_FIELD)) == str(LIMIT_TTL))]
+            and not (r.get("arm") in drop and str(r.get(TTL_FIELD)) == str(LIMIT_TTL))
+            and (r.get("arm"), cell_name(size_of.get(str(r["world"]), DECIDING_SIZE), int(r[TTL_FIELD]))) not in cells]
+    timing_dropped = {a: list(v.get("timing_failing") or []) for a, v in status.items()
+                      if v.get("timing_tables") == "dropped"}
     readings: dict[str, Any] = {}
     detail: dict[str, Any] = {}
     for a in ARMS:
@@ -749,7 +799,7 @@ def build_reading(rows: Sequence[Mapping[str, Any]], meta: Mapping[str, Mapping[
         if have:
             arms_played[s] = have
     return {"readings": readings, "detail": detail,
-            "reported": reported_tables(rows, size_of, arms_played, reference)}
+            "reported": reported_tables(rows, size_of, arms_played, reference, timing_dropped)}
 
 
 def reading_doc(pins: Mapping[str, Any], problems: Sequence[str], status: Mapping[str, Any],
@@ -785,14 +835,19 @@ def result_skeleton(reading: Mapping[str, Any]) -> str:
     if reading.get("reading") == INVALID:
         return "\n".join(L + ["## Reading", "", "**invalid**: no reading.", "",
                               *[f"- {p}" for p in reading["invalid"]], ""])
-    L += ["## Arms", "", "| arm | path | checks | TTL 10 |", "|---|---|---|---|"]
+    L += ["## Arms", "", "| arm | path | checks | TTL 10 | cells dropped (consistency) | timing tables |",
+          "|---|---|---|---|---|---|"]
     for a in ARMS:
         st_ = reading["arms"].get(a)
         if st_ is None:
-            L.append(f"| {a} | {PATHS[a]} | not played | – |")
+            L.append(f"| {a} | {PATHS[a]} | not played | – | – | – |")
             continue
+        dropped = st_.get("dropped_cells") or {}
         L.append(f"| {a} | {PATHS[a]} | {st_['status']}"
-                 + (f" ({'; '.join(st_['failing'])})" if st_['failing'] else "") + f" | {st_['ttl10']} |")
+                 + (f" ({'; '.join(st_['failing'])})" if st_['failing'] else "") + f" | {st_['ttl10']} | "
+                 + (", ".join(sorted(dropped)) or "none") + " | "
+                 + (f"dropped ({st_['timing_failing'][0][:120]})" if st_.get("timing_tables") == "dropped"
+                    else "kept") + " |")
     L += ["", "## Readings (deciding: D4, 12 producers)", "", reading["rule"], "",
           "| arm | status | cause at TTL 3 | class | two largest | change 2 -> 3 | change 3 -> 4 |",
           "|---|---|---|---|---|---|---|"]
@@ -808,10 +863,25 @@ def result_skeleton(reading: Mapping[str, Any]) -> str:
 
         L.append(f"| {a} | read | {c['reading']} | {c.get('class') or '–'} | "
                  f"{', '.join(c.get('top_two') or []) or '–'} | {ch(x['change']['2_3'])} | {ch(x['change']['3_4'])} |")
+    rep = reading["reported"].get(str(DECIDING_SIZE), {})
+    L += ["", "## Leading cause and deliveries per TTL (12 producers)", "",
+          "The cause at TTL 3 is the deciding reading; the cause at TTL 2, 4 and 10, the delivered units per episode "
+          "and the fill rate are reported only.", "",
+          "| arm | TTL | cause | delivered units / episode | fill rate |", "|---|---:|---|---:|---:|"]
+    for a in ARMS:
+        for t in ALL_TTLS:
+            c = (reading["detail"].get(a, {}).get("cause_at_ttl3_detail") if t == READ_TTL
+                 else rep.get("cause", {}).get(a, {}).get(str(t)))
+            se_ = rep.get("side_effects", {}).get(a, {}).get(str(t))
+            if not c and not se_:
+                continue
+            cause = ("–" if not c else f"leading {c['class']}" if c.get("reading") == LEADING
+                     else f"{c.get('reading')} ({', '.join(c.get('top_two') or [])})")
+            L.append(f"| {a} | {t} | {cause} | {_fmt((se_ or {}).get('units_per_episode'), 1)} | "
+                     f"{_fmt((se_ or {}).get('fill'), 3)} |")
     L += ["", "## Cause shares (12 producers; TTL 3 deciding, the rest reported)", "",
           "| arm | TTL | " + " | ".join(CLASS_ORDER) + " | lost | worlds |",
           "|---|---:|" + "---:|" * (len(CLASS_ORDER) + 2)]
-    rep = reading["reported"].get(str(DECIDING_SIZE), {})
     for a in ARMS:
         for t in ALL_TTLS:
             c = (reading["detail"].get(a, {}).get("cause_at_ttl3_detail") if t == READ_TTL
@@ -832,8 +902,8 @@ def result_skeleton(reading: Mapping[str, Any]) -> str:
         L.append(f"| {a} | {_fmt(u.get('mean'), 1)} ({_fmt(u.get('floor'), 1)}) | {_fmt(se_['deaths'], 3)} | "
                  f"{_fmt(se_['rundown'], 3)} | {_fmt(se_['starvation'], 3)} | {_fmt(se_['holding_units_per_cycle'], 2)}"
                  f" | {_fmt(se_['investment_rejection_rate'], 3)} | {_fmt(se_['beyond_k'], 0)} |")
-    L += ["", "## Chain timing (reported)", "", "TODO (task 2.1): from `reported.<size>.chain_timing` in reading.json.",
-          "", "## What it leads to (design.md D5; a candidate, not a tested fix)", "", "TODO (task 2.1).", "",
+    L += ["", "## Chain timing (reported)", "", FUNDING_LAG, "",
+          "TODO (task 2.1): from `reported.<size>.chain_timing` in reading.json.", "", "## What it leads to (design.md D5; a candidate, not a tested fix)", "", "TODO (task 2.1).", "",
           "## Conclusions", "", "TODO (task 2.1).", ""]
     return "\n".join(L)
 
@@ -892,7 +962,7 @@ def job_fingerprint() -> str:
 
     return ir._sources([read_jobs, planned, history_for, play_supply_job, _observed, comparable, row_diff,
                         comparable_sha, ct.ChainTimingObserver, st.SupplyObserver, st.history_cycles_for]) + ":" + \
-        tr.job_fingerprint()
+        tr.job_fingerprint() + ":" + observer_fingerprint() + ":" + chain_timing_fingerprint()
 
 
 def _filters(**kw: Any) -> dict[str, Any]:
@@ -1091,9 +1161,8 @@ def run_timing(out_dir: str | Path, *, exp0139: str | Path, turn_models: str, st
         rows = wp(jobs)
     wall = time.perf_counter() - t0
     checks = arm_checks(rows, jobs, None)
-    problems: list[str] = []
+    problems, status = arm_outcome(checks)  # D3's outcome: f40_v15 inconsistent is recorded, not a timing problem
     for a, c in checks.items():
-        problems += [f"{a}: {k}: {c[k][:2]}" for k in ("failures", "neutrality", "consistency") if c[k]]
         if a == K5 and c["ttl10_not_played"]:
             problems.append(f"k5_rf5 cannot play TTL 10 (design.md D1: to the director): {c['ttl10_not_played'][:1]}")
     if horizon is None:  # EXP-0139's rows at the same keys (k5_rf5 / f40_v15, TTL 2 and 4)
@@ -1120,6 +1189,7 @@ def run_timing(out_dir: str | Path, *, exp0139: str | Path, turn_models: str, st
             "horizons": {str(s): int(horizons[s]) for s in sz}, "seconds": seconds, "wall_seconds": wall,
             "jobs": len(jobs), "ttl10_arms": ttl10_arms,
             "ttl10_failures": {a: c["ttl10_not_played"] for a, c in checks.items() if c["ttl10_not_played"]},
+            "arms": status,
             "beyond_k": {f"{tr.key(r)[3]}@{tr.key(r)[4]}": r.get("beyond_k") for r in rows if not ir.is_failure(r)},
             "invalid": problems}
     ir._write_atomic(out / "timing.json", tr.timing_text(tdoc))
@@ -1271,6 +1341,69 @@ MACHINE = {"provider": "Hetzner x86 worker with dedicated vCPU (hworker): ccx33,
            "architecture": "x86 only: arm64 changes the learned arms' rows (EXP-0139) and the read needs neutrality"}
 
 
+NINTH_CLASS = ("never_bid (the observer's own class) is a ninth top-level class beside a, b1, b2, b3, b4, c, d and "
+               "declined; it can lead, and the nine shares sum to one (director ruling 2026-11-29)")
+TIE_RULE = ("a bootstrap draw in which two or more classes tie for the largest pooled share counts for none of them "
+            "(director ruling 2026-11-29)")
+D3_RULES = (
+    "neutrality on every cell of every arm (TTL 10 and 42 producers included): any row differing from its reference "
+    "(EXP-0139's row at the same TTL, or the same job played without the observer) makes the run invalid, exit 2",
+    "consistency (per row and traced loss reason the classes sum to the routing tracer's lost consumer units; the "
+    "observer's check counters zero) decides on the deciding cells only (12 producers, TTL 2 to 4)",
+    "a required arm (k5_rf5, f40_def) failing consistency on a deciding cell, or with a failed job: invalid",
+    "f40_v15 failing consistency on a deciding cell: not read, with the failing check; the run stays valid; f40_v15 "
+    "with a failed job: invalid; f40_v15 is judged on the deciding cells only",
+    "a cell failing consistency (size, arm, TTL) has its tables dropped with the failing check named; on a "
+    "reported-only cell (TTL 10, 42 producers) of any arm that is all it does: validity and the 12-producer TTL 2-4 "
+    "reading stay as they are",
+    "the chain timing recorder's own checks (its b2 units equal to the observer's; placement equal to first seen) are "
+    "not consistency: a failure drops that arm's timing tables, names the check, and leaves the reading and "
+    "validity alone",
+    "a learned arm's failed job at TTL 10: not played at TTL 10, the run stays valid; k5_rf5's: invalid",
+    "a failed job elsewhere, an observation or action outside its space, a missing, doubled or foreign row, a row of "
+    "another horizon or lacking a registered field, a demand or shock digest differing across arms, TTLs or "
+    "replicates: invalid",
+    "real runs on x86 only (host_arch recorded and pinned for a resume)")
+SETTLED_DETAILS = (  # notes/1.3.md and notes/1.4.md
+    "the unobserved twin runs inside the job (first plain, then observed); the row keeps sc_twin_diff (must be empty) "
+    "and sc_twin_sha256 (must equal the stored row's comparable hash, so recompute re-verifies it without replaying)",
+    "fields left out of neutrality: seconds, finished_at; plus stage for the in-job twin; plus the own prefixes st_, "
+    "ct_, sc_",
+    "f40_def at 42 producers: its twin on the first kept world (both episodes, replicate 0, TTL 2 and 3: 4 jobs); its "
+    "other 42-producer rows have reference none",
+    "the size cuts in order: 42:whole, f40_v15@12 (every TTL), ttl10:replicate1 (every arm, twins included), "
+    "twin:replicate1 (f40_def's replicate-1 rows at TTL 2-4 then have reference none); the floor = every cut applied; "
+    "a real plan = the default after its first k cuts",
+    "classes = supply_trace.GROUPS in D4's order with never_bid last; shares over st_lost_consumer_total",
+    "bootstrap: worlds resampled with replacement, seed sha256(salt|size|arm|TTL), pooled shares per draw; a draw "
+    "counts for a class only if it is strictly largest and the draw has a lost unit; leading needs top frequency >= "
+    "0.90 and a pooled lead >= 0.10 (tolerance 1e-12)",
+    "change per class: per world the mean over its (episode, replicate) keys present at both TTLs of (higher - lower); "
+    "mean and SE (sample stdev / sqrt n) over worlds; rises if mean > 3 SE, falls if mean < -3 SE, else level; "
+    "fewer than 2 worlds: undefined; a TTL not played: not_played",
+    "b2 sub-cause: the same rule on shares of b2's units (seed key + |b2), reported",
+    "timing step: per size the first kept world's first episode, replicate 0, every arm the size plays at TTL 2 and 4 "
+    "(and 10 at 12), each with its twin; f40_v15 failing consistency there is recorded, not a timing problem",
+    "size: TTL 3 priced as the mean of the timed TTL 2 and 4; wall = max(CPU-s / 8, longest job); billed = (wall + "
+    "145 s) x 8 / 3600 <= (30 - billed so far) / 1.5; stop_vcpu_h = min(1.5 x estimate, 30 - billed so far)",
+    "recompute: reading.json rebuilt from the rows, validity re-checked; per size and arm played the first {12: 2, "
+    "42: 1} rows in sha256(salt|key) order replayed on x86 and equal on every field but seconds, finished_at, stage, "
+    "sc_play_seconds, sc_twin_seconds",
+    "a dry run off the registered horizon: every job's neutrality reference is its unobserved twin",
+    "resume: blind on the same out dir when every run.json pin matches (commit, v32, job fingerprint, plan, "
+    "neutrality mode, host architecture, inputs, sizes, checkpoint paths, filters)",
+    "the exit marker <out-dir>/<mode>.exit is the mode's last act (exit 0 valid / MATCH, 2 invalid / refused / "
+    "MISMATCH, 3 no run, 1 uncaught error); a research-VM watchdog pulls and destroys the worker on run.exit",
+    "a not-read f40_v15 and any arm keep their consistent cells in the reported tables; a cell that failed "
+    "consistency is left out of every table")
+
+
+def max_order_ttl() -> int:
+    from ..domain.config import MAX_ORDER_TTL
+
+    return int(MAX_ORDER_TTL)
+
+
 def code_fingerprints() -> dict[str, str]:
     """sha256 of the sources every registered rule or recorded quantity depends on (an edit to one changes v32's
     document, naming the section)."""
@@ -1283,11 +1416,10 @@ def code_fingerprints() -> dict[str, str]:
     return {
         "jobs": src([job_fingerprint, read_jobs, planned, history_for, timing_jobs, play_supply_job, _observed,
                      op.turn_env, im._episode_env]) + ":" + tr.code_fingerprints()["jobs"],
-        "observer": src([st.SupplyObserver, st.history_cycles_for, st.consistency, ct.ChainTimingObserver,
-                         ct.recipe_levels, ct.level_name, ct.timing_problems, ct.b2_units_observed, ct.pool, ct._add,
-                         ct._hist]),
-        "validity": src([load_reference, comparable, row_diff, comparable_sha, neutrality_problems,
-                         consistency_problems, arm_checks, arm_outcome, read_problems, arch_problems, real_problems,
+        "observer": observer_fingerprint(),
+        "chain_timing": chain_timing_fingerprint(),
+        "validity": src([load_reference, comparable, row_diff, comparable_sha, neutrality_problems, deciding_cell,
+                         cell_name, consistency_problems, recorder_problems, arm_checks, arm_outcome, read_problems, arch_problems, real_problems,
                          prereg_problems, plan_problems, sizes_problems, run, run_timing, run_size, _finish, recompute,
                          recompute_sample, replay_problems, sr.input_problems, sr.load_selection, tr.load_selection,
                          tr.rows_problems, tr.resume_rows_problems, tr.checkpoint_problems, tr.timing_text,
@@ -1296,8 +1428,32 @@ def code_fingerprints() -> dict[str, str]:
         "readings": src([_f, class_units, world_sums, _seed, top_frequency, leading_rule, cause_reading, change_label,
                          paired_change, class_changes, _rows, deciding_reading, build_reading, reading_doc,
                          sr.world_meta, ir.mean_se]),
-        "reported": src([side_effects, against_exp0139, per_world, reported_tables]),
+        "reported": src([side_effects, against_exp0139, per_world, reported_tables, result_skeleton]),
     }
+
+
+def observer_fingerprint() -> str:
+    """`eval/supply_trace.py`'s observer and classes as this read runs them: the observer, its helpers, the
+    consistency check, the history rule, the routing tracer the classes sum to, and the class / counter constants."""
+    from ..eval import routing_trace as rt
+    from ..eval import supply_trace as st
+
+    consts = {"HISTORY_CYCLES": st.HISTORY_CYCLES, "B2_SUBS": list(st.B2_SUBS), "B2": list(st.B2),
+              "CLASS_REASON": dict(st.CLASS_REASON), "GROUPS": {g: list(v) for g, v in st.GROUPS.items()},
+              "NEVER_BID": st.NEVER_BID, "E_DECLINED": st.E_DECLINED, "CHECK_COUNTERS": list(st.CHECK_COUNTERS),
+              "INFO_COUNTERS": list(st.INFO_COUNTERS), "PC_FIELDS": list(st.PC_FIELDS),
+              "PCX_FIELDS": list(st.PCX_FIELDS), "ST_COLUMNS": list(st.ST_COLUMNS),
+              "INV_KIND": {str(k): v for k, v in st._INV_KIND.items()}, "LOSS_REASONS": list(rt.LOSS_REASONS),
+              "FAIL_TTL_OUTAGE": rt.FAIL_TTL_OUTAGE}
+    code = ir._sources([st.SupplyObserver, st._fits, st.history_cycles_for, st.consistency, rt.RoutingTracer])
+    return hashlib.sha256(f"{code}:{json.dumps(consts, sort_keys=True)}".encode()).hexdigest()
+
+
+def chain_timing_fingerprint() -> str:
+    """`eval/chain_timing.py` whole (a module of this change; every line of it feeds the recorder's cells)."""
+    from ..eval import chain_timing as ct
+
+    return hashlib.sha256(Path(ct.__file__).read_bytes()).hexdigest()
 
 
 def registered_prereg_v32() -> dict[str, Any]:
@@ -1315,12 +1471,18 @@ def registered_prereg_v32() -> dict[str, Any]:
                                "start_models (EXP-0110 artifacts/start_models.pt)": tr.START_MODELS_SHA256},
         "sample": {"kept": {str(s): n for s, n in KEPT.items()}, "deciding_size": DECIDING_SIZE,
                    "arms": list(ARMS), "required": list(REQUIRED), "paths": dict(PATHS),
-                   "ttls": list(TTLS), "limit_ttl": {"ttl": LIMIT_TTL, "reported_only": True, "arms": list(ARMS)},
+                   "ttls": list(TTLS), "deciding_cells": "12 producers at TTL 2, 3 and 4",
+                   "limit_ttl": {"ttl": LIMIT_TTL, "reported_only": True, "arms": list(ARMS), "must_play": K5,
+                                 "learned_arms": "played unless their timing job fails there (then planned without "
+                                                 "TTL 10); a failed TTL-10 job in the run: not played there"},
                    "reported_42": {k: list(v) for k, v in REPORTED_42.items()},
                    "episodes_per_world": EPISODES_PER_WORLD, "replicates": list(REPLICATES),
                    "horizons": {str(s): h for s, h in HORIZONS.items()},
                    "jobs": "m6_indep_read.learned_jobs on the EXP-0139 selection (stage m6-ttl-read, EXP-0139's draw "
                            "keys) with order_ttl set, played by m6_ttl_read.play_ttl_job unchanged; no seed drawn"},
+        "domain": {"max_order_ttl": max_order_ttl(), "default_order_ttl": 2,
+                   "note": "ADR of task 1.1: the cap raised from 4 to 10 for the reported limit case; no gate world "
+                           "or registry sets a TTL above 4"},
         "observer": {"class": "eval.chain_timing.ChainTimingObserver (supply_trace.SupplyObserver + ct_* cells)",
                      "history": "supply_trace.history_cycles_for(ttl): 8 up to TTL 6, TTL + 2 above",
                      "classes": list(st.CLASSES), "groups": {g: list(v) for g, v in st.GROUPS.items()},
@@ -1334,17 +1496,12 @@ def registered_prereg_v32() -> dict[str, Any]:
                                      "every arm at TTL 10": TWIN,
                                      "f40_def at 42 producers": "twin on the first kept world (both episodes, "
                                                                 "replicate 0, TTL 2 and 3); else none"}},
-        "checks": ["a required arm (k5_rf5, f40_def) failing neutrality, consistency or a job: invalid, exit 2",
-                   "f40_v15 failing consistency: not read, with the failing check; the run stays valid",
-                   "f40_v15 failing neutrality or a job: invalid",
-                   "a learned arm's failed job at TTL 10: not played at TTL 10; k5_rf5's: invalid",
-                   "a missing, doubled or foreign row, a row of another horizon or lacking a registered field, a "
-                   "demand or shock digest differing across arms, TTLs or replicates: invalid",
-                   "consistency includes the recorder's checks (chain_timing.timing_problems)"],
+        "checks": list(D3_RULES),
         "reading": {"rule": READING_RULE, "reported": REPORTED, "classes": list(CLASS_ORDER),
                     "b2_sub_causes": list(B2_SUB_ORDER), "read_ttl": READ_TTL,
                     "change_pairs": [list(p) for p in CHANGE_PAIRS], "limit_pair": list(LIMIT_PAIR),
                     "top_frequency": TOP_FREQUENCY, "lead_margin": LEAD_MARGIN, "floor_se": FLOOR_SE,
+                    "ninth_class": NINTH_CLASS, "tie_rule": TIE_RULE,
                     "bootstrap": {"draws": BOOTSTRAP_DRAWS, "salt": BOOTSTRAP_SALT,
                                   "resamples": "worlds, with replacement; pooled shares per draw; a draw with no unit "
                                                "or a tied top counts for none"},
@@ -1357,6 +1514,10 @@ def registered_prereg_v32() -> dict[str, Any]:
                       "checks": "reading.json rebuilt from the rows; neutrality against EXP-0139 and the twins' "
                                 "hashes and consistency re-checked; the sample's jobs replayed on x86 and equal to "
                                 "their rows on every field but timing; MATCH 0, MISMATCH or invalid 2"},
+        "settled_details": list(SETTLED_DETAILS),
+        "result_md": {"funding_lag": FUNDING_LAG, "timing_caveats": list(TIMING_CAVEATS),
+                      "units_and_fill_table": "next to the leading cause at each TTL: delivered units per episode and "
+                                              "the fill rate per arm at TTL 2, 3, 4 and 10 (reported only)"},
         "exit_marker": {"file": "<out-dir>/<mode>.exit", "format": EXIT_FORMAT},
         "formats": {"run": RUN_FORMAT, "timing": TIMING_FORMAT, "sizes": SIZES_FORMAT, "reading": READING_FORMAT},
         "code_fingerprints": code_fingerprints(),
