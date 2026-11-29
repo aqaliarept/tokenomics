@@ -1,0 +1,1 @@
+OMP_NUM_THREADS=1 ../.venv/bin/python -m tokenomics.train.m6_supply_ttl --mode recompute --exp0139 /opt/tokenomics/tokenomics/_pod_ckpts/m6_supply/exp0139 --turn-models /opt/tokenomics/tokenomics/_pod_ckpts/m6_supply/models.pt --start-models /opt/tokenomics/tokenomics/_pod_ckpts/m6_supply/start_models.pt --workers 8 --out-dir /opt/tokenomics/runs/st_read

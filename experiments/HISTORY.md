@@ -1774,3 +1774,45 @@ Director's addendum (descriptive, not registered; RESULT.md end): at 42 the gain
 - **Cost.** Hetzner ccx33 x86, one worker: 11.95 vCPU-h of the 15 tranche (the work took ≈ 4.4; the worker then idled
   ≈ 57 min while the agent's turn was paused and passed the 6.9 vCPU-h stop). Recompute MATCH locally; the on-worker
   recompute was skipped to stop spending.
+
+### What loses the consumer units when the calendar allows the chain? (add-supply-cause-by-ttl, EXP-0142)
+
+- **Question.** At TTL 2 the three-step chain (raw → intermediate → final) cannot finish within an order's life
+  from empty stock (EXP-0141's structural fact); at TTL 3 it can. In EXP-0139 the unrebuilt stacks gained only about
+  2% (learned) to 5% (bar) from TTL 3 or 4. So what loses the units when time is not the obstacle? The user asked
+  for this diagnosis before any change of what agents observe.
+- **Setup.** v32. EXP-0139's locked selection is replayed with EXP-0074's supply observer, a chain timing recorder
+  and a fund accounting recorder. The deciding part is 12 producers, 48 worlds × 2 episodes × replicates 0 / 1,
+  horizon 100, at TTL 2, 3 and 4, for `k5_rf5` (the bar), `f40_def` (learned, default turns; required) and
+  `f40_v15` (deployed; read if consistent). Reported only: TTL 10 as a limit case (user's request) and 42 producers
+  at TTL 2 / 3. Every lost consumer unit is put in one of nine classes; the shares sum to one.
+- **Result.**
+  - All three arms are read, and all three read **`leading b2_not_delivered` at TTL 3**: the input was ordered
+    but not delivered in time. b2 holds 0.584 (bar), 0.560 (`f40_def`) and 0.551 (`f40_v15`) of lost units, is
+    largest in 100% of the draws, and leads by 0.36–0.41. The runner-up is b4 contention (0.17–0.19), then c outbid
+    (0.16–0.18).
+  - b2's sub-cause is `late` (0.45–0.51 of b2). Rejected input orders together (displaced, ttl, no_fit) are about
+    as large.
+  - b2 falls from TTL 2 → 3 and 3 → 4 for every stack. Every other class is level apart from tiny b1 / b3 falls;
+    outbid and capacity losses rise under the floor.
+  - At TTL 10, deliveries are level with TTL 2 for all three stacks and below TTL 4. c outbid grows to 0.30–0.32,
+    and the learned arms read `no_single_cause` (b2, c). So time is not the limit.
+- **Chain timing (reported).** The assembler holds the consumer order at once (0.86–0.88). For 0.98–0.99 of the
+  b2 units an order for the missing intermediate was already live, but 0.64–0.70 of those orders were rejected.
+  The slow step is the intermediate supplier: it accepts at once only 0.58–0.59 of the time, never in 0.17–0.18,
+  rejects 0.29–0.34, and its mean delivery lag is 0.84–0.98 cycles against a minimum of 0. Funding lag is always 0
+  or never. A third of the intermediate makers' raw orders are never funded.
+- **Fund (reported).** Only 0.25–0.27 of each cycle's fund is spent, yet 0.23–0.24 of the asks go unmet, and
+  budget unspent elsewhere could have covered all of it. The cut-off-price split gives the final producers 0.67 of
+  the fund (they spend about a fifth of their budget). The intermediate producers get 0.29 against 0.43 of the
+  asks, and about half their asks go unmet. The blocked shortfall over budget is 0.15–0.19 at TTL 3 and rises with
+  the TTL.
+- **Consequence (D5, pre-registered).** The branch is "(b2) late: the chain runs slower than the calendar, slow step
+  upstream". The closest sub-branch is acceptance upstream: capacity held by reservations and the accept turn.
+  The fund cross-check fires beside it: the fund's split is a candidate cause, and a read of fund-rule variants as
+  diagnostic arms is D5's next step. An adaptive fund or a third agent kind is the user's world-design call. Both
+  are candidates, and neither is tested. The raw-order-lag sub-branch (evidence for passing demand up the recipe) is
+  not measured by these tables. The stacks were built at TTL 2. DIAGNOSTICS 42 outcome filled.
+- **Cost.** One Hetzner ccx33 x86 worker: 12.27 vCPU-h of the 30 tranche (timing, size, run and recompute). The
+  detached watchdog pulled the results and deleted the worker. Recompute returned MATCH on the worker and again
+  locally (`--workers 1` under a 1.6 GB cap; the first local attempt was killed by the VM's out-of-memory killer).

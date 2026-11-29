@@ -2024,7 +2024,7 @@ A reactive input purchase on today's observations is not the lever.
 
 ## 42. A longer order lifetime lets the supply chain fit the calendar, but deliveries hardly rise
 
-_Added 2026-11-29 (add-supply-cause-by-ttl, task 1.5). Check run: EXP pending, task 2.1._
+_Added 2026-11-29 (add-supply-cause-by-ttl, task 1.5). Check run: EXP-0142 (task 2.1)._
 
 **Problem in plain English.**
 - Every consumer product on the EXP-0139 worlds is a three-step chain: raw → intermediate → final. An input can
@@ -2085,4 +2085,35 @@ _Added 2026-11-29 (add-supply-cause-by-ttl, task 1.5). Check run: EXP pending, t
   slack, and the question becomes how much; deliveries falling → long-lived orders and reservations clog the
   economy. None licenses a rule change, which stays the user's call.
 
-**Outcome:** EXP pending, task 2.1.
+**Outcome** (EXP-0142, 2026-11-29; v32 `ce8e9bbf…`; valid, 2,496 rows, recompute MATCH on the worker and locally).
+- **Reading at TTL 3, 12 producers.** All three arms are read (`f40_v15` too), and all three read **`leading
+  b2_not_delivered`**: the input was ordered but not delivered in time.
+
+  | arm | b2 share of lost units | draws where b2 is largest | lead | runner-up |
+  |---|---:|---:|---:|---|
+  | `k5_rf5` | 0.584 | 1.000 | 0.409 | b4 contention |
+  | `f40_def` | 0.560 | 1.000 | 0.377 | b4 contention |
+  | `f40_v15` | 0.551 | 1.000 | 0.361 | b4 contention |
+
+  The b2 sub-cause is `late` (0.448 / 0.489 / 0.505 of b2). Rejected input orders (displaced, ttl, no_fit) together
+  are about as large.
+- **Change with the TTL.** b2 falls from 2 → 3 (−224.5 / −200.2 / −198.1 lost units per episode) and from 3 → 4
+  (−140.7 / −121.0 / −88.8). The other falls are tiny: b1 for the bar and b3 for the learned stacks, both 2 → 3.
+  Every other class is level; c outbid and a capacity rise, but under the floor.
+- **TTL 10 (limit case).** Deliveries are level with TTL 2 (+111.8 / +2.3 / −3.1) and below TTL 4. c outbid grows to
+  0.30–0.32 of lost units, and the learned arms read `no_single_cause` (b2, c). This is the "flat" branch: time is
+  not the limit.
+- **Chain timing.**
+  - The assembler holds at once 0.86–0.88 of the time.
+  - For 0.98–0.99 of the b2 units an order for the intermediate was already live, but 0.64–0.70 of those orders
+    were rejected.
+  - Slow step: the intermediate supplier. It accepts at once 0.58–0.59 of the time and never 0.17–0.18, rejects
+    0.29–0.34, and its mean delivery lag is 0.84–0.98 cycles against a minimum of 0.
+  - Funding lag is always 0 or never. A third of the intermediate makers' raw orders are never funded.
+- **Fund.** 0.25–0.27 of the fund is spent, and 0.23–0.24 of the asks go unmet, all of which budget unspent elsewhere
+  could have covered. The intermediate producers get 0.29 of the fund against 0.43 of the asks, and about half their
+  asks go unmet. The blocked shortfall over budget is 0.15–0.19 at TTL 3 and rises with the TTL.
+- **Branch: (b2) late, slow step upstream.** The closest sub-branch is acceptance upstream (entry 36), a candidate.
+  The fund cross-check fires: the fund's split is a candidate cause, and fund-rule variants as diagnostic arms are
+  the next read D5 names. The raw-order-lag sub-branch is not measured by these tables. Nothing is tested, and the
+  stacks were built at TTL 2.
