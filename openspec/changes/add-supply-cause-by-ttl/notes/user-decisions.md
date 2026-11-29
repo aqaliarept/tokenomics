@@ -1,0 +1,20 @@
+# User decisions: add-supply-cause-by-ttl
+
+- 2026-11-29 (user, in the director thread, after the director reported the structural fact behind
+  add-input-timing-split and named two candidates: an observation change that passes demand up the recipe, or
+  a read of why the chain does not run when the calendar allows it): **"Второй вопрос наиболее интересен и
+  лучше диагностировать его прежде чем менять наблюдения агентов"**. That directs this change: diagnose first,
+  no observation change before its result.
+- **Compute authority** (user, 2026-11-27): up to 100 vCPU-h per day without asking. The tranche of sizing.md is
+  set under it.
+- **Planning assumptions the user has not been asked about** (raise them if they matter):
+  - The diagnosis reuses the supply observer of EXP-0074 and adds a chain timing table; it does not build a new
+    classifier.
+  - The learned arm that must be read is `f40_def` (the learned producer and orderer with default turns), which
+    carried +434 of the deployed stack's +479 units over the bar at 12 producers in EXP-0137. The deployed
+    stack `f40_v15` is read only if the observer is consistent under its learned turn heads.
+  - 12 producers decide; 42 producers are reported on a reduced set and are the first cut.
+  - The stacks are not rebuilt for TTL 3 or 4, as in EXP-0139.
+  - The change starts after add-input-timing-split's read is reported (one stream of work).
+- **Not decided, and outside this change:** any change of what agents observe (an ADR, the user's call); a
+  learning change for the input-buying head; the planner with dual prices; a change of the default TTL.
