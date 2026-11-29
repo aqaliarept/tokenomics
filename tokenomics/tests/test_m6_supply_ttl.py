@@ -66,9 +66,11 @@ def test_history_default_unchanged_and_kept_across_a_reset() -> None:
 
 
 @contextlib.contextmanager
-def _observed(observers: list[Any], history: int) -> Iterator[None]:
-    """The env-builder seam of `m6_indep_read._reward_terms` (as `m6_slack_read._observed`): a fresh SupplyObserver
-    on the env either path builds (learned arms' turn env, the bar's `side_effect_job` env)."""
+def _observed(observers: list[Any], history: int,
+              factory: Callable[[int], Any] = st.SupplyObserver) -> Iterator[None]:
+    """The env-builder seam of `m6_indep_read._reward_terms` (as `m6_slack_read._observed`): a fresh observer
+    (`factory(history)`, default SupplyObserver) on the env either path builds (learned arms' turn env, the bar's
+    `side_effect_job` env)."""
     from tokenomics.train import m6_imitation as im
     from tokenomics.train import m6_onpolicy as op
 
@@ -77,7 +79,7 @@ def _observed(observers: list[Any], history: int) -> Iterator[None]:
     def wrap(fn: Callable[[Any], Any]) -> Callable[[Any], Any]:
         def build(job: Any) -> Any:
             env = fn(job)
-            o = st.SupplyObserver(history)
+            o = factory(history)
             o.attach(env)
             observers.append(o)
             return env
@@ -152,3 +154,57 @@ def test_ttl10_needs_more_than_the_default_history() -> None:
     row, plain, counters = _play("k5_rf5", 10, 24, st.HISTORY_CYCLES)
     assert _neutral(row, plain) == []  # still read-only
     assert counters["history_missing"] > 0 and st.consistency([row]) != []
+
+
+# --- task 1.2: the chain timing recorder on the arms' job paths ---
+
+
+def _observed_row(job: Mapping[str, Any], history: int, factory: Callable[[int], Any]) -> tuple[dict[str, str], Any]:
+    from tokenomics.train import m6_indep_read as ir
+    from tokenomics.train import m6_ttl_read as tr
+
+    observers: list[Any] = []
+    with _observed(observers, history, factory):
+        row = tr._stamped(tr.play_ttl_job, dict(job))
+    assert not ir.is_failure(row), row
+    assert len(observers) == 1
+    return {**row, **observers[0].cells()}, observers[0]
+
+
+def _assert_recorder_neutral(arm: str, ttl: int, horizon: int) -> dict[str, str]:
+    """The same job with the supply observer alone and with the recorder (a SupplyObserver subclass): equal rows,
+    `st_*` cells included, apart from timing and the recorder's own `ct_*` cells; and the recorder's checks hold."""
+    from tokenomics.eval import chain_timing as ct
+
+    job = _job(arm, ttl, horizon)
+    history = st.history_cycles_for(ttl)
+    plain, _ = _observed_row(job, history, st.SupplyObserver)
+    timed, obs = _observed_row(job, history, ct.ChainTimingObserver)
+    assert isinstance(obs, ct.ChainTimingObserver)
+    own = set(ct.CT_COLUMNS)
+    assert set(timed) - set(plain) == own
+    keys = (set(timed) | set(plain)) - own - {"seconds"}
+    assert sorted(k for k in keys if timed.get(k) != plain.get(k)) == []
+    assert st.consistency([timed]) == [] and ct.timing_problems(timed) == []
+    return timed
+
+
+@needs_inputs
+@pytest.mark.parametrize("ttl", [2, 3])
+@pytest.mark.parametrize("arm", ARMS)
+def test_recorder_leaves_rows_equal_on_each_path(arm: str, ttl: int) -> None:
+    pytest.importorskip("torch")
+    import json
+
+    row = _assert_recorder_neutral(arm, ttl, 12)
+    held = json.loads(row["ct_consumer_held"])
+    resolved = json.loads(row["ct_consumer_resolved"])
+    n_consumer = sum(held.values())
+    assert n_consumer == sum(resolved["completed"].values()) + sum(resolved["lost"].values()) + resolved["open"]
+    assert all(int(k) <= ttl for k in held if k not in ("never", "open"))  # held within the order's life
+
+
+@needs_inputs
+def test_recorder_at_ttl10_with_the_longer_history() -> None:
+    pytest.importorskip("torch")
+    _assert_recorder_neutral("k5_rf5", 10, 24)
