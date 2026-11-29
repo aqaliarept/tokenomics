@@ -256,7 +256,7 @@ director's and the user's call.
 ## Addendum (director, 2026-11-29): descriptive counts over the rows, not registered
 
 Computed after the reading from `artifacts/run/episode_rows.jsonl`; they change no reading. Script:
-`/srv/research/tokenomics/openspec/changes/add-capacity-slack-read/notes/descriptive/shares_by_world.py` (run
+`/srv/research/tokenomics/openspec/changes/archive/2026-11-29-add-capacity-slack-read/notes/descriptive/shares_by_world.py` (run
 from `artifacts/run/`). The registered shares and prizes reproduce from the rows.
 
 - **The typical world's prize from input timing.** Per world, (F_B − F_A) over delivered units, median and

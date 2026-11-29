@@ -511,7 +511,7 @@ TURN = str(REPO / "experiments/EXP-0126-m6-turn-imitation-v15/artifacts/models.p
 START = str(REPO / "experiments/EXP-0110-m6-stage0/artifacts/start_models.pt")
 needs_models = pytest.mark.skipif(not (_lfs(Path(TURN)) and _lfs(Path(START))),
                                   reason="EXP-0126 / EXP-0110 checkpoints not pulled (git lfs)")
-CHANGE_DIR = REPO / "openspec/changes/add-capacity-slack-read"
+CHANGE_DIR = REPO / "openspec/changes/archive/2026-11-29-add-capacity-slack-read"
 
 
 def test_prereg_v30_is_pinned_and_holds_the_registered_values() -> None:
