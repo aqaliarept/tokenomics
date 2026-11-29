@@ -67,7 +67,7 @@ INVALID, INVALID_EXIT, SIZE_EXIT = ir.INVALID, ir.INVALID_EXIT, ir.SIZE_EXIT
 EXP0139, PLAIN = "exp0139", "plain"  # neutrality references: EXP-0139's rows; a dry run's unobserved replay
 JOB_EXTRA = ("slack_bounds", "slack_trace_dir", "slack_plain")  # job fields this read adds (stripped before play)
 PREREG_V30_PATH = Path(__file__).resolve().parent / "registry" / "m6_prereg_v30.json"
-PREREG_V30_SHA256: str | None = None  # task 1.4 freezes and pins it
+PREREG_V30_SHA256: str | None = "649098be312059a12c72a07d14f7ab9493f1e83dad650640b0e4514c9d5510da"  # task 1.4
 PREREG_FORMAT = "m6-prereg-v30"
 
 # D6 (the defaults; v30 freezes them)
@@ -1062,7 +1062,10 @@ class SizeConfig:
     tranche_vcpu_h: float = 36.0  # sizing.md (director, 2026-11-29)
     stop_factor: float = 1.5
     workers: int = 8  # ccx33
-    setup_seconds: float = 600.0  # the x86 one-off cloud-init (Tailscale, uv, Python, torch, the package)
+    # EXP-0139's measured ccx33 worker life outside the job (archived add-ttl-price-read notes/3.1.md, "Hetzner x86
+    # finish"): 124 s creation -> job launch (cloud-init incl. Tailscale, uv, Python, torch; sync; install; dry run)
+    # + 21 s exit -> destroy (final pull) = 8,521 s life - 8,376 s job (supervisor 2026-11-29: a deliberate value)
+    setup_seconds: float = 145.0
     plan: dict[str, Any] = field(default_factory=lambda: default_plan().to_dict())
 
 
@@ -1168,28 +1171,103 @@ def run_size(timing_path: str | Path, billed_so_far: float, out_dir: str | Path,
     return 0 if doc["run"] else SIZE_EXIT
 
 
-# --- the pre-registration v30 (task 1.4 freezes and pins it) ---
+# --- the pre-registration v30 (task 1.4; frozen before any data, pinned in PREREG_V30_SHA256) ---
+
+# notes/user-decisions.md, "Planning assumptions the user has not been asked about", as written (the first is the
+# planning estimate; the director's sizing decision below supersedes it)
+PLANNING_ASSUMPTIONS = (
+    "The estimate is about 9 vCPU-h, above \"a few\": the replays alone are about 6, and the cost of the bounds is "
+    "unmeasured.",
+    "The loss is divided by four slack bounds (a linear program per episode), not by per-order rules. The director "
+    "told the user a plan to extend the existing cause classifier (`supply_trace`); the code map then showed it does "
+    "not fit the learned stack's accept turn, so this change measures slack directly and leaves that classifier as it "
+    "is. Reported to the user with the plan.",
+    "The read replays EXP-0139's worlds at TTL 2; no new world is drawn.",
+    "The bounds are upper bounds and hold the realised production fixed; they are not a ceiling for a policy.")
+# the approved decisions before data (notes/user-decisions.md, notes/supervisor-decisions.md, sizing.md's addendum)
+DECISIONS_V30 = {
+    "user_2026-11-29_choice": "capacity-load accounting chosen after EXP-0139; no training; x86 only",
+    "director_2026-11-29_tranche": "tranche 20 -> 36 vCPU-h of worker life for the whole change, setup included; plan "
+                                   "limit (36 - billed so far) / 1.5; no single run plans above 40 vCPU-h; expected "
+                                   "spend about 19.5 vCPU-h",
+    "director_2026-11-29_bound_set": "bounds by default on every episode at 12 producers and on replicate 0 at 42 "
+                                     "(both episodes of every world, both arms); every episode is replayed; the "
+                                     "program is not reformulated unless the timing seed on the worker refuses the "
+                                     "floor (that goes to the director first)",
+    "supervisor_2026-11-29_unstable_mixed": "for a mixed reading the deciding share is the larger of the coordination "
+                                            "and capacity shares, unstable when its 95% interval reaches 0.60",
+    "supervisor_2026-11-29_prize": "the prize denominator is the rows' delivered consumer units (whole completed "
+                                   "orders); the partly delivered units of rejected orders are reported apart",
+    "supervisor_2026-11-29_setup": "the size rule's setup time is a deliberate frozen value: 145 s, EXP-0139's "
+                                   "measured ccx33 worker life outside its job (124 s creation -> launch incl. the "
+                                   "x86 env build, 21 s exit -> destroy; archived add-ttl-price-read notes/3.1.md)",
+    "supervisor_2026-11-29_traces": "traces/ goes under git-lfs in the EXP directory",
+    "supervisor_2026-11-29_recompute": "recompute (with its re-solve sample) runs on the worker before the final pull "
+                                       "and again locally after the destroy, as the verification step",
+    "supervisor_2026-11-29_recompute_cost": "task 1.4: the setup time is 145 s; the on-worker recompute (about "
+                                            "1.1-1.3 vCPU-h, 10 re-solves incl. two at 42) is not in the size "
+                                            "estimate; it fits inside the 1.5x stop margin and is billed in 3.1's "
+                                            "ledger row",
+    "supervisor_2026-11-29_d5": "D5 definitions as D5_NOTE (reported only)"}
+# notes/1.2.md, "Details settled": the program as implemented in eval/slack_trace.py
+BOUND_DETAILS = (
+    "an extra consumer unit counts in the cycle it is made, against a bucket whose window holds that cycle",
+    "an extra input made in cycle t is usable from t + 1 (the domain's rule for real deliveries)",
+    "the stock row of cycle t is the inventory right after produce (after this cycle's consumption, before its "
+    "deliveries); the counterfactual stock is never negative at any producer, product and later played cycle, so no "
+    "realised assembly loses its inputs",
+    "lost demand is bucketed by product x placement cycle (orders in a bucket interchangeable once divisible); a "
+    "bucket's window is placement .. placement + TTL, clipped to the played cycles, not ending at the resolved cycle",
+    "primal products need capacity only; the closure over inputs follows the sheets through any depth",
+    "the objective counts undelivered units (quantity - completed quantity), as the routing tracer does",
+    "tolerance 1e-6 x max(1, lost units): a later bound below an earlier one, or F_D above the lost units, by more "
+    "is a chain that does not nest; on a nesting chain the classes are taken on the chain made monotone (running "
+    "max, capped at the lost units), so they are >= 0 and sum to the lost units",
+    "a solver status other than optimal or a chain that does not nest: no classes, the run invalid",
+    "solver: HiGHS interior point with its default crossover (scipy linprog method highs-ipm, the lp extra)")
+# sizing.md: the machine, the stops and the pulls
+STOP_RULE = ("stop = min(1.5 x the estimate from the first segments' measured rate, what is left of the tranche), "
+             "counted from worker creation; the timing seed (estimate 0.5 vCPU-h) stops at 1.5 vCPU-h; segments "
+             "pulled every few minutes; the worker destroyed at once after the final pull; no local step while a "
+             "worker lives apart from the pulls")
+MACHINE = {"provider": "Hetzner x86 worker with dedicated vCPU (hworker): ccx33, 8 vCPU, or a larger dedicated x86 "
+                       "type if the quota allows it at launch",
+           "image": "plain ubuntu-24.04 with a one-off cloud-init as in EXP-0139: Tailscale, uv, Python 3.12, "
+                    "torch==2.15.0+cpu, pip install -e .[train,lp], firewall worker-no-public; no shared script, "
+                    "snapshot or firewall changed; the auth key not left in a file",
+           "architecture": "x86 only: arm64 changes the learned stack's rows (EXP-0139) and the read needs neutrality"}
 
 
 def code_fingerprints() -> dict[str, str]:
-    """sha256 of the sources every registered rule or recorded quantity depends on."""
+    """sha256 of the sources every registered rule or recorded quantity depends on (an edit to one changes v30's
+    document, naming the section). `jobs` carries the TTL read's own job fingerprint (EXP-0139's job path: arm wiring,
+    `routing_audit.job_config`, the stages) and the two env builders the observer seam wraps."""
     from ..eval import slack_trace as stc
+    from . import m6_imitation as im
+    from . import m6_onpolicy as op
 
     src = ir._sources
     return {
-        "jobs": job_fingerprint(),
+        "jobs": src([job_fingerprint, replay_jobs, timing_jobs, play_slack_job, _observed, slack_cells, bound_cells,
+                     capacity_accounting, trace_name, write_trace, bound_keys, op.turn_env, im._episode_env])
+                + ":" + tr.code_fingerprints()["jobs"],
         "observer": src([stc.SlackObserver, stc.production_path, stc._sheets, stc.capacity_problems,
                          stc.traced_lost_consumer_units, stc.lost_units_problems, stc.identity_problems,
                          stc.lost_units, stc.degraded]),
-        "bounds": src([stc.lost_buckets, stc.played_cycles, stc._offer, stc._program, stc.solve_bound,
+        "bounds": src([stc.LostBucket, stc.BoundResult, stc.SlackResult, stc._SlackLp, stc.lost_buckets,
+                       stc.played_cycles, stc._offer, stc._program, stc.lp_size, stc.solve_bound,
                        stc.nesting_problems, stc.slack_classes, stc.slack_bounds]),
-        "validity": src([input_problems, load_selection, load_reference, row_diff, neutrality_problems,
+        "validity": src([input_problems, load_selection, load_reference, _comparable, row_diff, neutrality_problems,
                          identity_row_problems, bound_problems, trace_problems, read_trace, read_problems,
-                         arch_problems, real_problems, prereg_problems, plan_problems, sizes_problems, run,
-                         run_timing, run_size, recompute, resolve_sample, resolve_problems]),
+                         arch_problems, host_arch, real_problems, prereg_problems, plan_problems, sizes_problems,
+                         run, run_timing, run_size, _finish, recompute, resolve_sample, resolve_job,
+                         resolve_problems, tr.load_selection, tr.rows_problems, tr.resume_rows_problems,
+                         tr.checkpoint_problems, tr.timing_text, ir.commit_problems, ir.resume_problems,
+                         ir.is_failure, ir.refuse]),
         "size_rule": src([BoundPlan, default_plan, floor_plan, apply_cut, SizeConfig, estimate, size_rule]),
-        "readings": src([world_sums, shares, bootstrap_interval, stack_reading, capacity_shares, axis_shares,
-                         paired_differences, build_reading, reading_doc, world_meta, ir.rho_terciles, ir.mean_se]),
+        "readings": src([_f, _bounded, world_sums, shares, bootstrap_interval, stack_reading, capacity_shares,
+                         axis_shares, paired_differences, build_reading, reading_doc, world_meta, ir.rho_terciles,
+                         ir.mean_se]),
     }
 
 
@@ -1205,38 +1283,84 @@ def registered_prereg_v30() -> dict[str, Any]:
                           f"EXP-0139 artifacts/run/{REFERENCE_FILE}": REFERENCE_ROWS_SHA256},
         "checkpoints_sha256": {"turn_models (EXP-0126 artifacts/models.pt)": tr.TURN_MODELS_SHA256,
                                "start_models (EXP-0110 artifacts/start_models.pt)": tr.START_MODELS_SHA256},
-        "sample": {"kept": {str(s): n for s, n in KEPT.items()}, "arms": list(ARMS), "ttl": TTL,
-                   "episodes_per_world": EPISODES_PER_WORLD, "replicates": list(REPLICATES),
+        "sample": {"kept": {str(s): n for s, n in KEPT.items()}, "arms": list(ARMS), "deciding": DECIDING, "bar": BAR,
+                   "ttl": TTL, "episodes_per_world": EPISODES_PER_WORLD, "replicates": list(REPLICATES),
                    "horizons": {str(s): h for s, h in HORIZONS.items()},
-                   "jobs": "m6_ttl_read.read_jobs at TTL 2 on the EXP-0139 selection, unchanged; no seed drawn"},
+                   "replays": sum(KEPT.values()) * EPISODES_PER_WORLD * len(REPLICATES) * len(ARMS),
+                   "jobs": "m6_ttl_read.read_jobs at TTL 2 on the EXP-0139 selection, unchanged (stage m6-ttl-read, "
+                           "EXP-0139's draw keys); no seed drawn; 42 producers first, bound jobs first"},
         "neutrality": {"timing_fields": list(TIMING_FIELDS), "own_prefix": SLACK, "hosts": list(X86),
-                       "rule": "every replayed row equals its EXP-0139 TTL-2 row on every other field"},
-        "observer": {"trace_format": stc.TRACE_FORMAT, "identities": [
-            "worked + held + free = cap, free >= 0, each term against the system's records (eval/slack_trace.py)",
-            "recorded lost units = the routing tracer's lost consumer units of the row",
-            "delivered consumer units = the row's units"]},
+                       "rule": "every replayed row equals its EXP-0139 TTL-2 row on every other field; a difference "
+                               "in any row makes the run invalid; a real run on a host that is not x86 refuses"},
+        "observer": {"trace_format": stc.TRACE_FORMAT, "work_kinds": list(stc.WORK_KINDS),
+                     "kind_of_order": dict(stc.KIND_OF_ORDER),
+                     "columns": {"capacity": list(stc.CAPACITY_COLUMNS),
+                                 "producer_cycles": list(stc.PRODUCER_CYCLE_COLUMNS),
+                                 "stock": list(stc.STOCK_COLUMNS), "completed": list(stc.COMPLETED_COLUMNS),
+                                 "lost": list(stc.LOST_COLUMNS), "demand": list(stc.DEMAND_COLUMNS),
+                                 "delivered": list(stc.DELIVERED_COLUMNS), "deliveries": list(stc.DELIVERIES_COLUMNS),
+                                 "end_stock": list(stc.END_STOCK_COLUMNS)},
+                     "identities": [
+                         "worked + held + free = cap, free >= 0, for every producer, type and cycle, on both "
+                         "production paths, each term against the system's records (eval/slack_trace.py)",
+                         "a pending claim holds no capacity: neither worked nor held; capacity of failed or dropped "
+                         "work is not worked",
+                         "recorded lost units = the routing tracer's lost consumer units of the row",
+                         "delivered consumer units = the row's units"],
+                     "trace": "per episode gzip (mtime 0) of the canonical JSON under traces/<size>/, its SHA-256 and "
+                              "bytes in the row"},
         "bounds": {"order": list(stc.BOUNDS), "offer": dict(stc.OFFER), "extra_inputs": dict(stc.EXTRA_INPUTS),
-                   "classes": list(stc.CLASSES), "nest_tol": stc.NEST_TOL, "solver": stc.SOLVER},
-        "bound_set": {"default": default_plan().to_dict(), "floor": floor_plan().to_dict(), "cuts": list(SIZE_CUTS)},
+                   "classes": list(stc.CLASSES), "nest_tol": stc.NEST_TOL, "solver": stc.SOLVER,
+                   "details": list(BOUND_DETAILS)},
+        "bound_set": {"default": default_plan().to_dict(), "floor": floor_plan().to_dict(), "cuts": list(SIZE_CUTS),
+                      "never_cut": "a replay, an arm, a bound of the chain"},
         "reading": {"rule": READING_RULE, "reported": REPORTED, "threshold": THRESHOLD, "lead_margin": LEAD_MARGIN,
                     "coordination": list(COORDINATION_CLASSES), "capacity": list(CAPACITY_CLASSES),
-                    "bootstrap": {"draws": BOOTSTRAP_DRAWS, "salt": BOOTSTRAP_SALT, "interval": list(INTERVAL)},
+                    "bootstrap": {"draws": BOOTSTRAP_DRAWS, "salt": BOOTSTRAP_SALT, "interval": list(INTERVAL),
+                                  "resamples": "worlds, with replacement; the pooled ratio"},
                     "prize_bounds": list(PRIZE_BOUNDS), "not_a_ceiling": NOT_A_CEILING,
                     "d5_note": D5_NOTE},
-        "size_rule": {"config": json.loads(json.dumps(asdict(SizeConfig())))},
+        "size_rule": {"config": json.loads(json.dumps(asdict(SizeConfig()))), "stop": STOP_RULE,
+                      "per_run_limit_vcpu_h": 40.0, "machine": dict(MACHINE)},
         "recompute": {"sample": {str(s): n for s, n in RESOLVE_SAMPLE.items()}, "salt": RESOLVE_SALT,
-                      "tolerance": RESOLVE_TOL},
+                      "tolerance": RESOLVE_TOL,
+                      "checks": "reading.json rebuilt from the rows; every trace's hash, D3's identities and D5's "
+                                "accounting re-checked; neutrality against EXP-0139 re-checked; the sample's four "
+                                "bounds re-solved from their traces: values and classes within the tolerance x "
+                                "max(1, lost units), every status optimal; MATCH 0, MISMATCH or invalid 2"},
+        "validity": ["a real timing, size or run refuses: v30 not matching its pin; the document rebuilt from the code "
+                     "differing from v30 (the sections named); an input or checkpoint SHA-256 not v30's; a source "
+                     "commit that is not 40-hex; a host that is not x86; a dry-run filter; a sizes.json that is not a "
+                     "real one sized under the pinned v30 or that the size rule does not re-derive",
+                     "invalid, exit 2, never read from partial rows (design.md D8): a neutrality difference; an "
+                     "identity miss; a bound that is not optimal or a chain that does not nest; a failed job; an "
+                     "observation or action outside its space; a missing, doubled or foreign row; a digest that "
+                     "differs from the reference; a trace whose hash, identities or accounting differ from its row",
+                     "segments saved as they finish; a resume needs the same pins (commit, v30, job fingerprint, "
+                     "plan, host architecture, sizes)",
+                     "no training, no re-tuning, no seed drawn; the roster, registry, champion and gate parameter "
+                     "files are not written; domain/ and env/ untouched"],
+        "planning_assumptions": list(PLANNING_ASSUMPTIONS),
+        "decisions": dict(DECISIONS_V30),
         "formats": {"run": RUN_FORMAT, "timing": TIMING_FORMAT, "sizes": SIZES_FORMAT, "reading": READING_FORMAT},
         "code_fingerprints": code_fingerprints(),
     }
 
 
-def freeze(path: Path | None = None) -> str:
-    """Write v30 from the code; returns its SHA-256, to pin in PREREG_V30_SHA256."""
-    path = PREREG_V30_PATH if path is None else Path(path)
+def write_prereg(path: Path) -> str:
+    """Write the v30 document from the code to `path`; its SHA-256."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(registered_prereg_v30(), indent=1, sort_keys=True, ensure_ascii=False) + "\n")
     return str(_sha(path))
+
+
+def freeze(exp0139: str | Path, turn_models: str, start_models: str, path: Path | None = None) -> str:
+    """`--mode freeze`: write v30 from the code, refused (nothing written) unless EXP-0139's inputs and both
+    checkpoints hash to the registered values; returns its SHA-256, to pin in PREREG_V30_SHA256."""
+    p = input_problems(exp0139) + tr.checkpoint_problems(turn_models, start_models)
+    if p:
+        raise ValueError("cannot freeze v30: " + "; ".join(p))
+    return write_prereg(PREREG_V30_PATH if path is None else Path(path))
 
 
 # --- CLI ---
@@ -1272,7 +1396,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if a.mode == "freeze":
             if a.dry_run:
                 raise ValueError("--mode freeze writes the registered v30; it has no dry run")
-            print(f"[slack_read] froze {PREREG_V30_PATH.name}: sha256 {freeze()} (pin it in PREREG_V30_SHA256)")
+            if not a.exp0139:
+                ap.error("--mode freeze needs --exp0139 (its inputs are verified by hash)")
+            sha = freeze(a.exp0139, a.turn_models, a.start_models)
+            print(f"[slack_read] froze {PREREG_V30_PATH.name}: sha256 {sha} (pin it in PREREG_V30_SHA256)")
             return 0
         if a.mode == "recompute":
             return recompute(a.out_dir, exp0139=a.exp0139, workers=a.workers)

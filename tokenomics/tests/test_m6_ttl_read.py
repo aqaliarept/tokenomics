@@ -847,7 +847,7 @@ def test_leads_to_undetermined_ttl_cut() -> None:
 
 needs_models = pytest.mark.skipif(not (Path(TURN).exists() and Path(START).exists()),
                                   reason="EXP-0126 / EXP-0110 checkpoints not pulled (git lfs)")
-USER_DECISIONS = Path(__file__).resolve().parents[2] / "openspec/changes/add-ttl-price-read/notes/user-decisions.md"
+USER_DECISIONS = Path(__file__).resolve().parents[2] / "openspec/changes/archive/2026-11-29-add-ttl-price-read/notes/user-decisions.md"
 
 
 def test_the_read_seeds_join_the_later_sources_not_the_closed_ones() -> None:

@@ -1,0 +1,319 @@
+{
+ "bound_set": {
+  "cuts": [
+   "bounds@42:first16",
+   "bounds@12:replicate0"
+  ],
+  "default": {
+   "replicates": {
+    "12": [
+     0,
+     1
+    ],
+    "42": [
+     0
+    ]
+   },
+   "worlds": {
+    "12": 48,
+    "42": 24
+   }
+  },
+  "floor": {
+   "replicates": {
+    "12": [
+     0
+    ],
+    "42": [
+     0
+    ]
+   },
+   "worlds": {
+    "12": 48,
+    "42": 16
+   }
+  },
+  "never_cut": "a replay, an arm, a bound of the chain"
+ },
+ "bounds": {
+  "classes": [
+   "A",
+   "B",
+   "C",
+   "D",
+   "E"
+  ],
+  "details": [
+   "an extra consumer unit counts in the cycle it is made, against a bucket whose window holds that cycle",
+   "an extra input made in cycle t is usable from t + 1 (the domain's rule for real deliveries)",
+   "the stock row of cycle t is the inventory right after produce (after this cycle's consumption, before its deliveries); the counterfactual stock is never negative at any producer, product and later played cycle, so no realised assembly loses its inputs",
+   "lost demand is bucketed by product x placement cycle (orders in a bucket interchangeable once divisible); a bucket's window is placement .. placement + TTL, clipped to the played cycles, not ending at the resolved cycle",
+   "primal products need capacity only; the closure over inputs follows the sheets through any depth",
+   "the objective counts undelivered units (quantity - completed quantity), as the routing tracer does",
+   "tolerance 1e-6 x max(1, lost units): a later bound below an earlier one, or F_D above the lost units, by more is a chain that does not nest; on a nesting chain the classes are taken on the chain made monotone (running max, capped at the lost units), so they are >= 0 and sum to the lost units",
+   "a solver status other than optimal or a chain that does not nest: no classes, the run invalid",
+   "solver: HiGHS interior point with its default crossover (scipy linprog method highs-ipm, the lp extra)"
+  ],
+  "extra_inputs": {
+   "F_A": false,
+   "F_B": true,
+   "F_C": true,
+   "F_D": true
+  },
+  "nest_tol": 1e-06,
+  "offer": {
+   "F_A": "free",
+   "F_B": "free",
+   "F_C": "free+held",
+   "F_D": "max-worked"
+  },
+  "order": [
+   "F_A",
+   "F_B",
+   "F_C",
+   "F_D"
+  ],
+  "solver": "highs-ipm"
+ },
+ "change": "add-capacity-slack-read",
+ "checkpoints_sha256": {
+  "start_models (EXP-0110 artifacts/start_models.pt)": "697d94c08321fffe08cb6a44bfeaba14988da21821cbed502ec78d54fb528d2c",
+  "turn_models (EXP-0126 artifacts/models.pt)": "c62a3ce88befa54754cfe7407aebd0c2b3b12209ec7208d33fa9cf2674cbb2d8"
+ },
+ "code_fingerprints": {
+  "bounds": "6cbabb9b1d6153ec439cf110799de87cb950b302301bcac1b4fdd22f6d27b100",
+  "jobs": "2cc1ae5004f2adaa9587a647f910cf3991c773da13008fb76db2a35989ec88ea:c54dc3fe4cd06895a166adb8d51c0bbab610519a6c81aa67854bfde210fbf0e0:7af722562c5e22df7168e18a1ffa1a5c3da87c8188cbbdb79bcfcfc5c17ba7fb",
+  "observer": "7261be60a3d3dddd3d0d217379758a0c0338f6a80ec860820d2358fa246c07e1",
+  "readings": "4c4aa28039f7a6a6a666a74984aa7699356a385a7bad7dac0bbf80fd63dcb2d7",
+  "size_rule": "152081d2322f18988b51166e4ad61ee9b83f4b6ddb3d61b728e4fd116fa94853",
+  "validity": "d781724c37097fa199d9347883b6ea30654156b8b852554faad38c39d29bc360"
+ },
+ "decisions": {
+  "director_2026-11-29_bound_set": "bounds by default on every episode at 12 producers and on replicate 0 at 42 (both episodes of every world, both arms); every episode is replayed; the program is not reformulated unless the timing seed on the worker refuses the floor (that goes to the director first)",
+  "director_2026-11-29_tranche": "tranche 20 -> 36 vCPU-h of worker life for the whole change, setup included; plan limit (36 - billed so far) / 1.5; no single run plans above 40 vCPU-h; expected spend about 19.5 vCPU-h",
+  "supervisor_2026-11-29_d5": "D5 definitions as D5_NOTE (reported only)",
+  "supervisor_2026-11-29_prize": "the prize denominator is the rows' delivered consumer units (whole completed orders); the partly delivered units of rejected orders are reported apart",
+  "supervisor_2026-11-29_recompute": "recompute (with its re-solve sample) runs on the worker before the final pull and again locally after the destroy, as the verification step",
+  "supervisor_2026-11-29_recompute_cost": "task 1.4: the setup time is 145 s; the on-worker recompute (about 1.1-1.3 vCPU-h, 10 re-solves incl. two at 42) is not in the size estimate; it fits inside the 1.5x stop margin and is billed in 3.1's ledger row",
+  "supervisor_2026-11-29_setup": "the size rule's setup time is a deliberate frozen value: 145 s, EXP-0139's measured ccx33 worker life outside its job (124 s creation -> launch incl. the x86 env build, 21 s exit -> destroy; archived add-ttl-price-read notes/3.1.md)",
+  "supervisor_2026-11-29_traces": "traces/ goes under git-lfs in the EXP directory",
+  "supervisor_2026-11-29_unstable_mixed": "for a mixed reading the deciding share is the larger of the coordination and capacity shares, unstable when its 95% interval reaches 0.60",
+  "user_2026-11-29_choice": "capacity-load accounting chosen after EXP-0139; no training; x86 only"
+ },
+ "format": "m6-prereg-v30",
+ "formats": {
+  "reading": "m6-slack-reading-v1",
+  "run": "m6-slack-run-v1",
+  "sizes": "m6-slack-sizes-v1",
+  "timing": "m6-slack-timing-v1"
+ },
+ "inputs_sha256": {
+  "EXP-0139 artifacts/run/episode_rows.jsonl": "93413026657723cbc72d94ea7801b0bc9c7e095220ef022026ad561be08f9c2e",
+  "EXP-0139 artifacts/run/selection.json": "a898dd354ae8c69b715ede95d2d4db9df3f0e4960e67f6875954ae67b388eafe",
+  "EXP-0139 artifacts/run/selection_lock.json": "6ed85782b062c1046d3260a8d17d998ed6fd120aad36381f954f3391d52458b4"
+ },
+ "neutrality": {
+  "hosts": [
+   "x86_64",
+   "amd64"
+  ],
+  "own_prefix": "slack_",
+  "rule": "every replayed row equals its EXP-0139 TTL-2 row on every other field; a difference in any row makes the run invalid; a real run on a host that is not x86 refuses",
+  "timing_fields": [
+   "seconds",
+   "finished_at"
+  ]
+ },
+ "observer": {
+  "columns": {
+   "capacity": [
+    "cycle",
+    "producer",
+    "type",
+    "cap",
+    "max",
+    "worked_consumer",
+    "worked_input",
+    "worked_investment",
+    "held",
+    "free",
+    "outage"
+   ],
+   "completed": [
+    "cycle",
+    "producer",
+    "product",
+    "kind",
+    "units"
+   ],
+   "delivered": [
+    "cycle",
+    "units"
+   ],
+   "deliveries": [
+    "cycle",
+    "producer",
+    "product",
+    "units"
+   ],
+   "demand": [
+    "placement_cycle",
+    "product",
+    "units"
+   ],
+   "end_stock": [
+    "producer",
+    "product",
+    "units"
+   ],
+   "lost": [
+    "order",
+    "product",
+    "placement_cycle",
+    "resolved_cycle",
+    "quantity",
+    "lost_units"
+   ],
+   "producer_cycles": [
+    "cycle",
+    "producer",
+    "path",
+    "outage",
+    "inventory_limit",
+    "held_claims",
+    "pending_claims"
+   ],
+   "stock": [
+    "cycle",
+    "producer",
+    "product",
+    "units"
+   ]
+  },
+  "identities": [
+   "worked + held + free = cap, free >= 0, for every producer, type and cycle, on both production paths, each term against the system's records (eval/slack_trace.py)",
+   "a pending claim holds no capacity: neither worked nor held; capacity of failed or dropped work is not worked",
+   "recorded lost units = the routing tracer's lost consumer units of the row",
+   "delivered consumer units = the row's units"
+  ],
+  "kind_of_order": {
+   "consumer": "consumer",
+   "investment": "investment",
+   "replenishment": "input"
+  },
+  "trace": "per episode gzip (mtime 0) of the canonical JSON under traces/<size>/, its SHA-256 and bytes in the row",
+  "trace_format": "slack-trace-v1",
+  "work_kinds": [
+   "consumer",
+   "input",
+   "investment"
+  ]
+ },
+ "planning_assumptions": [
+  "The estimate is about 9 vCPU-h, above \"a few\": the replays alone are about 6, and the cost of the bounds is unmeasured.",
+  "The loss is divided by four slack bounds (a linear program per episode), not by per-order rules. The director told the user a plan to extend the existing cause classifier (`supply_trace`); the code map then showed it does not fit the learned stack's accept turn, so this change measures slack directly and leaves that classifier as it is. Reported to the user with the plan.",
+  "The read replays EXP-0139's worlds at TTL 2; no new world is drawn.",
+  "The bounds are upper bounds and hold the realised production fixed; they are not a ceiling for a policy."
+ ],
+ "reading": {
+  "bootstrap": {
+   "draws": 10000,
+   "interval": [
+    0.025,
+    0.975
+   ],
+   "resamples": "worlds, with replacement; the pooled ratio",
+   "salt": "m6-slack-read-bootstrap-v1"
+  },
+  "capacity": [
+   "D",
+   "E"
+  ],
+  "coordination": [
+   "A",
+   "B",
+   "C"
+  ],
+  "d5_note": "A final producer declares a product with consumer demand in the episode; an upstream one declares none. The cycles with lost units are the cycles inside a lost order's window (placement .. placement + TTL). Stranded input capacity = end-stock units x the product's own per-unit capacity, the smallest over its declarers, one level only: the capacity spent on a composite input's own inputs is not counted, so it understates the work that fed no delivery.",
+  "lead_margin": 0.1,
+  "not_a_ceiling": "What the bounds relax: each one looks back over the whole episode with hindsight; it treats orders as divisible; its extra inputs need no funding and ignore the inventory limit; and any assembler may receive them. Within these relaxations it counts only units that could have been made in addition to everything actually produced: the realised production is held fixed, and nothing that ran loses its capacity or inputs. So classes A to D are upper bounds on what was recoverable, and class E is a lower bound on the loss that capacity alone explains. The bounds are not a ceiling on what a policy could deliver: a policy that produced different units with the same capacity is not measured, and a `coordination` reading says slack existed, not that a policy can reach it.",
+  "prize_bounds": [
+   "F_A",
+   "F_B",
+   "F_C"
+  ],
+  "reported": "Reported, never deciding: per-world shares, shares by regime and rho tercile, D5's capacity shares, the paired difference between the stacks per class, the partly delivered units of rejected orders.",
+  "rule": "design.md D6, per size and stack, pooled over the episodes that have bounds: a class's share = its units over all those episodes / all their lost units; coordination share = A + B + C, capacity share = D + E; coordination if the coordination share >= 0.60, capacity if the capacity share >= 0.60, else mixed; a 95% percentile interval of the deciding share from a bootstrap over worlds (10000 draws, seeded by sha256(salt|size|stack)); unstable if it crosses 0.60 (deciding share = the reading's own share; for mixed the larger of the two, unstable when its interval reaches 0.60); leading class = the largest of the five if it leads the runner-up by >= 0.10, else none; the prize = F_A, F_B, F_C pooled / the delivered consumer units (the rows' units) of the same episodes; fewer than 2 worlds or no lost unit -> undefined.",
+  "threshold": 0.6
+ },
+ "recompute": {
+  "checks": "reading.json rebuilt from the rows; every trace's hash, D3's identities and D5's accounting re-checked; neutrality against EXP-0139 re-checked; the sample's four bounds re-solved from their traces: values and classes within the tolerance x max(1, lost units), every status optimal; MATCH 0, MISMATCH or invalid 2",
+  "salt": "m6-slack-read-resolve-v1",
+  "sample": {
+   "12": 4,
+   "42": 1
+  },
+  "tolerance": 1e-06
+ },
+ "sample": {
+  "arms": [
+   "f40_v15",
+   "k5_rf5"
+  ],
+  "bar": "k5_rf5",
+  "deciding": "f40_v15",
+  "episodes_per_world": 2,
+  "horizons": {
+   "12": 100,
+   "42": 200
+  },
+  "jobs": "m6_ttl_read.read_jobs at TTL 2 on the EXP-0139 selection, unchanged (stage m6-ttl-read, EXP-0139's draw keys); no seed drawn; 42 producers first, bound jobs first",
+  "kept": {
+   "12": 48,
+   "42": 24
+  },
+  "replays": 576,
+  "replicates": [
+   0,
+   1
+  ],
+  "ttl": 2
+ },
+ "size_rule": {
+  "config": {
+   "plan": {
+    "replicates": {
+     "12": [
+      0,
+      1
+     ],
+     "42": [
+      0
+     ]
+    },
+    "worlds": {
+     "12": 48,
+     "42": 24
+    }
+   },
+   "setup_seconds": 145.0,
+   "stop_factor": 1.5,
+   "tranche_vcpu_h": 36.0,
+   "workers": 8
+  },
+  "machine": {
+   "architecture": "x86 only: arm64 changes the learned stack's rows (EXP-0139) and the read needs neutrality",
+   "image": "plain ubuntu-24.04 with a one-off cloud-init as in EXP-0139: Tailscale, uv, Python 3.12, torch==2.15.0+cpu, pip install -e .[train,lp], firewall worker-no-public; no shared script, snapshot or firewall changed; the auth key not left in a file",
+   "provider": "Hetzner x86 worker with dedicated vCPU (hworker): ccx33, 8 vCPU, or a larger dedicated x86 type if the quota allows it at launch"
+  },
+  "per_run_limit_vcpu_h": 40.0,
+  "stop": "stop = min(1.5 x the estimate from the first segments' measured rate, what is left of the tranche), counted from worker creation; the timing seed (estimate 0.5 vCPU-h) stops at 1.5 vCPU-h; segments pulled every few minutes; the worker destroyed at once after the final pull; no local step while a worker lives apart from the pulls"
+ },
+ "task": "1.4 (frozen before any data; the timing seed 2.1 and the read 3.1 run under it)",
+ "validity": [
+  "a real timing, size or run refuses: v30 not matching its pin; the document rebuilt from the code differing from v30 (the sections named); an input or checkpoint SHA-256 not v30's; a source commit that is not 40-hex; a host that is not x86; a dry-run filter; a sizes.json that is not a real one sized under the pinned v30 or that the size rule does not re-derive",
+  "invalid, exit 2, never read from partial rows (design.md D8): a neutrality difference; an identity miss; a bound that is not optimal or a chain that does not nest; a failed job; an observation or action outside its space; a missing, doubled or foreign row; a digest that differs from the reference; a trace whose hash, identities or accounting differ from its row",
+  "segments saved as they finish; a resume needs the same pins (commit, v30, job fingerprint, plan, host architecture, sizes)",
+  "no training, no re-tuning, no seed drawn; the roster, registry, champion and gate parameter files are not written; domain/ and env/ untouched"
+ ]
+}

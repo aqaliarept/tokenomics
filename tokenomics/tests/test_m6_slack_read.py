@@ -1,11 +1,12 @@
-"""The capacity slack read's driver (add-capacity-slack-read task 1.3): readings on synthetic rows, validity (D8),
-the size rule, the refusals, the jobs on EXP-0139's selection, and a dry run end to end with an injected job (no
-torch; the real replay is the early check in notes/1.3.md)."""
+"""The capacity slack read's driver (add-capacity-slack-read tasks 1.3 and 1.4): readings on synthetic rows, validity (D8),
+the size rule, the refusals, the jobs on EXP-0139's selection, a dry run end to end with an injected job (no torch;
+the real replay is the early check in notes/1.3.md), and the pinned pre-registration v30 with its refusals (1.4)."""
 
 from __future__ import annotations
 
 import copy
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -297,6 +298,7 @@ def test_a_dry_sizes_file_is_refused_for_a_real_run() -> None:
 
 
 def test_real_runs_refuse(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sr, "PREREG_V30_SHA256", None)  # the unpinned case (v30 is pinned since task 1.4)
     p = sr.real_problems(tmp_path, "", "", "abc", {"horizon": 12})
     text = " ".join(p)
     for want in ("no pinned m6_prereg_v30", "selection.json", "episode_rows.jsonl", "--turn-models", "40-hex",
@@ -316,7 +318,7 @@ def test_real_runs_refuse(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
 def test_a_pinned_v30_that_differs_from_the_code_names_its_sections(tmp_path: Path,
                                                                      monkeypatch: pytest.MonkeyPatch) -> None:
     path = tmp_path / "v30.json"
-    sha = sr.freeze(path)
+    sha = sr.write_prereg(path)
     monkeypatch.setattr(sr, "PREREG_V30_PATH", path)
     monkeypatch.setattr(sr, "PREREG_V30_SHA256", sha)
     assert sr.prereg_problems() == []
@@ -501,3 +503,187 @@ def test_the_registered_recompute_sample_size() -> None:
     jobs = sr.replay_jobs(doc, EXP0139 / sr.SELECTION_FILE, sr.default_plan(), sr.HORIZONS, "", "")
     rows = [{**j, "slack_bounds": "true" if j["slack_bounds"] else "false", "order_ttl": "2"} for j in jobs]
     assert len(sr.resolve_sample(rows, size_of)) == 10
+
+
+# --- task 1.4: the pinned pre-registration v30 and its refusals ---
+
+TURN = str(REPO / "experiments/EXP-0126-m6-turn-imitation-v15/artifacts/models.pt")
+START = str(REPO / "experiments/EXP-0110-m6-stage0/artifacts/start_models.pt")
+needs_models = pytest.mark.skipif(not (_lfs(Path(TURN)) and _lfs(Path(START))),
+                                  reason="EXP-0126 / EXP-0110 checkpoints not pulled (git lfs)")
+CHANGE_DIR = REPO / "openspec/changes/add-capacity-slack-read"
+
+
+def test_prereg_v30_is_pinned_and_holds_the_registered_values() -> None:
+    """The pinned file equals the code's document and holds design.md's, sizing.md's and the decision notes' values."""
+    from tokenomics.eval.provenance import sha256_file
+
+    assert sr.PREREG_V30_SHA256 and sha256_file(str(sr.PREREG_V30_PATH)) == sr.PREREG_V30_SHA256
+    assert sr.prereg_problems() == []
+    d = json.loads(sr.PREREG_V30_PATH.read_text())
+    assert d["format"] == "m6-prereg-v30" and d["change"] == "add-capacity-slack-read"
+    assert d["inputs_sha256"] == {
+        "EXP-0139 artifacts/run/selection.json": "a898dd354ae8c69b715ede95d2d4db9df3f0e4960e67f6875954ae67b388eafe",
+        "EXP-0139 artifacts/run/selection_lock.json": "6ed85782b062c1046d3260a8d17d998ed6fd120aad36381f954f3391d52458b4",
+        "EXP-0139 artifacts/run/episode_rows.jsonl": "93413026657723cbc72d94ea7801b0bc9c7e095220ef022026ad561be08f9c2e"}
+    assert sorted(d["checkpoints_sha256"].values()) == sorted([tr.TURN_MODELS_SHA256, tr.START_MODELS_SHA256])
+    assert tr.TURN_MODELS_SHA256.startswith("c62a3ce8") and tr.START_MODELS_SHA256.startswith("697d94c0")
+    sm = d["sample"]
+    assert (sm["kept"], sm["arms"], sm["ttl"], sm["episodes_per_world"], sm["replicates"], sm["horizons"],
+            sm["replays"]) == ({"12": 48, "42": 24}, ["f40_v15", "k5_rf5"], 2, 2, [0, 1], {"12": 100, "42": 200}, 576)
+    assert d["neutrality"]["timing_fields"] == ["seconds", "finished_at"] and d["neutrality"]["hosts"] == [
+        "x86_64", "amd64"]
+    assert len(d["observer"]["identities"]) == 4 and d["observer"]["trace_format"] == "slack-trace-v1"
+    b = d["bounds"]
+    assert b["order"] == ["F_A", "F_B", "F_C", "F_D"] and b["classes"] == list("ABCDE")
+    assert b["offer"] == {"F_A": "free", "F_B": "free", "F_C": "free+held", "F_D": "max-worked"}
+    assert b["extra_inputs"] == {"F_A": False, "F_B": True, "F_C": True, "F_D": True}
+    assert (b["nest_tol"], b["solver"], len(b["details"])) == (1e-6, "highs-ipm", 9)
+    bs = d["bound_set"]
+    assert bs["default"] == {"worlds": {"12": 48, "42": 24}, "replicates": {"12": [0, 1], "42": [0]}}
+    assert bs["floor"] == {"worlds": {"12": 48, "42": 16}, "replicates": {"12": [0], "42": [0]}}
+    assert bs["cuts"] == ["bounds@42:first16", "bounds@12:replicate0"]
+    r = d["reading"]
+    assert (r["threshold"], r["lead_margin"], r["coordination"], r["capacity"], r["prize_bounds"]) == (
+        0.6, 0.1, ["A", "B", "C"], ["D", "E"], ["F_A", "F_B", "F_C"])
+    assert (r["bootstrap"]["draws"], r["bootstrap"]["interval"]) == (10_000, [0.025, 0.975])
+    assert r["rule"] == sr.READING_RULE and r["not_a_ceiling"] == sr.NOT_A_CEILING and r["d5_note"] == sr.D5_NOTE
+    cfg = d["size_rule"]["config"]
+    assert (cfg["tranche_vcpu_h"], cfg["stop_factor"], cfg["workers"], cfg["setup_seconds"], cfg["plan"]) == (
+        36.0, 1.5, 8, 145.0, bs["default"])
+    assert d["size_rule"]["per_run_limit_vcpu_h"] == 40.0 and "x86 only" in d["size_rule"]["machine"]["architecture"]
+    assert (d["recompute"]["sample"], d["recompute"]["tolerance"]) == ({"12": 4, "42": 1}, 1e-6)
+    assert set(d["code_fingerprints"]) == {"jobs", "observer", "bounds", "validity", "size_rule", "readings"}
+    # the planning assumptions as written in notes/user-decisions.md; the approved decisions
+    notes = " ".join((CHANGE_DIR / "notes/user-decisions.md").read_text().split())
+    assert len(d["planning_assumptions"]) == 4 and all(a in notes for a in d["planning_assumptions"])
+    assert set(d["decisions"]) == {"user_2026-11-29_choice", "director_2026-11-29_tranche",
+                                   "director_2026-11-29_bound_set", "supervisor_2026-11-29_unstable_mixed",
+                                   "supervisor_2026-11-29_prize", "supervisor_2026-11-29_setup",
+                                   "supervisor_2026-11-29_traces", "supervisor_2026-11-29_recompute",
+                                   "supervisor_2026-11-29_recompute_cost", "supervisor_2026-11-29_d5"}
+    assert "not in the size estimate" in d["decisions"]["supervisor_2026-11-29_recompute_cost"]
+
+
+def _other_source(*_a: Any, **_k: Any) -> Any:  # a stand-in with another source than any registered function
+    raise AssertionError("never called")
+
+
+@dataclass
+class _TrancheTwenty(sr.SizeConfig):
+    tranche_vcpu_h: float = 20.0
+
+
+@pytest.mark.parametrize("mod,attr,val,section", [
+    (sr, "SELECTION_SHA256", "f" * 64, "inputs_sha256"), (tr, "TURN_MODELS_SHA256", "f" * 64, "checkpoints_sha256"),
+    (sr, "ARMS", ("f40_v15",), "sample.arms"), (sr, "TTL", 3, "sample.ttl"),
+    (sr, "X86", ("x86_64",), "neutrality.hosts"), (sr, "TIMING_FIELDS", ("seconds",), "neutrality.timing_fields"),
+    (stc, "KIND_OF_ORDER", {}, "observer.kind_of_order"), (stc, "BOUNDS", ("F_B", "F_A", "F_C", "F_D"), "bounds.order"),
+    (stc, "OFFER", {}, "bounds.offer"), (stc, "NEST_TOL", 1e-5, "bounds.nest_tol"),
+    (stc, "SOLVER", "highs-ds", "bounds.solver"), (sr, "BOUND_DETAILS", (), "bounds.details"),
+    (sr, "SIZE_CUTS", ("bounds@12:replicate0", "bounds@42:first16"), "bound_set.cuts"),
+    (sr, "THRESHOLD", 0.5, "reading.threshold"), (sr, "LEAD_MARGIN", 0.05, "reading.lead_margin"),
+    (sr, "BOOTSTRAP_DRAWS", 1000, "reading.bootstrap"), (sr, "STOP_RULE", "", "size_rule.stop"),
+    (sr, "RESOLVE_SAMPLE", {12: 1, 42: 1}, "recompute.sample"), (sr, "RESOLVE_TOL", 1e-3, "recompute.tolerance"),
+    (sr, "PLANNING_ASSUMPTIONS", (), "planning_assumptions"), (sr, "DECISIONS_V30", {}, "decisions"),
+    (sr, "stack_reading", _other_source, "code_fingerprints.readings"),
+    (sr, "neutrality_problems", _other_source, "code_fingerprints.validity"),
+    (sr, "estimate", _other_source, "code_fingerprints.size_rule"),
+    (sr, "play_slack_job", _other_source, "code_fingerprints.jobs"),
+    (tr, "play_ttl_job", _other_source, "code_fingerprints.jobs"),
+    (stc, "SlackObserver", _other_source, "code_fingerprints.observer"),
+    (stc, "_program", _other_source, "code_fingerprints.bounds"),
+    (sr, "SizeConfig", _TrancheTwenty, "size_rule.config")])
+def test_prereg_v30_refuses_a_change_naming_the_section(monkeypatch: pytest.MonkeyPatch, mod: Any, attr: str,
+                                                        val: Any, section: str) -> None:
+    monkeypatch.setattr(mod, attr, val)
+    p = sr.prereg_problems()
+    assert len(p) == 1 and "differs from the code" in p[0] and section in p[0], p
+
+
+def test_an_edited_v30_file_refuses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Unpinned edit -> the pin; re-pinned -> the section; another format."""
+    from tokenomics.eval.provenance import sha256_file
+
+    pre = tmp_path / "v30.json"
+    doc = json.loads(sr.PREREG_V30_PATH.read_text())
+    monkeypatch.setattr(sr, "PREREG_V30_PATH", pre)
+    pre.write_text(json.dumps({**doc, "reading": {**doc["reading"], "threshold": 0.5}}, indent=1, sort_keys=True))
+    assert sr.prereg_problems() == ["m6_prereg_v30.json does not match its pinned SHA-256"]
+    monkeypatch.setattr(sr, "PREREG_V30_SHA256", sha256_file(str(pre)))
+    assert sr.prereg_problems() == ["the v30 pre-registration differs from the code in ['reading.threshold']"]
+    pre.write_text(json.dumps({**doc, "format": "m6-prereg-v29"}))
+    monkeypatch.setattr(sr, "PREREG_V30_SHA256", sha256_file(str(pre)))
+    assert "not a m6-prereg-v30" in sr.prereg_problems()[0]
+
+
+@needs_exp0139
+@needs_models
+def test_freeze_reproduces_the_pinned_file_and_refuses_wrong_inputs(tmp_path: Path) -> None:
+    out = tmp_path / "v30.json"
+    assert sr.freeze(EXP0139, TURN, START, path=out) == sr.PREREG_V30_SHA256
+    assert out.read_bytes() == sr.PREREG_V30_PATH.read_bytes()
+    with pytest.raises(ValueError, match="cannot freeze v30"):
+        sr.freeze(EXP0139, START, START, path=tmp_path / "x.json")
+    with pytest.raises(ValueError, match="cannot freeze v30"):
+        sr.freeze(tmp_path, TURN, START, path=tmp_path / "x.json")
+    assert not (tmp_path / "x.json").exists()
+
+
+@needs_exp0139
+def test_an_input_whose_hash_differs_refuses(tmp_path: Path) -> None:
+    for name in (sr.SELECTION_FILE, sr.LOCK_FILE):
+        (tmp_path / name).symlink_to(EXP0139 / name)
+    (tmp_path / sr.REFERENCE_FILE).write_text("{}\n")
+    p = sr.input_problems(tmp_path)
+    assert len(p) == 1 and p[0].startswith("episode_rows.jsonl: SHA-256") and "differs from the registered" in p[0]
+
+
+@pytest.fixture
+def no_real_play(monkeypatch: pytest.MonkeyPatch) -> None:
+    """For CLI tests of non-dry modes: if a refusal regressed, fail in seconds instead of playing on this box. Only the
+    worker pool is replaced (every job is played through it); it is outside v30's code fingerprints."""
+
+    def stop(*_a: Any, **_k: Any) -> Any:
+        raise AssertionError("a test reached a real run")
+
+    monkeypatch.setattr(sr.ir, "WorkerPool", stop)
+
+
+@needs_exp0139
+@needs_models
+def test_the_cli_refuses_real_modes(tmp_path: Path, no_real_play: None, monkeypatch: pytest.MonkeyPatch,
+                                    capsys: pytest.CaptureFixture[str]) -> None:
+    from tokenomics.eval.provenance import sha256_file
+
+    pinned = sha256_file(str(sr.PREREG_V30_PATH))
+    base = ["--exp0139", str(EXP0139), "--turn-models", TURN, "--start-models", START, "--workers", "1"]
+    commit = ["--source-commit", "a" * 40]
+    assert sr.main(["--mode", "timing", *base, "--out-dir", str(tmp_path / "t")]) == sr.INVALID_EXIT
+    assert "40-hex" in capsys.readouterr().err and not (tmp_path / "t").exists()
+    assert sr.main(["--mode", "run", *base, *commit, "--out-dir", str(tmp_path / "r")]) == sr.INVALID_EXIT
+    assert "--sizes" in capsys.readouterr().err and not (tmp_path / "r").exists()
+    assert sr.main(["--mode", "run", *base, *commit, "--horizon", "12", "--out-dir", str(tmp_path / "r")]) == 2
+    assert "filter" in capsys.readouterr().err and not (tmp_path / "r").exists()
+    assert sr.main(["--mode", "timing", *base, *commit, "--worlds", "12:1", "--out-dir", str(tmp_path / "t")]) == 2
+    assert "filter" in capsys.readouterr().err
+    dry = tmp_path / "timing.json"
+    dry.write_text(json.dumps({"format": sr.TIMING_FORMAT, "dry_run": True}))
+    assert sr.main(["--mode", "size", "--timing", str(dry), "--out-dir", str(tmp_path / "s")]) == 2
+    assert "not a dry run" in capsys.readouterr().err and not (tmp_path / "s" / "sizes.json").exists()
+    with monkeypatch.context() as mp:
+        mp.setattr(sr.platform, "machine", lambda: "aarch64")
+        assert sr.main(["--mode", "timing", *base, *commit, "--out-dir", str(tmp_path / "t")]) == 2
+        assert "not x86" in capsys.readouterr().err
+    with monkeypatch.context() as mp:
+        mp.setattr(sr, "THRESHOLD", 0.5)
+        assert sr.main(["--mode", "timing", *base, *commit, "--out-dir", str(tmp_path / "t")]) == 2
+        assert "reading.threshold" in capsys.readouterr().err
+    with monkeypatch.context() as mp:  # a regressed dry-freeze refusal must never rewrite the registered v30
+        mp.setattr(sr, "PREREG_V30_PATH", tmp_path / "v30_scratch.json")
+        assert sr.main(["--mode", "freeze", "--dry-run", *base]) == 2
+        assert "no dry run" in capsys.readouterr().err and not (tmp_path / "v30_scratch.json").exists()
+    # the guard itself: past every refusal, a real timing would reach the worker pool and fail here, never play
+    with pytest.raises(AssertionError, match="a test reached a real run"):
+        sr.main(["--mode", "timing", *base, *commit, "--out-dir", str(tmp_path / "t")])
+    assert sha256_file(str(sr.PREREG_V30_PATH)) == pinned == sr.PREREG_V30_SHA256  # the registry file untouched

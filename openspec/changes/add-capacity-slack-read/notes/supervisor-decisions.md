@@ -12,3 +12,7 @@
   "cycles in which consumer units were lost" = cycles inside a lost order's window (placement .. placement + TTL,
   clipped); stranded input capacity = Σ end-stock units × the product's per-unit capacity, one level, not recursive,
   smallest over the product's declarers — so it understates work that fed no delivery, and the note says so.
+- 2026-11-29, task 1.4 (before data). Approved: the size rule's setup time is 145 s (EXP-0139's measured ccx33 setup
+  incl. env build + final pull; archived add-ttl-price-read notes/3.1.md "Hetzner x86 finish"). The on-worker
+  recompute (≈ 1.1–1.3 vCPU-h, 10 re-solves incl. two at 42) is not in the size estimate; it fits inside the 1.5×
+  stop margin and is billed in 3.1's ledger row.
