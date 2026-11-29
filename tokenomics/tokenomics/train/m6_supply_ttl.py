@@ -18,7 +18,8 @@ equal the same job played without the observer, in the job: the "twin"; a differ
 consistency (classes sum to the routing tracer per reason; the observer's check counters are zero; it decides on the
 deciding cells, 12 producers at TTL 2 to 4: a required arm failing it there is `invalid`, `f40_v15` is not read; a
 reported-only cell failing it loses its tables only), the recorder's own checks (a failure drops that arm's timing
-tables only), a learned arm whose job fails at TTL 10: not played there (director rulings 2026-11-29). Readings (D4):
+tables only), a learned arm whose job fails at TTL 10 in both the observed and the unobserved play: not played there
+(an observed-only failure is a neutrality difference; director rulings 2026-11-29). Readings (D4):
 the cause at TTL 3 (`leading` /
 `no_single_cause`, a bootstrap over worlds) and the change per class from TTL 2 to 3 and 3 to 4 (`falls` / `level` /
 `rises`). Everything else is reported and never enters `readings`.
@@ -40,7 +41,7 @@ import traceback
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from . import m6_indep_read as ir
 from . import m6_slack_read as sr
@@ -53,7 +54,7 @@ DECIDING_SIZE = 12
 K5, DEF, V15 = ir.BAR, ir.F40_DEF, ir.DECIDING  # k5_rf5, f40_def, f40_v15
 ARMS = (K5, DEF, V15)
 REQUIRED = (K5, DEF)  # D1 / D3
-LEARNED = (DEF, V15)  # D1: a learned arm whose job fails at TTL 10 is not played there
+LEARNED = (DEF, V15)  # D1: a learned arm whose job fails at TTL 10 (twin too) is not played there
 TTLS = (2, 3, 4)  # deciding values
 LIMIT_TTL = 10  # D1: reported only
 ALL_TTLS = (*TTLS, LIMIT_TTL)
@@ -75,6 +76,8 @@ OWN_PREFIXES = ("st_", "ct_", "sc_")  # the observer's, the recorder's and this 
 X86 = sr.X86
 EXP0139, TWIN, NONE = "exp0139", "twin", "none"  # a job's neutrality reference
 JOB_EXTRA = ("sc_reference", "sc_history")  # job fields this read adds (stripped before play)
+# a twin job's failure row: whether the unobserved play failed too (`play_supply_job`, `arm_checks`)
+TWIN_STATUS, TWIN_FAILED, TWIN_PLAYED = "sc_twin_status", "failed", "played"
 RUN_FORMAT, TIMING_FORMAT, SIZES_FORMAT = "m6-supply-ttl-run-v1", "m6-supply-ttl-timing-v1", "m6-supply-ttl-sizes-v1"
 READING_FORMAT, EXIT_FORMAT = "m6-supply-ttl-reading-v1", "m6-supply-ttl-exit-v1"
 RUN_FILE, ROWS_FILE, LIVE_FILE, READING_FILE = ir.RUN_FILE, ir.ROWS_FILE, ir.LIVE_FILE, ir.READING_FILE
@@ -82,7 +85,7 @@ READ_SEGMENT = ir.READ_SEGMENT
 INVALID, INVALID_EXIT, SIZE_EXIT = ir.INVALID, ir.INVALID_EXIT, ir.SIZE_EXIT
 ERROR_EXIT = 1  # an uncaught error (the exit marker carries its traceback)
 PREREG_V32_PATH = Path(__file__).resolve().parent / "registry" / "m6_prereg_v32.json"
-PREREG_V32_SHA256 = "02e19a2bebea1ca8168314036d8f8b66bdbd4e4085666873a89a92a5b713ae3f"  # task 1.4 (empty: every real mode refuses)
+PREREG_V32_SHA256 = "9cde818e1f302ea431a8361cf4a6ec3b0e965414206bbe73fb7f8317e6d7b7a6"  # task 1.4, review round 1 (empty: every real mode refuses)
 PREREG_FORMAT = "m6-prereg-v32"
 
 # D4 (the defaults; v32 freezes them)
@@ -331,14 +334,22 @@ def play_supply_job(job: Mapping[str, Any]) -> dict[str, str]:
     with _observed(observers, int(job["sc_history"])):
         row = tr._stamped(tr.play_ttl_job, base)
     played = time.perf_counter() - t0
+
+    def failed(fail: dict[str, str]) -> dict[str, str]:
+        # the observed play failed: a twin job keeps whether its unobserved play failed too (D1 / D3:
+        # only a failure the twin shows as well is "not played"; observed-only is a neutrality difference)
+        if twin is None:
+            return fail
+        return {**fail, "sc_reference": ref, TWIN_STATUS: TWIN_FAILED if ir.is_failure(twin) else TWIN_PLAYED}
+
     if ir.is_failure(row):
-        return row
+        return failed(row)
     try:
         if len(observers) != 1:
             raise RuntimeError(f"{len(observers)} observers attached, not 1")
         cells = observers[0].cells()
     except Exception as exc:  # noqa: BLE001 - the job's failure row; the run is then invalid
-        return {**job_failure(base, exc).to_dict(), TTL_FIELD: str(job[TTL_FIELD])}
+        return failed({**job_failure(base, exc).to_dict(), TTL_FIELD: str(job[TTL_FIELD])})
     out = {**row, **cells, "sc_reference": ref, "sc_history": str(job["sc_history"]),
            "sc_play_seconds": repr(played)}
     if twin is not None:
@@ -431,26 +442,36 @@ def recorder_problems(rows: Sequence[Mapping[str, Any]]) -> list[str]:
     return [f"{len(p)} rows fail a recorder check, e.g. {p[:2]}"] if p else []
 
 
+def ttl10_unplayable(r: Mapping[str, Any]) -> bool:
+    """D1: a learned arm's failed TTL-10 job whose unobserved twin failed as well (the stack cannot play TTL 10: not
+    played there). An observed-only failure is a neutrality difference (`arm_checks`); the bar never qualifies."""
+    return (ir.is_failure(r) and _arm(r) in LEARNED and _ttl(r) == LIMIT_TTL
+            and r.get(TWIN_STATUS) == TWIN_FAILED)
+
+
 def arm_checks(rows: Sequence[Mapping[str, Any]], jobs: Sequence[Mapping[str, Any]],
                reference: Mapping[Key, Mapping[str, Any]] | None) -> dict[str, dict[str, Any]]:
-    """Per arm in the jobs: failed jobs (a learned arm's at TTL 10 apart: not played there, D1), neutrality on every
-    played row, consistency on its deciding cells (12 producers, TTL 2 to 4), every cell that fails consistency with
+    """Per arm in the jobs: failed jobs (a learned arm's at TTL 10 whose twin failed too apart: not played there, D1;
+    an observed play that failed while its twin played is a neutrality difference), neutrality on every played row, consistency on its deciding cells (12 producers, TTL 2 to 4), every cell that fails consistency with
     its check (`cells`; a reported-only cell's tables are dropped), and the recorder's checks."""
     expected = {tr.key(j): str(j["sc_reference"]) for j in jobs}
     size_of = {tr.key(j): int(j["size"]) for j in jobs}
     out: dict[str, dict[str, Any]] = {}
     for arm in [a for a in ARMS if any(j["arm"] == a for j in jobs)]:
         fails = [r for r in rows if ir.is_failure(r) and _arm(r) == arm]
-        t10 = [r for r in fails if arm in LEARNED and _ttl(r) == LIMIT_TTL]
+        t10 = [r for r in fails if ttl10_unplayable(r)]
+        observed_only = [r for r in fails if r.get(TWIN_STATUS) == TWIN_PLAYED]
         played = [r for r in rows if not ir.is_failure(r) and _arm(r) == arm]
         cells: dict[tuple[int, int], list[Mapping[str, Any]]] = {}
         for r in played:
             cells.setdefault((int(size_of.get(tr.key(r), r.get("size") or DECIDING_SIZE)), _ttl(r)), []).append(r)
         bad_cells = {c: q for c, rs in sorted(cells.items()) if (q := consistency_problems(rs))}
-        out[arm] = {"failures": [_fail_text(r) for r in fails if r not in t10],
+        out[arm] = {"failures": [_fail_text(r) for r in fails if r not in t10 and r not in observed_only],
                     "ttl10_not_played": [_fail_text(r) for r in t10],
                     "ttl10_rows": sum(_ttl(r) == LIMIT_TTL for r in played),
-                    "neutrality": neutrality_problems(played, expected, reference),
+                    "neutrality": neutrality_problems(played, expected, reference) + (
+                        [f"{len(observed_only)} jobs' observed play failed while the unobserved twin played, e.g. "
+                         f"{_fail_text(observed_only[0])}"] if observed_only else []),
                     "consistency": consistency_problems([r for c, rs in cells.items() if deciding_cell(*c)
                                                          for r in rs]),
                     "cells": {cell_name(*c): q for c, q in bad_cells.items()},
@@ -489,11 +510,11 @@ def read_problems(rows: Sequence[Mapping[str, Any]], jobs: Sequence[Mapping[str,
                   reference: Mapping[Key, Mapping[str, Any]] | None) -> tuple[list[str], dict[str, dict[str, Any]]]:
     """The whole run (D3): a missing / doubled / foreign row, a row of another horizon or lacking a registered field,
     a digest that differs across arms, TTLs or replicates (`m6_ttl_read.rows_problems`), and the arm-level outcome. A
-    learned arm's failed TTL-10 jobs are taken out (its TTL-10 keys may then miss). Returns (invalid problems,
+    learned arm's TTL-10 jobs failed in both plays are taken out (its TTL-10 keys may then miss). Returns (invalid problems,
     per-arm status)."""
     checks = arm_checks(rows, jobs, reference)
     skip = {a for a, c in checks.items() if c["ttl10_not_played"]}
-    kept = [r for r in rows if not (ir.is_failure(r) and _arm(r) in skip and _ttl(r) == LIMIT_TTL)]
+    kept = [r for r in rows if not ttl10_unplayable(r)]
     have = {tr.key(r) for r in kept}
     expected = {tr.key(j): int(j["horizon"]) for j in jobs}
     expected = {k: h for k, h in expected.items() if not (k[3] in skip and k[4] == str(LIMIT_TTL) and k not in have)}
@@ -1143,8 +1164,9 @@ def run_timing(out_dir: str | Path, *, exp0139: str | Path, turn_models: str, st
                sizes: Sequence[int] | None = None, job_fn: JobFn = play_supply_job,
                log: Callable[[str], None] = print) -> int:
     """`timing.json`: per size, arm and TTL the observed and the plain seconds; the timed rows checked (twins, EXP-0139
-    where it holds the key, consistency). A learned arm whose TTL-10 job fails is recorded as not playing TTL 10;
-    any other failure, a missing cell or a check: exit 2."""
+    where it holds the key, consistency). A learned arm whose TTL-10 job fails in both the observed and the
+    unobserved play is recorded as not playing TTL 10; an observed-only failure (a neutrality difference), any other
+    failure, a missing cell or a check: exit 2."""
     filters = _filters(horizon=horizon, sizes=sizes)
     if not dry_run:
         ir.refuse(real_problems(exp0139, turn_models, start_models, source_commit, filters))
@@ -1359,7 +1381,9 @@ D3_RULES = (
     "the chain timing recorder's own checks (its b2 units equal to the observer's; placement equal to first seen) are "
     "not consistency: a failure drops that arm's timing tables, names the check, and leaves the reading and "
     "validity alone",
-    "a learned arm's failed job at TTL 10: not played at TTL 10, the run stays valid; k5_rf5's: invalid",
+    "a learned arm's job at TTL 10 failing in both the observed and the unobserved (twin) play: not played at TTL 10, "
+    "the run stays valid; failing in the observed play only while the twin played: a neutrality difference, invalid "
+    "(timing too); k5_rf5's failure: invalid",
     "a failed job elsewhere, an observation or action outside its space, a missing, doubled or foreign row, a row of "
     "another horizon or lacking a registered field, a demand or shock digest differing across arms, TTLs or "
     "replicates: invalid",
@@ -1434,7 +1458,12 @@ def code_fingerprints() -> dict[str, str]:
 
 def observer_fingerprint() -> str:
     """`eval/supply_trace.py`'s observer and classes as this read runs them: the observer, its helpers, the
-    consistency check, the history rule, the routing tracer the classes sum to, and the class / counter constants."""
+    consistency check, the history rule, the routing tracer the classes sum to (with its module-level helpers), the
+    domain functions both call (`makeable_qty_now` and what it runs, `order_kind`), and the class / counter / reason
+    constants."""
+    from ..domain import metrics as dm
+    from ..domain import producing_agent as pa
+    from ..domain import system as ds
     from ..eval import routing_trace as rt
     from ..eval import supply_trace as st
 
@@ -1444,8 +1473,24 @@ def observer_fingerprint() -> str:
               "INFO_COUNTERS": list(st.INFO_COUNTERS), "PC_FIELDS": list(st.PC_FIELDS),
               "PCX_FIELDS": list(st.PCX_FIELDS), "ST_COLUMNS": list(st.ST_COLUMNS),
               "INV_KIND": {str(k): v for k, v in st._INV_KIND.items()}, "LOSS_REASONS": list(rt.LOSS_REASONS),
-              "FAIL_TTL_OUTAGE": rt.FAIL_TTL_OUTAGE}
-    code = ir._sources([st.SupplyObserver, st._fits, st.history_cycles_for, st.consistency, rt.RoutingTracer])
+              "FAIL_TTL_OUTAGE": rt.FAIL_TTL_OUTAGE,
+              # review round 1: the reason constants supply_trace imports from the domain, its own LATE_HB, and the
+              # routing tracer's module constants
+              "LATE_HB": st.LATE_HB,
+              "DOMAIN_REASONS": {n: getattr(pa, n) for n in ("FAIL_DROPPED", "FAIL_TTL", "REJECT_DECLINED",
+                                                              "REJECT_DISPLACED", "REJECT_NO_FIT", "REJECT_OUTAGE")},
+              "ST_DOMAIN_REASONS": [st.FAIL_DROPPED, st.FAIL_TTL, st.REJECT_DECLINED, st.REJECT_DISPLACED,
+                                    st.REJECT_NO_FIT, st.REJECT_OUTAGE],
+              "RT": {"CONSUMER": rt.CONSUMER, "PRODUCER": rt.PRODUCER, "REJECT_REASONS": list(rt.REJECT_REASONS),
+                     "FAIL_REASONS": list(rt.FAIL_REASONS), "INPUTS_SHORT": rt.INPUTS_SHORT,
+                     "INPUTS_OK": rt.INPUTS_OK, "MIN_ROUTED_UNITS": rt.MIN_ROUTED_UNITS,
+                     "ROUTED_KINDS": list(rt.ROUTED_KINDS), "COMPLETED": rt.COMPLETED, "FAIL_TTL": rt.FAIL_TTL}}
+    code = ir._sources([st.SupplyObserver, st._fits, st.history_cycles_for, st.consistency, rt.RoutingTracer,
+                        # review round 1: the code the observer and the tracer call outside their classes
+                        dm.makeable_qty_now, dm.complete_qty_now, dm.capacity_makeable_qty, dm.input_makeable_qty,
+                        dm._available_capacity, ds.order_kind,
+                        rt._Counts, rt.order_class, rt.herfindahl, rt.lead_receiver, rt.concurrent_top_share,
+                        rt.share_tv, rt._shares, rt._weighted_median, rt.history_dispersion])
     return hashlib.sha256(f"{code}:{json.dumps(consts, sort_keys=True)}".encode()).hexdigest()
 
 
@@ -1473,8 +1518,12 @@ def registered_prereg_v32() -> dict[str, Any]:
                    "arms": list(ARMS), "required": list(REQUIRED), "paths": dict(PATHS),
                    "ttls": list(TTLS), "deciding_cells": "12 producers at TTL 2, 3 and 4",
                    "limit_ttl": {"ttl": LIMIT_TTL, "reported_only": True, "arms": list(ARMS), "must_play": K5,
-                                 "learned_arms": "played unless their timing job fails there (then planned without "
-                                                 "TTL 10); a failed TTL-10 job in the run: not played there"},
+                                 "learned_arms": list(LEARNED),
+                                 "learned_arms_rule": "played unless their timing job fails there in both the observed "
+                                                      "and the unobserved play (then planned without TTL 10); a "
+                                                      "TTL-10 job of the run failing in both: not played there; an "
+                                                      "observed play failing while its twin played: a neutrality "
+                                                      "difference (invalid), in timing too; the bar failing: invalid"},
                    "reported_42": {k: list(v) for k, v in REPORTED_42.items()},
                    "episodes_per_world": EPISODES_PER_WORLD, "replicates": list(REPLICATES),
                    "horizons": {str(s): h for s, h in HORIZONS.items()},
@@ -1583,13 +1632,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     a = ap.parse_args(argv)
     if a.mode != "freeze" and not a.out_dir:
         ap.error(f"--mode {a.mode} needs --out-dir")
+
+    def arg_error(msg: str) -> NoReturn:
+        """An argument error once the mode and the out dir are known: the exit marker first (a watchdog waits on
+        it; review round 1), then argparse's exit 2."""
+        if a.out_dir:
+            write_exit_marker(a.out_dir, a.mode, INVALID_EXIT, f"argument error: {msg}")
+        ap.error(msg)
+
     if a.mode in ("timing", "run", "recompute", "freeze") and not a.exp0139:
-        ap.error(f"--mode {a.mode} needs --exp0139")
-    worlds = ir._sizes_arg(a.worlds)
+        arg_error(f"--mode {a.mode} needs --exp0139")
+    try:
+        worlds = ir._sizes_arg(a.worlds)
+        ttls = [int(x) for x in a.ttls.split(",") if x] if a.ttls else None
+    except ValueError as exc:
+        arg_error(f"--worlds / --ttls: {exc}")
     arms = [x for x in a.arms.split(",") if x] if a.arms else None
     if arms and set(arms) - set(ARMS):
-        ap.error(f"--arms: unknown {sorted(set(arms) - set(ARMS))}")
-    ttls = [int(x) for x in a.ttls.split(",") if x] if a.ttls else None
+        arg_error(f"--arms: unknown {sorted(set(arms) - set(ARMS))}")
     if a.out_dir:
         marker_path(a.out_dir, a.mode).unlink(missing_ok=True)  # a stale marker must not end a new session
     code, error = ERROR_EXIT, None

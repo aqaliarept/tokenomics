@@ -243,27 +243,55 @@ def test_v15_failing_neutrality_is_invalid() -> None:
     assert doc["reading"] == m.INVALID and any(p.startswith("f40_v15: neutrality") for p in doc["invalid"])
 
 
-def _fail(row: Mapping[str, str]) -> dict[str, str]:
-    return {"scope": "job", "check": "observation_space", "error_type": "ContractViolation", "message": "out of space",
-            "world": row["world"], "episode": row["episode"], "subject": row["arm"], "replicate": row["replicate"],
-            tr.TTL_FIELD: row[tr.TTL_FIELD]}
+def _fail(row: Mapping[str, str], twin: str | None = None) -> dict[str, str]:
+    """A job's failure row; `twin` = what its unobserved twin did (`TWIN_FAILED` / `TWIN_PLAYED`; None: no twin)."""
+    r = {"scope": "job", "check": "observation_space", "error_type": "ContractViolation", "message": "out of space",
+         "world": row["world"], "episode": row["episode"], "subject": row["arm"], "replicate": row["replicate"],
+         tr.TTL_FIELD: row[tr.TTL_FIELD]}
+    if twin is not None:
+        r.update({"sc_reference": m.TWIN, m.TWIN_STATUS: twin})
+    return r
 
 
-def test_learned_arm_failing_at_ttl10_is_not_played_there() -> None:
+@pytest.mark.parametrize("arm", [m.DEF, m.V15])
+def test_learned_arm_failing_at_ttl10_in_both_plays_is_not_played_there(arm: str) -> None:
+    rows, jobs, ref, meta = _synthetic(_base_units)
+    i = next(i for i, r in enumerate(rows) if r["arm"] == arm and r[tr.TTL_FIELD] == "10")
+    rows[i] = _fail(rows[i], m.TWIN_FAILED)
+    doc = _reading(rows, jobs, ref, meta)
+    assert doc["reading"] == "valid", doc["invalid"]
+    assert doc["arms"][arm]["ttl10"] == m.NOT_PLAYED and doc["readings"][arm]["status"] == m.READ
+    assert "10" not in doc["reported"]["12"]["side_effects"][arm]
+
+
+@pytest.mark.parametrize("arm", [m.K5, m.DEF, m.V15])
+def test_observer_only_failure_at_ttl10_is_a_neutrality_difference(arm: str) -> None:
+    """Review round 1: the observed play failed while its unobserved twin played -> invalid, never "not played"."""
+    rows, jobs, ref, meta = _synthetic(_base_units)
+    i = next(i for i, r in enumerate(rows) if r["arm"] == arm and r[tr.TTL_FIELD] == "10")
+    rows[i] = _fail(rows[i], m.TWIN_PLAYED)
+    doc = _reading(rows, jobs, ref, meta)
+    assert doc["reading"] == m.INVALID
+    assert any("neutrality" in p and "twin played" in p for p in doc["invalid"]), doc["invalid"]
+    problems, status = m.read_problems(rows, jobs, ref)
+    assert status[arm]["ttl10_failures"] == [] and "neutrality" in status[arm]["failing"]
+
+
+def test_a_failure_without_its_twin_status_is_no_not_played() -> None:
+    """Only a failure the twin shows too means "not played": a failed TTL-10 row that does not say so is a failure."""
     rows, jobs, ref, meta = _synthetic(_base_units)
     i = next(i for i, r in enumerate(rows) if r["arm"] == m.DEF and r[tr.TTL_FIELD] == "10")
     rows[i] = _fail(rows[i])
-    doc = _reading(rows, jobs, ref, meta)
-    assert doc["reading"] == "valid", doc["invalid"]
-    assert doc["arms"][m.DEF]["ttl10"] == m.NOT_PLAYED and doc["readings"][m.DEF]["status"] == m.READ
-    assert "10" not in doc["reported"]["12"]["side_effects"][m.DEF]
+    assert _reading(rows, jobs, ref, meta)["reading"] == m.INVALID
 
 
 def test_bar_failing_at_ttl10_or_a_job_elsewhere_is_invalid() -> None:
-    rows, jobs, ref, meta = _synthetic(_base_units)
-    i = next(i for i, r in enumerate(rows) if r["arm"] == m.K5 and r[tr.TTL_FIELD] == "10")
-    rows[i] = _fail(rows[i])
-    assert _reading(rows, jobs, ref, meta)["reading"] == m.INVALID
+    for twin in (m.TWIN_FAILED, m.TWIN_PLAYED):  # the bar failing at TTL 10 is invalid whatever its twin did
+        rows, jobs, ref, meta = _synthetic(_base_units)
+        i = next(i for i, r in enumerate(rows) if r["arm"] == m.K5 and r[tr.TTL_FIELD] == "10")
+        rows[i] = _fail(rows[i], twin)
+        doc = _reading(rows, jobs, ref, meta)
+        assert doc["reading"] == m.INVALID and doc["arms"][m.K5]["ttl10_failures"] == []
     rows, jobs, ref, meta = _synthetic(_base_units)
     i = next(i for i, r in enumerate(rows) if r["arm"] == m.V15 and r[tr.TTL_FIELD] == "3")
     rows[i] = _fail(rows[i])
@@ -659,6 +687,102 @@ def test_exit_marker_on_refusal_and_on_success(tmp_path: Path) -> None:
     assert json.loads((tmp_path / "s" / "sizes.json").read_text())["run"] is True
 
 
+def test_exit_marker_on_an_argument_error(tmp_path: Path) -> None:
+    """Review round 1: an argument error once --mode and --out-dir are known still leaves `<mode>.exit` (exit 2)."""
+    out = tmp_path / "t"
+    with pytest.raises(SystemExit) as e:
+        m.main(["--mode", "timing", "--out-dir", str(out)])  # no --exp0139
+    assert e.value.code == 2
+    mk = json.loads((out / "timing.exit").read_text())
+    assert mk["exit_code"] == 2 and mk["mode"] == "timing" and "needs --exp0139" in mk["error"]
+    with pytest.raises(SystemExit):
+        m.main(["--mode", "run", "--exp0139", str(tmp_path), "--out-dir", str(out), "--arms", "nope"])
+    assert "--arms: unknown" in json.loads((out / "run.exit").read_text())["error"]
+    with pytest.raises(SystemExit):
+        m.main(["--mode", "run", "--exp0139", str(tmp_path), "--out-dir", str(out), "--ttls", "x"])
+    assert json.loads((out / "run.exit").read_text())["error"].startswith("argument error: --worlds / --ttls")
+
+
+# --- one job: the observed play failing while its twin played (review round 1) ---
+
+
+class _FakeObserver:
+    def __init__(self, raise_cells: bool) -> None:
+        self.raise_cells = raise_cells
+
+    def cells(self) -> dict[str, str]:
+        if self.raise_cells:
+            raise RuntimeError("observer broke")
+        return {"st_x": "1.0"}
+
+
+def _play_with(monkeypatch: pytest.MonkeyPatch, *, twin_fails: bool, observed_fails: bool,
+               cells_raise: bool = False, ref: str = m.TWIN) -> dict[str, str]:
+    import contextlib
+
+    state = {"observed": False}
+    job = {"world": "w00", "episode": 100, "subject": m.DEF, "arm": m.DEF, "replicate": 0, "size": 12,
+           "horizon": 100, tr.TTL_FIELD: 10, "sc_reference": ref, "sc_history": 12}
+
+    def play(j: Mapping[str, Any]) -> dict[str, str]:
+        assert "sc_reference" not in j and "sc_history" not in j  # this read's fields are stripped
+        r = _row("w00", 100, 0, m.DEF, 10, {"b2_late": 5.0}, ref)
+        r = {k: v for k, v in r.items() if not k.startswith(m.OWN_PREFIXES)}
+        if state["observed"] and observed_fails or not state["observed"] and twin_fails:
+            return _fail(r)
+        return r
+
+    @contextlib.contextmanager
+    def observed(observers: list[Any], history: int) -> Any:
+        state["observed"] = True
+        observers.append(_FakeObserver(cells_raise))
+        try:
+            yield
+        finally:
+            state["observed"] = False
+
+    monkeypatch.setattr(tr, "play_ttl_job", play)
+    monkeypatch.setattr(m, "_observed", observed)
+    return m.play_supply_job(job)
+
+
+def test_play_supply_job_keeps_whether_the_twin_failed_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    r = _play_with(monkeypatch, twin_fails=False, observed_fails=True)
+    assert m.ir.is_failure(r) and r[m.TWIN_STATUS] == m.TWIN_PLAYED and r["sc_reference"] == m.TWIN
+    r = _play_with(monkeypatch, twin_fails=False, observed_fails=False, cells_raise=True)
+    assert m.ir.is_failure(r) and r[m.TWIN_STATUS] == m.TWIN_PLAYED and "observer broke" in r["message"]
+    r = _play_with(monkeypatch, twin_fails=True, observed_fails=True)
+    assert m.ir.is_failure(r) and r[m.TWIN_STATUS] == m.TWIN_FAILED
+    assert m.ttl10_unplayable({**r, "subject": m.DEF})
+    r = _play_with(monkeypatch, twin_fails=False, observed_fails=True, ref=m.EXP0139)  # no twin: nothing to keep
+    assert m.ir.is_failure(r) and m.TWIN_STATUS not in r
+    r = _play_with(monkeypatch, twin_fails=False, observed_fails=False)
+    assert not m.ir.is_failure(r) and json.loads(r["sc_twin_diff"]) == []
+
+
+@needs_exp0139
+@pytest.mark.parametrize(("arm", "twin", "code", "plays10"), [
+    (m.DEF, m.TWIN_PLAYED, m.INVALID_EXIT, True),  # observer-only failure: a neutrality difference
+    (m.V15, m.TWIN_PLAYED, m.INVALID_EXIT, True),
+    (m.DEF, m.TWIN_FAILED, 0, False),  # both failed: the learned arm does not play TTL 10
+    (m.K5, m.TWIN_FAILED, m.INVALID_EXIT, True),  # the bar failing: invalid
+])
+def test_timing_ttl10_failure_rule(tmp_path: Path, arm: str, twin: str, code: int, plays10: bool) -> None:
+    def job(j: Mapping[str, Any]) -> dict[str, str]:
+        r = _fake_job(j)
+        if j["arm"] == arm and int(j[tr.TTL_FIELD]) == m.LIMIT_TTL:
+            return _fail(r, twin)
+        return r
+
+    got = m.run_timing(tmp_path, exp0139=EXP0139, turn_models="T", start_models="S", dry_run=True, horizon=12,
+                       sizes=[12], job_fn=job, log=lambda s: None)
+    doc = json.loads((tmp_path / "timing.json").read_text())
+    assert got == code, doc["invalid"]
+    assert (arm in doc["ttl10_arms"]) is plays10
+    if twin == m.TWIN_PLAYED:
+        assert any("neutrality" in p and "twin played" in p for p in doc["invalid"]), doc["invalid"]
+
+
 # --- run -> resume -> recompute end to end (injected job function, dry run) ---
 
 
@@ -708,6 +832,8 @@ def test_v32_equals_its_pin_and_the_code(monkeypatch: pytest.MonkeyPatch) -> Non
     assert doc["format"] == m.PREREG_FORMAT
     assert doc["sample"]["required"] == ["k5_rf5", "f40_def"] and set(doc["sample"]["paths"]) == set(m.ARMS)
     assert doc["sample"]["limit_ttl"]["reported_only"] is True and doc["sample"]["limit_ttl"]["must_play"] == m.K5
+    assert doc["sample"]["limit_ttl"]["learned_arms"] == [m.DEF, m.V15] == list(m.LEARNED)
+    assert any("observed play only while the twin played" in x for x in doc["checks"])
     assert doc["reading"]["classes"] == list(m.CLASS_ORDER) and len(doc["reading"]["classes"]) == 9
     assert (doc["reading"]["top_frequency"], doc["reading"]["lead_margin"], doc["reading"]["floor_se"]) == (
         0.90, 0.10, 3.0)
@@ -729,6 +855,13 @@ def test_v32_names_an_edit_of_the_observer_or_the_recorder(monkeypatch: pytest.M
     assert m.prereg_problems() == ["the v32 pre-registration differs from the code in ['code_fingerprints.observer']"]
     monkeypatch.setattr(st, "PC_FIELDS", st.PC_FIELDS[:-1])
     assert m.prereg_problems() == []
+    monkeypatch.setattr(st, "LATE_HB", "st_b2_other")  # review round 1: the constants the observer uses
+    assert m.prereg_problems() == ["the v32 pre-registration differs from the code in ['code_fingerprints.observer']"]
+    monkeypatch.undo()
+    monkeypatch.setattr(m, "BOOTSTRAP_DRAWS", 10_000)
+    monkeypatch.setattr(m, "LEARNED", (m.DEF,))  # the learned set is in the document
+    assert m.prereg_problems() == ["the v32 pre-registration differs from the code in ['sample.limit_ttl']"]
+    monkeypatch.setattr(m, "LEARNED", (m.DEF, m.V15))
     monkeypatch.setattr(m, "chain_timing_fingerprint", lambda: "0" * 64)
     assert m.prereg_problems() == [
         "the v32 pre-registration differs from the code in ['code_fingerprints.chain_timing']"]

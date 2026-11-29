@@ -11,18 +11,18 @@
   "f40_v15 failing consistency on a deciding cell: not read, with the failing check; the run stays valid; f40_v15 with a failed job: invalid; f40_v15 is judged on the deciding cells only",
   "a cell failing consistency (size, arm, TTL) has its tables dropped with the failing check named; on a reported-only cell (TTL 10, 42 producers) of any arm that is all it does: validity and the 12-producer TTL 2-4 reading stay as they are",
   "the chain timing recorder's own checks (its b2 units equal to the observer's; placement equal to first seen) are not consistency: a failure drops that arm's timing tables, names the check, and leaves the reading and validity alone",
-  "a learned arm's failed job at TTL 10: not played at TTL 10, the run stays valid; k5_rf5's: invalid",
+  "a learned arm's job at TTL 10 failing in both the observed and the unobserved (twin) play: not played at TTL 10, the run stays valid; failing in the observed play only while the twin played: a neutrality difference, invalid (timing too); k5_rf5's failure: invalid",
   "a failed job elsewhere, an observation or action outside its space, a missing, doubled or foreign row, a row of another horizon or lacking a registered field, a demand or shock digest differing across arms, TTLs or replicates: invalid",
   "real runs on x86 only (host_arch recorded and pinned for a resume)"
  ],
  "code_fingerprints": {
   "chain_timing": "bcc9b525863c94f7ad57d8f2d4d88e8548b15673322739542d6541d6747f7405",
-  "jobs": "5513f3275c66a62284abf85a698650b3bd091be73e2dea0cf2d7c83371158bc0:c54dc3fe4cd06895a166adb8d51c0bbab610519a6c81aa67854bfde210fbf0e0:7af722562c5e22df7168e18a1ffa1a5c3da87c8188cbbdb79bcfcfc5c17ba7fb",
-  "observer": "236687cd4a8c06f1d8390af64606a9332818560e7c8a2bac88097e0140d17f37",
+  "jobs": "9651c2b9ddf1bc7ad455146e1de40db659d95310703fe585f2e8d095e8188d50:c54dc3fe4cd06895a166adb8d51c0bbab610519a6c81aa67854bfde210fbf0e0:7af722562c5e22df7168e18a1ffa1a5c3da87c8188cbbdb79bcfcfc5c17ba7fb",
+  "observer": "9040dc7476b44e2c3b8c535333e1a27edafbcf3988bdcbc361cbb04602e0fc51",
   "readings": "28bdecf39355c1c1d430ed29fb78fd696b793fb81ed2230e58d673b00e409f30",
   "reported": "cf2396fc1ee59c8669537ca4a4b6c67e708b3b40d7d72a5c39c9719ab7a49b12",
   "size_rule": "aed7ed24e5f333b67a422632784d9738cb979def11c2ed673c24b0a2b47d3068",
-  "validity": "9eebdd66ee2469b2297a975fb242d67da66a31c461888dcb944467b9778bcd55"
+  "validity": "9d82e025523b1c5e949e41861c5b16a712ed6284be2f6830f0bb2552d5970d37"
  },
  "domain": {
   "default_order_ttl": 2,
@@ -259,7 +259,11 @@
     "f40_def",
     "f40_v15"
    ],
-   "learned_arms": "played unless their timing job fails there (then planned without TTL 10); a failed TTL-10 job in the run: not played there",
+   "learned_arms": [
+    "f40_def",
+    "f40_v15"
+   ],
+   "learned_arms_rule": "played unless their timing job fails there in both the observed and the unobserved play (then planned without TTL 10); a TTL-10 job of the run failing in both: not played there; an observed play failing while its twin played: a neutrality difference (invalid), in timing too; the bar failing: invalid",
    "must_play": "k5_rf5",
    "reported_only": true,
    "ttl": 10
