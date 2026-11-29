@@ -28,6 +28,9 @@
   could have been made after the order appeared", with labels `within_window` / `made_ahead` / `mixed` and the
   same interval rule. r = (B1 + B2) / B is reported with the structural fact. This is a change of the reading
   rule before the freeze, after seeing two worlds of the sample; the reason is the recipes, not those values.
+- 2026-11-29 (**user**, asked in the director thread after EXP-0141's report): **"Push + archive
+  (Recommended)"** for this change. The next step was already chosen: add-supply-cause-by-ttl, with TTL 10 as
+  its reported limit case.
 - **Planning assumptions the user has not been asked about** (raise them if they matter):
   - The reactive part is divided in two: a purchase decided after the order was routed (input made in the
     order's second cycle) and one decided in the order's first cycle from open demand. The user was told of one
