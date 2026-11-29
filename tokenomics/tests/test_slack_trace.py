@@ -328,6 +328,7 @@ def test_atlas_episode_both_paths_lost_units_equal_the_tracer(turns: bool) -> No
     assert tr["completed"] and tr["deliveries"] and tr["end_stock"] and tr["demand"]
     for r in tr["lost"]:
         assert r[2] <= r[3] <= r[2] + tr["ttl"]  # resolved inside its window
+    _bounds_check(tr)
 
 
 def test_reattached_after_every_reset() -> None:
@@ -460,3 +461,244 @@ def test_learned_and_bar_rows_equal_with_and_without_the_observer() -> None:
             assert pending > 0 and stc.lost_units(trace) > 0
         else:
             assert pending == 0
+        _bounds_check(trace)  # the four bounds solve and nest on the read job path
+
+
+# --- slack bounds (task 1.2, design D4) on hand-built traces ---
+#
+# Products: 1 primal (consumer); 2 composite = 1 x product 3 + capacity; 3 primal input;
+# 4 composite = 1 x product 5; 5 composite input = 1 x product 6; 6, 7, 8 primal. One capacity type "c",
+# one unit of it per unit of every product.
+
+SHEETS = {1: [], 2: [[3, 1]], 3: [], 4: [[5, 1]], 5: [[6, 1]], 6: [], 7: [], 8: []}
+
+
+def _bounds_check(trace: dict) -> stc.SlackResult:
+    res = stc.slack_bounds(trace)
+    assert res.problems == [], res.problems
+    assert all(b.status == stc.OPTIMAL for b in res.bounds.values())
+    assert res.classes is not None and min(res.classes.values()) >= 0
+    assert sum(res.classes.values()) == pytest.approx(res.lost)
+    assert res.lost == stc.lost_units(trace)
+    for n, b in res.bounds.items():  # the size the size rule reads is the program solved
+        assert stc.lp_size(trace, n) == (b.variables, b.rows, b.nonzeros)
+    return res
+
+
+def cap_rows(pid: str, cycles: Sequence[int], cap: int = 10, mx: int | None = None,
+             worked: int = 0, held: int = 0, outage: bool = False) -> list[list[Any]]:
+    mx = cap if mx is None else mx
+    return [[t, pid, "c", cap, mx, worked, 0, 0, held, cap - worked - held, outage]
+            for t in cycles]
+
+
+def make_trace(produces: dict[str, list[int]], capacity: list[list[Any]],
+               lost: Sequence[tuple[int, int, int]],
+               stock: Sequence[tuple[int, str, int, int]] = (), ttl: int = 1) -> dict[str, Any]:
+    """A trace in the observer's schema; `lost` = (product, placement, lost units) per order,
+    `stock` = (cycle, producer, product, units) right after `produce`."""
+    cycles = sorted({r[0] for r in capacity})
+    sheets = [[x, {"c": 1}, [list(i) for i in SHEETS[x]]] for x in sorted(SHEETS)]
+    producers = {pid: {"produces": sorted(xs), "sheets": sheets} for pid, xs in produces.items()}
+    tr = {"format": stc.TRACE_FORMAT, "ttl": ttl, "cycles": len(cycles), "producers": producers,
+          "capacity": capacity, "stock": [list(s) for s in stock],
+          "lost": [[f"o{n}", x, p, p + ttl, q, q] for n, (x, p, q) in enumerate(lost)],
+          "problems": []}
+    assert stc.capacity_problems(tr) == []
+    return tr
+
+
+def values(res: stc.SlackResult) -> dict[str, float]:
+    return {n: round(float(b.value), 6) for n, b in res.bounds.items()}  # type: ignore[arg-type]
+
+
+CYC = (1, 2, 3)
+
+
+def trace_a() -> dict[str, Any]:  # free capacity and leftover stock in the window
+    return make_trace({"a": [2]}, cap_rows("a", CYC, worked=5), [(2, 1, 4)],
+                      stock=[(t, "a", 3, 10) for t in CYC])
+
+
+def trace_b(upstream_free_at: int = 1) -> dict[str, Any]:  # no stock; idle upstream earlier
+    rows = cap_rows("a", CYC, worked=5)
+    rows += [r for t in CYC for r in cap_rows("u", [t], worked=5 if t == upstream_free_at else 10)]
+    return make_trace({"a": [2], "u": [3]}, rows, [(2, 1, 4)])
+
+
+def trace_c() -> dict[str, Any]:  # the capacity held by a waiting reservation
+    return make_trace({"a": [1]}, cap_rows("a", CYC, worked=6, held=4), [(1, 1, 3)])
+
+
+def trace_d() -> dict[str, Any]:  # capacity missing against the maximum
+    return make_trace({"a": [1]}, cap_rows("a", CYC, cap=6, mx=10, worked=6), [(1, 1, 3)])
+
+
+def trace_e() -> dict[str, Any]:  # every unit of capacity worked at max
+    return make_trace({"a": [1]}, cap_rows("a", CYC, worked=10), [(1, 1, 3)])
+
+
+@pytest.mark.parametrize("build,cls,units", [
+    (trace_a, "A", 4), (trace_b, "B", 4), (trace_c, "C", 3), (trace_d, "D", 3), (trace_e, "E", 3)])
+def test_each_class_in_isolation(build: Callable[[], dict], cls: str, units: int) -> None:
+    res = _bounds_check(build())
+    assert res.classes == {c: (float(units) if c == cls else 0.0) for c in stc.CLASSES}
+
+
+def test_the_chain_values_of_the_isolated_classes() -> None:
+    assert values(_bounds_check(trace_a())) == {stc.F_A: 4, stc.F_B: 4, stc.F_C: 4, stc.F_D: 4}
+    assert values(_bounds_check(trace_b())) == {stc.F_A: 0, stc.F_B: 4, stc.F_C: 4, stc.F_D: 4}
+    assert values(_bounds_check(trace_c())) == {stc.F_A: 0, stc.F_B: 0, stc.F_C: 3, stc.F_D: 3}
+    assert values(_bounds_check(trace_d())) == {stc.F_A: 0, stc.F_B: 0, stc.F_C: 0, stc.F_D: 3}
+
+
+def test_extra_capacity_is_capped_by_what_the_bound_offers() -> None:
+    # 2 free per cycle over a 2-cycle window: at most 4 of 9 lost units
+    tr = make_trace({"a": [1]}, cap_rows("a", CYC, worked=8), [(1, 1, 9)])
+    assert values(_bounds_check(tr))[stc.F_A] == 4
+
+
+def test_an_extra_unit_never_takes_stock_a_realised_assembly_needed() -> None:
+    """Stock 2 after cycle 1's produce, 0 after cycle 2's: a realised assembly in cycle 2 used it.
+    Spending it in cycle 1 would have left cycle 2's assembly without inputs: not counted."""
+    later_used = make_trace({"a": [2]}, cap_rows("a", CYC, worked=5), [(2, 1, 2)],
+                            stock=[(1, "a", 3, 2), (2, "a", 3, 0), (3, "a", 3, 0)])
+    assert values(_bounds_check(later_used))[stc.F_A] == 0
+    half_used = make_trace({"a": [2]}, cap_rows("a", CYC, worked=5), [(2, 1, 2)],
+                           stock=[(1, "a", 3, 2), (2, "a", 3, 1), (3, "a", 3, 1)])
+    assert values(_bounds_check(half_used))[stc.F_A] == 1
+    unused = make_trace({"a": [2]}, cap_rows("a", CYC, worked=5), [(2, 1, 2)],
+                        stock=[(t, "a", 3, 2) for t in CYC])
+    assert values(_bounds_check(unused))[stc.F_A] == 2
+
+
+def test_an_input_made_in_t_is_usable_only_from_t_plus_1() -> None:
+    # window 1..2; upstream idle only in cycle 2, the window's last cycle: too late
+    assert values(_bounds_check(trace_b(upstream_free_at=2)))[stc.F_B] == 0
+    assert values(_bounds_check(trace_b(upstream_free_at=1)))[stc.F_B] == 4
+    # idle upstream in cycle 1, assembler idle only in cycle 1: the input arrives too late too
+    rows = cap_rows("a", [1], worked=5) + cap_rows("a", [2, 3], worked=10)
+    rows += cap_rows("u", [1], worked=5) + cap_rows("u", [2, 3], worked=10)
+    tr = make_trace({"a": [2], "u": [3]}, rows, [(2, 1, 4)])
+    assert values(_bounds_check(tr))[stc.F_D] == 0
+
+
+def test_an_extra_input_may_be_composite_on_its_makers_leftover_stock() -> None:
+    # 4 <- 5 <- 6: u makes 5 in cycle 1 from its leftover 6, a assembles 4 in cycle 2
+    rows = cap_rows("a", CYC, worked=5) + cap_rows("u", CYC, worked=5)
+    tr = make_trace({"a": [4], "u": [5]}, rows, [(4, 1, 3)],
+                    stock=[(t, "u", 6, 2) for t in CYC])
+    assert values(_bounds_check(tr)) == {stc.F_A: 0, stc.F_B: 2, stc.F_C: 2, stc.F_D: 2}
+
+
+def test_a_producer_in_outage_makes_nothing_extra() -> None:
+    tr = make_trace({"a": [1]}, cap_rows("a", CYC, cap=6, mx=10, outage=True), [(1, 1, 3)])
+    res = _bounds_check(tr)
+    assert values(res) == {stc.F_A: 0, stc.F_B: 0, stc.F_C: 0, stc.F_D: 0}
+    assert res.classes is not None and res.classes["E"] == 3
+    rows = cap_rows("a", [1], cap=6, mx=10, outage=True) + cap_rows("a", [2, 3], cap=6, mx=10)
+    assert values(_bounds_check(make_trace({"a": [1]}, rows, [(1, 1, 9)])))[stc.F_A] == 6
+
+
+def test_extra_units_count_only_inside_the_window_and_for_the_lost_product() -> None:
+    late = make_trace({"a": [1]}, cap_rows("a", [1, 2], worked=10) + cap_rows("a", [3]),
+                      [(1, 1, 3)])  # window 1..2, capacity free only in cycle 3
+    assert values(_bounds_check(late))[stc.F_D] == 0
+    other = make_trace({"a": [1]}, cap_rows("a", CYC), [(6, 1, 3)])  # nobody declares 6
+    assert values(_bounds_check(other))[stc.F_D] == 0
+    # a producer makes only what it declares
+    rows = cap_rows("a", CYC) + cap_rows("b", CYC, worked=10)
+    undeclared = make_trace({"a": [1], "b": [6]}, rows, [(6, 1, 3)])
+    assert values(_bounds_check(undeclared))[stc.F_D] == 0
+
+
+def test_the_classes_sum_to_the_lost_units() -> None:
+    """All five classes in one trace, on disjoint products and producers."""
+    rows = (cap_rows("a", CYC, worked=5) + cap_rows("b", CYC, worked=5)
+            + cap_rows("u", [1], worked=5) + cap_rows("u", [2, 3], worked=10)
+            + cap_rows("c", CYC, worked=6, held=4) + cap_rows("d", CYC, cap=6, mx=10, worked=6)
+            + cap_rows("e", CYC, worked=10))
+    tr = make_trace({"a": [2], "b": [4], "u": [5], "c": [1], "d": [7], "e": [8]}, rows,
+                    [(2, 1, 4), (4, 1, 2), (4, 2, 2), (1, 1, 3), (7, 1, 3), (8, 2, 5)],
+                    stock=[(t, "a", 3, 10) for t in CYC] + [(t, "u", 6, 4) for t in CYC])
+    res = _bounds_check(tr)
+    assert res.lost == 19
+    assert res.classes == {"A": 4.0, "B": 4.0, "C": 3.0, "D": 3.0, "E": 5.0}
+    assert sum(res.classes.values()) == res.lost
+
+
+def test_lost_demand_is_bucketed_by_product_and_placement() -> None:
+    tr = make_trace({"a": [1]}, cap_rows("a", CYC),
+                    [(1, 1, 2), (1, 1, 3), (1, 2, 4), (2, 1, 1)], ttl=2)
+    got = stc.lost_buckets(tr)
+    assert [(b.product, b.placement, b.first, b.last, b.lost) for b in got] == [
+        (1, 1, 1, 3, 5), (1, 2, 2, 3, 4), (2, 1, 1, 3, 1)]  # windows clipped to played cycles
+
+
+def test_no_lost_units_solve_trivially() -> None:
+    res = _bounds_check(make_trace({"a": [1]}, cap_rows("a", CYC), []))
+    assert res.classes == {c: 0.0 for c in stc.CLASSES}
+
+
+def test_an_unsolved_bound_is_reported_as_such(monkeypatch: pytest.MonkeyPatch) -> None:
+    import scipy.optimize
+
+    class Failed:
+        status, message, fun = 4, "numerical difficulties", 0.0
+
+    monkeypatch.setattr(scipy.optimize, "linprog", lambda *a, **k: Failed())
+    res = stc.slack_bounds(trace_a())
+    assert all(b.status == stc.UNSOLVED and b.value is None for b in res.bounds.values())
+    assert res.classes is None
+    assert len(res.problems) == 4 and all("unsolved" in p for p in res.problems)
+
+
+def test_a_chain_that_does_not_nest_is_a_problem() -> None:
+    ok = {stc.F_A: 1.0, stc.F_B: 1.0 - 1e-9, stc.F_C: 2.0, stc.F_D: 3.0}
+    assert stc.nesting_problems(ok, 3) == []
+    bad = {stc.F_A: 2.0, stc.F_B: 1.0, stc.F_C: 2.0, stc.F_D: 3.0}
+    assert len(stc.nesting_problems(bad, 3)) == 1
+    assert len(stc.nesting_problems({**ok, stc.F_D: 3.5}, 3)) == 1  # above the lost units
+    assert stc.slack_classes(ok, 3) == {"A": 1.0, "B": 0.0, "C": 1.0, "D": 1.0, "E": 0.0}
+
+
+# --- review round 1: shared capacity, assembler capacity, overlapping buckets, upstream outage,
+# --- inputs made before the window opens
+
+
+def test_one_producers_products_share_its_capacity() -> None:
+    # 2 free per cycle over window 1..2 serve products 1 and 7 together: 4, not 4 per product
+    tr = make_trace({"a": [1, 7]}, cap_rows("a", CYC, worked=8), [(1, 1, 5), (7, 1, 5)])
+    assert values(_bounds_check(tr)) == {stc.F_A: 4, stc.F_B: 4, stc.F_C: 4, stc.F_D: 4}
+
+
+def test_an_extra_composite_is_capped_by_the_assemblers_capacity() -> None:
+    # ample stock, 1 free per cycle at the assembler over window 1..2: 2 of 5
+    tr = make_trace({"a": [2]}, cap_rows("a", CYC, worked=9), [(2, 1, 5)],
+                    stock=[(t, "a", 3, 10) for t in CYC])
+    assert values(_bounds_check(tr))[stc.F_D] == 2
+
+
+def test_overlapping_buckets_of_one_product_share_the_extra_units() -> None:
+    # windows 1..2 and 2..3 overlap in cycle 2, the only cycle with free capacity (2 units)
+    rows = cap_rows("a", [1, 3], worked=10) + cap_rows("a", [2], worked=8)
+    tr = make_trace({"a": [1]}, rows, [(1, 1, 3), (1, 2, 3)])
+    assert values(_bounds_check(tr))[stc.F_D] == 2
+
+
+def test_an_upstream_producer_in_outage_makes_no_extra_input() -> None:
+    # the upstream is idle in cycle 1 only because it is in outage there; worked out afterwards
+    rows = cap_rows("a", CYC, worked=5)
+    rows += cap_rows("u", [1], outage=True) + cap_rows("u", [2, 3], worked=10)
+    tr = make_trace({"a": [2], "u": [3]}, rows, [(2, 1, 4)])
+    assert values(_bounds_check(tr))[stc.F_D] == 0
+
+
+def test_inputs_may_be_made_before_the_orders_window_opens() -> None:
+    # window 3..4; the assembler is free only in 3 and 4, the upstream idle only in 1 and 2
+    cyc = (1, 2, 3, 4)
+    rows = cap_rows("a", [1, 2], worked=10) + cap_rows("a", [3, 4], worked=5)
+    rows += cap_rows("u", [1, 2], worked=5) + cap_rows("u", [3, 4], worked=10)
+    assert {r[0] for r in rows} == set(cyc)
+    tr = make_trace({"a": [2], "u": [3]}, rows, [(2, 3, 4)])
+    assert values(_bounds_check(tr)) == {stc.F_A: 0, stc.F_B: 4, stc.F_C: 4, stc.F_D: 4}

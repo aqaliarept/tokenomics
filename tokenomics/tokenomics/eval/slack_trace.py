@@ -1,5 +1,5 @@
-"""Slack observer (add-capacity-slack-read design D3); the slack bounds (D4, task 1.2) follow in
-this module.
+"""Slack observer (add-capacity-slack-read design D3) and the slack bounds (D4, task 1.2; their
+section at the end of this module).
 
 Question it serves: on a played episode, how was each producer's installed capacity spent, and
 which consumer units were lost? Capacity is a per-cycle rate, so capacity that sat free while
@@ -60,6 +60,7 @@ Identities (D3; a miss is recorded in `problems`, which makes a run invalid, D8)
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
 from ..domain.common import CapacityType, OrderId, ProducerId
@@ -420,3 +421,302 @@ def lost_units_problems(trace: Mapping[str, Any], traced: float) -> list[str]:
 def identity_problems(trace: Mapping[str, Any], traced: float) -> list[str]:
     """Both D3 identities plus what recording flagged; empty = the trace is valid."""
     return list(trace["problems"]) + capacity_problems(trace) + lost_units_problems(trace, traced)
+
+
+# --- slack bounds (design D4, task 1.2) ---
+#
+# One linear program per bound over a recorded trace (notes/1.2.md for the settled details):
+# - variables: z[m, x, t] extra units of product x made by producer m in played cycle t (m declares
+#   x, not in outage at t, every type x's sheet needs offered > 0); a[b, t] extra consumer units of
+#   bucket b (lost units of one product placed in one cycle) made in t, t in b's window
+#   placement .. placement + ttl; w[k, i, t] extra units of input i delivered to assembler k at the
+#   end of t (F_B..F_D only), usable from t + 1; g[k, i, t] = extra use of i at k up to t
+#   (inclusive) minus extra deliveries to k before t, the counterfactual stock's shortfall, bounded
+#   above by the recorded stock right after `produce` of t (so the counterfactual stock is never
+#   negative at any producer, product and later cycle: nothing that actually ran loses its inputs);
+# - capacity: per producer, type and cycle, sum_x need_x[type] z <= the bound's offer;
+# - balance: per product and cycle, consumer use + deliveries <= extra made (any declarer serves a
+#   consumer order, any declarer makes an input, any assembler receives it);
+# - demand: per bucket, sum_t a <= its lost units; objective max sum a.
+F_A, F_B, F_C, F_D = "F_A", "F_B", "F_C", "F_D"
+BOUNDS = (F_A, F_B, F_C, F_D)  # the fixed chain order (design D4); changing it moves units B/C/D
+CLASSES = ("A", "B", "C", "D", "E")
+OFFER = {F_A: "free", F_B: "free", F_C: "free+held", F_D: "max-worked"}
+EXTRA_INPUTS = {F_A: False, F_B: True, F_C: True, F_D: True}
+NEST_TOL = 1e-6  # nesting tolerance, relative to max(1, lost units); HiGHS feasibility is 1e-7
+OPTIMAL, UNSOLVED = "optimal", "unsolved"
+# HiGHS interior point with its default crossover (a basic optimal solution). The default choice
+# (dual simplex here) grows ~T^3 with the horizon on these programs (notes/1.2.md: 109 s against
+# 6.5 s at 42 producers x 48 cycles); the optimum is the same.
+SOLVER = "highs-ipm"
+
+
+@dataclass(frozen=True)
+class LostBucket:
+    """Lost consumer units of one product placed in one cycle; orders in a bucket are
+    interchangeable once divisible (design D4 risks), and share the window first..last."""
+
+    product: int
+    placement: int
+    first: int
+    last: int
+    lost: int
+
+
+@dataclass
+class BoundResult:
+    name: str
+    value: float | None  # None when the program did not reach an optimum
+    status: str  # OPTIMAL | UNSOLVED
+    message: str
+    variables: int
+    rows: int
+    nonzeros: int
+    seconds: float
+
+
+@dataclass
+class SlackResult:
+    lost: int
+    bounds: dict[str, BoundResult]
+    classes: dict[str, float] | None  # None when a bound is unsolved or the chain does not nest
+    problems: list[str] = field(default_factory=list)
+
+
+def lost_buckets(trace: Mapping[str, Any]) -> list[LostBucket]:
+    """`lost` rows summed by (product, placement cycle); window placement .. placement + ttl (D3),
+    whatever cycle the order resolved in, clipped to the played cycles."""
+    li = {k: i for i, k in enumerate(LOST_COLUMNS)}
+    played = played_cycles(trace)
+    last_played = played[-1] if played else 0
+    sums: dict[tuple[int, int], int] = {}
+    for r in trace["lost"]:
+        k = (int(r[li["product"]]), int(r[li["placement_cycle"]]))
+        sums[k] = sums.get(k, 0) + int(r[li["lost_units"]])
+    ttl = int(trace["ttl"])
+    return [LostBucket(x, p, p, min(p + ttl, last_played), n)
+            for (x, p), n in sorted(sums.items()) if n > 0]
+
+
+def played_cycles(trace: Mapping[str, Any]) -> list[int]:
+    ci = CAPACITY_COLUMNS.index("cycle")
+    return sorted({int(r[ci]) for r in trace["capacity"]})
+
+
+@dataclass
+class _SlackLp:
+    n: int
+    cost: list[float]
+    bounds: list[tuple[float | None, float | None]]
+    ub: list[tuple[int, int, float]]
+    ub_rhs: list[float]
+    eq: list[tuple[int, int, float]]
+    n_eq: int
+
+
+def _offer(trace: Mapping[str, Any], name: str) -> tuple[dict[tuple[str, str, int], int],
+                                                         set[tuple[str, int]]]:
+    """Capacity the bound offers per (producer, type, cycle), and the producer-cycles in outage."""
+    c = {k: i for i, k in enumerate(CAPACITY_COLUMNS)}
+    offer: dict[tuple[str, str, int], int] = {}
+    out: set[tuple[str, int]] = set()
+    for r in trace["capacity"]:
+        worked = sum(int(r[c[f"worked_{k}"]]) for k in WORK_KINDS)
+        v = {F_A: int(r[c["free"]]), F_B: int(r[c["free"]]),
+             F_C: int(r[c["free"]]) + int(r[c["held"]]),
+             F_D: int(r[c["max"]]) - worked}[name]
+        offer[(str(r[c["producer"]]), str(r[c["type"]]), int(r[c["cycle"]]))] = max(0, v)
+        if r[c["outage"]]:
+            out.add((str(r[c["producer"]]), int(r[c["cycle"]])))
+    return offer, out
+
+
+def _program(trace: Mapping[str, Any], name: str) -> _SlackLp:
+    played = played_cycles(trace)
+    last = played[-1]
+    buckets = lost_buckets(trace)
+    offer, outage = _offer(trace, name)
+    extra_inputs = EXTRA_INPUTS[name]
+    # declared sheets: (producer, product) -> (need per type, inputs per unit)
+    sheets: dict[tuple[str, int], tuple[dict[str, int], dict[int, int]]] = {}
+    for pid, v in trace["producers"].items():
+        declared = {int(x) for x in v["produces"]}
+        for x, need, inputs in v["sheets"]:
+            if int(x) in declared:
+                sheets[(str(pid), int(x))] = ({str(t): int(n) for t, n in need.items()},
+                                              {int(i): int(n) for i, n in inputs})
+    # where a product is wanted: consumer windows, and (F_B..F_D) as an input before the last cycle
+    wanted: dict[int, set[int]] = {}
+    for b in buckets:
+        wanted.setdefault(b.product, set()).update(range(b.first, b.last + 1))
+    if extra_inputs:  # the inputs closure of the lost products, made before the last cycle
+        early = {t for t in played if t < last}
+        inputs_of: dict[int, set[int]] = {}
+        for (_, y), (_, inputs) in sheets.items():
+            inputs_of.setdefault(y, set()).update(inputs)
+        seen: set[int] = set()
+        todo = [i for x in wanted for i in inputs_of.get(x, ())]
+        while todo:
+            i = todo.pop()
+            if i in seen:
+                continue
+            seen.add(i)
+            wanted.setdefault(i, set()).update(early)
+            todo += inputs_of.get(i, ())
+    stock_i = {k: i for i, k in enumerate(STOCK_COLUMNS)}
+    stock = {(str(r[stock_i["producer"]]), int(r[stock_i["product"]]), int(r[stock_i["cycle"]])):
+             int(r[stock_i["units"]]) for r in trace["stock"]}
+
+    lp = _SlackLp(0, [], [], [], [], [], 0)
+
+    def col(cost: float, lo: float | None, hi: float | None) -> int:
+        lp.cost.append(cost)
+        lp.bounds.append((lo, hi))
+        lp.n += 1
+        return lp.n - 1
+
+    def ub_row(rhs: float) -> int:
+        lp.ub_rhs.append(rhs)
+        return len(lp.ub_rhs) - 1
+
+    z: dict[tuple[str, int, int], int] = {}
+    for (m, x), (need, _) in sorted(sheets.items()):
+        for t in sorted(wanted.get(x, ())):
+            if (m, t) in outage or any(n > 0 and offer.get((m, ty, t), 0) <= 0
+                                       for ty, n in need.items()):
+                continue
+            z[(m, x, t)] = col(0.0, 0.0, None)
+    cap_rows: dict[tuple[str, str, int], int] = {}
+    for (m, x, t), j in z.items():
+        for ty, n in sheets[(m, x)][0].items():
+            if n > 0:
+                key = (m, ty, t)
+                if key not in cap_rows:
+                    cap_rows[key] = ub_row(float(offer[key]))
+                lp.ub.append((cap_rows[key], j, float(n)))
+    bal: dict[tuple[int, int], int] = {}
+
+    def balance(x: int, t: int) -> int:
+        if (x, t) not in bal:
+            bal[(x, t)] = ub_row(0.0)
+        return bal[(x, t)]
+
+    for (m, x, t), j in z.items():
+        lp.ub.append((balance(x, t), j, -1.0))
+    made = {(x, t) for (_, x, t) in z}
+    for b in buckets:
+        cols = [col(-1.0, 0.0, None) for t in range(b.first, b.last + 1) if (b.product, t) in made]
+        ts = [t for t in range(b.first, b.last + 1) if (b.product, t) in made]
+        if not cols:
+            continue
+        d = ub_row(float(b.lost))
+        for j, t in zip(cols, ts):
+            lp.ub.append((d, j, 1.0))
+            lp.ub.append((balance(b.product, t), j, 1.0))
+    # counterfactual stock per (assembler, input): g[t] = g[t-1] + use[t] - w[t-1] <= stock(t)
+    uses: dict[tuple[str, int], dict[int, list[tuple[int, float]]]] = {}
+    for (m, y, t), j in z.items():
+        for i, n in sheets[(m, y)][1].items():
+            uses.setdefault((m, i), {}).setdefault(t, []).append((j, float(n)))
+    for (k, i), by_t in sorted(uses.items()):
+        made_at = [t for t in played if (i, t) in made] if extra_inputs else []
+        first = min([*by_t, *made_at])  # before it the shortfall is 0
+        prev_g: int | None = None
+        prev_w: int | None = None
+        for t in (c for c in played if c >= first):
+            g = col(0.0, None, float(stock.get((k, i, t), 0)))
+            e = lp.n_eq
+            lp.n_eq += 1
+            lp.eq.append((e, g, 1.0))
+            if prev_g is not None:
+                lp.eq.append((e, prev_g, -1.0))
+            for j, n in by_t.get(t, ()):
+                lp.eq.append((e, j, -n))
+            if prev_w is not None:
+                lp.eq.append((e, prev_w, 1.0))
+            prev_g = g
+            prev_w = None
+            if extra_inputs and t < last and (i, t) in made and any(s > t for s in by_t):
+                prev_w = col(0.0, 0.0, None)
+                lp.ub.append((balance(i, t), prev_w, 1.0))
+    return lp
+
+
+def lp_size(trace: Mapping[str, Any], name: str) -> tuple[int, int, int]:
+    """(variables, rows, nonzeros) of one bound's program."""
+    if not lost_buckets(trace):
+        return 0, 0, 0
+    lp = _program(trace, name)
+    return lp.n, len(lp.ub_rhs) + lp.n_eq, len(lp.ub) + len(lp.eq)
+
+
+def solve_bound(trace: Mapping[str, Any], name: str) -> BoundResult:
+    """One slack bound, solved to optimality by HiGHS (`SOLVER`, the `lp` extra); an unsolved
+    program is reported with value None and its solver message, never raised (D8: run invalid)."""
+    import time
+
+    if not lost_buckets(trace):
+        return BoundResult(name, 0.0, OPTIMAL, "no lost units", 0, 0, 0, 0.0)
+    try:
+        from scipy.optimize import linprog
+        from scipy.sparse import coo_matrix
+    except ImportError as exc:  # pragma: no cover - exercised only without the extra
+        raise ImportError("slack bounds need scipy: pip install -e .[lp]") from exc
+    t0 = time.perf_counter()
+    lp = _program(trace, name)
+    size = (lp.n, len(lp.ub_rhs) + lp.n_eq, len(lp.ub) + len(lp.eq))
+    if lp.n == 0 or not any(c < 0 for c in lp.cost):
+        return BoundResult(name, 0.0, OPTIMAL, "nothing makeable", *size,
+                           time.perf_counter() - t0)
+
+    def mat(trip: list[tuple[int, int, float]], rows: int) -> Any:
+        rr, cc, vv = zip(*trip)
+        return coo_matrix((vv, (rr, cc)), shape=(rows, lp.n)).tocsr()
+
+    res = linprog(lp.cost, A_ub=mat(lp.ub, len(lp.ub_rhs)), b_ub=lp.ub_rhs,
+                  A_eq=mat(lp.eq, lp.n_eq) if lp.n_eq else None,
+                  b_eq=[0.0] * lp.n_eq if lp.n_eq else None, bounds=lp.bounds, method=SOLVER)
+    secs = time.perf_counter() - t0
+    if res.status != 0:
+        return BoundResult(name, None, UNSOLVED, f"HiGHS status {res.status}: {res.message}",
+                           *size, secs)
+    return BoundResult(name, -float(res.fun), OPTIMAL, str(res.message), *size, secs)
+
+
+def nesting_problems(values: Mapping[str, float | None], lost: float,
+                     tol: float = NEST_TOL) -> list[str]:
+    """F_A <= F_B <= F_C <= F_D <= lost, each within tol * max(1, lost); 0 <= F_A likewise."""
+    eps = tol * max(1.0, float(lost))
+    chain = [("0", 0.0)] + [(n, values[n]) for n in BOUNDS] + [("lost", float(lost))]
+    out = []
+    for (a, va), (b, vb) in zip(chain, chain[1:]):
+        if va is None or vb is None:
+            continue
+        if vb < va - eps:
+            out.append(f"slack chain does not nest: {b} {vb} < {a} {va} (tolerance {eps})")
+    return out
+
+
+def slack_classes(values: Mapping[str, float], lost: float) -> dict[str, float]:
+    """A = F_A, B = F_B - F_A, C = F_C - F_B, D = F_D - F_C, E = lost - F_D, on the chain made
+    monotone (running max, capped at lost) so the classes are >= 0 and sum to lost exactly; on a
+    nesting chain this moves no value by more than the tolerance."""
+    prev, out = 0.0, {}
+    for n, cls in zip(BOUNDS, CLASSES):
+        v = min(float(lost), max(prev, float(values[n])))
+        out[cls] = v - prev
+        prev = v
+    out["E"] = float(lost) - prev
+    return out
+
+
+def slack_bounds(trace: Mapping[str, Any], tol: float = NEST_TOL) -> SlackResult:
+    """The four bounds, the nesting check and the five classes of one episode's trace (D4)."""
+    lost = lost_units(trace)
+    bounds = {n: solve_bound(trace, n) for n in BOUNDS}
+    problems = [f"{n} unsolved: {b.message}" for n, b in bounds.items() if b.status != OPTIMAL]
+    values = {n: b.value for n, b in bounds.items()}
+    problems += nesting_problems(values, lost, tol)
+    classes = None if problems else slack_classes(
+        {n: float(v) for n, v in values.items() if v is not None}, lost)
+    return SlackResult(lost, bounds, classes, problems)
