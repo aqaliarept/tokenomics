@@ -86,19 +86,28 @@ See proposal.md for the motivation. What shapes the approach:
     assembler first held the order, and the cycle the input arrived against the order's last cycle.
 - **Fund accounting** (added 2026-11-29 after the user took up the fund hypothesis; reported only). The fund is
   half of each cycle's emission and does not carry over. Stage 1 splits it across the producers that have
-  orders, in proportion to each producer's cut-off price; a producer with no cut-off price gets only the
-  rounding remainder; what a producer does not spend is not passed on (`domain/system.py`,
+  orders, in proportion to each producer's cut-off price. The cut-off price is the capacity-unit price of the
+  cheapest bid the producer accepted in a cycle, over every product and order kind, and it is sticky: a cycle
+  with no accepted bid keeps the last one. Only a producer that has never accepted a bid has no cut-off price,
+  and it gets only the rounding remainder. What a producer does not spend is not passed on (`domain/system.py`,
   `distribute_investment_fund`, ADR-0025). The planner trims its own requests to its budget, so "unfunded" is
   nearly empty in the cause classes even if the fund binds. A read-only recorder therefore logs, per producer
   and cycle, before and after the fund is distributed:
   - its stage-1 budget and whether it had a cut-off price;
   - the tokens its new orders asked for (their funding targets) and the tokens granted;
   - the cost of the inputs its waiting reservations still need beyond stock and inbound (the blocked
-    shortfall), which does not depend on what the policy chose to ask for.
+    shortfall), which does not depend on what the policy chose to ask for;
+  - the cut-off price used for its stage-1 share, whether it is stale (no bid accepted in the cycle that set
+    the share), the order kind and product of the cheapest accepted bid that set it, and the volume-weighted
+    mean capacity-unit price and count of the bids it accepted (director, 2026-11-29).
   Tables, per arm and TTL: the share of the fund spent; the tokens asked for and not granted; the budget left
   unspent at other producers in the same cycle (asked-for tokens that went unfunded while budget sat unused
   elsewhere); the share of the blocked shortfall whose cost exceeded the producer's budget, was within budget
-  but not ordered, or was ordered and funded; each split by producer role (final, intermediate, raw).
+  but not ordered, or was ordered and funded; each split by producer role (final, intermediate, raw); by role,
+  the mean cut-off price, the mean weighted price, the stale share and the order kind that set the price, and
+  each role's fund share against its share of asked-for tokens and of blocked-shortfall cost; for producers
+  declaring several products, how often the price-setting bid's product was not the one with most accepted
+  capacity.
 - The minimum the calendar allows is stated next to each lag: 0 cycles to be held, 0 to funding, 0 to
   acceptance, delivery in the cycle of making, use one cycle later.
 
@@ -116,7 +125,8 @@ See proposal.md for the motivation. What shapes the approach:
   the failing check named, and leaves validity and the 12-producer reading alone. This holds for every arm.
 - **The timing recorder's own checks** (its (b2) units equal to the observer's; placement equal to first seen)
   are not consistency in this sense. The timing tables are reported only, so a failure drops that arm's timing
-  tables, names the check, and leaves the reading and validity alone.
+  tables, names the check, and leaves the reading and validity alone. The fund recorder's own checks (task
+  1.4b) are treated the same way: a failure drops that arm's fund tables only.
 - **TTL 10 jobs.** A learned arm whose job fails at TTL 10 is reported as not played there and the run stays
   valid. The bar failing there makes the run `invalid`.
 - A failed job, an observation or action outside its space, a missing or doubled row: `invalid`.

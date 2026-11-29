@@ -11,18 +11,20 @@
   "f40_v15 failing consistency on a deciding cell: not read, with the failing check; the run stays valid; f40_v15 with a failed job: invalid; f40_v15 is judged on the deciding cells only",
   "a cell failing consistency (size, arm, TTL) has its tables dropped with the failing check named; on a reported-only cell (TTL 10, 42 producers) of any arm that is all it does: validity and the 12-producer TTL 2-4 reading stay as they are",
   "the chain timing recorder's own checks (its b2 units equal to the observer's; placement equal to first seen) are not consistency: a failure drops that arm's timing tables, names the check, and leaves the reading and validity alone",
+  "the fund recorder's own checks (its check counter: the cut-off stamp on the orders equals the producer's, the cut-off equals the price of the bid that set it, grants within target and budget, budgets within the fund, inbound covering the cycle's own orders) are not consistency: a failure drops that arm's fund tables, names the check, and leaves the reading and validity alone (task 1.4b)",
   "a learned arm's job at TTL 10 failing in both the observed and the unobserved (twin) play: not played at TTL 10, the run stays valid; failing in the observed play only while the twin played: a neutrality difference, invalid (timing too); k5_rf5's failure: invalid",
   "a failed job elsewhere, an observation or action outside its space, a missing, doubled or foreign row, a row of another horizon or lacking a registered field, a demand or shock digest differing across arms, TTLs or replicates: invalid",
   "real runs on x86 only (host_arch recorded and pinned for a resume)"
  ],
  "code_fingerprints": {
   "chain_timing": "bcc9b525863c94f7ad57d8f2d4d88e8548b15673322739542d6541d6747f7405",
-  "jobs": "9651c2b9ddf1bc7ad455146e1de40db659d95310703fe585f2e8d095e8188d50:c54dc3fe4cd06895a166adb8d51c0bbab610519a6c81aa67854bfde210fbf0e0:7af722562c5e22df7168e18a1ffa1a5c3da87c8188cbbdb79bcfcfc5c17ba7fb",
+  "fund_trace": "f5e6c7cadb0092f7ece5b898581b24a59769d9cd94648e55694e199d2c10b1ac",
+  "jobs": "b1c792890a9a875ee0bd5b047f401412e08352ec7bf8b75655479113187cf99c:c54dc3fe4cd06895a166adb8d51c0bbab610519a6c81aa67854bfde210fbf0e0:7af722562c5e22df7168e18a1ffa1a5c3da87c8188cbbdb79bcfcfc5c17ba7fb",
   "observer": "9040dc7476b44e2c3b8c535333e1a27edafbcf3988bdcbc361cbb04602e0fc51",
-  "readings": "28bdecf39355c1c1d430ed29fb78fd696b793fb81ed2230e58d673b00e409f30",
-  "reported": "cf2396fc1ee59c8669537ca4a4b6c67e708b3b40d7d72a5c39c9719ab7a49b12",
+  "readings": "0df3eb0f5448094bc3744c8a6c2b2249ed367f0049b6f05346990de340a672de",
+  "reported": "d8d946552f340800e4d535ee2a86cb57ee11d5d5403d1f181bcf9e2efb5f3308",
   "size_rule": "aed7ed24e5f333b67a422632784d9738cb979def11c2ed673c24b0a2b47d3068",
-  "validity": "9d82e025523b1c5e949e41861c5b16a712ed6284be2f6830f0bb2552d5970d37"
+  "validity": "54122bf1af2dbd00eb7c9266d0b4582baaa71f0f3f643fb34df89fae7105cf57"
  },
  "domain": {
   "default_order_ttl": 2,
@@ -53,6 +55,7 @@
   "own_prefixes": [
    "st_",
    "ct_",
+   "ft_",
    "sc_"
   ],
   "reference": {
@@ -111,6 +114,34 @@
    "never_bid",
    "e_declined"
   ],
+  "fund_recorder": {
+   "check_counters": [
+    "ft_problems"
+   ],
+   "class": "eval.fund_trace.FundObserver (ft_* cells; task 1.4b, reported only)",
+   "columns": [
+    "ft_fund",
+    "ft_problems",
+    "ft_problem_text"
+   ],
+   "records": "per producer and cycle, around System.start_ordering: the stage-1 budget (domain funding_budgets before the call), whether it had a cut-off price, the tokens its new orders asked for (funding targets; an unbounded target asks for what it was granted, counted apart) and were granted (Order.tokens of funded orders after the call), the blocked shortfall (eval/baselines.blocked_shortfall per input, inbound before the cycle's own orders) at its replenish cost; around each producer's produce: the cut-off price that sets the next stage-1 share, whether it is stale (no bid accepted in the cycle before the share), the order kind and product of the cheapest accepted bid that set it, and the volume-weighted mean capacity-unit price and count of the bids accepted",
+   "roles": [
+    "final",
+    "intermediate",
+    "raw"
+   ],
+   "setting_kinds": [
+    "consumer",
+    "input",
+    "investment"
+   ],
+   "shortfall_split": [
+    "over_budget",
+    "within_budget_not_ordered",
+    "ordered_not_funded",
+    "ordered_and_funded"
+   ]
+  },
   "groups": {
    "a_capacity": [
     "a_held",
@@ -213,7 +244,7 @@
   "ninth_class": "never_bid (the observer's own class) is a ninth top-level class beside a, b1, b2, b3, b4, c, d and declined; it can lead, and the nine shares sum to one (director ruling 2026-11-29)",
   "not_rebuilt": "The stacks were built at TTL 2. Neither was rebuilt or re-tuned for TTL 3, 4 or 10, so a cause at a longer TTL may be a habit of a TTL-2 stack rather than a property of the world. No fix was tested: every cause named here points to a decision or rule as a candidate (design.md D5), never to a measured improvement.",
   "read_ttl": 3,
-  "reported": "Reported, never deciding: the cause shares at TTL 2, 4 and 10 and at 42 producers; the change per class from TTL 4 to 10 and from 2 to 3 at 42 producers; the paired change in delivered units against TTL 2; deaths, run-down and starvation shares, held inventory and the investment rejection rate; the chain timing tables; bids and claims beyond the accept turn's slots; delivered units and fill rates against EXP-0139's; f40_def against f40_v15 per TTL; the per-world tables.",
+  "reported": "Reported, never deciding: the cause shares at TTL 2, 4 and 10 and at 42 producers; the change per class from TTL 4 to 10 and from 2 to 3 at 42 producers; the paired change in delivered units against TTL 2; deaths, run-down and starvation shares, held inventory and the investment rejection rate; the chain timing tables; bids and claims beyond the accept turn's slots; the fund accounting tables; delivered units and fill rates against EXP-0139's; f40_def against f40_v15 per TTL; the per-world tables.",
   "rule": "design.md D4, at 12 producers, per arm that is read (k5_rf5 and f40_def required; f40_v15 only if the observer is consistent on it): (1) the cause at TTL 3: shares of lost consumer units by top-level class (supply_trace.GROUPS: a, b1, b2, b3, b4, c, d, declined, never bid), pooled over the episodes (class units / all lost consumer units), with a bootstrap over worlds (10000 draws, worlds resampled with replacement, the pooled shares per draw, seeded by sha256(salt|size|arm|TTL)); a class is leading if it has the strictly largest share in at least 90% of the draws and its pooled share leads the runner-up's by at least 0.10; otherwise no_single_cause with the two largest classes named; within b2 the largest sub-cause is named by the same rule on shares of b2's units (reported). (2) per class, the paired change in lost units per episode from TTL 2 to 3 and from 3 to 4: per world the mean over its episodes x replicates of (units at the higher TTL - units at the lower), the mean over worlds, floor = 3 standard errors over worlds: rises if the mean > floor, falls if < -floor, else level. Fewer than 2 worlds, or no lost unit: undefined.",
   "tie_rule": "a bootstrap draw in which two or more classes tie for the largest pooled share counts for none of them (director ruling 2026-11-29)",
   "top_frequency": 0.9
@@ -227,6 +258,7 @@
   }
  },
  "result_md": {
+  "fund_caution": "The fund tables describe today's stacks under today's fund rule (stage 1 split by cut-off price, no carry-over, ADR-0025). They test no alternative rule: a share of the blocked shortfall over budget while budget sat unspent elsewhere makes the fund's split a candidate cause (design.md D5), never a measured improvement.",
   "funding_lag": "Funding lag is always 0 or never: a producer order is funded in its first cycle or it expires. That rules out funding delay as a slow step of the chain and leaves only \"never funded\".",
   "timing_caveats": [
    "A (b2) unit is timed against the observer's own link, the latest input order live in the reservation's window, so that the table agrees with the (b2) class; the earliest live order follows (`ordered_first`, `arrival_first`). A re-order placed later wins the latest link.",
@@ -315,7 +347,13 @@
   "a dry run off the registered horizon: every job's neutrality reference is its unobserved twin",
   "resume: blind on the same out dir when every run.json pin matches (commit, v32, job fingerprint, plan, neutrality mode, host architecture, inputs, sizes, checkpoint paths, filters)",
   "the exit marker <out-dir>/<mode>.exit is the mode's last act (exit 0 valid / MATCH, 2 invalid / refused / MISMATCH, 3 no run, 1 uncaught error); a research-VM watchdog pulls and destroys the worker on run.exit",
-  "a not-read f40_v15 and any arm keep their consistent cells in the reported tables; a cell that failed consistency is left out of every table"
+  "a not-read f40_v15 and any arm keep their consistent cells in the reported tables; a cell that failed consistency is left out of every table",
+  "fund recorder: ft_ is an own prefix (left out of neutrality, kept in the recompute replay comparison); the chain timing observer and the fund recorder attach to the same env, one _Recorders per env",
+  "fund recorder: an unbounded funding target asks for what it was granted (never asked-not-granted), counted apart",
+  "fund recorder: the blocked shortfall's inbound is taken before the cycle's own replenishment orders; it is costed at the producer's replenish_cost_per_unit (uncosted units counted apart)",
+  "fund recorder: the shortfall split, in tokens: ordered and funded first; of the rest the part beyond the producer's stage-1 budget is over budget (from the unordered part first, then the ordered unfunded); the rest is within budget, not ordered or ordered and not funded; the four sum to the shortfall cost; a producer with no order in the cycle is measured against the stage-1 budget it would have had, had it alone asked (funding_budgets with one synthetic order of it; never added to the system)",
+  "fund recorder: budget unspent elsewhere = the other producers' stage-1 budget minus their grants in the same cycle; overlap per producer = min(its asked-not-granted, the others' unspent), scaled so a cycle's overlap never exceeds its unspent total; the rounding remainder of stage 1 (unallocated) is reported apart",
+  "fund recorder: the cut-off is stale when no bid was accepted in the cycle before the share; the setting bid is the accepted bid at the lowest price (the last such on the plain auction, the first on the acceptance-rule and accept-turn paths, as the domain keeps it); role by the deepest recipe depth a producer declares (raw 0, final the world's deepest, intermediate between)"
  ],
  "size_rule": {
   "config": {

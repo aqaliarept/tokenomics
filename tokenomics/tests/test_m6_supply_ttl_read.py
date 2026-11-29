@@ -13,6 +13,7 @@ from typing import Any, Callable, Mapping
 import pytest
 
 from tokenomics.eval import chain_timing as ct
+from tokenomics.eval import fund_trace as ft
 from tokenomics.eval import supply_trace as st
 from tokenomics.train import m6_slack_read as sr
 from tokenomics.train import m6_supply_ttl as m
@@ -71,6 +72,7 @@ def _row(world: str, episode: int, replicate: int, arm: str, ttl: int, classes: 
     r.update({ct.CT_CONSUMER_HELD: '{"0":3}', ct.CT_CONSUMER_RESOLVED: '{"completed":{"1":3},"lost":{},"open":0}',
               ct.CT_INPUT: "{}", ct.CT_B2: '{"units":0}', ct.CT_PLACEMENT_MISMATCH: "0.0",
               ct.CT_B2_UNITS: repr(sum(float(classes.get(k, 0.0)) for k in st.B2))})
+    r.update(ft.FundObserver().cells())  # the fund recorder's cells (zero sums, no failed check)
     r.update({"sc_reference": ref, "sc_history": str(st.history_cycles_for(ttl)), "sc_play_seconds": "1.0"})
     if ref == m.TWIN:
         r.update({"sc_twin_seconds": "1.0", "sc_twin_diff": "[]", "sc_twin_sha256": m.comparable_sha(r)})
@@ -479,8 +481,11 @@ def test_result_skeleton_units_fill_table_funding_and_caveats() -> None:
 def test_no_reported_table_changes_a_reading() -> None:
     rows, jobs, ref, meta = _synthetic(_base_units)
     before = _reading(rows, jobs, ref, meta)
+    busy = ft.FundObserver()  # the fund recorder's cells (task 1.4b): reported only
+    busy.glob.update(fund=100.0, budget=99.0, granted=50.0, asked=80.0, unmet=30.0, unspent=49.0, overlap=30.0)
     for r in rows:  # everything only reported tables read: timing cells, units, flags, holding, TTL 10's classes
         r[ct.CT_CONSUMER_HELD] = '{"2":3}'
+        r[ft.FT_FUND] = busy.cells()[ft.FT_FUND]
         r["holding_units_per_cycle"] = "9.0"
         r["flag_dead"] = "true"
         r["investment_rejection_rate"] = "0.9"
@@ -841,8 +846,10 @@ def test_v32_equals_its_pin_and_the_code(monkeypatch: pytest.MonkeyPatch) -> Non
                                          "start_models (EXP-0110 artifacts/start_models.pt)": tr.START_MODELS_SHA256}
     assert tr.TURN_MODELS_SHA256.startswith("c62a3ce8") and tr.START_MODELS_SHA256.startswith("697d94c0")
     assert doc["domain"]["max_order_ttl"] == 10
-    assert set(doc["code_fingerprints"]) == {"jobs", "observer", "chain_timing", "validity", "size_rule", "readings",
-                                             "reported"}
+    assert set(doc["code_fingerprints"]) == {"jobs", "observer", "chain_timing", "fund_trace", "validity", "size_rule",
+                                             "readings", "reported"}
+    assert doc["observer"]["fund_recorder"]["columns"] == list(ft.FT_COLUMNS)
+    assert any("fund recorder's own checks" in x and "not consistency" in x for x in doc["checks"])
     assert any("neutrality on every cell" in x for x in doc["checks"])
     assert any("recorder's own checks" in x and "not consistency" in x for x in doc["checks"])
 
@@ -865,6 +872,48 @@ def test_v32_names_an_edit_of_the_observer_or_the_recorder(monkeypatch: pytest.M
     monkeypatch.setattr(m, "chain_timing_fingerprint", lambda: "0" * 64)
     assert m.prereg_problems() == [
         "the v32 pre-registration differs from the code in ['code_fingerprints.chain_timing']"]
+
+
+def test_v32_names_an_edit_of_the_fund_recorder(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Task 1.4b: the fund recorder (its module and the domain code it reads) is fingerprinted in v32."""
+    from tokenomics.domain import system as ds
+
+    monkeypatch.setattr(m, "BOOTSTRAP_DRAWS", 10_000)
+    assert m.prereg_problems() == []
+    monkeypatch.setattr(m, "fund_trace_fingerprint", lambda: "0" * 64)
+    assert m.prereg_problems() == ["the v32 pre-registration differs from the code in ['code_fingerprints.fund_trace']"]
+    monkeypatch.undo()
+    monkeypatch.setattr(m, "BOOTSTRAP_DRAWS", 10_000)
+    real = m.ir._sources
+
+    def changed(fns: Any) -> str:  # an edit of the fund's stage 1 shows as the fund recorder's section
+        return real([f for f in fns if f is not ds._stage1]) if ds._stage1 in fns else real(fns)
+
+    monkeypatch.setattr(m.ir, "_sources", changed)
+    assert "code_fingerprints.fund_trace" in m.prereg_problems()[0]
+
+
+def test_a_failing_fund_recorder_check_drops_only_that_arms_fund_tables() -> None:
+    """Task 1.4b: the fund recorder's own checks are reported only, as the timing recorder's."""
+    rows, jobs, ref, meta = _synthetic(_base_units)
+    before = _reading(rows, jobs, ref, meta)
+    assert before["arms"][m.DEF]["fund_tables"] == "kept"
+    assert set(before["reported"]["12"]["fund"][m.DEF]) == {"2", "3", "4", "10"}
+    r = next(r for r in rows if r["arm"] == m.DEF and r[tr.TTL_FIELD] == "2")
+    r[ft.FT_PROBLEMS], r[ft.FT_PROBLEM_TEXT] = "2.0", json.dumps(["cycle 3 P: cut-off 7.0 != the setting bid's 1.0"])
+    r["sc_twin_sha256"] = m.comparable_sha(r)  # own fields: the twin hash is unchanged anyway
+    doc = _reading(rows, jobs, ref, meta)
+    assert doc["reading"] == "valid", doc["invalid"]
+    assert doc["readings"] == before["readings"]
+    st_ = doc["arms"][m.DEF]
+    assert st_["fund_tables"] == "dropped" and "fund recorder check" in st_["fund_failing"][0]
+    assert st_["timing_tables"] == "kept" and st_["failing"] == {} and st_["dropped_cells"] == {}
+    assert doc["reported"]["12"]["fund"][m.DEF] == {"dropped": st_["fund_failing"]}
+    assert doc["reported"]["12"]["fund"][m.K5] == before["reported"]["12"]["fund"][m.K5]
+    assert doc["reported"]["12"]["chain_timing"] == before["reported"]["12"]["chain_timing"]
+    text = m.result_skeleton(doc)
+    assert "## Fund accounting (reported, never deciding)" in text and m.FUND_CAUTION in text
+    assert "dropped: " in text and "| fund tables |" in text
 
 
 def test_earlier_preregistrations_stay_on_their_pins() -> None:
