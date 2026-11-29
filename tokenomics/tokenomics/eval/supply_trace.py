@@ -149,7 +149,13 @@ SWEEP_ARMS = TTL_SWEEP_ARMS  # task 7.17a: MWWk and RR, EXP-0073's stacks
 EXP0073_TTL2_EPISODES_SHA = "19888e2666bda7556aceb519a77f39ea58ee295aababd916de5e4b5eb2377e02"
 CONSISTENCY = "supply_trace_consistency"
 NEVER_BID = "never_bid"
-HISTORY_CYCLES = 8  # an order lives at most order TTL + 1 <= 5 cycles (MAX_ORDER_TTL 4)
+HISTORY_CYCLES = 8  # an order lives at most order TTL + 1 <= 5 cycles at TTL <= 4 (every read before ADR-0063)
+# add-supply-cause-by-ttl D1: a longer TTL needs a longer history (order TTL + 2 = 12 at TTL 10)
+
+
+def history_cycles_for(order_ttl: int) -> int:
+    """History an observer needs at `order_ttl`: the default 8 up to TTL 6, else TTL + 2 (ADR-0063)."""
+    return max(HISTORY_CYCLES, order_ttl + 2)
 
 # --- classes ---
 A_HELD, A_DEGRADED, A_MAX, A_DROPPED = "a_held", "a_degraded", "a_max", "a_dropped"
@@ -219,7 +225,9 @@ def _fits(have: Mapping[str, int], need: Mapping[str, int]) -> bool:
 class SupplyObserver:
     """Read-only observer of one episode (module docstring); `cells()` = the `st_*` columns."""
 
-    def __init__(self) -> None:
+    def __init__(self, history_cycles: int = HISTORY_CYCLES) -> None:
+        # the default keeps every earlier read byte-identical; TTL 10 needs >= 12 (ADR-0063)
+        self.history_cycles = history_cycles
         self.units: dict[str, int] = defaultdict(int)
         self.counters = {k: 0 for k in CHECK_COUNTERS + INFO_COUNTERS}
         self.hist: dict[int, dict[str, dict]] = {}
@@ -247,7 +255,7 @@ class SupplyObserver:
         env.reset = reset  # type: ignore[attr-defined]
 
     def attach_system(self, system: object) -> None:
-        self.__init__()  # one episode per attach (a reset starts afresh)
+        self.__init__(self.history_cycles)  # one episode per attach (a reset starts afresh)
         self.system = system
         for pid, p in system.producing_agents.items():  # type: ignore[attr-defined]
             for x in p.produces:
@@ -282,7 +290,7 @@ class SupplyObserver:
                 "input_stock_units": float(sum(p.inventory.values())),
                 "inbound_units": float(sum(p.outstanding_inbound.values()))})
         self.hist[c] = state
-        for old in [k for k in self.hist if k < c - HISTORY_CYCLES]:
+        for old in [k for k in self.hist if k < c - self.history_cycles]:
             del self.hist[old]
         for oid, order in system.orders.items():  # type: ignore[attr-defined]
             pid = order.producer_id()

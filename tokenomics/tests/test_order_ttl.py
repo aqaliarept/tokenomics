@@ -32,7 +32,7 @@ def _lfs_present(p: Path) -> bool:
 
 
 def test_default_is_the_old_constant_and_unset() -> None:
-    assert DEFAULT_ORDER_TTL == ORDER_TTL == 2 and MAX_ORDER_TTL == 4
+    assert DEFAULT_ORDER_TTL == ORDER_TTL == 2 and MAX_ORDER_TTL == 10  # ADR-0063
     cfg = load_config(PHASE1)
     explicit = replace(cfg, order_ttl=2)
     assert cfg.order_ttl is None and explicit.order_ttl is None and explicit == cfg
@@ -55,7 +55,7 @@ def test_non_default_ttl_changes_identity_and_shapes() -> None:
         assert ra.config_digest(other) != ra.config_digest(cfg)
 
 
-@pytest.mark.parametrize("bad", [0, 5, -1])
+@pytest.mark.parametrize("bad", [0, 11, -1])  # ADR-0063: the cap is 10
 def test_out_of_range_ttl_refused(bad: int) -> None:
     with pytest.raises(ValueError):
         replace(load_config(PHASE1), order_ttl=bad).validate()

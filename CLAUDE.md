@@ -355,7 +355,7 @@ A seeded shape of the randomized consumers' demand, one per world (add-m3-develo
 _Avoid_: Demand shock, surge, demand noise
 
 **TTL (Time to Live):**
-The maximum number of cycles an order can remain in progress before being rejected. Currently fixed at 2 cycles.
+The maximum number of cycles an order can remain in progress before being rejected. A world setting (`order_ttl`), default 2 cycles; a world may set 1 to 10 (`MAX_ORDER_TTL`; 10 only as a reported limit case, ADR-0063). No gate world or registry sets it.
 _Avoid_: Timeout, deadline, expiry
 
 ### Simulation

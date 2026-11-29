@@ -16,7 +16,7 @@ from .shocks import ProducerFacts, ShockModel, shock_model_from_dict, validate_s
 
 
 DEFAULT_ORDER_TTL = 2  # = order.ORDER_TTL (the order lifetime the domain was built on)
-MAX_ORDER_TTL = 4  # task 7.12: the largest TTL a world may set
+MAX_ORDER_TTL = 10  # the largest TTL a world may set (task 7.12: 4; ADR-0063: 10, a reported limit case)
 
 @dataclass(frozen=True)
 class ProcessSheet:
