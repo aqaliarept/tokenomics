@@ -20,6 +20,11 @@
   timing recorder's own checks drop only its tables; a consistency failure on a reported-only cell (TTL 10,
   42 producers) drops only that cell's tables, while a neutrality failure anywhere invalidates the run;
   `f40_v15` is judged on the deciding cells only. All five as the superviser recommended.
+- 2026-11-29 (user, on the director's hypothesis that the fund's split may be the hidden limit): **"Да про фонд
+  интересная идея, это сейчас хардкоженное правило и возможно его нужно сделать адаптивным или третьим типом
+  агентов"**. No rule changes in this change. The director added a reported-only fund accounting recorder to
+  this read (v32 is re-frozen before any run), so that the idea rests on measurements: whether the fund binds,
+  and whether tokens go unspent at some producers while others' needs go unfunded.
 - **Compute authority** (user, 2026-11-27): up to 100 vCPU-h per day without asking. The tranche of sizing.md is
   set under it.
 - **Planning assumptions the user has not been asked about** (raise them if they matter):

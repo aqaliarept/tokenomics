@@ -84,6 +84,21 @@ See proposal.md for the motivation. What shapes the approach:
     acceptance by a supplier, and to delivery; the shares never funded and never accepted;
   - per lost consumer unit of class (b2): the cycle its missing input was ordered, counted from the cycle the
     assembler first held the order, and the cycle the input arrived against the order's last cycle.
+- **Fund accounting** (added 2026-11-29 after the user took up the fund hypothesis; reported only). The fund is
+  half of each cycle's emission and does not carry over. Stage 1 splits it across the producers that have
+  orders, in proportion to each producer's cut-off price; a producer with no cut-off price gets only the
+  rounding remainder; what a producer does not spend is not passed on (`domain/system.py`,
+  `distribute_investment_fund`, ADR-0025). The planner trims its own requests to its budget, so "unfunded" is
+  nearly empty in the cause classes even if the fund binds. A read-only recorder therefore logs, per producer
+  and cycle, before and after the fund is distributed:
+  - its stage-1 budget and whether it had a cut-off price;
+  - the tokens its new orders asked for (their funding targets) and the tokens granted;
+  - the cost of the inputs its waiting reservations still need beyond stock and inbound (the blocked
+    shortfall), which does not depend on what the policy chose to ask for.
+  Tables, per arm and TTL: the share of the fund spent; the tokens asked for and not granted; the budget left
+  unspent at other producers in the same cycle (asked-for tokens that went unfunded while budget sat unused
+  elsewhere); the share of the blocked shortfall whose cost exceeded the producer's budget, was within budget
+  but not ordered, or was ordered and funded; each split by producer role (final, intermediate, raw).
 - The minimum the calendar allows is stated next to each lag: 0 cycles to be held, 0 to funding, 0 to
   acceptance, delivery in the cycle of making, use one cycle later.
 
@@ -124,7 +139,7 @@ paired change in delivered units against TTL 2 with its floor; deaths, run-down 
 inventory and the investment rejection rate; the chain timing; and how many bids and claims fell beyond the
 accept turn's slots.
 
-Reported, never deciding: the chain timing tables; the delivered units and fill rates against EXP-0139's; the
+Reported, never deciding: the chain timing tables; the fund accounting tables; the delivered units and fill rates against EXP-0139's; the
 distance of `f40_def` from `f40_v15` per TTL; the 42-producer tables; the per-world tables.
 
 These are the defaults; the pre-registration freezes them. A change before data goes to the director thread.
@@ -145,6 +160,10 @@ These are the defaults; the pre-registration freezes them. A change before data 
 - **(b4) leading:** inputs arrive and another waiting assembly takes them. The lever is the priority among
   waiting reservations.
 - **`no_single_cause`:** the two largest classes and the timing table are reported; no lever is named.
+- **The fund tables as a cross-check, not a branch.** If much of the blocked shortfall exceeds its producer's
+  budget while budget sits unspent elsewhere, the fund's split is a candidate cause whatever class leads, and
+  the next step is a read of fund-rule variants as diagnostic arms. Making the fund's rule adaptive, or giving
+  it to a third kind of agent, is a world-design decision of the user's with an ADR.
 - **TTL 10 as a cross-check, not a branch.** If deliveries still do not rise when time is plentiful, time is
   not the limit and the causes left at TTL 10 are the ones to look at. If they rise strongly, the chain does
   run given enough slack, and the question becomes how much slack. If they fall, long-lived orders and
