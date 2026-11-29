@@ -16,6 +16,11 @@
   of bounds at 42 producers is **replicate 0 only**; every episode is still replayed. The program is not
   reformulated unless the timing seed on the worker refuses the floor. Expected spend about 19.5 vCPU-h (about
   0.5 EUR on a `ccx33`).
+- 2026-11-29 (**user**, asked in the director thread after EXP-0140's report): **"Push + archive
+  (Recommended)"** for this change, with the literature note
+  `/srv/research/tokenomics/docs/research/exo-mdp-literature-note.md` in the same push; and for the next step
+  **"Разбор времени входов (Recommended)"** out of four options (a split of class B by input timing on the
+  saved traces; a planner with dual prices; the input-buying shift test; the path to the gate).
 - **Planning assumptions the user has not been asked about** (raise them if they matter):
   - The estimate is about 9 vCPU-h, above "a few": the replays alone are about 6, and the cost of the bounds is
     unmeasured.

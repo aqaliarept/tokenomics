@@ -252,3 +252,29 @@ director's and the user's call.
    units it saves at 12, more than half at 42. Yet input timing is still the largest class it loses.
 4. Under D7 the registered consequence is "no single lever named". A proposal for input buying, with F_B − F_A as a
    hindsight ceiling, is the descriptive candidate. It goes to the director.
+
+## Addendum (director, 2026-11-29): descriptive counts over the rows, not registered
+
+Computed after the reading from `artifacts/run/episode_rows.jsonl`; they change no reading. Script:
+`/srv/research/tokenomics/openspec/changes/add-capacity-slack-read/notes/descriptive/shares_by_world.py` (run
+from `artifacts/run/`). The registered shares and prizes reproduce from the rows.
+
+- **The typical world's prize from input timing.** Per world, (F_B − F_A) over delivered units, median and
+  quartiles: learned stack 0.30 (0.14–0.47) at 12 and 0.22 (0.10–0.33) at 42; bar 0.45 (0.21–0.63) and 0.35
+  (0.18–0.63). A hindsight upper bound, like every prize here.
+- **Weighting every world equally**, the classes are A 0.07 / B 0.69 / C 0.12 / D 0.07 / E 0.06 at 12 and
+  0.07 / 0.76 / 0.11 / 0.03 / 0.03 at 42 for the learned stack; the bar is within 0.03 of these.
+- **Without the three worlds that lose the most**, the pooled coordination share is 0.79 at 12 and 0.96 at 42
+  for the learned stack (bar 0.81 and 0.97), and class E falls to 0.10 and 0.02. Those three worlds fill only
+  27–48% of their orders at 12; 42-0022 fills 27%.
+- **Installed capacity is mostly not working.** Learned stack, share of max capacity at 12 / 42: free
+  0.48 / 0.60, worked on consumer orders 0.063 / 0.048, on inputs 0.121 / 0.086, on investment 0.008 / 0.004,
+  held 0.14 / 0.10, degraded 0.18 / 0.16.
+
+What these suggest, as a hypothesis and not a finding: on most of these worlds deliveries are limited by inputs
+reaching the assembler in time, not by capacity, and a few tight worlds are limited by capacity itself. Class B
+does not yet say what kind of input decision is missing. The bound lets an input be made in any earlier cycle.
+It does not separate an input that could still have been made after the order appeared (a reactive purchase,
+possible under today's information flow) from one that had to be made before the order existed (anticipation,
+which a policy without hindsight can only do by stock or forecast), nor does it respect the inventory limit.
+The saved traces hold what a split of class B by that timing needs.

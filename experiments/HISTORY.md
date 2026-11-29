@@ -1740,3 +1740,6 @@ Director's addendum (descriptive, not registered; RESULT.md end): at 42 the gain
   lever, with F_B − F_A as ceiling. That is a candidate for the director, not a finding. DIAGNOSTICS 41 outcome filled.
 - **Cost.** Hetzner ccx33 x86: 7.14 vCPU-h for the read + recompute (3,213 s of life), plus 2.21 for 2.1's timing;
   tranche 9.35 of 36. Recompute MATCH on the worker and again locally.
+- **Director addendum** (RESULT.md, descriptive, not registered; readings and `unstable` unchanged): per world the
+  input-timing prize (F_B − F_A over delivered) has median 0.30 at 12 and 0.22 at 42 for the learned stack; without the
+  three heaviest worlds the pooled coordination share is 0.79 / 0.96; free capacity is 0.48 / 0.60 of max.
