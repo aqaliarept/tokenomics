@@ -16,3 +16,8 @@
   incl. env build + final pull; archived add-ttl-price-read notes/3.1.md "Hetzner x86 finish"). The on-worker
   recompute (≈ 1.1–1.3 vCPU-h, 10 re-solves incl. two at 42) is not in the size estimate; it fits inside the 1.5×
   stop margin and is billed in 3.1's ledger row.
+
+## 2026-11-29: 2.1's stop counts per attempt
+2.1 used two ccx33 workers: attempt 1 was unreachable because `tailscale up --ssh` asked for a browser login, and attempt 2 ran the timing. Each stayed under the 1.5 vCPU-h stop counted from its own creation (0.77 and 1.44). Together they came to 2.207 vCPU-h.
+Ruling: the stop applies per attempt, from that attempt's job start, and the one allowed retry gets a fresh stop. Both attempts are billed to the tranche, so B = 2.207 is correct in the size step. That leaves 33.8 of 36, above sizes.json's 17.15 stop. No rule changed.
+For 3.1: do not pass `--ssh` to `tailscale up`. Check that public port 22 is unreachable. Make the wait loop's match exclude its own ssh command.
