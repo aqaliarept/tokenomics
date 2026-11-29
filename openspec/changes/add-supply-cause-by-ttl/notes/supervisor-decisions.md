@@ -12,3 +12,9 @@ details can change a reading. I settled them myself.
 3. **The denominator of the never-funded and never-accepted shares.** Both are reported. Never-accepted is shown
    over all placed input orders and over funded orders. Orders still open at the episode's end count only in
    the placed total.
+
+## 2026-11-29: notes for the 2.1 write-up and the run
+- **RESULT.md finding (director):** add one sentence. Funding lag is always 0 or never: a producer order is funded
+  in its first cycle or it expires. That rules out funding delay as a slow step and leaves only "never funded".
+- **Watchdog, a standing rule:** the 2.1 command and run notes carry a detached watchdog on the research VM. It
+  pulls the out dir and destroys the worker when the run's exit marker appears, independent of any agent's turn.
