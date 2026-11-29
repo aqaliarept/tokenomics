@@ -1704,3 +1704,5 @@ across agents (≈ 1.1 orders per agent turn), so own-turn features cannot fix i
   ccx33. Learned-stack runs, and any comparison against x86 references, stay on x86.
 - **Cost.** RunPod 9.22 vCPU-h (timing + attempt 1), Hetzner cax41 4.88 (stopped at the estimate), ccx33 18.94
   (2.37 h × 8 vCPU, €0.565 billed).
+
+Director's addendum (descriptive, not registered; RESULT.md end): at 42 the gain is positive in 20–23 of 24 worlds and one world (42-0022) loses 13–17% at TTL 4; doubling the lifetime removes about 4–5% of the learned stack's lost consumer units.

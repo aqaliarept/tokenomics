@@ -40,6 +40,11 @@
   (`dedicated core limit exceeded`, an account quota). The read runs on `ccx33` (8 dedicated vCPU), or on
   `cpx51` (16 shared vCPU) if that is refused too; the cap stays 40 vCPU-h and Addendum 2's other conditions
   hold. Raising the quota is the user's action and is not needed for this run.
+- 2026-11-29 (**user**, asked in the director thread after EXP-0139's report): **"Push + archive
+  (Recommended)"** for this change, and for the next step **"Учёт загрузки мощностей (Recommended)"** out of
+  four options (capacity-load accounting; the input-buying shift test; a probe at 120 producers; the path to
+  the gate). The default TTL stays 2: the director recommended against a change (about 2% for the learned
+  stack, with more run-down, more held inventory and retraining) and the user chose no TTL change.
 - **Planning assumptions the user has not been asked about** (raise them if they matter):
   - The estimate is about 13.5 vCPU-h, above the 10 named in the question: the 42-producer learned-stack
     episodes took 96 s in EXP-0137, and three TTLs are played.

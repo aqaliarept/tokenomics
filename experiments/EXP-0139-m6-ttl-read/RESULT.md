@@ -156,3 +156,35 @@ worker life, before the 40 vCPU-h (5 h) cap. The run ended at 8,521 s. Steal tim
 - With a longer TTL, fewer units are lost to expiry and more to displacement and "no fit" (aggregate counts, not
   traced per order). It also raises run-down, mostly for the bar, and held inventory at 42 (+12–14%).
 - Changing the default TTL remains the user's world-design decision. It needs an ADR and retraining at the new value.
+
+## Addendum (director, 2026-11-28): descriptive counts over the rows, not registered
+
+Computed after the reading from `artifacts/run/episode_rows.jsonl`; they change no reading. Scripts:
+`/srv/research/tokenomics/openspec/changes/add-ttl-price-read/notes/descriptive/` (run from `artifacts/run/`).
+The registered prices and edges reproduce from the rows.
+
+- **At 42 the gain is positive in most worlds; one world makes the mean `level`.** Worlds with a positive
+  price: learned stack 20 / 24 at TTL 3 and 21 / 24 at TTL 4, bar 21 / 24 and 23 / 24 (two-sided sign test
+  p ≤ 0.002 each). Median per-world gain: learned +1.1% / +2.1% of its TTL-2 units, bar +2.1% / +5.3%. World
+  `ws-m6-ttl-v1-42-0022` (calm) loses with a longer TTL for both stacks, in all four episodes: learned
+  59,972 → 52,320 at TTL 4 (−13%), bar 54,260 → 45,165 (−17%). The three largest gains carry 47–60% of the
+  summed gain at 42 (20–26% at 12). So at 42 the typical world gains about as much as at 12, and the rule can
+  also cost a world a tenth of its units.
+- **The gain saturates at TTL 3 for the learned stack at 12:** TTL 3 → 4 adds +4.6 units (3 SE 50.0).
+- **The bar gains more than the learned stack**, by +56.0 (3 SE 57.6) at TTL 3 and +89.7 (79.2) at TTL 4 at 12
+  producers; at 42 the difference is inside its spread (+45.3 and +283.3, 3 SE ≈ 463).
+- **Doubling the lifetime removes about 4–5% of the learned stack's lost consumer units.** Loss per episode at
+  TTL 2 → 4: 2,518 → 2,387 at 12 and 19,352 → 18,526 at 42. Of the units that stop expiring, 25% (12) and 31%
+  (42) are delivered; the bar delivers 41% and 34%. The rest move to "displaced" and "no fit".
+- **Longer-lived consumer orders crowd out investment orders.** Investment rejection rate at TTL 2 / 3 / 4:
+  learned 0.128 / 0.140 / 0.159 at 12 and 0.124 / 0.149 / 0.168 at 42; bar 0.117 / 0.127 / 0.132 and
+  0.104 / 0.118 / 0.131. Producer orders lost to displacement at 42 rise 9,794 → 11,248 (learned) and
+  10,714 → 12,414 (bar). This fits the bar's rising run-down share (0.854 → 0.969 at 42).
+- **By regime (learned stack):** at 42 the gain sits in the shocked worlds (+770 / +1,209 over 11 worlds,
+  against +201 / +133 over 13 calm worlds, the latter including 42-0022); at 12 calm and shocked are alike
+  (+85 / +89 against +62 / +67).
+
+What these counts suggest, as a hypothesis and not a finding: the order lifetime is not what holds delivery at
+60–64% of ordered units. Orders that get more time mostly lose to another bid or to a full producer. No
+record says how busy capacity is while orders are lost (the rows hold only the minimum spare fraction), so
+whether the unfilled demand is a capacity limit or a coordination loss is not measured.
