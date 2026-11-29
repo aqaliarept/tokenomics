@@ -294,7 +294,9 @@ def _tied_program(trace: Mapping[str, Any], name: str) -> stc._SlackLp:
     - a[b, t] extra consumer units; balance per (b, y, t): a + sum_k w <= sum_m z;
     - w[b, k, i, t] extra units of i delivered to k at the end of t, usable from t + 1, and only by
       b's own use at k (T[b, k, i, s] <= b's use of i at k in s; cumulative T <= deliveries before
-      s; every delivery used); so an input made for b serves no other order;
+      s; every delivery used); so an input made for b serves no other order; for F_R1 / F_R only
+      the lost product's own assembly may use a delivery (a direct input that is also an input of
+      another direct input, a diamond, feeds that other input from leftover stock only);
     - the rest of b's use, U - T, draws on k's recorded leftover stock, shared by all buckets and
       never refilled: per (k, i) at each use cycle s, g_s = g_prev + sum_b (U - T) <= the least
       recorded stock of every cycle >= s (nothing that actually ran loses its inputs);
@@ -360,32 +362,40 @@ def _tied_program(trace: Mapping[str, Any], name: str) -> stc._SlackLp:
             j = _col(lp, -1.0, 0.0, None)
             lp.ub.append((d, j, 1.0))
             lp.ub.append((balance(bi, b.product, t), j, 1.0))
-    # b's use of input i at assembler k in cycle s
+    # b's use of input i at assembler k in cycle s: every use (`uses`) and the uses an extra
+    # delivery may serve (`tie_uses`): every use at ALL_LEVELS; in DIRECT mode only the lost
+    # product's own assembly (director 2026-11-29: "direct inputs of the lost product only"), so
+    # in a diamond recipe a direct input made extra never feeds another input's assembly, which
+    # draws on leftover stock (review round 1)
     uses: dict[tuple[int, str, int], dict[int, list[tuple[int, float]]]] = {}
+    tie_uses: dict[tuple[int, str, int], dict[int, list[tuple[int, float]]]] = {}
     for (bi, m, y, t), j in z.items():
         for i, n in sheets[(m, y)][1].items():
             uses.setdefault((bi, m, i), {}).setdefault(t, []).append((j, float(n)))
+            if levels == ALL_LEVELS or y == buckets[bi].product:
+                tie_uses.setdefault((bi, m, i), {}).setdefault(t, []).append((j, float(n)))
     leftover: dict[tuple[str, int], dict[int, list[tuple[int, float]]]] = {}  # U - T terms
     held: dict[tuple[str, int], list[tuple[int, float]]] = {}  # (k, t) -> extra stock terms
     for (bi, k, i), by_s in sorted(uses.items()):
+        tie_s = tie_uses.get((bi, k, i), {})
         w: dict[int, int] = {}
         if i in closures[bi]:
             for t in makes[bi]:
-                if (bi, i, t) in made and any(s > t for s in by_s):
+                if (bi, i, t) in made and any(s > t for s in tie_s):
                     w[t] = _col(lp, 0.0, 0.0, None)
                     lp.ub.append((balance(bi, i, t), w[t], 1.0))
         tied: dict[int, int] = {}
         for s in sorted(by_s):
             terms = leftover.setdefault((k, i), {}).setdefault(s, [])
             terms += by_s[s]
-            if not any(t < s for t in w):
+            if s not in tie_s or not any(t < s for t in w):
                 continue
             tc = _col(lp, 0.0, 0.0, None)
             tied[s] = tc
             terms.append((tc, -1.0))
-            r = _ub_row(lp, 0.0)  # T <= U
+            r = _ub_row(lp, 0.0)  # T <= U (the uses a delivery may serve)
             lp.ub.append((r, tc, 1.0))
-            for j, n in by_s[s]:
+            for j, n in tie_s[s]:
                 lp.ub.append((r, j, -n))
             r = _ub_row(lp, 0.0)  # T to s <= deliveries before s
             for s2, c in tied.items():

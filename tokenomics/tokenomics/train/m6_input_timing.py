@@ -63,7 +63,7 @@ READ_SEGMENT = ir.READ_SEGMENT
 INVALID, INVALID_EXIT, SIZE_EXIT = ir.INVALID, ir.INVALID_EXIT, ir.SIZE_EXIT
 UNDEFINED, NOT_PLAYED = ir.UNDEFINED, ir.NOT_PLAYED
 PREREG_V31_PATH = Path(__file__).resolve().parent / "registry" / "m6_prereg_v31.json"
-PREREG_V31_SHA256: str | None = "5b1e30a1cfdf51b8714ddd37d7d8685809ab6c107961cf82270a6abbebbde097"  # task 1.3
+PREREG_V31_SHA256: str | None = "9ee29eedbb6148861748e66488962dcc0c821a0d8d07ac388775a92ff3063dcc"  # task 1.3, re-frozen after review round 1
 PREREG_FORMAT = "m6-prereg-v31"
 
 # D4 (director 2026-11-29 after task 1.2; v31 freezes them)
@@ -863,10 +863,11 @@ def prereg_problems() -> list[str]:
 
 
 def real_problems(exp0140: str | Path, source_commit: str, filters: Mapping[str, Any]) -> list[str]:
-    """Every real timing / run refusal: the pin, the input hashes, the source commit, a host that is not x86 (as
-    v30), a filter."""
+    """Every real timing / run refusal: the pin, v30's pin (the slack_trace code the chain runs on; review round 1),
+    the input hashes, the source commit, a host that is not x86 (as v30), a filter."""
     set_ = sorted(k for k, v in filters.items() if v is not None)
-    return (prereg_problems() + input_problems(exp0140) + ir.commit_problems(source_commit) + arch_problems()
+    return (prereg_problems() + sr.prereg_problems() + input_problems(exp0140) + ir.commit_problems(source_commit)
+            + arch_problems()
             + ([f"a filter is set ({set_})"] if set_ else []))
 
 
@@ -878,13 +879,28 @@ def _filters_pin(filters: Mapping[str, Any]) -> dict[str, Any]:
 # --- --mode run ---
 
 
+def slack_trace_fingerprint() -> str:
+    """The `eval/slack_trace.py` code and constants the six programs run on (review round 1): the buckets, played
+    cycles, offer, lost units, the program record, the bound result, the extra-input switch, the trace columns, the
+    tolerance and the solver. v30 pins most of them too (`sr.prereg_problems` is in `real_problems`); this keeps v31
+    and a resume's job fingerprint from depending on that alone."""
+    consts = {"EXTRA_INPUTS": stc.EXTRA_INPUTS, "OFFER": stc.OFFER, "WORK_KINDS": list(stc.WORK_KINDS),
+              "CAPACITY_COLUMNS": list(stc.CAPACITY_COLUMNS), "PRODUCER_CYCLE_COLUMNS": list(stc.PRODUCER_CYCLE_COLUMNS),
+              "STOCK_COLUMNS": list(stc.STOCK_COLUMNS), "LOST_COLUMNS": list(stc.LOST_COLUMNS),
+              "DELIVERIES_COLUMNS": list(stc.DELIVERIES_COLUMNS), "NEST_TOL": stc.NEST_TOL, "SOLVER": stc.SOLVER,
+              "OPTIMAL": stc.OPTIMAL, "UNSOLVED": stc.UNSOLVED}
+    code = ir._sources([stc.lost_buckets, stc.played_cycles, stc._offer, stc.lost_units, stc.LostBucket,
+                        stc._SlackLp, stc.BoundResult])
+    return hashlib.sha256(f"{code}:{json.dumps(consts, sort_keys=True)}".encode()).hexdigest()
+
+
 def job_fingerprint() -> str:
-    """The job path and the chain it solves: a resume needs the same."""
+    """The job path and the chain it solves, with the slack_trace code under it: a resume needs the same."""
     return ir._sources([jobs_for, recorded_seconds, timing_job, chain_cells, extra_cells, recorded_of,
                         demand_persistence, recipe_depths, demand_by_depth, sr.read_trace, stm.timing_bounds,
                         stm.solve, stm.program, stm._tied_program, stm._aggregate_program,
                         stm._aggregate_limit_rows, stm.limit_room, stm.chain_problems, stm.sub_classes]) \
-        + f":{list(stm.CHAIN)}:{sorted(EXTRA_BOUNDS)}"
+        + f":{list(stm.CHAIN)}:{sorted(EXTRA_BOUNDS)}:{slack_trace_fingerprint()}"
 
 
 def run(out_dir: str | Path, *, exp0140: str | Path, workers: int = 1, source_commit: str = "",
@@ -1259,7 +1275,8 @@ def code_fingerprints() -> dict[str, str]:
     return {
         "chain": src([stm._declared_sheets, stm._stock, stm.limit_room, stm._col, stm._ub_row, stm._eq_row,
                       stm._aggregate_program, stm._aggregate_limit_rows, stm._closure, stm._tied_program,
-                      stm.program, stm.solve, stm.chain_problems, stm.sub_classes, stm.timing_bounds]),
+                      stm.program, stm.solve, stm.chain_problems, stm.sub_classes, stm.timing_bounds])
+                 + ":" + slack_trace_fingerprint(),
         "jobs": job_fingerprint(),
         "validity": src([input_problems, load_source, bound_rows, bound_traces_digest, source_problems, row_problems,
                          value_problems, trace_recheck_problems, prereg_problems, host_arch, arch_problems,
@@ -1333,7 +1350,7 @@ def registered_prereg_v31() -> dict[str, Any]:
                     "leads_to": {name: text for name, text in D5_BRANCHES}, "caveats": list(CAVEATS),
                     "bootstrap": {"draws": BOOTSTRAP_DRAWS, "salt": BOOTSTRAP_SALT, "interval": list(INTERVAL),
                                   "resamples": "worlds, with replacement; the pooled ratio; a draw with no class B "
-                                               "unit counts r = 0"},
+                                               "unit counts w = 0"},
                     "prize_bounds": list(PRIZE_BOUNDS), "extra_bounds": sorted(EXTRA_BOUNDS)},
         "size_rule": {"config": asdict(SizeConfig()), "default_plan": default_plan(), "floor": dict(FLOOR),
                       "cuts": list(SIZE_CUTS), "never_cut": "a bound of the chain, an arm, the 12-producer set",
@@ -1345,7 +1362,8 @@ def registered_prereg_v31() -> dict[str, Any]:
                                 "re-solved from its traces within the tolerance x max(1, lost units); MATCH 0, "
                                 "MISMATCH or invalid 2"},
         "validity": ["a real timing, size or run refuses: v31 not matching its pin; the document rebuilt from the code "
-                     "differing from v31 (the sections named); an input SHA-256 not v31's; a source commit that is "
+                     "differing from v31 (the sections named); v30 not matching its pin or its code (timing, run: "
+                     "the slack_trace code the chain runs on); an input SHA-256 not v31's; a source commit that is "
                      "not 40-hex; a host that is not x86 (timing, run; as v30); a dry-run filter; a sizes.json that "
                      "is not a real one sized under the pinned v31 or that the size rule does not re-derive",
                      "invalid, exit 2, never read from partial rows (design.md D3): a trace whose hash differs from "

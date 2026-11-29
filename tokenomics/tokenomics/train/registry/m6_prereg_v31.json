@@ -85,11 +85,11 @@
  },
  "change": "add-input-timing-split",
  "code_fingerprints": {
-  "chain": "996bf82d6cf7cfbd8097d5d0e1102f8687e56e26e01e2121d52831c71bb6c0f9",
-  "jobs": "10d19557139fb7ca000f845dcebb36e20582fce9ae87c308d86e126f47d3b1cf:['F_A', 'F_R1', 'F_R', 'F_RX', 'F_L', 'F_B']:[]",
+  "chain": "43223a602175c1a8b59c946f9eba8fd81c30d3aac1783317ae26d466dd358cb1:99200ba56327af2657edce15b79bf8f8df0ee5ddbc4ecc211b1793c988c2866a",
+  "jobs": "40ff583c3e4e7a5fa94f8ced2c78fe77f3cbb6ee73e3bae421045534e5491df4:['F_A', 'F_R1', 'F_R', 'F_RX', 'F_L', 'F_B']:[]:99200ba56327af2657edce15b79bf8f8df0ee5ddbc4ecc211b1793c988c2866a",
   "readings": "e03f7907185ceef204c6073018b2dc68f3662ed77f513c577a6fb5977614b257",
   "size_rule": "55d27e3c9cf4d70ae5a6f9c3a5f21b9834f476810860a78cf82b2b920bbf9963",
-  "validity": "cd60493460460e53a5686da6d3d2060481745fa8246785cda7d5d33320082053"
+  "validity": "4fd41ab16316cf2b400e180e189f29a34f524302481d6fd9b423d9a27163c013"
  },
  "format": "m6-prereg-v31",
  "formats": {
@@ -115,7 +115,7 @@
     0.025,
     0.975
    ],
-   "resamples": "worlds, with replacement; the pooled ratio; a draw with no class B unit counts r = 0",
+   "resamples": "worlds, with replacement; the pooled ratio; a draw with no class B unit counts w = 0",
    "salt": "m6-input-timing-bootstrap-v1"
   },
   "caveats": [
@@ -215,7 +215,7 @@
  },
  "task": "1.3 (frozen before any data; the timing, size and read of task 2.1 run under it)",
  "validity": [
-  "a real timing, size or run refuses: v31 not matching its pin; the document rebuilt from the code differing from v31 (the sections named); an input SHA-256 not v31's; a source commit that is not 40-hex; a host that is not x86 (timing, run; as v30); a dry-run filter; a sizes.json that is not a real one sized under the pinned v31 or that the size rule does not re-derive",
+  "a real timing, size or run refuses: v31 not matching its pin; the document rebuilt from the code differing from v31 (the sections named); v30 not matching its pin or its code (timing, run: the slack_trace code the chain runs on); an input SHA-256 not v31's; a source commit that is not 40-hex; a host that is not x86 (timing, run; as v30); a dry-run filter; a sizes.json that is not a real one sized under the pinned v31 or that the size rule does not re-derive",
   "invalid, exit 2, never read from partial rows (design.md D3): a trace whose hash differs from its row; F_A or F_B not reproduced; a bound not optimal; a chain that does not nest; sub-classes off the recorded class B; a missing, doubled or foreign row; an EXP-0140 bound row without optimal recorded bounds; the bound set not the registered one, or its trace hashes not the registered digest",
   "segments saved as they finish; a resume needs the same pins (commit, v31, job fingerprint, plan, host architecture, scipy, sizes)"
  ]

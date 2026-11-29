@@ -177,6 +177,37 @@ def test_f_r1_and_f_r_make_direct_inputs_only() -> None:
     assert stm.lp_size(tr, stm.F_R)[0] < stm.lp_size(tr, stm.F_RX)[0]
 
 
+DIAMOND = {14: [[15, 1], [16, 1]], 15: [], 16: [[15, 1]]}  # 14 = 15 + 16, 16 = 15
+
+
+def trace_diamond() -> dict[str, Any]:
+    """A diamond recipe, order of 14 placed in 1: 15 is a direct input of 14 and an input of 16,
+    the other direct input. 15 is makeable only in 1 (v), 16 only in 2 (u), 14 only in 3 (a); no
+    stock. Recovering it needs 15 made in 1 and delivered to u for 16: a two-level chain inside
+    the window, like B2x's 4 <- 5 <- 6."""
+    rows = (cap_rows("a", CYC, {3: 5}) + cap_rows("u", CYC, {2: 5})
+            + cap_rows("v", CYC, {1: 5}))
+    tr = make_trace({"a": [14], "u": [16], "v": [15]}, rows, [(14, 1, 2)])
+    sheets = [[x, {"c": 1}, [list(i) for i in ins]] for x, ins in sorted(DIAMOND.items())]
+    for v in tr["producers"].values():
+        v["sheets"] = sheets
+    return tr
+
+
+def test_a_direct_input_feeding_another_direct_input_is_b2x_not_b2() -> None:
+    """Review round 1: in F_R1 / F_R only the lost product's own assembly may use an extra direct
+    input. 15 made in 1 for 16's assembly at u is the two-level chain F_RX alone allows, so the
+    2 units land in B2x, not in B2 (direct mode used to tie the delivery to u's use of 15
+    because 15 is a direct input of 14)."""
+    res = check(trace_diamond())
+    assert chain(res) == dict(zip(stm.CHAIN, (0, 0, 0, 2, 2, 2)))
+    assert subs(res) == {c: (2.0 if c == "B2x" else 0.0) for c in stm.SUB_CLASSES}
+    # with 15 in u's leftover stock, F_R recovers it: 15 made in 1 for a, 16 in 2 from stock
+    tr = trace_diamond()
+    tr["stock"] = [[t, "u", 15, 2] for t in CYC]
+    assert chain(check(tr))[stm.F_R] == 2.0
+
+
 def test_an_input_made_for_one_order_does_not_serve_a_later_order() -> None:
     """Orders of product 2 placed in 1 (1 unit) and 3 (4 units). The input is makeable only in 2,
     the first order's second cycle. Tied, it serves only that order (assembled in 3); the order

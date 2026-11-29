@@ -402,6 +402,37 @@ def test_a_pinned_v31_still_refuses_a_bad_commit_a_filter_or_an_input_hash(exp: 
     assert any("reading" in p for p in mit.prereg_problems())
 
 
+def test_an_edit_to_the_slack_trace_code_under_the_chain_voids_v31(exp: Path, tmp_path: Path,
+                                                                    monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review round 1: the six programs run on slack_trace's buckets, played cycles, offer, lost units, program
+    record and EXTRA_INPUTS. An edit to one (here: lost_buckets' placement moved) changes v31's chain and jobs
+    fingerprints and the job fingerprint a resume pins, and a real timing / run refuses on v31 and on v30."""
+    pin_v31(tmp_path, exp, monkeypatch)
+    assert mit.real_problems(exp, "a" * 40, {}) == []
+    before, jobs = mit.code_fingerprints(), mit.job_fingerprint()
+    orig = stc.lost_buckets
+
+    def lost_buckets(trace: Any) -> list[stc.LostBucket]:  # placement one cycle later
+        return [stc.LostBucket(b.product, b.placement + 1, b.first, b.last, b.lost) for b in orig(trace)]
+
+    monkeypatch.setattr(stc, "lost_buckets", lost_buckets)
+    after = mit.code_fingerprints()
+    assert after["chain"] != before["chain"] and after["jobs"] != before["jobs"]
+    assert mit.job_fingerprint() != jobs
+    assert any("v31" in p and "chain" in p for p in mit.prereg_problems())
+    problems = mit.real_problems(exp, "a" * 40, {})
+    assert any("v31" in p for p in problems) and any("v30" in p for p in problems)
+    with pytest.raises(ValueError, match="v31"):
+        mit.run_timing(tmp_path / "t", exp0140=exp, source_commit="a" * 40, log=quiet)
+    monkeypatch.setattr(stc, "lost_buckets", orig)
+    # a constant: EXTRA_INPUTS is not in v30's fingerprints, v31 catches it alone
+    monkeypatch.setattr(stc, "EXTRA_INPUTS", {**stc.EXTRA_INPUTS, stc.F_A: True})
+    assert mit.code_fingerprints()["chain"] != before["chain"]
+    assert any("v31" in p for p in mit.real_problems(exp, "a" * 40, {}))
+    monkeypatch.setattr(stc, "EXTRA_INPUTS", {**stc.EXTRA_INPUTS, stc.F_A: False})
+    assert mit.code_fingerprints() == before and mit.real_problems(exp, "a" * 40, {}) == []
+
+
 def test_real_timing_and_run_refuse_a_host_that_is_not_x86(exp: Path, tmp_path: Path,
                                                           monkeypatch: pytest.MonkeyPatch,
                                                           capsys: pytest.CaptureFixture[str]) -> None:
