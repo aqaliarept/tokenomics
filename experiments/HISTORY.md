@@ -1706,3 +1706,37 @@ across agents (≈ 1.1 orders per agent turn), so own-turn features cannot fix i
   (2.37 h × 8 vCPU, €0.565 billed).
 
 Director's addendum (descriptive, not registered; RESULT.md end): at 42 the gain is positive in 20–23 of 24 worlds and one world (42-0022) loses 13–17% at TTL 4; doubling the lifetime removes about 4–5% of the learned stack's lost consumer units.
+
+### Where do the lost units sit against unused capacity? (add-capacity-slack-read, EXP-0140)
+
+- **Question.** Both stacks lose many consumer units on EXP-0139's worlds. Were they lost while capacity sat idle
+  (coordination: routing, acceptance, input buying, reservations), or for want of capacity (degraded and not
+  restored, or beyond what is installed)? And how many could the unused capacity at most have made?
+- **Setup.** v30. EXP-0139's locked selection is replayed at TTL 2: 48 worlds at 12 and 24 at 42, both stacks, 576
+  replays, each equal to its EXP-0139 row.
+  - A read-only observer splits each producer's capacity per cycle into worked (by order kind), held by waiting
+    reservations, free and degraded.
+  - Four nested hindsight LP bounds per episode, with realised production held fixed, sort every lost unit into five
+    classes: A fillable as is (free capacity + stock), B input timing (inputs made ahead on idle capacity), C
+    reservation holds, D below max capacity, E beyond installed capacity.
+  - Bounds on every episode at 12 and on replicate 0 at 42 (480 episodes).
+- **Result.**
+  - In all four cells, 68–74% of the lost units are coordination losses, pooled, and B leads with 49–53%. A is
+    2–3%: the inputs were missing, and capacity able to make them had been idle.
+  - Every reading is **`unstable`**: the bootstrap interval over worlds reaches 0.59 at 12 and 0.50 / 0.55 at 42. A
+    few tight, heavy-loss worlds are mostly capacity-bound, 42-0022 above all (28–35% of the loss at 42, coordination
+    0.29–0.34). The per-world median is 0.95 at 12 and 0.995 at 42.
+  - Prize against delivered units:
+    - F_A ≈ 1.5%: routing or acceptance alone has almost nothing to find.
+    - F_B 29–35% for the learned stack, 45–47% for the bar.
+    - F_C 41–44% and 60–63%.
+
+    All are hindsight upper bounds (divisible orders, unfunded inputs, no inventory limit), not reachable gains.
+  - Reported only:
+    - Both stacks leave 37–60% of max capacity free, mostly at the final producers.
+    - The learned stack's lead over the bar is mostly B: −266 of −404 lost per episode at 12, −2,888 of −5,182 at 42.
+- **Consequence (D7, pre-registered).** `unstable` → "reported with the shares; no single lever is named". The point
+  reading is the same everywhere (`coordination`, B leading by ≥ 0.29). Stable, it would map to input buying as the
+  lever, with F_B − F_A as ceiling. That is a candidate for the director, not a finding. DIAGNOSTICS 41 outcome filled.
+- **Cost.** Hetzner ccx33 x86: 7.14 vCPU-h for the read + recompute (3,213 s of life), plus 2.21 for 2.1's timing;
+  tranche 9.35 of 36. Recompute MATCH on the worker and again locally.

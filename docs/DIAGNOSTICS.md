@@ -1902,7 +1902,7 @@ by both branches. Measure:
 
 ## 41. Units are lost while capacity may be idle: where does the loss sit?
 
-_Added 2026-11-29 (add-capacity-slack-read, task 1.5). Check pending: EXP-NNNN (the slack read, tasks 2.1 / 3.1)._
+_Added 2026-11-29 (add-capacity-slack-read, task 1.5). Check run: EXP-0140 (tasks 2.1 / 3.1)._
 
 **Problem in plain English.**
 - Both stacks lose consumer units on the EXP-0139 worlds. Some producers may have had capacity that did no work
@@ -1947,4 +1947,16 @@ runs on a Hetzner x86 worker):
 - **`mixed` or `unstable`:** reported with the shares; no single lever is named.
 - A `coordination` reading says slack existed. It does not say a policy can reach it.
 
-**Outcome.** Open: the read has not run (tasks 2.1 / 3.1).
+**Outcome** (EXP-0140, 2026-11-29; v30 `649098be…`; valid, recompute MATCH on the worker and locally).
+- **Readings.** On EXP-0139's worlds at TTL 2, every size × stack reads **`coordination`, leading class B (input
+  timing), `unstable`**. Coordination share, pooled:
+  - 12 producers: learned 0.680 (95% interval 0.588–0.804), bar 0.694 (0.592–0.820);
+  - 42 producers: learned 0.716 (0.497–0.972), bar 0.744 (0.555–0.974).
+- **Classes.** B holds 0.49–0.53 of the lost units and A 0.02–0.03.
+- **Why `unstable`.** A few tight, heavy-loss worlds are mostly capacity-bound: 42-0022 holds 28–35% of the loss at
+  42 at a coordination share of 0.29–0.34. The per-world median is 0.95 at 12 and 0.995 at 42.
+- **Prize** (over delivered units, upper bounds): F_A ≈ 1.5%; F_B 0.29–0.35 (learned) / 0.45–0.47 (bar); F_C
+  0.41–0.44 / 0.60–0.63.
+- **Branch: `unstable`.** Reported with the shares; no single lever is named. If the check is repeated, the
+  question to settle first is whether the tight worlds (tightest ρ tercile coordination 0.55–0.66) change the
+  picture.
