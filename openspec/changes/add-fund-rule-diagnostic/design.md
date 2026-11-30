@@ -84,13 +84,13 @@ A miss of any of these makes the run `invalid` (exit 2, no reading):
    target; a stage 3 grant only to an order stage 2 left below its target. `all_asks`: every order with a
    target is at its target.
 5. A failed job, an observation or action outside its space, a missing, doubled or foreign row.
-7. **The rule in force.** Every row records the rule the system actually ran under, read from the system at
-   reset. It must equal the job's rule, and be unset on a `cutoff` job; a difference means a swap leaked into
-   another job.
 6. **The copy at full horizon.** In the timing step every timing job is also played under `cutoff` with the
    copy bound in place of `start_ordering`; each such row must equal its EXP-0139 row. The `cutoff` rows of
    the run go through the pinned method, so without this check nothing at full horizon would test the code
    every new-rule row runs through.
+7. **The rule in force.** Every row records the rule the system actually ran under, read from the system at
+   reset. It must equal the job's rule, and be unset on a `cutoff` job; a difference means a swap leaked into
+   another job.
 
 The deciding readings use delivered units from the episode rows only. An observer whose own consistency checks
 fail on a cell drops that cell's mechanism tables and leaves validity and the readings untouched. EXP-0142's
