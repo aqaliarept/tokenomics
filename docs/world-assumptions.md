@@ -135,16 +135,23 @@ In this order; nothing below is planned as a change yet.
 3. **Then finished-goods stock:** a producer may make a product without an order and hold it. New domain code and an
    ADR (today products are made to order only, `domain/producing_agent.py:217-228`).
 
-4. **Order lifetimes that differ** (added by the user the same day; its place in the order is not set): orders
-   with different TTLs, and the lifetime settable for producers and for consumers. Today one world value
-   (`order_ttl`) is handed to every order and, as the reservation lifetime, to every producer
-   (`domain/system.py:449, 465`). An `Order` already carries its own `ttl`, the event record stores it per order and
-   agents see each order's remaining lifetime (ADR-0061), so the missing parts are the configuration (per consumer,
-   per producer) and a reservation that follows its order's lifetime instead of the producer-wide constant
-   (`domain/producing_agent.py`, six comparisons). New domain code and an ADR; `System.__init__` is pinned by v32 and
-   v33, so it comes with the fold of ADR-0068 point 4 or as a subclass. The director's reading: a world setting per
-   actor, not a decision an agent takes per order; whether a producer's input orders and investment orders take
-   separate lifetimes is settled when the change is written.
+4. **The order lifetime as a parameter of the action** (added by the user the same day, with a correction of the
+   director's first reading: not a world setting; its place in the order is not set). The user's words: "Срок жизни
+   должен быть не настройкой, а параметром действия. Тоесть если полуфабриката не хватает для создания срочного
+   заказа то производитель может создать заказ с низким ттл." A producing agent chooses the TTL of each order it
+   places: when an input product is missing for an urgent order, it can order that input with a low TTL. Orders
+   then differ in TTL, consumers' orders too.
+   - **What exists:** an `Order` carries its own `ttl`, the event record stores it per order, and a supplier already
+     sees the remaining lifetime of every routed sub-order (ADR-0061).
+   - **What is missing:** the TTL on the producer's command (per input request and per investment request), within a
+     world maximum; a reservation that follows its order's lifetime instead of the producer-wide constant
+     (`domain/producing_agent.py`, six comparisons; `domain/system.py:449, 465` hand one world value to every order
+     and producer today); the action space of the env adapter and a head of the learned producer for it.
+   - New domain code and an ADR; `System.__init__` is pinned by v32 and v33, so it comes with the fold of ADR-0068
+     point 4 or as a subclass. The hand-written planners keep the world's default lifetime.
+   - The director's readings, to confirm when the change is written: a consumer is not an agent, so a consumer
+     order's TTL comes from the demand schedule (urgent and patient orders); the world still sets the default and
+     the largest lifetime.
 
 ## Which of these bear on the present findings
 
