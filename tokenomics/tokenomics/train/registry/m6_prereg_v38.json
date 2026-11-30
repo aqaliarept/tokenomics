@@ -4,7 +4,8 @@
   "The worlds were read by eight experiments (EXP-0139 to EXP-0146): the reading is diagnostic.",
   "No learned policy splits today, so the read does not measure what a learned split would deliver.",
   "Under by_part the potential Φ undercounts split deliveries (DIAGNOSTICS 46, ruling 1); Φ is not a measure here.",
-  "Under by_part the routing tracer's wasted_* columns count the delivered parts of partly delivered orders (the tracer is pinned by v32 / v33); the read's waste is pd_wasted_units_*, zero under the rule."
+  "Under by_part the routing tracer's wasted_* columns count the delivered parts of partly delivered orders (the tracer is pinned by v32 / v33); the read's waste is pd_wasted_units_*, zero under the rule.",
+  "A partly delivered order's ConsumerOrderOutcome has completed = False (the pinned meaning), so readers of `completed` count it as rejected: the inversion counts (inversion_*) in the episode rows do. The guards are unaffected (starvation reads the fill rate, which counts delivered parts); no reported table here reads `completed`."
  ],
  "change": "add-partial-delivery",
  "checkpoints_sha256": {
@@ -13,14 +14,14 @@
  },
  "code_fingerprints": {
   "analyses": "ff457feb078be55b20b8be53c8313bef2590774813ba59f6d2389128d84c5dcd",
-  "driver": "652700894d2ecc47981f2a44948f2e197d01209f7851633c95c54c1b6a54c5e8",
+  "driver": "a3111c4812d5060f0c644f73a558400c31a2b3f3f07f34df73378b3dd50552ce",
   "jobs": "0822173dff17be986ae238d098499ed98415bc9ded42170ed6b08a88a29b8625:b07df25820f19c9d2d515f4ea3d61b0f5e93860d94c83b21cb7026e5e483ec21:c308d69c147823cae9fcbb247b9c503efad8439dc393e757f08e52074fe7d996:3965493e561251749ed3bbc5634ae77f1d511579e1ad6af9e1f3aafefea145c5",
   "mechanism": "3965493e561251749ed3bbc5634ae77f1d511579e1ad6af9e1f3aafefea145c5",
   "planner": "8bed2d236d111bd73ef5302864afae2e413f03c41f0c8c4cce1b94ff03849e64:480509c726f49eec3b32584fa59683c959dc6141d61efb2773a1368a956007ba",
   "readings": "44cc8c5bcfd39861708739bb2692a835c9e287fb104d6417272e6565f766827d",
   "recording": "5cbd1136667a854889f9fe2bd19d270019d2dc303b69042c00aac9f155f7dd67",
   "reported": "2969a9e81ff725ac49e0e51cc08cb181f5dd80427bfb804a5096dcedf7f74a75",
-  "rule": "1cbfdea9f2c5d4a668fb5306f3f6150218aabf5694831df851fe564280cb7318",
+  "rule": "51db6a138124fa64c1fea5b5f6d71a2d8e876b1634bb565eb9268af57f10869a",
   "size_rule": "5d8e175a2c8bf712db7b06959a648b3738238883e946cd1d6b8064bb09d08ce9",
   "store_segments": "5b9d0aa6558c02f27a9d0aa52a4bda68a0f8171f491e614b3650390db1c4c72f",
   "v35_driver": "d366da68ad369c131626eab9aa1e845abf03ee9ae49a386e3699669aed1cd2f0",

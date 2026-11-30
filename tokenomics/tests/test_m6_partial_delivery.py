@@ -26,6 +26,20 @@ def test_the_v38_pin_holds() -> None:
     assert m.prereg_problems() == []
 
 
+@pytest.mark.parametrize("module,name", [("tokenomics.eval.baselines", "ordering_even_split"),
+                                         ("tokenomics.eval.baselines", "ordering_proportional"),
+                                         ("tokenomics.train.m6_fund_confirm", "_recording")])
+def test_v38_notices_a_changed_helper(module: str, name: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review fix 1: the splitting orderers and the recording seam are hashed; another body voids v38."""
+    import importlib
+
+    def other(*args: Any, **kwargs: Any) -> None:  # a different source
+        return None
+
+    monkeypatch.setattr(importlib.import_module(module), name, other)
+    assert any("code_fingerprints.rule" in p for p in m.prereg_problems())
+
+
 @pytest.mark.skipif(not HAVE, reason="EXP-0144 / EXP-0146 run files are not lfs-pulled")
 def test_the_full_job_list_and_its_cuts() -> None:
     """D5 / sizing.md: 12 producers 768 (MWWk 192 x 2 rules, each splitting orderer 96 x 2 rules), 42 producers 288,

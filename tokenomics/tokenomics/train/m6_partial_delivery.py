@@ -76,7 +76,7 @@ TIMING_FORMAT, SIZES_FORMAT = "m6-partial-delivery-timing-v1", "m6-partial-deliv
 INVALID, INVALID_EXIT, NO_RUN_EXIT, ERROR_EXIT = ir.INVALID, ir.INVALID_EXIT, 3, 1
 UNDEFINED, NOT_PLAYED = ir.UNDEFINED, ir.NOT_PLAYED
 PREREG_V38_PATH = Path(__file__).resolve().parent / "registry" / "m6_prereg_v38.json"
-PREREG_V38_SHA256: str | None = "b02a514b81a566e050684c354de6fac97ef2b405bcf3628498eae1c5ca3d3426"
+PREREG_V38_SHA256: str | None = "c5eeb4a46d2f968115deceb6224ab5f191c7c6722a47960d3c50646cbda7584f"
 PREREG_FORMAT = "m6-prereg-v38"
 GAINS, LEVEL, LOSES = fr.GAINS, fr.LEVEL, fr.LOSES
 SPLIT_BEATS_WHOLE, SPLIT_MATCHES_WHOLE, WHOLE_STAYS_AHEAD = ("split_beats_whole", "split_matches_whole",
@@ -120,7 +120,11 @@ D7 = ("The splitting orderers were written for the all-or-nothing rule and for a
       "No learned policy splits today, so the read does not measure what a learned split would deliver.",
       "Under by_part the potential Φ undercounts split deliveries (DIAGNOSTICS 46, ruling 1); Φ is not a measure here.",
       "Under by_part the routing tracer's wasted_* columns count the delivered parts of partly delivered orders (the "
-      "tracer is pinned by v32 / v33); the read's waste is pd_wasted_units_*, zero under the rule.")
+      "tracer is pinned by v32 / v33); the read's waste is pd_wasted_units_*, zero under the rule.",
+      "A partly delivered order's ConsumerOrderOutcome has completed = False (the pinned meaning), so readers of "
+      "`completed` count it as rejected: the inversion counts (inversion_*) in the episode rows do. The guards are "
+      "unaffected (starvation reads the fill rate, which counts delivered parts); no reported table here reads "
+      "`completed`.")
 
 
 # --- the jobs (D5) ---
@@ -1122,25 +1126,34 @@ def driver_fingerprint() -> str:
 
 
 def rule_fingerprint() -> str:
-    """The rule's code (ADR-0069): `domain/partial_delivery.py` and `eval/partial_trace.py` whole, the system's
-    completion step and part delivery, the buyer's bookkeeping, the setting's validation and constants, the env's
-    application and statistics, the market view's fold."""
+    """The rule's code (ADR-0069): `domain/partial_delivery.py`, `domain/order.py` (what `resolve` calls and reads),
+    `eval/partial_trace.py` and `eval/events/world.py` (it writes the `partialDelivery` ruling 2c checks) whole, the
+    system's completion step and part delivery, the buyer's bookkeeping, the setting's validation and constants, the
+    env's application and statistics, the market view's fold, the two splitting orderers and their lookup, and the
+    recording seam `play_job` uses (review fix 1)."""
     from ..domain import config as dc
     from ..domain import market_view as mv
+    from ..domain import order as dor
     from ..domain import partial_delivery as pdm
     from ..domain import producing_agent as pa
     from ..domain import system as ds
     from ..env import aec_env as ae
+    from ..eval import baselines as bl
     from ..eval import partial_trace as pt
+    from ..eval import routing_audit as ra
+    from ..eval.events import world as ew
+    from . import m6_fund_confirm as fc
 
     code = ir._sources([ds.System.complete_cycle, ds.System._deliver_part, ds.System._check_shock_schedule,
                         pa.ProducingAgent.receive_part, pa.ProducingAgent.release_inbound,
                         pa.ProducingAgent._release_inbound, dc.validate_partial_delivery, ae.TokenomicsAECEnv.reset,
                         ae.TokenomicsAECEnv._accumulate_consumer_units, ae.TokenomicsAECEnv._orders_placed_for,
-                        mv.MarketStatistics.fold])
+                        mv.MarketStatistics.fold, bl.ordering_even_split, bl.ordering_proportional,
+                        ra.ordering_policy, fc._recording])
     consts = json.dumps({"PARTIAL_DELIVERY_RULES": list(dc.PARTIAL_DELIVERY_RULES),
                          "PARTIAL_STATS": list(ae.PARTIAL_STATS)})
-    return hashlib.sha256(f"{bf._files(Path(pdm.__file__), Path(pt.__file__))}:{code}:{consts}".encode()).hexdigest()
+    files = bf._files(Path(pdm.__file__), Path(dor.__file__), Path(pt.__file__), Path(ew.__file__))
+    return hashlib.sha256(f"{files}:{code}:{consts}".encode()).hexdigest()
 
 
 def code_fingerprints() -> dict[str, str]:
