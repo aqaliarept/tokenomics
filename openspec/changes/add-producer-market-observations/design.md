@@ -151,6 +151,18 @@ Where a ruling differs from the text above, the ruling holds.
    price for the product (tokens per unit its orders carried), so it can place itself against the cut-off.
    EXP-0144 showed why: a configured cost is not a price once budgets are spent whole.
 
+8. **Memory for pricing (the user, 2026-11-30: the agent must remember a rejection so it can price higher).**
+   The memory is carried by statistics in the market view, not by a recurrent network, so every value can be
+   checked against the event record. Per bought product, at economy and supplier level, beside ruling 7's own
+   last price: the price of the producer's most recent bid lost on price (group `price`) and of its most recent
+   accepted bid, each in tokens per unit of product with its age in cycles and a flag when there is none. With
+   the lost-on-price average of D2.5 and the market's cut-off they tell the agent how far below the threshold
+   it was. These columns also go on the fund turn's request rows, where the split of the budget is decided.
+   They belong to the price signals (D2.3) and wait with them.
+   - Not settled here, for the adoption record: today an order's tokens are fixed when it is funded, so a
+     rejected order that is still open cannot be given more; the memory raises the price of the producer's next
+     orders. Whether a producer may add tokens to an open order is a world rule for the user.
+
 ## Risks
 
 - **Three opt-in systems compose** (recording, budget-first, market view). Folding them into `System` voids the

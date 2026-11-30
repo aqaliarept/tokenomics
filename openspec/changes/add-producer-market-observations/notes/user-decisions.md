@@ -26,3 +26,16 @@ Director's reading: the signals are decided. This change builds them as an opt-i
 version; the check on recorded events is reported and removes nothing. One correction to the advice, told to
 the user: the reason "outage" stays hidden (ADR-0055, ADR-0061 D2), so losses to an outage read as `hidden`.
 The share of the fund is covered by the budget and its share (design.md D2.1).
+
+## 2026-11-30, later: memory for pricing
+
+The director had added the producer's own last price per product (design.md ruling 7) and asked whether the
+user objected.
+
+> Да, агент должен обладать паматью чтобы назначать цены выше если заказ был отклонен раньше
+
+Director's reading: the own-price signal is confirmed, and the agent needs a memory of rejections on price so it
+can raise its price. Built as statistics in the market view (design.md ruling 8: the price of the most recent
+bid lost on price and of the most recent accepted bid, per product, at both levels, with age), not as a
+recurrent network; told to the user so he can object. Open for the adoption record: whether tokens may be added
+to an order that is still open (today they cannot).
