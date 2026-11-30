@@ -195,6 +195,17 @@ Where a ruling differs from the text above, the ruling holds.
     the lowest accepted price, and last round's highest price that lost on price (`displaced`) with its age and a
     "none yet" flag. Both read earlier cycles only. They join the price signals of D2.3 and the parity query.
 
+13. **An order outside every order slot is an error under the view (director, 2026-11-30, on the re-review of
+    98bd37dd).** The domain accepts an input order for any product (`ProducingAgent` does not check it against the
+    recipe); the market view shows only the producer's order slots, so it raises instead of dropping the order
+    silently. Accepted. No policy places such an order today (the env's action decode names recipe inputs only).
+    Condition for the rebuild: the first policy that reads `v5` comes with a test that its action space can name no
+    product outside the producer's order slots.
+14. **The user's direction for order lifetimes (2026-11-30; not part of this change):** the TTL becomes a parameter
+    of the producing agent's order, chosen per order (`/srv/research/tokenomics/docs/world-assumptions.md`,
+    "Direction set by the user", point 4). An order slot's signals then mix orders of different lifetimes; the
+    rebuild proposal says whether a slot's statistics are kept per lifetime.
+
 ## Risks
 
 - **Three opt-in systems compose** (recording, budget-first, market view). Folding them into `System` voids the
