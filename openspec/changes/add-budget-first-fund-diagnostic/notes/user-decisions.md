@@ -72,3 +72,17 @@ played at all. The adoption record must therefore include the budget in the prod
 (and the stacks rebuilt on it); D7 already names it. Under the restored mechanism the budget is spent whole
 whatever is ordered, so the observation serves to choose quantities against the price the budget can pay,
 not to prevent overspending.
+
+## 2026-11-30, later: prices per product in observations
+
+> Он должен видеть не просто макс цену и цену отсечения на конкретный продукт
+
+Director's reading (the sentence is elliptical; told to the user as a reading): the agent that splits the
+budget should see, for each product it buys, last round's highest accepted price and cut-off price for that
+product, not only a supplier's single cut-off price. Today the domain keeps one price per producer
+(`ProducerInfo.cut_off_price`: the lowest accepted bid price over all its products, in tokens per capacity
+unit); no per-product price and no maximum exist. For adoption, not this diagnostic: a per-product price
+statistic folded at the end of a cycle (pure domain), in tokens per product unit, beside the supplier's
+overall cut-off (a supplier's capacity is shared across its products, so a product's own cut-off can overstate
+the price needed). Before it becomes an observation, the ranges are computed from this read's recorded events
+(each bid's tokens, quantity and outcome) to show how wide they are.
