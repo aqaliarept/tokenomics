@@ -20,6 +20,7 @@ docs/        ADRs (adr/), deep-research-report (6-phase curriculum), requirement
 experiments/ empirical runs + results, one dir per experiment — see experiments/README.md
 experiments/HISTORY.md  compacted record of all 49 experiments, grouped by arc
 ARCHITECTURE.md  how training/eval/improvement fit together
+GLOSSARY.md      the language of experiments, readings, reports + Russian chat words — use these exact terms
 Domain glossary  the "Domain Language" section at the bottom of THIS file — use these exact terms
 ```
 
@@ -40,6 +41,16 @@ An experiment failed or underperformed → do **NOT** propose or start the next 
 
 ## Explain experiments simply (RULE)
 When reporting an experiment/diagnostic result to the user, explain it in **plain English first**: what question was asked, what was measured, what the numbers mean, and what changes because of them. Full sentences; define any invented term (e.g. "harvest rate", "closure") the first time it is used; assume the reader did not watch the pipeline run. Compressed jargon summaries and metric tables belong in `RESULT.md`/`HISTORY.md` — the chat explanation must stand alone without them.
+
+## One language (HARD RULE)
+Use the words of `/srv/research/tokenomics/GLOSSARY.md` (experiments, measurement, learning, the gate, reports, and the Russian words for chat) and of "Domain Language" below (the simulated economy). **One word, one meaning**, in code, plans, records, briefs to other agents and chat alike. Read the glossary's sections 1 and 2 before writing a plan, a `RESULT.md` or a report.
+- A word the glossary lists under "Words with several meanings" is **never used bare**: write the qualified form it gives (`hindsight baseline`, `hand-written stack`, `atlas bar`, `noise floor`, `human gate`; never "the bar", "the floor", "the gate" for anything but the gate harness).
+- Label values (`lever`, `matches_patch`, `cap_is_cause`) stay in code form, with the plain meaning beside them the first time. A threshold is called a threshold or a line, with its number.
+- In Russian chat use the glossary's Russian column. Do not coin a second translation.
+- A new term, arm name, label or abbreviation goes into the glossary **in the commit that first uses it**. A term whose meaning changes gets a new name; the old one is listed as retired.
+- An inconsistency found in a live document is fixed there. Frozen experiment records keep their words; the glossary maps them.
+
+(Failure seen: «планка» was used in chat for one hand-written stack while it means the hindsight baseline; "bar" has six meanings across the records and "floor" six.)
 
 ## File links in chat (RULE)
 When referencing a file to the user, always give the **absolute path** (e.g. `/srv/research/tokenomics/openspec/changes/<name>/specs/<cap>/spec.md`, optionally `:line`). Never a path relative to the repo root, the package dir, or a change dir — the working directory shifts between `tokenomics/`, `tokenomics/tokenomics/` and the repo root, so relative links resolve wrong. Applies to tables and lists too. (Failure seen: spec files listed as `specs/project-mission/spec.md` — unclickable.)
@@ -220,6 +231,7 @@ python run_pod_training.py --create-pod --image <img-with-py3.11+torch+ssh> \
 - New design decision → write an ADR in `docs/adr/`.
 - New baseline → add to the dicts in `eval/baselines.py` so `signal_check` picks it up.
 - New domain term → add to the *Domain Language* section at the bottom of this file.
+- New experiment, measurement or learning term, arm name, label or abbreviation → add to `GLOSSARY.md` in the same commit (see "One language").
 - New diagnosed failure cause / diagnostic tool → add an entry to `docs/DIAGNOSTICS.md` (problem in plain English + check + outcome branches).
 - Empirical findings → write/update the relevant `experiments/EXP-NNNN-*` record and index.
 - Roadmap or target changes → update the relevant design/plan document.

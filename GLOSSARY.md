@@ -1,314 +1,289 @@
-# Glossary — training, evaluation, and experiment terms
-
-Plain-English definitions for the terms used in [ARCHITECTURE.md](ARCHITECTURE.md)
-and throughout the experiment records. **Domain terms** — the vocabulary of the
-simulated economy itself (token, cycle, capacity, order, process sheet, system
-death, …) — are defined in [CLAUDE.md](CLAUDE.md) under *Domain Language*.
-
----
-
-## Models and strategies
-
-**Policy** — any decision-maker that can play a role in the simulation, whether
-hand-written rules or a trained neural network. "The producer policy" means
-whatever is currently making producer decisions.
-
-**Baseline** — a hand-written, non-learned policy used as a comparison point.
-They range from deliberately dumb (`noop`, do nothing) to strong
-(`entity_planner`). A learned model earns nothing until it beats the relevant
-baseline.
-
-**Planner** (producer side) — the deterministic, rule-based producer decision
-layer (`entity_planner`). Used both as a strong baseline in its own right and
-as the safety layer that turns a learned model's scores into legal commands.
-
-**Allocator** (orderer side) — the deterministic layer that turns an orderer
-model's per-producer scores into a legal split of an order and its tokens,
-enforcing eligibility and conservation.
-
-**Score model / scorer** — the kind of neural network this project trains. It
-does not output commands; it outputs numeric *scores* ("how valuable is this
-option right now"). The planner or allocator reads the scores and issues the
-actual commands. There are two: the producer score model and the orderer score
-model.
-
-**Entity view** — the structured summary the domain hands a model: a table of
-*rows* (one per capacity type, product, or input the agent cares about), each
-row a fixed list of named numeric facts, with no identifiers. The producer
-side uses `ProducerEntityView`; the orderer side uses `ProductStreamView`.
-
-**Product stream** — the unit an ordering agent serves: all orders from one
-source for one product (ADR-0052). Every order in a stream shares the same
-eligible producers, so one set of per-producer scores routes the whole
-backlog.
-
-**Logit** — an unconstrained preference score; only differences between
-logits matter. **Softmax** turns a set of logits into proportions (e.g.
-`[2.0, 0.0]` → `[0.88, 0.12]`); adding the same constant to all logits
-changes nothing. The orderer's scores are logits, softmaxed per order over
-the eligible producers, then converted to exact integer splits by
-largest-remainder apportionment.
-
-**Gate head** — a model output trained to predict a yes/no decision
-(classification) rather than a value (regression), fired by a calibrated
-probability threshold stored in the checkpoint. Used for the producer's
-upgrade and inventory-expansion toggles after regression noise caused
-thousands of false "invest now" commands (EXP-0013).
-
-**Masked loss** — a training error that only counts the outputs that matter
-in that situation (e.g. only eligible producers' scores); the model is never
-punished on rows the decoder will discard anyway.
-
-**Entity-factored / portable** — the property that a model reads the economy
-as a variable-length table of entities (products, capacity types, producers)
-rather than as one fixed-size snapshot. A portable model loads and runs on
-economies of different sizes and shapes than it was trained on, without
-retraining. "Id-free" means the same thing seen from another angle: the model
-attaches no meaning to *which* slot an entity sits in, so renaming or
-reordering entities cannot change its behaviour.
-
-**Checkpoint** — a file containing a trained model's learned parameters. "The
-champion producer checkpoint" is literally a file that can be loaded and run.
-
-**Stack** — a complete pair of policies, one producer + one orderer, evaluated
-together. "The champion stack" = the current best pair.
-
-**Champion** — the incumbent best stack. Never replaced automatically; see
-*promotion*.
-
-**Candidate** — the stack (or single model) a training run produces, which
-must prove itself against the champion.
-
-**Teacher / student** — imitation-learning roles. The teacher is the strong
-(usually expensive or hand-written) policy whose decisions are recorded; the
-student is the neural network trained to reproduce them.
-
-**Search / `mpc_search`** — the expensive teacher-and-measuring-stick: at every
-cycle it scores 10 candidate routings (2 named heuristics + 8 reproducibly
-sampled preference vectors) by cloning the live economy and playing each copy
-forward, then commits the winner for that one cycle. Too slow to deploy (~60×
-the cost of a deployed model); excellent for defining what better play is
-possible. See ARCHITECTURE.md §5.
-
-**Lookahead / rollout** — playing a cloned copy of the economy forward a fixed
-number of cycles under fixed policies to score a candidate decision. The
-standard bar uses a 6-cycle lookahead; a 3-cycle window ranks candidates
-almost as well at depth 3 (EXP-0009), which is why the search stays
-affordable.
-
-**Bar / reference bar** — the fixed strong policy a champion is measured
-against on every mined world. The standard bar is `entity_planner+mpc_search`
-(planner producer + search orderer). "Beating the bar" or "the gap to the bar"
-always refers to this reference.
-
----
-
-## Training methods
-
-**Distillation** — training a model to reproduce a teacher's decisions on
-recorded situations (a form of imitation learning). The project's primary
-training method.
-
-**DAgger** — an imitation-learning refinement: instead of only showing the
-student the teacher's own play, let the *student* drive episodes and have the
-teacher label the situations the student actually reaches. Fixes the
-compounding-error problem where a student drifts into states it was never
-taught about.
-
-**Oracle relabeling** — running the expensive search teacher on specific worlds
-and using its per-cycle choices as fresh training labels, rather than labels
-from a cheap heuristic. Used when the headroom being chased *is* the search's
-advantage.
-
-**Augment (vs replace)** — the rule that retraining data must be the model's
-original broad training set *plus* the new material, never the new material
-alone. Training on mined weak spots only ("replace") erases previously learned
-skills; this was demonstrated empirically twice before becoming a rule.
-
-**Epochs / iterations ("iters")** — how many passes the training procedure
-makes over its data. Under-training (too few) makes a fixable model look
-architecturally broken; the arc-6 fidelity-wall fix was simply 5× more epochs.
-
-**Warm start / cloning** — the older (arc 1–2) form of distillation: initialise
-a network by copying a hand-written policy's behaviour before any further
-training. Kept in tree as legacy tooling.
-
-**PPO** — the classic trial-and-error reinforcement-learning algorithm the
-project started with (learn by rewarding good episodes). Abandoned as the
-skill-training path after its learning signal proved too weak on this problem;
-still used for environment smoke checks.
-
-**Critic** — in PPO, the helper network estimating expected future reward; its
-"explained variance ≈ 0" (it predicted nothing) was the concrete evidence that
-PPO had no learning signal here.
-
----
-
-## Evaluation and measurement
-
-**Fulfilled consumer units ("units", `cons✓`)** — the headline success metric:
-how much consumer demand was actually delivered over an episode. Almost every
-comparison in the records is in units.
-
-**Seed** — a number that fixes a random generator's output, making runs
-reproducible. Three distinct kinds appear in the records: a **world seed**
-(which economy the generator builds), an **episode seed** (which demand trace
-plays out), and **eval seeds** (how many consecutive episode seeds a
-measurement averages over). The simulation itself is deterministic, so seeds
-are the *only* source of variation — which is why seed conventions are
-load-bearing (see `docs/DIAGNOSTICS.md` entry 10).
-
-**Topology** — the size and shape of a generated economy: how many products,
-how many producers, how deep the supply chains are, how recipes connect.
-
-**Held-out** — worlds (or seeds) deliberately excluded from training and used
-only for evaluation, so results measure learning rather than memorisation.
-
-**Blind split** — the strictest tier of held-out: a subset of mined worlds set
-aside before training that no training decision ever touched, used for the
-final honesty check. (Mined archives are split train / validation / blind.)
-
-**Transfer** — how well a model trained on one set of worlds performs on
-different ones: bigger ("size transfer"), differently shaped ("out-of-family"),
-or stressed (scarcity, degenerate cases).
-
-**Transfer matrix** — the standing regression battery that runs a stack across
-all those world families and reports, per cell, contract flags separately from
-value.
-
-**Contract failure (vs policy failure)** — the crucial reporting distinction:
-a *contract* failure means the model crashed, emitted an illegal command, or
-could not load on a world; a *policy* failure means it ran fine and played
-badly. The two are never mixed in a result table.
-
-**Hindsight baseline** (formerly *envelope*; older EXP records use that word) — the per-world best of *all* baselines combined (including the
-random one). "Clearing the strict hindsight baseline" means beating, on every held-out
-world, whichever baseline happens to be best there — a much harder test than
-beating any single baseline.
-
-**Gap** — how many units the reference bar beats the champion by on a given
-world. The raw material of mining: a positive, reproducible gap = trainable
-headroom.
-
-**Headroom** — improvement that is provably available: some existing policy
-(usually the bar) already achieves it, so a learner could in principle absorb
-it. Distinguished from improvement that would first require inventing stronger
-play than any reference exhibits.
-
-**Win fraction** — on how many of a task's paired evaluation episodes the bar
-beat the learner (e.g. 2 of 3 = 0.667). A large mean gap with a low win
-fraction is a coin flip, not a weakness.
-
-**Noise floor / paired-seed floor** — the mining admission rules that separate
-real weakness from luck: the gap must exceed a minimum size (`min_gap`, 2.0
-units) *and* the win fraction must reach a minimum (`min_win_frac`, 0.6).
-Added after early mining showed coin-flip gaps polluting the archive.
-
-**Normalized gap** — the gap divided by what the bar could plausibly deliver
-on that world (its completed + rejected units), so gaps on small and large
-worlds rank fairly.
-
-**Novelty** — a bounded 0–1 term in the mining rank measuring how different a
-task's shape descriptor (depth, products, producers, capacity types) is from
-everything already archived; it spreads the archive across world types
-instead of letting one cell dominate. Used for archiving only — replay
-priorities deliberately exclude it (one high-novelty task once dominated a
-whole training round).
-
-**Closure** — the fraction of a mined gap a retrained candidate actually
-recovered: (candidate − champion) / (bar − champion). Closure 1.0 = the
-candidate fully absorbed the demonstrated headroom; the arc-6 fix moved
-closure from ~0.16 to ~1.0. Reported per split (train / validation / blind).
-
-**Harvest (rate)** — informal synonym for closure viewed over a whole round:
-how much of everything mined the retraining actually converted.
-
-**Ceiling bound** — an analytic upper limit on the units *any* policy could
-deliver on a world, computed from exact demand and capacity arithmetic rather
-than from running any policy. A champion near the ceiling means the remaining
-gap is not trainable headroom.
-
-**Failure classification** — the per-world label the curriculum assigns to
-every below-bar result, exactly one of a fixed taxonomy (e.g.
-`policy_weakness`, `distribution_mismatch` — the world lies outside what the
-model is claimed to handle, `feasibility_wall` — no policy can do better,
-contract/implementation errors, or `none`). Only `policy_weakness` feeds
-training.
-
-**Gate / promotion gate** — a pass/fail check a candidate must clear:
-improvement on mined validation and blind splits, no transfer or stress
-regressions, zero contract failures, no new economy collapses. The pipeline
-outputs a recommendation; **promotion** — actually replacing the champion — is
-always a recorded human decision.
-
-**Probe** — a small, targeted measurement run to answer one question cheaply
-before committing to an expensive one. The **representability probe** asks:
-distilled directly on a specific world's teacher labels, can this model
-architecture reproduce the teacher's result *on that same world*? If not, no
-amount of full-scale training will help.
-
-**Smoke check** — a seconds-long run whose only purpose is "does it execute at
-all"; the only category of run allowed on the development machine. Anything
-that produces a decision-relevant number runs on the cloud.
-
----
-
-## The curriculum pipeline
-
-**Game master** — the collective name for the automated loop that chooses the
-champion's next training challenges: generate worlds, find verified
-weaknesses, retrain, re-verify. Named for the tabletop-gaming role; a process,
-not a person. The arc that used it is closed — see `experiments/HISTORY.md` section 7.
-
-**Mining (hard-case mining)** — running champion vs bar across hundreds of
-generated worlds and keeping the ones where the champion verifiably loses
-(subject to the noise floors).
-
-**Preflight** — the cheap check run *before* mining that the generated worlds
-actually have the property being targeted (e.g. that capacity, not demand, is
-the binding limit), so compute is not spent mining the wrong regime.
-
-**Task / task archive** — a mined world saved as a compact replayable record
-(the generator recipe, its parameters, and the seeds). The archive is the
-curriculum's durable training material; any pipeline step can reconstruct the
-exact world and demand trace from a record.
-
-**Replay (curriculum replay)** — the retraining step: distill a candidate on
-the broad original training set plus archived tasks, weighted toward the
-largest verified gaps ("prioritized replay").
-
-**Gap attribution / channel** — the diagnostic that decides *which role* owns
-a mined gap: substitute the bar's producer (or orderer) into the champion
-stack one side at a time and measure how much of the gap each substitution
-recovers. A task's gap is then labelled with a dominant channel: producer,
-orderer, mixed, or interaction/noise.
-
-**Retention** — previously mined tasks carried into a later round's evaluation
-to confirm the new champion still handles them (guarding against forgetting).
-
-**Track A / Track B / Track C** — the planned Stage-4b mining directions:
-capacity-binding worlds (A, current), scripted demand shocks (B), per-order
-TTL variation (C).
-
----
-
-## Infrastructure and records
-
-**Pod** — a rented cloud machine (Runpod). All real training and experiments
-run on pods via `run_pod_training.py`, which handles the full lifecycle and
-always stops the machine afterwards.
-
-**EXP-NNNN / experiment record** — one directory per experiment under
-`experiments/`, holding the question, exact configuration, results, and
-conclusion. The index in `experiments/README.md` is the project's timeline.
-
-**ADR** — Architecture Decision Record (`docs/adr/`): a short numbered
-document explaining a design decision and its reasoning.
-
-**Diagnostics registry** — `docs/DIAGNOSTICS.md`: known failure symptoms
-mapped to the specific check that identifies each, so recurring problems are
-recognised instead of re-debugged.
-
-**Root-cause rule** — the standing project rule that a failed or
-underperforming run must have its cause diagnosed *with evidence* and written
-down before any next strategy is proposed.
+# Glossary: the language of the experiments, the readings and the reports
+
+One word, one meaning. This file is the source for the vocabulary of experiments, measurement, learning, the gate
+and reports, and for the Russian words used in chat with the user. The vocabulary of the simulated economy itself
+(token, cycle, capacity, order, cut-off price, system death, …) is defined in [CLAUDE.md](CLAUDE.md) under
+*Domain Language*; section 12 gives its Russian words.
+
+Rebuilt on 2026-11-30 from `experiments/HISTORY.md` and the records EXP-0001 to EXP-0145. Old experiment records
+are frozen and keep their words; section 2 maps them.
+
+## 1. Rules of use
+
+1. **One name per thing.** Use the name in bold. The names under "also seen as" are for reading old records, not
+   for writing new text.
+2. **A word from section 2 is never used bare.** Write the qualified form given there ("hindsight baseline",
+   "hand-written stack", "atlas bar"; never "the bar").
+3. **Label values stay in code form** (`lever`, `matches_patch`, `cap_is_cause`), with the plain meaning beside them
+   the first time. They are never translated or paraphrased as if they were ordinary words.
+4. **A threshold is called a threshold or a line**, with its number. Not a bar, a floor or a ceiling.
+5. **Design-decision numbers** (D1, D7, ruling 6) are written with their change: "add-gate-v3 D2". The same number
+   means something else in another change.
+6. **Russian chat** uses the Russian column of sections 3 and 12. No second translation is coined.
+7. **A new term, arm name, label or abbreviation** is added here in the commit that first uses it. A term whose
+   meaning changes gets a new name; the old one is listed as retired.
+8. **An inconsistency** found in a live document (a plan, a spec, an ADR draft, CLAUDE.md, a `RESULT.md` not yet
+   pushed) is fixed in that document. Frozen records are left alone.
+
+## 2. Words with several meanings
+
+| Word | Meanings found in the records | Write instead |
+|---|---|---|
+| bar | (a) the gate's best-of-roster reference; (b) the atlas reference on one world; (c) `entity_planner+mpc_search`, arcs 1 to 11; (d) `k5_rf5` + MWWk in the M6 reads; (e) the M4 / M5 training normaliser B_we; (f) any threshold | (a) **hindsight baseline**; (b) **atlas bar**; (c) **reference bar** (historical); (d) **hand-written stack**; (e) **training bar B_we**; (f) "threshold" or "line" |
+| floor | (a) 3 SE of a paired difference; (b) the atlas per-world floor; (c) the mining admission rule; (d) the search's default router; (e) a minimum count of worlds, seeds or forks; (f) the equal part of a fund share | (a) **noise floor**; (b) **atlas noise floor**; (c) **mining noise floor** (historical); (d) "the search's default router"; (e) "minimum"; (f) "equal floor of the share" |
+| gate, gates | (a) the registry + roster + verdict harness; (b) the promotion check of arcs 1 to 11; (c) a decision only the user makes; (d) the producing agent's three investment toggles; (e) a check before the next ladder step | (a) **the gate**; (b) **promotion gate** (historical); (c) **human gate**; (d) **investment gates**; (e) "check" |
+| ceiling | (a) the 0.95 fill threshold of the gate's headroom check; (b) the analytic bound C on a world's units; (c) the fund rule `all_asks` | (a) "saturation threshold"; (b) **ceiling C**; (c) "`all_asks` (ceiling)" |
+| headroom | (a) how much a world allows beyond the atlas bar (Domain Language); (b) the gate's median-fill check; (c) free room in a producer's inventory; (d) H1 of the fork audit | (a) **headroom**; (b) **headroom check**; (c) "free inventory room"; (d) "single-change gain H1" |
+| closure | (a) the share of a mined gap a retrained candidate recovered; (b) the share of the stack gap one role swap closes | (a) **mined-gap closure** (historical); (b) **closure (role attribution)** |
+| gap | (a) reference bar − champion on a mined world; (b) G = Σ (T − S) in role attribution; (c) RR − TR in the decoder check; (d) learned − hand-written units | (a) **mined gap**; (b), (c) name both sides; (d) **edge** |
+| replay | (a) retraining on archived tasks; (b) playing an earlier experiment's jobs again; (c) re-running the domain on recorded decisions; (d) playing at fresh draw keys | (a) **curriculum replay** (historical); (b) **job replay**; (c) **event replay**; (d) **re-key** |
+| twin | (a) the same world without its shocks; (b) the same job played without the record or observer | (a) **shock-free twin**; (b) **unrecorded twin** |
+| screen | (a) the gate's roster-only run that freezes a registry; (b) the atlas's one-episode pass; (c) the bar-only stage that selects fresh worlds | (a) **gate screen**; (b) **atlas screen**; (c) **screening stage** |
+| pilot | (a) the ES pilot of M4 / M5; (b) the cheap pre-screen of gate v3; (c) M6's Stage 1 RL pilot | name it: "ES pilot", "gate pilot", "RL pilot" |
+| probe | (a) a small targeted measurement; (b) the gate's capacity retune probe; (c) the ES gradient probe; (d) the fork audit's predictors | "representability probe", "retune probe", "gradient probe", "predictor" |
+| step | (a) a step of a ladder; (b) the ES perturbation size σ; (c) a parameter step along a direction | "ladder step", "perturbation size", "parameter step" |
+| price | (a) cut-off, entry and accepted prices (Domain Language); (b) what a longer order lifetime adds | (a) as in Domain Language; (b) **price of the lifetime p(T)** |
+| prize | (a) a hindsight bound over delivered units (EXP-0140, EXP-0141); (b) a rule's gain over today's rule (EXP-0143 on) | (a) "bound share"; (b) **prize** |
+| level | (a) the label `level`; (b) final / intermediate / raw; (c) a depth in a recipe | (a) `level`; (b) **chain level**; (c) "recipe level" |
+| budget | (a) a producer's share of the fund in a cycle; (b) compute allowed to a change; (c) the capacity an auction starts with | (a) **budget**; (b) **tranche**; (c) "auction-start capacity" |
+| cap | (a) the withdrawn planner rule of EXP-0144; (b) the upgrade limit of `rf4` / `rf5`; (c) the largest TTL a world may set | "planner cap", "upgrade cap", "TTL cap" |
+| stop | (a) the compute limit of a run; (b) the branch `stop` of EXP-0144 | (a) **stop**; (b) `stop` |
+| plateau, kill | defined per ladder; the conditions differ between M4 and M5 | cite the experiment: "`plateau` (EXP-0097)" |
+| flat | (a) atlas class; (b) the old `champion.json` stack; (c) `flat` of EXP-0134; (d) a zero slope or gradient | (a) `flat` (atlas); (b) "flat champion"; (c) `flat` (EXP-0134); (d) "no slope", "no gradient" |
+| mixed, unstable, aligned, none, short | values of several label sets | cite the experiment with the value |
+| collapse | (a) atlas class: every arm dies early; (b) atlas class by the dead-arm rule | `collapse`, with the rule when it matters; never for system death |
+| R | (a) replicates of a stochastic arm; (b) the rank of ES arm A2; (c) the mean gain of random directions | "replicates R", "rank", "random mean R" |
+| ρ | (a) tightness of a world; (b) r_end / r_start in M5's v8 fitness | **tightness ρ**; "capacity ratio" |
+| σ | (a) order size against capacity; (b) the ES perturbation size; (c) spreads σ_ep, σ_rep, σ_k | "order size σ", "perturbation size", "spread" |
+| seed | world seed, episode seed, replicate, optimiser seed | always name the kind |
+| reserve | (a) a replacement gate world; (b) "reserved seeds" of finished reads | **reserve world**; **reserved seeds**. A producer's held capacity is a "reservation" |
+| record | (a) an experiment's directory; (b) the event record of a cycle; (c) a decision record (ADR) | "experiment record", "event record", "decision record" |
+| read, reading | a read is a run that measures; a reading is the label it gives | keep the two apart (section 4) |
+
+## 3. Stacks, policies and arms
+
+| Name | What it is | Russian in chat |
+|---|---|---|
+| **stack** | A complete set of policies played together: a producing policy and an ordering policy, with turn policies where the world has producer turns. | стек |
+| **arm** | One stack or one variant played in an experiment, under a short code (`f40_v15`, `k5_rf5`, TR). | вариант |
+| **baseline** | A hand-written, non-learned policy used for comparison. | ручное правило |
+| **roster** | The versioned list of baseline pairs the gate plays (v2: 6 members; the v3 draft: 110). | ростер |
+| **hindsight baseline** | Per world-episode, the largest consumer units among the roster's members, chosen after the fact; averaged over a world's episodes. What a gate candidate is accepted against. | планка |
+| **hand-written stack** | `k5_rf5` + MWWk: the strongest single hand-written stack known. The reference of the M6 reads, where the records call it "the bar". One stack, so never above the hindsight baseline of a roster that holds it. | ручной стек |
+| **learned stack** | `f40_v15`: F40 with the v15 turn heads. The deployed M6 result. | обученный стек |
+| `entity_planner` | The hand-written producing policy of EXP-0010B: restoration, input purchases, upgrade and inventory expansion by fixed rules. | ручной планировщик |
+| buy-ahead, `k` | `entity_planner` that also keeps `k` cycles of its recent input use in stock (`entity_planner_buyahead_k4`). | закупка впрок |
+| `rf` ("reservations first") | Three rules on a buy-ahead producer: waiting orders' inputs get room first, some room is kept back, inventory is expanded early. `rf3` = the third only; `rf4` / `rf5` = `rf3` with an upgrade cap from the estimated / the exact degradation rate. | — |
+| `k5_rf5` | `entity_planner_buyahead_k5_rf5`: buy-ahead of 5 cycles with `rf5`. The final hand-written producer (EXP-0088). | — |
+| **router** | A hand-written ordering policy. | правило маршрутизации |
+| RR, `round_robin` | Each order whole to the next eligible producer in turn. | — |
+| MWW, `makeable_weighted_whole` | Each order whole to one producer drawn with weight `makeable_qty_now` (the units it can finish now). | — |
+| MWWk, `mww_keyed` | MWW with keyed draws: the same policy, reproducible per (world, episode, replicate, agent, cycle, slot). | — |
+| uTWF | Unsplittable tidal water filling (Goren, Vargaftik, Moses 2020) from local information. Did not beat RR (EXP-0067). | — |
+| TR, TS, TW | The trained orderer of EXP-0012 as deployed (split by softmax); sampled whole; argmax whole. | — |
+| `portable` | The EXP-0035 producer scorer with the EXP-0012 orderer scorer: the gate's subject before M6. Also the property of reading an economy as a table of entities, so a model runs on any size. | — |
+| F40 | The M6 producer and orderer network after iteration 40 of the RL pilot, with greedy investment gates. | — |
+| v15 turn heads | The fund-turn and accept-turn heads imitated on F40 (pre-registration v15). | — |
+| `f40_def`, `imit` | F40 with the default turn policies; the imitated start before RL. | — |
+| **investment gates** | The producing agent's three yes / no decisions per cycle: restoration, upgrade, inventory expansion. A **gate head** is the network output that takes one. | инвестиционные решения |
+| replenish head | The network output that sets how much of each input to buy. | закупка входных продуктов |
+| fund turn, accept turn | The producing agent's two extra decision points (Domain Language, *Producer Turn*). | ход фонда, ход приёма |
+| teacher, student | Imitation roles: the policy whose decisions are recorded, and the network trained to reproduce them. | учитель, ученик |
+| `d2` | `entity_planner` with a depth-2 rollout search over routing (the teacher of EXP-0053). | — |
+| candidate, champion | The stack a training run produces; the incumbent best stack. Promotion is a human gate. | кандидат, чемпион |
+| checkpoint | A file with a trained model's parameters. | чекпойнт |
+
+## 4. Measurement
+
+| Term | Definition | Russian in chat |
+|---|---|---|
+| **units** | Consumer units delivered in an episode (`consumer_fulfilled_units`). The headline number of every comparison. | доставленные единицы |
+| **fill rate** | Delivered over ordered consumer units. | доля исполнения |
+| **read** | An experiment that measures and trains nothing. | чтение |
+| **reading** | The label a read gives by its pre-registered rule. | вывод |
+| **pre-registration** | The file `train/registry/m6_prereg_vNN.json`, frozen before data: the sample, the readings, their thresholds. Its hash is **pinned** in the driver; its **fingerprints** hash the code the read runs on. An edit of pinned code voids it. **Retired** = a pre-registration whose code an adopted decision changed; its experiment is reproduced at its run commit. | предрегистрация |
+| **deciding / reported** | Deciding rows and arms give the reading. Reported ones are shown and never decide. | решающий / справочный |
+| **diagnostic** | A read on worlds read before, or with stacks built under another rule. It shows a direction and cannot be adopted on its own. | диагностический |
+| **paired difference** | Per world, the mean over its episodes and replicates of (A − B) on the same world-episodes and draw keys; then the mean over worlds. | парная разница |
+| **noise floor** | 3 standard errors, over worlds, of a paired difference. A difference inside it reads `level`. | порог шума |
+| `gains` / `level` / `loses` | A paired difference above the noise floor, inside it, below minus it. | выигрывает / на уровне / проигрывает |
+| **prize** | A rule's paired difference in units against today's rule; "relative" = over the units under today's rule. | выигрыш |
+| **edge** | Learned stack − hand-written stack, in units, under the same conditions. | преимущество |
+| **price of the lifetime p(T)** | A stack's units at order lifetime T minus its units at TTL 2. | цена срока жизни |
+| **guards** | The three side-effect checks of a reading: deaths, run-down, starvation. Worse = the paired difference is above its noise floor; deaths also when the death share rises by more than 0.01 (EXP-0143 on). | защитные проверки |
+| **death** | An episode that ends in system death. | смерть системы |
+| **run-down** | An episode that ends below X of its starting capacity ratio (X = 0.7516 in side-effect parameters v2). | износ мощностей |
+| **starvation** | An episode in which some consumer's fill rate is below Y (0.7302). It is about consumers. | голодание потребителя |
+| **side-effect parameters** | X, Y and the quantile q, calibrated by a gate screen and frozen with the registry. | параметры побочных эффектов |
+| **held stock** | Inventory units held per cycle (`holding_units_per_cycle`). | запас на складе |
+| `lever` / `minor` / `none` / `harmful` | A rule's label against today's rule: gains with relative prize ≥ 0.05 and no guard worse; gains with a condition failing; `level`; `loses`. | рычаг / слабый эффект / нет эффекта / вред |
+| `above_patch` / `matches_patch` / `below_patch` | A fund mechanism against the spill rule: `gains` / `level` / `loses`. | выше / наравне / ниже заплатки |
+| `cap_is_cause` / `cap_partial` / `cap_not_cause` | EXP-0145: was the planner cap the cause of EXP-0144's `stop`. | — |
+| `better` / `parity` / `short` | The edge above the noise floor with the guards holding; inside it; otherwise (EXP-0137). | лучше / паритет / хуже |
+| `confirmed`, `confirmed_12_only`, `confirmed_42_only`, `not_confirmed` | A read on fresh worlds, from the per-size readings at 12 and 42 producers. | подтверждено … |
+| **validity** | The checks a run must pass to give a reading. A miss makes it `invalid`: exit 2, no reading. | действительность |
+| **neutrality** | A job played with an observer or the record equals the same job played without, field by field but the timing fields. | нейтральность |
+| **unrecorded twin** | The same job played inside the job without the record or observer, to prove neutrality. | двойник без записи |
+| **reference replay** | A sample of an earlier experiment's jobs played again first; it must equal the recorded rows. | повтор эталонных заданий |
+| **digest** | A hash of an episode's demand or shock schedule; equal digests mean the same exogenous episode. | — |
+| **recompute** | A driver mode that rebuilds the reading from the saved rows: MATCH or MISMATCH. | пересчёт |
+| **draw key** | The key of a keyed random draw: (world, episode, replicate, agent, cycle, slot). | ключ случайного выбора |
+| **replicate** | One of R plays of a stochastic arm on the same world-episode. | повтор |
+| **world-episode** | A world with one episode seed. | мир-эпизод |
+| **contract failure** | A job that raises, or an observation or action outside its space. Never mixed with a policy playing badly. | нарушение контракта |
+| **tranche**, **stop**, **billed vCPU-h** | The compute allowed to a change; a run's hard limit (1.5 × its estimate, from job start); wall time × vCPUs of a worker's life. | выделение, жёсткий стоп, vCPU-часы |
+
+## 5. Losses
+
+| Term | Definition | Russian in chat |
+|---|---|---|
+| **lost units** | Consumer units ordered and not delivered, counted by the last reason. | потерянные единицы |
+| `ttl` | The order or its reservation expired waiting (Domain Language, *TTL*). | сгорел по сроку |
+| `displaced` | The bid fitted the capacity the auction started with, not what dearer bids left. | проиграл по цене |
+| `no_fit` | The bid needed more capacity than the auction started with. | не поместился по мощности |
+| `outage`, `ttl_outage` | Rejected, or expired, while the supplier was in an outage. Hidden from agents. | простой поставщика |
+| `dropped` | A reservation lost when degraded capacity no longer held it. | снят из-за износа |
+| `declined` | Refused by a learned accept turn. | отклонён ходом приёма |
+| `never_bid` | Never routed to any producer. | не отправлен |
+| **classes A to E** (EXP-0140) | Lost units by what unused means could have filled them, as hindsight bounds: A as is; B inputs made in time; C capacity held by reservations; D capacity below its max; E beyond installed capacity. A + B + C = **coordination share**, D + E = **capacity share**. | классы A–E |
+| **B1, B2, B2x, B3, B4** (EXP-0141) | Class B by when the missing input had to be made: after routing; when the order appeared; with demand visible upstream; ahead within the stock limit; ahead beyond it. | — |
+| **nine causes** (EXP-0074, EXP-0142) | `a_capacity`, `b1_not_ordered`, `b2_not_delivered` (late, short, unfunded, open, lost upstream), `b3_upstream_unable`, `b4_contention`, `c_outbid`, `d_outage`, `e_declined`, `never_bid`. | причины потерь |
+| **reason groups** (ADR-0067) | What a producing agent sees of its own lost orders: `price`, `capacity`, `late`, `declined`, `unfunded`, `unrouted`, `hidden`. | группы причин |
+
+## 6. The fund
+
+| Term | Definition | Russian in chat |
+|---|---|---|
+| **today's rule**, `cutoff` | The fund split after the producers ordered: stage 1 splits it among the producers with asks by cut-off price; stage 2 fills each producer's asks up to their funding targets. | сегодняшнее правило |
+| **spill rule**, `cutoff_spill` | Today's rule plus stage 3: the tokens nobody was granted top up the unmet asks (ADR-0064). Not a candidate since 2026-11-30. Also seen as "the patch". | заплатка |
+| `all_asks` (ceiling) | Every ask granted its target whatever the fund holds. A reference, never a rule. | потолок |
+| **budget-first fund**, `spend_cutoff` | Every producer's budget is set at the start of the cycle by its last cut-off price (an equal share without history) and is spent whole over its orders (ADR-0066). The rule of new world sets since ADR-0068. | новый цикл фонда |
+| `spend_receipts` | The same with the share by averaged receipts and an equal floor. Diagnostic. | — |
+| **fund rule / fund mechanism** | The two settings: `fund_rule` changes the split after the asks; `fund_mechanism` sets budgets before them. | правило фонда / механизм фонда |
+| **budget** | A producer's tokens for one cycle. | бюджет |
+| **ask** | An order of a producing agent that needs funding. | заявка |
+| **grant** | The tokens the fund gives an ask. | выдача |
+| **funding target**, **configured cost** | The tokens an ask is filled up to under today's rule: the world's configured cost per unit × quantity (an investment's `cost`). Under the budget-first fund it only weights the split of a budget; it is not a price and not a limit. | целевая сумма, фиксированная стоимость |
+| **unspent budget** | Budget of a producer that placed no ask in the cycle. It is not carried over. | неизрасходованный бюджет |
+| **planner cap** | The withdrawn rule of EXP-0144: the hand-written planner limits its asks to budget ÷ configured cost. | ограничение планировщика |
+| **chain level** | final (sells to consumers), intermediate, raw (makes primal products). | уровень цепочки |
+| **world rule** | A setting of the economy itself (fund rule, order lifetime). Adopting one is a human gate with a decision record. | правило мира |
+
+## 7. Worlds and the gate
+
+| Term | Definition | Russian in chat |
+|---|---|---|
+| **the gate** | The harness that accepts or rejects a candidate: a world registry, a roster, side-effect parameters and a verdict (`eval/gate.py`). | ворота |
+| **registry** | The versioned, hashed list of gate worlds (v2 packaged; v3 a draft). | реестр миров |
+| **development / sealed split** | The registry worlds used for screens and development reports; the worlds held back for one exit read. | открытая / запечатанная часть |
+| **gate world**, **reserve world** | A world the gate plays; a replacement used when no baseline delivers anything on a gate world. | мир ворот, запасной мир |
+| **gate screen** | The roster alone on the development worlds: replaces dead worlds, checks headroom, prunes the roster, calibrates X and Y, writes the frozen files. | скрининг ворот |
+| **headroom check** | Per family and size, the median over worlds of the best member's fill rate must be below the saturation threshold 0.95. | проверка запаса |
+| **frozen**, `screened_on` | Written once with a content hash; the draft hash a frozen set shares. | заморожен |
+| **calm / shocked** | The two regimes of gate worlds: cyclic demand without shocks; `shocks-i` with demand drift. | спокойный / с шоками |
+| **fanout**, **dense** | The number of producers that can make a product; dense = every producer of a layer makes every product of it. Also seen as "choice", "makers per product". | число поставщиков продукта |
+| **tightness ρ** | Demand per cycle over the throughput of the top layer. "Loaded" = ρ > 0.28. | нагруженность |
+| **atlas**, **atlas bar**, **headroom** | Domain Language. Atlas classes: `collapse`, `saturated`, `hard`, `open`, `flat`. | атлас, планка атласа, запас мира |
+| **ceiling C** | The analytic bound on a world's units built from B2, B_base, B_lp and the best played arm. | потолок мира |
+| **fresh worlds** | Worlds drawn for one read and never played before (`m6-indep-v1`, `m6-ttl-v1`, `m6-fund-v1`). | свежие миры |
+| **screening stage / reading stage** | On fresh worlds: the hand-written stack alone selects the worlds; then every arm plays them on other seeds. The **selection lock** is the hash of the selection, written before any reading job. | отбор / чтение |
+| **reserved seeds** | Seeds of finished or planned reads, excluded from every training draw. | зарезервированные сиды |
+| **held-out** | Worlds or seeds no training decision touched. The **held-out ledger** allows one read per entry. | отложенные миры |
+| **human gate** | A step only the user decides: a push, a promotion, a frozen gate file, a world rule. | решение пользователя |
+
+## 8. Learning
+
+| Term | Definition |
+|---|---|
+| **imitation**, **distillation** | Training a network to reproduce a teacher's recorded decisions. **DAgger**: the student drives and the teacher labels the states it reaches. |
+| **ES** | Evolution strategies: perturbed copies (**members**) of a policy are ranked by fitness on a **minibatch** of world-episodes; a **generation** is one update of the **center**. |
+| **training bar B_we** | The per world-episode normaliser of an ES fitness (M4: the best of RR, MWW, TR and the roster's deterministic members). |
+| **residual** | A small learned correction on top of a fixed hand-written or trained base (M4's per-order router, M5's producer correction). |
+| **MPG** | Markov potential game: every agent is trained on one shared potential Φ. |
+| **Φ, reward terms** | The M6 training reward per cycle and its parts: `units`, `rundown`, `starving`, and death. |
+| **credit rule** | Whose reward a decision is credited with: `team`, `own`, `k1` (own and recipe neighbours), `k1i`. |
+| **credit horizon γ** | The discount that sets how many cycles a decision is credited for (0.5 ≈ 2, 0.8 ≈ 5, 0.99 ≈ 100). |
+| **siblings**, **E3**, **E5** | Episodes that share a seed and differ in exploration; the gradient estimator that scores a decision against its siblings; E3 with a state baseline. |
+| **split-half cosine**, **reproducible** | The cosine between the mean gradients of two halves of the seeds; a gradient is reproducible when its median over splits is above a zero-signal null. |
+| **n80** | The number of seeds a gradient estimate needs for power 0.8. |
+| **KL-matched step** | A parameter step sized so the stepped policy differs from the base by a fixed mean KL per decision. |
+| **fork audit** | Change one decision, play both branches to the end, compare units. A **null fork** changes nothing and must give 0; a **second future** repeats both branches under resampled demand. |
+| **feature version** | The list of inputs a network reads (`v2` to `v5` in `train/m6_gnn.py`). A checkpoint plays only its own version. |
+| **market view** | Domain Language. The producing agent's price, demand and order-fate signals (ADR-0067), read by feature version `v5`. |
+
+## 9. Runs and infrastructure
+
+| Term | Definition | Russian in chat |
+|---|---|---|
+| **research VM** | The small machine that holds the code, the records and the agent sessions. It runs nothing over about 2 minutes. | исследовательская машина |
+| **worker** | An ephemeral Hetzner x86 machine for one run, deleted after its results are pulled. | облачная машина |
+| **pod** | A rented Runpod machine (GPU runs; CPU runs moved to workers in November 2026). | под |
+| **watchdog** | The detached process on the research VM that pulls a run's files and deletes the worker when the run's **exit marker** appears. | сторож |
+| **dry run** | A driver run with filters at a short horizon, marked "not a reading". | пробный прогон |
+| **run commit** | The 40-hex commit a run's code tree equals, recorded in its files. | коммит запуска |
+| **experiment record** | The directory `experiments/EXP-NNNN-<title>/` with `RESULT.md` and the run's files. | запись эксперимента |
+| **decision record (ADR)** | A numbered file in `docs/adr/` with one design decision and its reasons. | ADR |
+| **change** | An OpenSpec change under `openspec/changes/`: proposal, design, tasks, spec delta. | изменение |
+| **director / superviser** | The planning and analysing thread; the implementing and running thread. | директор / супервизор |
+| **event store** | The per-cycle record of decisions, flows and state the domain returns, kept as Parquet **datasets** sealed by a **manifest** (ADR-0065). **Event replay** re-runs the domain on recorded decisions. | хранилище событий |
+| **root-cause rule** | A failed or underperforming run has its cause diagnosed with evidence before any next strategy is proposed. | правило первопричины |
+| **diagnostics registry** | `docs/DIAGNOSTICS.md`: known problems and the check that identifies each. | реестр диагностик |
+
+## 10. Historical terms (arcs closed before the gate; kept for reading old records)
+
+- **Reference bar**: `entity_planner+mpc_search`, the fixed strong policy of arcs 1 to 11. **Mined gap**: reference
+  bar − champion on a mined world. **Mined-gap closure**, **harvest**: the share of a mined gap a retrained
+  candidate recovered.
+- **Game master**, **mining**, **task archive**, **curriculum replay**, **retention**, **preflight**, **novelty**,
+  **normalized gap**, **failure classification**, **gap attribution / channel**, **tracks A / B / C**: the
+  curriculum pipeline of EXP-0023 to EXP-0036 (HISTORY section 7).
+- **Mining noise floor**: the admission rule of that pipeline (a gap of at least 2.0 units and a win fraction of at
+  least 0.6). **Win fraction**: the share of paired episodes the reference bar won.
+- **Promotion gate**: the checks a candidate had to clear before a human promoted it.
+- **Transfer matrix**, **blind split**, **representability probe**, **oracle relabeling**, **augment (vs replace)**,
+  **warm start**: evaluation and training tools of the same arcs.
+- **Search / `mpc_search`**, **lookahead / rollout**: the per-cycle search over candidate routings by cloning the
+  economy and playing it forward.
+- **Score model / scorer**, **planner**, **allocator**, **entity view**, **product stream**, **logit / softmax**,
+  **masked loss**: the model design of EXP-0010 to EXP-0022 (ARCHITECTURE.md).
+- **PPO**, **critic**: the first training method, abandoned for want of a learning signal.
+- **Envelope**: the old word for the hindsight baseline. Old data columns keep it.
+
+## 11. Abbreviations
+
+M1 to M6: the milestones (measurement gate, shocks, development audit, ordering ladder, producer learning, joint
+learned stack). EXP: experiment. ADR: decision record. TTL: order lifetime. ES: evolution strategies. SE: standard
+error. X, Y, q: side-effect parameters. R: replicates. ρ: tightness. C, B2, B_base, B_lp: world ceiling and its
+bounds. F_A to F_D, F_R1, F_R, F_RX, F_L: hindsight bounds of EXP-0140 and EXP-0141. Φ: the M6 potential. γ: credit
+horizon. S, A, B, T: the role-swap arms of EXP-0054. PoC-A, PoC-B, PoC-C: the three M3 proofs of concept.
+
+## 12. Russian words for the domain language
+
+The English definitions are in CLAUDE.md, *Domain Language*. In chat with the user:
+
+| English | Russian | Not |
+|---|---|---|
+| producing agent | производитель | фабрика |
+| ordering agent | заказывающий агент | брокер, распределитель |
+| consumer | потребитель | клиент |
+| token | токен | деньги, валюта |
+| emission | эмиссия | — |
+| investment fund | инвестиционный фонд, фонд | резерв, казна |
+| capacity, capacity type | мощность, тип мощности | ресурс |
+| inventory | запас | — |
+| process sheet | рецепт (технологическая карта in the user's own words) | — |
+| product, primal, composite | продукт, первичный, составной | товар |
+| input product | входной продукт | сырьё, unless the product is primal |
+| degradation, restoration, upgrade | износ, восстановление, расширение мощности | ремонт |
+| investment | инвестиция | — |
+| order, sub-order, bid | заказ, часть заказа, ставка | заявка (that is an ask) |
+| auction | аукцион | рынок |
+| cut-off price, entry price | цена отсечения, цена входа | рыночная цена |
+| receipts | полученные токены | доход, прибыль |
+| TTL, order lifetime | срок жизни заказа | таймаут |
+| cycle, episode, horizon | цикл, эпизод, горизонт | ход, раунд (a "round" is the user's word for a cycle in the fund's rule) |
+| shock, capacity hit, outage | шок, удар по мощности, простой | авария |
+| system death | смерть системы | коллапс |
+| derived demand | спрос по цепочке | прогноз |
+| market view | рыночные наблюдения | — |
+| world, world space | мир, пространство миров | сценарий |
