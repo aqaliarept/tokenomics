@@ -561,3 +561,38 @@ Delivered per episode at 42 (vs TTL 2): `k5_rf5` 28,695.1 → 29,273.1 (+578.0, 
   - `artifacts/timing/` and `artifacts/size/`.
   - `artifacts/watchdog.log` with its sha256 lists, and `artifacts/hetzner_envbuild_ccx33.log`.
   - `sizes.json`: a copy of `artifacts/size/sizes.json`.
+
+## Director addendum (2026-11-30)
+
+**Independent check.** A streaming pass over `artifacts/run/episode_rows.jsonl` reproduces the (b2) share of
+lost units and the delivered and lost units per episode for every size, arm and TTL (2,496 rows, no twin
+difference). `rows.live.jsonl` and `segments/` hold the same 2,496 rows in another order (equal as sets of
+lines, not byte for byte); they stay out of git.
+
+**What the reported tables add up to** (my reading; reported, never deciding; ranges over arms and TTL 2 to 4
+unless said):
+
+1. **Deliveries come from stock.** 61–75% of completed consumer orders complete in their placement cycle at
+   12 producers (76–83% at 42). At TTL 3, 7–8% complete in the order's last cycle (5–6% at 42).
+2. **The fund is split by chain level, not by need.** Stage 1 gives final producers 86% of the fund,
+   intermediate producers 9–10% and raw producers 4–5%, at every TTL, arm and size, because cut-off prices
+   differ by level: 13–15.5 for final producers, about 1 for intermediate, 2.1–2.4 for raw. Final producers
+   spend 19–24% of their budget. Intermediate producers spend 75–87% of theirs, and 46–58% of what they ask
+   goes ungranted. 24–30% of the fund is spent.
+3. **The raw step fails on funding, not on capacity.** 30–37% of raw-input orders are never funded at 12
+   producers, 46–51% at 42. A funded raw order is accepted in 97–99.9% of cases.
+4. **The intermediate step fails at the supplier.** 95–99% of the assembler's input orders are funded;
+   55–63% are accepted at once and 27–38% are rejected at 12 producers (57–67% and 33–46% at 42).
+5. **The assembler's buying rule is the second limit.** 43–54% of the cost of its blocked shortfall was within
+   its budget and not ordered. For intermediate producers 33–46% of that cost was over budget or not funded at
+   12 producers, 55–62% at 42.
+6. **Cut-off price over several products.** The bid that sets it is not the producer's top product in 9–18% of
+   producer-cycles: present, secondary to the level effect.
+7. **TTL 10.** Investment rejection rises (0.12–0.13 → 0.17–0.22) and outbid losses reach 0.30–0.32 of lost
+   units: long-lived orders compete with each other. Time is not the limit.
+
+**Not shown.** What deliveries do under another split of the fund: no alternative was played. That the level
+gap in cut-off prices comes from consumer tokens backing final orders is my explanation, not a measurement.
+
+**Decisions (user, 2026-11-30).** Push and archive. Next: a fund-rule diagnostic (other splits as diagnostic
+arms on the same world-episodes, stacks not rebuilt, the world's rule unchanged), before the event store.
