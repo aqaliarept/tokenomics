@@ -2120,7 +2120,7 @@ _Added 2026-11-29 (add-supply-cause-by-ttl, task 1.5). Check run: EXP-0142 (task
 
 ## 43. The fund's split starves the intermediate level
 
-_Added 2026-11-30 (add-fund-rule-diagnostic, task 1.4). Check run: EXP pending, task 2.1._
+_Added 2026-11-30 (add-fund-rule-diagnostic, task 1.4). Check run: EXP-0143 (task 2.1, 2026-11-30)._
 
 **Problem in plain English.**
 - Each cycle half of the emission goes to the investment fund, which pays for every input and investment order
@@ -2173,4 +2173,17 @@ reported beside it; each names a candidate, none is adopted):
   larger fund would cost deliveries. The bar and the learned stack disagreeing is reported as such; the stacks
   having been built under today's rule is the first suspect.
 
-**Outcome:** open (EXP pending, task 2.1).
+**Outcome (EXP-0143, 2026-11-30; diagnostic):** branch 2 for both stacks: `cutoff_spill` reads **`lever`**, and what binds is **`split_binds`**.
+- **Prize at 12 producers** (learned `f40_v15`, deciding / bar `k5_rf5`):
+  - +647.5 units per episode (+16.6%, 3 SE floor 262.7) / +843.0 (+24.9%, floor 328.4).
+  - All 48 worlds gain, and no guard is worse.
+  - Run-down rises +0.026 / +0.052, under its floor; EXP-0139's strict rule, reported only, would flag it.
+  - Starvation falls by a third.
+- **The ceiling.** `all_asks (ceiling)` equals `cutoff_spill` on every world at 12 producers: the unspent tokens always covered every unmet ask. Even then only 0.29–0.30 of the fund is spent.
+- **42 producers (reported).** +21.7% / +35.0%; the ceiling gap is within noise.
+- **So the split starves the intermediate level, not the fund's size.** Under the spill:
+  - raw orders never funded fall from 0.30 / 0.32 to 0;
+  - the intermediate supplier's at-once acceptance rises from 0.61 to 0.80;
+  - investment rejection falls from 0.12 to 0.001.
+- **Not from outbidding.** Consumer bids never meet input bids, and investment bids displaced below an input bid fall to 0.
+- **Next (candidate).** The director brings the fund-rule options to the user (fixed spill, adaptive split, fund agent) with an ADR. Adoption needs rebuilt stacks, a read on fresh worlds and the user's decision on the gate's baseline; the learned edge over the bar shrinks from 502.7 to 307.3 units per episode under the spill.

@@ -1816,3 +1816,45 @@ Director's addendum (descriptive, not registered; RESULT.md end): at 42 the gain
 - **Cost.** One Hetzner ccx33 x86 worker: 12.27 vCPU-h of the 30 tranche (timing, size, run and recompute). The
   detached watchdog pulled the results and deleted the worker. Recompute returned MATCH on the worker and again
   locally (`--workers 1` under a 1.6 GB cap; the first local attempt was killed by the VM's out-of-memory killer).
+
+### What is the fund's split worth in delivered units? (add-fund-rule-diagnostic, EXP-0143)
+
+- **Question.** EXP-0142 found that the cut-off-price split gives final producers about 86% of the investment
+  fund, and they spend a fifth of it. Meanwhile a third of the intermediate makers' raw-input orders are never
+  funded. The user asked for the fund diagnostic first. So: how many more consumer units does each stack deliver if
+  the tokens nobody was granted fill the unmet asks? And does the split or the fund's size bind?
+- **Setup.** v33. EXP-0139's locked selection is replayed at TTL 2 under three fund rules (a world setting,
+  ADR-0064):
+  - `cutoff`: today's rule;
+  - `cutoff_spill`: today's split, then the unspent tokens top up the asks still unmet;
+  - `all_asks`: every ask granted whatever the fund holds; a ceiling, never a rule.
+
+  Two stacks, neither rebuilt: the bar `k5_rf5` and the deployed `f40_v15` (deciding). Deciding: 12 producers,
+  48 worlds × 2 episodes × replicates 0 / 1. 42 producers are reported only.
+- **Result (diagnostic: the worlds were read before; the stacks were built under today's rule).**
+  - Both stacks read **`lever` with `split_binds`**.
+  - `cutoff_spill` delivers +16.6% (learned, +647.5 units per episode, floor 262.7) and +24.9% (bar, +843.0) at 12
+    producers. Every world gains, and no guard is worse.
+    - Starvation falls by a third.
+    - Run-down rises a little, under its floor; EXP-0139's stricter rule would flag it.
+  - The ceiling gives exactly the spill's deliveries at 12 producers: the unspent tokens always covered every unmet
+    ask. At 42 producers the gains are +21.7% / +35.0%, and the ceiling gap is within noise.
+  - So the fund is large enough. Even with every ask funded only about a third of it is spent; the split is what
+    leaves asks unfunded.
+- **Mechanism (reported).**
+  - Raw orders never funded fall from 0.30 to 0.
+  - The intermediate supplier accepts at once 0.61 → 0.80 and rejects 0.33 → 0.13.
+  - Deliveries from stock rise (0.53 → 0.64), held stock rises by about 45%, and investment rejection almost
+    vanishes (0.12 → 0.001).
+  - b2 (input late) still leads the lost units, which fall by a quarter.
+  - The prize does not come from outbidding: no input bid reaches the final suppliers, and investment bids
+    displaced below an input bid at raw suppliers fall to 0.
+  - The learned stack's edge over the bar shrinks (502.7 → 307.3 units per episode) but stays `better`.
+- **Consequence (D6, a candidate).** The director brings the fund-rule options to the user with an ADR: a fixed
+  spill rule, an adaptive split, or a fund agent. What binds is named beside them: the split, not the size.
+  Adoption would need rebuilt stacks, a pre-registered read on fresh worlds and the user's decision on the gate's
+  baseline, which the bar's larger gain moves. DIAGNOSTICS 43 outcome filled.
+- **Cost.** One Hetzner ccx33 x86 worker: 12.32 vCPU-h of the 25 tranche (timing, size, run and on-worker
+  recompute). The detached watchdog pulled the results and deleted the worker. Recompute returned MATCH on the worker
+  and again locally (1.6 GB cap, 0.59 GB peak). The D3.6 check (the copied ordering step at full horizon) equals
+  EXP-0139.

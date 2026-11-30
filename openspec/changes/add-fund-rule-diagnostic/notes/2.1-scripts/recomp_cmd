@@ -1,0 +1,1 @@
+OMP_NUM_THREADS=1 ../.venv/bin/python -m tokenomics.train.m6_fund_rule --mode recompute --exp0139 /opt/tokenomics/tokenomics/_pod_ckpts/m6_fund/exp0139 --turn-models /opt/tokenomics/tokenomics/_pod_ckpts/m6_fund/models.pt --start-models /opt/tokenomics/tokenomics/_pod_ckpts/m6_fund/start_models.pt --workers 8 --out-dir /opt/tokenomics/runs/fr_read
