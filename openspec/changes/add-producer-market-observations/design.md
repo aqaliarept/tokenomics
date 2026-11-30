@@ -163,6 +163,12 @@ Where a ruling differs from the text above, the ruling holds.
      rejected order that is still open cannot be given more; the memory raises the price of the producer's next
      orders. Whether a producer may add tokens to an open order is a world rule for the user.
 
+9. **Several capacity types per producer are coming (the user, 2026-11-30; timing open).** Every recorded world
+   has one type per producer and per recipe, but nothing in the market view or in `v5` may assume it: the entry
+   price uses the recipe's capacity units over all its types, prices and outcomes are keyed by product and
+   supplier, never by a producer's single type, and D4.2's hand-built cases include a producer with two
+   capacity types and a recipe that takes both.
+
 ## Risks
 
 - **Three opt-in systems compose** (recording, budget-first, market view). Folding them into `System` voids the

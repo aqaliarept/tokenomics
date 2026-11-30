@@ -52,3 +52,13 @@ capacity type and every recipe requires exactly one, so the sum has one term eve
 touched by it. No change proposed now. For the adoption record: name the limitation; when a world with
 multi-type producers enters the world space, the price needs the binding type (or a cut-off per type), a world
 rule with its own decision record.
+
+> Нам определенно надо сделать несколько типов мощностей у одного производителя но возможно позже.
+
+Recorded as a roadmap decision of the user's: producers with several capacity types are wanted, timing open
+(later). Consequences the director draws, none built now: (1) the market view and feature version `v5` must not
+assume one capacity type per producer or per recipe (the entry price is already defined over a recipe's
+capacity units; tests include a two-type producer on a hand-built world); (2) the adoption record names the
+pooled price as a rule to revisit with that change (price on the binding type, or a cut-off per type);
+(3) multi-type producers are a new axis of the world space, with its own change and decision record when the
+user schedules it.
