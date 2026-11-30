@@ -233,8 +233,8 @@ it through `eval/market_env.enable_market_view`) fills
 |---|---|---|
 | producer-wide | (one) | fund, budget (known only under a budget-first mechanism, ADR-0066) and its share, receipts and their average |
 | declared | product it makes | derived demand (units the open consumer orders need of it through the recipes), declarers, units already downstream |
-| bought | product it can order | last round's highest and lowest accepted price, lowest supplier entry price, its own last order / lost-on-price / accepted price with ages, averages of units ordered / funded / accepted / delivered / lost by reason group, delivery delay |
-| supplier | (bought product, supplier it may route to) | the same at that supplier, its entry price and the price's age |
+| order slot | input product it buys, and each investment kind (one product bought both ways is two order slots) | the product's last round's highest and lowest accepted price, averaged lowest accepted price, highest displaced price and lowest supplier entry price; the order slot's own last order / lost-on-price / accepted price with ages, averages of units ordered / funded / accepted / delivered / lost by reason group, delivery delay |
+| supplier | (order slot, supplier it may route to) | the same at that supplier, its entry price and the price's age |
 
 The view holds only what the producer may know at its decision: its own state,
 public state from before the producing phase, and statistics of earlier
