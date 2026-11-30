@@ -232,10 +232,11 @@ def test_world_entry_type_is_unchanged() -> None:
     stamped by the registry (None on v1 / v2) and never in an entry's payload."""
     assert {f for f in WorldEntry.__dataclass_fields__} == {
         "id", "split", "family", "size", "regime", "world_seed", "episode_seeds", "generator",
-        "status", "reserve_position", "region", "fund_mechanism"}
+        "status", "reserve_position", "region", "fund_mechanism", "partial_delivery"}
     for e in build_worlds_v2().entries:
         assert e.region is None and "region" not in e.to_dict()
         assert e.fund_mechanism is None and "fund_mechanism" not in e.to_dict()
+        assert e.partial_delivery is None and "partial_delivery" not in e.to_dict()  # add-gate-v3 R6
 
 
 @pytest.mark.parametrize("kind, producers, count", [

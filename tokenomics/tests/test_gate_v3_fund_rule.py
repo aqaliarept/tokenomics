@@ -1,6 +1,7 @@
-"""add-gate-v3 14.1 (ADR-0068): a registry may record a fund mechanism; registry v3 records
-`spend_cutoff` and the gate applies it to every job's rebuilt configuration. Registries v1 / v2
-record none and give today's rows; the v3 roster draft's buy-ahead members play."""
+"""add-gate-v3 14.1 (ADR-0068) and 14.3 (R6, ADR-0069): a registry may record world rules, a fund mechanism and a
+partial-delivery rule; registry v3 records `spend_cutoff` and `by_part` and the gate applies both to every job's
+rebuilt configuration, reading both back from the played system. Registries v1 / v2 record neither and give
+today's rows; the v3 roster draft's buy-ahead members play."""
 
 from __future__ import annotations
 
@@ -15,9 +16,11 @@ from tokenomics.eval import gate_cli as g
 from tokenomics.eval.contract import is_failure
 from tokenomics.eval.registry import (
     V3_FUND_MECHANISM,
+    V3_PARTIAL_DELIVERY,
     Registry,
     load_registry,
     registry_from_dict,
+    with_fund_mechanism,
 )
 from tokenomics.eval.roster import V3_EXTRA_PRODUCING, content_hash, load_roster
 from tokenomics.eval.routing_audit import config_digest
@@ -45,7 +48,8 @@ def test_frozen_v1_v2_files_carry_no_mechanism_and_round_trip_byte_identical(ver
     text = path.read_text()
     reg = load_registry(path)
     assert reg.fund_mechanism is None and "fund_mechanism" not in text
-    assert all(e.fund_mechanism is None for e in reg.entries)
+    assert reg.partial_delivery is None and "partial_delivery" not in text
+    assert all(e.fund_mechanism is None and e.partial_delivery is None for e in reg.entries)
     assert reg.to_json() == text
 
 
@@ -67,7 +71,7 @@ def test_a_v2_world_row_equals_its_recorded_row(tmp_path: Path) -> None:
     assert code == 0
     with (out / "episodes.csv").open() as f:
         rows = list(csv.DictReader(f))
-    assert g.FUND_COLUMN not in rows[0]
+    assert g.FUND_COLUMN not in rows[0] and g.PARTIAL_COLUMN not in rows[0]
     by_subject = {r["subject"]: r for r in rows}
     member = next(m.id for m in load_roster().members)  # --max-members 1: the roster's first
     assert by_subject[member] == recorded[member]
@@ -86,15 +90,34 @@ def test_v3_draft_records_spend_cutoff_and_the_region_hashes_carry_it() -> None:
     assert config_digest(e.config()) != config_digest(dataclasses.replace(e.config(), fund_mechanism=None))
 
 
+def test_v3_draft_records_by_part_and_the_region_hashes_carry_both_rules() -> None:
+    """14.3 (R6): the v3 worlds also carry partial delivery, recorded and hashed as the fund mechanism is."""
+    reg = _v3()
+    assert reg.partial_delivery == V3_PARTIAL_DELIVERY == "by_part"
+    assert json.loads((DRAFTS / "worlds_v3_draft.json").read_text())["partial_delivery"] == "by_part"
+    assert all(e.partial_delivery == "by_part" for e in reg.entries)
+    e = _v3_calm_region_12()
+    cfg = e.config()
+    assert (cfg.fund_mechanism, cfg.partial_delivery) == ("spend_cutoff", "by_part")
+    assert e.region["record"]["partial_delivery"] == "by_part"
+    assert config_digest(cfg) == e.region["record"]["config_sha256"]
+    assert config_digest(cfg) != config_digest(dataclasses.replace(cfg, partial_delivery=None))
+
+
 def test_a_derived_registry_must_carry_its_sources_mechanism() -> None:
     reg = _v3()
     with pytest.raises(ValueError, match="fund mechanism"):
         Registry(name="worlds-v3-dry-run", seed_ranges=reg.seed_ranges, entries=reg.entries,
                  saturation_ceiling=reg.saturation_ceiling, shock_profiles=reg.shock_profiles)
-    bad = json.loads(reg.to_json())
-    bad["fund_mechanism"] = "spend_everything"
-    with pytest.raises(ValueError):
-        registry_from_dict(bad)
+    with pytest.raises(ValueError, match="partial-delivery rule"):
+        Registry(name="worlds-v3-dry-run", seed_ranges=reg.seed_ranges, entries=reg.entries,
+                 saturation_ceiling=reg.saturation_ceiling, shock_profiles=reg.shock_profiles,
+                 fund_mechanism=reg.fund_mechanism)
+    for key, value in (("fund_mechanism", "spend_everything"), ("partial_delivery", "inside_part")):
+        bad = json.loads(reg.to_json())
+        bad[key] = value
+        with pytest.raises(ValueError):
+            registry_from_dict(bad)
 
 
 def test_a_v3_job_runs_under_spend_cutoff_read_at_reset() -> None:
@@ -102,10 +125,11 @@ def test_a_v3_job_runs_under_spend_cutoff_read_at_reset() -> None:
     roster = load_roster(DRAFTS / "roster_v3_draft.json")
     job = next(j for j in g.build_jobs([e], roster, None, episodes_per_world=1)
                if j["subject"] == "entity_planner/round_robin")
-    assert job["fund_mechanism"] == "spend_cutoff"
+    assert job["fund_mechanism"] == "spend_cutoff" and job["partial_delivery"] == "by_part"
     g._worker_init(12, None, None)
     row = g.run_job(job)
     assert not is_failure(row) and row[g.FUND_COLUMN] == "spend_cutoff"
+    assert row[g.PARTIAL_COLUMN] == "by_part"  # read back from the played system (the env applies it at reset)
 
 
 def test_a_mechanism_not_in_force_is_a_contract_failure(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -113,11 +137,24 @@ def test_a_mechanism_not_in_force_is_a_contract_failure(monkeypatch: pytest.Monk
     roster = load_roster(DRAFTS / "roster_v3_draft.json")
     job = next(j for j in g.build_jobs([e], roster, None, episodes_per_world=1)
                if j["subject"] == "entity_planner/round_robin")
-    monkeypatch.setattr(g, "with_fund_mechanism", lambda cfg, mechanism: cfg)
+    monkeypatch.setattr(g, "with_world_rules", lambda cfg, fund, partial: cfg)
     g._worker_init(12, None, None)
     row = g.run_job(job)
     assert is_failure(row) and "spend_cutoff" in row["message"]
     assert row["check"] == g.FUND_COLUMN == "fund_mechanism" and row["error_type"] == "ContractViolation"
+
+
+def test_a_delivery_rule_not_in_force_is_a_contract_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    """14.3: a job whose world was rebuilt without its partial-delivery rule fails with check `partial_delivery`."""
+    e = _v3_calm_region_12()
+    roster = load_roster(DRAFTS / "roster_v3_draft.json")
+    job = next(j for j in g.build_jobs([e], roster, None, episodes_per_world=1)
+               if j["subject"] == "entity_planner/round_robin")
+    monkeypatch.setattr(g, "with_world_rules", lambda cfg, fund, partial: with_fund_mechanism(cfg, fund))
+    g._worker_init(12, None, None)
+    row = g.run_job(job)
+    assert is_failure(row) and row["check"] == g.PARTIAL_COLUMN == "partial_delivery"
+    assert row["error_type"] == "ContractViolation" and "by_part" in row["message"]
 
 
 def _v2_dry_report(out: Path) -> None:
@@ -127,13 +164,14 @@ def _v2_dry_report(out: Path) -> None:
                    "--workers", "1", "--out-dir", str(out)]) == 0
 
 
-def _rewrite_rows(path: Path, rule: str) -> None:
+def _rewrite_rows(path: Path, rule: str, column: str = g.FUND_COLUMN) -> None:
     with path.open(newline="") as f:
         rows = list(csv.DictReader(f))
     with path.open("w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=[*rows[0], g.FUND_COLUMN], lineterminator="\n")
+        w = csv.DictWriter(f, fieldnames=[*rows[0], *([column] if column not in rows[0] else [])],
+                           lineterminator="\n")
         w.writeheader()
-        w.writerows({**r, g.FUND_COLUMN: rule} for r in rows)
+        w.writerows({**r, column: rule} for r in rows)
 
 
 def test_recompute_is_invalid_when_a_row_is_not_under_the_pinned_rule(tmp_path: Path) -> None:
@@ -160,13 +198,19 @@ def test_recompute_is_invalid_when_a_row_is_not_under_the_pinned_rule(tmp_path: 
     assert r.status == g.INVALID and r.fund_rule_rows == 2
     _rewrite_rows(pinned / "episodes.csv", "spend_cutoff")
     assert g.recompute_details(pinned).fund_rule_rows == 0
+    # 14.3: the partial-delivery rule is pinned and checked the same way
+    spec["pins"][g.PARTIAL_COLUMN] = "by_part"
+    (pinned / "spec.json").write_text(json.dumps(spec))
+    assert g.recompute_details(pinned).fund_rule_rows == 2
+    _rewrite_rows(pinned / "episodes.csv", "by_part", g.PARTIAL_COLUMN)
+    assert g.recompute_details(pinned).fund_rule_rows == 0
 
 
 def test_a_resume_refuses_rows_not_under_the_pinned_rule(tmp_path: Path) -> None:
     out = tmp_path / "rep"
     _v2_dry_report(out)
     _rewrite_rows(out / "episodes.csv", "spend_cutoff")
-    with pytest.raises(ValueError, match="not under the pinned fund mechanism"):
+    with pytest.raises(ValueError, match="not under the pinned world rules"):
         _v2_dry_report(out)
 
 
@@ -183,6 +227,9 @@ def test_a_v3_region_record_rebuilds_under_its_rule() -> None:
     assert cfg == e.config()
     with pytest.raises(ValueError, match="rebuilt config sha256"):
         config_from_record({k: v for k, v in rec.items() if k != "fund_mechanism"})
+    assert rec["partial_delivery"] == "by_part" and cfg.partial_delivery == "by_part"  # 14.3
+    with pytest.raises(ValueError, match="rebuilt config sha256"):
+        config_from_record({k: v for k, v in rec.items() if k != "partial_delivery"})
     reg = _v3()
     bad = json.loads(reg.to_json())
     target = next(d for d in bad["entries"] if d["id"] == e.id)
@@ -208,3 +255,4 @@ def test_buy_ahead_members_play_in_a_dry_run_v3_screen(tmp_path: Path) -> None:
         rows = list(csv.DictReader(f))
     assert {r["subject"] for r in rows} >= {f"{p}/round_robin" for p in V3_EXTRA_PRODUCING}
     assert {r[g.FUND_COLUMN] for r in rows} == {"spend_cutoff"}
+    assert {r[g.PARTIAL_COLUMN] for r in rows} == {"by_part"}  # 14.3: every screen row under both rules

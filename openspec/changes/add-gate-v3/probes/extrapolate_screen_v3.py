@@ -43,13 +43,15 @@ SETUP_MIN = 4.0  # worker life outside the driver: create, install, staging, pul
 STOP_FACTOR = 1.5  # stop = 1.5 x estimate, counted from job start (sizing.md revision)
 PLANNERS = ("entity_planner", "entity_planner_buyahead_k4", "entity_planner_buyahead_k5_rf5")
 WHOLE = {"round_robin", "random_whole", "makeable_weighted_whole"}
+V2_42_EPISODES = (1, 3)  # 14.3, the director's variant: every 42-producer v2 world at its first n episodes
 
 
-def load_timings(path: Path, rule: str | None) -> dict[tuple[str, str], float]:
-    """(world, member) -> seconds at horizon 100, from lines of `rule` only. A file holding any
-    line of another rule (an untagged 5.2 line reads as today's rule, None) is refused whole: a
-    rule's estimate never mixes in another rule's seconds. Failed and tagged lines are skipped;
-    the first measurement of a (world, member) counts."""
+def load_timings(path: Path, rule: str | None, partial: str | None = None) -> dict[tuple[str, str], float]:
+    """(world, member) -> seconds at horizon 100, from lines of `rule` and `partial` only (fund mechanism and
+    partial-delivery rule; a line without the key reads as None: 5.2's lines are today's rules, 14.2's are
+    all-or-nothing). A file holding any line of another rule pair is refused whole: an estimate never mixes in
+    another rule's seconds. Failed and tagged lines are skipped; the first measurement of a (world, member)
+    counts."""
     out: dict[tuple[str, str], float] = {}
     for n, line in enumerate(path.read_text().splitlines(), 1):
         d = json.loads(line)
@@ -57,6 +59,9 @@ def load_timings(path: Path, rule: str | None) -> dict[tuple[str, str], float]:
         if got != rule:
             raise ValueError(f"{path}:{n}: a line under fund mechanism {got!r}; this estimate is "
                              f"for {rule!r} and refuses mixed-rule input")
+        if d.get("partial_delivery") != partial:
+            raise ValueError(f"{path}:{n}: a line under partial delivery {d.get('partial_delivery')!r}; this "
+                             f"estimate is for {partial!r} and refuses mixed-rule input")
         if d["horizon"] == 100 and not d["tag"] and d["failure"] is None:
             out.setdefault((d["world"], d["member"]), d["seconds"])
     return out
@@ -102,8 +107,8 @@ def simulate(costs: list[float], workers: int) -> tuple[float, float]:
     return max(free), max(costs)
 
 
-def wave_costs(segments: Iterable, t: Mapping, model: str,
-               shocked_region_episodes: int | None) -> tuple[list[float], dict[str, float]]:
+def wave_costs(segments: Iterable, t: Mapping, model: str, shocked_region_episodes: int | None,
+               v2_42_episodes: int | None = None) -> tuple[list[float], dict[str, float]]:
     """Worker-s of every job of one wave (its segments submitted to one pool, in order)."""
     from tokenomics.eval.gate_cli import build_jobs
     from tokenomics.eval.registry import REGION_FAMILIES
@@ -115,6 +120,8 @@ def wave_costs(segments: Iterable, t: Mapping, model: str,
         for e in worlds:
             eps = (shocked_region_episodes if e.family in REGION_FAMILIES
                    and e.regime == "shocked" else None)
+            if v2_42_episodes is not None and e.family == "sparse_wide" and e.size == 42:
+                eps = v2_42_episodes  # the director's variant (14.3): 42-producer v2 worlds at fewer episodes
             for j in build_jobs([e], roster, None, episodes_per_world=eps):
                 m = mem[j["subject"]]
                 c = price(e.id, m.producing, m.ordering, t, model)
@@ -123,8 +130,8 @@ def wave_costs(segments: Iterable, t: Mapping, model: str,
     return costs, dict(by_family)
 
 
-def size_run(waves: list, t: Mapping, model: str, red1: int | None) -> dict:
-    per_wave = [wave_costs(segments, t, model, red1) for segments in waves]
+def size_run(waves: list, t: Mapping, model: str, red1: int | None, v2_42: int | None = None) -> dict:
+    per_wave = [wave_costs(segments, t, model, red1, v2_42) for segments in waves]
     out: dict = {"compute_vcpu_h": sum(sum(c) for c, _ in per_wave) / 3600,
                  "jobs": sum(len(c) for c, _ in per_wave),
                  "by_family_vcpu_h": {}, "shapes": {}}
@@ -156,13 +163,22 @@ def main(argv: list[str] | None = None) -> int:
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--registry", default=str(DRAFTS / "worlds_v3_draft.json"))
-    ap.add_argument("--timings", help="default: the probe's file for the registry's rule")
+    ap.add_argument("--timings", help="default: the probe's file for the registry's rules")
+    ap.add_argument("--delivery", choices=("registry", "all_or_nothing"), default="registry",
+                    help="14.3: estimate under the registry's partial-delivery rule, or all-or-nothing")
     args = ap.parse_args(argv)
     reg = load_registry(args.registry)
     rule = reg.fund_mechanism
-    path = (Path(args.timings) if args.timings
-            else TIMINGS if rule is None else HERE / f"timing_screen_v3_{rule}.jsonl")
-    t = load_timings(path, rule)
+    partial = reg.partial_delivery if args.delivery == "registry" else None
+    if args.timings:
+        path = Path(args.timings)
+    elif rule is None and reg.partial_delivery is None:
+        path = TIMINGS
+    elif reg.partial_delivery is None:
+        path = HERE / f"timing_screen_v3_{rule}.jsonl"
+    else:
+        path = HERE / f"timing_screen_v3_{rule or 'cutoff'}_{partial or 'all_or_nothing'}.jsonl"
+    t = load_timings(path, rule, partial)
     gate = list(reg.gate_worlds(DEVELOPMENT))
     pilot = load_roster(DRAFTS / "roster_v3_pilot_ep.json")
     draft = load_roster(DRAFTS / "roster_v3_draft.json")
@@ -176,18 +192,21 @@ def main(argv: list[str] | None = None) -> int:
     }
     wave1 = [e for e in gate if e.family != "ws_wide"]
     wide = [e for e in gate if e.family == "ws_wide"]
-    out: dict = {"rule": rule, "timings": str(path), "timed_cells": len(t),
+    out: dict = {"rule": rule, "partial_delivery": partial, "timings": str(path), "timed_cells": len(t),
                  "setup_min": SETUP_MIN, "stop_factor": STOP_FACTOR, "runs": {}}
-    runs = {"pilot": ([[(gate, pilot)]], None)}
+    runs = {"pilot": ([[(gate, pilot)]], None, None)}
     for name, roster in w2.items():
-        runs[f"screen-w2{name}"] = ([[(wave1, draft)], [(wide, roster)]], None)
-        runs[f"screen-red1-w2{name}"] = ([[(wave1, draft)], [(wide, roster)]], 5)
-    for name, (waves, red1) in runs.items():
-        res = {model: size_run(waves, t, model, red1) for model in ("class", "upper")}
+        runs[f"screen-w2{name}"] = ([[(wave1, draft)], [(wide, roster)]], None, None)
+        runs[f"screen-red1-w2{name}"] = ([[(wave1, draft)], [(wide, roster)]], 5, None)
+        for n in V2_42_EPISODES:  # the director's variant (14.3): 42-producer v2 worlds at n episodes each
+            runs[f"screen-red1-v2x42e{n}-w2{name}"] = ([[(wave1, draft)], [(wide, roster)]], 5, n)
+    for name, (waves, red1, v2_42) in runs.items():
+        res = {model: size_run(waves, t, model, red1, v2_42) for model in ("class", "upper")}
         res["waves"] = [[{"worlds": len(w), "roster": r.name, "members": len(r.members),
                           "runs_per_world_episode": sum(r.replicates_for(m) for m in r.members)}
                          for w, r in segments] for segments in waves]
         res["shocked_region_episodes"] = red1
+        res["v2_42_episodes"] = v2_42
         out["runs"][name] = res
     print(json.dumps(out, indent=1, sort_keys=True))
     return 0

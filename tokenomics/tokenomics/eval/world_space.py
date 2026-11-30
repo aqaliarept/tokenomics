@@ -541,6 +541,12 @@ def config_from_record(record: Mapping) -> Configuration:
 
         cfg = replace(cfg, fund_mechanism=mechanism)
         validate_fund_mechanism(cfg)
+    partial = record.get("partial_delivery")  # add-gate-v3 R6: registry v3's records name it too
+    if partial is not None:
+        from ..domain.config import validate_partial_delivery
+
+        cfg = replace(cfg, partial_delivery=partial)
+        validate_partial_delivery(cfg)
     digest = config_digest(cfg)
     if digest != record["config_sha256"]:
         raise ValueError(f"{record['world_id']}: rebuilt config sha256 {digest} != recorded "

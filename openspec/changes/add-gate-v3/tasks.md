@@ -298,7 +298,7 @@ superseded and tasks 5.3, 5.4 and 8.1 are parked (design.md R3): do not start th
 - [x] 14.2 [experiment][remote:ccx53] The full suite, then the timing probe under the rule (`probes/timing_screen_v3.py` on the rebuilt drafts) on one worker; write the measured seconds and the re-sized estimates and stops of 6.1 and 7.1 into sizing.md (design.md R4) and report them to the director before 6.1 starts. Verify: sizing.md holds the probe's numbers under the rule, and both stops are ≤ 40 vCPU-h or the director has been asked
   - Resources: the largest dedicated x86 type that creates (`ccx53` → `ccx43` → `ccx33`), ≤ 30 min, ≤ 12 vCPU-h, the repo at `/srv/research/tokenomics` on the worker; destroyed after the pull
 
-- [ ] 14.3 [code][local] **After add-partial-delivery group 1** (design.md R6): a registry may record `partial_delivery`, applied to every job's rebuilt configuration as `fund_mechanism` is; the v3 drafts carry `by_part`; drafts rebuilt and their hashes recorded. Verify: `cd /srv/research/tokenomics/tokenomics && ../.venv/bin/python -m pytest -q tests/test_gate_v3_fund_rule.py tests/test_registry_v3.py` passes
+- [x] 14.3 [code][local] **After add-partial-delivery group 1** (design.md R6): a registry may record `partial_delivery`, applied to every job's rebuilt configuration as `fund_mechanism` is; the v3 drafts carry `by_part`; drafts rebuilt and their hashes recorded. Verify: `cd /srv/research/tokenomics/tokenomics && ../.venv/bin/python -m pytest -q tests/test_gate_v3_fund_rule.py tests/test_registry_v3.py` passes
   - Resources: ≤ 1 core, ≤ 1.5 GB
 
 **Parked by the user's decision of 2026-11-30 (design.md R6): 6.1 and 7.1 wait for add-partial-delivery's read and task 14.3.**

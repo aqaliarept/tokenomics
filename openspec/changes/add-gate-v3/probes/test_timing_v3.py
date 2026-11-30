@@ -78,3 +78,23 @@ def test_a_missing_class_timing_is_refused_not_priced_at_another_member() -> Non
         ex.price("w", "entity_planner_buyahead_k5_rf5", "round_robin", t, "class")
     with pytest.raises(ValueError, match="no timings for world"):
         ex.price("v", "entity_planner", "round_robin", t, "class")
+
+
+def test_a_line_of_the_other_delivery_rule_is_refused(tmp_path: Path) -> None:
+    """14.3: lines record the partial-delivery rule beside the fund mechanism; an estimate for one delivery rule
+    refuses a file holding a line of the other (14.2's lines carry no key: all-or-nothing)."""
+    aon = _line("dev-ws_wide-42-calm-01", "entity_planner/round_robin", 1.0)
+    bp = _line("dev-ws_wide-42-calm-01", "entity_planner/round_robin", 2.0, partial_delivery="by_part")
+    for lines in ([aon, bp], [bp, aon]):
+        with pytest.raises(ValueError, match="mixed-rule input"):
+            ex.load_timings(_write(tmp_path / "t.jsonl", lines), "spend_cutoff", "by_part")
+    assert ex.load_timings(_write(tmp_path / "t.jsonl", [bp]), "spend_cutoff", "by_part")
+    assert ex.load_timings(_write(tmp_path / "t.jsonl", [aon]), "spend_cutoff", None)
+    with pytest.raises(ValueError, match="mixed-rule input"):
+        ex.load_timings(_write(tmp_path / "t.jsonl", [bp]), "spend_cutoff", None)
+
+
+def test_the_probe_writes_each_delivery_rule_to_its_own_file() -> None:
+    assert ts.out_for("spend_cutoff", "by_part").name == "timing_screen_v3_spend_cutoff_by_part.jsonl"
+    assert ts.out_for("spend_cutoff", "all_or_nothing").name == "timing_screen_v3_spend_cutoff_all_or_nothing.jsonl"
+    assert ts.out_for("spend_cutoff") == ts.out_for("spend_cutoff", None) != ts.out_for("spend_cutoff", "by_part")

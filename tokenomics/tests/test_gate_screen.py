@@ -333,8 +333,8 @@ def _stub_rows(fill: float) -> Callable[[dict], dict]:
 
 
 def _ruled(job: dict, row: dict) -> dict:
-    """As `gate_cli._run_job`: a job of a registry with a fund rule writes it in its row."""
-    return {**row, "fund_mechanism": job["fund_mechanism"]} if "fund_mechanism" in job else row
+    """As `gate_cli._run_job`: a job of a registry with world rules writes them in its row."""
+    return {**row, **{c: job[c] for c in ("fund_mechanism", "partial_delivery") if c in job}}
 
 
 def test_screen_headroom_failure_stops_without_frozen_files(fixture_inputs: dict[str, Path],

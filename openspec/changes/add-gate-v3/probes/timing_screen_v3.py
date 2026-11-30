@@ -56,9 +56,14 @@ CLASS_MEMBERS = tuple(f"{p}/{o}" for p in PLANNERS for o in (
     "restore_when_low/proportional")
 
 
-def out_for(rule: str | None) -> Path:
-    """Today's rule keeps the 5.2 file; a registry rule gets a file of its own."""
-    return OUT if rule is None else HERE / f"timing_screen_v3_{rule}.jsonl"
+def out_for(rule: str | None, partial: str | None = None) -> Path:
+    """Today's rules keep the 5.2 file; a registry fund rule gets a file of its own (14.2), and the partial-delivery
+    rule a further one (14.3: `timing_screen_v3_<fund>_<delivery>.jsonl`, `all_or_nothing` when stripped)."""
+    if rule is None and partial is None:
+        return OUT
+    if partial is None and rule is not None:
+        return HERE / f"timing_screen_v3_{rule}.jsonl"
+    return HERE / f"timing_screen_v3_{rule or 'cutoff'}_{partial}.jsonl"
 
 
 def host() -> dict:
@@ -116,6 +121,9 @@ def _line(e, pair: str, job: dict, episode: int, horizon: int, dt: float, row: d
         # 14.2: the rule the job ran under (the row's own column; None = today's rule)
         "fund_mechanism": job.get("fund_mechanism"),
         "row_fund_mechanism": None if failed else row.get("fund_mechanism"),
+        # 14.3: the partial-delivery rule the job ran under (None = all-or-nothing) and the row's read-back
+        "partial_delivery": job.get("partial_delivery"),
+        "row_partial_delivery": None if failed else row.get("partial_delivery"),
         "host": hostinfo, "concurrency": workers,
         "load1_before": l0, "load1_after": load1(),
         "mem_available_mb_before": m0, "mem_available_mb_after": mem_available_mb(),
@@ -134,6 +142,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--horizon", type=int, default=100)
     ap.add_argument("--episode-index", type=int, default=0)
     ap.add_argument("--registry", default=str(DRAFT))
+    ap.add_argument("--delivery", choices=("registry", "all_or_nothing"), default="registry",
+                    help="14.3: play the registry's partial-delivery rule, or strip it (all-or-nothing); the "
+                         "fund mechanism is always the registry's")
     ap.add_argument("--out", help="default: timing_screen_v3.jsonl under today's rule, "
                                   "timing_screen_v3_<rule>.jsonl under a registry rule")
     ap.add_argument("--tag", default="", help="free label recorded on every line (e.g. rerun)")
@@ -149,7 +160,11 @@ def main(argv: list[str] | None = None) -> int:
     from tokenomics.eval.roster import Roster, RosterMember, contract_for, is_stochastic
 
     reg = load_registry(args.registry)
-    out = Path(args.out) if args.out else out_for(reg.fund_mechanism)
+    partial = reg.partial_delivery if args.delivery == "registry" else None
+    if reg.partial_delivery is None and args.delivery != "registry":
+        ap.error("--delivery all_or_nothing needs a registry that records a partial-delivery rule")
+    out = Path(args.out) if args.out else out_for(
+        reg.fund_mechanism, None if reg.partial_delivery is None else (partial or "all_or_nothing"))
     if args.worlds == "gate":
         worlds = list(reg.gate_worlds(DEVELOPMENT))
     else:
@@ -167,6 +182,10 @@ def main(argv: list[str] | None = None) -> int:
             if job.get("fund_mechanism") != reg.fund_mechanism:
                 raise AssertionError(f"{e.id}: job rule {job.get('fund_mechanism')!r} != "
                                      f"registry {reg.fund_mechanism!r}")
+            if partial is None:
+                job.pop("partial_delivery", None)  # all-or-nothing: the job applies and checks no delivery rule
+            elif job.get("partial_delivery") != partial:
+                raise AssertionError(f"{e.id}: job delivery rule {job.get('partial_delivery')!r} != {partial!r}")
             work.append((e, pair, episode, job))
     hostinfo = host()
     failed_any = False
@@ -178,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
         with out.open("a") as fh:
             fh.write(json.dumps(line, sort_keys=True) + "\n")
         print(f"[probe] {e.id} {pair} h{args.horizon}: {dt:.2f} s units {line['units']} "
-              f"dead {line['dead']} rule {line['fund_mechanism']} load {l0}->"
+              f"dead {line['dead']} rule {line['fund_mechanism']}/{line['partial_delivery']} load {l0}->"
               f"{line['load1_after']} mem {m0}->{line['mem_available_mb_after']} MB "
               f"rss {line['maxrss_mb']} MB", flush=True)
         failed_any = failed_any or line["failure"] is not None

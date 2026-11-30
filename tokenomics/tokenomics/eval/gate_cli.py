@@ -127,7 +127,7 @@ from .registry import (
     SPLITS,
     WS_WIDE,
     Registry,
-    with_fund_mechanism,
+    with_world_rules,
     ReplacementPlan,
     ScreeningRecord,
     WorldEntry,
@@ -173,6 +173,8 @@ Job = dict  # one (world, episode, subject, replicate) run; plain data so it pic
 # add-gate-v3 R1: the episode row's column for the fund mechanism the system ran under, written only
 # on a registry that records one (v3); v1 / v2 rows and files keep today's columns.
 FUND_COLUMN = "fund_mechanism"
+PARTIAL_COLUMN = "partial_delivery"  # add-gate-v3 R6 (ADR-0069)
+RULE_COLUMNS = (FUND_COLUMN, PARTIAL_COLUMN)  # the world rules a registry may record, in row and pin order
 
 
 # --- subject ---
@@ -235,6 +237,8 @@ def build_jobs(worlds: Sequence[WorldEntry], roster: Roster, subject: str | None
                     "generator": e.generator, "episode": ep}
             if e.fund_mechanism is not None:  # add-gate-v3 R1: the registry's rule (absent on v1 / v2)
                 base["fund_mechanism"] = e.fund_mechanism
+            if e.partial_delivery is not None:  # R6: the registry's partial-delivery rule (absent on v1 / v2)
+                base["partial_delivery"] = e.partial_delivery
             cand: list[Job] = []
             if subject is None:
                 pass
@@ -365,7 +369,7 @@ def _run_job(job: Job) -> dict[str, str]:
         g = job["generator"]
         cfg = REPRODUCERS[g["generator"]](job["world_seed"], **g.get("params", {}))
         cfg.validate()
-        cfg = with_fund_mechanism(cfg, job.get("fund_mechanism"))  # add-gate-v3 R1
+        cfg = with_world_rules(cfg, job.get(FUND_COLUMN), job.get(PARTIAL_COLUMN))  # add-gate-v3 R1, R6
         configs[key] = shock_free_twin(cfg) if twin else cfg
     cfg = configs[key]
     horizon = _W["horizon"]
@@ -388,15 +392,19 @@ def _run_job(job: Job) -> dict[str, str]:
     row = row_from_stats(job["world"], job["size"], job["regime"], job["episode"],
                          job["subject"], job["replicate"], env.episode_stats,
                          shock_schedule=schedule)
-    if "fund_mechanism" not in job:
-        return row_to_dict(row)  # v1 / v2: today's rule, today's row
-    # add-gate-v3 R1: the mechanism the episode's system ran under (built at reset), in the row
-    in_force = getattr(env.system, "fund_mechanism", None)
-    if in_force != job["fund_mechanism"]:
-        raise ContractViolation(FUND_COLUMN, f"{job['world']}/{job['episode']}: the system ran under "
-                                f"fund mechanism {in_force!r}, the registry records "
-                                f"{job['fund_mechanism']!r}")
-    return {**row_to_dict(row), FUND_COLUMN: str(in_force)}
+    rules = [c for c in RULE_COLUMNS if c in job]
+    if not rules:
+        return row_to_dict(row)  # v1 / v2: today's rules, today's row
+    # add-gate-v3 R1, R6: each rule the episode's system ran under (built at reset; the env applies the
+    # partial-delivery rule there), in the row; a rule not in force is a contract failure naming it
+    out = row_to_dict(row)
+    for c in rules:
+        in_force = getattr(env.system, c, None)
+        if in_force != job[c]:
+            raise ContractViolation(c, f"{job['world']}/{job['episode']}: the system ran under {c} "
+                                       f"{in_force!r}, the registry records {job[c]!r}")
+        out[c] = str(in_force)
+    return out
 
 
 # --- output ---
@@ -405,7 +413,7 @@ def _run_job(job: Job) -> dict[str, str]:
 def _append_row(path: Path, row: Mapping[str, str]) -> None:
     new = not path.exists() or path.stat().st_size == 0
     with path.open("a", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=CSV_COLUMNS + ((FUND_COLUMN,) if FUND_COLUMN in row else ()),
+        w = csv.DictWriter(fh, fieldnames=CSV_COLUMNS + tuple(c for c in RULE_COLUMNS if c in row),
                            lineterminator="\n")
         if new:
             w.writeheader()
@@ -429,22 +437,22 @@ def read_rows(path: Path) -> list[EpisodeRow]:
 
 
 def rule_pin(registry: Registry) -> dict[str, str]:
-    """The registry's fund mechanism as a pin (add-gate-v3 R1); empty for v1 / v2, whose pins
-    stay as they were."""
-    return {} if registry.fund_mechanism is None else {FUND_COLUMN: registry.fund_mechanism}
+    """The registry's world rules as pins (add-gate-v3 R1 fund mechanism, R6 partial delivery); only those it
+    records, so v1 / v2 pins stay as they were."""
+    return {c: getattr(registry, c) for c in RULE_COLUMNS if getattr(registry, c) is not None}
 
 
-def fund_rule_problems(path: Path, mechanism: str | None) -> list[str]:
-    """Rows of `episodes.csv` whose `fund_mechanism` cell is not the pinned rule (a missing cell
-    or column reads as no rule). `row_from_dict` drops the column, so a resume and a recompute
-    check it here: under a rule every row must carry that rule, without one no row may."""
+def rule_problems(path: Path, pinned: Mapping[str, object]) -> list[str]:
+    """Rows of `episodes.csv` whose world-rule cells (`fund_mechanism`, `partial_delivery`) are not the pinned
+    rules (a missing cell or column reads as no rule). `row_from_dict` drops the columns, so a resume and a
+    recompute check them here: under a rule every row must carry that rule, without one no row may."""
     if not path.exists():
         return []
     with path.open(newline="") as fh:
         rows = list(csv.DictReader(fh))
     return [f"{d.get('world')}/{d.get('episode')} {d.get('subject')} r{d.get('replicate')}: "
-            f"fund mechanism {d.get(FUND_COLUMN) or None!r}, pinned {mechanism!r}"
-            for d in rows if (d.get(FUND_COLUMN) or None) != mechanism]
+            f"{c} {d.get(c) or None!r}, pinned {pinned.get(c)!r}"
+            for d in rows for c in RULE_COLUMNS if (d.get(c) or None) != pinned.get(c)]
 
 
 def _write_table(path: Path, rows: Sequence[Mapping[str, object]]) -> None:
@@ -621,9 +629,9 @@ def _prepare_resume(out: Path, pins: Mapping[str, object], grid: Mapping[str, Ma
                          f"refusing to resume:\n  recorded {old_spec.get('pins')}\n  now      {pins}")
     done = read_rows(episodes) if old_spec is not None else []
     check_rows(done, grid, expected, complete=False)
-    bad = fund_rule_problems(episodes, pins.get(FUND_COLUMN)) if old_spec is not None else []
+    bad = rule_problems(episodes, pins) if old_spec is not None else []
     if bad:
-        raise ValueError(f"{episodes}: {len(bad)} row(s) not under the pinned fund mechanism; "
+        raise ValueError(f"{episodes}: {len(bad)} row cell(s) not under the pinned world rules; "
                          f"refusing to resume (first: {bad[0]})")
     return old_spec, done
 
@@ -985,7 +993,7 @@ class Recomputed:
     resilience_ok: bool
     contract_failures: int
     missing_rows: int
-    fund_rule_rows: int = 0  # rows not under the pinned fund mechanism (add-gate-v3 R1)
+    fund_rule_rows: int = 0  # row cells not under the pinned world rules (add-gate-v3 R1 fund mechanism, R6 delivery)
 
     @property
     def ok(self) -> bool:
@@ -1022,8 +1030,8 @@ def recompute_details(out_dir: str | Path) -> Recomputed:
     expected = expected_keys(grid, roster, pins["candidate_replicates"])
     check_rows(rows, grid, expected, complete=False)
     missing = len(expected - {job_key(r.world, r.episode, r.subject, r.replicate) for r in rows})
-    # add-gate-v3 R1: under a pinned rule every row carries it; without one no row carries any
-    rule_rows = len(fund_rule_problems(out / "episodes.csv", pins.get(FUND_COLUMN)))
+    # add-gate-v3 R1, R6: under a pinned rule every row carries it; without one no row carries any
+    rule_rows = len(rule_problems(out / "episodes.csv", pins))
     if failures or missing or rule_rows:  # decided before anything only a verdict needs is read
         return Recomputed(INVALID, None, False, False, failures, missing, rule_rows)
     params = params_from_dict(spec["side_effect_params"])
@@ -1258,7 +1266,8 @@ def run_screen(
                          entries=tuple(cut(e) for e in (*gate, *extra)),
                          saturation_ceiling=registry.saturation_ceiling,
                          shock_profiles=registry.shock_profiles,
-                         fund_mechanism=registry.fund_mechanism)
+                         fund_mechanism=registry.fund_mechanism,
+                         partial_delivery=registry.partial_delivery)
     else:
         scope = registry
     # wave 1: gate worlds (plus every reserve when eager); the pinned grid is wave 1's.
@@ -1428,7 +1437,8 @@ def _sub_registry(scope: Registry, keep: Callable[[WorldEntry], bool]) -> Regist
         return None
     return Registry(name=scope.name, seed_ranges=scope.seed_ranges, entries=entries,
                     saturation_ceiling=scope.saturation_ceiling,
-                    shock_profiles=scope.shock_profiles, fund_mechanism=scope.fund_mechanism)
+                    shock_profiles=scope.shock_profiles, fund_mechanism=scope.fund_mechanism,
+                         partial_delivery=scope.partial_delivery)
 
 
 def _apply(scope: Registry, plan: ReplacementPlan) -> dict[str, WorldEntry]:
@@ -1771,7 +1781,8 @@ def screen_outcome_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow
     screened = Registry(name=scope.name, seed_ranges=scope.seed_ranges,
                         entries=tuple(updated.values()), screening=record,
                         saturation_ceiling=scope.saturation_ceiling,
-                        shock_profiles=scope.shock_profiles, fund_mechanism=scope.fund_mechanism)
+                        shock_profiles=scope.shock_profiles, fund_mechanism=scope.fund_mechanism,
+                         partial_delivery=scope.partial_delivery)
     screened = record_headroom(screened, plan.headroom1 + plan.headroom2)
     screened = record_exclusions(screened)
     screened = replace(screened, screened_on=screened_on)
@@ -1983,7 +1994,8 @@ def run_screen_v3(
         scope = Registry(name=f"{reg.name}-dry-run", seed_ranges=reg.seed_ranges,
                          entries=tuple(cut(e) for e in (*gate, *extra)),
                          saturation_ceiling=reg.saturation_ceiling,
-                         shock_profiles=reg.shock_profiles, fund_mechanism=reg.fund_mechanism)
+                         shock_profiles=reg.shock_profiles, fund_mechanism=reg.fund_mechanism,
+                         partial_delivery=reg.partial_delivery)
         epw = None  # the scope already holds the cut episodes
     else:
         scope, epw = reg, None
@@ -2012,9 +2024,9 @@ def run_screen_v3(
         raise ValueError(f"{episodes} exists without spec.json: orphan rows, refusing to resume")
     if old_spec is not None and old_spec.get("pins") != pins:
         raise ValueError(f"{out} holds a run with different pins; refusing to resume")
-    bad = fund_rule_problems(episodes, registry.fund_mechanism) if old_spec is not None else []
+    bad = rule_problems(episodes, rule_pin(registry)) if old_spec is not None else []
     if bad:
-        raise ValueError(f"{episodes}: {len(bad)} row(s) not under the registry's fund mechanism; "
+        raise ValueError(f"{episodes}: {len(bad)} row cell(s) not under the registry's world rules; "
                          f"refusing to resume (first: {bad[0]})")
     spec = _open_spec(out, old_spec, workers, {
         "experiment": out.name, "driver": DRIVER, "mode": "screen",
@@ -2174,7 +2186,8 @@ def run_probe(
         scope = Registry(name=f"{registry.name}-probe", seed_ranges=registry.seed_ranges,
                          entries=tuple(worlds), saturation_ceiling=registry.saturation_ceiling,
                          shock_profiles=registry.shock_profiles,
-                         fund_mechanism=registry.fund_mechanism)
+                         fund_mechanism=registry.fund_mechanism,
+                         partial_delivery=registry.partial_delivery)
         sub = out / f"scale-{sc:g}"
         grid = job_grid(worlds, episodes_per_world)
         expected = expected_keys(grid, roster, 0)
@@ -2359,8 +2372,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         r = recompute_details(args.out_dir)
         if r.status == INVALID:
             print(f"[gate] recomputed status INVALID: {r.contract_failures} contract failure(s), "
-                  f"{r.missing_rows} missing row(s), {r.fund_rule_rows} row(s) not under the "
-                  "pinned fund mechanism; no verdict from partial rows")
+                  f"{r.missing_rows} missing row(s), {r.fund_rule_rows} row cell(s) not under the "
+                  "pinned world rules; no verdict from partial rows")
             return CONTRACT_INVALID
         assert r.report is not None
         print(f"[gate] recomputed verdict {r.report.overall}; "

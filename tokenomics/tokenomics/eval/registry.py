@@ -45,7 +45,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Collection, Iterable, Mapping, Sequence
 
-from ..domain.config import FUND_MECHANISMS, Configuration, validate_fund_mechanism
+from ..domain.config import (FUND_MECHANISMS, PARTIAL_DELIVERY_RULES, Configuration, validate_fund_mechanism,
+                             validate_partial_delivery)
 from .families import (CALM, DENSE, FAMILIES, NEUTRAL_CAPACITY_SCALE, REGIMES, SHOCKED,
                        SPARSE_WIDE, check_capacity_scale)
 from .gate import CANDIDATE, EpisodeRow, Headroom, episode_baseline, world_baseline
@@ -113,6 +114,7 @@ RHO_BAND = (0.28, 3.1)
 # The fund mechanism of registry v3 (add-gate-v3 R1, ADR-0068): the rule of new world sets. Recorded at
 # registry level and applied to every job's rebuilt configuration; v1 / v2 record none.
 V3_FUND_MECHANISM = "spend_cutoff"
+V3_PARTIAL_DELIVERY = "by_part"  # add-gate-v3 R6 (ADR-0069): the v3 worlds are screened under partial delivery
 REGION_WORLD_COUNTS = {
     DEVELOPMENT: {CALM: (4, 3), SHOCKED: (2, 10)},
     SEALED: {CALM: (8, 3), SHOCKED: (4, 10)},
@@ -131,6 +133,18 @@ def with_fund_mechanism(cfg: Configuration, mechanism: str | None) -> Configurat
         return cfg
     out = replace(cfg, fund_mechanism=mechanism)
     validate_fund_mechanism(out)
+    return out
+
+
+def with_world_rules(cfg: Configuration, fund_mechanism: str | None = None,
+                     partial_delivery: str | None = None) -> Configuration:
+    """`cfg` under a registry's world rules: its fund mechanism (add-gate-v3 R1) and its partial-delivery rule
+    (R6, ADR-0069), each validated; `cfg` itself when the registry records neither (v1 / v2: today's rules)."""
+    out = with_fund_mechanism(cfg, fund_mechanism)
+    if partial_delivery is None:
+        return out
+    out = replace(out, partial_delivery=partial_delivery)
+    validate_partial_delivery(out)
     return out
 
 
@@ -168,6 +182,8 @@ class WorldEntry:
     # `config()`, the replay and the gate's jobs see it. Never in the entry's payload (it is the
     # registry's), and not compared: a v2 entry copied into v3 is the same entry under v3's rule.
     fund_mechanism: str | None = field(default=None, compare=False)
+    # The registry's partial-delivery rule (add-gate-v3 R6, ADR-0069), stamped and kept like `fund_mechanism`.
+    partial_delivery: str | None = field(default=None, compare=False)
 
     @property
     def group(self) -> tuple[str, str, int, str]:
@@ -181,7 +197,7 @@ class WorldEntry:
             raise KeyError(f"{self.id}: unknown generator {name!r}")
         cfg = REPRODUCERS[name](self.world_seed, **self.generator.get("params", {}))
         cfg.validate()
-        return with_fund_mechanism(cfg, self.fund_mechanism)
+        return with_world_rules(cfg, self.fund_mechanism, self.partial_delivery)
 
     def to_dict(self) -> dict:
         return {
@@ -304,15 +320,20 @@ class Registry:
     # None on v1 / v2 (today's rule) and omitted from the payload then, so their hashes are
     # unchanged; v3 records `spend_cutoff`.
     fund_mechanism: str | None = None
+    # The partial-delivery rule every world of this registry plays under (add-gate-v3 R6, ADR-0069), recorded and
+    # stamped as `fund_mechanism` is: None on v1 / v2 (all-or-nothing) and omitted then; v3 records `by_part`.
+    partial_delivery: str | None = None
 
     def __post_init__(self) -> None:
-        carried = {e.fund_mechanism for e in self.entries} - {None}
-        if carried and carried != {self.fund_mechanism}:
-            raise ValueError(f"registry {self.name!r} (fund mechanism {self.fund_mechanism!r}) is "
-                             f"built from entries of a registry under {sorted(carried)}: a derived "
-                             "registry must carry its source's fund mechanism")
+        for rule, label in (("fund_mechanism", "fund mechanism"), ("partial_delivery", "partial-delivery rule")):
+            own = getattr(self, rule)
+            carried = {getattr(e, rule) for e in self.entries} - {None}
+            if carried and carried != {own}:
+                raise ValueError(f"registry {self.name!r} ({label} {own!r}) is built from entries of a registry "
+                                 f"under {sorted(carried)}: a derived registry must carry its source's {label}")
         object.__setattr__(self, "entries", tuple(sorted(
-            (replace(e, fund_mechanism=self.fund_mechanism) for e in self.entries),
+            (replace(e, fund_mechanism=self.fund_mechanism, partial_delivery=self.partial_delivery)
+             for e in self.entries),
             key=lambda e: e.id)))
         object.__setattr__(self, "seed_ranges", tuple(sorted(self.seed_ranges)))
         self.validate()
@@ -334,6 +355,9 @@ class Registry:
         if self.fund_mechanism is not None and self.fund_mechanism not in FUND_MECHANISMS:
             raise ValueError(f"registry {self.name!r}: fund mechanism {self.fund_mechanism!r} is "
                              f"none of {FUND_MECHANISMS}")
+        if self.partial_delivery is not None and self.partial_delivery not in PARTIAL_DELIVERY_RULES:
+            raise ValueError(f"registry {self.name!r}: partial-delivery rule {self.partial_delivery!r} is "
+                             f"none of {PARTIAL_DELIVERY_RULES}")
         if self.screened_on is not None:
             if self.screening is None or self.version_tag < 2:
                 raise ValueError(f"registry {self.name!r}: screened_on is recorded only on a "
@@ -489,6 +513,9 @@ class Registry:
         if rec.get("fund_mechanism") != e.fund_mechanism:  # R1: the record hashes under the rule
             raise ValueError(f"{e.id}: world record names fund mechanism "
                              f"{rec.get('fund_mechanism')!r}, the registry {e.fund_mechanism!r}")
+        if rec.get("partial_delivery") != e.partial_delivery:  # R6: and under the partial-delivery rule
+            raise ValueError(f"{e.id}: world record names partial-delivery rule "
+                             f"{rec.get('partial_delivery')!r}, the registry {e.partial_delivery!r}")
         rho = (rec.get("coordinates") or {}).get("rho")
         lo, hi = RHO_BAND
         if not isinstance(rho, (int, float)) or not lo < rho <= hi:
@@ -729,7 +756,8 @@ class Registry:
             "saturation_ceiling": self.saturation_ceiling,
         } | ({} if self.shock_profiles is None else {"shock_profiles": self.shock_profiles}) | (
             {} if self.screened_on is None else {"screened_on": self.screened_on}) | (
-            {} if self.fund_mechanism is None else {"fund_mechanism": self.fund_mechanism})
+            {} if self.fund_mechanism is None else {"fund_mechanism": self.fund_mechanism}) | (
+            {} if self.partial_delivery is None else {"partial_delivery": self.partial_delivery})
 
     @property
     def version(self) -> str:
@@ -760,6 +788,7 @@ def registry_from_dict(d: dict) -> Registry:
         shock_profiles=d.get("shock_profiles"),
         screened_on=d.get("screened_on"),
         fund_mechanism=d.get("fund_mechanism"),
+        partial_delivery=d.get("partial_delivery"),
     )
     if reg.version != recorded:
         raise RegistryHashMismatch(
@@ -938,7 +967,8 @@ def _rho(cfg: Configuration) -> float:
 
 def region_entries(split: str, family: str, pool: int = REGION_POOL,
                    counts: Mapping[str, Mapping[str, tuple[int, int]]] = REGION_WORLD_COUNTS,
-                   fund_mechanism: str | None = None) -> tuple[list[WorldEntry], list[dict]]:
+                   fund_mechanism: str | None = None,
+                   partial_delivery: str | None = None) -> tuple[list[WorldEntry], list[dict]]:
     """One region family's entries in one split, and its acceptance rows (D2 "Acceptance filter").
 
     Slots in a fixed order: regimes in `REGIMES` order, each gate worlds then
@@ -947,9 +977,10 @@ def region_entries(split: str, family: str, pool: int = REGION_POOL,
     `region_sample(gate_v3_stream(split), size, pool)` in index order, each index tried once by
     the slot that reaches it; a slot takes the first draw whose world (built with the slot's
     choice and regime) has rho in `RHO_BAND`. Rejections are kept with their rho. A pool too small
-    for every slot is refused, never shrunk. With `fund_mechanism` (registry v3, add-gate-v3 R1)
-    each world record also names the rule, and its `config_sha256` hashes the world under it
-    (`world_space.config_from_record` applies it); the draws do not depend on it."""
+    for every slot is refused, never shrunk. With `fund_mechanism` (registry v3, add-gate-v3 R1) and
+    `partial_delivery` (R6, ADR-0069) each world record also names the rules it records, and its
+    `config_sha256` hashes the world under both (`world_space.config_from_record` applies them); the draws do not
+    depend on either."""
     from .shock_profiles import SHOCKS_I
     from .world_space import CYCLIC, DRIFT, gate_v3_stream, world_record
 
@@ -987,13 +1018,16 @@ def region_entries(split: str, family: str, pool: int = REGION_POOL,
             record = world_record(point)
             if record["coordinates"]["rho"] != rho:
                 raise AssertionError(f"{wid}: record rho {record['coordinates']['rho']} != {rho}")
-            if fund_mechanism is not None:  # R1: the record names the rule and hashes the world
-                # the gate plays under it (`world_space.config_from_record` applies it)
+            if fund_mechanism is not None or partial_delivery is not None:  # R1, R6: the record names the
+                # rules and hashes the world the gate plays under them (`world_space.config_from_record` applies them)
                 from .routing_audit import config_digest
 
-                record["fund_mechanism"] = fund_mechanism
-                record["config_sha256"] = config_digest(with_fund_mechanism(point.config(),
-                                                                            fund_mechanism))
+                if fund_mechanism is not None:
+                    record["fund_mechanism"] = fund_mechanism
+                if partial_delivery is not None:
+                    record["partial_delivery"] = partial_delivery
+                record["config_sha256"] = config_digest(with_world_rules(point.config(), fund_mechanism,
+                                                                         partial_delivery))
             params: dict = {"producers": size, "levers": point.levers.to_dict(),
                             "shock_window": list(point.shock_window)}
             if regime == SHOCKED:
@@ -1013,20 +1047,21 @@ def draft_worlds_v3(pool: int = REGION_POOL) -> tuple[Registry, list[dict]]:
     unchanged (the frozen v2 set has no replacements, so ids, seeds, episode seeds, generator refs,
     statuses and reserve positions equal the frozen v2's), plus `ws_loaded` (12) and `ws_wide`
     (42) per split with the D2 counts and 4 reserves per regime. Unscreened. Every world plays
-    under `V3_FUND_MECHANISM` (add-gate-v3 R1, ADR-0068): the registry records it, and each region
-    record's `config_sha256` hashes the world under it (the draws and their rho do not depend on the
-    fund)."""
+    under `V3_FUND_MECHANISM` (add-gate-v3 R1, ADR-0068) and `V3_PARTIAL_DELIVERY` (R6, ADR-0069): the
+    registry records both, and each region record names them and its `config_sha256` hashes the world under both
+    (the draws and their rho depend on neither)."""
     v2 = build_worlds_v2()
     entries = list(v2.entries)
     rows: list[dict] = []
     for split in SPLITS:
         for family in REGION_FAMILIES:
-            got, r = region_entries(split, family, pool, fund_mechanism=V3_FUND_MECHANISM)
+            got, r = region_entries(split, family, pool, fund_mechanism=V3_FUND_MECHANISM,
+                                    partial_delivery=V3_PARTIAL_DELIVERY)
             entries += got
             rows += r
     reg = Registry(name="worlds-v3", seed_ranges=v2.seed_ranges, entries=tuple(entries),
                    saturation_ceiling=v2.saturation_ceiling, shock_profiles=v2.shock_profiles,
-                   fund_mechanism=V3_FUND_MECHANISM)
+                   fund_mechanism=V3_FUND_MECHANISM, partial_delivery=V3_PARTIAL_DELIVERY)
     return reg, rows
 
 
@@ -1068,7 +1103,7 @@ def smoke_variant(e: WorldEntry) -> WorldEntry:
     # to a full `world_space.world_record` of the smoke point.
     record = copy.deepcopy(e.region["record"]) | {
         "shock_window": list(SMOKE_START_WINDOW),
-        "config_sha256": config_digest(with_fund_mechanism(point.config(), e.fund_mechanism))}
+        "config_sha256": config_digest(with_world_rules(point.config(), e.fund_mechanism, e.partial_delivery))}
     return replace(e, generator=g, region={"pool": e.region["pool"], "record": record})
 
 
@@ -1230,7 +1265,8 @@ def screen_zero_baselines(
     return Registry(name=registry.name, seed_ranges=registry.seed_ranges,
                     entries=tuple(updated.values()), screening=record,
                     saturation_ceiling=registry.saturation_ceiling,
-                    shock_profiles=registry.shock_profiles, fund_mechanism=registry.fund_mechanism)
+                    shock_profiles=registry.shock_profiles, fund_mechanism=registry.fund_mechanism,
+                    partial_delivery=registry.partial_delivery)
 
 
 def _check_headroom(h: Headroom, ceiling: float) -> None:
