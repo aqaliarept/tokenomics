@@ -15,6 +15,7 @@ from gymnasium import spaces
 from pettingzoo import AECEnv
 from pettingzoo.utils import AgentSelector
 
+from ..domain import partial_delivery
 from ..domain import (
     ScheduledConsumer,
     ScriptedConsumer,
@@ -279,6 +280,7 @@ class TokenomicsAECEnv(AECEnv):
             shock_schedule=self._shock_schedule,
             record_events=self.record_events,
         )
+        partial_delivery.apply(self.system, self.config)  # ADR-0069: the world's rule (no-op when unset)
         self.event_log = []
         if self.acceptance_rule is not None and self.producer_turns:
             raise ValueError("producer_turns and acceptance_rule are exclusive (ADR-0062: the accept "
@@ -366,6 +368,10 @@ class TokenomicsAECEnv(AECEnv):
         fulfilled = self.episode_stats["consumer_fulfilled_units"]
         for cid, q in placed.items():
             ordered[cid] += q
+        if self.system.partial_delivery is not None:  # ADR-0069: units count when their part is delivered
+            for part in result.consumer_parts:
+                fulfilled[part.consumer_id] += part.quantity
+            return
         for out in result.consumer_outcomes:
             if out.completed:
                 fulfilled[out.consumer_id] += out.quantity

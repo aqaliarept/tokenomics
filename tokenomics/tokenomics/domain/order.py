@@ -68,6 +68,23 @@ class ReplenishmentRequestRejected:
 
 
 @dataclass
+class ConsumerRequestPartial:
+    """A consumer order that resolved with some, not all, of its units delivered (ADR-0069, `by_part` only):
+    `delivered` units counted when their parts completed; `remaining` = the tokens of quantity never accepted,
+    returned to the consumer as a rejected order's are."""
+    remaining: Tokens
+    request: ConsumerRequest
+    delivered: int
+
+
+@dataclass
+class ReplenishmentRequestPartial:
+    """An input order that resolved with some, not all, of its units delivered (ADR-0069, `by_part` only)."""
+    request: ReplenishmentRequest
+    delivered: int
+
+
+@dataclass
 class OrderStillProcessing:
     pass
 

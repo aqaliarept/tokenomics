@@ -18,6 +18,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
 
+from . import partial_delivery
 from .budget_first import BudgetFirstSystem, RecordingBudgetFirstSystem
 from .common import ConsumerId, OrderId, Product, ProducerId, Tokens, WrongStateError, must_get
 from .config import Configuration
@@ -205,8 +206,9 @@ def build_market_system(
         cls: type[System] = RecordingBudgetFirstMarketViewSystem if record_events else BudgetFirstMarketViewSystem
     else:
         cls = RecordingMarketViewSystem if record_events else MarketViewSystem
-    return cls(
+    system = cls(
         SequentialOrderIdGenerator(), config, consumers,
         product_stream_ordering=product_stream_ordering,
         shock_schedule=tuple(shock_schedule),
     )
+    return partial_delivery.apply(system, config)  # ADR-0069 ruling 2: the world's rule, applied here itself

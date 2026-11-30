@@ -461,6 +461,28 @@ class ProducingAgent:
             raise RuntimeError("not found")
         self._clear_inbound(request)
 
+    def receive_part(self, request: ReplenishmentRequest, quantity: int) -> None:
+        """ADR-0069 (`by_part`): a completed part of an input order arrives: its units enter the inventory now (usable
+        from the next cycle, as a whole delivery's) and the outstanding inbound falls by the part."""
+        if request.producer_id != self.id:
+            raise RuntimeError("not found")
+        self.inventory[request.product] = self.inventory.get(request.product, 0) + quantity
+        self._release_inbound(request.product, quantity)
+
+    def release_inbound(self, request: ReplenishmentRequest, quantity: int) -> None:
+        """ADR-0069 (`by_part`): an input order resolved partly delivered or rejected releases only the undelivered
+        remainder of its outstanding inbound (its delivered parts released theirs on arrival)."""
+        if request.producer_id != self.id:
+            raise RuntimeError("not found")
+        self._release_inbound(request.product, quantity)
+
+    def _release_inbound(self, product: Product, quantity: int) -> None:
+        remaining = self.outstanding_inbound.get(product, 0) - quantity
+        if remaining > 0:
+            self.outstanding_inbound[product] = remaining
+        else:
+            self.outstanding_inbound.pop(product, None)
+
     def _clear_inbound(self, request: ReplenishmentRequest) -> None:
         remaining = self.outstanding_inbound.get(request.product, 0) - request.quantity
         if remaining > 0:

@@ -26,6 +26,8 @@ def config_json(cfg: Configuration) -> str:
         data["fundRule"] = cfg.fund_rule
     if cfg.fund_mechanism is not None:  # ADR-0066
         data["fundMechanism"] = cfg.fund_mechanism
+    if cfg.partial_delivery is not None:  # ADR-0069
+        data["partialDelivery"] = cfg.partial_delivery
     return json.dumps(data, separators=(",", ":"))
 
 

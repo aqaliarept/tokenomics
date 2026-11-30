@@ -378,7 +378,7 @@ _Avoid_: Exchange, marketplace, market
 ### Orders
 
 **Order:**
-A demand for a quantity of a product as a whole, backed by tokens. Capacity and input-product requirements scale with the quantity. Can be a consumer order (from a consumer) or an investment order (from a producing agent). Its remaining lifetime (TTL − cycles played; 0 = its last cycle) is visible to agents: the ordering agent sees it on its order rows, and the producer on every routed sub-order (ADR-0061).
+A demand for a quantity of a product as a whole, backed by tokens. Capacity and input-product requirements scale with the quantity. Can be a consumer order (from a consumer) or an investment order (from a producing agent). Its remaining lifetime (TTL − cycles played; 0 = its last cycle) is visible to agents: the ordering agent sees it on its order rows, and the producer on every routed sub-order (ADR-0061). An order is all or nothing unless the world sets partial delivery (`partial_delivery = by_part`, ADR-0069, set by no existing world set): then each sub-order its producer completes is delivered in the cycle it completes (a consumer order's units count, an input order's units enter the buyer's inventory), and the order resolves completed (all units delivered), partly delivered (some; it counts its delivered share) or rejected (none). A sub-order is still made whole or not at all.
 _Avoid_: Request, demand, task
 
 **Derived Demand:**
@@ -394,7 +394,7 @@ A seeded shape of the randomized consumers' demand, one per world (add-m3-develo
 _Avoid_: Demand shock, surge, demand noise
 
 **TTL (Time to Live):**
-The maximum number of cycles an order can remain in progress before being rejected. A world setting (`order_ttl`), default 2 cycles; a world may set 1 to 10 (`MAX_ORDER_TTL`; 10 only as a reported limit case, ADR-0063). No gate world or registry sets it.
+The maximum number of cycles an order can remain in progress before being rejected. A world setting (`order_ttl`), default 2 cycles; a world may set 1 to 10 (`MAX_ORDER_TTL`; 10 only as a reported limit case, ADR-0063). No gate world or registry sets it. Under partial delivery (ADR-0069) an order that reaches its TTL with some units delivered resolves partly delivered, not rejected; its undelivered quantity is lost.
 _Avoid_: Timeout, deadline, expiry
 
 ### Simulation

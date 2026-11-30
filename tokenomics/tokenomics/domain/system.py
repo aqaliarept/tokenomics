@@ -36,14 +36,17 @@ from . import recording as rec
 from .config import FUND_RULES, Configuration
 from .shocks import ProducerFacts, ShockEvent, ShockKind, ShockModel, validate_shock_model
 from .consumer import Consumer
+from . import partial_delivery as pd
 from .order import (
     ConsumerRequestCompleted,
+    ConsumerRequestPartial,
     ConsumerRequestRejected,
     InvestmentRequestCompleted,
     InvestmentRequestRejected,
     Order,
     OrderStillProcessing,
     ReplenishmentRequestCompleted,
+    ReplenishmentRequestPartial,
     ReplenishmentRequestRejected,
     Score,
 )
@@ -103,7 +106,22 @@ class ConsumerOrderOutcome:
     quantity: int
     tokens: Tokens  # backing tokens at placement (ConsumerRequest.tokens)
     placement_cycle: int
-    completed: bool  # False = rejected (failed or TTL expired)
+    completed: bool  # False = rejected (failed or TTL expired), or partly delivered under ADR-0069
+    # ADR-0069 (`by_part` only): units delivered by the order's completed parts; None = all-or-nothing, where a
+    # completed order delivered `quantity` and a rejected one nothing
+    delivered: int | None = None
+
+
+@dataclass(frozen=True)
+class ConsumerPart:
+    """A completed part of a consumer order delivered this cycle (ADR-0069, `by_part` only), counted in the cycle it
+    completes whatever happens to the order's other parts. Pure data."""
+
+    consumer_id: ConsumerId
+    order_id: OrderId
+    product: Product
+    quantity: int
+    placement_cycle: int
 
 
 @dataclass(frozen=True)
@@ -209,6 +227,13 @@ class CycleResult:
     # The cycle's event record (decisions, flows, end-of-cycle snapshot; domain/events.py) when the system was built
     # with `record_events`; () otherwise (add-event-store D1). Additive, read by no simulation path.
     events: tuple[ev.EventRow, ...] = ()
+    # ADR-0069 (`by_part` only; additive, 0 / () otherwise): consumer orders resolved partly delivered and their
+    # delivered units, input orders resolved partly delivered, and every consumer part delivered this cycle (its units
+    # are in `consumer_completed_units`).
+    consumer_partial: int = 0
+    consumer_partial_units: int = 0
+    replenishment_partial: int = 0
+    consumer_parts: tuple[ConsumerPart, ...] = ()
 
     @property
     def completed(self) -> int:
@@ -229,14 +254,15 @@ _INVEST_PRIORITY: dict[InvestmentType, int] = {
 }
 
 
-def _consumer_outcome(order: Order, request: ConsumerRequest, completed: bool) -> ConsumerOrderOutcome:
+def _consumer_outcome(order: Order, request: ConsumerRequest, completed: bool,
+                      delivered: int | None = None) -> ConsumerOrderOutcome:
     # System._place_consumer_orders tags every consumer order; an untagged one would
     # silently corrupt played-cycle accounting (design D2), so fail loudly.
     if order.placement_cycle is None:
         raise RuntimeError(f"consumer order [{order.id}] has no placement cycle")
     return ConsumerOrderOutcome(
         request.consumer_id, order.product, order.quantity, request.tokens,
-        order.placement_cycle, completed,
+        order.placement_cycle, completed, delivered,
     )
 
 
@@ -434,6 +460,11 @@ class System:
     # row is built anywhere and nothing is installed.
     record_events: bool = False
     _events: list[ev.EventRow] | None = None
+    # ADR-0069: the partial-delivery rule this system plays (set by `domain.partial_delivery.apply`) and the one its
+    # configuration sets (recorded by `_check_shock_schedule`, the unpinned step of `__init__` that sees the config).
+    # Class defaults = all-or-nothing; set on an instance only under the rule, so `__init__` keeps its pinned source.
+    partial_delivery: str | None = None
+    partial_delivery_configured: str | None = None
 
     def __init__(
         self,
@@ -521,12 +552,17 @@ class System:
 
         self.start_cycle()
 
-    @staticmethod
     def _check_shock_schedule(
-        config: Configuration, schedule: tuple[ShockEvent, ...]
+        self, config: Configuration, schedule: tuple[ShockEvent, ...]
     ) -> tuple[ShockEvent, ...]:
         """Validate the injected schedule against the config with the config-level rules
-        (design D1); a kind without domain mechanics is refused rather than ignored."""
+        (design D1); a kind without domain mechanics is refused rather than ignored.
+
+        It is also the one step of the pinned `__init__` that sees the configuration, so it records the world's
+        partial-delivery rule (ADR-0069, ruling 2): `complete_cycle` refuses to run until `partial_delivery.apply` has
+        given the system that rule. Recorded only when set, so an all-or-nothing system's attributes are today's."""
+        if config.partial_delivery is not None:
+            self.partial_delivery_configured = config.partial_delivery
         if not schedule:
             return ()
         validate_shock_model(ShockModel(events=schedule), {
@@ -783,6 +819,9 @@ class System:
     def complete_cycle(self) -> CycleResult:
         if self.state != SystemState.ORDERING:
             raise WrongStateError()
+        pd.check_applied(self)  # ADR-0069 ruling 2: a world's rule is played or nothing is
+        by_part = self.partial_delivery is not None
+        parts: dict[OrderId, int] = {}  # ADR-0069: units of each order's parts completed this cycle
         self._stream_view_cache = None  # production and the telemetry fold follow
 
         for oa in self.ordering_agents.values():
@@ -828,6 +867,8 @@ class System:
                 bid_outcomes.append(outcome(pid, bid, "accepted", None))
             for bid in result.completed:
                 must_get(self.orders, bid.order_id).sub_completed(bid.quantity)
+                if by_part:
+                    parts[bid.order_id] = parts.get(bid.order_id, 0) + bid.quantity
                 self._record_production("completed", pid, bid)
                 bid_outcomes.append(outcome(pid, bid, "completed", None))
             for bid, reason in zip(result.failed, result.failure_reasons, strict=True):
@@ -844,6 +885,8 @@ class System:
         n_cons_done = n_inv_done = n_in_progress = n_cons_rej = n_inv_rej = 0
         n_repl_done = n_repl_rej = 0
         units_cons_done = units_cons_rej = 0
+        n_cons_part = units_cons_part = n_repl_part = 0
+        consumer_parts: list[ConsumerPart] = []
         consumer_outcomes: list[ConsumerOrderOutcome] = []
         order_resolutions: list[OrderResolution] = []
         removed_kinds: dict[OrderId, str] = {}
@@ -851,12 +894,16 @@ class System:
             # an unfunded producer order expired this cycle (budget exhausted by
             # higher-priority orders) — reject it without an auction (ADR-0025).
             unfunded = order.requires_funding()
-            score, event = order.expire() if unfunded else order.complete_cycle()
+            if by_part and oid in parts:  # ADR-0069: this cycle's completed parts are delivered now
+                units_cons_done += self._deliver_part(order, parts[oid], consumer_parts)
+            score, event = (order.expire() if unfunded else pd.resolve(order) if by_part
+                            else order.complete_cycle())
             cycle_score += score
             keep = False
             if isinstance(event, ConsumerRequestCompleted):
                 n_cons_done += 1
-                units_cons_done += order.quantity  # whole order delivered (ADR-0025)
+                if not by_part:  # under ADR-0069 its units came in with its parts
+                    units_cons_done += order.quantity  # whole order delivered (ADR-0025)
                 consumer_outcomes.append(_consumer_outcome(order, event.request, completed=True))
             elif isinstance(event, InvestmentRequestCompleted):
                 n_inv_done += 1
@@ -869,6 +916,8 @@ class System:
                     self._events.append(ev.InvestmentAppliedRow(
                         cycle, agent.id, event.request.type.name.lower(), ctype, measure, was,
                         rec.investment_measure(agent, event.request)[2]))
+            elif isinstance(event, ReplenishmentRequestCompleted) and by_part:
+                n_repl_done += 1  # ADR-0069: delivered with its parts, inbound already released
             elif isinstance(event, ReplenishmentRequestCompleted):
                 n_repl_done += 1
                 self.producing_agents[event.request.producer_id].replenishment_completed(event.request)
@@ -882,6 +931,18 @@ class System:
                 consumer_outcomes.append(_consumer_outcome(order, event.request, completed=False))
                 self.telemetry.record_consumer_rejected(order.product, order.quantity)
                 self.consumers[event.request.consumer_id].emit(event.remaining)
+            elif isinstance(event, ConsumerRequestPartial):  # ADR-0069, `by_part` only
+                n_cons_part += 1
+                units_cons_part += event.delivered
+                units_cons_rej += order.quantity - event.delivered
+                consumer_outcomes.append(_consumer_outcome(order, event.request, completed=False,
+                                                           delivered=event.delivered))
+                self.telemetry.record_consumer_rejected(order.product, order.quantity - event.delivered)
+                self.consumers[event.request.consumer_id].emit(event.remaining)
+            elif isinstance(event, ReplenishmentRequestPartial):  # ADR-0069, `by_part` only
+                n_repl_part += 1
+                self.producing_agents[event.request.producer_id].release_inbound(
+                    event.request, event.request.quantity - event.delivered)
             elif isinstance(event, InvestmentRequestRejected):
                 n_inv_rej += 1
                 self.producing_agents[event.request.producer_id].investment_rejected(event.request)
@@ -905,9 +966,11 @@ class System:
                     done = order.completed_qty == order.quantity
                     cons = order.consumer_request
                     self._events.append(ev.OrderResolvedRow(
-                        cycle, oid, removed_kinds[oid], "completed" if done else "expired" if unfunded else "rejected",
+                        cycle, oid, removed_kinds[oid],
+                        "completed" if done else "expired" if unfunded
+                        else "partial" if by_part and order.completed_qty else "rejected",
                         order.quantity, order.completed_qty, order.burnt_tokens,
-                        event.remaining if isinstance(event, ConsumerRequestRejected) else 0,
+                        event.remaining if isinstance(event, (ConsumerRequestRejected, ConsumerRequestPartial)) else 0,
                         None if cons is None else cons.consumer_id))
 
         removed = set(completed_ids)
@@ -994,7 +1057,31 @@ class System:
             bid_outcomes=tuple(bid_outcomes),
             order_resolutions=tuple(order_resolutions),
             events=events,
+            consumer_partial=n_cons_part,
+            consumer_partial_units=units_cons_part,
+            replenishment_partial=n_repl_part,
+            consumer_parts=tuple(consumer_parts),
         )
+
+    def _deliver_part(self, order: Order, quantity: int, consumer_parts: list[ConsumerPart]) -> int:
+        """ADR-0069 (`by_part`): deliver `quantity` units of `order` completed this cycle, before the order resolves.
+        An input order's units enter the buyer's inventory (usable from the next cycle) and lower its outstanding
+        inbound, with one `delivery` event row per part; a consumer order's units count now. Returns the consumer units
+        delivered."""
+        if order.replenishment_request is not None:
+            req = order.replenishment_request
+            self.producing_agents[req.producer_id].receive_part(req, quantity)
+            if self._events is not None:
+                self._events.append(ev.DeliveryRow(self.cycle_counter, req.producer_id, req.product, quantity,
+                                                   order.id))
+            return 0
+        if order.consumer_request is not None:
+            if order.placement_cycle is None:
+                raise RuntimeError(f"consumer order [{order.id}] has no placement cycle")
+            consumer_parts.append(ConsumerPart(order.consumer_request.consumer_id, order.id, order.product, quantity,
+                                               order.placement_cycle))
+            return quantity
+        return 0  # an investment order is one unit: it completes whole and applies at resolution
 
     def is_dead(self) -> bool:
         """System death (ADR-0025/0028/0030): a product is permanently unmakeable

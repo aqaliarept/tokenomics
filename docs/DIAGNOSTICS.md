@@ -2389,3 +2389,28 @@ expired bids, the fate of the buyer's input orders placed while they waited; exp
 - **Input orders are delivered in the same cycle and the accepted need is covered, yet orders expire:** not this
   cause; look at capacity held by reservations (DIAGNOSTICS 41).
 
+
+## 46. Under partial delivery the potential Φ undercounts split deliveries
+
+_Added 2026-11-30 (add-partial-delivery, ruling 1; ADR-0069)._
+
+**Problem in plain English.**
+- Under the world rule `partial_delivery = by_part` a completed part of a split order counts in the delivered units
+  in the cycle it completes, whatever happens to the other parts.
+- `env/potential.py` (the Φ team reward and its per-producer credit, pinned by pre-registration v28) was written for
+  all-or-nothing orders: its units term reads `consumer_completed_units` and so sees the parts, but its per-producer
+  credit keeps only whole-order completions and its count of starved consumers adds a consumer's units only when an
+  order completes whole. Under the rule both miss the delivered parts of orders that resolve `partial`.
+- Episode statistics (units, fill rates, the guards: deaths, run-down, starvation) count the parts; only Φ and the
+  tools that read it (the signal-terms read, Φ-trained policies) undercount.
+
+**Check.** On a world under the rule with a splitting orderer, compare `PotentialTracker.producer_units` summed over
+producers with `consumer_completed_units` per cycle, and its `starving` count with the episode statistics' consumer
+fill rates (`consumer_fulfilled_units` / `consumer_ordered_units` against the line Y).
+
+**Outcome branches.**
+- **They differ only in cycles where an order resolved `partial`:** this cause. Do not read Φ, its credit or its
+  starving term on such worlds; the rebuild of the learned stack gets a new potential function beside the pinned one
+  (v28 is not retired for it).
+- **They differ without a partial resolution:** another cause; check that the system was given the rule
+  (`domain.partial_delivery.apply`) and that whole orders still complete in one part.

@@ -198,6 +198,7 @@ are frozen and keep their words; section 2 maps them.
 | **held-out** | Worlds or seeds no training decision touched. The **held-out ledger** allows one read per entry. | отложенные миры |
 | **human gate** | A step only the user decides: a push, a promotion, a frozen gate file, a world rule. | решение пользователя |
 | partial delivery (`partial_delivery`, value `by_part`) | ADR-0069: a world rule under which every completed sub-order of an order is delivered and counts; the order resolves `completed`, `partial` or `rejected`. Unset = all-or-nothing, the rule of existing world sets. A partly delivered order's delivered share counts in the units; orders delivered in full are counted beside them. | частичная доставка; заказ, доставленный частично / полностью |
+| `partial` (an order outcome), delivered share, part | ADR-0069, under `by_part`: an order that resolves with some, not all, of its units delivered resolves `partial` (`order_resolved.outcome`). Its **delivered share** is delivered / ordered units; where a score counts orders, the share counts as completed and the rest as rejected. A **part** is one completed sub-order, delivered in the cycle it completes (`CycleResult.consumer_parts` for consumer orders; one `delivery` row per input-order part). | `partial`; доставленная доля; часть заказа |
 
 ## 8. Learning
 

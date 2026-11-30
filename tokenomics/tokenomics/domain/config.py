@@ -29,6 +29,9 @@ FUND_RULES = ("cutoff", "cutoff_spill", "all_asks")
 # previous round's cut-off price (1 / N without price history); `spend_receipts`: by averaged receipts with an equal
 # floor. Unset = today's fund (default; left out of every digest). No gate world, registry or roster sets it.
 FUND_MECHANISMS = ("spend_cutoff", "spend_receipts")
+# Partial delivery (ADR-0069): `by_part` delivers every completed sub-order of an order in the cycle it completes,
+# whatever happens to the order's other parts. Unset = all-or-nothing, today's rule.
+PARTIAL_DELIVERY_RULES = ("by_part",)
 
 @dataclass(frozen=True)
 class ProcessSheet:
@@ -262,6 +265,9 @@ class Configuration:
     # Budget-first fund mechanism (ADR-0066), a diagnostic setting. None = today's fund; validated by
     # `validate_fund_mechanism` (not by `validate`, which v33 pins). Exclusive with `fund_rule`.
     fund_mechanism: str | None = None
+    # Partial delivery (ADR-0069). None = all-or-nothing, today's rule (omitted from digests when unset); validated by
+    # `validate_partial_delivery` (not by `validate`, which v33 pins). Composes with both fund settings.
+    partial_delivery: str | None = None
 
     def __post_init__(self) -> None:
         if self.order_ttl == DEFAULT_ORDER_TTL:
@@ -532,9 +538,12 @@ def load_config(path: str | Path) -> Configuration:
         fund_rule=data.get("fundRule"),
         # optional top-level `fundMechanism` (ADR-0066, diagnostic); absent -> today's fund.
         fund_mechanism=data.get("fundMechanism"),
+        # optional top-level `partialDelivery` (ADR-0069); absent -> all-or-nothing.
+        partial_delivery=data.get("partialDelivery"),
     )
     cfg.validate()
     validate_fund_mechanism(cfg)
+    validate_partial_delivery(cfg)
     return cfg
 
 
@@ -548,3 +557,11 @@ def validate_fund_mechanism(cfg: Configuration) -> None:
         raise ValueError(f"fund mechanism must be one of {FUND_MECHANISMS}, got {m!r}")
     if cfg.fund_rule is not None:
         raise ValueError(f"fund mechanism {m!r} and fund rule {cfg.fund_rule!r} are exclusive")
+
+
+def validate_partial_delivery(cfg: Configuration) -> None:
+    """ADR-0069: the partial-delivery rule is one of `PARTIAL_DELIVERY_RULES` or unset. Kept out of
+    `Configuration.validate`, whose source pre-registration v33 hashes."""
+    rule = cfg.partial_delivery
+    if rule is not None and rule not in PARTIAL_DELIVERY_RULES:
+        raise ValueError(f"partial delivery must be one of {PARTIAL_DELIVERY_RULES}, got {rule!r}")

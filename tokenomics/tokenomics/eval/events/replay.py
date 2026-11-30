@@ -14,7 +14,7 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ...domain import build_system, events as ev
+from ...domain import build_system, events as ev, partial_delivery
 from ...domain.consumer import ScheduledConsumer, ScriptedConsumer
 from ...domain.ordering_agent import OrderingAgentCommand, SubOrder
 from ...domain.producing_agent import ProducingAgentCommand, TurnDecision
@@ -83,6 +83,7 @@ def replay_episode(tables: Mapping[str, Sequence[Mapping[str, Any]]]
     shocks = shock_model_from_dict({"events": [json.loads(r["event"]) for r in tables["shock_schedule"]]}).events
     system = build_system(cfg, _consumers(tables), product_stream_ordering=product_stream_ordering,
                           shock_schedule=tuple(shocks), record_events=True)
+    partial_delivery.apply(system, cfg)  # ADR-0069: the recorded world's rule (no-op when unset)
     cmds = _by_cycle(tables["producer_command"])
     prios = _by_cycle(tables["funding_priority"])
     orders = _by_cycle(tables["ordering_command"])
