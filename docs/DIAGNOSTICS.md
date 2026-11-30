@@ -2322,10 +2322,14 @@ world)._
 **Problem in plain English.**
 - The env lets agents act in its own order: producing agents by sorted id. The event replay
   (`eval/events/replay.py`) used to call them in the system's order, which is the configuration's order.
-- In every family world the ids are `p<level>_<i>` and sort in configuration order, so the two orders coincide and
-  the event replay was exact. In a world whose producers are configured in another order (a hand-built world, or a world space
-  draw that names producers differently), the event replay placed the producers' orders in another sequence, so the order ids
-  differed and the event replay stopped with an unknown order id ("order id [o5] not found for agent [pM]").
+- Family worlds name producers `p<level>_<i>`. With one-digit indices (12 producers) the ids sort in configuration
+  order and the two orders coincide. With two-digit indices (42 producers) they do not: the configuration lists
+  `p0_0, p0_1, p0_2, …`, the env acts `p0_0, p0_1, p0_10, p0_11, …`. Hand-built worlds and world-space draws can differ
+  too. When the orders differ, the event replay placed the producers' orders in another sequence, so the order ids
+  differed and it stopped with an unknown order id ("order id [o5] not found for agent [pM]" on a hand-built world;
+  "order id [o24] not found for agent [p1_2]" on `record.world_config(3, producers=42)` at horizon 3). Before the fix
+  every event replay of a 42-producer episode would have diverged. None had run: the event slice's 42-producer replay
+  sample (add-event-store D9, task 3.1) never ran outside a 12-producer dry run, and no experiment record claims one.
 - The record holds the order: rows of one cycle carry `seq` in the order they were written.
 
 **Check.** Run an event replay of a recorded episode of a world whose producer ids do not sort in configuration order (e.g. the
@@ -2337,6 +2341,7 @@ with the sorted ids.
 - Rows equal: the event replay follows the recorded order. Since 2026-11-30 it does: producers' commands, fund-turn scores,
   ordering commands and accept-turn decisions are replayed in the order their rows were recorded, then any agent
   without a row in the system's order (`replay._acting_order`; `tests/test_event_replay.py`,
-  `test_replay_acts_in_the_recorded_order_not_the_configuration_order`).
+  `test_replay_acts_in_the_recorded_order_not_the_configuration_order` on a reversed configuration and
+  `test_a_42_producer_family_world_replays_only_in_the_recorded_order`, both failing under the configuration order).
 - Rows differ or the event replay stops: some decision is replayed in another order than recorded; find the table whose
   rows differ first and replay that decision in its rows' order.

@@ -41,13 +41,13 @@ age in cycles (0 = set in the previous cycle) and a flag `known` (False = never 
 2. **Receipts** (producer-wide): `receipts` = tokens of the bids it accepted in cycle t − 1 (equal to its `funds`),
    and their EMA.
 **Order slots (ruling 10).** The producer's own-order signals (signal 3's own prices, signals 5 and 6) are keyed by
-order slot, not by product: one slot per input product its recipes take (role `input`, its replenishment orders) and
+order slot, not by product: one order slot per input product its recipes take (role `input`, its replenishment orders) and
 one per investment kind it is configured for (`restoration`, `upgrade`, `inventory_expansion`, with that kind's
-product), which is what the fund turn lists. A product bought both as an input and for an investment is two slots: in
+product), which is what the fund turn lists. A product bought both as an input and for an investment is two order slots: in
 EXP-0144's worlds every producer's restoration and upgrade use the same product, and for a third of the producers an
 input product is also an investment product; investment bids cleared at about 36 tokens per capacity unit and input
 bids at about 2.7 at the same suppliers, so one key per product would mix prices 13 times apart. Market prices stay
-per product (a supplier runs one auction whatever the kind) and reach a slot through its product.
+per product (a supplier runs one auction whatever the kind) and reach an order slot through its product.
 
 3. **Prices**, per product the producer can order (its product streams, ADR-0052: the recipe inputs of what it makes
    and the products its restoration, upgrade and inventory expansion require):
@@ -70,13 +70,13 @@ per product (a supplier runs one auction whatever the kind) and reach a slot thr
      Each with its age (cycles since its last round) and a "none yet" flag; both read earlier cycles only. Why: a
      supplier's cut-off changes by a median factor of 2 from one cycle to the next (EXP-0145, addendum 2), so one
      held round is a weak forecast; the average smooths it and the displaced price brackets the threshold from below.
-   - *own prices* (memory for pricing), **per slot**: economy level, `own_order_price` = Σ tokens / Σ units of the
-     slot's orders funded in the last cycle it had one; supplier level, `own_routed_price` = the same over its sub-orders
+   - *own prices* (memory for pricing), **per order slot**: economy level, `own_order_price` = Σ tokens / Σ units of
+     the order slot's orders funded in the last cycle it had one; supplier level, `own_routed_price` = the same over its sub-orders
      routed to that supplier. At both levels `own_lost_on_price` = the highest price among its bids displaced on price
      (`displaced`) in the last cycle it had one, and `own_accepted_price` = the lowest price among its accepted bids in
      the last cycle it had one; each held with its age. With the lost-on-price average (signal 5) and the market's
      cut-off they say how far below the threshold its bids were. The economy-level row is what the fund turn's request
-     rows carry, each request through its own slot (`ProducerMarketView.slot_row(role, product)`; the columns are added
+     rows carry, each request through its own order slot (`ProducerMarketView.slot_row(role, product)`; the columns are added
      in feature version `v5`).
 4. **Derived demand**, per declared product x: `derived_demand(x)` = Σ_f open(f) × content(x, f), with open(f) the
    unresolved quantity of open consumer orders for f (today's `open_demand_qty` source) and content(x, f) the units of
@@ -85,8 +85,8 @@ per product (a supplier runs one auction whatever the kind) and reach a slot thr
    product without downstream use it equals `open_demand_qty`. Beside it: `declarers(x)` and `downstream_stock(x)` =
    Σ over producers q and products h of (inventory_q(h) + outstanding_inbound_q(h)) × content(x, h): x held by its
    buyers, embodied in products held, and in flight. It is the economy's need, not the producer's share.
-5. **Outcomes of its own orders** (replenishment and investment orders), per order slot, at two levels (the slot,
-   and (slot, supplier)):
+5. **Outcomes of its own orders** (replenishment and investment orders), per order slot, at two levels (the order
+   slot, and (order slot, supplier)):
    - *economy level follows the order*: EMAs of units ordered (orders placed), funded (placed and funded), accepted
      (its bids cleared an auction), delivered (orders delivered, whole) and lost. Orders are delivered whole
      (ADR-0025), so an order resolved undelivered is lost whole, in the reason group of its last rejected or failed
@@ -124,9 +124,8 @@ The rule does not exclude the buyer, so the buyer has a row for itself when it d
   no env code is edited. `market_view(pid)` is readable in both phases of a cycle (command, fund turn, accept turn).
 - Features: version `v5` in `train/m6_gnn.py` (`producer_features_v5`, `fund_features_v5`, `features_for`), v4 plus
   the view's producer-wide, product and input columns, a `slot` row per order slot (role one-hot), a `supplier` row
-  per (slot, supplier) with edges `sup_slot` to its slot row (and `slot_in` from an input slot to its input row), and
-  the slot's economy columns and the budget on
-  the fund turn's request rows. Selected explicitly; `LATEST_FEATURES` stays v4 and no model is built on it yet.
+  per (order slot, supplier) with edges `sup_slot` to its order slot's row (and `slot_in` from an input order slot to
+  its input row), and each request's order-slot economy columns and the budget on the fund turn's request rows. Selected explicitly; `LATEST_FEATURES` stays v4 and no model is built on it yet.
 - Parity: `eval/events/analyses/market_observations.sql` computes every value of the view at every played cycle
   from the recorded flows; `tests/test_event_market_parity.py` proves it equal, and an event replay rebuilds the views.
 - `ProducerEntityView.market: ProducerMarketView | None = None` (additive); a market system's `producer_entity_view`
@@ -138,7 +137,8 @@ The rule does not exclude the buyer, so the buyer has a row for itself when it d
   `market_system.MARKET_VIEW_COVERAGE` (as `BUDGET_FIRST_COVERAGE` does), every statistic excluded from the snapshot as
   derived from recorded flows; task 1.3's parity query proves it.
 - **Several capacity types per producer** are planned (the user, 2026-11-30): nothing here assumes one. The entry
-  price uses a recipe's capacity units over all its types; prices and outcomes are keyed by product and supplier.
+  price uses a recipe's capacity units over all its types; prices are keyed by product and supplier, outcomes and own
+  prices by order slot and supplier, never by a producer's single capacity type.
 - The flat PettingZoo observation (`env/encode.py`) is not extended: no current stack reads it for the producing
   agent's M6 decisions.
 
@@ -147,7 +147,7 @@ The rule does not exclude the buyer, so the buyer has a row for itself when it d
   no episode changes (tests/test_domain_market_view.py).
 - Choices the director confirmed (ruling 11):
   1. The supplier-level delay starts at the bid's routing cycle, the economy level at the order's placement.
-  2. Several own orders of a slot in one cycle give own price = Σ tokens / Σ units (several sub-orders at a supplier
+  2. Several own orders of an order slot in one cycle give own price = Σ tokens / Σ units (several sub-orders at a supplier
      the same).
   4. "The last failing bid" of an order is the last rejected or failed bid in `CycleResult.bid_outcomes` order (the
      producers' order within a cycle, a reservation swept with its order last), as the routing tracer reads it.
@@ -159,9 +159,11 @@ The rule does not exclude the buyer, so the buyer has a row for itself when it d
   - Choice 3 (one key per product) was overruled by ruling 10: the key is the order slot (above).
   - `unrouted` stays a group although the domain's API cannot produce it while every ordering agent is called: a
     driver that skips an ordering agent, or a future routing policy that may route part of an order, can.
-- The event replay used to play producers in configuration order while the env acts in sorted-id order; the two
-  coincide in every family world (ids `p<i>_<j>`), not in a hand-built world. The event replay now follows the recorded rows'
-  order (DIAGNOSTICS 44).
+- The event replay used to play producers in configuration order while the env acts in sorted-id order. The two
+  coincide only when the ids sort in configuration order: in family worlds of 12 producers, not at 42 producers
+  (two-digit indices: `p0_10` sorts before `p0_2`) and not in the parity test's hand-built world. Every event replay of
+  a 42-producer episode would have diverged; none had run. The event replay now follows the recorded rows' order
+  (DIAGNOSTICS 44).
 - Not settled here, for the adoption record:
   - A new column helps only a policy that learns to use it. Today's teachers do not read the market view, and EXP-0138
     found no reproducible gradient on delivered units for input buying. The rebuild has to name how the stack learns

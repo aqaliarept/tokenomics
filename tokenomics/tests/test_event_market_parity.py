@@ -1,11 +1,12 @@
 """Parity of the market view with the event record (add-producer-market-observations task 1.3, design.md D4.3,
 ADR-0067): on recorded dry-run episodes (horizon 12, 12 producers; plain auction and producer turns; today's fund rule
 and `spend_cutoff`) every value of every producer's market view at every played cycle equals what
-`eval/events/analyses/market_observations.sql` computes from the events; a replay of a recorded episode rebuilds the
-same views. Hand-written stacks (`entity_planner` or the bar's producer `k5_rf5`, + `round_robin`), no torch.
+`eval/events/analyses/market_observations.sql` computes from the events; an event replay of a recorded episode
+rebuilds the same views. Hand-written producers (`entity_planner`, or the hand-written stack's producer `k5_rf5`), with
+`round_robin`; no torch.
 
 Besides the 12-producer worlds, a small hand-built world (`_tiny`: two suppliers of a raw input, one with capacity 4,
-an intermediate on two capacity types, outages) played by the bar's producer loses own orders at economy level to
+an intermediate on two capacity types, outages) played by the hand-written stack's producer `k5_rf5` loses own orders at economy level to
 `price`, `capacity`, `hidden` and `late` (and `unfunded` under `entity_planner`), so the query's groups are checked on
 real losses. `declined` is unreachable with hand-written stacks: the default accept turn reproduces the auction, and a
 bid it declines that would not have fitted is labelled `displaced` (ADR-0067); `unrouted` is unreachable with
@@ -33,11 +34,12 @@ from tokenomics.eval.runner import run_episode  # noqa: E402
 
 SQL = Path(store.__file__).resolve().parent / "analyses" / "market_observations.sql"
 DATASET = "market-parity"
-PLANNER, BAR = "entity_planner", "entity_planner_buyahead_k5_rf5"
+PLANNER, HAND_WRITTEN_K5 = "entity_planner", "entity_planner_buyahead_k5_rf5"
 # (world seed or "tiny", regime, episode seed, producer turns, fund mechanism, producing policy)
 CASES = ((3, "calm", 1, False, None, PLANNER), (4, "shocked", 1, True, None, PLANNER),
          (3, "calm", 2, True, "spend_cutoff", PLANNER), (4, "shocked", 2, False, "spend_cutoff", PLANNER),
-         ("tiny", "outage", 1, False, None, BAR), ("tiny", "outage", 1, True, "spend_cutoff", BAR),
+         ("tiny", "outage", 1, False, None, HAND_WRITTEN_K5),
+         ("tiny", "outage", 1, True, "spend_cutoff", HAND_WRITTEN_K5),
          ("tiny", "outage", 1, False, None, PLANNER))
 HORIZON = 12
 BUILD = ms.build_market_system  # the real builder, taken once (the fixture patches the module attribute)

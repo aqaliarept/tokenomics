@@ -142,12 +142,12 @@ def test_replay_is_exact_in_another_process_with_another_hash_seed(slice_report:
 # --- the acting order (DIAGNOSTICS 44) ---
 
 
-def _record_one(cfg: object, turns: bool, tmp_path: Path) -> tuple[object, int]:
-    played = record.play(cfg, 1, horizon=12, record=True, producer_turns=turns)
+def _record_one(cfg: object, turns: bool, tmp_path: Path, horizon: int = 12) -> tuple[object, int]:
+    played = record.play(cfg, 1, horizon=horizon, record=True, producer_turns=turns)
     w = store.SegmentWriter(tmp_path / "seg")
     eid = record.episode_id("acting-order", "x")
     record.write_episode(w, eid, record.episode_tables(cfg, played, arm="a", world="w", world_seed=3, seed=1,
-                                                       horizon=12, producer_turns=turns, job_key="x",
+                                                       horizon=horizon, producer_turns=turns, job_key="x",
                                                        dataset="acting-order"))
     w.close()
     con = store.connect()
@@ -178,5 +178,28 @@ def test_replay_acts_in_the_recorded_order_not_the_configuration_order(turns: bo
     try:
         old, _ = replay.replay_episode(tables)
     except Exception:  # noqa: BLE001 - diverging order ids end the replay with an unknown order
+        return
+    assert replay.compare_rows(recorded, old) != {}
+
+
+def test_a_42_producer_family_world_replays_only_in_the_recorded_order(tmp_path: Path,
+                                                                     monkeypatch: pytest.MonkeyPatch) -> None:
+    """At 42 producers the family ids have two-digit indices: the configuration lists p0_0, p0_1, p0_2, ... while the
+    env acts in sorted order p0_0, p0_1, p0_10, p0_11, ... (DIAGNOSTICS 44). The configuration order (the old event
+    replay) diverges; the recorded order is exact."""
+    cfg = record.world_config(3, producers=42)
+    ids = [p.id for p in cfg.producer_configs]
+    assert ids != sorted(ids)
+    con, eid = _record_one(cfg, False, tmp_path, horizon=3)
+    recorded = {k: store.read_table(con, k, eid) for k in ev.TABLES}
+    first = [r["producer"] for r in recorded["producer_command"] if r["cycle"] == 1]
+    assert first == sorted(ids) and first != ids
+    tables = replay.load_tables(con, eid)
+    replayed, _row = replay.replay_episode(tables)
+    assert replay.compare_rows(recorded, replayed) == {}
+    monkeypatch.setattr(replay, "_acting_order", lambda rows, key, everyone: list(everyone))
+    try:
+        old, _ = replay.replay_episode(tables)
+    except Exception:  # noqa: BLE001 - diverging order ids end the old event replay with an unknown order
         return
     assert replay.compare_rows(recorded, old) != {}

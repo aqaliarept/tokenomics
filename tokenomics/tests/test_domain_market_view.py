@@ -351,6 +351,15 @@ def test_one_product_as_input_and_restoration_stays_two_slots() -> None:
     assert v.slot_row("upgrade", 1).outcomes.flows["ordered"] == 0.0
 
 
+def test_an_own_order_outside_every_order_slot_is_refused() -> None:
+    """A replenishment of a product none of pM's recipes takes (product 2) would be keyed ("input", 2), which is none of
+    pM's order slots; the statistics raise, naming producer, product and role, instead of dropping it."""
+    s = build_market_system(tiny())
+    with pytest.raises(ValueError, match=r"producer pM placed a 'input' order for product 2"):
+        step(s, {"pM": ProducingAgentCommand(False, False, replenishments={2: 1})},
+             route({**BASE, ("pM", 2): [("pS", 1)]}))
+
+
 def test_displaced_until_it_expires_reads_price_at_both_levels() -> None:
     """Spec: an order that fits its supplier's capacity but loses to dearer bids is lost in group `price`."""
     s = build_market_system(tiny())

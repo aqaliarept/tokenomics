@@ -341,14 +341,16 @@ class MarketStatistics:
 
         def ae(o: _OwnOrder) -> _Acc:
             k = (o.buyer, o.role, o.product)
-            if k not in self.economy:  # never expected: an order outside the producer's slots
-                self.economy[k] = _Series({n: 0.0 for n in ECONOMY_FLOWS + ECONOMY_GROUPS})
+            if k not in self.economy:  # the view shows only the producer's order slots: refuse to drop it silently
+                raise ValueError(f"producer {o.buyer} placed a {o.role!r} order for product {o.product}, which is "
+                                 f"none of its order slots (ADR-0067 ruling 10): the market view would not show it")
             return acc_e.setdefault(k, _Acc())
 
         def as_(o: _OwnOrder, s: ProducerId) -> _Acc:
             k = (o.buyer, o.role, o.product, s)
             if k not in self.supplier:
-                self.supplier[k] = _Series({n: 0.0 for n in SUPPLIER_FLOWS + SUPPLIER_GROUPS})
+                raise ValueError(f"producer {o.buyer}'s {o.role!r} order for product {o.product} reached supplier {s}, "
+                                 f"which does not declare it (ADR-0028): no supplier row holds it")
             return acc_s.setdefault(k, _Acc())
 
         for oid, b, r, g, q, tokens, funded in new_orders:
