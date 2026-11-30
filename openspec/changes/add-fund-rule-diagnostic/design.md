@@ -1,0 +1,124 @@
+# Design: add-fund-rule-diagnostic
+
+## Context
+
+- The fund today (`domain/system.py`, ADR-0025): each cycle `investment_fund = cycle_emission // 2`, no
+  carry-over. Stage 1 (`_stage1`) splits it across the producers that have orders to fund, in proportion to
+  each producer's scalar cut-off price (producers without one split the rounding remainder). Stage 2 spends a
+  producer's budget over its own orders, survival-first or by fund-turn score (ADR-0062), each order up to its
+  funding target (`Order.funding_target`: the request's cost; `replenish_cost_per_unit × quantity` for an
+  input order). Budget a producer does not spend is lost.
+- EXP-0142 (`experiments/EXP-0142-m6-supply-ttl/RESULT.md`, fund accounting and the director addendum): the
+  numbers in proposal.md. No unbounded funding target occurred (`orders_unbounded` 0).
+- A world setting is carried as `Configuration.order_ttl` is: `None` = default, omitted from digests when
+  unset; a job's override is applied in `eval/routing_audit.job_config`, which pre-registrations v29 and v32
+  fingerprint.
+- Reference rows: EXP-0139's `episode_rows.jsonl` holds `k5_rf5` and `f40_v15` at TTL 2 on the locked selection
+  at 12 and 42 producers.
+
+## D1. The setting and the three rules
+
+`Configuration.fund_rule: str | None = None` (`fundRule` in a world file). Unset or `cutoff` is today's rule
+and today's code path, byte-identical; unset is omitted from digests. Validation rejects any other value than
+the three below. No gate world, registry or roster sets it; ADR-0064 records it as a diagnostic setting.
+
+- **`cutoff`** (reference): today's stages 1 and 2.
+- **`cutoff_spill`** (the deciding variant): stages 1 and 2 as today, then a stage 3. Every token of the fund
+  not granted in stage 2 (unspent budgets and the unallocated remainder) forms one pool. The orders still
+  below their funding target are filled from the pool, each up to its target, in one order over all producers:
+  stage 2's priority class first (survival first), then creation order. An order partly funded in stage 2 is
+  topped up. An order without a funding target takes no part in stage 3. Fund-turn scores order stage 2 as
+  today and do not reorder stage 3. Total grants never exceed the fund.
+- **`all_asks`** (ceiling): every order that requires funding and has a funding target is granted the target,
+  whatever the fund holds; an order without a target gets today's grant. Tokens beyond the emission are
+  created, so it is never a candidate rule: it bounds what any split of any fund size could give these stacks.
+
+What agents observe is unchanged. Task 1.1 records what each stack sees of its budget and whether its asks
+depend on it.
+
+## D2. Sample, arms, job path
+
+- EXP-0139's locked selection, by hash (as v32 pins it), at TTL 2. **Deciding:** 12 producers, 48 worlds × 2
+  episodes × replicates 0 / 1, horizon 100. **Reported only:** 42 producers, 24 worlds × 2 episodes ×
+  replicate 0, horizon 200.
+- Arms: `k5_rf5` (the bar, + MWWk) and `f40_v15` (the deployed learned stack; the deciding arm). Neither is
+  rebuilt.
+- Every job is played under the three rules with the same draw keys.
+- Job path: `m6_ttl_read.play_ttl_job` by import. The rule reaches the world configuration through the new
+  driver, without editing `routing_audit.job_config` or any function v27–v32 fingerprint. If that is not
+  possible, the implementer stops and asks the director.
+- Observers as EXP-0142, by import: the supply observer, the chain timing recorder, the fund recorder. Stage 3
+  grants are accounted in a new module that extends the fund recorder; `eval/fund_trace.py` is not edited.
+
+## D3. Validity
+
+A miss of any of these makes the run `invalid` (exit 2, no reading):
+
+1. **Default rule against the record.** Every `cutoff` row equals its EXP-0139 TTL-2 row on every field but the
+   timing fields and the observers' own fields. This proves both that the domain change leaves the default
+   path unchanged and that the observers are neutral.
+2. **Twins under the new rules.** For `cutoff_spill` and `all_asks` no recorded row exists: the same job is
+   played without observers on replicate 0 at 12 producers and on the first 8 kept worlds at 42; any
+   difference outside the observers' fields is invalid.
+3. **Same world-episodes.** Demand and shock digests equal across rules, arms and replicates of a
+   world-episode.
+4. **Fund identities per cycle.** `cutoff`: a producer's grants ≤ its budget. `cutoff_spill`: total grants ≤
+   the fund; no order above its target; a stage 3 grant only to an order stage 2 left below its target.
+   `all_asks`: every order with a target is at its target.
+5. A failed job, an observation or action outside its space, a missing, doubled or foreign row.
+
+The deciding readings use delivered units from the episode rows only. An observer whose own consistency checks
+fail on a cell drops that cell's mechanism tables and leaves validity and the readings untouched.
+
+## D4. Readings (12 producers, per arm; `f40_v15` decides, the bar is read by the same rules)
+
+1. **Prize of a rule R** against `cutoff`: per world the mean over its episodes and replicates of (units under
+   R − units under `cutoff`); the mean over worlds, floor 3 SE over worlds → `gains` / `level` / `loses`
+   (`undefined` with fewer than 2 worlds). The relative prize is that mean over the mean units under `cutoff`.
+2. **Guards** against the same stack under `cutoff`, by EXP-0139's rule: deaths, run-down, starvation; a guard
+   worse beyond its floor is named.
+3. **The reading of `cutoff_spill`:** `lever` (gains, relative prize ≥ 0.05, no guard worse), `minor` (gains
+   otherwise; the failing condition named), `none` (level), `harmful` (loses).
+4. **What binds**, from `all_asks`: `funding_not_the_limit` (`all_asks` level or below `cutoff`), else
+   `split_binds` (`all_asks` − `cutoff_spill` level: the spill reaches the ceiling) or `size_binds`
+   (`all_asks` − `cutoff_spill` gains: asks exceed what the fund holds).
+
+All readings are marked diagnostic: the worlds were read by EXP-0139 to EXP-0142.
+
+## D5. Reported, never deciding
+
+Per rule, arm and size: the share of the fund spent, budgets and grants by role (final / intermediate / raw),
+asks unmet, stage 3 grants and the share of cycles where the pool did not cover every unmet ask, tokens
+granted beyond the fund under `all_asks`; raw-input orders never funded; the intermediate supplier's
+acceptance; the nine cause classes and (b2) sub-causes; chain timing; the share of consumer orders completed
+in their placement cycle; held stock, investment rejection, cut-off prices by role; the edge `f40_v15` −
+`k5_rf5` under each rule by EXP-0139's rule; per-world tables; by regime and ρ tercile; everything at 42
+producers.
+
+## D6. What each reading leads to
+
+- **`lever`** for `f40_v15`: the director brings the fund-rule options to the user (a fixed spill rule, an
+  adaptive split, a fund agent) with an ADR. Adoption then needs rebuilt stacks, a read on fresh worlds and
+  the user's decision on the gate's baseline.
+- **`minor` or `none` with `split_binds` or `funding_not_the_limit`:** funding is not what limits these stacks.
+  The located limit left is what producers ask for (EXP-0142: the assembler's blocked inputs within budget and
+  not ordered); the director brings input buying with demand visible upstream to the user.
+- **`size_binds`:** the asks exceed the fund. The director brings the emission's split and the cost of an
+  input unit to the user.
+- **`harmful`:** the rule stays; the side effect is diagnosed first.
+- **The bar and the learned stack disagree:** reported as such; D7 is the first suspect.
+
+## D7. What the result cannot say
+
+Both stacks were built under today's rule: the hand-written buying rule and the learned heads formed their
+asks under scarce budgets. The prize measured is what the rule gives without rebuilding, and may understate
+or overstate what adapted stacks would do. A `none` does not show that funding is irrelevant to a rebuilt
+stack. `all_asks` is no rule. The worlds were read before.
+
+## Risks
+
+- **Slower episodes** under the new rules (more funded orders, more bids): the timing step measures it before
+  the run is sized.
+- **The override path** may need a pinned function (D2): then the director decides between a wrapper and
+  re-freezing nothing.
+- **Observer consistency** under stage 3 grants: handled by D3's last paragraph.

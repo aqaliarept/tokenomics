@@ -40,7 +40,7 @@ default `()`). The record of cycle t holds everything from `start_cycle(t)` to t
 - Flag off: no row is built and every existing path is byte-identical. Flag on: the episode is also
   unchanged (D4).
 - What `CycleResult` already carries is reused, not duplicated.
-- ADR-0064 records the decision and why it replaces observer closures.
+- ADR-0065 records the decision and why it replaces observer closures.
 
 ## D2. Tables (schema v1)
 
@@ -179,10 +179,10 @@ and off), conversion and upload time, replay seconds against played seconds, que
 
 ## D10. Order of work and what follows
 
-One stream: the superviser starts after EXP-0142 is reported. Task 0.1 (the environment) is done. The bucket
-and credentials are needed from task 2.1's bucket round trip on. The first consumer is the fund-rule
-diagnostic, its own change after this one: it records events from its first run, with no observer and no
-twin.
+One stream. On 2026-11-30 the user put the fund-rule diagnostic (add-fund-rule-diagnostic) first: the
+superviser starts this change after that read is reported. Task 0.1 (the environment) is done. The bucket and
+credentials are needed from task 2.1's bucket round trip on. The first consumer is whichever diagnostic
+follows this change: it records events from its first run, with no observer and no twin.
 
 ## Risks
 

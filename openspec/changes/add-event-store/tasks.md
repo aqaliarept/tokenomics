@@ -5,8 +5,8 @@ is a 1.9 GB tmpfs, large temporary files go under `/var/tmp`.
 Shared by supervisor + implementer + reviewer. Classes: local | local-exclusive | remote:<profile>.
 
 Rules for every task: `/srv/research/tokenomics/CLAUDE.md` (cloud runs on Hetzner workers, records, LSP for code
-navigation), design.md and sizing.md (tranche 8 vCPU-h). Start after add-supply-cause-by-ttl's read (EXP-0142)
-has been reported. `domain/` stays pure: the record is returned, never written; no IO, logging, numpy or
+navigation), design.md and sizing.md (tranche 8 vCPU-h). Start after add-fund-rule-diagnostic's read
+has been reported (the user's order of 2026-11-30). `domain/` stays pure: the record is returned, never written; no IO, logging, numpy or
 randomness there. With `record_events` off every path stays byte-identical. No change of what agents observe,
 of `env/` spaces, a rule, roster, registry, champion or gate parameter file, and no edit of code an earlier
 pre-registration pins (v27–v32): reuse by import. No new Python dependency. No fold of events into state, no
@@ -22,7 +22,7 @@ first.
 
 ## 1. The record
 
-- [ ] 1.1 [code][local] ADR-0064 in `/srv/research/tokenomics/docs/adr/` (the domain returns its per-cycle record; why it replaces observer closures; DIAGNOSTICS 22; why a snapshot and a replay, not a fold). `/srv/research/tokenomics/tokenomics/tokenomics/domain/events.py`: the frozen dataclasses of design.md D2 (decisions, flows, snapshot). `System(record_events=False)` and the producing agent fill them (design.md D1), reusing what `CycleResult` already carries; `CycleResult.events` additive. Prove a stable bid key from recorded facts, or add an index. Tests: flag off, no row is built and episode rows are byte-identical; flag on, episode rows equal flag off on the plain auction, the acceptance rule and the producer-turn path, shocks on; a deep-copied recording system stepped apart leaves the live record unchanged; the snapshot coverage test of design.md D3.1 (every mutable attribute recorded or excluded with a reason). Verify: `cd /srv/research/tokenomics/tokenomics && ../.venv/bin/python -m pytest -q tests/test_domain_events.py` passes
+- [ ] 1.1 [code][local] ADR-0065 in `/srv/research/tokenomics/docs/adr/` (the domain returns its per-cycle record; why it replaces observer closures; DIAGNOSTICS 22; why a snapshot and a replay, not a fold). `/srv/research/tokenomics/tokenomics/tokenomics/domain/events.py`: the frozen dataclasses of design.md D2 (decisions, flows, snapshot). `System(record_events=False)` and the producing agent fill them (design.md D1), reusing what `CycleResult` already carries; `CycleResult.events` additive. Prove a stable bid key from recorded facts, or add an index. Tests: flag off, no row is built and episode rows are byte-identical; flag on, episode rows equal flag off on the plain auction, the acceptance rule and the producer-turn path, shocks on; a deep-copied recording system stepped apart leaves the live record unchanged; the snapshot coverage test of design.md D3.1 (every mutable attribute recorded or excluded with a reason). Verify: `cd /srv/research/tokenomics/tokenomics && ../.venv/bin/python -m pytest -q tests/test_domain_events.py` passes
   - Resources: ≤ 1 core, ≤ 1.5 GB (learned-path cases load torch)
 - [ ] 1.2 [code][local] Replay from recorded decisions (design.md D3.2): `/srv/research/tokenomics/tokenomics/tokenomics/eval/events/replay.py` plays an episode from static tables, schedules and the decision tables with scripted policies, no network, on the three paths; the replayed record and episode row equal the recorded ones; horizon ≤ 12 locally, TTL 2 and 4. Verify: `cd /srv/research/tokenomics/tokenomics && ../.venv/bin/python -m pytest -q tests/test_event_replay.py` passes
   - Resources: ≤ 1 core, ≤ 1.5 GB
@@ -44,5 +44,5 @@ first.
 ## Workflow follow-up
 
 - One code-review round covers groups 1 and 2; write-ups get no separate review.
-- The fund-rule diagnostic is the first consumer: its own change, written by the director after 3.1.
+- The first consumer is the diagnostic that follows this change.
 - Sync the `event-store` spec and archive the change after the director has read the result; pushes stay the user's gate.
