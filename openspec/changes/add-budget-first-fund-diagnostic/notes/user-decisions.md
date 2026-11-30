@@ -59,3 +59,16 @@ orders' tokens; the budget known before ordering; kept from later: the split per
 producer in proportion to the orders' costs. That is `spend_cutoff`, now the deciding mechanism;
 `spend_receipts` stays as a reported comparison. The default code path is not edited: experiments v27 to v33
 stay reproducible, and new world sets would set the rule.
+
+## 2026-11-30, later: the budget in observations
+
+> Разве нам не нужно добавить количество денег в наблюдения? Чтобы произволитель заказывад в пределах
+> доступных средств.
+
+Director's answer: yes, for a learned producing agent, and it belongs to adoption, not to this diagnostic.
+Here the bar's planner receives the budget directly (D1.3); the learned stack's observations stay as they
+are, because a new observation feature changes the input its checkpoints were trained on, so it could not be
+played at all. The adoption record must therefore include the budget in the producing agent's observations
+(and the stacks rebuilt on it); D7 already names it. Under the restored mechanism the budget is spent whole
+whatever is ordered, so the observation serves to choose quantities against the price the budget can pay,
+not to prevent overspending.
