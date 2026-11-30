@@ -152,6 +152,22 @@ In this order; nothing below is planned as a change yet.
    - Confirmed by the user on 2026-11-30: a consumer is not an agent, so a consumer order's TTL comes from the
      demand schedule (urgent and patient orders); the world still sets the default and the largest lifetime.
 
+5. **Partial delivery, units as a measure, and a learned acceptance policy** (the user, 2026-11-30, after
+   EXP-0146's diagnosis that the expired orders are the large cheap ones). His words: "Логично было бы строить
+   частичную доставку, и метрикой сделать не только количество полностью поставленных заказов но и количество
+   единиц. Тогда сплит заказов который был исключен ранее приобретает смысл. Плюс производитель должен иметь
+   обученную политику того какие заказы брать в работу и какие принимать с аукциона со штрафом приема заказов и
+   последующим их невыполнением."
+   - **Partial delivery:** an order that is delivered in part counts for its delivered units. Today a failed part
+     sinks the whole order (`domain/order.py`, `complete_cycle`), though the order already keeps `accepted_qty`,
+     `completed_qty` and `failed_qty` per sub-order. New domain code and an ADR.
+   - **Measures:** units delivered beside orders delivered in full.
+   - **Order splitting** by the ordering agent becomes worth deciding again (EXP-0066 read `whole_suffices` under
+     the all-or-nothing rule; both stacks route every order whole today).
+   - **A learned producer policy** for which bids to accept at the auction and which accepted orders to work first,
+     trained with a penalty for accepting an order and then not making it. The decision points exist (the accept
+     turn, ADR-0062); the penalty is a new reward term in the env layer; the hand-written stack is not changed.
+
 ## Which of these bear on the present findings
 
 - **Consumer prices carry no preference.** Every consumer spends its whole equal balance on one order, so the
