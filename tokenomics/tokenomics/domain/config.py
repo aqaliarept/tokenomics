@@ -23,6 +23,12 @@ MAX_ORDER_TTL = 10  # the largest TTL a world may set (task 7.12: 4; ADR-0063: 1
 # rule. No gate world, registry or roster sets it.
 DEFAULT_FUND_RULE = "cutoff"
 FUND_RULES = ("cutoff", "cutoff_spill", "all_asks")
+# Diagnostic budget-first fund mechanisms (ADR-0066, add-budget-first-fund-diagnostic D1), a setting of their own beside
+# `fund_rule` (whose validation pre-registration v33 pins). Each producer's budget is set at the start of the cycle,
+# before it orders, and spent whole over its asks in proportion to their funding targets. `spend_cutoff`: shares by the
+# previous round's cut-off price (1 / N without price history); `spend_receipts`: by averaged receipts with an equal
+# floor. Unset = today's fund (default; left out of every digest). No gate world, registry or roster sets it.
+FUND_MECHANISMS = ("spend_cutoff", "spend_receipts")
 
 @dataclass(frozen=True)
 class ProcessSheet:
@@ -253,6 +259,9 @@ class Configuration:
     # Investment-fund rule (ADR-0064), a diagnostic setting. None = `cutoff`, today's rule; an explicit
     # `cutoff` is normalised to None so every default fingerprint and digest stays unchanged (omitted when unset).
     fund_rule: str | None = None
+    # Budget-first fund mechanism (ADR-0066), a diagnostic setting. None = today's fund; validated by
+    # `validate_fund_mechanism` (not by `validate`, which v33 pins). Exclusive with `fund_rule`.
+    fund_mechanism: str | None = None
 
     def __post_init__(self) -> None:
         if self.order_ttl == DEFAULT_ORDER_TTL:
@@ -521,6 +530,21 @@ def load_config(path: str | Path) -> Configuration:
         order_ttl=data.get("orderTtl"),
         # optional top-level `fundRule` (ADR-0064, diagnostic); absent -> today's rule.
         fund_rule=data.get("fundRule"),
+        # optional top-level `fundMechanism` (ADR-0066, diagnostic); absent -> today's fund.
+        fund_mechanism=data.get("fundMechanism"),
     )
     cfg.validate()
+    validate_fund_mechanism(cfg)
     return cfg
+
+
+def validate_fund_mechanism(cfg: Configuration) -> None:
+    """ADR-0066: the budget-first mechanism is one of `FUND_MECHANISMS` or unset, and never set beside a fund rule (both
+    replace the fund pass). Kept out of `Configuration.validate`, whose source pre-registration v33 hashes."""
+    m = cfg.fund_mechanism
+    if m is None:
+        return
+    if m not in FUND_MECHANISMS:
+        raise ValueError(f"fund mechanism must be one of {FUND_MECHANISMS}, got {m!r}")
+    if cfg.fund_rule is not None:
+        raise ValueError(f"fund mechanism {m!r} and fund rule {cfg.fund_rule!r} are exclusive")

@@ -17,12 +17,15 @@ __all__ = ["config_digest", "config_from_json", "config_json"]
 
 
 def config_json(cfg: Configuration) -> str:
-    """The configuration's JSON in `load_config`'s schema, including the TTL and the fund rule when set."""
+    """The configuration's JSON in `load_config`'s schema, including the TTL, the fund rule and the fund mechanism when
+    set."""
     data = config_to_dict(cfg)
     if cfg.order_ttl is not None:
         data["orderTtl"] = cfg.order_ttl
     if cfg.fund_rule is not None:
         data["fundRule"] = cfg.fund_rule
+    if cfg.fund_mechanism is not None:  # ADR-0066
+        data["fundMechanism"] = cfg.fund_mechanism
     return json.dumps(data, separators=(",", ":"))
 
 

@@ -263,7 +263,7 @@ The system creates a fixed amount of tokens each cycle. Half goes equally to con
 _Avoid_: Minting, printing, generation
 
 **Investment Fund:**
-The half of each cycle's emission that funds all producer purchasing — buying input products for assembly and means of production for investment. Distributed to producers proportionally to their cut-off prices. The sole source of producer-to-producer token flow; producers never spend tokens of their own. A diagnostic world setting `fund_rule` (ADR-0064; set by no gate world or registry) can replace this split: `cutoff_spill` lets the tokens stage 2 left ungranted top up the asks still unmet, and `all_asks` grants every ask whatever the fund holds (a ceiling, never a candidate rule).
+The half of each cycle's emission that funds all producer purchasing — buying input products for assembly and means of production for investment. Distributed to producers proportionally to their cut-off prices. The sole source of producer-to-producer token flow; producers never spend tokens of their own. A diagnostic world setting `fund_rule` (ADR-0064; set by no gate world or registry) can replace this split: `cutoff_spill` lets the tokens stage 2 left ungranted top up the asks still unmet, and `all_asks` grants every ask whatever the fund holds (a ceiling, never a candidate rule). A separate diagnostic setting `fund_mechanism` (ADR-0066; set by no gate world or registry) sets every producer's budget at the start of the cycle, before it orders, and spends it whole over its asks in proportion to their costs: `spend_cutoff` shares by the previous round's cut-off price (equal without history), `spend_receipts` by averaged receipts.
 _Avoid_: Reserve, pool, treasury
 
 ### Production
@@ -335,6 +335,10 @@ _Avoid_: Offer, request, order line
 **Cut-off Price:**
 The lowest bid price (tokens per total-capacity-unit) among all bids accepted by a producing agent in a cycle. Used to prioritize investment fund distribution and signals market tightness.
 _Avoid_: Market price, clearing price, minimum price
+
+**Receipts:**
+The tokens a producing agent received in a cycle for the bids it accepted (`funds`, the sum of the accepted bids' tokens). Under the diagnostic `spend_receipts` mechanism (ADR-0066) an exponential average of them sets the producer's share of the investment fund. Not income or profit: tokens are never accumulated.
+_Avoid_: Revenue, income, earnings, profit
 
 **Producer Turn:**
 One of a producing agent's two extra decision points per cycle (ADR-0062, opt-in `producer_turns`). The **fund turn** (after the investment phase, before routing) scores the producer's own funding requests, and the fund's stage 2 fills them in score order. The **accept turn** (after the last ordering agent, before production) gives each routed bid an accept bit and a priority, and each carried reservation and pending claim a priority; the domain then runs every claim in one priority order. The domain keeps feasibility, TTL and token accounting. The default turn policies reproduce today's auction and funding order byte for byte.

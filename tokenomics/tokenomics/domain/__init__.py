@@ -36,14 +36,20 @@ def build_system(
     the config carries an explicit `schedule` (pure data, design D8).
     `product_stream_ordering` keys ordering agents by (source, product) per ADR-0052.
     `shock_schedule` is the env-drawn schedule the domain replays (ADR-0055). `record_events` turns on the
-    per-cycle event record (add-event-store)."""
+    per-cycle event record (add-event-store). A `config.fund_mechanism` builds the budget-first subclass (ADR-0066)."""
     if consumers is None:
         consumers = {
             c.id: ScheduledConsumer(c.id, list(c.schedule)) if c.schedule
             else ScriptedConsumer(c.id, c.product)
             for c in config.consumers
         }
-    return (RecordingSystem if record_events else System)(
+    if config.fund_mechanism is not None:  # ADR-0066: a subclass, so every unset path is today's code
+        from .budget_first import BudgetFirstSystem, RecordingBudgetFirstSystem
+
+        cls: type[System] = RecordingBudgetFirstSystem if record_events else BudgetFirstSystem
+    else:
+        cls = RecordingSystem if record_events else System
+    return cls(
         SequentialOrderIdGenerator(), config, consumers,
         product_stream_ordering=product_stream_ordering,
         shock_schedule=shock_schedule,

@@ -14,7 +14,7 @@ restricts to the order's eligible producers and softmaxes.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 import numpy as np
 
@@ -243,6 +243,14 @@ def _action_from_producing_command(
     return act
 
 
+def planner_funding_budget(system: Any, pid: str) -> int:
+    """What the hand-written planner may spend on funded asks this cycle: the whole fund today ("the current system
+    fund is shared across producers"); under a budget-first mechanism (ADR-0066) the producer's own budget, set at the
+    start of the cycle, so the planner trims its asks to what it can pay at cost."""
+    budget = getattr(system, "producer_budget", None)
+    return system.investment_fund if budget is None else int(budget(pid))
+
+
 def producing_entity_planner(env: "TokenomicsAECEnv", agent: str) -> np.ndarray:
     """EXP-0010B deterministic producer planner.
 
@@ -256,7 +264,7 @@ def producing_entity_planner(env: "TokenomicsAECEnv", agent: str) -> np.ndarray:
         env.system.producer_entity_view(pid),
         max_replenish=env.spec_.max_replenish[pid],
         replenish_cost_per_unit=mechanics.replenish_cost_per_unit,
-        funding_budget=env.system.investment_fund,
+        funding_budget=planner_funding_budget(env.system, pid),
         inventory_expansion_increases=mechanics.inventory_expansion_increases,
         inventory_expansion_cost=mechanics.inventory_expansion_cost,
     )
@@ -310,7 +318,7 @@ def producing_entity_planner_buyahead(ahead_cycles: float = BUYAHEAD_K) -> Polic
             buyahead_view(view, ahead_cycles),
             max_replenish=env.spec_.max_replenish[pid],
             replenish_cost_per_unit=mechanics.replenish_cost_per_unit,
-            funding_budget=env.system.investment_fund,
+            funding_budget=planner_funding_budget(env.system, pid),
             scores=score_producer_entity_view(view, input_stock_target=DEFAULT_INPUT_STOCK_TARGET),
             inventory_expansion_increases=mechanics.inventory_expansion_increases,
             inventory_expansion_cost=mechanics.inventory_expansion_cost,
@@ -471,7 +479,7 @@ def producing_entity_planner_buyahead_rf(ahead_cycles: float = 4, *, blocked_fir
         cmd = plan_reservations_first(
             view, ahead_cycles=ahead_cycles, max_replenish=env.spec_.max_replenish[pid],
             replenish_cost_per_unit=mechanics.replenish_cost_per_unit,
-            funding_budget=env.system.investment_fund, kept_room=math.ceil(ema),
+            funding_budget=planner_funding_budget(env.system, pid), kept_room=math.ceil(ema),
             inventory_expansion_increases=mechanics.inventory_expansion_increases,
             inventory_expansion_cost=mechanics.inventory_expansion_cost,
             blocked_first=blocked_first, keep_room=keep_room, expand_early=expand_early)
@@ -511,7 +519,7 @@ def producing_entity_planner_from_scorer(scorer, *, replenish_tie_rel_tol: float
             view,
             max_replenish=env.spec_.max_replenish[pid],
             replenish_cost_per_unit=mechanics.replenish_cost_per_unit,
-            funding_budget=env.system.investment_fund,
+            funding_budget=planner_funding_budget(env.system, pid),
             scores=scorer(view),
             inventory_expansion_increases=mechanics.inventory_expansion_increases,
             inventory_expansion_cost=mechanics.inventory_expansion_cost,
