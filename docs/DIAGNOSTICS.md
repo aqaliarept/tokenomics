@@ -2118,6 +2118,15 @@ _Added 2026-11-29 (add-supply-cause-by-ttl, task 1.5). Check run: EXP-0142 (task
   the next read D5 names. The raw-order-lag sub-branch is not measured by these tables. Nothing is tested, and the
   stacks were built at TTL 2.
 
+_Outcome under the budget-first fund (EXP-0146, 2026-11-30, add-ttl-under-budget-first; diagnostic): **`no_lever`**._
+- Under `spend_cutoff` (ADR-0068) a longer lifetime still delivers little at 12 producers: TTL 3 +3.4% (hand-written
+  stack) and +2.4% (learned stack), TTL 4 +5.5% / +3.8%. Both stacks read `minor`, and the hand-written stack has 2
+  deaths in 192 episodes against 0.
+- About a fifth of the expired units are saved in both halves (waiting for inputs or not); half become deliveries.
+  Displaced orders and held stock rise.
+- **Next (D5):** TTL 2 stays. The expired units are diagnosed from the recorded events before another lever is
+  proposed.
+
 ## 43. The fund's split starves the intermediate level
 
 _Added 2026-11-30 (add-fund-rule-diagnostic, task 1.4). Check run: EXP-0143 (task 2.1, 2026-11-30)._

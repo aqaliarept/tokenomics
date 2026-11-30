@@ -1928,3 +1928,28 @@ Director's addendum (descriptive, not registered; RESULT.md end): at 42 the gain
   - the full suite passed in one pass (3,637), with the repo at its own path and with git history;
   - the run took 2.15 of its 6 stop;
   - recompute MATCH on the worker; the dataset (378 MB) is outside git.
+
+### Does a longer order lifetime pay under the budget-first fund? (add-ttl-under-budget-first, EXP-0146)
+
+- **Question.** Under the adopted budget-first fund (ADR-0068) the hand-written stack loses 1,632 consumer units per
+  episode to expired orders (EXP-0145), and the user saw the order lifetime as a lever. The lifetime was read before
+  only under today's fund rule (EXP-0139, EXP-0142).
+- **Setup.** v37. Both stacks, neither rebuilt, under `spend_cutoff` at TTL 2 / 3 / 4 on EXP-0139's worlds. 12
+  producers decide, 42 are reported. Every job is recorded, the unrecorded twins play first and a difference would
+  stop the run (ruling 4).
+- **Result (diagnostic): `no_lever`.**
+  - At 12 producers a longer lifetime delivers more beyond the noise floor for both stacks, but little: hand-written
+    +3.4% at TTL 3 and +5.5% at TTL 4, learned +2.4% / +3.8%.
+  - The hand-written stack's longer lifetimes also carry 2 deaths in 192 episodes, against 0 at TTL 2.
+  - Both stacks read `minor` at TTL 3, and 42 producers read the same.
+  - About a fifth of the expired units are saved in both halves (waiting for inputs or not), but only half become
+    deliveries: more orders lose their place to dearer bids, and held stock rises.
+  - The learned stack's edge holds at every lifetime at 12 producers.
+  - All 480 TTL-2 rows equal EXP-0145 / EXP-0144's.
+- **Consequence (D5).** TTL 2 stays (`ttl2_stays_diagnose_expired`). The expired units are diagnosed from the events
+  (which half, at which recipe level) before any other lever is proposed. No lifetime is proposed for the gate's new
+  world set.
+- **Cost.** One Hetzner ccx53 x86, 19.87 vCPU-h of the 20 tranche:
+  - the full suite passed in one pass (3,719);
+  - the run took 15.67 of its 16 stop (sizing's estimate of 11 was low);
+  - recompute MATCH on the worker; the dataset (1.3 GB) is outside git.

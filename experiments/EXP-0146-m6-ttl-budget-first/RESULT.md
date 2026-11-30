@@ -1,0 +1,152 @@
+# EXP-0146: the order lifetime under the budget-first fund (add-ttl-under-budget-first 2.1)
+
+## Question
+
+Under the adopted budget-first fund (`spend_cutoff`, ADR-0068), the largest loss of the hand-written stack
+(`k5_rf5` + MWWk) is consumer orders that expire: 1,632 consumer units per episode at 12 producers (EXP-0145). The
+user saw the order lifetime (TTL) as a lever.
+
+Does a longer lifetime, TTL 3 or 4 instead of 2, deliver more under the same fund rule? The question is asked of the
+hand-written stack and of the learned stack (`f40_v15`), neither of them rebuilt. Does the learned stack's edge
+survive it?
+
+## Setup
+
+- **Pre-registration and code:** v37 `dabd93b1…`, frozen before any data. Run commit
+  `7d284450cc443d4f32f6b12214e8e55d202f5679`. Driver `train/m6_ttl_budget_first.py`, by import.
+- **Worlds:** EXP-0139's locked selection, the worlds of EXP-0143 to EXP-0145, every job under `spend_cutoff`.
+  - 12 producers decide: 48 worlds × 2 episodes × replicates 0 / 1, horizon 100.
+  - 42 producers are reported: 24 × 2 × replicate 0, horizon 200.
+  - Each world-episode is played at TTL 2, 3 and 4 with the same draw keys.
+- **Jobs:** 1,440, every one recorded in the event store.
+- **Unrecorded twins:** on replicate 0 of the first 4 kept worlds per size, at every stack and lifetime. They are the
+  same job played without recording, played first. All 96 equal their recorded plays.
+- **Ruling 4:** no recording cut. A difference stops the run as `invalid`; none occurred.
+- **Readings** (design.md D3, EXP-0143's rules). Per stack and T = 3, 4:
+  - the **price of the lifetime** p(T): units at T minus units at TTL 2, paired per world, with a noise floor of 3 SE
+    over worlds;
+  - the guards against the same stack at TTL 2;
+  - a label: `lever` (gains, relative ≥ 0.05, no guard worse), `minor` (gains but a condition fails), `none` (level)
+    or `harmful` (loses).
+
+  The reading combines the two stacks' labels at TTL 3.
+
+## Result (plain English)
+
+**A longer order lifetime is not a lever under the new fund rule.**
+
+At 12 producers it does deliver more, beyond the noise floor, for both stacks. The gain is small, though: 2 to 4%
+at TTL 3 and 4 to 6% at TTL 4. For the hand-written stack a longer lifetime also comes with two deaths in 192
+episodes where TTL 2 had none.
+
+Both stacks read `minor` at TTL 3, so the reading is **`no_lever`**. D5's branch is **`ttl2_stays_diagnose_expired`**:
+TTL 2 stays, and the expired units are diagnosed from the events (waiting for inputs or not, at which recipe level)
+before any other lever is proposed. 42 producers read the same (reported).
+
+| 12 producers | units at TTL 2 | TTL 3: price (noise floor), relative | label | TTL 4: price (noise floor), relative | label | TTL 4 − TTL 3 |
+|---|---:|---|---|---|---|---|
+| hand-written stack | 4,258 | +145 (108), +3.4% | `minor`: relative < 0.05; deaths 0 → 2 of 192 | +235 (132), +5.5% | `minor`: deaths 0 → 2 of 192 | +90 (45) `gains` |
+| learned stack | 4,555 | +110 (43), +2.4% | `minor`: relative < 0.05 | +175 (64), +3.8% | `minor`: relative < 0.05 | +65 (28) `gains` |
+
+The deaths guard fires through its line on the death share (+0.0104 > 0.01), as in EXP-0144: 2 of 192 episodes. The
+paired difference (+0.010) stays inside its noise floor (0.031). The run-down and starvation guards are not worse:
+starvation falls (−0.07), and run-down +0.02 is inside its noise floor 0.04.
+
+**Where the expired units went** (12 producers, consumer units per episode). The "expired" counts are failed-bid
+units at the lifetime, split by whether the inputs were short when the order was routed.
+
+| | TTL | delivered | expired, waiting for inputs | expired, inputs there | displaced | no fit | input orders: mean delay (cycles) / never delivered | held stock per cycle |
+|---|---:|---:|---:|---:|---:|---:|---|---:|
+| hand-written | 2 | 4,258 | 865 | 767 | 358 | 157 | 0.29 / 10.9% | 407 |
+| hand-written | 3 | 4,403 | 712 | 621 | 403 | 157 | 0.38 / 8.0% | 431 |
+| hand-written | 4 | 4,493 | 624 | 558 | 441 | 168 | 0.45 / 6.5% | 448 |
+| learned | 2 | 4,555 | 706 | 690 | 322 | 138 | 0.23 / 8.6% | 506 |
+| learned | 3 | 4,665 | 602 | 591 | 385 | 158 | 0.31 / 6.4% | 525 |
+| learned | 4 | 4,729 | 532 | 534 | 425 | 168 | 0.37 / 5.3% | 537 |
+
+A longer lifetime removes about a fifth of the expired units, in both halves: those waiting for inputs and those
+whose inputs were there. But only about half of them become deliveries. More orders now lose their place to dearer
+bids (displaced +45 to +100), and some do not fit capacity.
+
+Input orders wait longer on average, by +0.1 to +0.2 cycles. That is because late inputs now still count, and fewer
+input orders are never delivered (10.9% → 6.5% for the hand-written stack). Held stock rises by 6 to 10%.
+
+**The learned stack's edge** (learned − hand-written, EXP-0139's rule) holds at every lifetime at 12 producers:
+
+| lifetime | 12 producers | 42 producers (reported) |
+|---|---|---|
+| TTL 2 | +297 (noise floor 151) `better` | +2,445 (2,181) `better` |
+| TTL 3 | +262 (182) `better` | +2,308 (2,280) `better` |
+| TTL 4 | +236 (174) `better` | +2,001 (2,135) `parity` |
+
+The edge narrows slowly with the lifetime, because the hand-written stack gains a little more.
+
+**42 producers (reported, never deciding):**
+
+| | TTL 3: price (noise floor), relative | label | TTL 4: price (noise floor), relative | label | TTL 4 − TTL 3 |
+|---|---|---|---|---|---|
+| hand-written | +1,249 (1,168), +3.2% | `minor` | +1,871 (2,049), +4.8% | `none` | `level` |
+| learned | +1,112 (813), +2.7% | `minor` | +1,427 (1,284), +3.5% | `minor` | `level` |
+
+No guard is worse at 42; the reading is `no_lever`.
+
+**TTL 2 against the earlier experiments (D1, reported):** all 480 TTL-2 rows equal their reference rows on every
+compared field, 0 differing, 0 missing. The references are EXP-0145's rows for the hand-written stack (the uncapped
+planner) and EXP-0144's for the learned stack. So the three lifetimes share one code path that reproduces those
+reads.
+
+## Cautions (design.md D6)
+
+- Neither stack was built for a longer lifetime. The learned stack was trained at TTL 2 under another fund rule,
+  outside its training range twice over.
+- The worlds were read by seven experiments (EXP-0139 to EXP-0145): the reading is diagnostic.
+- A longer lifetime changes the task for the hand-written stack and for a candidate alike; it is not an improvement
+  of an agent.
+- The TTL-2 equality tests of the driver play with `record=False`. Recording neutrality rests on the 96 unrecorded
+  twins of this run, all equal.
+
+## Run
+
+- **Machine:** one Hetzner `ccx53` (32 vCPU, x86), created on the first try. Plain ubuntu-24.04, tailnet only, firewall
+  `worker-no-public`; the one-off cloud-init was deleted after create.
+- **Source:** the `git archive` of the run commit with LFS content (6,372 files, byte-equal before and after install)
+  and `.git` without LFS objects, at `/srv/research/tokenomics` on the worker, with `safe.directory`.
+  - The synced `.git` carried the research VM's later `HEAD` (`5f427e37`, a director commit after the run commit).
+    The worker's `HEAD` was set to the run commit with `git update-ref`; the working tree was untouched.
+  - Hashes of v37, the selection and lock, the EXP-0144 / EXP-0145 rows and both checkpoints matched. DuckDB 1.5.6.
+- **Full suite** (32 file sets, one pass, 3 min): **3,719 passed, 4 skipped, 1 deselected, 0 failed**. That is
+  `d05a4937`'s 3,676 plus:
+  - this change's `test_m6_ttl_budget_first` (32);
+  - adopt-budget-first-fund's review fixes (`test_prereg_retired` +6, `test_fund_budget_first` +1);
+  - the market-observations re-key (`test_domain_market_view` +1, `test_event_market_parity` +1,
+    `test_event_replay` +2).
+
+  No test was removed. The skips are unchanged.
+- **Run:** `--mode run`, `--workers 0` = 32. The jobs with an unrecorded twin played first (96, all equal), then the
+  rest. `run.exit` 0, **`valid`**, `invalid: []`, 1,440 rows; the ten mechanism identities and the lifetime of every
+  placed order hold.
+- **Recompute:** launched on the worker by the detached watchdog on `run.exit`: **MATCH**, 55 s.
+- **Watchdog:** two final pulls, both equal to the worker's files (355 run files, 337 dataset files). It then deleted
+  the worker; `hcloud server list` shows only the research VM.
+- **Dataset:** `EXP-0146-m6-ttl-budget-first`, 1.3 GB of Parquet, outside git at
+  `/srv/research/event-data/EXP-0146-m6-ttl-budget-first/`. `eval.events verify` against the committed
+  `artifacts/run/manifest.json` gives MATCH.
+- **Cost:** worker life **19.87 vCPU-h** of the 20 tranche (32 vCPU, 20:13:08Z → 20:50:23Z).
+
+  | step | vCPU-h |
+  |---|---:|
+  | setup | 1.11 |
+  | full suite and gaps | 1.83 |
+  | the run (20:18:39Z → 20:48:02Z) | 15.67 |
+  | recompute, pulls, delete | 1.25 |
+
+  The run ended 37 s before its 16 stop. sizing.md's estimate of 11 was low by about 40%: recording every job and
+  the 42-producer learned jobs cost more than EXP-0144's seconds implied.
+
+Files:
+
+- `artifacts/run/`: episode_rows.jsonl, reading.json, manifest.json, run.json, the selection files, exit markers,
+  segment stats;
+- `artifacts/watchdog.log` and its sha256 lists, `artifacts/recompute_worker.log`.
+
+The driver's `RESULT.md` skeleton was replaced by this file.
