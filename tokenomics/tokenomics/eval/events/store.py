@@ -212,8 +212,16 @@ def manifest_sha256(manifest: Mapping[str, Any]) -> str:
 
 def verify(con: Any, dataset: Path | str, manifest: Mapping[str, Any]) -> list[str]:
     """Problems of a dataset (local directory or `s3://` prefix) against its manifest: a missing file, a different
-    SHA-256, size or row count. Empty = MATCH."""
+    SHA-256, size or row count, and a Parquet file in the dataset the manifest does not name (the views read every
+    `*.parquet`, so an extra file would change every query). Empty = MATCH."""
     problems = []
+    named = {f["path"] for f in manifest["files"]}
+    try:
+        base = str(dataset).rstrip("/")
+        found = {str(r[0])[len(base) + 1:] for r in con.execute(f"SELECT file FROM glob('{base}/*/*.parquet')").fetchall()}
+        problems += [f"{p}: in the dataset but not in the manifest" for p in sorted(found - named)]
+    except Exception as exc:  # noqa: BLE001 - reported as a problem, not raised
+        problems.append(f"the dataset's files could not be listed ({type(exc).__name__})")
     for f in manifest["files"]:
         path = f"{str(dataset).rstrip('/')}/{f['path']}"
         try:
@@ -235,12 +243,20 @@ def attach_views(con: Any, roots: Path | str | Iterable[Path | str]) -> None:
     list of them: the views then union the datasets (`episode_id` is unique across them, ruling 10). A world
     configuration stored in several datasets is one row (`SELECT DISTINCT`), so the world views never double."""
     rs = [str(roots)] if isinstance(roots, (str, Path)) else [str(r) for r in roots]
+    if len(set(rs)) != len(rs):
+        raise ValueError("the same dataset root is listed twice")
     for table in parse_schema():
         files = [f"{r.rstrip('/')}/{table}/*.parquet" for r in rs]
         arg = repr(files[0]) if len(files) == 1 else repr(files)
         distinct = "DISTINCT " if table in DIGEST_KEYED else ""
         con.execute(f"CREATE OR REPLACE VIEW {table} AS SELECT {distinct}* FROM read_parquet({arg})")
     con.execute(VIEWS_PATH.read_text())
+    total, distinct = con.execute("SELECT count(*), count(DISTINCT episode_id) FROM episodes").fetchone()
+    if total != distinct:
+        dup = con.execute("SELECT list(DISTINCT dataset) FROM episodes WHERE episode_id IN (SELECT episode_id FROM "
+                          "episodes GROUP BY episode_id HAVING count(*) > 1)").fetchone()[0]
+        raise ValueError(f"{total - distinct} episode ids occur twice across the datasets (names {dup}): datasets of one "
+                         "name, or the same dataset twice; give each dataset its own name")
 
 
 def run_query(con: Any, sql_file: Path, datasets: Path | str | Sequence[Path | str],
@@ -254,11 +270,20 @@ def run_query(con: Any, sql_file: Path, datasets: Path | str | Sequence[Path | s
     mans = [manifests] if isinstance(manifests, Mapping) else list(manifests)
     if len(roots) != len(mans):
         raise ValueError(f"{len(roots)} datasets but {len(mans)} manifests")
+    glob = [str(r) for r in roots if set(str(r)) & set("*?[")]
+    if glob:  # a glob is many datasets under one root: it cannot carry one manifest per dataset
+        raise ValueError(f"a query's dataset roots must name one dataset each, not a glob ({glob}); list the datasets")
+    names = [str(m.get("dataset") or "") for m in mans]
+    if not all(names) or len(set(names)) != len(names):
+        raise ValueError(f"every manifest must carry its dataset's name, once each (got {names})")
     text = Path(sql_file).read_text()
     attach_views(con, roots)
+    seen = sorted(r[0] for r in con.execute("SELECT DISTINCT dataset FROM episodes").fetchall())
+    if seen != sorted(names):
+        raise ValueError(f"the datasets' episodes name {seen}, the manifests name {sorted(names)}")
     cur = con.execute(text)
     cols = [d[0] for d in cur.description]
-    shas = {str(m.get("dataset") or r): manifest_sha256(m) for r, m in zip(roots, mans)}
+    shas = {n: manifest_sha256(m) for n, m in zip(names, mans)}
     out: dict[str, Any] = {"query": str(sql_file), "query_sha256": hashlib.sha256(text.encode()).hexdigest(),
                            "manifests_sha256": shas, "engine_version": duckdb.__version__,
                            "host_arch": platform.machine(), "columns": cols, "rows": [list(r) for r in cur.fetchall()]}
@@ -282,11 +307,12 @@ def read_config(con: Any, digest: str) -> str:
 # --- the bucket (credentials only through an in-memory DuckDB secret) ---
 
 
-def read_env(path: Path = ENV_FILE) -> dict[str, str]:
+def read_env(path: Path | None = None) -> dict[str, str]:
     """Parse (never source) the credentials file; refused unless mode 600."""
+    path = path or ENV_FILE  # looked up per call (a test, or EVENTS_S3_ENV, may move it)
     mode = stat.S_IMODE(path.stat().st_mode)
     if mode != 0o600:
-        raise SystemExit(f"{path} must be mode 600 (is {mode:o})")
+        raise SystemExit(f"{path} must be mode 600 (is {mode:o}); the credentials file is refused")
     out: dict[str, str] = {}
     for line in path.read_text().splitlines():
         line = line.strip()
@@ -301,37 +327,63 @@ def _quote(value: str) -> str:
 
 
 def create_secret(con: Any, env: Mapping[str, str]) -> str:
-    """An in-memory S3 secret; returns the bucket's `s3://<bucket>/events/v1` root. Values are never printed."""
+    """An in-memory S3 secret; returns the bucket's `s3://<bucket>/events/v1` root. The keys never appear in query text:
+    they sit in the process environment (`AWS_*`) for the moment DuckDB's `credential_chain` provider (chain `env`) reads
+    them, and are removed again; a failure raises a message with the error's type only (a DuckDB parser error would echo
+    the statement into the traceback and on to an exit marker)."""
+    import duckdb
+
     for key in ("S3_BUCKET", "S3_ACCESS_KEY", "S3_SECRET_KEY"):
         if not env.get(key):
-            raise SystemExit(f"{key} empty in {ENV_FILE}")
+            raise SystemExit(f"{key} is empty in the credentials file")
     location = env.get("S3_LOCATION") or "hel1"
     endpoint = env.get("S3_ENDPOINT", "")
     if endpoint:  # another S3-compatible server (tests): scheme://host[:port], path-style addressing
         use_ssl, host, style = not endpoint.startswith("http://"), endpoint.split("://", 1)[-1].rstrip("/"), "path"
     else:
         use_ssl, host, style = True, f"{location}.your-objectstorage.com", "vhost"
-    con.execute("INSTALL httpfs")
-    con.execute("LOAD httpfs")
-    con.execute(
-        "CREATE OR REPLACE SECRET events_s3 (TYPE s3, "
-        f"KEY_ID {_quote(env['S3_ACCESS_KEY'])}, SECRET {_quote(env['S3_SECRET_KEY'])}, "
-        f"ENDPOINT {_quote(host)}, REGION {_quote(location)}, URL_STYLE {_quote(style)}, "
-        f"USE_SSL {'true' if use_ssl else 'false'})")
+    names = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN")
+    saved = {n: os.environ.get(n) for n in names}
+    try:
+        con.execute("INSTALL httpfs")
+        con.execute("LOAD httpfs")
+        con.execute("INSTALL aws")
+        con.execute("LOAD aws")
+        os.environ["AWS_ACCESS_KEY_ID"], os.environ["AWS_SECRET_ACCESS_KEY"] = env["S3_ACCESS_KEY"], env["S3_SECRET_KEY"]
+        os.environ.pop("AWS_SESSION_TOKEN", None)
+        con.execute(
+            "CREATE OR REPLACE SECRET events_s3 (TYPE s3, PROVIDER credential_chain, CHAIN 'env', "
+            f"ENDPOINT {_quote(host)}, REGION {_quote(location)}, URL_STYLE {_quote(style)}, "
+            f"USE_SSL {'true' if use_ssl else 'false'})")
+    except duckdb.Error as exc:
+        raise SystemExit(f"creating the S3 secret failed ({type(exc).__name__})") from None
+    finally:
+        for n, v in saved.items():
+            if v is None:
+                os.environ.pop(n, None)
+            else:
+                os.environ[n] = v
     return f"s3://{env['S3_BUCKET']}/events/v{SCHEMA_VERSION}"
 
 
 def upload(con: Any, segment: Path, local: Path | str, remote: str, seg: int = 0,
            tables: Iterable[str] | None = None) -> list[str]:
     """Write one segment's Parquet to the bucket (the same COPY, one thread, as the local file) and compare each stored
-    object's SHA-256, read back, with the local file's. Returns problems (empty = MATCH). A dataset is written once:
-    refuses when an object already exists under the prefix."""
+    object's SHA-256, read back, with the local file's. Returns problems (empty = MATCH). A dataset is written once, but a
+    resume must pass: an object already stored whose SHA-256 equals the local file's counts as uploaded (a run killed
+    between an upload and its saved row segment, or a re-run of the same segment, writes the same bytes); a different
+    object under the same name is refused (`SystemExit`)."""
     names = [t for t in parse_schema() if tables is None or t in tables]
+    todo = []
     for table in names:
-        path = f"{remote.rstrip('/')}/{table}/seg_{seg:04d}.parquet"
-        if con.execute(f"SELECT count(*) FROM glob('{path}')").fetchone()[0]:
-            raise SystemExit(f"{path} exists: a dataset is written once")
-    convert(segment, remote, con, seg, names)
+        name = f"{table}/seg_{seg:04d}.parquet"
+        path = f"{remote.rstrip('/')}/{name}"
+        if not con.execute(f"SELECT count(*) FROM glob('{path}')").fetchone()[0]:
+            todo.append(table)
+        elif file_sha256(con, path) != file_sha256(con, f"{str(local).rstrip('/')}/{name}"):
+            raise SystemExit(f"{path} exists and differs from the local file: a dataset is written once")
+    if todo:
+        convert(segment, remote, con, seg, todo)
     problems = []
     for table in names:
         name = f"{table}/seg_{seg:04d}.parquet"

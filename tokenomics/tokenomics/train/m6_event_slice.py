@@ -38,6 +38,8 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NoReturn
 
+import duckdb
+
 from ..eval.events import record, replay, store
 from . import m6_indep_read as ir
 from . import m6_slack_read as sr
@@ -76,8 +78,12 @@ def real_problems(exp0139: str | Path, turn_models: str, start_models: str, sour
                   filters: Mapping[str, Any]) -> list[str]:
     """Every real-run refusal: the EXP-0139 input hashes, the checkpoints, the source commit, a host that is not x86,
     a filter."""
+    import duckdb
+
     p = (sr.input_problems(exp0139) + tr.checkpoint_problems(turn_models, start_models)
          + ir.commit_problems(source_commit) + ss.arch_problems())
+    if duckdb.__version__ != store.ENGINE_VERSION:
+        p.append(f"duckdb {duckdb.__version__} is installed, the store is pinned to {store.ENGINE_VERSION}")
     set_ = sorted(k for k, v in filters.items() if v is not None)
     return p + ([f"a filter is set ({set_})"] if set_ else [])
 
@@ -161,14 +167,17 @@ def row_diff(a: Mapping[str, Any], b: Mapping[str, Any]) -> list[str]:
 def play_event_job(job: Mapping[str, Any]) -> dict[str, str]:
     """One recorded replay: `m6_ttl_read.play_ttl_job` on the job as EXP-0139 built it, with the event record on; its
     tables go to the job's work directory (the parent merges them per segment). A `twin` job is played unrecorded first
-    (its row and seconds are the neutrality and overhead reference). A failed play is its failure row."""
+    (its row is the neutrality reference; a second, timed unrecorded play is the overhead reference). A failed play is its failure row."""
     from ..eval.contract import job_failure
 
     base = {k: v for k, v in job.items() if k not in JOB_EXTRA}
     twin, plain_s = None, 0.0
     if job["es_twin"]:
-        t0 = time.perf_counter()
+        # an untimed unrecorded play first (the neutrality reference): it pays the cold start (this world's configuration,
+        # the checkpoint load, imports), so the timed plain play and the recorded one below start equally warm
         twin = tr._stamped(tr.play_ttl_job, base)
+        t0 = time.perf_counter()
+        tr._stamped(tr.play_ttl_job, base)
         plain_s = time.perf_counter() - t0
     envs: list[Any] = []
     t0 = time.perf_counter()
@@ -500,16 +509,20 @@ def run(out_dir: str | Path, *, exp0139: str | Path, turn_models: str, start_mod
                for k, v in dict(worlds=worlds, horizon=horizon, episodes=episodes, replicates=replicates,
                                 arms=arms).items()}
     if not dry_run:
-        ir.refuse(real_problems(exp0139, turn_models, start_models, source_commit, filters))
+        p = real_problems(exp0139, turn_models, start_models, source_commit, filters)
+        if dataset is None and upload is None:
+            p.append("a real run needs --dataset (or --upload): the dataset's name keys its episode ids, and two "
+                     "datasets of one name would collide")
+        ir.refuse(p)
     elif sr.input_problems(exp0139):
         raise ValueError("; ".join(sr.input_problems(exp0139)))
     out, src = Path(out_dir), Path(exp0139)
-    dataset = dataset or upload or out.name  # the dataset's name: its episodes' ids and `dataset` column
+    dataset = dataset or (Path(upload).name if upload and upload.startswith("/") else upload) or out.name  # the dataset's name: its episodes' ids and `dataset` column
     doc = sr.load_selection(src / sr.SELECTION_FILE)
     pins = json.loads(json.dumps({
         "format": RUN_FORMAT, "dry_run": dry_run, "source_commit": source_commit, "host_arch": sr.host_arch(),
         "job_fingerprint": job_fingerprint() if job_fn is play_event_job else f"injected:{job_fn.__name__}",
-        "engine_version": store.ENGINE_VERSION, "schema_sha256": hashlib.sha256(store.SCHEMA_PATH.read_bytes()).hexdigest(),
+        "engine_version": duckdb.__version__, "schema_sha256": hashlib.sha256(store.SCHEMA_PATH.read_bytes()).hexdigest(),
         "inputs_sha256": {sr.SELECTION_FILE: sr.SELECTION_SHA256, sr.LOCK_FILE: sr.LOCK_SHA256,
                           sr.REFERENCE_FILE: sr.REFERENCE_ROWS_SHA256},
         "turn_models": str(turn_models), "start_models": str(start_models), "filters": filters, "upload": upload, "dataset": dataset}))
@@ -533,8 +546,8 @@ def run(out_dir: str | Path, *, exp0139: str | Path, turn_models: str, start_mod
         f"{len(done)} saved, {len(left)} to play)")
     con = store.connect()
     upload_root = None
-    if upload is not None:
-        upload_root = f"{store.create_secret(con, store.read_env())}/{upload}"
+    if upload is not None:  # a path is a local directory standing in for the bucket (tests); a name is the bucket's
+        upload_root = upload if upload.startswith("/") else f"{store.create_secret(con, store.read_env())}/{upload}"
 
     def on_rows(rs: list[dict[str, str]]) -> None:
         good = [r for r in rs if not ir.is_failure(r)]
@@ -655,10 +668,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ValueError as exc:
         print(f"[event_slice] refused: {exc}", file=sys.stderr)
         code, error = INVALID_EXIT, f"refused: {exc}"
+    except SystemExit as exc:  # the store's refusals (credentials file mode, empty key, dataset written once, ...)
+        code = exc.code if isinstance(exc.code, int) else INVALID_EXIT  # a message is a refusal: exit 2, text in `error`
+        error = None if isinstance(exc.code, int) or exc.code is None else f"refused: {exc.code}"
+        if error:
+            print(f"[event_slice] {error}", file=sys.stderr)
+        code = 0 if exc.code is None else code
     except BaseException as exc:  # noqa: BLE001 - the marker must still appear; re-raised below
         error = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))[-4000:]
-        write_exit_marker(a.out_dir, a.mode, ERROR_EXIT if not isinstance(exc, SystemExit) else int(exc.code or 0),
-                          error)
+        write_exit_marker(a.out_dir, a.mode, ERROR_EXIT, error)
         raise
     write_exit_marker(a.out_dir, a.mode, code, error)
     return code

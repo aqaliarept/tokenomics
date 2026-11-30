@@ -52,7 +52,8 @@ def test_files_round_trip_through_the_cli(dataset: dict, tmp_path: Path, capsys:
         assert a == b, table
     # manifest + verify
     man = tmp_path / "manifest.json"
-    assert cli.main(["manifest", "--dataset", str(pq), "--source-commit", "a" * 40, "--out", str(man)]) == 0
+    assert cli.main(["manifest", "--dataset", str(pq), "--name", "slice", "--source-commit", "a" * 40,
+                     "--out", str(man)]) == 0
     doc = json.loads(man.read_text())
     assert doc["schema_version"] == 1 and doc["engine_version"] == store.ENGINE_VERSION and doc["source_commit"] == "a" * 40
     assert {f["path"].split("/")[0] for f in doc["files"]} == set(store.parse_schema())
@@ -207,3 +208,115 @@ def test_a_glob_over_datasets_and_the_manifests_of_a_query(two_datasets: dict, t
         args += ["--dataset", str(d["dir"] / "parquet"), "--manifest", str(d["dir"] / "manifest.json")]
     assert cli.main(args) == 0
     assert set(json.loads(out.read_text())["manifests_sha256"]) == {"exp-a", "exp-b"}
+
+
+# --- review concerns 2, 3, 4, 5, 9 ---
+
+KEY, SECRET = "AKIATESTKEY123456", "SECRETMATERIAL7890abcdef"
+ENV = {"S3_BUCKET": "b", "S3_ACCESS_KEY": KEY, "S3_SECRET_KEY": SECRET, "S3_LOCATION": "hel1"}
+
+
+class _Spy:
+    """A connection that records every statement and can fail the secret's creation the way a parser error does."""
+
+    def __init__(self, real: object | None, fail: bool) -> None:
+        self.real, self.fail, self.sql = real, fail, []
+
+    def execute(self, sql: str, *args: object) -> object:
+        import duckdb
+
+        self.sql.append(sql)
+        if self.fail and sql.startswith("CREATE OR REPLACE SECRET"):
+            raise duckdb.ParserException(f"syntax error near: {sql}; secret leaked here?")
+        if self.real is None or self.fail:
+            return None
+        return self.real.execute(sql, *args)
+
+
+def test_a_failed_secret_leaks_no_key_material(capsys: pytest.CaptureFixture[str]) -> None:
+    import os
+    import traceback
+
+    spy = _Spy(None, fail=True)
+    with pytest.raises(SystemExit) as info:
+        store.create_secret(spy, ENV)
+    text = "".join(traceback.format_exception(info.type, info.value, info.tb)) + str(info.value.code)
+    assert KEY not in text and SECRET not in text and "ParserException" in text
+    assert info.value.__cause__ is None and info.value.__suppress_context__
+    assert all(KEY not in q and SECRET not in q for q in spy.sql)  # no statement ever held the keys
+    assert "AWS_ACCESS_KEY_ID" not in os.environ or os.environ["AWS_ACCESS_KEY_ID"] != KEY
+
+
+def test_the_secret_is_built_without_the_keys_in_any_statement() -> None:
+    import os
+
+    con = store.connect()
+    spy = _Spy(con, fail=False)
+    try:
+        root = store.create_secret(spy, ENV)
+    except SystemExit as exc:  # the aws extension needs the network once per machine
+        pytest.skip(f"aws extension not available: {exc}")
+    assert root == "s3://b/events/v1"
+    assert all(KEY not in q and SECRET not in q for q in spy.sql)
+    assert os.environ.get("AWS_ACCESS_KEY_ID") != KEY and os.environ.get("AWS_SECRET_ACCESS_KEY") != SECRET
+    shown = con.execute("SELECT secret_string FROM duckdb_secrets()").fetchone()[0]
+    assert SECRET not in shown  # DuckDB redacts it too
+
+
+def test_a_query_refuses_a_glob_root_and_checks_the_names(two_datasets: dict, tmp_path: Path) -> None:
+    sql = tmp_path / "q.sql"
+    sql.write_text("SELECT count(*) FROM episodes;")
+    a, b = two_datasets["exp-a"], two_datasets["exp-b"]
+    parent = Path(a["dir"]).parent
+    with pytest.raises(ValueError, match="glob"):
+        store.run_query(store.connect(), sql, f"{parent}/exp-*/parquet", a["manifest"])
+    # the manifests must name the datasets the episodes name
+    wrong = dict(b["manifest"], dataset="exp-c")
+    with pytest.raises(ValueError, match="manifests name"):
+        store.run_query(store.connect(), sql, [a["dir"] / "parquet", b["dir"] / "parquet"], [a["manifest"], wrong])
+    with pytest.raises(ValueError, match="dataset's name"):
+        store.run_query(store.connect(), sql, [a["dir"] / "parquet"], dict(a["manifest"], dataset=""))
+    # the CLI goes through the same check
+    with pytest.raises(ValueError, match="glob"):
+        cli.main(["query", "--sql", str(sql), "--out", str(tmp_path / "r.json"), "--dataset",
+                  f"{parent}/exp-*/parquet", "--manifest", str(a["dir"] / "manifest.json")])
+
+
+def test_two_datasets_of_one_name_collide_and_are_refused(tmp_path: Path) -> None:
+    for d in ("one", "two"):  # two local runs both called `run`
+        run_slice(tmp_path / d, TWO_CASES[:1], horizon=8, repeats=1, log=lambda *_: None, dataset="run")
+    con = store.connect()
+    with pytest.raises(ValueError, match="episode ids occur twice"):
+        store.attach_views(con, [tmp_path / "one" / "parquet", tmp_path / "two" / "parquet"])
+    with pytest.raises(ValueError, match="twice"):
+        store.attach_views(store.connect(), [tmp_path / "one" / "parquet", tmp_path / "one" / "parquet"])
+    sql = tmp_path / "q.sql"
+    sql.write_text("SELECT 1;")
+    man = store.build_manifest(store.connect(), tmp_path / "one" / "parquet", source_commit="c" * 40, name="run")
+    with pytest.raises(ValueError):
+        store.run_query(store.connect(), sql, [tmp_path / "one" / "parquet", tmp_path / "two" / "parquet"], [man, man])
+
+
+def test_verify_flags_a_parquet_file_the_manifest_does_not_name(dataset: dict, tmp_path: Path) -> None:
+    import shutil
+
+    pq = tmp_path / "pq"
+    shutil.copytree(dataset["out"] / "parquet", pq)
+    con = store.connect()
+    man = store.build_manifest(con, pq, source_commit="a" * 40, name="slice")
+    assert store.verify(con, pq, man) == []
+    shutil.copy(pq / "episodes" / "seg_0000.parquet", pq / "episodes" / "seg_0001.parquet")
+    bad = store.verify(con, pq, man)
+    assert bad == ["episodes/seg_0001.parquet: in the dataset but not in the manifest"]
+
+
+def test_upload_resumes_over_an_identical_object_and_refuses_a_different_one(dataset: dict, tmp_path: Path) -> None:
+    con = store.connect()
+    seg, local, remote = dataset["out"] / "segment", dataset["out"] / "parquet", tmp_path / "bucket"
+    assert store.upload(con, seg, local, str(remote), 0) == []  # first upload
+    again = store.upload(con, seg, local, str(remote), 0)  # a resume: the same bytes are already there
+    assert again == []
+    victim = remote / "episodes" / "seg_0000.parquet"
+    victim.write_bytes(b"not the same object")
+    with pytest.raises(SystemExit, match="exists and differs"):
+        store.upload(con, seg, local, str(remote), 0)

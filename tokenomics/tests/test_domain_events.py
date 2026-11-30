@@ -126,29 +126,47 @@ def test_events_are_typed_as_the_row_classes() -> None:
 # --- a fork writes into its own list ---
 
 
-def test_deep_copy_steps_apart_without_touching_the_live_record() -> None:
-    """DIAGNOSTICS 22: a fork's rows land in the fork's list, never in the live episode's."""
-    for rule in (None, "cutoff_spill"):
-        live = build_system(replace(record.world_config(3), fund_rule=rule), record_events=True)
-        fork = copy.deepcopy(live)
-        live_before = repr(live._events)
-        _play_cycle(fork)
-        assert repr(live._events) == live_before and len(live._events) > 0
-        assert fork._events is not live._events
-        assert fork.cycle_counter == live.cycle_counter + 1
-
-
-def _play_cycle(system) -> None:
-    """One cycle with trivial commands: producers idle, every order whole to its first eligible producer."""
-    for pid in system.producing_agents:
-        system.producing_agent_action(pid, ProducingAgentCommand(False, False))
+def _asking_cycle(system) -> tuple[ev.EventRow, ...]:
+    """One cycle that places funding requests (restoration, upgrade and input purchases wherever allowed), every order
+    whole to its first eligible producer; returns the cycle's record."""
+    for pid, p in system.producing_agents.items():
+        v = system.producing_agent_view(pid)
+        buy = {g: 1 for x in p.produces for g in p.sheets[x].inputs if v.headroom > 0}
+        system.producing_agent_action(pid, ProducingAgentCommand(not v.restoration_running, not v.upgrade_running,
+                                                                 False, buy))
     system.start_ordering()
     for aid in system.ordering_agents:
         view = system.ordering_agent_view(aid)
         cmd = {oid: [SubOrder(next(iter(view.eligible[oid])), oi.quantity, oi.tokens)]
                for oid, oi in view.incoming.items()}
         system.ordering_agent_action(aid, OrderingAgentCommand(cmd))
-    system.complete_cycle()
+    return system.complete_cycle().events
+
+
+@pytest.mark.parametrize("rule", [None, "cutoff_spill", "all_asks"])
+def test_deep_copy_steps_apart_without_touching_the_live_record(rule: str | None) -> None:
+    """DIAGNOSTICS 22: a fork's rows land in the fork's list, never in the live episode's. Fork after 3 cycles, step the
+    fork 3 cycles that place funding requests; the live record equals an un-forked twin's, and the fork's
+    `start_ordering` is bound to the fork."""
+    cfg = replace(record.world_config(4, regime="shocked"), fund_rule=rule)
+    live, twin = build_system(cfg, record_events=True), build_system(cfg, record_events=True)
+    live_log, twin_log = [], []
+    for _ in range(3):
+        live_log.append(_asking_cycle(live))
+        twin_log.append(_asking_cycle(twin))
+    fork = copy.deepcopy(live)
+    assert fork.start_ordering.__self__ is fork and live.start_ordering.__self__ is live
+    assert fork._events is not live._events and type(fork) is type(live)
+    fork_log = [_asking_cycle(fork) for _ in range(3)]
+    grants = [r for cyc in fork_log for r in cyc if isinstance(r, ev.FundGrantRow)]
+    assert grants and fork.cycle_counter == live.cycle_counter + 3  # the fork asked for funds
+    if rule is not None:
+        assert any(g.extra > 0 for g in grants) or rule == "cutoff_spill"
+    # the live system's record (what it returned and what it holds) equals the twin's
+    assert repr(live_log) == repr(twin_log) and repr(live._events) == repr(twin._events)
+    assert live.cycle_counter == twin.cycle_counter == 4 and fork_log != live_log
+    # and the live system still plays on, equal to the twin
+    assert repr(_asking_cycle(live)) == repr(_asking_cycle(twin))
 
 
 # --- the snapshot covers every mutable attribute ---

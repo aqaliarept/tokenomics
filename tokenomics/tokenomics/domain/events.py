@@ -1,5 +1,5 @@
 """The per-cycle record of an episode (add-event-store D1/D2, prototype task 0.2): frozen rows of decisions, flows
-and an end-of-cycle state snapshot, collected by `System(record_events=True)` and returned in `CycleResult.events`.
+and an end-of-cycle state snapshot, collected by a `RecordingSystem` (`build_system(..., record_events=True)`) and returned in `CycleResult.events`.
 
 Pure data, no IO. Dict-valued fields are tuples of `(key, value)` pairs in the dict's order (the eval layer encodes
 them as JSON text); a NaN price is a float NaN here and NULL in the store. Every row carries the played `cycle`;

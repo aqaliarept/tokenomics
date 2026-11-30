@@ -136,3 +136,131 @@ def test_a_real_run_refuses_a_host_that_is_not_x86(monkeypatch: pytest.MonkeyPat
     assert any("not x86" in x for x in p)
     p = es.real_problems(EXP0139, "", "", "a" * 40, {"worlds": [(12, 2)], "horizon": None})
     assert any("filter" in x for x in p)
+
+
+# --- review concerns 1, 4, 5, 6, 8 (the driver) ---
+
+DRY = dict(exp0139=EXP0139, turn_models="", start_models="", dry_run=True, worlds={12: 2}, horizon=12, episodes=1,
+           arms=["k5_rf5"], segment_rows=2)
+
+
+@needs_exp0139
+def test_a_credentials_file_of_the_wrong_mode_still_writes_the_exit_marker(tmp_path: Path,
+                                                                         monkeypatch: pytest.MonkeyPatch) -> None:
+    from tokenomics.train import m6_event_slice as es
+
+    env = tmp_path / "s3.env"
+    env.write_text("S3_BUCKET=b\nS3_ACCESS_KEY=AKIASECRETKEY\nS3_SECRET_KEY=hunter2hunter2\n")
+    env.chmod(0o644)
+    monkeypatch.setattr(store, "ENV_FILE", env)
+    out = tmp_path / "run"
+    code = es.main(["--mode", "run", "--dry-run", "--worlds", "12:2", "--horizon", "12", "--episodes", "1", "--arms",
+                    "k5_rf5", "--exp0139", str(EXP0139), "--upload", "bucket-name", "--out-dir", str(out)])
+    assert code == 2
+    marker = json.loads((out / "run.exit").read_text())
+    assert marker["exit_code"] == 2 and "mode 600" in marker["error"]
+    assert "AKIASECRETKEY" not in json.dumps(marker) and "hunter2" not in json.dumps(marker)
+
+
+def test_an_integer_system_exit_keeps_its_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tokenomics.train import m6_event_slice as es
+
+    def boom(*a: object, **k: object) -> int:
+        raise SystemExit(3)
+
+    monkeypatch.setattr(es, "run", boom)
+    assert es.main(["--mode", "run", "--exp0139", "x", "--out-dir", str(tmp_path)]) == 3
+    assert json.loads((tmp_path / "run.exit").read_text())["exit_code"] == 3
+
+
+def test_a_real_run_needs_a_dataset_name_and_the_pinned_engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import duckdb
+
+    from tokenomics.train import m6_event_slice as es
+
+    with pytest.raises(ValueError, match="--dataset"):
+        es.run(tmp_path, exp0139=EXP0139, turn_models="t", start_models="s", source_commit="a" * 40)
+    monkeypatch.setattr(duckdb, "__version__", "9.9.9")
+    assert any("pinned to 1.5.6" in p for p in es.real_problems(EXP0139, "", "", "a" * 40, {}))
+
+
+@needs_exp0139
+def test_run_json_pins_the_installed_engine_and_a_resume_refuses_another(tmp_path: Path,
+                                                                        monkeypatch: pytest.MonkeyPatch) -> None:
+    import duckdb
+
+    from tokenomics.train import m6_event_slice as es
+
+    out = tmp_path / "pin"
+    assert es.run(out, **DRY, dataset="pin") == 0
+    assert json.loads((out / "run.json").read_text())["engine_version"] == duckdb.__version__
+    monkeypatch.setattr(duckdb, "__version__", "9.9.9")
+    with pytest.raises(ValueError, match="engine_version"):
+        es.run(out, **DRY, dataset="pin")
+
+
+def _play(kill_at: int | None):  # type: ignore[no-untyped-def]
+    from tokenomics.train import m6_event_slice as es
+
+    state = {"n": 0}
+
+    def play(job):  # type: ignore[no-untyped-def]
+        state["n"] += 1
+        if kill_at is not None and state["n"] == kill_at:
+            raise KeyboardInterrupt("killed")
+        return es.play_event_job(job)
+
+    return play  # one __name__ for every variant: the resume pin names the injected function
+
+
+@needs_exp0139
+def test_a_killed_upload_run_resumes_to_the_same_manifest(tmp_path: Path) -> None:
+    from tokenomics.train import m6_event_slice as es
+
+    ref = tmp_path / "ref"
+    assert es.run(ref, **DRY, dataset="resume", upload=str(tmp_path / "bucket-ref"), job_fn=_play(None)) == 0
+    out, bucket = tmp_path / "out", tmp_path / "bucket"
+    with pytest.raises(KeyboardInterrupt):  # killed in the third job: segment 0 is converted, uploaded and saved
+        es.run(out, **DRY, dataset="resume", upload=str(bucket), job_fn=_play(3))
+    assert (bucket / "episodes" / "seg_0000.parquet").exists() and not (bucket / "episodes" / "seg_0001.parquet").exists()
+    assert es.run(out, **DRY, dataset="resume", upload=str(bucket), job_fn=_play(None)) == 0
+    assert (out / "manifest.json").read_text() == (ref / "manifest.json").read_text()
+    con = store.connect()
+    man = json.loads((out / "manifest.json").read_text())
+    assert store.verify(con, bucket, man) == []  # what the bucket (here a directory) holds is the manifest's
+
+
+@needs_exp0139
+def test_a_resume_after_an_upload_but_before_the_saved_segment_does_not_dead_end(tmp_path: Path) -> None:
+    """The run was killed between a segment's upload and its saved rows: the rerun writes the same bytes, finds the
+    objects already stored and goes on (the old "written once" exit)."""
+    from tokenomics.train import m6_event_slice as es
+
+    out, bucket = tmp_path / "out", tmp_path / "bucket"
+    assert es.run(out, **DRY, dataset="resume2", upload=str(bucket), job_fn=_play(None)) == 0
+    first = (out / "manifest.json").read_text()
+    (out / "segments" / "event_0001.jsonl").unlink()
+    (out / "report.json").unlink()
+    assert es.run(out, **DRY, dataset="resume2", upload=str(bucket), job_fn=_play(None)) == 0
+    assert (out / "manifest.json").read_text() == first
+
+
+@needs_exp0139
+def test_the_overhead_sample_plays_the_unrecorded_twin_warm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An untimed unrecorded play, then the timed unrecorded one, then the recorded one: the first play pays the cold
+    start (a negative overhead of -0.36 was seen when the timed twin came first)."""
+    from tokenomics.train import m6_event_slice as es
+    from tokenomics.train import m6_ttl_read as tr
+
+    calls: list[bool] = []
+    real = tr.play_ttl_job
+
+    def spy(job):  # type: ignore[no-untyped-def]
+        calls.append(False)
+        return real(job)
+
+    monkeypatch.setattr(tr, "play_ttl_job", spy)
+    jobs = es.slice_jobs(es.sr.load_selection(EXP0139 / "selection.json"), EXP0139 / "selection.json", tmp_path, "", "",
+                         worlds={12: 1}, horizon=12, episodes=1, replicates=[0], arms=["k5_rf5"])
+    row = es.play_event_job(jobs[0])
+    assert len(calls) == 3 and "es_plain_seconds" in row and json.loads(row["es_twin_diff"]) == []
