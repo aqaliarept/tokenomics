@@ -59,8 +59,11 @@ more of them funded, and with more tokens on them.
   rebuilt.
 - Every job is played under the three rules with the same draw keys.
 - Job path: `m6_ttl_read.play_ttl_job` by import. The rule reaches the world configuration through the new
-  driver, without editing `routing_audit.job_config` or any function v27–v32 fingerprint. If that is not
-  possible, the implementer stops and asks the director.
+  driver, without editing `routing_audit.job_config` or any function v27–v32 fingerprint: for the duration of
+  one job the driver's `_ruled` swaps the module attribute `routing_audit.job_config` for a wrapper that
+  returns the configuration with the rule set, and restores it in a `finally` (director's ruling, 2026-11-30:
+  kept; a worker plays one job at a time; under `cutoff` nothing is swapped). Because the swap is
+  process-wide, the effect is checked, not trusted: D3.7.
 - Observers as EXP-0142, by import: the supply observer, the chain timing recorder, the fund recorder. Stage 3
   grants are accounted in a new module that extends the fund recorder; `eval/fund_trace.py` is not edited.
 
@@ -81,6 +84,9 @@ A miss of any of these makes the run `invalid` (exit 2, no reading):
    target; a stage 3 grant only to an order stage 2 left below its target. `all_asks`: every order with a
    target is at its target.
 5. A failed job, an observation or action outside its space, a missing, doubled or foreign row.
+7. **The rule in force.** Every row records the rule the system actually ran under, read from the system at
+   reset. It must equal the job's rule, and be unset on a `cutoff` job; a difference means a swap leaked into
+   another job.
 6. **The copy at full horizon.** In the timing step every timing job is also played under `cutoff` with the
    copy bound in place of `start_ordering`; each such row must equal its EXP-0139 row. The `cutoff` rows of
    the run go through the pinned method, so without this check nothing at full horizon would test the code
@@ -96,13 +102,20 @@ there and the extension module's tables, built from `last_fund_grants`, are repo
 1. **Prize of a rule R** against `cutoff`: per world the mean over its episodes and replicates of (units under
    R − units under `cutoff`); the mean over worlds, floor 3 SE over worlds → `gains` / `level` / `loses`
    (`undefined` with fewer than 2 worlds). The relative prize is that mean over the mean units under `cutoff`.
-2. **Guards** against the same stack under `cutoff`, by EXP-0139's rule: deaths, run-down, starvation; a guard
-   worse beyond its floor is named.
+2. **Guards** against the same stack under `cutoff` (director's ruling, 2026-11-30, before any full-horizon
+   row; the horizon-12 dry run had been seen). Run-down share and starvation share: worse when the paired
+   per-world difference (R − `cutoff`) is above its 3 SE floor over worlds, the floor D4.1 uses. Deaths: worse
+   when that paired difference is above its 3 SE floor, or when the death share rises by more than 0.01 (two
+   deaths in 192 episodes), whichever fires. EXP-0139's rule (worse when strictly above) is reported beside
+   it and never decides: it compared a candidate with the bar, and applied to one stack against itself at 192
+   episodes it turns on a single episode.
 3. **The reading of `cutoff_spill`:** `lever` (gains, relative prize ≥ 0.05, no guard worse), `minor` (gains
    otherwise; the failing condition named), `none` (level), `harmful` (loses).
-4. **What binds**, from `all_asks`: `funding_not_the_limit` (`all_asks` level or below `cutoff`), else
-   `split_binds` (`all_asks` − `cutoff_spill` level: the spill reaches the ceiling) or `size_binds`
-   (`all_asks` − `cutoff_spill` gains: asks exceed what the fund holds).
+4. **What binds**, from `all_asks`: `funding_not_the_limit` (`all_asks` level or below `cutoff`); else
+   `split_binds` (`all_asks` − `cutoff_spill` level: the spill reaches the ceiling), `size_binds`
+   (`all_asks` − `cutoff_spill` gains: asks exceed what the fund holds) or `overfunding_hurts` (`all_asks` −
+   `cutoff_spill` loses: tokens beyond the fund lower deliveries). `undefined` with fewer than 2 worlds. The
+   four labels cover every case.
 
 All readings are marked diagnostic: the worlds were read by EXP-0139 to EXP-0142.
 
@@ -120,16 +133,23 @@ producers.
 
 ## D6. What each reading leads to
 
-- **`lever`** for `f40_v15`: the director brings the fund-rule options to the user (a fixed spill rule, an
-  adaptive split, a fund agent) with an ADR. Adoption then needs rebuilt stacks, a read on fresh worlds and
-  the user's decision on the gate's baseline.
-- **`minor` or `none` with `split_binds` or `funding_not_the_limit`:** funding is not what limits these stacks.
-  The located limit left is what producers ask for (EXP-0142: the assembler's blocked inputs within budget and
-  not ordered); the director brings input buying with demand visible upstream to the user.
-- **`size_binds`:** the asks exceed the fund. The director brings the emission's split and the cost of an
-  input unit to the user.
-- **`harmful`:** the rule stays; the side effect is diagnosed first.
-- **The bar and the learned stack disagree:** reported as such; D7 is the first suspect.
+Total, by precedence, per arm (`f40_v15` decides; the bar is reported beside it):
+
+1. **`harmful`:** the rule stays; the side effect is diagnosed first.
+2. **`lever`:** the director brings the fund-rule options to the user (a fixed spill rule, an adaptive split,
+   a fund agent) with an ADR, and names what binds beside it. Adoption then needs rebuilt stacks, a read on
+   fresh worlds and the user's decision on the gate's baseline.
+3. **`minor` or `none`, by what binds:**
+   - `size_binds`: the asks exceed the fund. The director brings the emission's split and the cost of an input
+     unit to the user.
+   - `split_binds`, `funding_not_the_limit` or `overfunding_hurts`: funding is not what limits these stacks.
+     The located limit left is what producers ask for (EXP-0142: the assembler's blocked inputs within budget
+     and not ordered); the director brings input buying with demand visible upstream to the user.
+4. **`undefined`** (fewer than 2 worlds): no branch.
+
+`overfunding_hurts` is also reported on its own under any reading, with the outbid and investment tables: it
+says a larger fund would cost deliveries. The bar and the learned stack disagreeing is reported as such; D7 is
+the first suspect.
 
 ## D7. What the result cannot say
 
