@@ -807,7 +807,7 @@ state of the change were read from the code on 2026-11-30 (adopt-budget-first-fu
 
 ### R2. The roster draft holds the strongest policies
 - Producing side: the 8 baselines, `entity_planner_buyahead_k4` and **`entity_planner_buyahead_k5_rf5`** (the M5
-  producer, the bar of M6's reads). Ordering side: the 11 routers of D1. 10 × 11 = 110 members, R = 5.
+  producer of the hand-written stack in M6's reads). Ordering side: the 11 routers of D1. 10 × 11 = 110 members, R = 5.
 - `mww_keyed` stays out: it is `makeable_weighted_whole` with keyed draws, the same policy under another seed
   scheme. `utwf` stays a diagnostic router.
 - `gate_cli` resolves members from the extra producing table too (today a buy-ahead member raises `KeyError`).
@@ -822,7 +822,7 @@ state of the change were read from the code on 2026-11-30 (adopt-budget-first-fu
   screen (3.2, 10.1, 11.1) and the close (13.1).
 
 ### R4. Sizes are measured again
-Every time in sizing.md was measured under today's rule, and the bar delivers 25 to 35% more units under the
+Every time in sizing.md was measured under today's rule, and the hand-written stack delivers 25 to 35% more units under the
 mechanism. The timing probe is run again under the rule on the worker before the pilot, and the pilot's and the
 screen's stops are set from it by sizing.md's rule (stop = 1.5 × estimate, counted from job start). A run whose
 stop would pass 40 vCPU-h goes to the user first.

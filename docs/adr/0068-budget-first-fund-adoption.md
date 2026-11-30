@@ -9,14 +9,14 @@ ADR-0066 restored the original fund cycle as a diagnostic setting (`fund_mechani
 at the start of the cycle, before it orders, and is spent whole over its orders. Three reads on the same
 world-episodes (EXP-0139's locked selection at TTL 2; 12 producers decide, 42 are reported) now bracket it:
 
-| per episode, 12 producers | the bar `k5_rf5` | the learned stack `f40_v15` |
+| per episode, 12 producers | the hand-written stack `k5_rf5` + MWWk | the learned stack `f40_v15` |
 |---|---:|---:|
 | today's rule (EXP-0143) | 3,391 | 3,894 |
 | spill rule `cutoff_spill` (EXP-0143) | 4,234 | 4,541 |
 | `spend_cutoff`, planner capped at budget ÷ configured cost (EXP-0144) | 3,400 | not applicable |
 | `spend_cutoff`, stacks ordering as they do today (EXP-0144 learned, EXP-0145 bar) | 4,258 | 4,555 |
 
-- With the stacks ordering as they do today the mechanism gains +25% (bar) and +17% (learned stack) over today's
+- With the stacks ordering as they do today the mechanism gains +25% (hand-written stack) and +17% (learned stack) over today's
   rule, in every one of the 48 worlds, equals the spill rule within its floor, and worsens no guard (deaths, run-down,
   starvation). At 42 producers: +35% and +21%.
 - EXP-0144's stop was caused by a planner rule the diagnostic added (asks capped at the budget at configured cost);

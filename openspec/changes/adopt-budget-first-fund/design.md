@@ -37,7 +37,7 @@
 
 The director revises `add-gate-v3` and brings the plan to the user before any v3 experiment runs:
 - its registry draft's worlds carry `fundMechanism: spend_cutoff`; the v2 set stays packaged under today's rule;
-- its roster draft holds the strongest known policies under the rule, the M6 bar (`k5_rf5` producer with MWWk)
+- its roster draft holds the strongest known policies under the rule, the hand-written stack of the M6 reads (`k5_rf5` producer with MWWk)
   included (the user's standing rule that the roster holds the strongest policy);
 - its pilot and screen are re-sized from EXP-0144 / EXP-0145's episode times under the mechanism;
 - which of its parts written for the M4 per-order candidate still apply to the M6 stack.
@@ -48,7 +48,7 @@ Freezing any v3 file stays a human gate.
 - **The rebuild.** The learned stack on feature version `v5` (the market view) with the fund turn deciding the
   split of the budget. ADR-0068 leaves the learning method to the user; the director brings the options when the
   market view is merged.
-- **The independent read.** The rebuilt stack against the bar on `m6-fund-v1` (reserved, never played), by
+- **The independent read.** The rebuilt stack against the hand-written stack on `m6-fund-v1` (reserved, never played), by
   revising the parked `add-fund-rule-confirmation`.
 
 ## Risks

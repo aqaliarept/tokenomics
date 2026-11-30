@@ -4,11 +4,11 @@
 
 On 2026-11-30 the user accepted ADR-0068 with "Внедрять сразу": the budget-first fund (`spend_cutoff`, ADR-0066)
 becomes the rule of new world sets at once, without a fresh-world confirmation first. EXP-0144 and EXP-0145
-measured it on EXP-0139's worlds: with the stacks ordering as they do today it gains +25% (the bar) and +17% (the
+measured it on EXP-0139's worlds: with the stacks ordering as they do today it gains +25% (the hand-written stack) and +17% (the
 learned stack) over today's rule at 12 producers, +35% and +21% at 42, equals the spill rule and worsens no guard.
 
 Today the mechanism is a diagnostic setting, its planner rule (asks capped at the budget at configured cost) is
-still in the code although EXP-0145 showed it to be the cause of EXP-0144's stop, and no world set, bar or stack
+still in the code although EXP-0145 showed it to be the cause of EXP-0144's stop, and no world set, hindsight baseline or stack
 exists under the rule.
 
 ## What Changes
