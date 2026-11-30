@@ -358,3 +358,32 @@ By role and bid kind, `cutoff` → `cutoff_spill`:
   - Env: `artifacts/hetzner_envbuild_ccx33.log`.
 - Only `artifacts/run/episode_rows.jsonl` of the run rows is kept. `rows.live.jsonl` and `segments/` were deleted
   after the local recompute.
+
+## Director addendum (2026-11-30)
+
+**Independent check.** A streaming pass over `artifacts/run/episode_rows.jsonl` (1,440 rows) reproduces, per
+size, arm and rule, the delivered units, the paired per-world difference to `cutoff` and its 3 SE floor
+(12 producers: +647.5 / 262.7 learned, +843.0 / 328.4 bar; 42 producers: +7,346 / 5,583 and +10,039 / 7,125).
+`cutoff_spill` gains in every world: 48 of 48 at 12 producers and 24 of 24 at 42, for each arm.
+
+**My reading** (diagnostic: these worlds were read before; stacks not rebuilt):
+
+1. **The size, in context.** +16.6% / +24.9% delivered units at 12 producers (learned / bar) and +21.7% /
+   +35.0% at 42. A longer order lifetime gave +1.9% / +3.8% (TTL 3, EXP-0139 / EXP-0142). The learned stack's
+   whole lead over the bar under today's rule is 502.7 units per episode, 14.8% of the bar's units.
+2. **Lost units** fall by 25% / 27% at 12 producers and by 38% / 41% at 42.
+3. **The gain grows with tightness.** By ρ tercile, learned stack: +304 / +535 / +1,103 units per episode at
+   12 producers, +610 / +4,247 / +17,429 at 42. Calm and shocked worlds gain alike.
+4. **Nothing above the simple rule.** The ceiling equals the spill on all 48 worlds at 12 producers and within
+   noise at 42; about 30% of the fund is spent with every ask met. On these worlds, for these stacks' asks, an
+   adaptive split or a fund agent has no room over "let unspent tokens fund unmet asks".
+5. **What still loses units under the spill rule.** (b2) stays the largest class (0.52 / 0.55 at 12), now mostly
+   inputs that arrive late (0.65 / 0.61 of b2; lost upstream 0.34 / 0.38); then contention (0.22 / 0.20),
+   outbid (0.18 / 0.17) and capacity (0.07 at 12; 0.16 / 0.14 at 42).
+6. **Side effects to carry forward.** Held stock rises by 46% / 47% at 12 producers. The run-down share rises
+   within its floor (0.375 → 0.401 learned, 0.870 → 0.922 bar; at 42 the bar 0.833 → 0.917). The starvation
+   share about halves.
+7. **The learned stack's lead shrinks** from 502.7 to 307.3 units per episode at 12 producers (still `better`):
+   the bar gains more from funding.
+
+**Not shown.** Fresh worlds; the gate's worlds; rebuilt stacks; a world where the asks exceed the fund.
