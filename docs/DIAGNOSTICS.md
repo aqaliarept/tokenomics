@@ -2382,6 +2382,10 @@ expired bids, the fate of the buyer's input orders placed while they waited; exp
 - **Expired bids are larger and cheaper than completed ones** (EXP-0146: 8.8 units at 6.8 tokens per capacity unit
   against 5.9 at 12.4; expired share 7% to 44% by size): the priority by price works against large orders, because
   a consumer's balance does not grow with its order. A rule question for the user.
+- **Producers hold stock below their inventory limit, and most of it is of products the next cycle's bids do not
+  need** (`director/expired3.py`; EXP-0146: the limit is reached in 3% of producer-cycles, about 60% of held stock
+  does not match, the matching part covers about 80% of the need): the buyer cannot see which product will be asked
+  of it; the inventory limit is not the lever. Points at demand visible upstream (the market view, ADR-0067).
 - **Input orders are delivered in the same cycle and the accepted need is covered, yet orders expire:** not this
   cause; look at capacity held by reservations (DIAGNOSTICS 41).
 

@@ -212,6 +212,11 @@ attributed in proportion to the buyer's input orders for that product placed whi
    34%, delivered earlier and used elsewhere 30%, delivered late 12%, not ordered 17%, lost on price 6%.
 7. **The learned stack** shows the same picture, milder: 58% of the final producers' input orders arrive in the
    same cycle, 7% expire at the supplier, 1,391 units expire.
+8. **The stock that is held is not the stock that is needed** (`director/expired3.py`, end-of-cycle states). The
+   inventory limit is not the cause: stock plus inbound orders reach it in 3% of producer-cycles, and producers hold
+   0.55 to 0.64 of it on average. But about 60% of what an intermediate or final producer holds is of products the
+   next cycle's bids do not need, and the matching part covers about 80% of that need (hand-written stack; learned
+   stack 84 to 86%). Which product will be asked of which producer in the next cycle is not visible to the buyer.
 
 **What changes.** Expiry is not a matter of the consumer order's lifetime. It is a shortfall and delay of
 intermediate products at the final producers, met by an auction that accepts on capacity alone and serves by price.
@@ -221,5 +226,6 @@ Three things the diagnosis points at, none of them proposed here:
 - acceptance and routing that ignore whether the inputs can arrive in time;
 - the consumer's price per unit, which falls with the order's size (a domain rule, the user's call).
 
-**Not diagnosed:** why the intermediate suppliers do not hold the raw inputs ahead (point 6 lists the fates, not the
-reason); 42 producers; replicate 1. DIAGNOSTICS 45.
+**Not diagnosed:** how much of the mismatch of point 8 a buyer could remove with the demand visible upstream (the
+market view's derived demand, ADR-0067; EXP-0141 found the same class leading under the earlier fund rule); 42
+producers; replicate 1. DIAGNOSTICS 45.
