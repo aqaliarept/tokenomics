@@ -62,7 +62,10 @@ ARMS = (K5,)  # D9: the bar only
 SIZES, DECIDING_SIZE = bf.SIZES, bf.DECIDING_SIZE
 KEPT, HORIZONS, REPLICATES_AT = dict(bf.KEPT), dict(bf.HORIZONS), dict(bf.REPLICATES_AT)
 TWIN_WORLDS, TWIN_REPLICATE = 4, 0  # D9: twins on the first 4 kept worlds per size
-CAP_FIELD, CAP_OFF_CALLS, CAP_ON_CALLS, ROLE_FIELD = "bf_cap", "bf_cap_off_calls", "bf_cap_on_calls", "bf_role"
+CAP_FIELD, ROLE_FIELD = "bf_cap", "bf_role"
+BUDGET_OFF, FIT_OFF, BUDGET_ON, FIT_ON = "budget_off", "fit_off", "budget_on", "fit_on"
+CALL_NAMES = (BUDGET_OFF, FIT_OFF, BUDGET_ON, FIT_ON)
+CALL_FIELDS = {n: f"bf_cap_{n}_calls" for n in CALL_NAMES}
 CAPPED_PREFIX = "capped:"  # MECH_FIELD of a capped reference replay: "capped:spend_cutoff"
 OFF, ON = "off", "on"
 REF_SALT = "m6-fund-budget-first-cap-reference-v1"
@@ -81,7 +84,7 @@ RUN_FORMAT, READING_FORMAT, EXIT_FORMAT, REFS_FORMAT = (
 INVALID, INVALID_EXIT, ERROR_EXIT = ir.INVALID, ir.INVALID_EXIT, 1
 UNDEFINED, NOT_PLAYED = ir.UNDEFINED, ir.NOT_PLAYED
 PREREG_V36_PATH = Path(__file__).resolve().parent / "registry" / "m6_prereg_v36.json"
-PREREG_V36_SHA256: str | None = "0aaa5f42d5e8eb99e5224d321f8ffdc48fa5ff09bcf08573eda04138c830b4d8"
+PREREG_V36_SHA256: str | None = "59ae57ca0757bd6743839e8e83d37c971704a08a01b333e010818e7e0e4527bc"
 PREREG_FORMAT = "m6-prereg-v36"
 GAINS, LEVEL, LOSES = fr.GAINS, fr.LEVEL, fr.LOSES
 LEVER, HARMFUL = fr.LEVER, fr.HARMFUL
@@ -122,35 +125,34 @@ D8 = ("The uncapped planner asks without regard to its budget, as the learned st
 
 # --- the cap switch (D9) ---
 
-_CALLS: dict[str, int] = {OFF: 0, ON: 0}
-
-
 @contextlib.contextmanager
 def _capped(cap: str) -> Iterator[dict[str, int]]:
     """The planner's budget for the job: `off` swaps `eval.baselines.planner_funding_budget` for the whole fund and
-    `fit_investments` for the identity (the planner as under today's rule); `on` keeps both and counts their calls. The
-    counts are read during the job (the row's proof); the module attributes are restored in a `finally`."""
+    `fit_investments` for the identity (the planner as under today's rule); `on` wraps both originals. Each of the four
+    is counted on its own during the job (the row's proof); the module attributes are restored in a `finally`. Under
+    `off` an original is unreachable through the module: only a reference captured before the swap could call it, and
+    no planner holds one (the four planner closures look both names up at call time)."""
     from ..eval import baselines as bl
 
     if cap not in (OFF, ON):
         raise ValueError(f"unknown cap state {cap!r}")
     budget, fit = bl.planner_funding_budget, bl.fit_investments
-    calls = {OFF: 0, ON: 0}
+    calls = dict.fromkeys(CALL_NAMES, 0)
 
     def budget_off(system: Any, pid: str) -> Any:
-        calls[OFF] += 1
+        calls[BUDGET_OFF] += 1
         return system.investment_fund
 
     def fit_off(system: Any, pid: str, cmd: Any, mechanics: Any) -> Any:
-        calls[OFF] += 1
+        calls[FIT_OFF] += 1
         return cmd
 
     def budget_on(system: Any, pid: str) -> Any:
-        calls[ON] += 1
+        calls[BUDGET_ON] += 1
         return budget(system, pid)
 
     def fit_on(system: Any, pid: str, cmd: Any, mechanics: Any) -> Any:
-        calls[ON] += 1
+        calls[FIT_ON] += 1
         return fit(system, pid, cmd, mechanics)
 
     bl.planner_funding_budget, bl.fit_investments = (budget_off, fit_off) if cap == OFF else (budget_on, fit_on)
@@ -161,12 +163,14 @@ def _capped(cap: str) -> Iterator[dict[str, int]]:
 
 
 def cap_seen(calls: Mapping[str, int]) -> str:
-    """The cap state a job proves: `off` / `on` when only that version was called, else `none` / `mixed`."""
-    if calls[OFF] and not calls[ON]:
+    """The cap state a job proves: `off` when both replacements were called and neither original, `on` when both
+    originals were called and neither replacement; anything else (one function only, a mix, no call) is `invalid`."""
+    off, on = (calls[BUDGET_OFF], calls[FIT_OFF]), (calls[BUDGET_ON], calls[FIT_ON])
+    if all(off) and not any(on):
         return OFF
-    if calls[ON] and not calls[OFF]:
+    if all(on) and not any(off):
         return ON
-    return "mixed" if calls[OFF] else "none"
+    return "invalid"
 
 
 def play_cap_job(job: Mapping[str, Any]) -> dict[str, str]:
@@ -181,7 +185,7 @@ def play_cap_job(job: Mapping[str, Any]) -> dict[str, str]:
     with _capped(cap) as calls:
         row = bf.play_budget_job(inner)
     return {**row, MECH_FIELD: str(job[MECH_FIELD]), KIND_FIELD: str(job[KIND_FIELD]), ROLE_FIELD: role,
-            CAP_FIELD: cap_seen(calls), CAP_OFF_CALLS: str(calls[OFF]), CAP_ON_CALLS: str(calls[ON])}
+            CAP_FIELD: cap_seen(calls), **{CALL_FIELDS[n]: str(calls[n]) for n in CALL_NAMES}}
 
 
 # --- the jobs ---
@@ -210,14 +214,13 @@ def reference_jobs(reads: Sequence[Mapping[str, Any]], local: bool = False) -> l
     """D9's replays: per size one `spend_cutoff` reading world-episode (sha256(salt | key) order) replayed with the cap
     on, to equal its EXP-0144 row. `local` (a dry run off the registered horizon, where EXP-0144 and EXP-0143 have no
     rows): the capped replay of every reading job and the v35 driver's local rule references."""
-    base = [j for j in reads]
     out: list[dict[str, Any]] = []
     picks: list[Mapping[str, Any]] = []
     if local:
-        picks = base
+        picks = list(reads)
     else:
         for s in SIZES:
-            cand = [j for j in base if int(j["size"]) == s and j[MECH_FIELD] == SPEND_CUTOFF]
+            cand = [j for j in reads if int(j["size"]) == s and j[MECH_FIELD] == SPEND_CUTOFF]
             if cand:
                 picks.append(min(cand, key=lambda j: hashlib.sha256("|".join([REF_SALT, *key(j)]).encode()).hexdigest()))
     for j in picks:
@@ -225,7 +228,7 @@ def reference_jobs(reads: Sequence[Mapping[str, Any]], local: bool = False) -> l
                     MECH_FIELD: CAPPED_PREFIX + str(j[MECH_FIELD]), KIND_FIELD: REF_KIND, ROLE_FIELD: "capped",
                     CAP_FIELD: ON, "bf_twin": False, "bf_record": False})
     if local:
-        for j in bf.reference_jobs(list(base), local=True):
+        for j in bf.reference_jobs(list(reads), local=True):
             out.append({**j, ROLE_FIELD: "rule", CAP_FIELD: ON})
     return out
 
@@ -369,10 +372,10 @@ def verdict(effect: str, today: Mapping[str, Any], patch: str) -> dict[str, Any]
     """D9's verdict from the cap effect's label, the uncapped reading against today's rule (with its guards) and
     against the spill."""
     worse = list(today.get("guards", {}).get("worse", []))
-    if UNDEFINED in (effect, today.get("reading"), patch) or NOT_PLAYED in (effect, today.get("reading"), patch):
-        v = UNDEFINED
-    elif effect in (LEVEL, LOSES):
+    if effect in (LEVEL, LOSES):  # D9: reading 1 alone decides this branch
         v = CAP_NOT_CAUSE
+    elif UNDEFINED in (effect, today.get("reading"), patch) or NOT_PLAYED in (effect, today.get("reading"), patch):
+        v = UNDEFINED
     elif patch in (MATCHES_PATCH, ABOVE_PATCH) and not worse:
         v = CAP_IS_CAUSE
     else:
@@ -839,10 +842,23 @@ def driver_fingerprint() -> str:
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()
 
 
+def planner_fingerprint() -> str:
+    """The planner code the uncapped bar runs that v35 does not fingerprint: the bar's policy and its helpers in
+    `eval/baselines.py` (`fit_investments` included; `planner_funding_budget` is v35's) and `domain/producer_planner.py`
+    whole."""
+    from ..domain import producer_planner as pp
+    from ..eval import baselines as bl
+
+    return ir._sources([bl.fit_investments, bl.producing_entity_planner_buyahead_rf, bl.plan_reservations_first,
+                        bl.blocked_shortfall, bl.over_sustainable_max, bl.over_sustainable_max_exact,
+                        bl.buyahead_view, bl._with_inbound, bl._action_from_producing_command]) + ":" + bf._files(
+                            Path(pp.__file__))
+
+
 def code_fingerprints() -> dict[str, str]:
     src = ir._sources
     return {"driver": driver_fingerprint(), "jobs": job_fingerprint(),
-            "cap": src([_capped, cap_seen, play_cap_job]),
+            "cap": src([_capped, cap_seen, play_cap_job]) + ":" + planner_fingerprint(),
             "validity": src([Reducer, reduce_rows, input_problems, load_capped, real_problems, prereg_problems,
                              earlier_pin_problems, run_references, reuse_references, run, evaluate, recompute]),
             "readings": src([verdict, mechanism_cell, build_readings, bf.mechanism_reading, bf.patch_reading,

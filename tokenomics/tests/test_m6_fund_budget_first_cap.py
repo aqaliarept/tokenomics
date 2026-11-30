@@ -82,16 +82,39 @@ def test_the_cap_off_swaps_both_functions_counts_and_restores_them_after_an_erro
     with pytest.raises(RuntimeError), c._capped(c.OFF) as calls:
         assert bl.planner_funding_budget(S(), "p") == 777  # the whole fund, not the budget
         assert bl.fit_investments(S(), "p", "cmd", None) == "cmd"  # the identity
-        assert calls == {c.OFF: 2, c.ON: 0} and c.cap_seen(calls) == c.OFF
+        assert calls == {c.BUDGET_OFF: 1, c.FIT_OFF: 1, c.BUDGET_ON: 0, c.FIT_ON: 0} and c.cap_seen(calls) == c.OFF
         raise RuntimeError("the job fails")
     assert (bl.planner_funding_budget, bl.fit_investments) == (budget, fit)
     with c._capped(c.ON) as calls:
         assert bl.planner_funding_budget(S(), "p") == 5  # the cap as EXP-0144 played it
+    assert c.cap_seen(calls) == "invalid"  # only one original called: not proven on
+    with c._capped(c.ON) as calls:
+        bl.planner_funding_budget(S(), "p")
+        bl.fit_investments(object(), "p", "cmd", None)  # no producer_budget: returned as is
     assert c.cap_seen(calls) == c.ON and (bl.planner_funding_budget, bl.fit_investments) == (budget, fit)
-    assert c.cap_seen({c.OFF: 0, c.ON: 0}) == "none" and c.cap_seen({c.OFF: 1, c.ON: 1}) == "mixed"
+    assert c.cap_seen(dict.fromkeys(c.CALL_NAMES, 0)) == "invalid"
     with pytest.raises(ValueError):
         with c._capped("maybe"):
             pass
+
+
+def test_a_job_with_only_one_function_swapped_is_invalid() -> None:
+    """Review 3.1 fix 1: the budget replaced but `fit_investments` left as the original (as a policy holding a
+    reference to it would call it): the row is not proven off, and the reducer rejects it."""
+    original_fit = bl.fit_investments
+
+    class S:
+        investment_fund = 9
+
+    with c._capped(c.OFF) as calls:
+        bl.fit_investments = original_fit  # the second swap undone
+        bl.planner_funding_budget(S(), "p")
+        bl.fit_investments(S(), "p", "cmd", None)
+    assert calls[c.BUDGET_OFF] == 1 and calls[c.FIT_OFF] == 0 and c.cap_seen(calls) == "invalid"
+    assert bl.fit_investments is original_fit
+    rows, jobs, capped, rules = _good()
+    assert "cap state is not their job's" in _problems([{**rows[0], c.CAP_FIELD: c.cap_seen(calls)}, *rows[1:]], jobs,
+                                                       capped, rules)
 
 
 # --- the verdict (D9) ---
@@ -131,6 +154,16 @@ def test_cap_not_cause_when_the_cap_effect_is_level_or_loses(effect: float) -> N
     d = _verdict(_cell(c.SPEND_CUTOFF, _up(20 + effect), seed=3), capped, _refs())
     assert d["readings"]["12"][c.SPEND_CUTOFF]["cap_effect"]["reading"] == (c.LEVEL if effect == 0 else c.LOSES)
     assert d["verdict"] == c.CAP_NOT_CAUSE and d["leads_to"] == c.LEADS[c.CAP_NOT_CAUSE]
+
+
+def test_a_level_cap_effect_is_cap_not_cause_even_when_another_reading_is_undefined() -> None:
+    """Review 3.1 fix 2: reading 1 level or loses decides `cap_not_cause` before any undefined check."""
+    today = {"reading": c.UNDEFINED, "guards": {"worse": []}}
+    assert c.verdict(c.LEVEL, today, c.UNDEFINED)["verdict"] == c.CAP_NOT_CAUSE
+    assert c.verdict(c.LOSES, today, c.NOT_PLAYED)["verdict"] == c.CAP_NOT_CAUSE
+    assert c.verdict(c.GAINS, today, c.MATCHES_PATCH)["verdict"] == c.UNDEFINED
+    assert c.verdict(c.UNDEFINED, {"reading": c.LEVER, "guards": {"worse": []}}, c.MATCHES_PATCH)["verdict"] == (
+        c.UNDEFINED)
 
 
 def test_fewer_than_two_worlds_is_undefined_and_spend_receipts_never_decides() -> None:
@@ -184,7 +217,7 @@ def test_failed_duplicate_foreign_missing_and_other_horizon_rows() -> None:
 
 def test_a_reading_row_whose_cap_was_not_off_is_invalid() -> None:
     rows, jobs, capped, rules = _good()
-    for state in (c.ON, "mixed", "none"):
+    for state in (c.ON, "invalid"):
         assert "cap state is not their job's" in _problems([{**rows[0], c.CAP_FIELD: state}, *rows[1:]], jobs, capped,
                                                            rules)
 
@@ -193,7 +226,8 @@ def test_a_capped_replay_must_be_capped_and_equal_its_exp0144_row() -> None:
     _, _, capped, rules = _good()
     src = next(iter(capped.values()))
     replay = {**src, c.MECH_FIELD: c.CAPPED_PREFIX + c.SPEND_CUTOFF, c.KIND_FIELD: c.REF_KIND, c.ROLE_FIELD: "capped",
-              c.CAP_FIELD: c.ON, bf.MECH_IN_FORCE: c.SPEND_CUTOFF, "seconds": "9.9", c.CAP_ON_CALLS: "288"}
+              c.CAP_FIELD: c.ON, bf.MECH_IN_FORCE: c.SPEND_CUTOFF, "seconds": "9.9",
+              c.CALL_FIELDS[c.BUDGET_ON]: "144", c.CALL_FIELDS[c.FIT_ON]: "144"}
     job = {**_job(replay, role="capped")}
     assert _problems([replay], [job], capped, rules) == ""
     assert "capped replays that differ" in _problems([{**replay, "units": "2.0"}], [job], capped, rules)
@@ -324,7 +358,25 @@ def test_a_dry_run_is_valid_with_the_cap_off_and_recompute_matches(tmp_path: Pat
     assert doc["status"] == "valid" and doc["events"] is True and doc["references"] == c.LOCAL_REFS
     rows = [json.loads(x) for x in (out / c.ROWS_FILE).read_text().splitlines()]
     reads = [r for r in rows if r[c.ROLE_FIELD] == "read"]
-    assert len(reads) == 4 and all(r[c.CAP_FIELD] == c.OFF and int(r[c.CAP_OFF_CALLS]) > 0 for r in reads)
+    assert len(reads) == 4 and all(r[c.CAP_FIELD] == c.OFF and int(r[c.CALL_FIELDS[c.BUDGET_OFF]]) > 0
+                                   and int(r[c.CALL_FIELDS[c.FIT_OFF]]) > 0 for r in reads)
     assert all(r[c.CAP_FIELD] == c.ON for r in rows if r[c.ROLE_FIELD] == "capped")
     assert doc["readings"]["12"][c.SPEND_CUTOFF]["status"] == "read"
     assert c.recompute(out, exp0144=EXP0144, exp0143=EXP0143) == 0
+
+
+@pytest.mark.skipif(not HAVE_ROWS, reason="EXP-0144's / EXP-0143's rows are not lfs-pulled")
+def test_a_two_worker_spawned_dry_run_plays_every_reading_job_with_the_cap_off(tmp_path: Path) -> None:
+    """Review 3.1 fix 4: the swap runs inside each spawned worker (one job at a time), not only in the parent."""
+    pytest.importorskip("duckdb")
+    if c.bf.usable_vcpu() < 2:
+        pytest.skip("needs 2 usable vCPU")
+    out = tmp_path / "run"
+    assert c.run(out, exp0144=EXP0144, exp0143=EXP0143, workers=2, dry_run=True, worlds={12: 1}, horizon=4,
+                 episodes=1, mechanisms=[c.SPEND_CUTOFF], upload=str(tmp_path / "bucket" / "cap-2w"),
+                 segment_rows=2) == 0
+    rows = [json.loads(x) for x in (out / c.ROWS_FILE).read_text().splitlines()]
+    reads = [r for r in rows if r[c.ROLE_FIELD] == "read"]
+    assert len(reads) == 2 and all(r[c.CAP_FIELD] == c.OFF for r in reads)
+    assert all(r[c.CAP_FIELD] == c.ON for r in rows if r[c.ROLE_FIELD] == "capped")
+    assert json.loads((out / c.READING_FILE).read_text())["status"] == "valid"
