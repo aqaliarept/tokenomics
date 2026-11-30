@@ -150,3 +150,22 @@ Files:
 - `artifacts/watchdog.log` and its sha256 lists, `artifacts/recompute_worker.log`.
 
 The driver's `RESULT.md` skeleton was replaced by this file.
+
+## Director's addendum (2026-11-30): own check from the rows
+
+Recomputed from `artifacts/run/episode_rows.jsonl` (1,440 rows) without the driver: units per stack and lifetime,
+the per-world paired differences with their 3 SE noise floors, deaths, the guards' shares and the edge. Every number
+equals the tables above.
+
+- **The deaths are one world-episode.** Both deaths at TTL 3 and both at TTL 4 are the shocked world
+  `ws-m6-ttl-v1-12-0009`, episode `1825061909`, replicates 0 and 1 (the hand-written stack). At TTL 2 that
+  world-episode survives. The deaths guard therefore fires on one world of 48.
+- **The reading does not rest on that guard.** At TTL 3, which decides, both stacks are below the 0.05 line
+  (+3.4% and +2.4%) with or without it. Only the hand-written stack's `minor` at TTL 4 (+5.5%) is the guard's doing.
+- **The gain is real and spread wide:** 47 of 48 worlds gain for the hand-written stack and 48 of 48 for the learned
+  stack, at both lifetimes.
+- **What this read does not test:** the user's direction of the same day, a lifetime chosen by the producing agent
+  per order (`/srv/research/tokenomics/docs/world-assumptions.md`, "Direction set by the user", point 4). One longer
+  lifetime for every order is another lever than an urgent order placed with a short one.
+- **Next (D5's branch, the director):** the expired consumer units diagnosed from this run's events, before any
+  other lever is proposed.
