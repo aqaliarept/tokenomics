@@ -135,6 +135,17 @@ In this order; nothing below is planned as a change yet.
 3. **Then finished-goods stock:** a producer may make a product without an order and hold it. New domain code and an
    ADR (today products are made to order only, `domain/producing_agent.py:217-228`).
 
+4. **Order lifetimes that differ** (added by the user the same day; its place in the order is not set): orders
+   with different TTLs, and the lifetime settable for producers and for consumers. Today one world value
+   (`order_ttl`) is handed to every order and, as the reservation lifetime, to every producer
+   (`domain/system.py:449, 465`). An `Order` already carries its own `ttl`, the event record stores it per order and
+   agents see each order's remaining lifetime (ADR-0061), so the missing parts are the configuration (per consumer,
+   per producer) and a reservation that follows its order's lifetime instead of the producer-wide constant
+   (`domain/producing_agent.py`, six comparisons). New domain code and an ADR; `System.__init__` is pinned by v32 and
+   v33, so it comes with the fold of ADR-0068 point 4 or as a subclass. The director's reading: a world setting per
+   actor, not a decision an agent takes per order; whether a producer's input orders and investment orders take
+   separate lifetimes is settled when the change is written.
+
 ## Which of these bear on the present findings
 
 - **Consumer prices carry no preference.** Every consumer spends its whole equal balance on one order, so the
