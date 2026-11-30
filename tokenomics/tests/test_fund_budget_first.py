@@ -3,15 +3,17 @@
 `test_domain_events.py`'s GOLDEN, run beside this file); budgets at the start of the cycle summing to the fund; the
 first cycle's equal split; `spend_cutoff`'s 1 / N without price history and a budget for a producer without asks;
 `spend_receipts`' floor and average; the spread (whole, above a target when the budget allows, 0 = unfunded); the
-planner trimming its asks to its budget; the record; a deep-copied system stepped apart; validation. Hand-written
+planner handed the whole fund (ADR-0068: no cap) and the golden rows of the edited path; the record; a deep-copied system stepped apart; validation. Hand-written
 stacks, 12 producers, no torch."""
 
 from __future__ import annotations
 
 import copy
+import json
 import math
 from dataclasses import dataclass, replace
 from fractions import Fraction
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -254,79 +256,59 @@ def test_an_ask_granted_zero_expires_unfunded(mechanism: str) -> None:
     assert all(resolved.get(o) == "expired" for o in zero)
 
 
-# --- the planner gets its budget ---
+# --- the planner orders as today: no cap (ADR-0068, adopt-budget-first-fund D1.1) ---
 
 
 @pytest.mark.parametrize("mechanism", FUND_MECHANISMS)
-def test_planner_receives_its_budget_and_trims_its_asks(mechanism: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Over a played episode of entity_planner, every command's funded cost fits the budget the planner was handed
-    (the producer's own), and some command is smaller than the planner would have asked unconstrained."""
+def test_the_planner_gets_the_whole_fund_under_every_mechanism(mechanism: str) -> None:
+    """The cap of ADR-0066's ruling 6 is removed: the planner is handed the whole fund, as under today's rule, and
+    `fit_investments` is gone."""
     s = build_system(_cfg(mechanism))
     pid = next(iter(s.producing_agents))
-    assert bl.planner_funding_budget(s, pid) == s.producer_budget(pid)
-    orig = bl.plan_producer_command
-    seen: list[tuple[float, float, float]] = []
-
-    def cost(view: Any, kw: dict[str, Any], cmd: Any) -> float:
-        rc = next((r.restore_cost for r in view.capacity_rows if r.restore_cost > 0), 0)
-        uc = next((r.upgrade_cost for r in view.capacity_rows if r.upgrade_cost > 0), 0)
-        return (sum(cmd.replenishments.values()) * float(kw.get("replenish_cost_per_unit") or 0)
-                + rc * cmd.do_restoration + uc * cmd.do_upgrade
-                + float(kw.get("inventory_expansion_cost") or 0) * cmd.do_inventory_expansion)
-
-    def spy(view: Any, **kw: Any) -> Any:
-        cmd = orig(view, **kw)
-        free = orig(view, **{**kw, "funding_budget": 10 ** 9})
-        seen.append((float(kw["funding_budget"]), cost(view, kw, cmd), cost(view, kw, free)))
-        return cmd
-
-    monkeypatch.setattr(bl, "plan_producer_command", spy)
-    _play(_cfg(mechanism, seed=4, regime="shocked"), horizon=20, producer="entity_planner")
-    assert seen and all(c <= b for b, c, _ in seen)
-    assert any(c < f for _, c, f in seen)
+    assert bl.planner_funding_budget(s, pid) is s.investment_fund
+    assert not hasattr(bl, "fit_investments")
 
 
-@pytest.mark.parametrize("mechanism", FUND_MECHANISMS)
-@pytest.mark.parametrize("seed, regime", [(4, "shocked"), (3, "calm")])
-def test_the_bar_asks_within_its_budget(mechanism: str, seed: int, regime: str) -> None:
-    """Ruling 6, end to end on the bar (k5_rf5 + round robin): no producer-cycle whose asks at cost (inputs and
-    investments) exceed its budget."""
-    env = _play(_cfg(mechanism, seed=seed, regime=regime), horizon=30, rec=True)
-    budget = {(b.cycle, b.producer): b.budget for b in _rows(env, ev.FundBudgetRow)}
-    asked: dict[tuple[int, str], int] = {}
-    kinds: set[str] = set()
-    for g in _rows(env, ev.FundGrantRow):
-        assert g.asked is not None
-        asked[(g.cycle, g.producer)] = asked.get((g.cycle, g.producer), 0) + g.asked
-        kinds.add(g.kind)
-    assert asked and kinds == {"replenishment", "investment"}
-    assert [k for k, v in asked.items() if v > budget[k]] == []
+def test_the_bar_asks_past_its_budget_without_the_cap() -> None:
+    """End to end on the bar (k5_rf5 + round robin): with the cap gone some producer-cycle's asks at cost exceed its
+    budget under each mechanism (EXP-0145: 17% / 8% of producer-cycles at 12 producers); the spread still grants
+    each producer its budget whole."""
+    for mechanism in FUND_MECHANISMS:
+        env = _play(_cfg(mechanism, seed=4, regime="shocked"), horizon=30, rec=True)
+        budget = {(b.cycle, b.producer): b.budget for b in _rows(env, ev.FundBudgetRow)}
+        asked: dict[tuple[int, str], int] = {}
+        for g in _rows(env, ev.FundGrantRow):
+            asked[(g.cycle, g.producer)] = asked.get((g.cycle, g.producer), 0) + (g.asked or 0)
+        assert [k for k, v in asked.items() if v > budget[k]], mechanism
 
 
-def test_fit_investments_drops_what_no_longer_fits_and_is_a_no_op_unset() -> None:
-    from tokenomics.domain.producing_agent import ProducingAgentCommand
-    from tokenomics.env.spaces import ProducerMechanics
+# --- golden rows: the edited path equals EXP-0145's swapped path (adopt-budget-first-fund 1.1) ---
 
-    @dataclass
-    class _Sys:
-        b: int
+GOLDEN = Path(__file__).resolve().parent / "fixtures" / "budget_first_golden.json"
+_TIMING = ("seconds", "finished_at", "stage")
 
-        def producer_budget(self, pid: str) -> int:
-            return self.b
 
-    mech = ProducerMechanics(replenish_cost_per_unit=2.0, restoration_cost=10.0, upgrade_cost=30.0,
-                             inventory_expansion_increases=5, inventory_expansion_cost=20.0)
-    cmd = ProducingAgentCommand(True, True, True, {1: 5})  # 10 + 10 + 30 + 20 = 70
-    plain = build_system(_cfg(None))
-    assert bl.fit_investments(plain, "p", cmd, mech) is cmd
-    assert bl.fit_investments(_Sys(70), "p", cmd, mech) is cmd
-    out = bl.fit_investments(_Sys(55), "p", cmd, mech)  # 35 left: upgrade fits (5 left), expansion not
-    assert (out.do_restoration, out.do_upgrade, out.do_inventory_expansion) == (True, True, False)
-    out = bl.fit_investments(_Sys(45), "p", cmd, mech)  # upgrade no longer fits, expansion still does
-    assert (out.do_upgrade, out.do_inventory_expansion) == (False, True)
-    out = bl.fit_investments(_Sys(15), "p", cmd, mech)
-    assert (out.do_restoration, out.replenishments, out.do_upgrade, out.do_inventory_expansion) == (True, {1: 5},
-                                                                                                    False, False)
+def _golden_cases() -> list[tuple[int, str]]:
+    return [(int(r["size"]), str(r["mechanism"])) for r in json.loads(GOLDEN.read_text())["rows"]]
+
+
+@pytest.mark.parametrize("size, mechanism", _golden_cases())
+def test_golden_rows(size: int, mechanism: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The bar (k5_rf5 + MWWk), horizon 12, the first kept world of EXP-0139's selection, at 12 and 42 producers.
+    `spend_cutoff`: the rows recorded before the cap was removed through EXP-0145's swapped path
+    (`m6_fund_budget_first_cap.play_cap_job`, cap off) equal the edited code's. `unset`: today's rows, unchanged."""
+    from tokenomics.eval import routing_audit as ra
+    from tokenomics.train import m6_ttl_read as tr
+
+    doc = json.loads(GOLDEN.read_text())
+    rec = next(r for r in doc["rows"] if int(r["size"]) == size and r["mechanism"] == mechanism)
+    if mechanism != "unset":
+        original = ra.job_config
+        monkeypatch.setattr(ra, "job_config", lambda job: replace(original(job), fund_mechanism=mechanism))
+    row = tr._stamped(tr.play_ttl_job, rec["job"])
+    got = {k: v for k, v in row.items() if k not in _TIMING}
+    want = {k: v for k, v in rec["row"].items() if k not in _TIMING}
+    assert sorted(k for k in set(got) | set(want) if got.get(k) != want.get(k)) == []
 
 # --- the record and the copy ---
 

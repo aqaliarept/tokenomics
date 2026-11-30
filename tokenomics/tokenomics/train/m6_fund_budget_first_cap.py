@@ -1,4 +1,7 @@
-"""The stop's diagnosis (add-budget-first-fund-diagnostic, design.md D9, task 3.1): is the bar's planner cap, not the
+"""RETIRED (v36, ADR-0068, adopt-budget-first-fund D1.2): the planner cap this driver pins was removed;
+real runs and recomputes refuse at HEAD (`train/retired.py`). EXP-0145 reproduces at its run commit 417ecd40.
+
+The stop's diagnosis (add-budget-first-fund-diagnostic, design.md D9, task 3.1): is the bar's planner cap, not the
 budget-first mechanism, the cause of EXP-0144's `stop`?
 
 Under a mechanism the bar's planner caps its asks at budget ÷ the configured cost per unit and drops an investment
@@ -46,6 +49,7 @@ from typing import Any, NoReturn
 from . import m6_fund_budget_first as bf
 from . import m6_fund_rule as fr
 from . import m6_indep_read as ir
+from . import retired as rt
 from . import m6_slack_read as sr
 from . import m6_supply_ttl as st
 from . import m6_ttl_read as tr
@@ -518,7 +522,27 @@ def _write_result(out: Path, doc: Mapping[str, Any]) -> None:
 # --- refusals, pins ---
 
 
+RETIRED_VERSION = "v36"  # ADR-0068 retired v36 (adopt-budget-first-fund D1.2); registry/retired.json
+
+
+def retired_refusal() -> None:
+    """Every mode refuses at HEAD, dry runs included: the cap this ablation switches off no longer exists."""
+    if rt.record(RETIRED_VERSION) is not None:
+        raise ValueError(rt.refusal(RETIRED_VERSION))
+
+
 def prereg_problems() -> list[str]:
+    """v36 is retired (ADR-0068): its pin check passes only through its retirement record."""
+    retired = rt.pin_problems(RETIRED_VERSION, PREREG_V36_PATH, PREREG_V36_SHA256)
+    if retired is not None:
+        return retired
+    try:
+        return _live_prereg_problems()
+    except Exception as exc:  # noqa: BLE001 - the pinned code is gone (fit_investments deleted)
+        return [f"v36 cannot be checked against the code: {type(exc).__name__}: {exc}"]
+
+
+def _live_prereg_problems() -> list[str]:
     if not PREREG_V36_SHA256:
         return ["no pinned m6_prereg_v36.json (task 3.1: freeze and pin it)"]
     if sr._sha(PREREG_V36_PATH) != PREREG_V36_SHA256:
@@ -588,6 +612,7 @@ def run_references(out_dir: str | Path, *, exp0144: str | Path, exp0143: str | P
                    log: Callable[[str], None] = print) -> int:
     """`--mode references`: D9's capped replays alone and first; exit 0 when each equals its EXP-0144 row, 2 when not
     (or on a failure); `references.json` holds the rows and the pins `run` reuses them under."""
+    retired_refusal()
     filters = bf._filters(worlds=worlds, horizon=horizon, episodes=episodes, replicates=replicates,
                           mechanisms=mechanisms, events=events)
     _guard_inputs(dry_run, exp0144, exp0143, source_commit, filters, None, False)
@@ -648,6 +673,7 @@ def run(out_dir: str | Path, *, exp0144: str | Path, exp0143: str | Path, worker
         job_fn: JobFn = play_cap_job, segment_rows: int = 0, log: Callable[[str], None] = print) -> int:
     """The ablation end to end, resumable blind: references and twins first, the recording cut after every phase as
     the v35 driver's, the rest, the dataset and its manifest, validity, readings. Exit 0 valid, 2 invalid."""
+    retired_refusal()
     filters = bf._filters(worlds=worlds, horizon=horizon, episodes=episodes, replicates=replicates,
                           mechanisms=mechanisms, events=events)
     out = Path(out_dir)
@@ -801,6 +827,7 @@ def _finish(out: Path, jobs: Sequence[Mapping[str, Any]], exp0144: str | Path, e
 
 def recompute(out_dir: str | Path, *, exp0144: str | Path, exp0143: str | Path, dataset_dir: str | Path | None = None,
               log: Callable[[str], None] = print) -> int:
+    retired_refusal()
     out = Path(out_dir)
     recorded = json.loads((out / READING_FILE).read_text())
     pins = json.loads((out / RUN_FILE).read_text())
@@ -906,6 +933,7 @@ def registered_prereg_v36() -> dict[str, Any]:
 
 
 def freeze(exp0144: str | Path, exp0143: str | Path, path: Path | None = None) -> str:
+    retired_refusal()
     p = input_problems(exp0144, exp0143)
     if p:
         raise ValueError("cannot freeze v36: " + "; ".join(p))

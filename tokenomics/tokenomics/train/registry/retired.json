@@ -1,0 +1,24 @@
+{
+ "format": "prereg-retired-v1",
+ "note": "Pre-registrations whose pinned code a later decision removed. A retired version is never re-frozen; its pin check passes only through this record, and its driver refuses real runs and recomputes at HEAD. Check out the run commit to reproduce the experiment.",
+ "versions": {
+  "v35": {
+   "decision": "ADR-0068",
+   "driver": "tokenomics.train.m6_fund_budget_first",
+   "experiment": "EXP-0144",
+   "prereg_file": "m6_prereg_v35.json",
+   "prereg_sha256": "f69557c2075b7d4df862aff2bf89e8f5eed91825f7bea86b15241dce18b54afd",
+   "reason": "adopt-budget-first-fund D1.2: the hand-written planner's budget cap (ADR-0066 D1.3 + ruling 6) that v35 fingerprints was removed",
+   "run_commit": "7a0874a6ec2fc654ee08fc257b3b5f1ea5b09c43"
+  },
+  "v36": {
+   "decision": "ADR-0068",
+   "driver": "tokenomics.train.m6_fund_budget_first_cap",
+   "experiment": "EXP-0145",
+   "prereg_file": "m6_prereg_v36.json",
+   "prereg_sha256": "59ae57ca0757bd6743839e8e83d37c971704a08a01b333e010818e7e0e4527bc",
+   "reason": "adopt-budget-first-fund D1.2: the cap the ablation switched off no longer exists (fit_investments deleted, planner_funding_budget the whole fund)",
+   "run_commit": "417ecd4076251878b1f40c63b9046dcbc8f47783"
+  }
+ }
+}

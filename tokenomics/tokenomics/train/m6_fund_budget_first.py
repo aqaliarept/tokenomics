@@ -1,4 +1,7 @@
-"""The budget-first fund diagnostic (add-budget-first-fund-diagnostic, task 1.2): EXP-0143's world-episodes at TTL 2
+"""RETIRED (v35, ADR-0068, adopt-budget-first-fund D1.2): the planner cap this driver pins was removed;
+real runs and recomputes refuse at HEAD (`train/retired.py`). EXP-0144 reproduces at its run commit 7a0874a6.
+
+The budget-first fund diagnostic (add-budget-first-fund-diagnostic, task 1.2): EXP-0143's world-episodes at TTL 2
 replayed under the two budget-first mechanisms of ADR-0066 (`spend_cutoff`, the original requirement restored, decides;
 `spend_receipts` is reported beside it), against EXP-0143's recorded rows under today's rule (`cutoff`) and the spill
 rule (`cutoff_spill`), with the event store recording every job (design.md D1-D8).
@@ -48,6 +51,7 @@ from typing import Any, NoReturn
 
 from ..domain.config import FUND_MECHANISMS
 from . import m6_fund_rule as fr
+from . import retired as rt
 from . import m6_indep_read as ir
 from . import m6_slack_read as sr
 from . import m6_supply_ttl as st
@@ -1006,8 +1010,15 @@ def _write_result(out: Path, doc: Mapping[str, Any]) -> None:
 # --- refusals ---
 
 
+RETIRED_VERSION = "v35"  # ADR-0068 retired v35 (adopt-budget-first-fund D1.2); registry/retired.json
+
+
 def prereg_problems() -> list[str]:
-    """A real run needs the pinned v35 (task 1.3), equal to the code's document."""
+    """A real run needs the pinned v35 (task 1.3), equal to the code's document. v35 is retired (ADR-0068): its pin
+    check passes only through its retirement record, and the real modes refuse (`retired_refusal`)."""
+    retired = rt.pin_problems(RETIRED_VERSION, PREREG_V35_PATH, PREREG_V35_SHA256)
+    if retired is not None:
+        return retired
     if not PREREG_V35_SHA256:
         return ["no pinned m6_prereg_v35.json (task 1.3: freeze and pin it)"]
     if sr._sha(PREREG_V35_PATH) != PREREG_V35_SHA256:
@@ -1017,6 +1028,12 @@ def prereg_problems() -> list[str]:
         return [f"m6_prereg_v35.json is not a {PREREG_FORMAT} document"]
     diff = ir.prereg_diff(doc, json.loads(json.dumps(registered_prereg_v35())))
     return [f"the v35 pre-registration differs from the code in {diff}"] if diff else []
+
+
+def retired_refusal(dry_run: bool) -> None:
+    """A real `references` / `run` / `recompute` of a retired version refuses at HEAD; dry runs stay."""
+    if not dry_run and rt.record(RETIRED_VERSION) is not None:
+        raise ValueError(rt.refusal(RETIRED_VERSION))
 
 
 def earlier_pin_problems() -> list[str]:
@@ -1168,6 +1185,7 @@ def run_references(out_dir: str | Path, *, exp0143: str | Path, turn_models: str
     filters = _filters(worlds=worlds, horizon=horizon, episodes=episodes, replicates=replicates, arms=arms,
                        mechanisms=mechanisms, events=events)
     out, src = Path(out_dir), Path(exp0143)
+    retired_refusal(dry_run)
     _setup(out, exp0143, turn_models, start_models, source_commit, dry_run, None, filters, need_dataset=False)
     workers = usable_workers(workers)
     doc = sr.load_selection(src / SELECTION_FILE)
@@ -1225,6 +1243,7 @@ def run(out_dir: str | Path, *, exp0143: str | Path, turn_models: str, start_mod
     filters = _filters(worlds=worlds, horizon=horizon, episodes=episodes, replicates=replicates, arms=arms,
                        mechanisms=mechanisms, events=events)
     out, src = Path(out_dir), Path(exp0143)
+    retired_refusal(dry_run)
     _setup(out, exp0143, turn_models, start_models, source_commit, dry_run, dataset, filters, need_dataset=True)
     doc = sr.load_selection(src / SELECTION_FILE)
     horizons = {s: horizon for s in SIZES} if horizon is not None else dict(HORIZONS)
@@ -1413,6 +1432,7 @@ def recompute(out_dir: str | Path, *, exp0143: str | Path, dataset_dir: str | Pa
     out = Path(out_dir)
     recorded = json.loads((out / READING_FILE).read_text())
     pins = json.loads((out / RUN_FILE).read_text())
+    retired_refusal(bool(pins.get("dry_run")))
     cut = json.loads((out / CUT_FILE).read_text()) if (out / CUT_FILE).exists() else None
     try:
         if not pins.get("dry_run"):
@@ -1529,6 +1549,8 @@ def registered_prereg_v35() -> dict[str, Any]:
 
 
 def freeze(exp0143: str | Path, turn_models: str, start_models: str, path: Path | None = None) -> str:
+    if rt.record(RETIRED_VERSION) is not None:
+        raise ValueError(rt.refusal(RETIRED_VERSION) + " (a retired version is never re-frozen)")
     p = input_problems(exp0143) + tr.checkpoint_problems(turn_models, start_models)
     if p:
         raise ValueError("cannot freeze v35: " + "; ".join(p))

@@ -313,26 +313,6 @@ def test_the_registered_document_carries_the_settled_values() -> None:
 
 
 
-def test_v35_is_pinned_equals_the_code_and_freeze_reproduces_it(tmp_path: Path) -> None:
-    """Task 1.3: v35 frozen and pinned, rebuilt from the code equal to the file, a fresh freeze byte-equal; no worker
-    count, machine type or setup time in it; x86 pinned; v29 and v33 (run here by import) on their pins."""
-    from tokenomics.eval.provenance import sha256_file
-
-    assert m.PREREG_V35_SHA256 and sha256_file(str(m.PREREG_V35_PATH)) == m.PREREG_V35_SHA256
-    assert m.prereg_problems() == [] and m.earlier_pin_problems() == []
-    sha = m.freeze(EXP0143, str(REPO / "experiments/EXP-0126-m6-turn-imitation-v15/artifacts/models.pt"),
-                   str(REPO / "experiments/EXP-0110-m6-stage0/artifacts/start_models.pt"), path=tmp_path / "v35.json")
-    assert sha == m.PREREG_V35_SHA256
-    text = m.PREREG_V35_PATH.read_text()
-    assert "ccx" not in text and '"workers"' not in text and "setup" not in text
-    assert json.loads(text)["host"]["arch"] == list(m.X86)
-
-
-def test_an_edit_of_a_fingerprinted_function_voids_v35(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(m, "IDENTITIES", (*m.IDENTITIES, "extra"))
-    assert m.prereg_problems() and "identities" in m.prereg_problems()[0]
-
-
 # --- one small dry run end to end ---
 
 
@@ -356,7 +336,8 @@ def test_a_dry_run_is_valid_with_the_identities_and_recompute_matches(tmp_path: 
     assert sum(r.get("bf_twin") == "true" for r in rows if r[m.KIND_FIELD] == m.READ_KIND) == 2  # replicate 0
     cell = doc["reported"]["12"]["cells"][f"{m.K5}:{m.SPEND_CUTOFF}"]["events"]
     assert cell["episodes"] == 2 and abs(sum(cell["budget_share"].values()) - 1) < 1e-9
-    assert cell["asks_over_budget"]["share_all"] == 0.0 and cell["asks_over_budget"]["producer_cycles_over"] == 0
+    # ADR-0068 removed the planner cap (adopt-budget-first-fund D1.1): the bar now asks past its budget, as in EXP-0145
+    assert cell["asks_over_budget"]["share_all"] > 0.0 and cell["asks_over_budget"]["producer_cycles_over"] > 0
     assert cell["counts"] == {"untargeted_asks": 0.0, "all_priced_at_zero_cycles": 0.0}
     assert m.recompute(out, exp0143=EXP0143) == 0
 
