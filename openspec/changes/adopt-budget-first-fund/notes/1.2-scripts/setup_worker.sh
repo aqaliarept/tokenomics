@@ -4,7 +4,7 @@
 # /srv/research/tokenomics on the worker; prove the tree byte-equal, install the extras, prove again.
 set -u
 IP=$1
-C=8ed9fccb
+C=d05a4937
 SP=/var/tmp/ab12
 W=/srv/research/tokenomics
 SSH="ssh -i $HOME/.ssh/hcloud_worker_ed25519 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=15"
