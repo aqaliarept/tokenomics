@@ -101,7 +101,7 @@ X86 = sr.X86
 ANALYSES = Path(__file__).resolve().parents[1] / "eval" / "events" / "analyses"
 IDENTITY_SQL, TABLES_SQL = ANALYSES / "fund_identities.sql", ANALYSES / "fund_tables.sql"
 PREREG_V34_PATH = Path(__file__).resolve().parent / "registry" / "m6_prereg_v34.json"
-PREREG_V34_SHA256 = "709202df3d9337fe15ac9d79777c3601942316e438a9f8a4cdef8420f35372b6"  # task 1.2 (v34 frozen 2026-11-30)
+PREREG_V34_SHA256 = "7400b717d589c4cb00b1b29d33f644f2dbd514b75970d317a06127e299269e40"  # task 1.2 review round 1 (v34 re-frozen 2026-11-30)
 PREREG_FORMAT = "m6-prereg-v34"
 
 Key = tuple[str, str, str, str, str, str]  # (world, episode, replicate, arm, order_ttl, fd_rule)
@@ -651,13 +651,17 @@ def play_confirm_job(job: Mapping[str, Any]) -> dict[str, str]:
             world_seed=int(job["world_seed"]), seed=int(job["episode"]), horizon=int(job["horizon"]),
             producer_turns=bool(env.producer_turns), job_key=json.dumps(list(key({**row, **stamp}))),
             dataset=str(job["es_dataset"]))
-        writer = store.SegmentWriter(Path(str(job["es_work"])))
+        work = Path(str(job["es_work"]))
+        for p in work.glob("*"):  # a replay after a crash: the writer appends (review round 1)
+            p.unlink()
+        writer = store.SegmentWriter(work)
         record.write_episode(writer, int(job["es_episode_id"]), tables)
         writer.close()
     except Exception as exc:  # noqa: BLE001 - the job's failure row (a recording failure); the run is then invalid
         fail = {**job_failure(base, exc).to_dict(), TTL_FIELD: str(job[TTL_FIELD]), **stamp,
                 "fc_recording_failed": "true"}
-        return {**fail, **{k: v for k, v in out.items() if k.startswith(("fc_twin", "es_plain"))}}
+        return {**fail, **{k: v for k, v in out.items() if k.startswith(("fc_twin", "es_plain"))
+                           or k == TWIN_RULE_IN_FORCE}}
     out.update({"es_events": str(sum(len(c) for c in env.event_log)),
                 "es_rows": json.dumps({t: len(r) for t, r in tables.items()}, sort_keys=True),
                 "es_replayable": str(bool(tables["episodes"][0]["replayable"])).lower()})
@@ -858,6 +862,10 @@ def dataset_checks(con: Any, dataset: str | Path, manifest: Mapping[str, Any],
 
 def _f(x: Any) -> float:
     return float(x) if x not in (None, "") else 0.0
+
+
+def _f_or_none(x: Any) -> float | None:
+    return float(x) if x not in (None, "") else None
 
 
 def cell_rows(rows: Sequence[Mapping[str, Any]], part: str, size: int, arm: str, rule: str
@@ -1295,6 +1303,17 @@ def run(out_dir: str | Path, *, turn_models: str, start_models: str, workers: in
             upload_root = f"{store.create_secret(con, store.read_env())}/{dataset}"
         elif up is not None:
             upload_root = up if up.startswith("/") else f"{store.create_secret(con, store.read_env())}/{up}"
+    if con is not None:
+        orphan = orphan_rows(out)
+        if orphan:
+            from . import m6_event_slice as es
+
+            gone = [r["es_work"] for r in orphan if not Path(r["es_work"]).is_dir()]
+            if gone:
+                raise ValueError(f"resume: the last row segment's dataset segment never closed and {len(gone)} of its "
+                                 f"work directories are gone (e.g. {gone[0]}); resume without the bucket (notes/1.2.md)")
+            log(f"[fund_confirm] resume: closing the last row segment's dataset segment ({len(orphan)} episodes)")
+            es.close_segment(out, orphan, con, upload_root, log)
     with ir.WorkerPool(job_fn, workers, out / LIVE_FILE) as pool:
         screen_dir = out / "resume_screen" if lock_path.exists() else out  # never over the locked selection
         pd = build_pools(dry_run=dry_run, pools=pools_, reserved=reserved, episodes=n_eps)
@@ -1340,12 +1359,15 @@ def run(out_dir: str | Path, *, turn_models: str, start_models: str, workers: in
             f"floor: {stopped}")
 
         def on_rows(rs: list[dict[str, str]]) -> None:
+            # the rows first, then their dataset segment (numbered by the row segments saved, so row segment k closes
+            # dataset segment k + 1): a crash in between leaves an orphan the resume re-closes from the same work
+            # directories, equal bytes, so a bucket upload finds equal objects (review round 1)
+            ir.save_segment(out, EVENT_SEGMENT, rs)
             good = [r for r in rs if not ir.is_failure(r) and r.get("fc_record") == "true"]
             if good and con is not None:
                 from . import m6_event_slice as es
 
                 es.close_segment(out, good, con, upload_root, log)
-            ir.save_segment(out, EVENT_SEGMENT, rs)
 
         read_rows += pool.stream(left, on_rows, segment_rows or max(8, 4 * max(1, workers)), stamp=True)
     ir._write_atomic(out / SCREEN_ROWS_FILE, ir._jsonl(sorted(have, key=ir.job_key)))
@@ -1356,6 +1378,19 @@ def run(out_dir: str | Path, *, turn_models: str, start_models: str, workers: in
 
         es.finish_dataset(out, con, source_commit, upload_root, dataset)
     return _finish(out, [], jobs, doc, registry, gids, lock, stopped, log, dataset_dir=out / DATASET_DIR)
+
+
+def orphan_rows(out: Path) -> list[dict[str, str]]:
+    """The last row segment's recorded rows when their dataset segment (number = the row segments saved) never closed:
+    a crash between `save_segment` and the end of `close_segment`."""
+    paths = sorted((out / ir.SEGMENTS).glob(f"{EVENT_SEGMENT}_*.jsonl"))
+    if not paths:
+        return []
+    rows = [json.loads(x) for x in paths[-1].read_text().splitlines() if x.strip()]
+    good = [r for r in rows if not ir.is_failure(r) and r.get("fc_record") == "true"]
+    st = out / STATS_FILE
+    closed = {json.loads(x)["segment"] for x in st.read_text().splitlines() if x.strip()} if st.exists() else set()
+    return [] if not good or len(paths) in closed else good
 
 
 def registry_path() -> Path:
@@ -1543,25 +1578,33 @@ def run_timing(out_dir: str | Path, *, turn_models: str, start_models: str, work
             problems.append(f"copy check: {key(r)} ran under {r.get(RULE_IN_FORCE)!r}")
     seconds: dict[str, Any] = {}
     by_key = {key(j): j for j in jobs if j.get(KIND_FIELD) != COPY_KIND}
+
+    def cell(r: Mapping[str, Any], recorded: float | None) -> None:
+        seconds.setdefault(str(size_of[str(r["world"])]), {}).setdefault(r[PART_FIELD], {}).setdefault(
+            str(r["arm"]), {})[str(r[RULE_FIELD])] = {"recorded": recorded,
+                                                       "plain": _f_or_none(r.get("es_plain_seconds"))}
+
     for r in plays:
         if r.get("fc_twin_ok") == "false" or (ir.is_failure(r) and r.get("fc_recording_failed") != "true"):
             problems.append(f"plain play failed: {key(r)} {r.get('message', '')[:160]}")
             continue
-        if ir.is_failure(r):
+        if ir.is_failure(r):  # the plain play ran: its seconds stay, the size step cuts `events` (review round 1)
             rec_problems.append(f"recording failed: {key(r)} {r.get('message', '')[:160]}")
+            want = fr.expected_in_force(str(by_key[key(r)][RULE_FIELD]))
+            if r.get(TWIN_RULE_IN_FORCE) != want:
+                problems.append(f"{key(r)}: its twin ran under {r.get(TWIN_RULE_IN_FORCE)!r}, the job {want!r}")
+            cell(r, None)
             continue
         job = by_key[key(r)]
         problems += rule_force_problems(r, job)
         d = json.loads(r.get("fc_twin_diff") or '["(no twin)"]')
         if d:
             rec_problems.append(f"twin difference: {key(r)} in {d[:5]}")
-        seconds.setdefault(str(size_of[str(r["world"])]), {}).setdefault(r[PART_FIELD], {}).setdefault(
-            str(r["arm"]), {})[str(r[RULE_FIELD])] = {"recorded": _f(r.get("es_seconds")),
-                                                       "plain": _f(r.get("es_plain_seconds"))}
+        cell(r, _f(r.get("es_seconds")))
     problems += tr.digest_problems([r for r in plays if not ir.is_failure(r)])
     missing = [f"{s}/{p}/{a}/{rule}" for s in sz for p in (FRESH, GATE) for a in ARMS for rule in RULES
-               if rule not in seconds.get(str(s), {}).get(p, {}).get(a, {})]
-    if missing and not problems and not rec_problems:
+               if (seconds.get(str(s), {}).get(p, {}).get(a, {}).get(rule) or {}).get("plain") is None]
+    if missing:  # recording is never the cause here: a recording failure keeps its plain seconds
         problems.append(f"no timing for {missing}")
     bytes_doc: dict[str, Any] = {}
     good = [r for r in plays if not ir.is_failure(r) and r.get("fc_record") == "true"]
@@ -1616,14 +1659,27 @@ def gate_layout(registry: Any, size: int) -> list[tuple[str, int, bool]]:
 def estimate(timing: Mapping[str, Any], plan: Plan, cfg: SizeConfig, registry: Any) -> dict[str, Any]:
     """Every episode of the plan at its measured seconds (recorded, + the twin's plain seconds where it has one; plain
     only when recording is cut), the bar screen at its upper bound (every draw passing the load filter); wall =
-    max(CPU-s / workers, the longest job) + setup; billed = wall x workers / 3600."""
-    sec = timing["seconds"]
+    max(CPU-s / workers, the longest job) + setup; billed = wall x workers / 3600. A cell the plan needs and the timing
+    lacks (or holds as null, e.g. the recorded seconds of a recording failure) is listed in `missing_cells`, never
+    raised: the size rule then gives no run (review round 1)."""
+    sec = timing.get("seconds") or {}
+    missing: list[str] = []
+
+    def need(*path: str) -> float:
+        c: Any = sec
+        for k in path:
+            c = c.get(k) if isinstance(c, Mapping) else None
+        if c is None:
+            name = "/".join(path)
+            if name not in missing:
+                missing.append(name)
+            return 0.0
+        return float(c)
 
     def cost(s: int, part: str, arm: str, rule: str, twin: bool) -> float:
-        c = sec[str(s)][part][arm][rule]
         if not plan.events:
-            return float(c["plain"])
-        return float(c["recorded"]) + (float(c["plain"]) if twin else 0.0)
+            return need(str(s), part, arm, rule, "plain")
+        return need(str(s), part, arm, rule, "recorded") + (need(str(s), part, arm, rule, "plain") if twin else 0.0)
 
     cpu: dict[str, float] = {}
     eps: dict[str, int] = {}
@@ -1636,13 +1692,16 @@ def estimate(timing: Mapping[str, Any], plan: Plan, cfg: SizeConfig, registry: A
         longest = max(longest, c)
 
     untimed = [s for s in SIZES if str(s) not in sec]
-    if untimed and not timing.get("dry_run"):
-        raise ValueError(f"timing.json has no seconds at {untimed} producers")
     for s in SIZES:
         if s in untimed:
+            if not timing.get("dry_run"):  # a real timing times every size
+                missing.append(f"{s} (no seconds at this size)")
             continue
-        n = int(timing["load_filter"][str(s)]["pass_rho"]) * EPISODES_PER_WORLD * len(REPLICATES)
-        add(f"screen/{s}", float(sec[str(s)][FRESH][K5][CUTOFF]["plain"]), n)
+        passed = ((timing.get("load_filter") or {}).get(str(s)) or {}).get("pass_rho")
+        if passed is None:
+            missing.append(f"load_filter/{s}/pass_rho")
+        n = int(passed or 0) * EPISODES_PER_WORLD * len(REPLICATES)
+        add(f"screen/{s}", need(str(s), FRESH, K5, CUTOFF, "plain"), n)
         for i in range(plan.worlds[s]):
             for rep in plan.replicates[s]:
                 for a in ARMS:
@@ -1659,14 +1718,14 @@ def estimate(timing: Mapping[str, Any], plan: Plan, cfg: SizeConfig, registry: A
     wall = max(total / w, longest) + cfg.setup_seconds
     return {"cpu_seconds": dict(sorted(cpu.items())), "episodes": dict(sorted(eps.items())),
             "cpu_seconds_total": total, "wall_seconds": wall, "longest_job_seconds": longest,
-            "billed_vcpu_h": wall * w / 3600.0, "untimed_sizes": untimed}
+            "billed_vcpu_h": wall * w / 3600.0, "untimed_sizes": untimed, "missing_cells": missing}
 
 
 def size_rule(timing: Mapping[str, Any], billed_so_far: float, cfg: SizeConfig | None = None,
               registry: Any = None) -> dict[str, Any]:
     """sizing.md: `events` first when the timing saw a recording problem; then, while 1.5 x the estimate exceeds 35 -
     billed so far: gate@42, fresh@42:replicate1, gate@12, then fresh worlds at 42 one at a time down to 16; not fitting
-    at the floor, or an invalid timing: no run."""
+    at the floor, an invalid timing, or a cell the final plan needs missing from the timing: no run, never a raise."""
     cfg = SizeConfig() if cfg is None else cfg
     registry = registry_v2() if registry is None else registry
     limit = (cfg.tranche_vcpu_h - billed_so_far) / cfg.stop_factor
@@ -1692,8 +1751,9 @@ def size_rule(timing: Mapping[str, Any], billed_so_far: float, cfg: SizeConfig |
         cuts.append(f"fresh@42:worlds:{n0}->{plan.worlds[42]}")
     est = estimate(timing, plan, cfg, registry)
     timing_ok = not timing.get("invalid")
-    run_ = timing_ok and est["billed_vcpu_h"] <= limit
+    run_ = timing_ok and not est["missing_cells"] and est["billed_vcpu_h"] <= limit
     reason = (None if run_ else "timing.json is invalid" if not timing_ok
+              else f"timing.json lacks cells the plan needs: {est['missing_cells'][:8]}" if est["missing_cells"]
               else f"the estimate at the floor ({est['billed_vcpu_h']:.2f} vCPU-h) does not fit the limit "
                    f"{limit:.2f} vCPU-h")
     return {"format": SIZES_FORMAT, "run": run_, "limit_vcpu_h": limit, "billed_so_far": billed_so_far, "cuts": cuts,
@@ -1922,11 +1982,33 @@ def write_exit_marker(out_dir: str | Path, mode: str, code: int, error: str | No
     return path
 
 
+MODES = ("freeze", "timing", "size", "run", "recompute")
+
+
+def _prescan(argv: Sequence[str]) -> tuple[str | None, str | None]:
+    """`--mode` and `--out-dir` read before argparse (no abbreviations), so a stale marker goes even when parsing
+    fails (review round 1)."""
+    found: dict[str, str] = {}
+    it = iter(argv)
+    for tok in it:
+        for name in ("--mode", "--out-dir"):
+            if tok == name:
+                found[name] = next(it, "")
+            elif tok.startswith(name + "="):
+                found[name] = tok[len(name) + 1:]
+    mode = found.get("--mode")
+    return (mode if mode in MODES else None), (found.get("--out-dir") or None)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     import argparse
 
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--mode", choices=("freeze", "timing", "size", "run", "recompute"), required=True)
+    args = list(sys.argv[1:] if argv is None else argv)
+    pre_mode, pre_out = _prescan(args)
+    if pre_mode and pre_out:
+        Path(pre_out, f"{pre_mode}.exit").unlink(missing_ok=True)  # before parsing: a parse error leaves no stale one
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
+    ap.add_argument("--mode", choices=MODES, required=True)
     ap.add_argument("--turn-models", default="", help="EXP-0126 models.pt")
     ap.add_argument("--start-models", default="", help="EXP-0110 start_models.pt")
     ap.add_argument("--out-dir", help="every mode but freeze")
@@ -1952,7 +2034,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--no-events", action="store_true", help="dry run: recording cut")
     ap.add_argument("--sizes-timed", help="timing dry run: e.g. 12")
     ap.add_argument("--segment-rows", type=int, default=0)
-    a = ap.parse_args(argv)
+    try:
+        a = ap.parse_args(args)
+    except SystemExit as exc:  # an argparse error: a fresh marker (exit 2) where the mode and out dir are known
+        if exc.code not in (0, None) and pre_mode and pre_out:
+            Path(pre_out).mkdir(parents=True, exist_ok=True)
+            write_exit_marker(pre_out, pre_mode, INVALID_EXIT, "argument error (argparse; see stderr)")
+        raise
     if a.mode != "freeze" and not a.out_dir:
         ap.error(f"--mode {a.mode} needs --out-dir")
 

@@ -613,3 +613,202 @@ def test_earlier_preregistrations_stay_on_their_pins(version: str, module: str, 
     import importlib
 
     assert getattr(importlib.import_module(module), fn)() == [], version
+
+
+# --- review round 1: run_timing's classification end to end into the size rule; the stale marker; the orphan ---
+
+
+_TIMING_CACHE: dict[str, Any] = {}
+
+
+def _timing_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edit: Callable[[dict[str, Any], dict[str, str]],
+                                                                                   dict[str, str]],
+                *, record: bool = False) -> tuple[int, dict[str, Any]]:
+    """`run_timing` (dry, 12 producers, horizon 12) with an injected job function returning synthetic rows that `edit`
+    may change; the pools are built once per module (small pools, no reserved set)."""
+    real_pools, real_draw = m.build_pools, m.timing_draw
+
+    def pools(**kw: Any) -> Any:
+        if "pools" not in _TIMING_CACHE:
+            _TIMING_CACHE["pools"] = real_pools(**{**kw, "pools": {12: 4}})
+        return _TIMING_CACHE["pools"]
+
+    def draw(size: int, **kw: Any) -> Any:
+        if "draw" not in _TIMING_CACHE:
+            _TIMING_CACHE["draw"] = real_draw(size, **kw)
+        return _TIMING_CACHE["draw"]
+
+    monkeypatch.setattr(m, "build_pools", pools)
+    monkeypatch.setattr(m, "timing_draw", draw)
+
+    def job_fn(job: dict[str, Any]) -> dict[str, str]:
+        r = {k: str(job[k]) for k in ("world", "episode", "replicate", "arm", "subject", "size", "horizon",
+                                      tr.TTL_FIELD, m.RULE_FIELD, m.PART_FIELD)}
+        r.update({"demand_digest": f"d-{job['world']}-{job['episode']}", "shock_digest": "s", "units": "10.0"})
+        if job.get(m.KIND_FIELD) == m.COPY_KIND:
+            r.update({m.KIND_FIELD: m.COPY_KIND, "fd_copy_diff": "[]", m.RULE_IN_FORCE: m.UNSET})
+        else:
+            want = fr.expected_in_force(str(job[m.RULE_FIELD]))
+            r.update({m.RULE_IN_FORCE: want, m.TWIN_RULE_IN_FORCE: want, "fc_twin_ok": "true", "fc_twin_diff": "[]",
+                      "es_seconds": "2.0", "es_plain_seconds": "1.0", "fc_record": str(record).lower(),
+                      "es_episode_id": str(job["es_episode_id"]), "es_work": str(job["es_work"])})
+        return edit(job, r)
+
+    out = tmp_path / "timing"
+    code = m.run_timing(out, turn_models="", start_models="", dry_run=True, horizon=12, sizes=[12], reserved={},
+                        job_fn=job_fn, log=lambda _: None)
+    return code, json.loads((out / "timing.json").read_text())
+
+
+def _first(kind: str | None = None) -> Callable[[dict[str, Any]], bool]:
+    seen: list[bool] = []
+
+    def hit(job: dict[str, Any]) -> bool:
+        """The first job of `kind` on the learned arm (a play: under the spill rule, the fresh part)."""
+        if seen or job.get(m.KIND_FIELD) != kind or job["arm"] != m.V15:
+            return False
+        if kind is None and (job[m.RULE_FIELD] != m.SPILL or job[m.PART_FIELD] != m.FRESH):
+            return False
+        seen.append(True)
+        return True
+
+    return hit
+
+
+def _sized(timing: dict[str, Any]) -> dict[str, Any]:
+    d = m.size_rule(timing, 0.0)
+    assert d["run"] is True and d["cuts"][0] == "events" and d["plan"]["events"] is False, d
+    return d
+
+
+def test_timing_a_copy_difference_exits_2(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    hit = _first(m.COPY_KIND)
+
+    def edit(job: dict[str, Any], r: dict[str, str]) -> dict[str, str]:
+        return {**r, "fd_copy_diff": '["units"]'} if hit(job) else r
+
+    code, t = _timing_run(tmp_path, monkeypatch, edit)
+    assert code == m.INVALID_EXIT and any("copy check (D4.6)" in p for p in t["invalid"])
+    assert m.size_rule(t, 0.0)["run"] is False
+
+
+def test_timing_a_rule_in_force_difference_exits_2(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    hit = _first()
+
+    def edit(job: dict[str, Any], r: dict[str, str]) -> dict[str, str]:
+        return {**r, m.RULE_IN_FORCE: m.UNSET} if hit(job) else r
+
+    code, t = _timing_run(tmp_path, monkeypatch, edit)
+    assert code == m.INVALID_EXIT and any("ran under" in p for p in t["invalid"])
+
+
+def test_timing_a_recording_failure_keeps_the_plain_seconds_and_the_size_step_cuts_events(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    hit = _first()
+
+    def edit(job: dict[str, Any], r: dict[str, str]) -> dict[str, str]:
+        if not hit(job):
+            return r
+        keep = {k: r[k] for k in ("world", "episode", "replicate", "arm", "subject", "size", "horizon", tr.TTL_FIELD,
+                                  m.RULE_FIELD, m.PART_FIELD, "es_plain_seconds", "fc_twin_ok", m.TWIN_RULE_IN_FORCE)}
+        return {**keep, "scope": "job", "check": "exception", "message": "boom", "fc_recording_failed": "true"}
+
+    code, t = _timing_run(tmp_path, monkeypatch, edit)
+    assert code == 0 and t["invalid"] == [] and t["recording"]["ok"] is False
+    assert any("recording failed" in p for p in t["recording"]["problems"])
+    assert t["seconds"]["12"][m.FRESH][m.V15][m.SPILL] == {"recorded": None, "plain": 1.0}
+    _sized(t)  # before review round 1: KeyError in cost()
+
+
+def test_timing_a_twin_difference_cuts_events(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    hit = _first()
+
+    def edit(job: dict[str, Any], r: dict[str, str]) -> dict[str, str]:
+        return {**r, "fc_twin_diff": '["units"]'} if hit(job) else r
+
+    code, t = _timing_run(tmp_path, monkeypatch, edit)
+    assert code == 0 and t["recording"]["ok"] is False
+    assert any("twin difference" in p for p in t["recording"]["problems"])
+    _sized(t)
+
+
+def test_timing_a_dataset_problem_cuts_events(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("duckdb")
+    from tokenomics.train import m6_event_slice as es
+
+    def broken(*_a: Any, **_k: Any) -> Any:
+        raise RuntimeError("convert failed")
+
+    monkeypatch.setattr(es, "close_segment", broken)
+    code, t = _timing_run(tmp_path, monkeypatch, lambda _j, r: r, record=True)
+    assert code == 0 and t["recording"]["ok"] is False
+    assert any(p.startswith("dataset: RuntimeError") for p in t["recording"]["problems"])
+    _sized(t)
+
+
+def test_a_clean_timing_sizes_with_events(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    code, t = _timing_run(tmp_path, monkeypatch, lambda _j, r: r)
+    assert code == 0 and t["recording"]["ok"] is True
+    d = m.size_rule(t, 0.0)
+    assert d["run"] is True and "events" not in d["cuts"] and d["estimate"]["missing_cells"] == []
+
+
+def test_the_size_rule_never_raises_on_a_missing_cell() -> None:
+    t = _timing()
+    del t["seconds"]["42"][m.GATE][m.V15][m.SPILL]
+    d = m.size_rule(t, 0.0)
+    assert d["run"] is False and "lacks cells" in d["reason"]
+    t = _timing()
+    t["seconds"]["12"][m.FRESH][m.K5][m.CUTOFF]["recorded"] = None
+    d = m.size_rule(t, 0.0)  # events stay on (recording ok), so the null recorded cell is needed
+    assert d["run"] is False and "12/fresh/k5_rf5/cutoff/recorded" in d["reason"]
+    t = _timing()
+    del t["seconds"]["42"]
+    d = m.size_rule(t, 0.0)
+    assert d["run"] is False and "no seconds at this size" in d["reason"]
+    assert m.sizes_problems({"format": m.SIZES_FORMAT, "dry_run": False}) != []
+
+
+def test_an_argparse_error_replaces_a_stale_marker(tmp_path: Path) -> None:
+    (tmp_path / "run.exit").write_text(json.dumps({"exit_code": 0}) + "\n")
+    with pytest.raises(SystemExit) as exc:
+        m.main(["--mode", "run", "--out-dir", str(tmp_path), "--workers", "two"])
+    assert exc.value.code == 2
+    mk = json.loads((tmp_path / "run.exit").read_text())
+    assert mk["exit_code"] == m.INVALID_EXIT and "argument error" in mk["error"]
+    (tmp_path / "timing.exit").write_text(json.dumps({"exit_code": 0}) + "\n")
+    with pytest.raises(SystemExit):
+        m.main([f"--out-dir={tmp_path}", "--mode=timing", "--horizon", "x"])
+    assert json.loads((tmp_path / "timing.exit").read_text())["exit_code"] == m.INVALID_EXIT
+
+
+def test_a_crash_after_upload_before_the_segment_stats_resumes_on_the_bucket(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The rows are saved before their dataset segment closes; a crash after its upload leaves an orphan the resume
+    re-closes from the same work directories: equal objects, the stand-in bucket verifies against the manifest."""
+    pytest.importorskip("duckdb")
+    from tokenomics.eval.events import store
+
+    real_upload, calls = store.upload, []
+
+    def crash_on_last_segment(*a: Any, **k: Any) -> Any:  # the last row segment's upload, never world_config's
+        res = real_upload(*a, **k)
+        calls.append(1)
+        if len(calls) == len(list((out / "segments").glob("event_*.jsonl"))) == 2:
+            raise KeyboardInterrupt("killed after the upload")
+        return res
+
+    out, bucket = tmp_path / "run", tmp_path / "bucket" / "fc"
+    kw: dict[str, Any] = dict(turn_models="", start_models="", dry_run=True, pools={12: 2}, targets={12: 2},
+                              floors={12: 1}, horizon=12, episodes=1, arms=[m.K5], rules=[m.CUTOFF], gate={},
+                              upload=str(bucket), reserved={}, segment_rows=1, log=lambda _: None)
+    monkeypatch.setattr(store, "upload", crash_on_last_segment)
+    with pytest.raises(KeyboardInterrupt):
+        m.run(out, **kw)
+    assert len(m.orphan_rows(out)) == 1 and len(calls) == 2
+    monkeypatch.setattr(store, "upload", real_upload)
+    assert m.run(out, **kw) == 0
+    assert m.orphan_rows(out) == []
+    man = json.loads((out / m.MANIFEST_FILE).read_text())
+    assert store.verify(store.connect(), bucket, man) == []
+    assert json.loads((out / m.READING_FILE).read_text())["status"] == "valid"
