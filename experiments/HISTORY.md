@@ -1953,3 +1953,30 @@ Director's addendum (descriptive, not registered; RESULT.md end): at 42 the gain
   - the full suite passed in one pass (3,719);
   - the run took 15.67 of its 16 stop (sizing's estimate of 11 was low);
   - recompute MATCH on the worker; the dataset (1.3 GB) is outside git.
+
+### Does partial delivery make splitting an order pay? (add-partial-delivery, EXP-0147)
+
+- **Question.** The user's new world rule `partial_delivery = by_part` (ADR-0069) delivers every completed part of an
+  order whatever happens to its other parts, so a split order no longer loses its made parts when one part fails.
+  Splitting had been ruled out under all-or-nothing (EXP-0066 `whole_suffices`). What is the rule worth for the
+  existing splitting orderers, and does one beat the hand-written stack?
+- **Setup.** v38. The hand-written producer `k5_rf5` with MWWk (whole orders, the hand-written stack), `even_split`
+  and `proportional` (both split every order, about 3.8 producers each), each under all-or-nothing and `by_part`, every
+  job under `spend_cutoff` at TTL 2 on EXP-0139's worlds. 12 producers decide, 42 are reported (42's `proportional` cut
+  by the size step). Every job recorded; 168 unrecorded twins equal.
+- **Result (diagnostic): D6 `whole_stays`.**
+  - The rule is worth a great deal to splitting: `even_split` +1,662 units (+62%), `proportional` +1,441 (+49%), both
+    `gains`. Under all-or-nothing they threw away about 900–1,000 made units per episode.
+  - Under the rule both are level with the hand-written stack (`split_matches_whole`: +76 and +143 units, inside
+    noise floors of 130 and 167), with a few more deaths (3 and 1 of 96 against 0 of 192, mostly on worlds where they
+    die under both rules). Run-down, starvation and held stock are lower than MWWk's.
+  - They complete fewer whole orders (622–636 against 721 per episode) and make up the units with about 190 partly
+    delivered orders. Their small bids expire more often than MWWk's bids of the same size.
+  - MWWk's rows are identical under both rules and equal EXP-0146's; the learned stack's 8 neutrality rows too.
+- **Consequence (D6).** The rule stays (the user's decision); the hand-written stack stays MWWk with whole orders;
+  splitting is left to the learned orderer of the rebuild. The gate's v3 worlds are screened under the rule next
+  (add-gate-v3 R6 / 14.3).
+- **Cost.** One Hetzner ccx53 x86, 13.14 vCPU-h of the 15 tranche:
+  - the full suite passed in one pass (3,768);
+  - the run took 7.36 of its 8.88 stop;
+  - recompute MATCH on the worker; the dataset (1.0 GB) is outside git.

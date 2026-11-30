@@ -85,6 +85,14 @@ delivers 0 units, the strongest hand-written strategies deliver roughly
 about range from ~2 units (noise floor) to ~973 units (a world where the
 champion dies and better routing keeps the economy alive).
 
+**Partial delivery (ADR-0069).** By default an order is all or nothing: if one part of an order split over
+several producers fails, the parts already made are lost with it. A world may set `partial_delivery = by_part`; then
+every completed part counts in the cycle it completes, and the order resolves completed, partly delivered or rejected.
+Delivered units include those parts, and the records report orders delivered in full beside them. Existing world sets
+keep all-or-nothing; the gate's v3 worlds are to be screened under the rule. EXP-0147 measured it with the
+hand-written producer: the rule is worth +49% to +62% to the orderers that split, which brings them level with, not
+ahead of, the whole-order hand-written stack (`k5_rf5` + MWWk), whose units do not change.
+
 ### 2.1 Seeds: the only source of variation
 
 Because the simulation itself is deterministic, seeds are the entire
