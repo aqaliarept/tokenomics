@@ -168,3 +168,40 @@ rule (deaths, run-down). By precedence, the side effect is diagnosed from the ev
 
 Files: `artifacts/run/` (episode_rows.jsonl, reading.json, references.json, manifest.json, run.json, selection files,
 exit markers, segment stats), `artifacts/watchdog.log`, `artifacts/recompute_worker.log`, `artifacts/suite_worker.txt`.
+
+## Director addendum (2026-11-30)
+
+**Independent check.** The eight readings were recomputed from `artifacts/run/episode_rows.jsonl` and EXP-0143's
+`episode_rows.jsonl` (per world the mean paired difference, the mean over worlds, 3 SE): every mean and floor in
+the table above is reproduced to the printed digit. Worlds where the mechanism is ahead: the bar under
+`spend_cutoff` 19 of 48 against today's rule and 0 of 48 against the spill; the learned stack 48 of 48 against
+today's rule. Guards for the bar against today's rule: run-down +0.0781 (floor 0.0779), deaths 4 against 2 of 192.
+
+**What the rows add** (12 producers, per episode):
+
+| stack, rule | units | consumer units lost at TTL, inputs short | producer orders displaced | producer orders lost at TTL | held stock per cycle |
+|---|---:|---:|---:|---:|---:|
+| bar, today's rule | 3,391 | 1,446 | 901 | 1,567 | 275 |
+| bar, spill | 4,234 | 871 | 459 | 739 | 404 |
+| bar, `spend_cutoff` | 3,400 | 1,389 | 894 | 1,262 | 280 |
+| learned, today's rule | 3,894 | 1,149 | 1,016 | 1,129 | 348 |
+| learned, spill | 4,541 | 728 | 499 | 427 | 507 |
+| learned, `spend_cutoff` | 4,555 | 706 | 549 | 410 | 506 |
+
+Under `spend_cutoff` the bar looks like the bar under today's rule in every column, and the learned stack looks
+like the learned stack under the spill in every column.
+
+**Reading of the stop (a hypothesis, to be tested; the suspect is the director's own design).** The mechanism
+grants about three times the asks at cost (171,000 against 57,700 tokens per episode), so money is not short in
+total. The bar's planner, by design.md D1.3 and ruling 6, caps its asks at budget ÷ the configured cost per unit.
+Its intermediate producers then ask 19,820 at cost against 25,282 under the spill. The learned stack does not see
+its budget: its asks at cost exceed the budget in 39% of its intermediate producer-cycles, the orders carry less
+than their cost, they are accepted, and it delivers what the spill delivers. So the cap, not the mechanism, is the
+suspected cause of the bar's missing gain and of its two marginal guards (a restoration the budget cannot pay at
+cost is not ordered). The alternative is the split across producers (final 0.57, intermediate 0.18, raw 0.25, two
+thirds of the raw level's budget unspent).
+
+**Next:** the ablation of design.md D9 (the bar under the mechanism with the planner uncapped), tasks 3.1 and 3.2.
+Whatever it reads, two facts stand: the shares do move with prices (86 / 9 / 5 to 57 / 18 / 25 within about 20
+cycles, the intermediate input price from 1 to 5.6), and for the learned stack that movement adds nothing beyond
+every ask being funded (`matches_patch`).

@@ -33,3 +33,11 @@ it differs on the larger type the worker is destroyed and the run goes to a `ccx
 DuckDB's `httpfs` and `aws` extensions), tailnet only, a detached watchdog on the research VM that pulls the EXP
 directory and the dataset and destroys the worker on the exit marker. Only `episode_rows.jsonl` and the
 dataset's manifest are committed.
+
+## The stop's diagnosis (design.md D9, tasks 3.1 and 3.2; added 2026-11-30)
+
+EXP-0144 billed 22.32 of the 30 vCPU-h. The tranche is raised to **42 vCPU-h** for the check: one worker, at
+most 12 vCPU-h billed. Work: the bar only, 384 episodes at 12 producers (about 3 s each) and 96 at 42 (about
+55 s), with twins and two reference replays: about 7,000 CPU-seconds, 2 vCPU-h. Machine: `ccx43` (16 vCPU),
+`ccx33` if it does not create; a `ccx53` would bill mostly setup and the suite. Stop for the run: 6 vCPU-h
+billed from its start (22 min on 16 vCPU). The suite and the recompute run on the same worker.

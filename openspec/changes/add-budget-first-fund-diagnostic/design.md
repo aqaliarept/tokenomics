@@ -165,6 +165,54 @@ Asked by the superviser after tasks 1.1 and 1.2 (commit 343c7e71).
    whose asks at cost exceed the budget and by how much (expected 0 for the bar; for the learned stack it
    measures how often it orders without money).
 
+## D9. The stop's diagnosis: is the planner's cap the cause? (director, 2026-11-30, after EXP-0144)
+
+EXP-0144 read `stop` for the bar (`none` against today's rule, `below_patch`, deaths and run-down marginally
+worse). The director's check of the raw rows equals the report. What the rows and tables show:
+
+- The bar's losses under `spend_cutoff` look like today's rule, not like the spill: consumer units lost at TTL
+  for want of inputs 1,389 per episode (today 1,446, spill 871); producer orders displaced 894 (901, 459).
+- Money is not short in total: the grants are about three times the asks at cost (171,000 against 57,700 tokens
+  per episode at 12 producers). Yet the bar's intermediate producers ask 19,820 at cost against 25,282 under the
+  spill; their input asks are 14,555 against 18,917.
+- The learned stack does not see its budget. Its asks at cost exceed its budget in 39% of its intermediate
+  producer-cycles; those orders carry less than their cost and are still accepted. It delivers what the spill
+  rule delivers (+13, floor 18), in every column of the loss table, with no guard worse.
+
+**Hypothesis H1 (the director's own design is the suspect):** D1.3 and ruling 6 make the planner cap its asks
+at budget ÷ the configured cost per unit. Under a mechanism that spends the budget whole, that cost is no
+longer a price: the cap cuts the quantity ordered by producers whose budget is small in a cycle (restoration
+included, hence the run-down), while the order would have been placed and accepted with fewer tokens.
+**H2:** the split of the fund across producers (final 0.57, intermediate 0.18, raw 0.25, two thirds of the raw
+level's budget unspent) starves the intermediate level whatever the planner does.
+
+**The check (an ablation, one arm).** The bar under each mechanism with the planner as it is under today's
+rule: its `funding_budget` is the whole fund and no investment is dropped for the budget (the per-job swap of
+`eval/baselines.planner_funding_budget` and `fit_investments` by a new thin driver; nothing v35 pins is
+edited). Everything else as EXP-0144: the same world-episodes, replicates, draw keys, recording, identities.
+The bar only; 12 producers decide (192 episodes per mechanism), 42 reported (48 per mechanism).
+
+- **References, by hash:** EXP-0144's rows for the capped bar under the same mechanism, EXP-0143's rows under
+  `cutoff` and `cutoff_spill`. Two of EXP-0144's capped-bar jobs (one per size, `spend_cutoff`) are replayed
+  first and must equal their rows.
+- **Readings (the bar, 12 producers, `spend_cutoff` decides; EXP-0143's rules: paired per world, 3 SE floor):**
+  1. cap effect = uncapped − capped: `gains` / `level` / `loses`;
+  2. uncapped against today's rule: `lever` / `minor` / `none` / `harmful`, guards against `cutoff`;
+  3. uncapped against the spill: `above_patch` / `matches_patch` / `below_patch`.
+- **Verdict:** `cap_is_cause` when 1 gains, 3 is `matches_patch` or `above_patch`, and no guard is worse than
+  under `cutoff`; `cap_partial` when 1 gains but 3 is `below_patch` or a guard is worse; `cap_not_cause` when 1
+  is level or loses.
+- **Leads to:** `cap_is_cause` → H1 holds, the stop is the planner rule's and not the mechanism's: the
+  director brings the adoption record to the user with the rule "a budget prices a producer's orders; a
+  configured cost never caps a quantity", and the budget and price signals of add-producer-market-observations
+  go ahead. `cap_partial` → the remaining gap or guard is diagnosed from the events (the split across
+  producers, producers at a small budget). `cap_not_cause` → H2 is the suspect; the events of both runs say
+  where the intermediate level loses its inputs.
+- **Reported:** the share of producer-cycles whose asks at cost exceed the budget, by level; asks and grants by
+  level and kind beside EXP-0144's capped bar; lost units by reason; `spend_receipts`; 42 producers.
+- Validity as D4 (reference replays equal, digests equal, twins on the first 4 kept worlds per size,
+  identities by the query, no failed or missing row). Diagnostic: the worlds were read before.
+
 ## Risks
 
 - **Pinned code.** If the mechanism or the planner's budget cannot be added without editing a pinned function,
