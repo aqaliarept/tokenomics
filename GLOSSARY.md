@@ -123,6 +123,7 @@ are frozen and keep their words; section 2 maps them.
 | `lever_both` / `lever_hand_written_only` / `lever_learned_only` / `no_lever` | add-ttl-under-budget-first D3.4: the reading of a longer order lifetime at TTL 3 from the two stacks' labels against TTL 2: both read `lever`; only the hand-written stack; only the learned stack; neither. Also seen as `lever_bar_only` (renamed before any data, ruling 3). `harmful` when either reads `harmful`. | рычаг у обоих / только у ручного стека / только у обученного стека / нет рычага |
 | `propose_ttl` / `to_user_both_tables` / `ttl2_stays_diagnose_expired` / `ttl2_stays_diagnose_side_effect` | add-ttl-under-budget-first D5's branches: propose TTL 3 (or 4) to the user for the gate's new world set; both tables to the user, no proposal; TTL 2 stays and the expired units are diagnosed; TTL 2 stays and the side effect is diagnosed. | — |
 | **lifetime in force** | The order lifetime a played system ran under, read at every reset (`System.order_ttl`, row field `bf_ttl_in_force`) and on every order the episode placed (`ttl_delivery.sql`). | — |
+| `split_beats_whole` / `split_matches_whole` / `whole_stays_ahead` | add-partial-delivery D5: a splitting orderer under partial delivery against the hand-written stack (MWWk, whole orders): delivered units above / inside / below the noise floor. | деление лучше / наравне / целые заказы впереди |
 | `above_patch` / `matches_patch` / `below_patch` | A fund mechanism against the spill rule: `gains` / `level` / `loses`. | выше / наравне / ниже заплатки |
 | `cap_is_cause` / `cap_partial` / `cap_not_cause` | EXP-0145: was the planner cap the cause of EXP-0144's `stop`. | — |
 | `better` / `parity` / `short` | The edge above the noise floor with the guards holding; inside it; otherwise (EXP-0137). | лучше / паритет / хуже |
@@ -196,6 +197,7 @@ are frozen and keep their words; section 2 maps them.
 | **reserved seeds** | Seeds of finished or planned reads, excluded from every training draw. | зарезервированные сиды |
 | **held-out** | Worlds or seeds no training decision touched. The **held-out ledger** allows one read per entry. | отложенные миры |
 | **human gate** | A step only the user decides: a push, a promotion, a frozen gate file, a world rule. | решение пользователя |
+| partial delivery (`partial_delivery`, value `by_part`) | ADR-0069: a world rule under which every completed sub-order of an order is delivered and counts; the order resolves `completed`, `partial` or `rejected`. Unset = all-or-nothing, the rule of existing world sets. A partly delivered order's delivered share counts in the units; orders delivered in full are counted beside them. | частичная доставка; заказ, доставленный частично / полностью |
 
 ## 8. Learning
 

@@ -831,3 +831,15 @@ stop would pass 40 vCPU-h goes to the user first.
 Freezing or packaging any v3 registry, roster or side-effect parameter file (task 9.1) and every push. The pilot
 and the screen are baseline-only and decide nothing by themselves.
 
+### R6. The v3 worlds also carry partial delivery (the user, 2026-11-30; ADR-0069)
+
+The user chose to screen the v3 worlds after partial delivery is built (change `add-partial-delivery`): "После
+частичной доставки". So:
+
+- 14.1 and 14.2 (the rule at registry level, the suite, the timing probe) continue as planned.
+- **6.1 (pilot) and 7.1 (screen) are parked** until add-partial-delivery's group 1 is merged and its read (2.1) is
+  reported. They then run with every v3 world carrying `partial_delivery = by_part` beside `fund_mechanism`,
+  recorded at registry level the same way (task 14.3), and with sizes measured again under both rules.
+- The roster draft is checked against that read's D6 branch: the strongest hand-written stack under the rule is a
+  member.
+- The order lifetime of the v3 worlds is TTL 2 (the user, 2026-11-30, after EXP-0146).
