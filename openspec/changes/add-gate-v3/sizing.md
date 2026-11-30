@@ -458,9 +458,10 @@ world's class measurement; estimate = vCPU × driver wall from job start; stop =
 | always_both / proportional | 0.94 \| 0.95 | 1.97 \| 1.98 | 5.35 \| 5.33 | 27.5 \| 27.5 |
 | restore_when_low / proportional | 0.68 \| 0.68 | 1.68 \| 1.73 | 4.18 \| 4.21 | 24.1 \| 24.1 |
 
-- Under `by_part` the splitting routers on `ws_wide` run 15–33% faster (`proportional` 43–51 s → 34 s, the longest job
-  91.5 s → 61.9 s); every other class is within a few percent of all-or-nothing. (14.2's all-or-nothing seconds on the
-  same machine type were 1–8% higher at 12 producers and up to 10% at 42: box noise between runs.)
+- Under `by_part` the splitting routers on `ws_wide` run 9–33% faster (`proportional` 43–51 s → 34 s, `makeable_split`
+  36–39 s → 32–33 s; the longest job 91.5 s → 61.9 s); every other class is within a few percent of all-or-nothing.
+  (14.2's all-or-nothing seconds on the same machine type were 5–11% higher per class, median 7%: machine variance
+  between the two workers.)
 
 **6.1, the pilot** (pilot roster `entity_planner` × 11, 36 development gate worlds, 4,416 jobs):
 
