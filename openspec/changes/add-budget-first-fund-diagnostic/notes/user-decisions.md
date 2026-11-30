@@ -95,3 +95,24 @@ per-product level sits beside the producer-product telemetry the ordering agent 
 order's tokens are fixed at the fund step, before its supplier is chosen, so the record must say how the split
 and the routing use the two levels (economy level for the split, supplier level for the routing, or a split
 made per supplier). The event analysis of the price ranges is made at both levels.
+
+## 2026-11-30, later: what else to add to observations (director's advice, asked by the user)
+
+> Что бы ты еще посоветовал добавить в наблюдения ?
+
+Advice given, for the adoption record, each item tied to a diagnosed loss; none decided by the user yet:
+
+1. Demand derived through the recipe tree, net of the product's stock already downstream. Today
+   `domain/producer_view.py` gives a producer the open consumer demand of its own products only
+   (`_open_consumer_qty`), which is zero for an intermediate or raw producer. Cause addressed: EXP-0141 (demand
+   not visible upstream leads class B in all four cells).
+2. The outcome of the producer's own input orders per input product, with the reason of a loss (price,
+   capacity, outage), at economy and supplier level. `InputRow` has no such history ("requestor-side
+   replenishment EMAs are deferred"). Needed for a budget split: more tokens help only where price lost.
+3. Delivery delay per input product (EXP-0142: inputs late; the slow step is the intermediate supplier's
+   acceptance).
+4. Tokens received last round and the producer's share of the fund (what sets its next budget).
+
+Not to add: shocks ahead of time (ADR-0055), other agents' decisions of the same cycle. Caution stated:
+observations do not replace a learning signal (EXP-0138); each signal is first checked on this read's
+recorded events, then one decision record and one rebuild cover all of them.
