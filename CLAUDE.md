@@ -65,6 +65,11 @@ A genuine local smoke has ALL knobs pinned tiny: `horizon ≤ ~12`, `iters ≤ ~
 
 **Which provider:** CPU → `hworker` (Hetzner, ephemeral, tailnet-only; see `.agents/skills/hworker/SKILL.md`). GPU → Runpod (see "Remote GPU training" below). The research VM never hosts a real run — it holds state (code, experiments/, agent sessions) and launches things elsewhere.
 
+**Long operations → worker (HARD RULE, user 2026-11-30).** Not only experiments: **anything expected to take more than ~2 min wall-clock** runs on a Hetzner x86 worker, never on the research VM: the full test suite, a `--mode recompute` that replays jobs or re-solves bounds, long dry runs, timing steps, dataset conversion / upload / heavy queries. The VM keeps editing, git, orchestration, watchdogs, and targeted tests / dry runs / queries that finish within ~2 min. Unsure how long → worker.
+- **Full suite on a worker:** x86 only (arm64 changes learned-stack rows), the tree of the commit proved byte-equal, the `train` / `events` / `lp` extras; passes only when the passed / skipped counts equal the last full run, or every extra skip (a file the worker lacks) is named and run on the VM as a targeted test; ≤ 30 min; on a failure pull the log and destroy the worker before fixing.
+- **A run's recompute** happens on its worker after the run's exit marker and before the watchdog destroys it; the watchdog waits for the recompute's exit marker.
+- Worker time for these is counted apart from a run's stop and stays inside the change's tranche.
+
 ## Parallel work (use the cores)
 Inference here is batch-1 and rollouts are sequential Python, so extra cores do nothing for a
 single run. Pin BLAS to 1 thread per worker and get throughput by fanning out **independent**
