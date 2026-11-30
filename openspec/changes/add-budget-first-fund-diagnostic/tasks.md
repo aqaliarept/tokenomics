@@ -23,8 +23,8 @@ never printed. Local recomputes stream the rows under a memory cap. Reports are 
   - Resources: ≤ 1 core, ≤ 1.5 GB, `--workers 1`
 - [ ] 1.3 [code][local] Freeze `/srv/research/tokenomics/tokenomics/tokenomics/train/registry/m6_prereg_v35.json` (the input hashes, the sample, the arms and which decides, the two mechanisms with `spend_receipts`'s two constants, the reference rows and the replay sample, the readings with the 3 SE floor, the 0.05 line and the guard rule, the twin sample, the stop, the checkpoint SHA-256s, the diagnostic mark) and pin its SHA in the driver. Then a local dry run: horizon 12, two worlds at 12 producers, both arms, both mechanisms, recording on with twins, the references replayed locally at that horizon, file store, `--workers 1`. Verify: the dry run ends `valid` with the mechanism identities holding, and `--mode recompute` prints MATCH
   - Resources: ≤ 1 core, ≤ 1.5 GB
-- [ ] 1.4 [code][local-exclusive] Full suite; a driver entry in `/srv/research/tokenomics/CLAUDE.md`; DIAGNOSTICS 43 gains this read as a follow-up check with design.md D7's branches, outcome open. After 1.3. Verify: `cd /srv/research/tokenomics/tokenomics && ../.venv/bin/python -m pytest -q` passes
-  - Resources: 2 cores, ≤ 3 GB, nothing else running
+- [ ] 1.4 [code][remote:ccx33] Full suite; a driver entry in `/srv/research/tokenomics/CLAUDE.md`; DIAGNOSTICS 43 gains this read as a follow-up check with design.md D7's branches, outcome open. After 1.3. Verify: `cd /srv/research/tokenomics/tokenomics && ../.venv/bin/python -m pytest -q` passes **Where it runs (user's decision 2026-11-30): on a Hetzner x86 worker, not the research VM** (the director's brief of 2026-11-30 has the rule: same tree as the commit, the passed / skipped counts of the last full run on the VM or the difference named and those tests run locally as targeted tests, ≤ 30 min).
+  - Resources: the run's own ccx33 before the run starts (x86), ≤ 30 min, ≤ 4 vCPU-h, counted apart from the run's stop; on a failure pull the log and destroy the worker before fixing
 
 ## 2. The read
 

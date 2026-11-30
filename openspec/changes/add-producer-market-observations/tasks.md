@@ -22,8 +22,8 @@ Reports are in plain language first.
   - Resources: ≤ 1 core, ≤ 1.5 GB (loads torch)
 - [ ] 1.3 [code][local] Parity with the event record (design.md D4.3): `/srv/research/tokenomics/tokenomics/tokenomics/eval/events/analyses/market_observations.sql`; on recorded dry-run episodes (horizon 12, 12 producers, plain auction and producer turns, today's rule and `spend_cutoff`) every value of the market view at every cycle equals the query's; a replay of a recorded episode rebuilds the same view. Verify: `cd /srv/research/tokenomics/tokenomics && ../.venv/bin/python -m pytest -q tests/test_event_market_parity.py` passes
   - Resources: ≤ 1 core, ≤ 1.5 GB
-- [ ] 1.4 [code][local-exclusive] Full suite; an entry for the market view and feature version `v5` in `/srv/research/tokenomics/CLAUDE.md` and in `/srv/research/tokenomics/ARCHITECTURE.md`. After 1.3. Verify: `cd /srv/research/tokenomics/tokenomics && ../.venv/bin/python -m pytest -q` passes
-  - Resources: 2 cores, ≤ 3 GB, nothing else running
+- [ ] 1.4 [code][remote:ccx33] Full suite; an entry for the market view and feature version `v5` in `/srv/research/tokenomics/CLAUDE.md` and in `/srv/research/tokenomics/ARCHITECTURE.md`. After 1.3. Verify: `cd /srv/research/tokenomics/tokenomics && ../.venv/bin/python -m pytest -q` passes **Where it runs (user's decision 2026-11-30): on a Hetzner x86 worker, not the research VM** (the director's brief of 2026-11-30 has the rule: same tree as the commit, the passed / skipped counts of the last full run on the VM or the difference named and those tests run locally as targeted tests, ≤ 30 min).
+  - Resources: a Hetzner x86 worker (ccx33 or smaller x86), ≤ 30 min, ≤ 4 vCPU-h; destroyed after the log is pulled
 
 ## 2. The informativeness report
 
