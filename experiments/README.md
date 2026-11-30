@@ -176,6 +176,13 @@ EXP-NNNN-title/
   after cloning.
 - From EXP-0142 on, only a run's `episode_rows.jsonl` is committed; live rows (`rows.live.jsonl`) and
   `segments/` are working files and stay out of git.
+- **Event datasets** (add-event-store, ADR-0065): a run that records the domain's events commits its
+  dataset's `manifest.json` in the EXP directory (every Parquet file's SHA-256, bytes and rows, schema and
+  engine version, source commit, host architecture); the manifest's SHA-256 is what a reading pins. The
+  event data itself (Parquet) lives only in the bucket, `events/v1/<dataset>/<table>/seg_<NNNN>.parquet`,
+  never in git or git-lfs; the driver's local copies (`dataset/`, `segments_json/`, `work/`) stay out of
+  git. A dataset is written once: agents never delete or overwrite a sealed dataset (deletion is the
+  user's call).
 
 ### Artifact retention
 
