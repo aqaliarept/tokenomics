@@ -94,7 +94,15 @@ The rule does not exclude the buyer, so the buyer has a row for itself when it d
   `BudgetFirstMarketViewSystem`, `RecordingBudgetFirstMarketViewSystem` (MarketViewSystem first in the MRO, every
   override calling `super()` unchanged), built by `build_market_system(...)`, which picks the class as `build_system`
   does. `build_system` is fingerprinted by pre-registrations v35 / v36 and `System` by v32-v34, so neither is edited:
-  a separate builder (ruling 1). The env reaches it through a wrapped env builder (task 1.2); no env code changes here.
+  a separate builder (ruling 1). The env reaches it through a wrapped env builder, `eval/market_env.py`
+  (`enable_market_view` / `with_market_view`: the env's `reset` swaps `env.aec_env.build_system` for the call only);
+  no env code is edited. `market_view(pid)` is readable in both phases of a cycle (command, fund turn, accept turn).
+- Features: version `v5` in `train/m6_gnn.py` (`producer_features_v5`, `fund_features_v5`, `features_for`), v4 plus
+  the view's producer-wide, product and input columns, a `bought` row per product the producer can order, a
+  `supplier` row per (bought product, supplier) with edges to its bought row, and the economy columns and budget on
+  the fund turn's request rows. Selected explicitly; `LATEST_FEATURES` stays v4 and no model is built on it yet.
+- Parity: `eval/events/analyses/market_observations.sql` computes every value of the view at every played cycle
+  from the recorded flows; `tests/test_event_market_parity.py` proves it equal, and a replay rebuilds the views.
 - `ProducerEntityView.market: ProducerMarketView | None = None` (additive); a market system's `producer_entity_view`
   fills it, every other system leaves it None.
 - The statistics need the tokens of accepted and displaced bids, which `CycleResult.bid_outcomes` does not carry. Each

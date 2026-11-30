@@ -78,15 +78,23 @@ class ProductionTap:
 
 def market_structure(config: Configuration) -> MarketStructure:
     """The static structure: declarers from `produces` (the routing eligibility rule, ADR-0028), the products each
-    producer can order from its product streams (`product_stream_agents`, ADR-0052: recipe inputs of what it makes
-    and its three investment products)."""
-    pids = {p.id for p in config.producer_configs}
-    bought: dict[ProducerId, list[Product]] = {pid: [] for pid in pids}
-    for source, product in product_stream_agents(config):
-        if source in pids:
-            bought[source].append(product)
-    return MarketStructure.build({ps.product: ps for ps in config.process_sheets},
-                                 {p.id: p.produces for p in config.producer_configs}, bought)
+    producer can order (its product streams, ADR-0052: the recipe inputs of what it makes and its three investment
+    products, `product_stream_agents`) with what it buys each for."""
+    sheets = {ps.product: ps for ps in config.process_sheets}
+    roles: dict[ProducerId, dict[Product, set[str]]] = {}
+    for p in config.producer_configs:
+        r: dict[Product, set[str]] = {}
+        for made in p.produces:
+            for g in sheets[made].inputs:
+                r.setdefault(g, set()).add("input")
+        r.setdefault(p.restoration.require, set()).add("restoration")
+        r.setdefault(p.upgrade.require, set()).add("upgrade")
+        if p.inventory_expansion is not None:
+            r.setdefault(p.inventory_expansion.require, set()).add("inventory_expansion")
+        roles[p.id] = r
+    streams = {(s, g) for s, g in product_stream_agents(config)}
+    assert all((pid, g) in streams for pid, r in roles.items() for g in r), "roles outside the product streams"
+    return MarketStructure.build(sheets, {p.id: p.produces for p in config.producer_configs}, roles)
 
 
 class MarketViewSystem(System):
@@ -130,9 +138,10 @@ class MarketViewSystem(System):
         return result
 
     def market_view(self, pid: ProducerId) -> ProducerMarketView:
-        """The producer's market view of this cycle (D1: the same whatever the producers' acting order)."""
-        if self.state != SystemState.ORDERS_PLACEMENT:
-            raise WrongStateError()
+        """The producer's market view of this cycle (D1: the same whatever the producers' acting order). Readable in
+        both phases of the cycle (its command and fund turn, and its accept turn): nothing it reads changes before
+        `complete_cycle` (statistics fold there; derived demand and downstream stock are taken at the start of the
+        cycle; cut-off prices change only in production)."""
         view = self._market_views.get(pid)
         if view is None:
             p = must_get(self.producing_agents, pid)

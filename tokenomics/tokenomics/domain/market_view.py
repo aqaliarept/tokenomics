@@ -38,6 +38,7 @@ PRICE, CAPACITY, LATE, DECLINED, UNFUNDED, UNROUTED, HIDDEN = (
     "price", "capacity", "late", "declined", "unfunded", "unrouted", "hidden")
 ECONOMY_GROUPS: tuple[str, ...] = (PRICE, CAPACITY, LATE, DECLINED, UNFUNDED, UNROUTED, HIDDEN)
 SUPPLIER_GROUPS: tuple[str, ...] = (PRICE, CAPACITY, LATE, DECLINED, HIDDEN)
+PRODUCT_ROLES: tuple[str, ...] = ("input", "restoration", "upgrade", "inventory_expansion")
 ECONOMY_FLOWS: tuple[str, ...] = ("ordered", "funded", "accepted", "delivered")
 SUPPLIER_FLOWS: tuple[str, ...] = ("ordered", "accepted", "delivered")
 
@@ -113,6 +114,7 @@ class BoughtMarket:
     """Per product the producer can order, economy level (D2.3, D2.5, D2.6, rulings 4, 7, 8)."""
 
     product: Product
+    roles: tuple[str, ...]  # what the producer buys it for: of PRODUCT_ROLES, its own configuration
     suppliers: int  # producers its ordering agent may route the product to
     accepted_price: PriceRange  # all accepted bids for the product, any buyer, any supplier
     lowest_entry_price: float  # min over its suppliers with a held cut-off price; 0.0 when none
@@ -196,17 +198,21 @@ class MarketStructure:
     bought: Mapping[ProducerId, tuple[Product, ...]]
     content: Mapping[Product, Mapping[Product, int]]
     capacity_units: Mapping[Product, int]
+    roles: Mapping[ProducerId, Mapping[Product, tuple[str, ...]]]
 
     @classmethod
     def build(cls, sheets: Mapping[Product, ProcessSheet], produces: Mapping[ProducerId, Iterable[Product]],
-              bought: Mapping[ProducerId, Iterable[Product]]) -> "MarketStructure":
+              roles: Mapping[ProducerId, Mapping[Product, Iterable[str]]]) -> "MarketStructure":
+        """`roles[pid][g]` = what producer pid buys product g for (PRODUCT_ROLES); its keys are the bought products."""
         declarers: dict[Product, list[ProducerId]] = {x: [] for x in sheets}
         for pid in produces:
             for x in produces[pid]:
                 declarers.setdefault(x, []).append(pid)
+        rl = {pid: {g: tuple(r for r in PRODUCT_ROLES if r in set(rs)) for g, rs in sorted(m.items())}
+              for pid, m in roles.items()}
         return cls({x: tuple(sorted(v)) for x, v in declarers.items()},
-                   {pid: tuple(sorted(set(v))) for pid, v in bought.items()}, recipe_content(sheets),
-                   {x: sum(ps.require.values()) for x, ps in sheets.items()})
+                   {pid: tuple(m) for pid, m in rl.items()}, recipe_content(sheets),
+                   {x: sum(ps.require.values()) for x, ps in sheets.items()}, rl)
 
 
 # --- the statistics ---
@@ -417,7 +423,7 @@ class MarketStatistics:
             entries = [e for e in (entry(s, g) for s in sups) if e is not None]
             sr = self.economy[(pid, g)]
             bought.append(BoughtMarket(
-                g, len(sups), _range(self.market_round.get(g), cycle),
+                g, st.roles[pid][g], len(sups), _range(self.market_round.get(g), cycle),
                 min(entries) if entries else 0.0, bool(entries),
                 _held(sr.own_price, cycle), _held(sr.lost_on_price, cycle), _held(sr.accepted_price, cycle),
                 _outcomes(sr, ECONOMY_FLOWS, ECONOMY_GROUPS)))

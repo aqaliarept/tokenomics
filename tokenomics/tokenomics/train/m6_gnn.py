@@ -31,6 +31,18 @@ import numpy as np
 import torch
 from torch import nn
 
+from ..domain.market_view import (
+    ECONOMY_FLOWS,
+    ECONOMY_GROUPS,
+    PRODUCT_ROLES,
+    SUPPLIER_FLOWS,
+    SUPPLIER_GROUPS,
+    BoughtMarket,
+    HeldPrice,
+    Outcomes,
+    PriceRange,
+    ProducerMarketView,
+)
 from ..domain.orderer_view import ProductStreamView
 from ..domain.producer_view import ProducerEntityView
 from ..env.spaces import ACTION_LOGIT_BOUND
@@ -75,7 +87,9 @@ def producer_context(env: "TokenomicsAECEnv", pid: str) -> ProducerContext:
 # Producer feature versions: v2 = Stage I v1 / v2 (EXP-0099 / 0100; 16 capacity columns); v3 = Stage I v3
 # (supervisor decision 2026-11-06, DIAGNOSTICS 32): + the signed ceiling margin per capacity row.
 # v4 = Stage I v4 (DIAGNOSTICS 33): + the margin's sign, 1[margin < 0], a step input for the sharp boundary.
-FEATURES_V2, FEATURES_V3, FEATURES_V4 = "v2", "v3", "v4"
+# v5 (add-producer-market-observations D3, ADR-0067) = v4 + the producer's market view; selected explicitly, never the
+# default: `LATEST_FEATURES` stays v4 until a stack is rebuilt on it (`producer_features_v5`).
+FEATURES_V2, FEATURES_V3, FEATURES_V4, FEATURES_V5 = "v2", "v3", "v4", "v5"
 CAPACITY_DIM = {FEATURES_V2: 16, FEATURES_V3: 17, FEATURES_V4: 18}
 LATEST_FEATURES = FEATURES_V4
 MARGIN_COL, SIGN_COL = 16, 17
@@ -126,6 +140,98 @@ def producer_features(view: ProducerEntityView, ctx: ProducerContext,
             "prod_cap": sorted(rel.product_capacity_required), "prod_in": sorted(
                 rel.product_input_required),
             "inputs": [r.input_product for r in view.input_rows]}
+
+
+# --- v5: the market view (ADR-0067; add-producer-market-observations D3) ---
+# Token, price and unit columns use the producer's log scaling (`_q` = log1p); ages too; flags and shares raw.
+# No "affordable quantity at cost" column: under a budget-first mechanism a configured cost is neither a cap nor a
+# price (EXP-0144 / EXP-0145).
+
+V5_GLOBAL_COLS = ("market_fund", "budget", "budget_known", "budget_share", "receipts", "receipts_ema")
+V5_PRODUCT_COLS = ("derived_demand", "declarers", "downstream_stock")
+_HELD = ("value", "age", "known")
+_RANGE = ("price_high", "price_low", "price_age", "price_known")
+V5_ECONOMY_COLS = (
+    *_RANGE, "lowest_entry_price", "entry_known",
+    *[f"own_order_price_{c}" for c in _HELD], *[f"own_lost_on_price_{c}" for c in _HELD],
+    *[f"own_accepted_price_{c}" for c in _HELD], "suppliers",
+    *[f"ema_{n}" for n in ECONOMY_FLOWS], *[f"lost_{n}" for n in ECONOMY_GROUPS], "delay", "delivered_any")
+V5_SUPPLIER_COLS = (
+    *_RANGE, "entry_price", "entry_known",
+    *[f"own_routed_price_{c}" for c in _HELD], *[f"own_lost_on_price_{c}" for c in _HELD],
+    *[f"own_accepted_price_{c}" for c in _HELD],
+    *[f"ema_{n}" for n in SUPPLIER_FLOWS], *[f"lost_{n}" for n in SUPPLIER_GROUPS], "delay", "delivered_any",
+    *[f"role_{r}" for r in PRODUCT_ROLES], "is_self")
+V5_BOUGHT_COLS = (*V5_ECONOMY_COLS, *[f"role_{r}" for r in PRODUCT_ROLES])
+V5_FUND_COLS = (*V5_ECONOMY_COLS, "budget", "budget_known", "budget_share")
+V5_DIMS = {"global": 13 + len(V5_GLOBAL_COLS), "capacity": CAPACITY_DIM[FEATURES_V4],
+           "product": 18 + len(V5_PRODUCT_COLS), "input": 6 + len(V5_ECONOMY_COLS), "bought": len(V5_BOUGHT_COLS),
+           "supplier": len(V5_SUPPLIER_COLS)}
+
+
+def _held_cols(h: HeldPrice) -> list[float]:
+    return [_q(h.value), _q(h.age), float(h.known)]
+
+
+def _range_cols(r: PriceRange) -> list[float]:
+    return [_q(r.high), _q(r.low), _q(r.age), float(r.known)]
+
+
+def _outcome_cols(o: Outcomes) -> list[float]:
+    return ([_q(v) for v in o.flows.values()] + [_q(v) for v in o.lost_by_group.values()]
+            + [_q(o.delay), float(o.delivered_any)])
+
+
+def economy_columns(b: BoughtMarket | None) -> list[float]:
+    """V5_ECONOMY_COLS of one bought product (zeros when the producer cannot order it)."""
+    if b is None:
+        return [0.0] * len(V5_ECONOMY_COLS)
+    return (_range_cols(b.accepted_price) + [_q(b.lowest_entry_price), float(b.entry_known)]
+            + _held_cols(b.own_order_price) + _held_cols(b.own_lost_on_price) + _held_cols(b.own_accepted_price)
+            + [_q(b.suppliers)] + _outcome_cols(b.outcomes))
+
+
+def _budget_cols(m: ProducerMarketView) -> list[float]:
+    return [_q(m.budget), float(m.budget_known), float(m.budget_share)]
+
+
+def producer_features_v5(view: ProducerEntityView, ctx: ProducerContext) -> dict[str, Any]:
+    """v4 + the market view (ADR-0067): producer-wide columns on `global`, derived demand on `product`, the economy
+    level of each input on `input`; a `bought` row per product the producer can order (economy level + what it buys
+    it for) and a `supplier` row per (bought product, supplier it may route to), with edges `bought_in` (bought row,
+    input row) and `sup_bought` (supplier row, bought row). Needs a market-view system's view."""
+    m = view.market
+    if m is None:
+        raise ValueError("feature version v5 needs a market-view system (domain.market_system.build_market_system)")
+    f = producer_features(view, ctx, FEATURES_V4)
+    glob = f["global"][0].tolist() + [_q(m.fund), *_budget_cols(m), _q(m.receipts), _q(m.receipts_ema)]
+    dec = {d.product: d for d in m.declared}
+    prods = [r + ([_q(dec[x.product].derived_demand), _q(dec[x.product].declarers),
+                   _q(dec[x.product].downstream_stock)] if x.product in dec else [0.0] * len(V5_PRODUCT_COLS))
+             for r, x in zip(f["product"].tolist(), view.product_rows)]
+    inputs = [r + economy_columns(m.bought_row(x.input_product))
+              for r, x in zip(f["input"].tolist(), view.input_rows)]
+    in_index = {g: i for i, g in enumerate(f["inputs"])}
+    b_index = {b.product: i for i, b in enumerate(m.bought)}
+    bought = [economy_columns(b) + [float(r in b.roles) for r in PRODUCT_ROLES] for b in m.bought]
+    roles = {b.product: b.roles for b in m.bought}
+    sups = [_range_cols(r.accepted_price) + [_q(r.entry_price), float(r.entry_known)]
+            + _held_cols(r.own_routed_price) + _held_cols(r.own_lost_on_price) + _held_cols(r.own_accepted_price)
+            + _outcome_cols(r.outcomes) + [float(x in roles[r.product]) for x in PRODUCT_ROLES]
+            + [float(r.supplier == view.producer_id)] for r in m.suppliers]
+    return {**f, "global": _arr([glob], V5_DIMS["global"]), "product": _arr(prods, V5_DIMS["product"]),
+            "input": _arr(inputs, V5_DIMS["input"]), "bought": _arr(bought, V5_DIMS["bought"]),
+            "supplier": _arr(sups, V5_DIMS["supplier"]),
+            "bought_in": [(i, in_index[b.product]) for i, b in enumerate(m.bought) if b.product in in_index],
+            "sup_bought": [(k, b_index[r.product]) for k, r in enumerate(m.suppliers)],
+            "bought_products": [b.product for b in m.bought],
+            "suppliers": [(r.product, r.supplier) for r in m.suppliers]}
+
+
+def features_for(view: ProducerEntityView, ctx: ProducerContext, version: str) -> dict[str, Any]:
+    """Producer features of any version: v5 through `producer_features_v5`, v2-v4 through `producer_features` (whose
+    source pre-registration v28 pins, so v5 is not a branch of it)."""
+    return producer_features_v5(view, ctx) if version == FEATURES_V5 else producer_features(view, ctx, version)
 
 
 def orderer_features(view: ProductStreamView, slots: Sequence[tuple[int, Any, int, list[int]]],
@@ -304,6 +410,16 @@ def fund_features(p: Any, reqs: Sequence[Any], budget: float, view: ProducerEnti
     return {"fund": _arr(rows, turn_dims(linear)["fund"]), "fund_cap": ec, "fund_in": ei}
 
 
+def fund_features_v5(p: Any, reqs: Sequence[Any], budget: float, view: ProducerEntityView,
+                     market: ProducerMarketView, linear: bool = False) -> dict[str, Any]:
+    """`fund_features` + per request the economy level of the product it buys (ruling 8's own prices with their
+    ages, the market's range, entry price, outcomes) and the producer's budget (V5_FUND_COLS)."""
+    t = fund_features(p, reqs, budget, view, linear)
+    extra = [economy_columns(market.bought_row(o.product)) + _budget_cols(market) for o in reqs]
+    rows = [r + e for r, e in zip(t["fund"].tolist(), extra)]
+    return {**t, "fund": _arr(rows, turn_dims(linear)["fund"] + len(V5_FUND_COLS))}
+
+
 def accept_features(p: Any, lists: Any, view: ProducerEntityView, linear: bool = False,
                     arrival: bool = False) -> dict[str, Any]:
     """Bid rows (this cycle's routed bids, price-descending) and claim rows (carried reservations,
@@ -376,6 +492,9 @@ class ProducerGNN(nn.Module):
         16-column layer kept as it is, the v4 columns at zero weight, so the start is bit-identical;
         a widened layer would re-order the float sums)."""
         super().__init__()
+        if features == FEATURES_V5:
+            raise NotImplementedError("feature version v5 has no model yet: the change that rebuilds a stack on the "
+                                      "market view designs its encoders (add-producer-market-observations D3)")
         self.hidden, self.rounds, self.features = hidden, rounds, features
         self.capacity_extra = capacity_extra
         cap = CAPACITY_DIM[features]
