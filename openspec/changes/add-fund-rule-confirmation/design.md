@@ -13,8 +13,8 @@
   recording system; `eval/events/` writes JSON lines, converts to Parquet through DuckDB, builds and verifies a
   manifest, uploads when the bucket is configured, and runs `analyses/fund_accounting.sql`. Measured so far
   only on the hand-written stack at 12 producers.
-- Registry v2 (`eval/registry/worlds_v2.json`): 20 development worlds at 12 producers and 20 at 42 (calm and
-  shocked), three episode seeds each; sealed worlds beside them.
+- Registry v2 (`eval/registry/worlds_v2.json`): 12 development worlds with status `gate` at 12 producers and 12 at
+  42 (calm and shocked; reserves and sealed worlds beside them).
 
 ## D1. Worlds
 
@@ -110,6 +110,26 @@ upload and query times.
 The stacks were built under today's rule. The roster's hindsight baseline under the rule is not measured: two
 stacks on development gate worlds show the direction, not the gate's new reference. Sealed worlds are not
 read. A world where the asks exceed the fund is not in the sample unless the screen draws one.
+
+## Rulings before the v34 freeze (director, 2026-11-30)
+
+1. **Reserved seeds.** Adding source `m6_fund` to `later_reserved_seeds` would void v29, which fingerprints that
+   function and the set it rebuilds. A third tier is added instead: `post_v29_reserved_seeds()`, fingerprinted
+   by no frozen pre-registration, included in `reserved_union` and `all_reserved_seeds`, pinned by v34. Every
+   pin test v21 to v33 must still pass, and a test shows training draws exclude the new tier's seeds. Later
+   reads add their seeds to the newest tier only.
+2. **Gate sample.** Registry v2 has 12 worlds with status `gate` per size (the 20 of D1 counted reserves). Each
+   is played on its first three episode seeds, replicate 0: 288 episodes. The registry's remaining seeds of
+   shocked worlds are not played; the part is reported and is not the gate's own sample.
+3. **Twins** on both rules and both arms (about 552 episodes): the recording path differs under a rule, and
+   this read is the store's test at scale.
+4. **A size confirms** when `f40_v15` reads `lever` at that size and the bar is not `harmful` at that size.
+5. **A size below its floor** reads `undefined`; the other size and the gate part still play, and the overall
+   reading is `undefined`. The director then decides on a wider pool for the failed size.
+6. **Fund identities** decide under both rules: a producer's stage 2 grants ≤ its budget, total grants ≤ the
+   fund, no order above its target; under `cutoff` no extra grant; under `cutoff_spill` extra grants only to
+   orders stage 2 left below target.
+7. **Gate horizon** is the registry's: 100 at both sizes. Fresh worlds keep 100 / 200.
 
 ## Risks
 
