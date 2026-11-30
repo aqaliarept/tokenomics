@@ -265,14 +265,16 @@ def test_ruled_world_carries_the_rule() -> None:
 
 
 def _row(world: str, episode: int, replicate: int, arm: str, rule: str, *, units: float = 100.0, ref: str = m.TWIN,
-         size: int = 12, horizon: int = 100, dead: bool = False, rundown: bool = False) -> dict[str, str]:
+         size: int = 12, horizon: int = 100, dead: bool = False, rundown: bool = False,
+         starved: bool = False) -> dict[str, str]:
     r: dict[str, str] = {
         "world": world, "episode": str(episode), "replicate": str(replicate), "arm": arm, "subject": arm,
         "size": str(size), "horizon": str(horizon), tr.TTL_FIELD: "2", m.RULE_FIELD: rule, "units": repr(float(units)),
         "ordered_units": "200.0", "fulfilled_units": repr(float(units)), "dead": str(dead).lower(),
         "flag_dead": str(dead).lower(), "flag_rundown": str(rundown).lower(), "flag_starved": "false",
         "holding_units_per_cycle": "1.5", "demand_digest": f"d-{world}-{episode}", "shock_digest": f"s-{world}-{episode}",
-        "r_start": "1.0", "r_end": "0.9", "consumer_fill_rate": "{}", "investment_rejection_rate": "0.1",
+        "r_start": "1.0", "r_end": "0.1" if rundown else "0.9",
+        "consumer_fill_rate": '{"c1": 0.0}' if starved else "{}", "investment_rejection_rate": "0.1",
         "stage": "m6-ttl-read", "seconds": "1.0"}
     if arm != m.K5:
         r["beyond_k"] = "0"
@@ -290,9 +292,11 @@ def _row(world: str, episode: int, replicate: int, arm: str, rule: str, *, units
               ct.CT_INPUT: "{}", ct.CT_B2: '{"units":0}', ct.CT_PLACEMENT_MISMATCH: "0.0", ct.CT_B2_UNITS: "0.0"})
     r.update(frt.RuleFundObserver(rule).cells())
     r[frt.FR_RULE_SEEN] = rule
-    r.update({"fd_reference": ref, "fd_history": "8", "fd_play_seconds": "1.0"})
+    r.update({"fd_reference": ref, "fd_history": "8", "fd_play_seconds": "1.0",
+              m.RULE_IN_FORCE: m.expected_in_force(rule)})
     if ref == m.TWIN:
-        r.update({"fd_twin_seconds": "1.0", "fd_twin_diff": "[]", "fd_twin_sha256": m.comparable_sha(r)})
+        r.update({"fd_twin_seconds": "1.0", "fd_twin_diff": "[]", "fd_twin_sha256": m.comparable_sha(r),
+                  m.TWIN_RULE_IN_FORCE: m.expected_in_force(rule)})
     return r
 
 
@@ -305,8 +309,8 @@ def _job(r: Mapping[str, str]) -> dict[str, Any]:
 Units = Any  # (world index, episode, replicate, arm, rule) -> units
 
 
-def _synthetic(units: Units, *, worlds: int = 6, ref_cutoff: str = m.TWIN, dead: Any = None
-               ) -> tuple[list[dict[str, str]], list[dict[str, Any]], dict[str, dict[str, Any]]]:
+def _synthetic(units: Units, *, worlds: int = 6, ref_cutoff: str = m.TWIN, dead: Any = None, rundown: Any = None,
+               starved: Any = None) -> tuple[list[dict[str, str]], list[dict[str, Any]], dict[str, dict[str, Any]]]:
     rows = []
     for w in range(worlds):
         for ep in (0, 1):
@@ -315,7 +319,9 @@ def _synthetic(units: Units, *, worlds: int = 6, ref_cutoff: str = m.TWIN, dead:
                     for rule in m.RULES:
                         ref = ref_cutoff if rule == m.CUTOFF else (m.TWIN if rep == 0 else m.NONE)
                         rows.append(_row(f"w{w}", ep, rep, a, rule, units=units(w, ep, rep, a, rule), ref=ref,
-                                         dead=bool(dead and dead(w, ep, rep, a, rule))))
+                                         dead=bool(dead and dead(w, ep, rep, a, rule)),
+                                         rundown=bool(rundown and rundown(w, ep, rep, a, rule)),
+                                         starved=bool(starved and starved(w, ep, rep, a, rule))))
     meta = {f"w{w}": {"size": 12, "index": w, "regime": "calm" if w % 2 else "shocked", "rho": 0.3 + 0.01 * w}
             for w in range(worlds)}
     return rows, [_job(r) for r in rows], meta
@@ -360,13 +366,59 @@ def test_minor_below_the_line_and_split_binds() -> None:
     assert d["leads_to"]["deciding"]["branch"] == "input_buying"
 
 
-def test_a_guard_demotes_lever_to_minor() -> None:
+def test_deaths_demote_lever_by_the_share_clause_alone() -> None:
+    """One extra death in 24 paired episodes: the paired difference stays within its 3 SE floor, the death share
+    rises by 1/24 > 0.01, so deaths are worse and lever becomes minor (D4.2)."""
     rows, jobs, meta = _synthetic(_units(10.0, 30.0), dead=lambda w, ep, rep, a, rule: rule == m.SPILL and w == 0
                                   and ep == 0 and rep == 1)
     x = _readings(rows, jobs, meta)["readings"][m.V15]
     assert x["prize"][m.SPILL]["reading"] == m.GAINS and x["prize"][m.SPILL]["relative"] >= m.LEVER_LINE
-    assert x["cutoff_spill"]["reading"] == m.MINOR and x["guards"][m.SPILL]["worse"] == ["deaths"]
-    assert any("deaths" in f for f in x["cutoff_spill"]["failing"])
+    g = x["guards"][m.SPILL]
+    assert g["paired_3se"]["deaths"]["above_3se"] is False and g["deaths_share"]["share_rise_fires"] is True
+    assert x["cutoff_spill"]["reading"] == m.MINOR and g["worse"] == ["deaths"]
+    assert g["why"] == {"deaths": [f"death share rises by {1 / 24:.4f} > 0.01"]}
+    assert any("deaths" in f and "death share" in f for f in x["cutoff_spill"]["failing"])
+    assert g["exp0139_rule_reported"]["worse"] == ["deaths"] and g["exp0139_rule_reported"]["deciding"] is False
+
+
+def _guard_rows(rule_dead: Any, worlds: int, episodes: int) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    cut = [_row(f"w{w}", e, 0, m.V15, m.CUTOFF) for w in range(worlds) for e in range(episodes)]
+    new = [_row(f"w{w}", e, 0, m.V15, m.SPILL, dead=rule_dead(w, e)) for w in range(worlds) for e in range(episodes)]
+    return new, cut
+
+
+def test_deaths_worse_by_the_3se_clause_alone() -> None:
+    """One extra death per world in 100 episodes each: every world's paired difference is 0.01 (SE 0, above the
+    floor), while the death share rises by exactly 0.01 (not more): the 3 SE clause alone fires."""
+    new, cut = _guard_rows(lambda w, e: e == 0, worlds=2, episodes=100)
+    g = m.guard_check(new, cut, m.V15)
+    assert g["paired_3se"]["deaths"]["above_3se"] is True and g["deaths_share"]["share_rise_fires"] is False
+    assert g["deaths_share"]["rise"] == pytest.approx(0.01)
+    assert g["worse"] == ["deaths"] and g["why"] == {"deaths": ["paired difference above its 3 SE floor"]}
+
+
+def test_deaths_not_worse_when_neither_clause_fires() -> None:
+    new, cut = _guard_rows(lambda w, e: w == 0 and e == 0, worlds=4, episodes=100)  # 1 death in 400: rise 0.0025
+    g = m.guard_check(new, cut, m.V15)
+    assert g["worse"] == [] and g["exp0139_rule_reported"]["worse"] == ["deaths"]
+
+
+@pytest.mark.parametrize("guard", ["rundown_share", "starvation_share"])
+def test_rundown_and_starvation_by_the_3se_floor(guard: str) -> None:
+    """Worse in every world (one episode in four each): above the 3 SE floor, lever demoted. Worse in one world only:
+    within the floor, lever stays, though EXP-0139's strict rule (reported) would have flagged it."""
+    kw = "rundown" if guard == "rundown_share" else "starved"
+    every = _synthetic(_units(10.0, 30.0), **{kw: lambda w, ep, rep, a, rule: rule == m.SPILL and ep == 0
+                                              and rep == 0})
+    x = _readings(*every)["readings"][m.V15]
+    g = x["guards"][m.SPILL]
+    assert g["worse"] == [guard] and g["paired_3se"][guard]["above_3se"] is True
+    assert x["cutoff_spill"]["reading"] == m.MINOR
+    one = _synthetic(_units(10.0, 30.0), **{kw: lambda w, ep, rep, a, rule: rule == m.SPILL and w == 0 and ep == 0
+                                            and rep == 0})
+    y = _readings(*one)["readings"][m.V15]
+    assert y["guards"][m.SPILL]["worse"] == [] and y["cutoff_spill"]["reading"] == m.LEVER
+    assert y["guards"][m.SPILL]["exp0139_rule_reported"]["worse"] == [guard]
 
 
 def test_none_and_funding_not_the_limit() -> None:
@@ -384,9 +436,49 @@ def test_harmful_and_all_asks_losing_is_funding_not_the_limit() -> None:
     assert d["leads_to"]["deciding"]["branch"] == m.HARMFUL
 
 
-def test_ceiling_below_spill_is_undetermined() -> None:
-    x = _readings(*_synthetic(_units(30.0, 10.0)))["readings"][m.V15]
-    assert x["binds"]["reading"] == m.UNDETERMINED
+def test_ceiling_below_spill_is_overfunding_hurts() -> None:
+    """all_asks gains over cutoff but loses to cutoff_spill (D4.4's fourth label); D6 by what binds: input buying,
+    and overfunding_hurts reported on its own."""
+    d = _readings(*_synthetic(_units(30.0, 10.0)))
+    x = d["readings"][m.V15]
+    assert x["prize"][m.ALL_ASKS]["reading"] == m.GAINS and x["ceiling_gap"]["reading"] == m.LOSES
+    assert x["binds"]["reading"] == m.OVERFUNDING_HURTS and x["cutoff_spill"]["reading"] == m.LEVER
+    lt = d["leads_to"]
+    assert lt["deciding"]["branch"] == m.LEVER and "what binds: overfunding_hurts" in lt["deciding"]["text"]
+    assert lt["deciding"]["overfunding_hurts"] is True and set(lt["overfunding_hurts"]) == set(m.ARMS)
+    assert "overfunding_hurts for" in m.result_skeleton(d)
+
+
+def test_minor_with_overfunding_hurts_leads_to_input_buying() -> None:
+    d = _readings(*_synthetic(_units(4.0, 1.0, jitter=0.2)))
+    x = d["readings"][m.V15]
+    assert x["cutoff_spill"]["reading"] == m.MINOR and x["binds"]["reading"] == m.OVERFUNDING_HURTS
+    assert d["leads_to"]["deciding"]["branch"] == m.INPUT_BUYING
+
+
+def test_minor_with_size_binds_leads_to_the_emission_split() -> None:
+    d = _readings(*_synthetic(_units(2.0, 20.0, jitter=0.2)))
+    x = d["readings"][m.V15]
+    assert x["cutoff_spill"]["reading"] == m.MINOR and x["binds"]["reading"] == m.SIZE_BINDS
+    assert d["leads_to"]["deciding"]["branch"] == m.SIZE_BINDS
+    assert "emission's split" in d["leads_to"]["deciding"]["text"]
+
+
+_SPILL_LABELS = (m.LEVER, m.MINOR, m.NONE_READING, m.HARMFUL, m.UNDEFINED)
+_BINDS_LABELS = (*m.BINDS_LABELS, m.UNDEFINED)
+
+
+@pytest.mark.parametrize("sp", _SPILL_LABELS)
+@pytest.mark.parametrize("bi", _BINDS_LABELS)
+def test_d6_is_total_by_precedence(sp: str, bi: str) -> None:
+    b = m.d6_branch({"status": "read", "cutoff_spill": {"reading": sp}, "binds": {"reading": bi}})
+    want = (m.HARMFUL if sp == m.HARMFUL else m.LEVER if sp == m.LEVER
+            else m.NO_BRANCH if m.UNDEFINED in (sp, bi)
+            else m.SIZE_BINDS if bi == m.SIZE_BINDS else m.INPUT_BUYING)
+    assert b["branch"] == want and "none named" not in b["text"]
+    if want == m.LEVER:
+        assert f"what binds: {bi}" in b["text"]
+    assert b["overfunding_hurts"] == (bi == m.OVERFUNDING_HURTS)
 
 
 def test_undefined_with_one_world() -> None:
@@ -474,6 +566,103 @@ def test_row_set_invalidities(case: str) -> None:
     assert any(want in p for p in _problems(rows, jobs)), _problems(rows, jobs)
 
 
+# --- D3.7: the rule in force ---
+
+
+@pytest.mark.parametrize("case", ["new_rule_other", "cutoff_explicit", "cutoff_ruled", "missing", "mixed", "twin"])
+def test_rule_in_force_differing_from_the_job_is_invalid(case: str) -> None:
+    rows, jobs, _ = _synthetic(_units(10.0, 30.0), worlds=2)
+    assert _problems(rows, jobs) == []
+    if case == "new_rule_other":
+        r = next(x for x in rows if x[m.RULE_FIELD] == m.SPILL and x["fd_reference"] == m.NONE)
+        r[m.RULE_IN_FORCE] = m.ALL_ASKS
+    elif case == "cutoff_explicit":  # a cutoff job's system must carry no rule at all
+        r = next(x for x in rows if x[m.RULE_FIELD] == m.CUTOFF)
+        r[m.RULE_IN_FORCE] = m.CUTOFF
+    elif case == "cutoff_ruled":  # a swap leaked into a cutoff job
+        r = next(x for x in rows if x[m.RULE_FIELD] == m.CUTOFF)
+        r[m.RULE_IN_FORCE] = m.SPILL
+    elif case == "missing":
+        r = next(x for x in rows if x[m.RULE_FIELD] == m.ALL_ASKS)
+        r[m.RULE_IN_FORCE] = ""
+    elif case == "mixed":
+        r = next(x for x in rows if x[m.RULE_FIELD] == m.ALL_ASKS)
+        r[m.RULE_IN_FORCE] = m.seen_text([m.ALL_ASKS, m.UNSET])
+    else:
+        r = next(x for x in rows if x[m.RULE_FIELD] == m.SPILL and x["fd_reference"] == m.TWIN)
+        r[m.TWIN_RULE_IN_FORCE] = m.UNSET
+    p = _problems(rows, jobs)
+    assert len(p) == 1 and "another fund rule than their job (D3.7" in p[0], p
+
+
+def test_seen_text_and_expected() -> None:
+    assert m.seen_text([]) == "" and m.seen_text(["unset", "unset"]) == "unset"
+    assert m.seen_text(["a", "b"]).startswith("mixed:")
+    assert m.expected_in_force(m.CUTOFF) == m.UNSET and m.expected_in_force(m.SPILL) == m.SPILL
+    assert m.in_force(SimpleNamespace(fund_rule=None)) == m.UNSET
+    assert m.in_force(SimpleNamespace(fund_rule="all_asks")) == "all_asks"
+
+
+@pytest.mark.parametrize("rule", ["cutoff", "cutoff_spill", "all_asks"])
+def test_rule_read_records_the_system_rule_at_reset(rule: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`_rule_read` wraps the env builders both paths use and reads the fresh system's rule after each reset; under
+    `_ruled` a built world carries the job's rule (unset under cutoff)."""
+    from tokenomics.env import TokenomicsAECEnv
+    from tokenomics.eval import routing_audit as ra
+    from tokenomics.train import m6_imitation as im
+
+    monkeypatch.setattr(ra, "job_config", lambda job: load_config(PHASE1))
+    monkeypatch.setattr(im, "_episode_env", lambda job: TokenomicsAECEnv(config=ra.job_config(job), horizon=3))
+    seen: list[str] = []
+    with m._ruled(rule), m._rule_read(seen):
+        env = im._episode_env({})
+        env.reset(seed=0)
+        env.reset(seed=1)
+    assert m.seen_text(seen) == m.expected_in_force(rule) and len(seen) == 2
+
+
+def test_a_ruled_job_that_raises_restores_job_config() -> None:
+    """The swap is process-wide: an exception inside a ruled job must leave `routing_audit.job_config` the original
+    object (identity), so the next job on the worker plays its own rule (D2, D3.7)."""
+    from tokenomics.eval import routing_audit as ra
+
+    original = ra.job_config
+    with pytest.raises(RuntimeError, match="boom"):
+        with m._ruled(m.ALL_ASKS):
+            assert ra.job_config is not original
+            raise RuntimeError("boom")
+    assert ra.job_config is original
+
+
+def test_play_rule_job_that_raises_restores_job_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tokenomics.eval import routing_audit as ra
+    from tokenomics.train import m6_imitation as im
+    from tokenomics.train import m6_onpolicy as op
+
+    original, builders = ra.job_config, (op.turn_env, im._episode_env)
+
+    def boom(job: Mapping[str, Any]) -> dict[str, str]:
+        assert ra.job_config is not original  # the swap is in force inside the job
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(tr, "play_ttl_job", boom)
+    job = {"world": "w0", "episode": 0, "replicate": 0, "arm": m.K5, tr.TTL_FIELD: 2, m.RULE_FIELD: m.SPILL,
+           "fd_reference": m.TWIN, "fd_history": 8}
+    with pytest.raises(RuntimeError, match="boom"):
+        m.play_rule_job(job)
+    assert ra.job_config is original and (op.turn_env, im._episode_env) == builders
+
+
+def test_copy_row_with_a_rule_in_force_is_a_timing_problem() -> None:
+    r = _row("w0", 0, 0, m.K5, m.CUTOFF, ref=m.EXP0139)
+    r["fd_copy"] = "true"
+    ref = {tr.key(r): {k: v for k, v in r.items() if not k.startswith(m.OWN_PREFIXES)}}
+    assert m.copy_problems([r], ref)[0] == []
+    r[m.RULE_IN_FORCE] = m.SPILL
+    p, rec = m.copy_problems([r], ref)
+    assert p and "D3.7" in p[0] and rec[0][m.RULE_IN_FORCE] == m.SPILL
+
+
 def test_copy_check_difference_is_a_timing_problem() -> None:
     r = _row("w0", 0, 0, m.K5, m.CUTOFF, ref=m.EXP0139)
     r["fd_copy"] = "true"
@@ -531,11 +720,16 @@ def test_no_reported_table_changes_a_reading() -> None:
     assert d["reported"] != base["reported"]
 
 
-def test_result_skeleton_names_the_branch_and_the_cautions() -> None:
-    d = _readings(*_synthetic(_units(10.0, 30.0)))
+@pytest.mark.parametrize("spill, ceiling", [(10.0, 30.0), (30.0, 10.0), (0.0, 0.0), (-10.0, -10.0), (2.0, 20.0)])
+def test_result_skeleton_names_the_branch_and_the_cautions(spill: float, ceiling: float) -> None:
+    d = _readings(*_synthetic(_units(spill, ceiling, jitter=0.2)))
     text = m.result_skeleton(d)
     assert m.DIAGNOSTIC in text and m.CEILING_NOTE in text and m.OUTBID_NOTE in text and m.NOT_REBUILT in text
-    assert "f40_v15 (deciding): lever" in text and "all_asks (ceiling)" in text
+    assert m.GUARD_RULE_NOTE in text and "all_asks (ceiling)" in text
+    assert "none named" not in text and "undetermined" not in text
+    assert f"f40_v15 (deciding): {d['leads_to']['deciding']['branch']}" in text
+    assert "where investment bids actually land (raw if all go to raw)" in text
+    assert "displaced at intermediate" not in text
 
 
 # --- plan, sizes, refusals, exit marker ---
@@ -573,6 +767,7 @@ def test_size_rule_cuts_in_order_and_refuses_below_the_floor() -> None:
 
 @needs_exp0139
 def test_real_run_refusals(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(m, "PREREG_V33_SHA256", "")  # the unpinned case (v33 is pinned since task 1.3)
     p = m.real_problems(EXP0139, "", "", "abc", {"worlds": [[12, 2]]})
     assert any("v33" in x for x in p) and any("40-hex" in x for x in p) and any("filter" in x for x in p)
     monkeypatch.setattr(m.sr, "host_arch", lambda: "aarch64")
@@ -580,7 +775,9 @@ def test_real_run_refusals(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @needs_exp0139
-def test_a_real_run_without_the_pin_refuses_and_writes_the_marker(tmp_path: Path) -> None:
+def test_a_real_run_without_the_pin_refuses_and_writes_the_marker(tmp_path: Path,
+                                                                 monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(m, "PREREG_V33_SHA256", "")  # the unpinned case (v33 is pinned since task 1.3)
     code = m.main(["--mode", "run", "--exp0139", str(EXP0139), "--out-dir", str(tmp_path), "--source-commit",
                    "a" * 40])
     assert code == m.INVALID_EXIT
@@ -621,3 +818,96 @@ def test_run_then_recompute_end_to_end(tmp_path: Path) -> None:
     # resume: nothing left to play, same reading
     assert m.run(tmp_path, **args) == 0
     assert json.loads((tmp_path / m.READING_FILE).read_text()) == doc
+
+
+# --- the frozen pre-registration v33 (task 1.3) ---
+
+
+def test_v33_equals_its_pin_and_the_code() -> None:
+    from tokenomics.train import m6_slack_read as sr
+
+    assert len(m.PREREG_V33_SHA256) == 64 and m.PREREG_V33_PATH.is_file()
+    assert sr._sha(m.PREREG_V33_PATH) == m.PREREG_V33_SHA256
+    assert m.prereg_problems() == []
+    doc = json.loads(m.PREREG_V33_PATH.read_text())
+    assert doc["format"] == m.PREREG_FORMAT and doc["diagnostic"] == m.DIAGNOSTIC
+    assert doc["inputs_sha256"] == {"EXP-0139 artifacts/run/selection.json": sr.SELECTION_SHA256,
+                                    "EXP-0139 artifacts/run/selection_lock.json": sr.LOCK_SHA256,
+                                    "EXP-0139 artifacts/run/episode_rows.jsonl": sr.REFERENCE_ROWS_SHA256}
+    assert doc["checkpoints_sha256"] == {"turn_models (EXP-0126 artifacts/models.pt)": tr.TURN_MODELS_SHA256,
+                                         "start_models (EXP-0110 artifacts/start_models.pt)": tr.START_MODELS_SHA256}
+    assert tr.TURN_MODELS_SHA256.startswith("c62a3ce8") and tr.START_MODELS_SHA256.startswith("697d94c0")
+    assert doc["sample"]["arms"] == [m.K5, m.V15] and doc["sample"]["deciding_arm"] == m.V15
+    assert doc["sample"]["kept"] == {"12": 48, "42": 24} and doc["sample"]["ttl"] == 2
+    assert doc["rules"]["values"] == list(m.RULES) and doc["rules"]["ceiling"] == m.ALL_ASKS
+    assert "priority class first" in doc["rules"]["stage3_order"] and "creation order" in doc["rules"]["stage3_order"]
+    r = doc["reading"]
+    assert (r["floor_se"], r["lever_line"], r["guards"]["death_share_rise"]) == (3.0, 0.05, 0.01)
+    assert "OR when the death share rises" in r["guards"]["deaths"] and r["guards"]["note"] == m.GUARD_RULE_NOTE
+    assert r["labels"]["binds"] == [m.FUNDING_NOT_LIMIT, m.SPLIT_BINDS, m.SIZE_BINDS, m.OVERFUNDING_HURTS, m.UNDEFINED]
+    assert len(r["d6"]["precedence"]) == 5 and set(r["d6"]["branches"]) == {m.HARMFUL, m.LEVER, m.SIZE_BINDS,
+                                                                              m.INPUT_BUYING, m.NO_BRANCH}
+    assert any(x.startswith("D3.6") for x in doc["checks"]) and any(x.startswith("D3.7") for x in doc["checks"])
+    assert doc["twins"] == {"rules": list(m.NEW_RULES), "12": "replicate 0, every kept world",
+                            "42": "the first 8 kept worlds, replicate 0"}
+    assert doc["size_rule"]["cuts"] == ["42:twins", "42:whole"] and doc["size_rule"]["floor"] == m.floor_plan().to_dict()
+    assert doc["recompute"]["sample"] == {"12:cutoff": 1, "12:cutoff_spill": 1, "12:all_asks": 1, "42:cutoff_spill": 1}
+    assert set(doc["code_fingerprints"]) == {"jobs", "observer", "chain_timing", "fund_trace", "fund_rule", "validity",
+                                             "size_rule", "readings", "reported"}
+    text = json.dumps(doc)
+    assert "undetermined" not in text and "none named" not in text
+
+
+def test_v33_names_an_edit_of_the_rule_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The imported fund-rule code is fingerprinted: a changed stage 3, Order.top_up or the recorder shows."""
+    assert m.prereg_problems() == []
+    real = m.ir._sources
+
+    for fn in (ds.distribute_by_fund_rule, ds.System._start_ordering_by_rule, Order.top_up):
+        def changed(fns: Any, fn: Any = fn) -> str:
+            return real([f for f in fns if f is not fn]) if fn in fns else real(fns)
+
+        monkeypatch.setattr(m.ir, "_sources", changed)
+        assert m.prereg_problems() == ["the v33 pre-registration differs from the code in "
+                                       "['code_fingerprints.fund_rule']"], fn
+    monkeypatch.setattr(m.ir, "_sources", real)
+    monkeypatch.setattr(m, "DEATH_SHARE_RISE", 0.02)
+    assert "reading" in m.prereg_problems()[0]
+
+
+def test_freeze_reproduces_the_pinned_v33(tmp_path: Path) -> None:
+    from tokenomics.train import m6_slack_read as sr
+
+    turn = REPO / "experiments/EXP-0126-m6-turn-imitation-v15/artifacts/models.pt"
+    start = REPO / "experiments/EXP-0110-m6-stage0/artifacts/start_models.pt"
+    if not (_lfs_present(turn) and _lfs_present(start)) or not all(
+            _lfs_present(EXP0139 / f) for f in (m.SELECTION_FILE, m.LOCK_FILE, m.REFERENCE_FILE)):
+        pytest.skip("inputs absent (git lfs pull)")
+    out = tmp_path / "v33.json"
+    assert m.freeze(EXP0139, str(turn), str(start), path=out) == m.PREREG_V33_SHA256
+    assert sr._sha(m.PREREG_V33_PATH) == m.PREREG_V33_SHA256  # the registry file untouched
+
+
+def test_earlier_preregistrations_stay_on_their_pins() -> None:
+    """v21-v32 stay on their pins: this change edits no file they pin."""
+    import importlib
+
+    from tokenomics.train import m6_slack_read as sr
+
+    pins = {21: "tokenomics.eval.rollout_target_reread", 22: "tokenomics.train.m6_e5",
+            23: "tokenomics.train.m6_fork_audit", 24: "tokenomics.train.m6_credit_horizon",
+            25: "tokenomics.train.m6_credit_horizon", 26: "tokenomics.train.m6_credit_horizon",
+            27: "tokenomics.train.m6_indep_read", 28: "tokenomics.train.m6_signal_terms",
+            29: "tokenomics.train.m6_ttl_read", 30: "tokenomics.train.m6_slack_read",
+            31: "tokenomics.train.m6_input_timing", 32: "tokenomics.train.m6_supply_ttl"}
+    for v, mod in pins.items():
+        x = importlib.import_module(mod)
+        sha, path = getattr(x, f"PREREG_V{v}_SHA256"), getattr(x, f"PREREG_V{v}_PATH")
+        assert sha and path.name == f"m6_prereg_v{v}.json" and sr._sha(path) == sha, v
+
+
+def test_v32_pin_is_checked_on_a_real_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(stt, "BOOTSTRAP_DRAWS", 10_000)  # v32's registered value (the autouse fixture lowers it)
+    assert m.earlier_pin_problems() == []
+    monkeypatch.setattr(stt, "PREREG_V32_SHA256", "0" * 64)
+    assert m.earlier_pin_problems() == ["v32: m6_prereg_v32.json does not match its pinned SHA-256"]

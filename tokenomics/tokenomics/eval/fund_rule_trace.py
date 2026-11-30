@@ -377,7 +377,8 @@ def fund_table(acc: Mapping[str, Any], rule: str | None = None) -> dict[str, Any
 def outbid_table(acc: Mapping[str, Any], rule: str | None = None) -> dict[str, Any]:
     """D5's outbid table: per supplier role and order kind, accepted and displaced bids with their mean
     capacity-unit price, and the displaced bids below / beside an accepted input bid (reported only; investment orders
-    displaced at intermediate suppliers are read next to the run-down guard)."""
+    displaced at the supplier role where investment bids actually land, raw if all go to raw, are read next to the
+    run-down guard)."""
     out: dict[str, Any] = {"rule": rule, "ceiling": rule == CEILING}
     for r in ROLES:
         t = acc["outbid"][r]

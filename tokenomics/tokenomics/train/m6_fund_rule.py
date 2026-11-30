@@ -20,11 +20,13 @@ aside); every new-rule twin (replicate 0 at 12, the first 8 kept worlds at 42) e
 equal across rules, arms and replicates of a world-episode; the fund identities hold on every cycle (`fr_identity`);
 no failed job, missing, doubled or foreign row; in `--mode timing` every timing world-episode also played under
 `cutoff` with the copy `System._start_ordering_by_rule` bound in place of `start_ordering` equals its EXP-0139 row
-(D3.6). An observer's own consistency failure drops that cell's mechanism tables only. Readings (D4) use delivered
-units only, at 12 producers per arm: the prize of each rule against `cutoff` (`gains` / `level` / `loses`, floor 3
-SE over worlds), the guards against `cutoff` by EXP-0139's rule, `cutoff_spill`'s reading (`lever` / `minor` /
-`none` / `harmful`) and what binds (`funding_not_the_limit` / `split_binds` / `size_binds`). Every reading is
-diagnostic: the worlds were read by EXP-0139 to EXP-0142.
+(D3.6); every row records the fund rule its system ran under, read at reset, equal to the job's (unset on a
+`cutoff` job; D3.7). An observer's own consistency failure drops that cell's mechanism tables only. Readings (D4) use
+delivered units only, at 12 producers per arm: the prize of each rule against `cutoff` (`gains` / `level` / `loses`,
+floor 3 SE over worlds), the guards against `cutoff` (paired per-world difference above its 3 SE floor; deaths also
+by a share rise > 0.01), `cutoff_spill`'s reading (`lever` / `minor` / `none` / `harmful`) and what binds
+(`funding_not_the_limit` / `split_binds` / `size_binds` / `overfunding_hurts`); D6's branch by precedence. Every
+reading is diagnostic: the worlds were read by EXP-0139 to EXP-0142.
 
 DIAGNOSTIC ONLY: nothing here feeds a policy, an observation, a gate world, a registry, a roster or a champion.
 """
@@ -77,6 +79,8 @@ OWN_PREFIXES = ("st_", "ct_", "ft_", "fr_", "fd_")  # observers' cells (st_/ct_/
 X86 = sr.X86
 EXP0139, TWIN, NONE = "exp0139", "twin", "none"
 JOB_EXTRA = (RULE_FIELD, "fd_reference", "fd_history", "fd_copy")
+RULE_IN_FORCE, TWIN_RULE_IN_FORCE = "fd_rule_in_force", "fd_twin_rule_in_force"  # D3.7: read from the system at reset
+UNSET = "unset"  # D3.7: a cutoff job's system carries no fund rule
 SLIM_DROP = ("st_producer_cycles", "st_producer_cycles_x", "trace_capacity_ratio_trace")  # never read; the bulk
 RUN_FORMAT, TIMING_FORMAT, SIZES_FORMAT = "m6-fund-rule-run-v1", "m6-fund-rule-timing-v1", "m6-fund-rule-sizes-v1"
 READING_FORMAT, EXIT_FORMAT = "m6-fund-rule-reading-v1", "m6-fund-rule-exit-v1"
@@ -85,18 +89,25 @@ READ_SEGMENT = ir.READ_SEGMENT
 INVALID, INVALID_EXIT, SIZE_EXIT = ir.INVALID, ir.INVALID_EXIT, ir.SIZE_EXIT
 ERROR_EXIT = 1
 PREREG_V33_PATH = Path(__file__).resolve().parent / "registry" / "m6_prereg_v33.json"
-PREREG_V33_SHA256 = ""  # task 1.3 freezes and pins it (empty: every real mode refuses)
+PREREG_V33_SHA256 = "88c9bb0663f5267b7d12ccb688a757a9db9e35892a238b093307287282afd1da"  # task 1.3 (empty: every real mode refuses)
 PREREG_FORMAT = "m6-prereg-v33"
 
 # D4 (v33 freezes them)
 GAINS, LEVEL, LOSES = "gains", "level", "loses"
 LEVER, MINOR, NONE_READING, HARMFUL = "lever", "minor", "none", "harmful"
 FUNDING_NOT_LIMIT, SPLIT_BINDS, SIZE_BINDS = "funding_not_the_limit", "split_binds", "size_binds"
-UNDETERMINED = "undetermined"  # all_asks gains but sits below cutoff_spill beyond the floor: D4 names no label
+OVERFUNDING_HURTS = "overfunding_hurts"  # all_asks gains over cutoff but loses to cutoff_spill (D4.4, ruling 2026-11-30)
+BINDS_LABELS = (FUNDING_NOT_LIMIT, SPLIT_BINDS, SIZE_BINDS, OVERFUNDING_HURTS)  # total: every case but < 2 worlds
 UNDEFINED, NOT_PLAYED, CUT = ir.UNDEFINED, ir.NOT_PLAYED, ir.CUT
 FLOOR_SE = 3.0
 LEVER_LINE = 0.05  # relative prize line for `lever` (director, user-decisions.md)
-GUARDS = ("deaths", "rundown_share", "starvation_share")  # EXP-0139's rule (producer_read._guard_ok)
+GUARDS = ("deaths", "rundown_share", "starvation_share")  # EXP-0139's flags (order_es_validate.row_flags)
+DEATH_SHARE_RISE = 0.01  # D4.2: deaths are also worse when the death share rises by more than this (2 in 192)
+GUARD_RULE_NOTE = (
+    "Guard rule set by the director's ruling of 2026-11-30, before any full-horizon row and after the horizon-12 dry "
+    "run had been seen. EXP-0139's rule (worse when strictly above) is reported beside it and never decides: it "
+    "compared a candidate with the bar, and applied to one stack against itself at 192 episodes it turns on a single "
+    "episode.")
 # recompute (notes/1.2.md): replayed per (size, arm, rule) listed; the first n job keys in sha256(salt|key) order
 RECOMPUTE_SAMPLE = {(12, CUTOFF): 1, (12, SPILL): 1, (12, ALL_ASKS): 1, (42, SPILL): 1}
 RECOMPUTE_SALT = "m6-fund-rule-recompute-v1"
@@ -345,6 +356,55 @@ def _observed(observers: list[Any], history: int, rule: str) -> Iterator[None]:
         op.turn_env, im._episode_env = turn_env, episode_env
 
 
+def in_force(system: Any) -> str:
+    """The fund rule a system runs under, as recorded (D3.7): `unset` when it carries none."""
+    v = getattr(system, "fund_rule", None)
+    return UNSET if v is None else str(v)
+
+
+def expected_in_force(rule: str) -> str:
+    """D3.7: a `cutoff` job's system carries no rule (unset); a new-rule job's carries the job's."""
+    return UNSET if rule == CUTOFF else str(rule)
+
+
+@contextlib.contextmanager
+def _rule_read(seen: list[str]) -> Iterator[None]:
+    """D3.7: every env either path builds records, right after each reset, the fund rule its fresh system carries
+    (`in_force`; the system is rebuilt at reset). Read-only; restored after."""
+    from . import m6_imitation as im
+    from . import m6_onpolicy as op
+
+    turn_env, episode_env = op.turn_env, im._episode_env
+
+    def wrap(fn: Callable[[Any], Any]) -> Callable[[Any], Any]:
+        def build(job: Any) -> Any:
+            env = fn(job)
+            original_reset = env.reset
+
+            def reset(*args: Any, **kwargs: Any) -> Any:
+                out = original_reset(*args, **kwargs)
+                seen.append(in_force(env.system))
+                return out
+
+            env.reset = reset
+            return env
+
+        return build
+
+    op.turn_env, im._episode_env = wrap(turn_env), wrap(episode_env)
+    try:
+        yield
+    finally:
+        op.turn_env, im._episode_env = turn_env, episode_env
+
+
+def seen_text(seen: Sequence[str]) -> str:
+    """The recorded rule in force of one play: the one value seen at every reset, `""` if no reset was seen, else
+    `mixed:[...]` (never equal to an expected value)."""
+    vals = list(dict.fromkeys(seen))
+    return "" if not vals else vals[0] if len(vals) == 1 else "mixed:" + json.dumps(vals)
+
+
 def _own(k: str) -> bool:
     return k.startswith(OWN_PREFIXES)
 
@@ -371,37 +431,42 @@ def play_rule_job(job: Mapping[str, Any]) -> dict[str, str]:
     """One replay under the job's rule: a `twin` job first plays without observers; then `m6_ttl_read.play_ttl_job` on
     the job as EXP-0139 built it (this read's fields stripped) with the observers, plus their cells. A copy job
     (`fd_copy`, timing only, D3.6) plays under `cutoff` with the copy bound, no observer (and, off the registered
-    horizon, the pinned path first as its reference). Every row, failure rows too, carries `order_ttl` and `fd_rule`."""
+    horizon, the pinned path first as its reference). Every row, failure rows too, carries `order_ttl` and `fd_rule`;
+    every play records the fund rule its system ran under, read at reset (`fd_rule_in_force`, the twin's in
+    `fd_twin_rule_in_force`; D3.7)."""
     from ..eval.contract import job_failure
 
     base = {k: v for k, v in job.items() if k not in JOB_EXTRA}
     rule, ref = str(job[RULE_FIELD]), str(job["fd_reference"])
+    seen: list[str] = []
     if job.get("fd_copy"):
         plain = None
         if ref == TWIN:
             plain = tr._stamped(tr.play_ttl_job, base)
         t0 = time.perf_counter()
-        with _copy_bound():
+        with _copy_bound(), _rule_read(seen):
             row = tr._stamped(tr.play_ttl_job, base)
         out = {**_stamp(row, job), "fd_copy": "true", "fd_reference": ref,
-               "fd_play_seconds": repr(time.perf_counter() - t0)}
+               "fd_play_seconds": repr(time.perf_counter() - t0), RULE_IN_FORCE: seen_text(seen)}
         if plain is not None:
             out["fd_copy_diff"] = json.dumps(["(the pinned play failed)"] if ir.is_failure(plain)
                                              else row_diff(row, plain, TWIN_EXCLUDE))
         return out
+    twin_seen: list[str] = []
     with _ruled(rule):
         twin, twin_s = None, 0.0
         if ref == TWIN:
             t0 = time.perf_counter()
-            twin = tr._stamped(tr.play_ttl_job, base)
+            with _rule_read(twin_seen):
+                twin = tr._stamped(tr.play_ttl_job, base)
             twin_s = time.perf_counter() - t0
         observers: list[Any] = []
         t0 = time.perf_counter()
-        with _observed(observers, int(job["fd_history"]), rule):
+        with _observed(observers, int(job["fd_history"]), rule), _rule_read(seen):
             row = tr._stamped(tr.play_ttl_job, base)
         played = time.perf_counter() - t0
     if ir.is_failure(row):
-        return _stamp(row, job)
+        return {**_stamp(row, job), RULE_IN_FORCE: seen_text(seen)}
     try:
         if len(observers) != 1:
             raise RuntimeError(f"{len(observers)} observers attached, not 1")
@@ -409,10 +474,11 @@ def play_rule_job(job: Mapping[str, Any]) -> dict[str, str]:
     except Exception as exc:  # noqa: BLE001 - the job's failure row; the run is then invalid
         return _stamp(job_failure(base, exc).to_dict(), job)
     out = {**_stamp({**row, **cells}, job), "fd_reference": ref, "fd_history": str(job["fd_history"]),
-           "fd_play_seconds": repr(played)}
+           "fd_play_seconds": repr(played), RULE_IN_FORCE: seen_text(seen)}
     if twin is not None:
         bad = ir.is_failure(twin)
         out.update({"fd_twin_seconds": repr(twin_s), "fd_twin_sha256": "" if bad else comparable_sha(twin),
+                    TWIN_RULE_IN_FORCE: seen_text(twin_seen),
                     "fd_twin_diff": json.dumps(["(the unobserved play failed)"] if bad
                                                else row_diff(out, twin, TWIN_EXCLUDE))})
     return out
@@ -460,6 +526,7 @@ class Reducer:
         self.neutral: dict[Key, list[str]] = {}
         self.ref_mismatch: list[str] = []
         self.identity: list[str] = []
+        self.rule_force: list[str] = []
         self.digests: dict[tuple[str, str], set[tuple[str, str]]] = {}
         self.cells: dict[tuple[int, str, str], dict[str, list[str]]] = {}
         self.rows: list[dict[str, Any]] = []
@@ -479,6 +546,7 @@ class Reducer:
             return
         if str(r.get("horizon")) != str(job["horizon"]):
             self.horizon.append(k)
+        self.rule_force += rule_force_problems(r, job)
         need = (*tr.ROW_FIELDS, *(tr.LEARNED_ROW_FIELDS if r.get("arm") == V15 else ()))
         self.lacking.update(f for f in need if r.get(f) in (None, ""))
         self.digests.setdefault((str(r["world"]), str(r["episode"])), set()).add(
@@ -554,6 +622,9 @@ class Reducer:
                      f"e.g. {bad[:3]}")
         if self.identity:
             p.append(f"{len(self.identity)} rows miss a fund identity (D3.4), e.g. {self.identity[:2]}")
+        if self.rule_force:
+            p.append(f"{len(self.rule_force)} plays ran under another fund rule than their job (D3.7: a swap leaked), "
+                     f"e.g. {self.rule_force[:2]}")
         return p
 
     def dropped(self) -> dict[str, dict[str, list[str]]]:
@@ -565,6 +636,21 @@ class Reducer:
             if d:
                 out[cell_name(s, a, rule)] = d
         return out
+
+
+def rule_force_problems(r: Mapping[str, Any], job: Mapping[str, Any]) -> list[str]:
+    """D3.7 on one row: the rule its system ran under (read at reset) equals the job's, unset on a `cutoff` job; the
+    twin's too when the job has one."""
+    want = expected_in_force(str(job[RULE_FIELD]))
+    p = []
+    got = r.get(RULE_IN_FORCE)
+    if got != want:
+        p.append(f"{key(r)}: ran under {got!r}, its job {want!r}")
+    if str(job.get("fd_reference")) == TWIN and not job.get("fd_copy"):
+        tw = r.get(TWIN_RULE_IN_FORCE)
+        if tw != want:
+            p.append(f"{key(r)}: its twin ran under {tw!r}, the job {want!r}")
+    return p
 
 
 def cell_name(size: int, arm: str, rule: str) -> str:
@@ -588,20 +674,31 @@ READING_RULE = (
     "units under cutoff), paired on the same (episode, replicate); the mean over worlds; floor = 3 standard errors over "
     "worlds (sample stdev / sqrt n): gains if the mean > floor, loses if < -floor, else level; fewer than 2 worlds: "
     "undefined. The relative prize = that mean / the mean over the same worlds of the world-mean units under cutoff. "
-    "(2) Guards against the same stack under cutoff by EXP-0139's rule (producer_read._guard_ok / "
-    "m6_indep_read.arm_reading): deaths (count), run-down share and starvation share over the rows; a guard is worse "
-    "when R's value exceeds cutoff's (EXP-0139's rule has no floor; the floor is 0). (3) cutoff_spill: lever if it "
-    "gains, its relative prize >= 0.05 and no guard is worse; minor if it gains otherwise (the failing condition named); "
-    "none if level; harmful if it loses. (4) What binds, from all_asks (a ceiling): funding_not_the_limit if all_asks is "
-    "level or loses against cutoff; else split_binds if all_asks - cutoff_spill (paired, same rule as (1)) is level, "
-    "size_binds if it gains; undetermined if it loses (D4 names no label). Every reading is diagnostic.")
+    "(2) Guards against the same stack under cutoff, from each row's flags (order_es_validate.row_flags: dead, run "
+    "down, starved), paired per world as in (1): run-down share and starvation share are worse when the paired "
+    "per-world difference (R - cutoff) is above its 3 SE floor over worlds (mean > 3 SE); deaths are worse when that "
+    "paired difference is above its 3 SE floor, or when the death share (deaths / paired episodes) rises by more than "
+    "0.01, whichever fires. EXP-0139's rule (worse when strictly above, producer_read._guard_ok) is reported beside it "
+    "and never decides. (3) cutoff_spill: lever if it gains, its relative prize >= 0.05 and no guard is worse; minor "
+    "if it gains otherwise (the failing condition named); none if level; harmful if it loses; undefined with fewer "
+    "than 2 worlds. (4) What binds, from all_asks (a ceiling): funding_not_the_limit if all_asks is level or loses "
+    "against cutoff; else, by all_asks - cutoff_spill (paired, same rule as (1)): split_binds if level (the spill "
+    "reaches the ceiling), size_binds if it gains (asks exceed what the fund holds), overfunding_hurts if it loses "
+    "(tokens beyond the fund lower deliveries); undefined only with fewer than 2 worlds. The four labels cover every "
+    "case. (5) D6 by precedence, per arm (f40_v15 decides; the bar's branch beside it): harmful -> the rule stays, the "
+    "side effect is diagnosed first; lever -> the fund-rule options to the user, what binds named beside it; minor or "
+    "none -> by what binds: size_binds -> the emission's split and the cost of an input unit; split_binds, "
+    "funding_not_the_limit or overfunding_hurts -> what producers ask for (input buying with demand visible upstream); "
+    "undefined -> no branch. overfunding_hurts is also reported on its own under any reading. Every reading is "
+    "diagnostic.")
 REPORTED = (
     "Reported, never deciding (design.md D5): per rule, arm and size the fund tables (share spent, budgets and grants "
     "by role, asks unmet, stage-3 grants, cycles where the pool did not cover every unmet ask, tokens beyond the fund "
     "under all_asks, cut-off prices by role), EXP-0142's base fund tables on cutoff cells, raw-input orders never funded "
     "and the supplier's acceptance (chain timing by recipe level), the nine cause classes and b2 sub-causes, chain "
     "timing, the share of consumer orders completed in their placement cycle, held stock, investment rejection, the "
-    "outbid table, the edge f40_v15 - k5_rf5 under each rule by EXP-0139's rule, guards with a 3-SE paired floor, "
+    "outbid table, the edge f40_v15 - k5_rf5 under each rule by EXP-0139's rule, EXP-0139's strict guard rule beside "
+    "the deciding guards, overfunding_hurts on its own, "
     "per-world tables, prizes by regime and rho tercile, and everything at 42 producers.")
 
 
@@ -648,23 +745,53 @@ def guard_flags(rows: Sequence[Mapping[str, Any]], arm: str) -> dict[str, Any]:
     return _flags(list(rows), arm, {str(r["world"]) for r in rows})
 
 
+def _flag_values(r: Mapping[str, Any]) -> dict[str, float]:
+    """One row's guard flags by EXP-0139's definitions (`order_es_validate.row_flags`), as 0 / 1."""
+    from .order_es_validate import row_flags
+
+    d, ru, sv = row_flags(r)
+    return {"deaths": float(d), "rundown_share": float(ru), "starvation_share": float(sv)}
+
+
 def guard_check(rule_rows: Sequence[Mapping[str, Any]], cutoff_rows: Sequence[Mapping[str, Any]], arm: str
                 ) -> dict[str, Any]:
-    """D4.2: R's flags against cutoff's, same stack, EXP-0139's rule (worse = strictly above; `producer_read._guard_ok`
-    agrees), the worse guards named; plus (reported, never deciding) each guard's paired per-world difference with a
-    3-SE floor."""
+    """D4.2 (director's ruling, 2026-11-30): per guard the paired per-world difference (R - cutoff) of the row flags
+    with its 3 SE floor over worlds; run-down and starvation worse when the mean is above the floor; deaths worse when
+    that fires or the death share rises by more than 0.01 (over the paired episodes), whichever fires. EXP-0139's rule
+    (strictly above, `producer_read._guard_ok`) is reported beside it and never decides."""
     from .producer_read import _guard_ok
 
+    paired: dict[str, dict[str, Any]] = {}
+    for g in GUARDS:
+        p = paired_units(cutoff_rows, rule_rows, lambda r, g=g: _flag_values(r)[g])
+        fires = p["se"] is not None and p["mean"] is not None and p["mean"] > FLOOR_SE * p["se"]
+        paired[g] = {**{k: v for k, v in p.items() if k not in ("diffs", "reading", "relative", "base_mean")},
+                     "above_3se": fires}
+    a = {(str(r["world"]), str(r["episode"]), str(r["replicate"])): r for r in cutoff_rows}
+    b = {(str(r["world"]), str(r["episode"]), str(r["replicate"])): r for r in rule_rows}
+    common = sorted(set(a) & set(b))
+    n = len(common)
+    share_c = sum(_flag_values(a[k])["deaths"] for k in common) / n if n else None
+    share_r = sum(_flag_values(b[k])["deaths"] for k in common) / n if n else None
+    rise = None if share_c is None or share_r is None else share_r - share_c
+    share_fires = rise is not None and rise > DEATH_SHARE_RISE
+    death = {"share_rule": share_r, "share_cutoff": share_c, "rise": rise, "episodes": n,
+             "rise_line": DEATH_SHARE_RISE, "share_rise_fires": share_fires}
+    why: dict[str, list[str]] = {}
+    for g in GUARDS:
+        if paired[g]["above_3se"]:
+            why.setdefault(g, []).append("paired difference above its 3 SE floor")
+    if share_fires:
+        why.setdefault("deaths", []).append(f"death share rises by {rise:.4f} > {DEATH_SHARE_RISE}")
+    worse = [g for g in GUARDS if g in why]
     fr_, fc = guard_flags(rule_rows, arm), guard_flags(cutoff_rows, arm)
-    worse = [g for g in GUARDS if (fr_[g] or 0) > (fc[g] or 0)]
-    if (not worse) != _guard_ok(fr_, fc):
+    strict = [g for g in GUARDS if (fr_[g] or 0) > (fc[g] or 0)]
+    if (not strict) != _guard_ok(fr_, fc):
         raise AssertionError("guard clauses disagree with producer_read._guard_ok")
-    flag = {"deaths": "flag_dead", "rundown_share": "flag_rundown", "starvation_share": "flag_starved"}
-    paired = {g: {k: v for k, v in paired_units(cutoff_rows, rule_rows,
-                                                lambda r, f=flag[g]: float(str(r.get(f)).lower() == "true")).items()
-                  if k != "diffs"} for g in GUARDS}
-    return {"worse": worse, "rule": {g: fr_[g] for g in GUARDS},
-            "cutoff": {g: fc[g] for g in GUARDS}, "paired_3se_reported": paired}
+    return {"worse": worse, "why": why, "paired_3se": paired, "deaths_share": death,
+            "exp0139_rule_reported": {"worse": strict, "rule": {g: fr_[g] for g in GUARDS},
+                                      "cutoff": {g: fc[g] for g in GUARDS}, "deciding": False},
+            "note": GUARD_RULE_NOTE}
 
 
 def spill_reading(prize: Mapping[str, Any], guards: Mapping[str, Any]) -> dict[str, Any]:
@@ -679,7 +806,8 @@ def spill_reading(prize: Mapping[str, Any], guards: Mapping[str, Any]) -> dict[s
     failing = []
     if prize["relative"] is None or prize["relative"] < LEVER_LINE:
         failing.append(f"relative prize {prize['relative']} < {LEVER_LINE}")
-    failing += [f"guard {g} worse than under cutoff" for g in guards["worse"]]
+    failing += [f"guard {g} worse than under cutoff ({'; '.join(guards.get('why', {}).get(g, []))})"
+                for g in guards["worse"]]
     return {"reading": MINOR if failing else LEVER, "failing": failing}
 
 
@@ -696,7 +824,8 @@ def binds_reading(all_prize: Mapping[str, Any], ceiling_gap: Mapping[str, Any]) 
         return {"reading": SPLIT_BINDS, "note": "the spill reaches the ceiling"}
     if g == GAINS:
         return {"reading": SIZE_BINDS, "note": "asks exceed what the fund holds"}
-    return {"reading": UNDETERMINED, "note": "all_asks below cutoff_spill beyond the floor: D4 names no label"}
+    return {"reading": OVERFUNDING_HURTS, "note": "all_asks gains over cutoff but loses to cutoff_spill: tokens beyond "
+                                                  "the fund lower deliveries"}
 
 
 def arm_readings(rows: Sequence[Mapping[str, Any]], size_of: Mapping[str, int], size: int, arm: str) -> dict[str, Any]:
@@ -726,47 +855,66 @@ def arm_readings(rows: Sequence[Mapping[str, Any]], size_of: Mapping[str, int], 
     return out
 
 
+INPUT_BUYING, NO_BRANCH = "input_buying", "no_branch"
 D6_BRANCHES = {
+    HARMFUL: "the rule stays; the side effect is diagnosed first",
     LEVER: "the director brings the fund-rule options to the user (a fixed spill rule, an adaptive split, a fund agent) "
-           "with an ADR; adoption then needs rebuilt stacks, a read on fresh worlds and the user's decision on the "
-           "gate's baseline",
-    "input_buying": "funding is not what limits these stacks; the located limit left is what producers ask for "
-                    "(EXP-0142: the assembler's blocked inputs within budget and not ordered); the director brings "
-                    "input buying with demand visible upstream to the user",
+           "with an ADR, and names what binds beside it; adoption then needs rebuilt stacks, a read on fresh worlds and "
+           "the user's decision on the gate's baseline",
     SIZE_BINDS: "the asks exceed the fund; the director brings the emission's split and the cost of an input unit to "
                 "the user",
-    HARMFUL: "the rule stays; the side effect is diagnosed first",
+    INPUT_BUYING: "funding is not what limits these stacks; the located limit left is what producers ask for "
+                  "(EXP-0142: the assembler's blocked inputs within budget and not ordered); the director brings input "
+                  "buying with demand visible upstream to the user",
+    NO_BRANCH: "undefined (fewer than 2 worlds): no branch",
 }
+D6_PRECEDENCE = (
+    "1. cutoff_spill harmful -> harmful (diagnose the side effect first)",
+    "2. cutoff_spill lever -> lever (fund-rule options to the user, what binds named beside it)",
+    "3. cutoff_spill minor or none, by what binds: size_binds -> size_binds (the emission's split and input cost); "
+    "split_binds, funding_not_the_limit or overfunding_hurts -> input_buying (what producers ask for)",
+    "4. undefined (fewer than 2 worlds) -> no branch",
+    "overfunding_hurts is also reported on its own under any reading, with the outbid and investment tables")
+OVERFUNDING_NOTE = ("overfunding_hurts: tokens beyond the fund lower deliveries, so a larger fund would cost deliveries; "
+                    "read it with the outbid and investment tables")
 
 
 def d6_branch(r: Mapping[str, Any]) -> dict[str, Any]:
-    """design.md D6 on one arm's readings: which branch, or none named."""
+    """design.md D6 on one arm's readings, total by precedence (director's ruling, 2026-11-30)."""
     if r.get("status") != "read":
         return {"branch": None, "text": "not read"}
     sp, bi = r["cutoff_spill"]["reading"], r["binds"]["reading"]
-    if sp == LEVER:
-        b = LEVER
-    elif sp == HARMFUL:
+    if NOT_PLAYED in (sp, bi):
+        return {"branch": None, "text": f"not played (cutoff_spill {sp}, binds {bi}; a dry-run filter)"}
+    if sp == HARMFUL:
         b = HARMFUL
-    elif bi == SIZE_BINDS:
+    elif sp == LEVER:
+        b = LEVER
+    elif sp in (MINOR, NONE_READING) and bi == SIZE_BINDS:
         b = SIZE_BINDS
-    elif sp in (MINOR, NONE_READING) and bi in (SPLIT_BINDS, FUNDING_NOT_LIMIT):
-        b = "input_buying"
-    else:
-        return {"branch": None, "text": f"none named by D6 (cutoff_spill {sp}, binds {bi}): to the director",
-                "candidate": True}
-    return {"branch": b, "text": D6_BRANCHES[b], "candidate": True}
+    elif sp in (MINOR, NONE_READING) and bi in (SPLIT_BINDS, FUNDING_NOT_LIMIT, OVERFUNDING_HURTS):
+        b = INPUT_BUYING
+    elif UNDEFINED in (sp, bi):
+        b = NO_BRANCH
+    else:  # unreachable: the labels are total
+        raise AssertionError(f"D6 is total: cutoff_spill {sp!r}, binds {bi!r}")
+    text = D6_BRANCHES[b] + (f" (what binds: {bi})" if b == LEVER else "")
+    return {"branch": b, "text": text, "binds": bi, "candidate": b != NO_BRANCH,
+            "overfunding_hurts": bi == OVERFUNDING_HURTS}
 
 
 def leads_to(readings: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
-    """D6 from f40_v15 (deciding), the bar's branch beside it and whether they disagree (D7 the first suspect)."""
+    """D6 from f40_v15 (deciding), the bar's branch beside it and whether they disagree (D7 the first suspect);
+    overfunding_hurts reported per arm on its own."""
     by = {a: d6_branch(readings[a]) if a in readings else {"branch": None, "text": "not played"} for a in ARMS}
     labels = {a: (readings.get(a, {}).get("cutoff_spill", {}).get("reading"),
                   readings.get(a, {}).get("binds", {}).get("reading")) for a in ARMS}
     disagree = labels[K5] != labels[V15] and all(readings.get(a, {}).get("status") == "read" for a in ARMS)
+    over = [a for a in ARMS if labels[a][1] == OVERFUNDING_HURTS]
     return {"deciding": by[V15], "bar": by[K5], "disagree": disagree,
             "disagree_note": ("the bar and the learned stack disagree: reported as such; D7 (stacks built under "
                               "today's rule) is the first suspect") if disagree else None,
+            "overfunding_hurts": over, "overfunding_note": OVERFUNDING_NOTE if over else None,
             "candidate_note": "a candidate for the director, never an adopted rule (diagnostic read)"}
 
 
@@ -908,6 +1056,12 @@ RESULT_MARKER = ("<!-- m6_fund_rule skeleton: the driver rewrites this file whil
 _fmt = ir._fmt
 
 
+def investment_landing(ob: Mapping[str, Any]) -> list[str]:
+    """The supplier roles where investment bids actually land (accepted, displaced or no-fit there), in role order."""
+    return [r for r in ("raw", "intermediate", "final")
+            if any(float(ob[r]["investment"][k] or 0) > 0 for k in ("accepted_bids", "displaced_bids", "no_fit_bids"))]
+
+
 def result_skeleton(reading: Mapping[str, Any]) -> str:
     L = [RESULT_MARKER, "# EXP-NNNN: what the fund's split is worth in delivered units (add-fund-rule-diagnostic)", ""]
     if reading.get("dry_run"):
@@ -940,12 +1094,15 @@ def result_skeleton(reading: Mapping[str, Any]) -> str:
                  f"{', '.join(x['guards'].get(SPILL, {}).get('worse', [])) or 'none'} | {sp['reading']}"
                  + (f" ({'; '.join(sp.get('failing') or [])})" if sp.get("failing") else "")
                  + f" | {x['binds']['reading']} |")
+    L += ["", GUARD_RULE_NOTE, ""]
     lt = reading["leads_to"]
-    L += ["", "## What it leads to (design.md D6; a candidate, never an adopted rule)", "",
-          f"- f40_v15 (deciding): {lt['deciding'].get('branch') or 'none'}: {lt['deciding']['text']}",
-          f"- k5_rf5 (the bar): {lt['bar'].get('branch') or 'none'}: {lt['bar']['text']}"]
+    L += ["## What it leads to (design.md D6, by precedence; a candidate, never an adopted rule)", "",
+          f"- f40_v15 (deciding): {lt['deciding'].get('branch')}: {lt['deciding']['text']}",
+          f"- k5_rf5 (the bar): {lt['bar'].get('branch')}: {lt['bar']['text']}"]
     if lt.get("disagree"):
         L.append(f"- {lt['disagree_note']}")
+    if lt.get("overfunding_hurts"):
+        L.append(f"- overfunding_hurts for {', '.join(lt['overfunding_hurts'])}: {lt['overfunding_note']}")
     L += ["", "## Delivered units, guards and fund per rule (reported)", "",
           "| size | arm | rule | units / episode | fill | deaths | run-down | starvation | fund spent | unmet after "
           "rule | pool short | beyond fund |", "|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
@@ -963,10 +1120,11 @@ def result_skeleton(reading: Mapping[str, Any]) -> str:
                          f"{_fmt(se_.get('starvation'), 3)} | {_fmt(fd.get('spent_share'), 3)} | "
                          f"{_fmt(ak.get('unmet_share_after'), 3)} | {_fmt(ak.get('pool_short_share'), 3)} | "
                          f"{_fmt(fd.get('beyond_fund'), 0)} |")
-    L += ["", "## Outbidding at the supplier's auction (reported; investment displaced at intermediate suppliers next "
-          "to the run-down guard)", "",
-          "| size | arm | rule | input accepted price | investment displaced at intermediate (all roles) | of which "
-          "below an input bid (all roles) | run-down |", "|---:|---|---|---:|---:|---:|---:|"]
+    L += ["", "## Outbidding at the supplier's auction (reported; investment displaced at the supplier role where "
+          "investment bids actually land (raw if all go to raw), next to the run-down guard)", "",
+          "| size | arm | rule | input accepted price | investment bids land at | investment displaced there (all "
+          "roles) | of which below an input bid there (all roles) | run-down |",
+          "|---:|---|---|---:|---|---:|---:|---:|"]
     for s, t in sorted(reading["reported"].items(), key=lambda kv: int(kv[0])):
         for a in ARMS:
             for rule in RULES:
@@ -975,14 +1133,16 @@ def result_skeleton(reading: Mapping[str, Any]) -> str:
                 if not ob or "dropped" in ob:
                     continue
                 roles = ("raw", "intermediate", "final")
-                mid = ob["intermediate"]["investment"]
+                land = investment_landing(ob)
                 inp = [ob[r]["input"]["accepted_mean_price"] for r in roles]
+                there_d = sum(ob[r]["investment"]["displaced_bids"] for r in land)
+                there_b = sum(ob[r]["investment"]["displaced_below_input_bids"] for r in land)
                 alld = sum(ob[r]["investment"]["displaced_bids"] for r in roles)
                 allb = sum(ob[r]["investment"]["displaced_below_input_bids"] for r in roles)
                 se_ = t["side_effects"].get(a, {}).get(lab, {})
                 L.append(f"| {s} | {a} | {lab} | {' / '.join(_fmt(x, 2) for x in inp)} | "
-                         f"{_fmt(mid['displaced_bids'], 0)} ({_fmt(alld, 0)}) | "
-                         f"{_fmt(mid['displaced_below_input_bids'], 0)} ({_fmt(allb, 0)}) | {_fmt(se_.get('rundown'), 3)} |")
+                         f"{' + '.join(land) or 'no investment bid'} | {_fmt(there_d, 0)} ({_fmt(alld, 0)}) | "
+                         f"{_fmt(there_b, 0)} ({_fmt(allb, 0)}) | {_fmt(se_.get('rundown'), 3)} |")
     L += ["", "(input accepted price: raw / intermediate / final suppliers)", "",
           "## Mechanism (reported)", "", "TODO (task 2.1): who gets the fund, raw orders never funded, supplier "
           "acceptance, causes, deliveries from stock, held stock, investment rejection; 42 producers.", ""]
@@ -1029,10 +1189,15 @@ def real_problems(exp0139: str | Path, turn_models: str, start_models: str, sour
                   filters: Mapping[str, Any]) -> list[str]:
     """Every real-run refusal: the pin, the EXP-0139 input hashes, the checkpoints, the source commit, a host that is
     not x86, a filter."""
-    p = (prereg_problems() + sr.input_problems(exp0139) + tr.checkpoint_problems(turn_models, start_models)
-         + ir.commit_problems(source_commit) + arch_problems())
+    p = (prereg_problems() + earlier_pin_problems() + sr.input_problems(exp0139)
+         + tr.checkpoint_problems(turn_models, start_models) + ir.commit_problems(source_commit) + arch_problems())
     set_ = sorted(k for k, v in filters.items() if v is not None)
     return p + ([f"a filter is set ({set_})"] if set_ else [])
+
+
+def earlier_pin_problems() -> list[str]:
+    """v32 (the observers this read runs on, by import) still on its pin and equal to its code."""
+    return [f"v32: {x}" for x in st.prereg_problems()]
 
 
 def _filters(**kw: Any) -> dict[str, Any]:
@@ -1243,9 +1408,12 @@ def copy_problems(rows: Sequence[Mapping[str, Any]], reference: Mapping[tuple[st
         else:
             d = list(json.loads(r.get("fd_copy_diff") or '["(no pinned play)"]'))
         rec.append({"key": list(key(r)), "diff": d, "seconds": _f(r.get("fd_play_seconds")),
-                    "units": r.get("units"), "against": EXP0139 if reference is not None else "pinned play"})
+                    "units": r.get("units"), "against": EXP0139 if reference is not None else "pinned play",
+                    RULE_IN_FORCE: r.get(RULE_IN_FORCE)})
         if d:
             p.append(f"copy check (D3.6): {key(r)} differs in {d[:5]}")
+        if r.get(RULE_IN_FORCE) != UNSET:
+            p.append(f"copy check (D3.7): {key(r)} ran under {r.get(RULE_IN_FORCE)!r}, not unset")
     return p, rec
 
 
@@ -1438,6 +1606,10 @@ D3_RULES = (
     "D3.6 in --mode timing each timing world-episode is also played under cutoff with System._start_ordering_by_rule "
     "bound in place of start_ordering (no observer); each such row equals its EXP-0139 TTL-2 row, else timing is "
     "invalid (exit 2) and no run follows",
+    "D3.7 every play records the fund rule its system ran under, read from the system right after each reset "
+    "(fd_rule_in_force; the twin's in fd_twin_rule_in_force; the D3.6 copy play's too): it must equal the job's rule, "
+    "and be unset on a cutoff job (and on the copy play); a difference (a swap leaked into another job) makes the run "
+    "invalid (exit 2), in --mode timing too",
     "an observer's own check failing on a cell (size, arm, rule) drops that observer's tables in that cell only: the "
     "supply observer's consistency -> the cause tables, the chain timing recorder's -> the chain timing tables, "
     "EXP-0142's fund recorder's (cutoff cells) -> its fund tables, the rule recorder's (records vs the orders' tokens, "
@@ -1453,13 +1625,20 @@ SETTLED_DETAILS = (  # notes/1.2.md
     "the twin plays inside the job, first plain then observed, under the same rule; fd_twin_diff must be empty and "
     "fd_twin_sha256 equal the stored row's comparable hash",
     "D3.6: one copy play per size and arm (the timing world-episode, replicate 0, under cutoff), against EXP-0139's row",
-    "the guards' floor is EXP-0139's: none (strictly worse than under cutoff); a paired 3-SE version is reported",
+    "the guards' row flags are order_es_validate.row_flags (EXP-0139's definitions: dead, r_end < X r_start, a "
+    "consumer fill below Y); the paired per-world difference is taken over the (episode, replicate) keys common to R "
+    "and cutoff, as the prize; a guard's 3 SE clause fires when its mean > 3 SE (a standard error of 0 with a positive "
+    "mean fires; fewer than 2 worlds never fires); the death share is deaths / paired episodes",
     "the relative prize's base: the mean over the paired worlds of the world-mean units under cutoff",
-    "all_asks - cutoff_spill losing beyond the floor while all_asks gains: binds undetermined (D4 names no label)",
-    "D6's branch is read from f40_v15; the bar's branch is reported beside it, with a disagreement flag",
+    "D6's branch is read from f40_v15; the bar's branch is reported beside it, with a disagreement flag; a dry-run "
+    "filter that leaves cutoff_spill or all_asks unplayed reads 'not played', never a branch",
     "outbid: per supplier role and order kind, accepted and displaced bids with their mean capacity-unit price; a "
     "displaced bid is below an input bid when an input bid was accepted in the same auction at a strictly higher price, "
-    "beside one when any input bid was accepted there",
+    "beside one when any input bid was accepted there; the RESULT skeleton shows investment displaced at the supplier "
+    "role where investment bids actually land (raw if all go to raw), with the sum over roles",
+    "D3.7's rule in force is read by a read-only reset wrapper on the env either path builds (_rule_read), on every "
+    "play: the observed play, the twin and the D3.6 copy play",
+    "real_problems also refuses when v32 misses its pin or differs from its code (the observers this read runs on)",
     "share of consumer orders completed in their placement cycle = completed at lag 0 / (completed + lost + open), "
     "from the chain timing recorder",
     "recompute streams episode_rows.jsonl (rows slimmed of st_producer_cycles, st_producer_cycles_x, "
@@ -1473,14 +1652,17 @@ SETTLED_DETAILS = (  # notes/1.2.md
 
 def code_fingerprints() -> dict[str, str]:
     from ..eval import fund_rule_trace as frt
+    from ..eval import routing_audit as ra
     from . import m6_imitation as im
     from . import m6_onpolicy as op
+    from . import order_es_validate as oev
+    from . import producer_read as pr
 
     src = ir._sources
     return {
         "jobs": src([job_fingerprint, read_jobs, planned, history_for, timing_jobs, play_rule_job, _ruled,
-                     _copy_bound, _observed, _stamp, op.turn_env, im._episode_env]) + ":" + tr.code_fingerprints()[
-            "jobs"],
+                     _copy_bound, _observed, _rule_read, in_force, expected_in_force, seen_text, _stamp, op.turn_env,
+                     im._episode_env, ra.job_config]) + ":" + tr.code_fingerprints()["jobs"],
         "observer": st.observer_fingerprint(),
         "chain_timing": st.chain_timing_fingerprint(),
         "fund_trace": st.fund_trace_fingerprint(),
@@ -1490,12 +1672,14 @@ def code_fingerprints() -> dict[str, str]:
                          sizes_problems, run, run_timing, run_size, _finish, recompute, recompute_keys,
                          replay_problems, sr.input_problems, sr.load_selection, tr.load_selection,
                          tr.checkpoint_problems, tr.timing_text, ir.commit_problems, ir.resume_problems,
-                         ir.is_failure, ir.refuse, write_exit_marker, frt.identity_problems, frt.recorder_problems]),
+                         ir.is_failure, ir.refuse, write_exit_marker, frt.identity_problems, frt.recorder_problems,
+                         rule_force_problems, expected_in_force]),
         "size_rule": src([Plan, apply_cut, floor_plan, SizeConfig, estimate, size_rule]),
-        "readings": src([_f, _rows, prize_label, paired_units, guard_flags, guard_check, spill_reading, binds_reading,
-                         arm_readings, d6_branch, leads_to, build_reading, reading_doc, ir.mean_se]),
-        "reported": src([chain_tables, axis_cells, reported_tables, result_skeleton, frt.fund_table,
-                         frt.outbid_table, st.side_effects, st.cause_reading]),
+        "readings": src([_f, _rows, prize_label, paired_units, guard_flags, _flag_values, guard_check, spill_reading,
+                         binds_reading, arm_readings, d6_branch, leads_to, build_reading, reading_doc, ir.mean_se,
+                         oev.row_flags, pr._flags, pr._guard_ok]),
+        "reported": src([chain_tables, axis_cells, reported_tables, investment_landing, result_skeleton,
+                         frt.fund_table, frt.outbid_table, st.side_effects, st.cause_reading]),
     }
 
 
@@ -1519,8 +1703,14 @@ def registered_prereg_v33() -> dict[str, Any]:
                            "2, once per rule, played by m6_ttl_read.play_ttl_job unchanged; no seed drawn"},
         "rules": {"values": list(RULES), "reference": CUTOFF, "deciding": DECIDING_RULE, "ceiling": CEILING,
                   "ceiling_note": CEILING_NOTE, "adr": "ADR-0064",
-                  "switch": "_ruled: routing_audit.job_config swapped for the job; System binds "
-                            "_start_ordering_by_rule when a rule is set"},
+                  "all_asks": "a ceiling, never a candidate rule: tokens beyond the emission are created",
+                  "stage3_order": "cutoff_spill's stage 3: the pool (fund - every stage-2 grant) fills the asks still "
+                                  "below their funding target, each up to its target, in one order over all "
+                                  "producers: stage 2's priority class first (survival first), then creation order; "
+                                  "fund-turn scores order stage 2 only; an order without a target takes no part; "
+                                  "total grants <= the fund",
+                  "switch": "_ruled: routing_audit.job_config swapped for the job (restored in a finally); System "
+                            "binds _start_ordering_by_rule when a rule is set; checked per row by D3.7"},
         "twins": {"rules": list(NEW_RULES), "12": f"replicate {TWIN_REPLICATE_12}, every kept world",
                   "42": f"the first {TWIN_WORLDS_42} kept worlds, replicate 0"},
         "observers": {"supply": "eval.chain_timing.ChainTimingObserver", "fund": "eval.fund_rule_trace.RuleFundObserver "
@@ -1529,11 +1719,26 @@ def registered_prereg_v33() -> dict[str, Any]:
                        "own_prefixes": list(OWN_PREFIXES), "hosts": list(X86)},
         "checks": list(D3_RULES),
         "reading": {"rule": READING_RULE, "reported": REPORTED, "floor_se": FLOOR_SE, "lever_line": LEVER_LINE,
-                    "guards": list(GUARDS), "labels": {"prize": [GAINS, LEVEL, LOSES, UNDEFINED],
-                                                       "cutoff_spill": [LEVER, MINOR, NONE_READING, HARMFUL],
-                                                       "binds": [FUNDING_NOT_LIMIT, SPLIT_BINDS, SIZE_BINDS,
-                                                                 UNDETERMINED]},
-                    "d6": dict(D6_BRANCHES), "not_rebuilt": NOT_REBUILT, "outbid_note": OUTBID_NOTE},
+                    "deciding_size": DECIDING_SIZE, "deciding_arm": DECIDING_ARM, "deciding_rule": DECIDING_RULE,
+                    "guards": {"names": list(GUARDS), "row_flags": "order_es_validate.row_flags",
+                               "rundown_share": "worse when the paired per-world difference (R - cutoff) is above its "
+                                                "3 SE floor over worlds",
+                               "starvation_share": "worse when the paired per-world difference (R - cutoff) is above "
+                                                   "its 3 SE floor over worlds",
+                               "deaths": "worse when the paired per-world difference (R - cutoff) is above its 3 SE "
+                                         "floor over worlds, OR when the death share rises by more than "
+                                         f"{DEATH_SHARE_RISE}, whichever fires",
+                               "floor_se": FLOOR_SE, "death_share_rise": DEATH_SHARE_RISE,
+                               "exp0139_rule": "worse when strictly above (producer_read._guard_ok): reported beside, "
+                                               "never deciding",
+                               "note": GUARD_RULE_NOTE},
+                    "labels": {"prize": [GAINS, LEVEL, LOSES, UNDEFINED],
+                               "cutoff_spill": [LEVER, MINOR, NONE_READING, HARMFUL, UNDEFINED],
+                               "binds": [*BINDS_LABELS, UNDEFINED]},
+                    "binds_total": "the four labels cover every case; undefined only with fewer than 2 worlds",
+                    "d6": {"branches": dict(D6_BRANCHES), "precedence": list(D6_PRECEDENCE),
+                           "overfunding_note": OVERFUNDING_NOTE},
+                    "not_rebuilt": NOT_REBUILT, "outbid_note": OUTBID_NOTE},
         "size_rule": {"config": json.loads(json.dumps(asdict(SizeConfig()))), "cuts": list(SIZE_CUTS),
                       "default": Plan().to_dict(), "floor": floor_plan().to_dict(), "per_run_limit_vcpu_h": 40.0},
         "recompute": {"sample": {f"{s}:{r}": n for (s, r), n in RECOMPUTE_SAMPLE.items()}, "salt": RECOMPUTE_SALT},
