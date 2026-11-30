@@ -46,7 +46,7 @@ cut its run commit.
 
 ## 3. The verification slice
 
-**Replaced on 2026-11-30 (director).** add-fund-rule-confirmation's read records events as the store's first
+**Replaced on 2026-11-30 (director).** add-budget-first-fund-diagnostic's read (add-fund-rule-confirmation's run was cancelled by the user) records events as the store's first
 consumer and measures what this slice was for (neutrality at full horizon, the learned stack, 42 producers,
 overhead, bytes). No separate worker run is made. What is left of 3.1: once the user's bucket keys exist,
 `scripts/events/events_smoke.py` prints `bucket: MATCH`, and that read's dataset is uploaded and verified against

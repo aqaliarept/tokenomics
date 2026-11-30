@@ -22,7 +22,8 @@
 ## D1. The two mechanisms
 
 A diagnostic setting, unset by default and set by no gate world, registry or roster; with it unset every path
-is byte-identical. Nothing v27 to v34 pin is edited; the mechanisms live in a subclass or another unpinned
+is byte-identical. Nothing v27 to v33 pin is edited (v34 has no data: its read was cancelled, and it is
+re-frozen when that change is revised); the mechanisms live in a subclass or another unpinned
 path, and every pin test passes.
 
 Common to both:
@@ -59,7 +60,8 @@ The share:
   (reported).
 - Arms: `k5_rf5` (the bar, + MWWk; deciding) and `f40_v15` (reported, outside its training range). Each on
   its EXP-0139 job path by import, neither rebuilt.
-- Both mechanisms are played with the same draw keys. The references are EXP-0143's recorded rows under `cutoff` and `cutoff_spill`,
+- Both mechanisms are played with the same draw keys; `spend_cutoff` is the candidate the user chose to
+  restore on 2026-11-30 and decides, `spend_receipts` is reported beside it. The references are EXP-0143's recorded rows under `cutoff` and `cutoff_spill`,
   by hash. A seeded sample of reference jobs (one per size, arm and reference rule: 8 jobs) is replayed and
   must equal its recorded row.
 
@@ -68,7 +70,10 @@ The share:
 Every job plays as a recording system and writes the event tables of add-event-store, which then carry the
 budgets, grants and receipts of every cycle. No eval-layer observer is attached. A twin without recording on
 replicate 0 of the first 8 kept worlds per size must equal its recorded play. The dataset goes to the bucket
-when it is configured, else to `/srv/research/event-data/` with its manifest committed.
+when it is configured, else to `/srv/research/event-data/` with its manifest committed. This read is the event
+store's first run at full scale, so the twins are played first: on a twin difference or a recording failure
+the driver cuts recording for the whole run, replays the affected jobs unrecorded and names it in the result;
+checks 3 and 5 of D4 are then dropped and named as dropped. The reading does not wait for the store.
 
 ## D4. Validity
 
@@ -84,7 +89,7 @@ A miss makes the run `invalid` (exit 2, no reading):
 6. A failed job, an observation or action outside its space, a missing, doubled or foreign row, a dataset file
    that differs from the manifest.
 
-## D5. Readings (the bar, 12 producers, per mechanism; diagnostic: these worlds were read before)
+## D5. Readings (the bar, 12 producers; `spend_cutoff` decides, `spend_receipts` is reported; diagnostic: these worlds were read before)
 
 By EXP-0143's rules: per world the mean over episodes and replicates of the difference in delivered units, the
 mean over worlds, floor 3 SE; guards by the paired 3 SE floor, deaths also by a rise of the death share above
@@ -110,17 +115,19 @@ everything at 42 producers.
 
 ## D7. What each reading leads to
 
-- **A mechanism reads `lever` and `matches_patch` or `above_patch`, no guard worse:** the director writes the
-  stage 2 proposal on that mechanism's share (on `spend_cutoff` when both qualify and do not differ beyond the
-  floor: it is the original requirement and needs no new signal); the proposal
+- **`spend_cutoff` reads `lever` and `matches_patch` or `above_patch`, no guard worse:** the director writes
+  the adoption record for the user (the restored mechanism as the rule of new world sets) and revises
+  add-fund-rule-confirmation to confirm it on the never-played fresh worlds; the proposal
   goes to the user: a decision record reversing "tokens do not cascade upstream", the budget in the producing
   agent's observations, the fund turn turned into an allocation of the budget over the agent's orders, the
   share signal, the stacks rebuilt, the gate's reference re-screened. The mechanical form then serves as the
   default allocation and as the rule-based stack's.
-- **Both read `below_patch`:** spreading by cost loses units the spill rule keeps. The events say which orders lost
+- **`spend_cutoff` reads `below_patch`:** the restored mechanism loses units the spill rule keeps; if
+  `spend_receipts` does not, the share signal is the suspect. Spreading by cost loses units the spill rule keeps. The events say which orders lost
   their place; the user decides between betting on a learned allocation and adopting the spill rule.
-- **Both read `harmful` or have a guard worse:** stop; the side effect is diagnosed from the events first.
-- Whatever the reading, adoption waits for add-fund-rule-confirmation's result as well.
+- **`spend_cutoff` reads `harmful` or has a guard worse:** stop; the side effect is diagnosed from the events first.
+- Adoption is the user's decision with a decision record; it needs the gate's reference re-screened under the
+  rule and the learned stack rebuilt, whatever the reading.
 
 ## D8. What the result cannot say
 

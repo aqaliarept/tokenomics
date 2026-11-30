@@ -25,6 +25,10 @@ under a memory cap. Reports are in plain language first.
 
 ## 2. The read
 
+**Cancelled by the user on 2026-11-30 (`notes/user-decisions.md`): do not run 2.1.** The change is parked; the
+director revises it after add-budget-first-fund-diagnostic to confirm the restored fund mechanism on the same,
+never-played fresh worlds.
+
 - [ ] 2.1 [experiment][remote:ccx33] On one worker: `--mode timing`, then `--mode size`, then, unless the size step refuses, `--mode run`. Fill `/srv/research/tokenomics/experiments/EXP-NNNN-m6-fund-confirm/RESULT.md` in plain language: per size and stack what the spill rule does to delivered units on fresh worlds against today's rule, with the label and the guards; the reading; the same on the gate's development worlds, apart; who gets the fund and what goes unfunded under each rule, from the event store; held stock, investment rejection; the edge of the learned stack under each rule; what recording cost (overhead, bytes) and where the dataset is; D8's cautions; D7's branch as a proposal, nothing adopted. Commit the dataset's manifest; add the README index row, the HISTORY paragraph, the DIAGNOSTICS outcome and the ledger. Verify: `run.exit` says 0, `reading.json` is `valid`, `--mode recompute` MATCH locally under a memory cap, the dataset verifies against its manifest
   - Resources: ccx33 fresh Hetzner x86 worker (plain `ubuntu-24.04`, one-off cloud-init as EXP-0140, the `events` extra, DuckDB `httpfs` and `aws` extensions installed), ~2.5 h, ~19 vCPU-h (stop = min(1.5 × the size step's estimate, what is left of the 35 vCPU-h tranche)); runs the commit after 1.3; sync the package tree of the run commit and prove it byte-equal on the worker; inputs staged under `tokenomics/_pod_ckpts/m6_fund_confirm/`: EXP-0126 `models.pt`, EXP-0110 `start_models.pt`; the credentials file copied mode 600 if it exists; detached watchdog on the research VM pulls the EXP directory and the dataset and destroys on the exit marker
 

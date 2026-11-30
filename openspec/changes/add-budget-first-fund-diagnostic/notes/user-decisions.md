@@ -39,3 +39,23 @@ restores the requirement as recalled (budgets before ordering for every producer
 cut-off price, equal where there is no history) and adds the whole-budget spending; `spend_receipts` is the
 alternative share the user accepted earlier that day. If both qualify and do not differ, stage 2 builds on
 `spend_cutoff`.
+
+## 2026-11-30, later: restore the original mechanism
+
+The director traced the history: in the first emulator (2 March 2025) the cycle already had orders before the
+fund's split, among the orders placed, by the producer's cut-off price, with an equal split where there is no
+history, and an order received its whole share; the port of 13 June 2026 kept that; the redesign of 14 June
+2026 added input purchases, the split per producer and the fixed cost that caps an order's tokens. The user:
+
+> Ок, тогда давай восстановим изначальный цикл
+
+Asked how, the user chose **"Ввести и сразу измерить"** (the mechanism as a world rule, this diagnostic with
+it as the main candidate, then a decision record for new world sets, the gate re-screened, the stacks rebuilt)
+over adopting at once, and **"Отменить"** for add-fund-rule-confirmation's run.
+
+What "restored" means here (director's reading, shown to the user before the question): the share by the
+previous round's cut-off price with the equal share where there is no history; the share spent whole as the
+orders' tokens; the budget known before ordering; kept from later: the split per producer, and within a
+producer in proportion to the orders' costs. That is `spend_cutoff`, now the deciding mechanism;
+`spend_receipts` stays as a reported comparison. The default code path is not edited: experiments v27 to v33
+stay reproducible, and new world sets would set the rule.

@@ -14,3 +14,16 @@ Director's decisions in this plan (not the user's words): no ceiling arm; the ga
 development gate worlds, not the roster's baseline (that belongs to adoption, gate v3); the read records
 events and replaces the event store's separate verification slice; the deciding stack is the deployed learned
 stack, with the bar required not to be harmed.
+
+## 2026-11-30, later: the run is cancelled
+
+After the director traced the fund's history (the 2025 emulator gave an order its whole share; the fixed cost
+that caps it dates from 2026-06-14), the user decided to restore the original mechanism ("Ок, тогда давай
+восстановим изначальный цикл") and, asked what to do with this read of the spill rule, chose **"Отменить"**:
+the spill rule is no longer a candidate for adoption.
+
+State: tasks 1.1 and 1.2 are done and committed (the driver, v34, the third reserved-seed tier with source
+`m6_fund`); task 2.1 is not run and no worker was created. The fresh worlds of atlas `m6-fund-v1` were never
+played and stay reserved. The change stays open and parked: when add-budget-first-fund-diagnostic has read, the
+director revises it to confirm the restored mechanism on these same fresh worlds (v34 has no data and is
+re-frozen then).
