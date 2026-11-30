@@ -535,8 +535,8 @@ def _fake_job_fn(a0_dead: set[str], fail: frozenset[str] | set[str] = frozenset(
 def test_atlas_training_seed_clash_refused(atlas: dict, tiny_ckpt: str, tmp_path: Path,
                                            monkeypatch: pytest.MonkeyPatch) -> None:
     clash = ow.atlas_candidates(atlas, 1)[0].episodes[1]
-    real = ow.reserved_union
-    monkeypatch.setattr(ow, "reserved_union", lambda: real() | {clash})
+    real = ow.training_reserved_union
+    monkeypatch.setattr(ow, "training_reserved_union", lambda: real() | {clash})
     with pytest.raises(ValueError, match="reserved seeds"):
         ow.run_bar(atlas_path=ATLAS_V2, out_dir=tmp_path / "x", orderer_ckpt=tiny_ckpt,
                    roster=load_roster(), horizon=12, atlas_worlds=1, target=2, min_feasible=1,

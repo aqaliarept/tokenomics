@@ -2187,3 +2187,55 @@ reported beside it; each names a candidate, none is adopted):
   - investment rejection falls from 0.12 to 0.001.
 - **Not from outbidding.** Consumer bids never meet input bids, and investment bids displaced below an input bid fall to 0.
 - **Next (candidate).** The director brings the fund-rule options to the user (fixed spill, adaptive split, fund agent) with an ADR. Adoption needs rebuilt stacks, a read on fresh worlds and the user's decision on the gate's baseline; the learned edge over the bar shrinks from 502.7 to 307.3 units per episode under the spill.
+
+**Follow-up check: does the spill rule's gain carry to fresh worlds? (add-fund-rule-confirmation, task 1.3; run
+cancelled.)**
+
+_Question in plain English._ EXP-0143 found that letting the fund's ungranted tokens top up the asks still unmet
+(`cutoff_spill`) delivers 17–25% more at 12 producers and 22–35% more at 42, on every world. But those worlds had
+already been read by EXP-0139 to EXP-0142, so the result is diagnostic: a rule picked on worlds that were looked at
+many times may not hold on worlds nobody has seen. Before the rule is proposed for adoption (an ADR and the user's
+call, with the gate re-screened), the same comparison has to hold on fresh worlds, with the side effects checked,
+and on the gate's own development worlds as a report of which way the gate's reference would move.
+
+_Check_ (`train/m6_fund_confirm.py` + `eval/events/analyses/fund_identities.sql` / `fund_tables.sql`; CLAUDE.md
+"Fund rule confirmation"; pinned to v34 `7400b717…`; real runs on a Hetzner x86 `ccx33`):
+- Fresh worlds under the atlas name `m6-fund-v1`: a screen with the bar under today's rule picks worlds with
+  ρ > 0.28 where the bar stays alive and fills < 0.95 of consumer orders (48 at 12 producers, 24 at 42; floors 36 /
+  16), locked before any reading job. On them the deployed learned stack `f40_v15` (deciding) and the bar `k5_rf5`,
+  neither rebuilt, play `cutoff` and `cutoff_spill` on the same world-episodes (2 episodes × 2 replicates, horizons
+  100 / 200). Their seeds are reserved as source `m6_fund` in the third seed tier.
+- Reported apart, never deciding: both stacks under both rules on registry v2's 24 development gate worlds (first
+  three episode seeds, replicate 0, horizon 100; 288 episodes). Sealed and reserve worlds are refused.
+- Every reading job is recorded in the event store. A twin, the same job unrecorded, must equal it (replicate 0 at
+  12, 8 worlds at 42, two gate worlds per size; both rules and stacks). The fund identities are checked on every
+  cycle by a query over the recorded grants, under both rules: no producer's stage-2 grants above its budget, total
+  grants within the fund, no order above its target, no extra grant under `cutoff`, extra grants only to orders
+  stage 2 left below target under the spill. Any miss, a digest difference, a row under the wrong rule or a dataset
+  that differs from its manifest makes the run invalid. If recording itself fails in the timing step, the read runs
+  unrecorded and names those checks as dropped.
+- Readings per size and stack by EXP-0143's rules unchanged: the prize of the spill over today's rule (floor 3 SE
+  over worlds), the guards (run-down, starvation, deaths), and the label `lever` (gains ≥ 5% with no guard worse),
+  `minor`, `none` or `harmful`. A size confirms when `f40_v15` reads `lever` there and the bar is not `harmful`
+  there. Overall: `confirmed`, `confirmed_12_only`, `confirmed_42_only`, `not_confirmed`, or `undefined` when a
+  size's screen stops below its floor.
+- Reported from the event store: who gets the fund and how much of it is spent, asks unmet after stage 2 and after
+  the rule, cycles where the pool did not cover every unmet ask, input orders never funded, held stock, investment
+  rejection, lost units by reason, the learned stack's edge under each rule, and what recording cost.
+
+_Outcome branches_ (design.md D7 of add-fund-rule-confirmation; each a proposal, nothing adopted):
+- **`confirmed`:** the director brings an ADR to the user proposing `cutoff_spill` as the rule of new world sets
+  (existing sets keep today's rule and stay reproducible), with what adoption needs: the gate's registry, roster and
+  parameters re-screened under the rule (gate v3; each a human gate), the learned stack rebuilt or re-read under it,
+  and the side effects (held stock, run-down).
+- **`confirmed_12_only` or `confirmed_42_only`:** to the user with the size that failed and its cause, read from
+  the recorded events, before any proposal.
+- **`not_confirmed`:** EXP-0143's gain did not carry to fresh worlds; the difference between the two world sets is
+  diagnosed from the events and EXP-0143's rows first.
+- **`undefined`** (a size below its floor of worlds): no reading; the director decides on a wider pool for that
+  size.
+- The result cannot say what the roster's hindsight baseline does under the rule (two stacks on the gate's worlds
+  show the direction only), nor anything about sealed worlds; the stacks were built under today's rule.
+
+_Outcome_: run cancelled by the user 2026-11-30 (spill rule no longer a candidate); change parked, fresh worlds
+`m6-fund-v1` never played and stay reserved.
