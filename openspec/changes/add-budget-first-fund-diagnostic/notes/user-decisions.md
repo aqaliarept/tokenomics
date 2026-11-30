@@ -86,3 +86,12 @@ statistic folded at the end of a cycle (pure domain), in tokens per product unit
 overall cut-off (a supplier's capacity is shared across its products, so a product's own cut-off can overstate
 the price needed). Before it becomes an observation, the ranges are computed from this read's recorded events
 (each bid's tokens, quantity and outcome) to show how wide they are.
+
+> Важная оговорка что цены он должен видеть в рмках как всей экономики так и и для конкретного поставщика
+
+Recorded for the adoption record: the per-product prices (highest accepted, cut-off) at two levels, over the
+whole economy (all suppliers declaring the product) and per supplier. Director's notes: the per-supplier,
+per-product level sits beside the producer-product telemetry the ordering agent already reads (ADR-0058); an
+order's tokens are fixed at the fund step, before its supplier is chosen, so the record must say how the split
+and the routing use the two levels (economy level for the split, supplier level for the routing, or a split
+made per supplier). The event analysis of the price ranges is made at both levels.
