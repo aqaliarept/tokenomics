@@ -46,6 +46,13 @@ cut its run commit.
 
 ## 3. The verification slice
 
+**Replaced on 2026-11-30 (director).** add-fund-rule-confirmation's read records events as the store's first
+consumer and measures what this slice was for (neutrality at full horizon, the learned stack, 42 producers,
+overhead, bytes). No separate worker run is made. What is left of 3.1: once the user's bucket keys exist,
+`scripts/events/events_smoke.py` prints `bucket: MATCH`, and that read's dataset is uploaded and verified against
+its manifest (`python -m tokenomics.eval.events upload`, then `verify`: MATCH). Fund accounting against
+EXP-0142's cells at the registered horizon is dropped: parity already holds in 112 cells and on the dry run.
+
 - [ ] 3.1 [experiment][remote:ccx33] Needs the user's bucket credentials (`~/.config/tokenomics/s3.env` present and `scripts/events/events_smoke.py` printing `bucket: MATCH`); without them stop and tell the director. On one worker: the slice of design.md D9. Fill `/srv/research/tokenomics/experiments/EXP-NNNN-m6-event-slice/RESULT.md` in plain language: what was recorded, that no episode changed, that sampled episodes replay exactly without a network, bytes per episode and table, recording overhead per size and arm, conversion, upload and query times, replay against played seconds, fund accounting against EXP-0142's cells, what the store cannot answer. Commit the manifest; add the README index row and a HISTORY paragraph (infrastructure, no reading). Verify: `run.exit` says 0, `--mode recompute` MATCH on the worker, `python -m tokenomics.eval.events verify` MATCH from the research VM
   - Resources: ccx33 fresh Hetzner x86 worker (plain `ubuntu-24.04`, one-off cloud-init as EXP-0140, the package installed with its `events` extra), ~30 min, ~4 vCPU-h (stop 6 vCPU-h billed); runs the commit after 2.3; inputs staged under `tokenomics/_pod_ckpts/m6_events/`: EXP-0126 `models.pt`, EXP-0110 `start_models.pt`, EXP-0139's selection files and `episode_rows.jsonl`, EXP-0142's `episode_rows.jsonl`; the credentials file copied mode 600; detached watchdog on the research VM pulls and destroys on the exit marker
 
