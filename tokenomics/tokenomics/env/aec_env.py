@@ -181,6 +181,10 @@ class TokenomicsAECEnv(AECEnv):
         # with `per_producer = True`; set before `reset`. Not an AEC turn: the domain calls it at
         # the decision point after routing, so agent order, spaces and policies are unchanged.
         self.acceptance_rule = None
+        # add-event-store (prototype): opt in before `reset` to record the domain's per-cycle events; `event_log`
+        # then holds one tuple of event rows per played cycle (empty and untouched when off).
+        self.record_events = False
+        self.event_log: list[tuple[object, ...]] = []
 
     # --- spaces ---
     def observation_space(self, agent: str) -> spaces.Space:
@@ -273,7 +277,9 @@ class TokenomicsAECEnv(AECEnv):
             self.config, self._build_consumers(seed),
             product_stream_ordering=self.product_stream_ordering,
             shock_schedule=self._shock_schedule,
+            record_events=self.record_events,
         )
+        self.event_log = []
         if self.acceptance_rule is not None and self.producer_turns:
             raise ValueError("producer_turns and acceptance_rule are exclusive (ADR-0062: the accept "
                              "turn is the acceptance decision)")
@@ -473,6 +479,8 @@ class TokenomicsAECEnv(AECEnv):
             # system.cycle_counter = the cycle complete_cycle is about to play.
             placed = self._units_placed_for(self.system.cycle_counter)
             result = self.system.complete_cycle()
+            if result.events:
+                self.event_log.append(result.events)
             # inventory held into the next cycle = the holding liability (ADR-0025).
             held = sum(p.inventory_units() for p in self.system.producing_agents.values())
             reward = cycle_reward(result, held, len(self.system.producing_agents))

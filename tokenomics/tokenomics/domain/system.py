@@ -31,6 +31,8 @@ from .common import (
     must_get,
     stream_id,
 )
+from . import events as ev
+from . import recording as rec
 from .config import FUND_RULES, Configuration
 from .shocks import ProducerFacts, ShockEvent, ShockKind, ShockModel, validate_shock_model
 from .consumer import Consumer
@@ -204,6 +206,9 @@ class CycleResult:
     # by the simulation, the env reward or any agent observation.
     bid_outcomes: tuple[BidOutcome, ...] = ()
     order_resolutions: tuple[OrderResolution, ...] = ()
+    # The cycle's event record (decisions, flows, end-of-cycle snapshot; domain/events.py) when the system was built
+    # with `record_events`; () otherwise (add-event-store D1). Additive, read by no simulation path.
+    events: tuple[object, ...] = ()
 
     @property
     def completed(self) -> int:
@@ -431,6 +436,7 @@ class System:
         consumers: dict[ConsumerId, Consumer],
         product_stream_ordering: bool = False,
         shock_schedule: tuple[ShockEvent, ...] = (),
+        record_events: bool = False,
     ) -> None:
         self.state = SystemState.ORDERS_PLACEMENT
         self.id_gen = id_gen
@@ -445,6 +451,13 @@ class System:
         self.last_fund_grants: tuple[FundGrant, ...] = ()
         if self.fund_rule not in (None, "cutoff"):
             self.start_ordering = self._start_ordering_by_rule  # type: ignore[method-assign]
+        # add-event-store D1: the record is a plain list owned by the system (deep-copied with it); None = off, and
+        # then no row is built anywhere. `start_ordering` is pinned by pre-registration v32, so a recording system
+        # installs a per-instance wrapper (a bound method, as the fund rule does) instead of a branch in it.
+        self.record_events = record_events
+        self._events: list[object] | None = [] if record_events else None
+        if record_events:
+            self.start_ordering = self._start_ordering_recorded  # type: ignore[method-assign]
         self.investment_fund: Tokens = 0
         self.process_sheets = {ps.product: ps for ps in config.process_sheets}
         # each producer owns the recipes for the products it makes (ADR-0029), so it
@@ -533,7 +546,11 @@ class System:
         for e in self._hits_by_cycle.get(self.cycle_counter, ()):
             p = must_get(self.producing_agents, e.target.producer)
             for t in e.target.capacity_types:
+                before = p.capacities[t]
                 p.capacities[t] -= capacity_hit_removal(p.capacities[t], e.magnitude)
+                if self._events is not None:
+                    self._events.append(ev.ShockAppliedRow(
+                        self.cycle_counter, "capacity_hit", e.target.producer, t, before, before - p.capacities[t]))
 
     def _snapshot_end_capacities(self) -> tuple[CapacitySnapshot, ...]:
         return tuple(
@@ -578,6 +595,10 @@ class System:
             raise WrongStateError()
         self._stream_view_cache = None  # the producer's investments/inbound may change
         p = must_get(self.producing_agents, pid)
+        if self._events is not None:
+            self._events.append(ev.ProducerCommandRow(
+                self.cycle_counter, pid, cmd.do_restoration, cmd.do_upgrade, cmd.do_inventory_expansion,
+                rec.pairs(cmd.replenishments)))
         for r in p.handle_cmd(cmd):
             oid = self.id_gen.new()
             ps = must_get(self.process_sheets, r.product)
@@ -585,6 +606,8 @@ class System:
                 self.orders[oid] = Order.new_replenishment_order(oid, ps, r, ttl=self.order_ttl)
             else:
                 self.orders[oid] = Order.new_investment_order(oid, ps, r, ttl=self.order_ttl)
+            if self._events is not None:
+                self._events.append(rec.order_placed_row(self.cycle_counter, self.orders[oid]))
 
     # --- ADR-0062: the fund turn and the accept turn ---
     def funding_requests(self, pid: ProducerId) -> list[Order]:
@@ -607,6 +630,9 @@ class System:
             raise ValueError(f"{pid}: {len(scores)} funding scores for {len(reqs)} requests")
         for o, sc in zip(reqs, scores):
             self.funding_priority[o.id] = float(sc)
+        if self._events is not None:
+            for slot, (o, sc) in enumerate(zip(reqs, scores)):
+                self._events.append(ev.FundingPriorityRow(self.cycle_counter, pid, slot, o.id, float(sc)))
 
     def producer_turn_lists(self, pid: ProducerId) -> TurnLists:
         if self.state != SystemState.ORDERING:
@@ -616,7 +642,15 @@ class System:
     def set_producer_turn(self, pid: ProducerId, decision: TurnDecision) -> None:
         if self.state != SystemState.ORDERING:
             raise WrongStateError()
-        must_get(self.producing_agents, pid).set_turn(decision)
+        p = must_get(self.producing_agents, pid)
+        p.set_turn(decision)
+        if self._events is not None:
+            lists = p.turn_lists()  # nothing changes the slots between the turn and produce()
+            self._events.append(ev.TurnDecisionRow(
+                self.cycle_counter, pid, tuple(rec.bid_key(pid, b) for b in lists.bids), tuple(decision.accept),
+                tuple(decision.bid_priority), tuple(rec.bid_key(pid, r.bid) for r in lists.reservations),
+                tuple(decision.reservation_priority), tuple(rec.bid_key(pid, r.bid) for r in lists.pending),
+                tuple(decision.pending_priority)))
 
     # --- ordering agent phase ---
     def ordering_agent_view(self, aid: OrderingAgentId) -> OrderingAgentView:
@@ -653,10 +687,27 @@ class System:
             raise WrongStateError()
         agent = must_get(self.ordering_agents, aid)
         routed = agent.handle_cmd(cmd, self.producer_infos)
+        if self._events is not None:
+            for order_id, slices in cmd.orders.items():
+                for s in slices:
+                    self._events.append(ev.OrderingCommandRow(
+                        self.cycle_counter, aid, order_id, s.producer_id, s.quantity, s.tokens))
         for prod_id, subs in routed.items():
             must_get(self.producing_agents, prod_id).place_sub_orders(subs, self.cycle_counter)
+            if self._events is not None:
+                self._record_routed_bids(aid, prod_id, len(subs))
             for s in subs:  # record realized routing for the orderer telemetry
                 self.telemetry.record_routed(prod_id, s.product, s.quantity, self.cycle_counter)
+
+    def _record_routed_bids(self, aid: OrderingAgentId, pid: ProducerId, n: int) -> None:
+        """Stamp the placement ordinal on the `n` bids just placed and record them (add-event-store D2: with the
+        routed cycle it makes the bid key unique)."""
+        assert self._events is not None
+        seen: dict[OrderId, int] = {}
+        for bid in must_get(self.producing_agents, pid).bids[-n:]:
+            bid.ordinal = seen.get(bid.order_id, 0)
+            seen[bid.order_id] = bid.ordinal + 1
+            self._events.append(rec.bid_routed_row(self.cycle_counter, pid, aid, bid))
 
     # --- cycle lifecycle ---
     def _emit(self) -> None:
@@ -678,6 +729,8 @@ class System:
                     oid, must_get(self.process_sheets, request.product), request,
                     placement_cycle=placement_cycle, ttl=self.order_ttl,
                 )
+                if self._events is not None:
+                    self._events.append(rec.order_placed_row(placement_cycle, self.orders[oid]))
                 # product-level demand history (true demand, not routed load).
                 self.telemetry.record_demand(request.product, request.quantity)
 
@@ -707,6 +760,28 @@ class System:
         # Fresh memo for this ordering phase (see StreamViewCache for why its rows
         # cannot change before complete_cycle).
         self._stream_view_cache = StreamViewCache()
+
+    def _start_ordering_recorded(self) -> None:
+        """`start_ordering` of a recording system (add-event-store D2): today's fund pass or the rule's, run
+        unchanged, with each producer's stage-1 budget and each ask's target and grant read around it (the same pure
+        functions `eval/fund_trace.FundObserver` reads). Installed per instance only when `record_events` is on."""
+        if self.state != SystemState.ORDERS_PLACEMENT:
+            raise WrongStateError()
+        assert self._events is not None
+        cycle, fund = self.cycle_counter, self.investment_fund
+        budgets = funding_budgets(self.orders, fund)
+        asks = {pid: [(o, o.funding_target()) for o in os] for pid, os in funding_groups(self.orders).items()}
+        if self.fund_rule not in (None, "cutoff"):
+            self._start_ordering_by_rule()
+        else:
+            System.start_ordering(self)
+        for pid, os in asks.items():
+            self._events.append(ev.FundBudgetRow(cycle, pid, fund, budgets.get(pid, 0), os[0][0].cut_off_price(),
+                                                 len(os)))
+            for slot, (o, target) in enumerate(os):
+                kind = "replenishment" if o.replenishment_request is not None else "investment"
+                self._events.append(ev.FundGrantRow(cycle, pid, o.id, kind, slot, target,
+                                                    o.tokens if o.funded else 0))
 
     def _start_ordering_by_rule(self) -> None:
         """`start_ordering` under a diagnostic fund rule (ADR-0064): the same steps, with the fund run by
@@ -743,7 +818,14 @@ class System:
         router = {oid: (o.stream_agent_id() if self.product_stream_ordering else o.agent_id())
                   for oid, o in self.orders.items() if not o.requires_funding()}
 
+        recording = self._events is not None
+        cycle = self.cycle_counter
+
         def outcome(pid: ProducerId, bid: Bid, kind: str, reason: str | None) -> BidOutcome:
+            if recording:
+                assert self._events is not None
+                self._events.append(rec.bid_outcome_row(
+                    cycle, pid, bid, order_kind(must_get(self.orders, bid.order_id)), kind, reason))
             return BidOutcome(
                 pid, bid.order_id, order_kind(must_get(self.orders, bid.order_id)), bid.product,
                 bid.quantity, bid.total_capacity(), kind, reason, bid.routed_cycle,
@@ -751,6 +833,11 @@ class System:
 
         # producers in an outage during this played cycle (D2)
         out = self._outages_by_cycle.get(self.cycle_counter, set())
+        if recording:
+            assert self._events is not None
+            for pid in self.producing_agents:
+                if pid in out:
+                    self._events.append(ev.ShockAppliedRow(cycle, "producer_outage", pid, None, None, None))
         for pid, p in self.producing_agents.items():
             capacity_at_auction = sum(p.capacities.values())  # produce() degrades after
             result = p.produce(outage=pid in out)
@@ -787,7 +874,8 @@ class System:
         for oid, order in self.orders.items():
             # an unfunded producer order expired this cycle (budget exhausted by
             # higher-priority orders) — reject it without an auction (ADR-0025).
-            score, event = order.expire() if order.requires_funding() else order.complete_cycle()
+            unfunded = order.requires_funding()
+            score, event = order.expire() if unfunded else order.complete_cycle()
             cycle_score += score
             keep = False
             if isinstance(event, ConsumerRequestCompleted):
@@ -796,10 +884,22 @@ class System:
                 consumer_outcomes.append(_consumer_outcome(order, event.request, completed=True))
             elif isinstance(event, InvestmentRequestCompleted):
                 n_inv_done += 1
-                self.producing_agents[event.request.producer_id].investment_completed(event.request)
+                agent = self.producing_agents[event.request.producer_id]
+                if recording:
+                    measure, ctype, was = rec.investment_measure(agent, event.request)
+                agent.investment_completed(event.request)
+                if recording:
+                    assert self._events is not None
+                    self._events.append(ev.InvestmentAppliedRow(
+                        cycle, agent.id, event.request.type.name.lower(), ctype, measure, was,
+                        rec.investment_measure(agent, event.request)[2]))
             elif isinstance(event, ReplenishmentRequestCompleted):
                 n_repl_done += 1
                 self.producing_agents[event.request.producer_id].replenishment_completed(event.request)
+                if recording:
+                    assert self._events is not None
+                    self._events.append(ev.DeliveryRow(cycle, event.request.producer_id, event.request.product,
+                                                       event.request.quantity, oid))
             elif isinstance(event, ConsumerRequestRejected):
                 n_cons_rej += 1
                 units_cons_rej += order.quantity  # whole order's demand went unmet
@@ -824,6 +924,15 @@ class System:
                     oid, removed_kinds[oid], order.product, order.quantity,
                     order.completed_qty == order.quantity, order.completed_qty,
                 ))
+                if recording:
+                    assert self._events is not None
+                    done = order.completed_qty == order.quantity
+                    cons = order.consumer_request
+                    self._events.append(ev.OrderResolvedRow(
+                        cycle, oid, removed_kinds[oid], "completed" if done else "expired" if unfunded else "rejected",
+                        order.quantity, order.completed_qty, order.burnt_tokens,
+                        event.remaining if isinstance(event, ConsumerRequestRejected) else 0,
+                        None if cons is None else cons.consumer_id))
 
         removed = set(completed_ids)
         for oid in completed_ids:
@@ -841,6 +950,10 @@ class System:
                 for r in p.reservations:
                     if r.bid.order_id in removed:
                         self._record_production("failed", pid, r.bid)
+                        if recording:
+                            assert self._events is not None
+                            self._events.append(rec.bid_outcome_row(
+                                cycle, pid, r.bid, removed_kinds[r.bid.order_id], "failed", FAIL_TTL))
                         # the parent order's TTL fired: a TTL failure of the reservation
                         bid_outcomes.append(BidOutcome(
                             pid, r.bid.order_id, removed_kinds[r.bid.order_id], r.bid.product,
@@ -858,6 +971,10 @@ class System:
                             p.acceptance_stats["pending_failed_parent"] = (
                                 p.acceptance_stats.get("pending_failed_parent", 0) + 1)
                             self._record_production("failed", pid, r.bid)
+                            if recording:
+                                assert self._events is not None
+                                self._events.append(rec.bid_outcome_row(
+                                    cycle, pid, r.bid, removed_kinds[r.bid.order_id], "failed", FAIL_TTL))
                             bid_outcomes.append(BidOutcome(
                                 pid, r.bid.order_id, removed_kinds[r.bid.order_id],
                                 r.bid.product, r.bid.quantity, r.bid.total_capacity(),
@@ -883,6 +1000,12 @@ class System:
         self.telemetry.end_cycle()
 
         end_capacities = self._snapshot_end_capacities()  # before the next cycle's shocks
+        events: tuple[object, ...] = ()
+        if self._events is not None:
+            # the end-of-cycle snapshot, before the next start_cycle; the next cycle's rows start a fresh list
+            self._events.extend(rec.snapshot_rows(self))
+            events = tuple(self._events)
+            self._events = []
         self.start_cycle()
         return CycleResult(
             cycle_score, n_cons_done, n_inv_done, n_in_progress, n_cons_rej, n_inv_rej,
@@ -894,6 +1017,7 @@ class System:
             end_capacities=end_capacities,
             bid_outcomes=tuple(bid_outcomes),
             order_resolutions=tuple(order_resolutions),
+            events=events,
         )
 
     def is_dead(self) -> bool:
