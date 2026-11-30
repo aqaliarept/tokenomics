@@ -2313,3 +2313,30 @@ _Outcome of the stop's diagnosis (EXP-0145, 2026-11-30; design.md D9; diagnostic
 - **So EXP-0144's stop came from the planner rule (D1.3, ruling 6), not from the mechanism.** Next (a proposal): the
   director brings the adoption record to the user with "a budget prices a producer's orders; a configured cost never
   caps a quantity".
+
+## 44. An event replay of a recorded episode stops: the producers acted in another order
+
+_Added 2026-11-30 (add-producer-market-observations, re-key round; found while building task 1.3's parity on a hand-built
+world)._
+
+**Problem in plain English.**
+- The env lets agents act in its own order: producing agents by sorted id. The event replay
+  (`eval/events/replay.py`) used to call them in the system's order, which is the configuration's order.
+- In every family world the ids are `p<level>_<i>` and sort in configuration order, so the two orders coincide and
+  the event replay was exact. In a world whose producers are configured in another order (a hand-built world, or a world space
+  draw that names producers differently), the event replay placed the producers' orders in another sequence, so the order ids
+  differed and the event replay stopped with an unknown order id ("order id [o5] not found for agent [pM]").
+- The record holds the order: rows of one cycle carry `seq` in the order they were written.
+
+**Check.** Run an event replay of a recorded episode of a world whose producer ids do not sort in configuration order (e.g. the
+configuration's producer list reversed), on the plain auction and on producer turns, and compare every replayed table
+with the recorded one (`replay.compare_rows`). Also compare the first cycle's `producer_command` rows' producer order
+with the sorted ids.
+
+**Outcomes.**
+- Rows equal: the event replay follows the recorded order. Since 2026-11-30 it does: producers' commands, fund-turn scores,
+  ordering commands and accept-turn decisions are replayed in the order their rows were recorded, then any agent
+  without a row in the system's order (`replay._acting_order`; `tests/test_event_replay.py`,
+  `test_replay_acts_in_the_recorded_order_not_the_configuration_order`).
+- Rows differ or the event replay stops: some decision is replayed in another order than recorded; find the table whose
+  rows differ first and replay that decision in its rows' order.

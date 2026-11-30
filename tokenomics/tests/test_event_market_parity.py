@@ -115,6 +115,10 @@ def flatten(views: Views, cycles: int) -> dict[tuple, float]:
         out[(*key, "price_high")], out[(*key, "price_low")] = r.high, r.low
         out[(*key, "price_age")], out[(*key, "price_known")] = float(r.age), float(r.known)
 
+    def smooth(row: Any, key: tuple) -> None:  # ruling 12
+        held("accepted_low_avg", row.accepted_low_avg, key)
+        held("displaced_price", row.displaced_price, key)
+
     def outcomes(o: Any, key: tuple) -> None:
         for n, v in o.flows.items():
             out[(*key, f"ema_{n}")] = v
@@ -126,18 +130,19 @@ def flatten(views: Views, cycles: int) -> dict[tuple, float]:
         if t > cycles:
             continue  # the trailing, unplayed cycle: its consumer orders are never in the record
         for pid, m in by_pid.items():
-            k = (t, pid, "producer", None, None)
+            k = (t, pid, "producer", None, None, None)
             for f in ("fund", "budget", "budget_share", "receipts", "receipts_ema"):
                 out[(*k, f)] = float(getattr(m, f))
             out[(*k, "budget_known")] = float(m.budget_known)
             for d in m.declared:
-                k = (t, pid, "declared", d.product, None)
+                k = (t, pid, "declared", None, d.product, None)
                 out[(*k, "derived_demand")], out[(*k, "declarers")] = float(d.derived_demand), float(d.declarers)
                 out[(*k, "downstream_stock")] = float(d.downstream_stock)
-            for b in m.bought:
-                k = (t, pid, "bought", b.product, None)
+            for b in m.slots:
+                k = (t, pid, "slot", b.role, b.product, None)
                 out[(*k, "suppliers")] = float(b.suppliers)
                 rng(b.accepted_price, k)
+                smooth(b, k)
                 out[(*k, "lowest_entry_price")], out[(*k, "entry_known")] = b.lowest_entry_price, float(b.entry_known)
                 out[(*k, "entry_unknown")] = float(b.entry_unknown)
                 held("own_order_price", b.own_order_price, k)
@@ -145,8 +150,9 @@ def flatten(views: Views, cycles: int) -> dict[tuple, float]:
                 held("own_accepted_price", b.own_accepted_price, k)
                 outcomes(b.outcomes, k)
             for s in m.suppliers:
-                k = (t, pid, "supplier", s.product, s.supplier)
+                k = (t, pid, "supplier", s.role, s.product, s.supplier)
                 rng(s.accepted_price, k)
+                smooth(s, k)
                 out[(*k, "entry_price")], out[(*k, "entry_known")] = s.entry_price, float(s.entry_known)
                 out[(*k, "entry_age")] = float(s.entry_age)
                 held("own_routed_price", s.own_routed_price, k)
@@ -188,8 +194,8 @@ def dataset(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     cur = con.execute(SQL.read_text())
     rows = cur.fetchall()
     sql: dict[int, dict[tuple, float]] = {}
-    for eid, cycle, producer, level, product, supplier, field, value in rows:
-        sql.setdefault(int(eid), {})[(int(cycle), producer, level, product, supplier, field)] = value
+    for eid, cycle, producer, level, slot, product, supplier, field, value in rows:
+        sql.setdefault(int(eid), {})[(int(cycle), producer, level, slot, product, supplier, field)] = value
     return {"con": con, "played": played, "sql": sql, "out": out}
 
 
@@ -220,11 +226,13 @@ def test_the_parity_is_not_trivial(dataset: dict[str, Any]) -> None:
         assert vals.get(f, 0.0) > 0, f
     assert vals.get("budget_known:None", 0.0) == 0.0
     # real own-order losses in every group a hand-written stack can reach, at both levels
-    for f in ("bought:lost_price", "bought:lost_capacity", "bought:lost_hidden", "bought:lost_late",
-              "bought:lost_unfunded", "supplier:lost_price", "supplier:lost_capacity", "supplier:lost_hidden",
-              "supplier:lost_late", "own_lost_on_price_known", "entry_age", "entry_unknown"):
+    for f in ("slot:lost_price", "slot:lost_capacity", "slot:lost_hidden", "slot:lost_late",
+              "slot:lost_unfunded", "supplier:lost_price", "supplier:lost_capacity", "supplier:lost_hidden",
+              "supplier:lost_late", "own_lost_on_price_known", "entry_age", "entry_unknown",
+              "slot:accepted_low_avg_known", "slot:displaced_price_known", "supplier:accepted_low_avg_known",
+              "supplier:displaced_price_known"):
         assert vals.get(f, 0.0) > 0, f
-    assert vals.get("bought:lost_declined", 0.0) == 0.0 and vals.get("bought:lost_unrouted", 0.0) == 0.0
+    assert vals.get("slot:lost_declined", 0.0) == 0.0 and vals.get("slot:lost_unrouted", 0.0) == 0.0
 
 
 def test_a_replay_rebuilds_the_same_views(dataset: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -242,7 +250,7 @@ def test_the_query_notices_a_changed_flow(dataset: dict[str, Any]) -> None:
     store.attach_views(con, dataset["out"] / "parquet")
     con.execute("CREATE OR REPLACE VIEW bid_routed AS SELECT * REPLACE (tokens + 1 AS tokens) FROM "
                 f"read_parquet('{dataset['out'] / 'parquet' / 'bid_routed'}/*.parquet')")
-    changed = {(int(r[0]), *r[1:7]): r[7] for r in con.execute(SQL.read_text()).fetchall()}
+    changed = {(int(r[0]), *r[1:8]): r[8] for r in con.execute(SQL.read_text()).fetchall()}
     base = {(eid, *k): v for eid, q in dataset["sql"].items() for k, v in q.items()}
     assert set(changed) == set(base)
     assert sum(1 for k in base if base[k] != changed[k]) > 100
@@ -261,12 +269,12 @@ def test_every_reason_maps_to_its_group(dataset: dict[str, Any], reason: str, gr
     rows = con.execute(SQL.read_text()).fetchall()
     assert not any("outage" in str(r) for r in rows)
     base = {(eid, *k): v for eid, q in dataset["sql"].items() for k, v in q.items()}
-    new = {(int(r[0]), *r[1:7]): r[7] for r in rows}
+    new = {(int(r[0]), *r[1:8]): r[8] for r in rows}
 
     def total(d: dict, level: str, field: str) -> float:
-        return sum(v for k, v in d.items() if k[3] == level and k[6] == field)
+        return sum(v for k, v in d.items() if k[3] == level and k[7] == field)
 
-    for level in ("bought", "supplier"):
+    for level in ("slot", "supplier"):
         late = total(base, level, "lost_late")
         assert late > 0, level
         assert total(new, level, "lost_late") == 0.0
@@ -284,3 +292,28 @@ def test_an_unknown_failure_reason_stops_the_query(dataset: dict[str, Any]) -> N
                 f"ELSE reason END AS reason) FROM read_parquet('{dataset['out'] / 'parquet' / 'bid_outcome'}/*.parquet')")
     with pytest.raises(duckdb.Error, match="unknown reason mystery"):
         con.execute(SQL.read_text()).fetchall()
+
+
+def test_one_product_bought_for_two_slots_stays_apart_in_view_and_query(dataset: dict[str, Any]) -> None:
+    """Ruling 10 on recorded episodes: whenever a producer holds an input slot and an investment slot of the same
+    product and both have an own order price, the view and the query give each slot its own value (they differ in
+    these episodes, so a product key would have mixed them), and the two agree."""
+    seen = 0
+    for eid, p in dataset["played"].items():
+        q = dataset["sql"][eid]
+        for t, by_pid in p["views"].items():
+            if t > p["cycles"]:
+                continue
+            for pid, m in by_pid.items():
+                for inv in (b for b in m.slots if b.role != "input"):
+                    inp = m.slot_row("input", inv.product)
+                    if inp is None or not (inp.own_order_price.known and inv.own_order_price.known):
+                        continue
+                    if inp.own_order_price.value == inv.own_order_price.value:
+                        continue
+                    k = (t, pid, "slot", "{role}", inv.product, None, "own_order_price_value")
+                    a = q[tuple(inv.role if x == "{role}" else x for x in k)]
+                    b = q[tuple("input" if x == "{role}" else x for x in k)]
+                    assert (a, b) == (inv.own_order_price.value, inp.own_order_price.value) and a != b
+                    seen += 1
+    assert seen > 0, "no recorded producer priced one product differently as an input and as an investment"

@@ -1,8 +1,11 @@
 -- The producing agent's market view from the store (add-producer-market-observations task 1.3, design.md D4.3, ADR-0067):
 -- every value of `domain.market_view.ProducerMarketView` at every played cycle t, computed from the recorded flows only, so
 -- a test can prove the view equals the record (`tests/test_event_market_parity.py`). Long form, one row per value:
---   (episode_id, cycle, producer, level, product, supplier, field, value)
--- level 'producer' (product, supplier NULL), 'declared' (product), 'bought' (product), 'supplier' (product, supplier).
+--   (episode_id, cycle, producer, level, slot, product, supplier, field, value)
+-- level 'producer' (slot, product, supplier NULL), 'declared' (product), 'slot' (slot, product), 'supplier' (slot,
+-- product, supplier). Own-order signals are keyed by order slot (ruling 10): slot = role (`input`, `restoration`,
+-- `upgrade`, `inventory_expansion`) with its product. Inside the query the buyer key is `producer|role`, so every
+-- join on (buyer, product) keys by slot; market prices join through the product only; the output splits it back.
 -- The view of cycle t holds statistics folded through cycle t - 1 and quantities taken at the start of cycle t: the
 -- end-of-cycle snapshot of t - 1 plus the consumer orders placed for t. EMAs (alpha 0.3, from 0, every cycle) are run
 -- cycle by cycle with the domain's expression `0.3 * x + (1.0 - 0.3) * prev` in DOUBLE, so they match bit for bit.
@@ -35,18 +38,20 @@ walk(episode_id, f, x, mult, path) AS (
     WHERE NOT list_contains(w.path, e.input)
 ),
 content AS (SELECT episode_id, f, x, sum(mult) AS n FROM walk GROUP BY ALL),
--- what each producer can order: recipe inputs of what it declares, its restoration / upgrade / expansion products
-bought AS (
-    SELECT DISTINCT d.episode_id, d.producer, e.input AS product
+-- each producer's order slots (ruling 10): ('input', g) per recipe input g of what it declares, one per investment kind
+slots_raw AS (
+    SELECT DISTINCT d.episode_id, d.producer, 'input' AS role, e.input AS product
     FROM declared d JOIN edges e ON e.episode_id = d.episode_id AND e.product = d.product
     UNION
-    SELECT episode_id, producer, CAST(json_extract(p, '$.restoration.product') AS INTEGER) FROM pcfg
+    SELECT episode_id, producer, 'restoration', CAST(json_extract(p, '$.restoration.product') AS INTEGER) FROM pcfg
     UNION
-    SELECT episode_id, producer, CAST(json_extract(p, '$.upgrade.product') AS INTEGER) FROM pcfg
+    SELECT episode_id, producer, 'upgrade', CAST(json_extract(p, '$.upgrade.product') AS INTEGER) FROM pcfg
     UNION
-    SELECT episode_id, producer, CAST(json_extract(p, '$.inventoryExpansion.product') AS INTEGER) FROM pcfg
-    WHERE json_extract(p, '$.inventoryExpansion') IS NOT NULL
+    SELECT episode_id, producer, 'inventory_expansion', CAST(json_extract(p, '$.inventoryExpansion.product') AS INTEGER)
+    FROM pcfg WHERE json_extract(p, '$.inventoryExpansion') IS NOT NULL
 ),
+-- the slot key: `producer|role` stands in for the buyer, the product stays the product
+bought AS (SELECT episode_id, producer || '|' || role AS producer, product FROM slots_raw),
 -- the suppliers a buyer's ordering agent may route a product to: every declarer (ADR-0028), the buyer included
 sup AS (
     SELECT b.episode_id, b.producer AS buyer, b.product, d.producer AS supplier
@@ -54,7 +59,9 @@ sup AS (
 ),
 -- the producer-funded orders and their bids
 own AS (
-    SELECT episode_id, order_id, owner AS buyer, product, quantity, cycle AS placed
+    SELECT episode_id, order_id,
+           owner || '|' || CASE kind WHEN 'replenishment' THEN 'input' ELSE detail END AS buyer,
+           product, quantity, cycle AS placed
     FROM order_placed WHERE kind <> 'consumer'
 ),
 funded AS (SELECT episode_id, order_id, granted FROM fund_grant WHERE granted > 0),
@@ -207,6 +214,55 @@ sround AS (
            min(CAST(tokens AS DOUBLE) / quantity) AS lo
     FROM outc WHERE outcome = 'accepted' GROUP BY ALL
 ),
+-- ruling 12: the round's highest displaced price (any buyer); the lowest accepted price's average over the rounds
+-- with an accepted bid (the first round sets it), run round by round with the domain's expression
+dround AS (
+    SELECT episode_id, cycle AS c, product, max(CAST(tokens AS DOUBLE) / quantity) AS hi
+    FROM outc WHERE outcome = 'rejected' AND reason = 'displaced' GROUP BY ALL
+),
+sdround AS (
+    SELECT episode_id, cycle AS c, product, supplier, max(CAST(tokens AS DOUBLE) / quantity) AS hi
+    FROM outc WHERE outcome = 'rejected' AND reason = 'displaced' GROUP BY ALL
+),
+mlow_seq AS (
+    SELECT episode_id, product, c, lo, row_number() OVER (PARTITION BY episode_id, product ORDER BY c) AS n FROM mround
+),
+mlow(episode_id, product, n, c, v) AS (
+    SELECT episode_id, product, n, c, lo FROM mlow_seq WHERE n = 1
+    UNION ALL
+    SELECT m.episode_id, m.product, q.n, q.c, CAST(0.3 AS DOUBLE) * q.lo + (CAST(1.0 AS DOUBLE) - CAST(0.3 AS DOUBLE)) * m.v
+    FROM mlow m JOIN mlow_seq q ON q.episode_id = m.episode_id AND q.product = m.product AND q.n = m.n + 1
+),
+slow_seq AS (
+    SELECT episode_id, product, supplier, c, lo,
+           row_number() OVER (PARTITION BY episode_id, product, supplier ORDER BY c) AS n
+    FROM sround
+),
+slow(episode_id, product, supplier, n, c, v) AS (
+    SELECT episode_id, product, supplier, n, c, lo FROM slow_seq WHERE n = 1
+    UNION ALL
+    SELECT m.episode_id, m.product, m.supplier, q.n, q.c, CAST(0.3 AS DOUBLE) * q.lo + (CAST(1.0 AS DOUBLE) - CAST(0.3 AS DOUBLE)) * m.v
+    FROM slow m JOIN slow_seq q ON q.episode_id = m.episode_id AND q.product = m.product AND q.supplier = m.supplier
+         AND q.n = m.n + 1
+),
+low_e AS (
+    SELECT g.episode_id, g.t, m.product, arg_max(m.v, m.c) AS v, g.t - 1 - max(m.c) AS age
+    FROM grid g JOIN mlow m ON m.episode_id = g.episode_id AND m.c < g.t GROUP BY g.episode_id, g.t, m.product
+),
+low_s AS (
+    SELECT g.episode_id, g.t, m.product, m.supplier, arg_max(m.v, m.c) AS v, g.t - 1 - max(m.c) AS age
+    FROM grid g JOIN slow m ON m.episode_id = g.episode_id AND m.c < g.t
+    GROUP BY g.episode_id, g.t, m.product, m.supplier
+),
+disp_e AS (
+    SELECT g.episode_id, g.t, d.product, arg_max(d.hi, d.c) AS v, g.t - 1 - max(d.c) AS age
+    FROM grid g JOIN dround d ON d.episode_id = g.episode_id AND d.c < g.t GROUP BY g.episode_id, g.t, d.product
+),
+disp_s AS (
+    SELECT g.episode_id, g.t, d.product, d.supplier, arg_max(d.hi, d.c) AS v, g.t - 1 - max(d.c) AS age
+    FROM grid g JOIN sdround d ON d.episode_id = g.episode_id AND d.c < g.t
+    GROUP BY g.episode_id, g.t, d.product, d.supplier
+),
 e_order_price AS (
     SELECT w.episode_id, w.placed AS c, w.buyer, w.product,
            CAST(sum(f.granted) AS DOUBLE) / CAST(sum(w.quantity) AS DOUBLE) AS v
@@ -320,7 +376,8 @@ budgets AS (
 ),
 -- the long form
 out_producer AS (
-    SELECT b.episode_id, b.t AS cycle, b.producer, 'producer' AS level, CAST(NULL AS INTEGER) AS product,
+    SELECT b.episode_id, b.t AS cycle, b.producer, 'producer' AS level, CAST(NULL AS VARCHAR) AS slot,
+           CAST(NULL AS INTEGER) AS product,
            CAST(NULL AS VARCHAR) AS supplier, f.field, f.value
     FROM budgets b
     LEFT JOIN rin r ON r.episode_id = b.episode_id AND r.producer = b.producer AND r.c = b.t - 1
@@ -332,7 +389,8 @@ out_producer AS (
                     ('receipts', coalesce(r.x, 0.0)), ('receipts_ema', m.v)) AS f(field, value)
 ),
 out_declared AS (
-    SELECT g.episode_id, g.t, d.producer, 'declared', d.product, CAST(NULL AS VARCHAR), f.field, f.value
+    SELECT g.episode_id, g.t, d.producer, 'declared', CAST(NULL AS VARCHAR), d.product, CAST(NULL AS VARCHAR),
+           f.field, f.value
     FROM grid g JOIN declared d ON d.episode_id = g.episode_id
     JOIN declarers n ON n.episode_id = d.episode_id AND n.product = d.product
     LEFT JOIN derived v ON v.episode_id = g.episode_id AND v.t = g.t AND v.product = d.product
@@ -341,18 +399,22 @@ out_declared AS (
                     ('downstream_stock', CAST(coalesce(w.v, 0) AS DOUBLE))) AS f(field, value)
 ),
 out_bought_ema AS (
-    SELECT g.episode_id, g.t, e.buyer, 'bought', e.product, CAST(NULL AS VARCHAR),
+    SELECT g.episode_id, g.t, split_part(e.buyer, '|', 1), 'slot', split_part(e.buyer, '|', 2), e.product,
+           CAST(NULL AS VARCHAR),
            CASE WHEN e.name LIKE 'lost_%' THEN e.name ELSE 'ema_' || e.name END, e.v
     FROM grid g JOIN eema e ON e.episode_id = g.episode_id AND e.c = g.t - 1
 ),
 out_bought AS (
-    SELECT g.episode_id, g.t, b.producer, 'bought', b.product, CAST(NULL AS VARCHAR), f.field, f.value
+    SELECT g.episode_id, g.t, split_part(b.producer, '|', 1), 'slot', split_part(b.producer, '|', 2), b.product,
+           CAST(NULL AS VARCHAR), f.field, f.value
     FROM grid g JOIN bought b ON b.episode_id = g.episode_id
     LEFT JOIN declarers n ON n.episode_id = b.episode_id AND n.product = b.product
     LEFT JOIN range_e r ON r.episode_id = g.episode_id AND r.t = g.t AND r.buyer = b.producer AND r.product = b.product
     LEFT JOIN (SELECT episode_id, t, buyer, product, min(v) AS v, count(*) - count(v) AS unknown
                FROM entry GROUP BY ALL) x
            ON x.episode_id = g.episode_id AND x.t = g.t AND x.buyer = b.producer AND x.product = b.product
+    LEFT JOIN low_e le ON le.episode_id = g.episode_id AND le.t = g.t AND le.product = b.product
+    LEFT JOIN disp_e de ON de.episode_id = g.episode_id AND de.t = g.t AND de.product = b.product
     LEFT JOIN held_e o ON o.episode_id = g.episode_id AND o.t = g.t AND o.buyer = b.producer
          AND o.product = b.product AND o.kind = 'own_order_price'
     LEFT JOIN held_e l ON l.episode_id = g.episode_id AND l.t = g.t AND l.buyer = b.producer
@@ -364,6 +426,12 @@ out_bought AS (
     LATERAL (VALUES ('suppliers', CAST(coalesce(n.n, 0) AS DOUBLE)),
                     ('price_high', coalesce(r.hi, 0.0)), ('price_low', coalesce(r.lo, 0.0)),
                     ('price_age', CAST(coalesce(r.age, 0) AS DOUBLE)), ('price_known', CAST(r.hi IS NOT NULL AS DOUBLE)),
+                    ('accepted_low_avg_value', coalesce(le.v, 0.0)),
+                    ('accepted_low_avg_age', CAST(coalesce(le.age, 0) AS DOUBLE)),
+                    ('accepted_low_avg_known', CAST(le.v IS NOT NULL AS DOUBLE)),
+                    ('displaced_price_value', coalesce(de.v, 0.0)),
+                    ('displaced_price_age', CAST(coalesce(de.age, 0) AS DOUBLE)),
+                    ('displaced_price_known', CAST(de.v IS NOT NULL AS DOUBLE)),
                     ('lowest_entry_price', coalesce(x.v, 0.0)), ('entry_known', CAST(x.v IS NOT NULL AS DOUBLE)),
                     ('entry_unknown', CAST(coalesce(x.unknown, 0) AS DOUBLE)),
                     ('own_order_price_value', coalesce(o.v, 0.0)), ('own_order_price_age', CAST(coalesce(o.age, 0) AS DOUBLE)),
@@ -377,17 +445,23 @@ out_bought AS (
                     ('delay', coalesce(d.v, 0.0)), ('delivered_any', CAST(d.v IS NOT NULL AS DOUBLE))) AS f(field, value)
 ),
 out_supplier_ema AS (
-    SELECT g.episode_id, g.t, e.buyer, 'supplier', e.product, e.supplier,
+    SELECT g.episode_id, g.t, split_part(e.buyer, '|', 1), 'supplier', split_part(e.buyer, '|', 2), e.product,
+           e.supplier,
            CASE WHEN e.name LIKE 'lost_%' THEN e.name ELSE 'ema_' || e.name END, e.v
     FROM grid g JOIN sema e ON e.episode_id = g.episode_id AND e.c = g.t - 1
 ),
 out_supplier AS (
-    SELECT g.episode_id, g.t, s.buyer, 'supplier', s.product, s.supplier, f.field, f.value
+    SELECT g.episode_id, g.t, split_part(s.buyer, '|', 1), 'supplier', split_part(s.buyer, '|', 2), s.product,
+           s.supplier, f.field, f.value
     FROM grid g JOIN sup s ON s.episode_id = g.episode_id
     LEFT JOIN range_s r ON r.episode_id = g.episode_id AND r.t = g.t AND r.buyer = s.buyer AND r.product = s.product
          AND r.supplier = s.supplier
     LEFT JOIN entry x ON x.episode_id = g.episode_id AND x.t = g.t AND x.buyer = s.buyer AND x.product = s.product
          AND x.supplier = s.supplier
+    LEFT JOIN low_s le ON le.episode_id = g.episode_id AND le.t = g.t AND le.product = s.product
+         AND le.supplier = s.supplier
+    LEFT JOIN disp_s de ON de.episode_id = g.episode_id AND de.t = g.t AND de.product = s.product
+         AND de.supplier = s.supplier
     LEFT JOIN held_s o ON o.episode_id = g.episode_id AND o.t = g.t AND o.buyer = s.buyer AND o.product = s.product
          AND o.supplier = s.supplier AND o.kind = 'own_routed_price'
     LEFT JOIN held_s l ON l.episode_id = g.episode_id AND l.t = g.t AND l.buyer = s.buyer AND l.product = s.product
@@ -398,6 +472,12 @@ out_supplier AS (
          AND d.product = s.product AND d.supplier = s.supplier,
     LATERAL (VALUES ('price_high', coalesce(r.hi, 0.0)), ('price_low', coalesce(r.lo, 0.0)),
                     ('price_age', CAST(coalesce(r.age, 0) AS DOUBLE)), ('price_known', CAST(r.hi IS NOT NULL AS DOUBLE)),
+                    ('accepted_low_avg_value', coalesce(le.v, 0.0)),
+                    ('accepted_low_avg_age', CAST(coalesce(le.age, 0) AS DOUBLE)),
+                    ('accepted_low_avg_known', CAST(le.v IS NOT NULL AS DOUBLE)),
+                    ('displaced_price_value', coalesce(de.v, 0.0)),
+                    ('displaced_price_age', CAST(coalesce(de.age, 0) AS DOUBLE)),
+                    ('displaced_price_known', CAST(de.v IS NOT NULL AS DOUBLE)),
                     ('entry_price', coalesce(x.v, 0.0)), ('entry_known', CAST(x.v IS NOT NULL AS DOUBLE)),
                     ('entry_age', CAST(x.age AS DOUBLE)),
                     ('own_routed_price_value', coalesce(o.v, 0.0)),
@@ -417,4 +497,4 @@ UNION ALL SELECT * FROM out_bought_ema
 UNION ALL SELECT * FROM out_bought
 UNION ALL SELECT * FROM out_supplier_ema
 UNION ALL SELECT * FROM out_supplier
-ORDER BY 1, 2, 3, 4, 5, 6, 7
+ORDER BY 1, 2, 3, 4, 5, 6, 7, 8

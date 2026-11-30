@@ -37,11 +37,11 @@ from ..domain.market_view import (
     PRODUCT_ROLES,
     SUPPLIER_FLOWS,
     SUPPLIER_GROUPS,
-    BoughtMarket,
     HeldPrice,
     Outcomes,
     PriceRange,
     ProducerMarketView,
+    SlotMarket,
 )
 from ..domain.orderer_view import ProductStreamView
 from ..domain.producer_view import ProducerEntityView
@@ -152,21 +152,23 @@ V5_GLOBAL_COLS = ("budget", "budget_known", "budget_share", "receipts", "receipt
 V5_PRODUCT_COLS = ("derived_demand", "declarers", "downstream_stock")
 _HELD = ("value", "age", "known")
 _RANGE = ("price_high", "price_low", "price_age", "price_known")
+# ruling 12: the lowest accepted price's average and the last displaced price, each (value, age since its round, known)
+_SMOOTH = (*[f"accepted_low_avg_{c}" for c in _HELD], *[f"displaced_price_{c}" for c in _HELD])
 V5_ECONOMY_COLS = (
-    *_RANGE, "lowest_entry_price", "entry_known", "entry_unknown",
+    *_RANGE, *_SMOOTH, "lowest_entry_price", "entry_known", "entry_unknown",
     *[f"own_order_price_{c}" for c in _HELD], *[f"own_lost_on_price_{c}" for c in _HELD],
     *[f"own_accepted_price_{c}" for c in _HELD], "suppliers",
     *[f"ema_{n}" for n in ECONOMY_FLOWS], *[f"lost_{n}" for n in ECONOMY_GROUPS], "delay", "delivered_any")
 V5_SUPPLIER_COLS = (
-    *_RANGE, "entry_price", "entry_known", "entry_age",
+    *_RANGE, *_SMOOTH, "entry_price", "entry_known", "entry_age",
     *[f"own_routed_price_{c}" for c in _HELD], *[f"own_lost_on_price_{c}" for c in _HELD],
     *[f"own_accepted_price_{c}" for c in _HELD],
     *[f"ema_{n}" for n in SUPPLIER_FLOWS], *[f"lost_{n}" for n in SUPPLIER_GROUPS], "delay", "delivered_any",
     *[f"role_{r}" for r in PRODUCT_ROLES], "is_self")
-V5_BOUGHT_COLS = (*V5_ECONOMY_COLS, *[f"role_{r}" for r in PRODUCT_ROLES])
+V5_SLOT_COLS = (*V5_ECONOMY_COLS, *[f"role_{r}" for r in PRODUCT_ROLES])  # one-hot: the slot's role (ruling 10)
 V5_FUND_COLS = (*V5_ECONOMY_COLS, "budget", "budget_known", "budget_share")
 V5_ADDED = {"global": len(V5_GLOBAL_COLS), "product": len(V5_PRODUCT_COLS), "input": len(V5_ECONOMY_COLS)}
-V5_NEW = {"bought": len(V5_BOUGHT_COLS), "supplier": len(V5_SUPPLIER_COLS)}
+V5_NEW = {"slot": len(V5_SLOT_COLS), "supplier": len(V5_SUPPLIER_COLS)}
 
 
 def v5_widths(f4: dict[str, Any]) -> dict[str, int]:
@@ -188,11 +190,12 @@ def _outcome_cols(o: Outcomes) -> list[float]:
             + [_q(o.delay), float(o.delivered_any)])
 
 
-def economy_columns(b: BoughtMarket | None) -> list[float]:
-    """V5_ECONOMY_COLS of one bought product (zeros when the producer cannot order it)."""
+def economy_columns(b: SlotMarket | None) -> list[float]:
+    """V5_ECONOMY_COLS of one order slot (zeros when the producer has no such slot)."""
     if b is None:
         return [0.0] * len(V5_ECONOMY_COLS)
-    return (_range_cols(b.accepted_price) + [_q(b.lowest_entry_price), float(b.entry_known), _q(b.entry_unknown)]
+    return (_range_cols(b.accepted_price) + _held_cols(b.accepted_low_avg) + _held_cols(b.displaced_price)
+            + [_q(b.lowest_entry_price), float(b.entry_known), _q(b.entry_unknown)]
             + _held_cols(b.own_order_price) + _held_cols(b.own_lost_on_price) + _held_cols(b.own_accepted_price)
             + [_q(b.suppliers)] + _outcome_cols(b.outcomes))
 
@@ -203,9 +206,10 @@ def _budget_cols(m: ProducerMarketView) -> list[float]:
 
 def producer_features_v5(view: ProducerEntityView, ctx: ProducerContext) -> dict[str, Any]:
     """v4 + the market view (ADR-0067): producer-wide columns on `global`, derived demand on `product`, the economy
-    level of each input on `input`; a `bought` row per product the producer can order (economy level + what it buys
-    it for) and a `supplier` row per (bought product, supplier it may route to), with edges `bought_in` (bought row,
-    input row) and `sup_bought` (supplier row, bought row). Needs a market-view system's view."""
+    level of each input's slot ("input", g) on `input`; a `slot` row per order slot (ruling 10: one per input product,
+    one per investment kind; economy level + the role one-hot) and a `supplier` row per (slot, supplier it may route
+    the slot's product to), with edges `slot_in` (input slot row, input row) and `sup_slot` (supplier row, slot row).
+    Needs a market-view system's view."""
     m = view.market
     if m is None:
         raise ValueError("feature version v5 needs a market-view system (domain.market_system.build_market_system)")
@@ -215,24 +219,25 @@ def producer_features_v5(view: ProducerEntityView, ctx: ProducerContext) -> dict
     prods = [r + ([_q(dec[x.product].derived_demand), _q(dec[x.product].declarers),
                    _q(dec[x.product].downstream_stock)] if x.product in dec else [0.0] * len(V5_PRODUCT_COLS))
              for r, x in zip(f["product"].tolist(), view.product_rows)]
-    inputs = [r + economy_columns(m.bought_row(x.input_product))
+    inputs = [r + economy_columns(m.slot_row("input", x.input_product))
               for r, x in zip(f["input"].tolist(), view.input_rows)]
     in_index = {g: i for i, g in enumerate(f["inputs"])}
-    b_index = {b.product: i for i, b in enumerate(m.bought)}
-    bought = [economy_columns(b) + [float(r in b.roles) for r in PRODUCT_ROLES] for b in m.bought]
-    roles = {b.product: b.roles for b in m.bought}
-    sups = [_range_cols(r.accepted_price) + [_q(r.entry_price), float(r.entry_known), _q(r.entry_age)]
+    s_index = {(b.role, b.product): i for i, b in enumerate(m.slots)}
+    slots = [economy_columns(b) + [float(r == b.role) for r in PRODUCT_ROLES] for b in m.slots]
+    sups = [_range_cols(r.accepted_price) + _held_cols(r.accepted_low_avg) + _held_cols(r.displaced_price)
+            + [_q(r.entry_price), float(r.entry_known), _q(r.entry_age)]
             + _held_cols(r.own_routed_price) + _held_cols(r.own_lost_on_price) + _held_cols(r.own_accepted_price)
-            + _outcome_cols(r.outcomes) + [float(x in roles[r.product]) for x in PRODUCT_ROLES]
+            + _outcome_cols(r.outcomes) + [float(x == r.role) for x in PRODUCT_ROLES]
             + [float(r.supplier == view.producer_id)] for r in m.suppliers]
     w = v5_widths(f)
     return {**f, "global": _arr([glob], w["global"]), "product": _arr(prods, w["product"]),
-            "input": _arr(inputs, w["input"]), "bought": _arr(bought, w["bought"]),
+            "input": _arr(inputs, w["input"]), "slot": _arr(slots, w["slot"]),
             "supplier": _arr(sups, w["supplier"]),
-            "bought_in": [(i, in_index[b.product]) for i, b in enumerate(m.bought) if b.product in in_index],
-            "sup_bought": [(k, b_index[r.product]) for k, r in enumerate(m.suppliers)],
-            "bought_products": [b.product for b in m.bought],
-            "suppliers": [(r.product, r.supplier) for r in m.suppliers]}
+            "slot_in": [(i, in_index[b.product]) for i, b in enumerate(m.slots)
+                        if b.role == "input" and b.product in in_index],
+            "sup_slot": [(k, s_index[(r.role, r.product)]) for k, r in enumerate(m.suppliers)],
+            "slots": [(b.role, b.product) for b in m.slots],
+            "suppliers": [(r.role, r.product, r.supplier) for r in m.suppliers]}
 
 
 def features_for(view: ProducerEntityView, ctx: ProducerContext, version: str) -> dict[str, Any]:
@@ -419,10 +424,13 @@ def fund_features(p: Any, reqs: Sequence[Any], budget: float, view: ProducerEnti
 
 def fund_features_v5(p: Any, reqs: Sequence[Any], budget: float, view: ProducerEntityView,
                      market: ProducerMarketView, linear: bool = False) -> dict[str, Any]:
-    """`fund_features` + per request the economy level of the product it buys (ruling 8's own prices with their
-    ages, the market's range, entry price, outcomes) and the producer's budget (V5_FUND_COLS)."""
+    """`fund_features` + per request the economy level of its order slot (ruling 10: the input product's slot for a
+    replenishment, the investment kind's for an investment; ruling 8's own prices with their ages, the product's
+    market range and entry price, the slot's outcomes) and the producer's budget (V5_FUND_COLS)."""
+    from ..domain.market_system import order_slot_role
+
     t = fund_features(p, reqs, budget, view, linear)
-    extra = [economy_columns(market.bought_row(o.product)) + _budget_cols(market) for o in reqs]
+    extra = [economy_columns(market.slot_row(order_slot_role(o), o.product)) + _budget_cols(market) for o in reqs]
     rows = [r + e for r, e in zip(t["fund"].tolist(), extra)]
     return {**t, "fund": _arr(rows, turn_dims(linear)["fund"] + len(V5_FUND_COLS))}
 

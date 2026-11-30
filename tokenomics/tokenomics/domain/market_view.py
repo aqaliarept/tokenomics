@@ -10,7 +10,13 @@ outage reads as the group `hidden` and the string of its reason is never stored 
 This module holds the data classes, the static structure and the statistics (`MarketStatistics`); the systems that
 keep them and the builder live in `market_system.py` (it imports `system`, this module must not: `producer_view`
 imports this one). Nothing assumes one capacity type per producer or per recipe (ruling 9): prices and outcomes are
-keyed by product and supplier, the entry price uses a recipe's capacity units over all its types."""
+keyed by product (or slot) and supplier, the entry price uses a recipe's capacity units over all its types.
+
+Own-order signals are keyed by **order slot** (ruling 10): (role, product), one slot per input product the producer's
+recipes take (role `input`, its replenishment orders) and one per investment kind (`restoration`, `upgrade`,
+`inventory_expansion`, its investment orders) - what the fund turn lists. A product bought both as an input and for an
+investment is two slots, so their prices and fates never mix. Market prices stay per product (a supplier runs one
+auction whatever the kind) and reach a slot through its product."""
 
 from __future__ import annotations
 
@@ -38,7 +44,8 @@ PRICE, CAPACITY, LATE, DECLINED, UNFUNDED, UNROUTED, HIDDEN = (
     "price", "capacity", "late", "declined", "unfunded", "unrouted", "hidden")
 ECONOMY_GROUPS: tuple[str, ...] = (PRICE, CAPACITY, LATE, DECLINED, UNFUNDED, UNROUTED, HIDDEN)
 SUPPLIER_GROUPS: tuple[str, ...] = (PRICE, CAPACITY, LATE, DECLINED, HIDDEN)
-PRODUCT_ROLES: tuple[str, ...] = ("input", "restoration", "upgrade", "inventory_expansion")
+PRODUCT_ROLES: tuple[str, ...] = ("input", "restoration", "upgrade", "inventory_expansion")  # slot roles
+Slot = tuple[str, Product]  # (role, product): an order slot (ruling 10)
 ECONOMY_FLOWS: tuple[str, ...] = ("ordered", "funded", "accepted", "delivered")
 SUPPLIER_FLOWS: tuple[str, ...] = ("ordered", "accepted", "delivered")
 
@@ -110,13 +117,16 @@ class DeclaredMarket:
 
 
 @dataclass(frozen=True)
-class BoughtMarket:
-    """Per product the producer can order, economy level (D2.3, D2.5, D2.6, rulings 4, 7, 8)."""
+class SlotMarket:
+    """Per order slot (role, product; ruling 10), economy level (D2.3, D2.5, D2.6, rulings 4, 7, 8). The market's
+    prices are the product's; the own prices and outcomes are the slot's own orders only."""
 
+    role: str  # of PRODUCT_ROLES
     product: Product
-    roles: tuple[str, ...]  # what the producer buys it for: of PRODUCT_ROLES, its own configuration
     suppliers: int  # producers its ordering agent may route the product to
-    accepted_price: PriceRange  # all accepted bids for the product, any buyer, any supplier
+    accepted_price: PriceRange  # all accepted bids for the product, any buyer, any supplier, any kind
+    accepted_low_avg: HeldPrice  # ruling 12: EMA of each round's lowest accepted price; age = since its last round
+    displaced_price: HeldPrice  # ruling 12: the last round's highest price displaced on price, any buyer
     lowest_entry_price: float  # min over its suppliers with a held cut-off price; 0.0 when none
     entry_known: bool
     entry_unknown: int  # its suppliers without a held cut-off price (no accepted bid yet): left out of the minimum
@@ -128,11 +138,14 @@ class BoughtMarket:
 
 @dataclass(frozen=True)
 class SupplierMarket:
-    """Per (bought product, supplier) the buyer's ordering agent may route to (ruling 6), supplier level."""
+    """Per (slot, supplier) the buyer's ordering agent may route the slot's product to (ruling 6), supplier level."""
 
+    role: str
     product: Product
     supplier: ProducerId
     accepted_price: PriceRange  # the supplier's accepted bids for the product, any buyer
+    accepted_low_avg: HeldPrice  # ruling 12, at this supplier
+    displaced_price: HeldPrice  # ruling 12, at this supplier
     entry_price: float  # the supplier's held cut-off price x the product's capacity units; 0.0 when none
     entry_known: bool
     entry_age: int  # cycles since the supplier last accepted any bid (its cut-off covers all its products); 0 if none
@@ -144,7 +157,8 @@ class SupplierMarket:
 
 @dataclass(frozen=True)
 class ProducerMarketView:
-    """The market view of one producing agent at its decision (ADR-0067). Rows sorted by product, then supplier."""
+    """The market view of one producing agent at its decision (ADR-0067). Slot rows sorted by (product, role in
+    PRODUCT_ROLES order); supplier rows by slot, then supplier."""
 
     producer_id: ProducerId
     fund: Tokens  # this cycle's investment fund
@@ -154,13 +168,13 @@ class ProducerMarketView:
     receipts: Tokens  # tokens of the bids it accepted in cycle t - 1
     receipts_ema: float
     declared: tuple[DeclaredMarket, ...]
-    bought: tuple[BoughtMarket, ...]
+    slots: tuple[SlotMarket, ...]
     suppliers: tuple[SupplierMarket, ...]
 
-    def bought_row(self, product: Product) -> BoughtMarket | None:
-        """The economy-level row of a product (what the fund turn's request rows carry, ruling 8)."""
-        for row in self.bought:
-            if row.product == product:
+    def slot_row(self, role: str, product: Product) -> SlotMarket | None:
+        """The economy-level row of a slot (what the fund turn's request rows carry, ruling 8)."""
+        for row in self.slots:
+            if row.role == role and row.product == product:
                 return row
         return None
 
@@ -193,28 +207,29 @@ def recipe_content(sheets: Mapping[Product, ProcessSheet]) -> dict[Product, dict
 @dataclass(frozen=True)
 class MarketStructure:
     """What the world fixes: declarers per product (the routing eligibility rule, ADR-0028: a producer is eligible for
-    a product iff it lists it in `produces`, the buyer itself included), the products each producer can order, the
+    a product iff it lists it in `produces`, the buyer itself included), each producer's order slots (ruling 10), the
     recipe content and each product's capacity units per unit over all types (ruling 9)."""
 
     declarers: Mapping[Product, tuple[ProducerId, ...]]
-    bought: Mapping[ProducerId, tuple[Product, ...]]
+    slots: Mapping[ProducerId, tuple[Slot, ...]]
     content: Mapping[Product, Mapping[Product, int]]
     capacity_units: Mapping[Product, int]
-    roles: Mapping[ProducerId, Mapping[Product, tuple[str, ...]]]
 
     @classmethod
     def build(cls, sheets: Mapping[Product, ProcessSheet], produces: Mapping[ProducerId, Iterable[Product]],
-              roles: Mapping[ProducerId, Mapping[Product, Iterable[str]]]) -> "MarketStructure":
-        """`roles[pid][g]` = what producer pid buys product g for (PRODUCT_ROLES); its keys are the bought products."""
+              slots: Mapping[ProducerId, Iterable[Slot]]) -> "MarketStructure":
         declarers: dict[Product, list[ProducerId]] = {x: [] for x in sheets}
         for pid in produces:
             for x in produces[pid]:
                 declarers.setdefault(x, []).append(pid)
-        rl = {pid: {g: tuple(r for r in PRODUCT_ROLES if r in set(rs)) for g, rs in sorted(m.items())}
-              for pid, m in roles.items()}
         return cls({x: tuple(sorted(v)) for x, v in declarers.items()},
-                   {pid: tuple(m) for pid, m in rl.items()}, recipe_content(sheets),
-                   {x: sum(ps.require.values()) for x, ps in sheets.items()}, rl)
+                   {pid: tuple(sorted(set(v), key=slot_order)) for pid, v in slots.items()}, recipe_content(sheets),
+                   {x: sum(ps.require.values()) for x, ps in sheets.items()})
+
+
+def slot_order(slot: Slot) -> tuple[Product, int]:
+    """Slots sort by product, then role in PRODUCT_ROLES order."""
+    return slot[1], PRODUCT_ROLES.index(slot[0])
 
 
 # --- the statistics ---
@@ -225,6 +240,7 @@ class _OwnOrder:
     """A producer-funded order the statistics follow until it resolves."""
 
     buyer: ProducerId
+    role: str
     product: Product
     quantity: int
     placed: int  # the cycle it was placed (and funded or not) in
@@ -263,8 +279,8 @@ def _unit_price(bid: Bid) -> float:
     return bid.tokens / bid.quantity
 
 
-EconomyKey = tuple[ProducerId, Product]
-SupplierKey = tuple[ProducerId, Product, ProducerId]
+EconomyKey = tuple[ProducerId, str, Product]  # (buyer, slot role, slot product)
+SupplierKey = tuple[ProducerId, str, Product, ProducerId]
 
 
 class MarketStatistics:
@@ -275,13 +291,18 @@ class MarketStatistics:
         self.structure = structure
         self.orders: dict[OrderId, _OwnOrder] = {}
         self.economy: dict[EconomyKey, _Series] = {
-            (b, g): _Series({n: 0.0 for n in ECONOMY_FLOWS + ECONOMY_GROUPS})
-            for b in producers for g in structure.bought.get(b, ())}
+            (b, r, g): _Series({n: 0.0 for n in ECONOMY_FLOWS + ECONOMY_GROUPS})
+            for b in producers for r, g in structure.slots.get(b, ())}
         self.supplier: dict[SupplierKey, _Series] = {
-            (b, g, s): _Series({n: 0.0 for n in SUPPLIER_FLOWS + SUPPLIER_GROUPS})
-            for b in producers for g in structure.bought.get(b, ()) for s in structure.declarers.get(g, ())}
+            (b, r, g, s): _Series({n: 0.0 for n in SUPPLIER_FLOWS + SUPPLIER_GROUPS})
+            for b in producers for r, g in structure.slots.get(b, ()) for s in structure.declarers.get(g, ())}
         self.market_round: dict[Product, tuple[float, float, int]] = {}  # (high, low, cycle)
         self.supplier_round: dict[tuple[Product, ProducerId], tuple[float, float, int]] = {}
+        # ruling 12: the lowest accepted price's average (value, last round) and the last displaced round (high, cycle)
+        self.market_low_avg: dict[Product, tuple[float, int]] = {}
+        self.supplier_low_avg: dict[tuple[Product, ProducerId], tuple[float, int]] = {}
+        self.market_displaced: dict[Product, tuple[float, int]] = {}
+        self.supplier_displaced: dict[tuple[Product, ProducerId], tuple[float, int]] = {}
         self.receipts: dict[ProducerId, tuple[Tokens, float]] = {b: (0, 0.0) for b in producers}
         self.last_accept: dict[ProducerId, int] = {}  # supplier -> last cycle it accepted any bid (its cut-off's age)
         self.derived_demand: dict[Product, int] = {}
@@ -309,28 +330,30 @@ class MarketStatistics:
 
     # --- the end of the cycle ---
 
-    def fold(self, cycle: int, new_orders: Sequence[tuple[OrderId, ProducerId, Product, int, Tokens, bool]],
+    def fold(self, cycle: int, new_orders: Sequence[tuple[OrderId, ProducerId, str, Product, int, Tokens, bool]],
              routed: Sequence[tuple[ProducerId, Bid]], production: Sequence[tuple[ProducerId, ProductionResult]],
              bid_outcomes: Sequence[Any], resolutions: Sequence[Any]) -> None:
-        """Fold played cycle `cycle`: `new_orders` = producer-funded orders placed in it (id, buyer, product,
-        quantity, tokens, funded); `routed` = every bid routed in it (supplier, bid), before production; `production`
+        """Fold played cycle `cycle`: `new_orders` = producer-funded orders placed in it (id, buyer, slot role,
+        product, quantity, tokens, funded); `routed` = every bid routed in it (supplier, bid), before production; `production`
         = each supplier's production result; `bid_outcomes` / `resolutions` = the cycle's `CycleResult` lists."""
         acc_e: dict[EconomyKey, _Acc] = {}
         acc_s: dict[SupplierKey, _Acc] = {}
 
-        def ae(b: ProducerId, g: Product) -> _Acc:
-            if (b, g) not in self.economy:  # never expected: an order for a product outside the producer's streams
-                self.economy[(b, g)] = _Series({n: 0.0 for n in ECONOMY_FLOWS + ECONOMY_GROUPS})
-            return acc_e.setdefault((b, g), _Acc())
+        def ae(o: _OwnOrder) -> _Acc:
+            k = (o.buyer, o.role, o.product)
+            if k not in self.economy:  # never expected: an order outside the producer's slots
+                self.economy[k] = _Series({n: 0.0 for n in ECONOMY_FLOWS + ECONOMY_GROUPS})
+            return acc_e.setdefault(k, _Acc())
 
-        def as_(b: ProducerId, g: Product, s: ProducerId) -> _Acc:
-            if (b, g, s) not in self.supplier:
-                self.supplier[(b, g, s)] = _Series({n: 0.0 for n in SUPPLIER_FLOWS + SUPPLIER_GROUPS})
-            return acc_s.setdefault((b, g, s), _Acc())
+        def as_(o: _OwnOrder, s: ProducerId) -> _Acc:
+            k = (o.buyer, o.role, o.product, s)
+            if k not in self.supplier:
+                self.supplier[k] = _Series({n: 0.0 for n in SUPPLIER_FLOWS + SUPPLIER_GROUPS})
+            return acc_s.setdefault(k, _Acc())
 
-        for oid, b, g, q, tokens, funded in new_orders:
-            self.orders[oid] = _OwnOrder(b, g, q, cycle, funded)
-            a = ae(b, g)
+        for oid, b, r, g, q, tokens, funded in new_orders:
+            self.orders[oid] = _OwnOrder(b, r, g, q, cycle, funded)
+            a = ae(self.orders[oid])
             a.add("ordered", q)
             if funded:
                 a.add("funded", q)
@@ -340,13 +363,15 @@ class MarketStatistics:
             o = self.orders.get(bid.order_id)
             if o is None:
                 continue
-            a = as_(o.buyer, o.product, s)
+            a = as_(o, s)
             a.add("ordered", bid.quantity)
             a.own_tokens += bid.tokens
             a.own_units += bid.quantity
         # prices: every accepted bid (any order kind) sets its product's round; own bids set the own prices
         round_m: dict[Product, list[float]] = {}
         round_s: dict[tuple[Product, ProducerId], list[float]] = {}
+        disp_m: dict[Product, list[float]] = {}
+        disp_s: dict[tuple[Product, ProducerId], list[float]] = {}
         receipts: dict[ProducerId, Tokens] = {}
         for s, res in production:
             receipts[s] = receipts.get(s, 0) + sum(b.tokens for b in res.accepted)
@@ -358,14 +383,18 @@ class MarketStatistics:
                 round_s.setdefault((bid.product, s), []).append(price)
                 o = self.orders.get(bid.order_id)
                 if o is not None:  # the lowest accepted price of the cycle
-                    for a in (ae(o.buyer, o.product), as_(o.buyer, o.product, s)):
+                    for a in (ae(o), as_(o, s)):
                         a.accepted_price = price if a.accepted_price is None else min(a.accepted_price, price)
             for bid, reason in zip(res.rejected, res.rejection_reasons, strict=True):
-                o = self.orders.get(bid.order_id)
-                if o is None or reason != REJECT_DISPLACED:
+                if reason != REJECT_DISPLACED:
                     continue
                 price = _unit_price(bid)  # the highest price lost on price in the cycle
-                for a in (ae(o.buyer, o.product), as_(o.buyer, o.product, s)):
+                disp_m.setdefault(bid.product, []).append(price)
+                disp_s.setdefault((bid.product, s), []).append(price)
+                o = self.orders.get(bid.order_id)
+                if o is None:
+                    continue
+                for a in (ae(o), as_(o, s)):
                     a.lost_on_price = price if a.lost_on_price is None else max(a.lost_on_price, price)
         for bo in bid_outcomes:
             o = self.orders.get(bo.order_id)
@@ -373,22 +402,22 @@ class MarketStatistics:
                 continue
             s = bo.producer_id
             if bo.outcome == "accepted":
-                ae(o.buyer, o.product).add("accepted", bo.quantity)
-                as_(o.buyer, o.product, s).add("accepted", bo.quantity)
+                ae(o).add("accepted", bo.quantity)
+                as_(o, s).add("accepted", bo.quantity)
             elif bo.outcome == "completed":
-                a = as_(o.buyer, o.product, s)
+                a = as_(o, s)
                 a.add("delivered", bo.quantity)
                 a.delay_units += bo.quantity  # from routing: a supplier is not charged for an earlier one's loss
                 a.delay_sum += (cycle - bo.routed_cycle) * bo.quantity
             else:  # rejected or failed
                 group = reason_group(bo.outcome, bo.reason)
-                as_(o.buyer, o.product, s).add(group, bo.quantity)
+                as_(o, s).add(group, bo.quantity)
                 o.last_group = group
         for r in resolutions:
             o = self.orders.pop(r.order_id, None)
             if o is None:
                 continue
-            a = ae(o.buyer, o.product)
+            a = ae(o)
             if r.completed:
                 a.add("delivered", o.quantity)
                 a.delay_units += o.quantity
@@ -403,6 +432,12 @@ class MarketStatistics:
             self.market_round[g] = (max(prices), min(prices), cycle)
         for gs, prices in round_s.items():
             self.supplier_round[gs] = (max(prices), min(prices), cycle)
+        _fold_low(self.market_low_avg, round_m, cycle)
+        _fold_low(self.supplier_low_avg, round_s, cycle)
+        for g, prices in disp_m.items():
+            self.market_displaced[g] = (max(prices), cycle)
+        for gs, prices in disp_s.items():
+            self.supplier_displaced[gs] = (max(prices), cycle)
         for b, (_last, ema) in self.receipts.items():
             x = receipts.get(b, 0)
             self.receipts[b] = (x, ALPHA * x + (1.0 - ALPHA) * ema)
@@ -421,23 +456,26 @@ class MarketStatistics:
             c = cut_offs.get(s, float("nan"))
             return None if is_nan(c) else c * st.capacity_units.get(g, 0)
 
-        bought: list[BoughtMarket] = []
+        slots: list[SlotMarket] = []
         suppliers: list[SupplierMarket] = []
-        for g in st.bought.get(pid, ()):
+        for r, g in st.slots.get(pid, ()):
             sups = st.declarers.get(g, ())
             entries = [e for e in (entry(s, g) for s in sups) if e is not None]
-            sr = self.economy[(pid, g)]
-            bought.append(BoughtMarket(
-                g, st.roles[pid][g], len(sups), _range(self.market_round.get(g), cycle),
+            sr = self.economy[(pid, r, g)]
+            slots.append(SlotMarket(
+                r, g, len(sups), _range(self.market_round.get(g), cycle),
+                _held(self.market_low_avg.get(g), cycle), _held(self.market_displaced.get(g), cycle),
                 min(entries) if entries else 0.0, bool(entries), len(sups) - len(entries),
                 _held(sr.own_price, cycle), _held(sr.lost_on_price, cycle), _held(sr.accepted_price, cycle),
                 _outcomes(sr, ECONOMY_FLOWS, ECONOMY_GROUPS)))
             for s in sups:
-                ss = self.supplier[(pid, g, s)]
+                ss = self.supplier[(pid, r, g, s)]
                 e = entry(s, g)
                 last_acc = self.last_accept.get(s)
                 suppliers.append(SupplierMarket(
-                    g, s, _range(self.supplier_round.get((g, s)), cycle), 0.0 if e is None else e, e is not None,
+                    r, g, s, _range(self.supplier_round.get((g, s)), cycle),
+                    _held(self.supplier_low_avg.get((g, s)), cycle), _held(self.supplier_displaced.get((g, s)), cycle),
+                    0.0 if e is None else e, e is not None,
                     0 if e is None or last_acc is None else _age(last_acc, cycle),
                     _held(ss.own_price, cycle), _held(ss.lost_on_price, cycle), _held(ss.accepted_price, cycle),
                     _outcomes(ss, SUPPLIER_FLOWS, SUPPLIER_GROUPS)))
@@ -445,8 +483,16 @@ class MarketStatistics:
         known = budget is not None
         b = budget if budget is not None else 0
         return ProducerMarketView(
-            pid, fund, b, known, (b / fund) if known and fund > 0 else 0.0, last, ema, declared, tuple(bought),
+            pid, fund, b, known, (b / fund) if known and fund > 0 else 0.0, last, ema, declared, tuple(slots),
             tuple(suppliers))
+
+
+def _fold_low(avg: dict[Any, tuple[float, int]], rounds: Mapping[Any, list[float]], cycle: int) -> None:
+    """Ruling 12: the round's lowest accepted price into its average, only in a cycle with an accepted bid; the first
+    round sets it (as the delay, ruling 5)."""
+    for key, prices in rounds.items():
+        low, prev = min(prices), avg.get(key)
+        avg[key] = (low if prev is None else ALPHA * low + (1.0 - ALPHA) * prev[0], cycle)
 
 
 def _fold_series(sr: _Series, acc: _Acc | None, cycle: int) -> None:

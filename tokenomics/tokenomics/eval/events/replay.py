@@ -49,6 +49,15 @@ def _by_cycle(rows: Sequence[Mapping[str, Any]]) -> dict[int, list[Mapping[str, 
     return out
 
 
+def _acting_order(rows: Sequence[Mapping[str, Any]], key: str, everyone: Sequence[str]) -> list[str]:
+    """The agents in the order the recorded rows show them acting (rows come in (cycle, seq) order), then any agent
+    with no row in the system's order. The env acts in its own agent order (sorted ids), which can differ from the
+    configuration's order the system iterates; replaying in the recorded order reproduces both the decisions' order
+    and every row's `seq` (DIAGNOSTICS 44)."""
+    seen = list(dict.fromkeys(str(r[key]) for r in rows))
+    return seen + [a for a in everyone if a not in set(seen)]
+
+
 def _consumers(tables: Mapping[str, Sequence[Mapping[str, Any]]]) -> dict[str, Any]:
     """Consumers from the demand schedule; a consumer whose recorded state has no schedule index is a
     `ScriptedConsumer` (its schedule is the one entry it repeats)."""
@@ -83,7 +92,7 @@ def replay_episode(tables: Mapping[str, Sequence[Mapping[str, Any]]]
     totals["return"] = 0.0
     for c in range(1, n_cycles + 1):
         by_producer = {r["producer"]: r for r in cmds[c]}
-        for pid in system.producing_agents:
+        for pid in _acting_order(cmds[c], "producer", list(system.producing_agents)):
             r = by_producer[pid]
             system.producing_agent_action(pid, ProducingAgentCommand(
                 r["do_restoration"], r["do_upgrade"], r["do_inventory_expansion"],
@@ -92,18 +101,18 @@ def replay_episode(tables: Mapping[str, Sequence[Mapping[str, Any]]]
             scores: dict[str, dict[int, float]] = defaultdict(dict)
             for r in prios[c]:
                 scores[r["producer"]][int(r["slot"])] = float(r["score"])
-            for pid in system.producing_agents:
+            for pid in _acting_order(prios[c], "producer", list(system.producing_agents)):
                 system.set_funding_priorities(pid, [scores[pid][i] for i in range(len(scores[pid]))])
         system.start_ordering()
         per_agent: dict[str, dict[str, list[SubOrder]]] = defaultdict(dict)
         for r in orders[c]:
             per_agent[r["agent"]].setdefault(r["order_id"], []).append(
                 SubOrder(r["producer"], int(r["quantity"]), int(r["tokens"])))
-        for aid in system.ordering_agents:
+        for aid in _acting_order(orders[c], "agent", list(system.ordering_agents)):
             system.ordering_agent_action(aid, OrderingAgentCommand(per_agent.get(aid, {})))
         if turns:
             decided = {r["producer"]: r for r in turn_rows[c]}
-            for pid in system.producing_agents:
+            for pid in _acting_order(turn_rows[c], "producer", list(system.producing_agents)):
                 d = decided[pid]
                 system.set_producer_turn(pid, TurnDecision(
                     tuple(d["accept"]), tuple(d["bid_priority"]), tuple(d["reservation_priority"]),

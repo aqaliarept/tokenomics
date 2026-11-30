@@ -22,7 +22,8 @@ from .budget_first import BudgetFirstSystem, RecordingBudgetFirstSystem
 from .common import ConsumerId, OrderId, Product, ProducerId, Tokens, WrongStateError, must_get
 from .config import Configuration
 from .consumer import Consumer, ScheduledConsumer, ScriptedConsumer
-from .market_view import MarketStatistics, MarketStructure, ProducerMarketView
+from .market_view import MarketStatistics, MarketStructure, ProducerMarketView, Slot
+from .order import Order
 from .producer_view import ProducerEntityView, _open_consumer_qty
 from .producing_agent import Bid, ProducingAgent, ProductionResult
 from .shocks import ShockEvent
@@ -55,6 +56,10 @@ MARKET_VIEW_COVERAGE: dict[str, dict[str, tuple[str, str]]] = {
         "supplier": ("excluded", _DERIVED),
         "market_round": ("excluded", "derived: bid_routed.tokens / quantity of bid_outcome accepted rows"),
         "supplier_round": ("excluded", "derived: bid_routed.tokens / quantity of bid_outcome accepted rows"),
+        "market_low_avg": ("excluded", "derived: the lowest accepted price per cycle (bid_routed, bid_outcome)"),
+        "supplier_low_avg": ("excluded", "derived: the lowest accepted price per cycle and supplier"),
+        "market_displaced": ("excluded", "derived: bid_outcome rejected / displaced rows with bid_routed prices"),
+        "supplier_displaced": ("excluded", "derived: bid_outcome rejected / displaced rows per supplier"),
         "receipts": ("excluded", "derived: producer_state.funds"),
         "last_accept": ("excluded", "derived: the last cycle with a bid_outcome 'accepted' row of the supplier"),
         "derived_demand": ("excluded", "derived: order_state of open consumer orders, world_config sheets"),
@@ -78,24 +83,29 @@ class ProductionTap:
 
 
 def market_structure(config: Configuration) -> MarketStructure:
-    """The static structure: declarers from `produces` (the routing eligibility rule, ADR-0028), the products each
-    producer can order (its product streams, ADR-0052: the recipe inputs of what it makes and its three investment
-    products, `product_stream_agents`) with what it buys each for."""
+    """The static structure: declarers from `produces` (the routing eligibility rule, ADR-0028) and each producer's
+    order slots (ruling 10): ("input", g) per recipe input g of what it makes, and one slot per investment kind it is
+    configured for, with that kind's product. Every slot's product is one of its product streams (ADR-0052)."""
     sheets = {ps.product: ps for ps in config.process_sheets}
-    roles: dict[ProducerId, dict[Product, set[str]]] = {}
+    slots: dict[ProducerId, set[Slot]] = {}
     for p in config.producer_configs:
-        r: dict[Product, set[str]] = {}
-        for made in p.produces:
-            for g in sheets[made].inputs:
-                r.setdefault(g, set()).add("input")
-        r.setdefault(p.restoration.require, set()).add("restoration")
-        r.setdefault(p.upgrade.require, set()).add("upgrade")
+        own: set[Slot] = {("input", g) for made in p.produces for g in sheets[made].inputs}
+        own |= {("restoration", p.restoration.require), ("upgrade", p.upgrade.require)}
         if p.inventory_expansion is not None:
-            r.setdefault(p.inventory_expansion.require, set()).add("inventory_expansion")
-        roles[p.id] = r
+            own.add(("inventory_expansion", p.inventory_expansion.require))
+        slots[p.id] = own
     streams = {(s, g) for s, g in product_stream_agents(config)}
-    assert all((pid, g) in streams for pid, r in roles.items() for g in r), "roles outside the product streams"
-    return MarketStructure.build(sheets, {p.id: p.produces for p in config.producer_configs}, roles)
+    assert all((pid, g) in streams for pid, own in slots.items() for _r, g in own), "slots outside the product streams"
+    return MarketStructure.build(sheets, {p.id: p.produces for p in config.producer_configs}, slots)
+
+
+def order_slot_role(order: Order) -> str:
+    """The slot role of a producer-funded order (ruling 10): `input` for a replenishment order, else its investment
+    kind (`restoration`, `upgrade`, `inventory_expansion`)."""
+    if order.replenishment_request is not None:
+        return "input"
+    assert order.investment_request is not None
+    return order.investment_request.type.name.lower()
 
 
 class MarketViewSystem(System):
@@ -124,12 +134,12 @@ class MarketViewSystem(System):
             raise WrongStateError()
         cycle = self.cycle_counter
         known = self.market.orders
-        new: list[tuple[OrderId, ProducerId, Product, int, Tokens, bool]] = []
+        new: list[tuple[OrderId, ProducerId, str, Product, int, Tokens, bool]] = []
         for oid, o in self.orders.items():
             pid = o.producer_id()
             if pid is not None and oid not in known:  # producer-funded orders placed (and funded or not) this cycle
                 funded = not o.requires_funding()
-                new.append((oid, pid, o.product, o.quantity, o.tokens if funded else 0, funded))
+                new.append((oid, pid, order_slot_role(o), o.product, o.quantity, o.tokens if funded else 0, funded))
         routed: list[tuple[ProducerId, Bid]] = [(s, b) for s, p in self.producing_agents.items() for b in p.bids]
         self._market_production.clear()
         result = super().complete_cycle()

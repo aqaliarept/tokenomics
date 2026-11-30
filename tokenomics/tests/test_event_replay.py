@@ -137,3 +137,46 @@ def test_replay_is_exact_in_another_process_with_another_hash_seed(slice_report:
     res = subprocess.run([sys.executable, "-c", code, str(slice_report["out"] / "parquet"), str(eid0(slice_report))], env=env,
                          capture_output=True, text=True, timeout=120)
     assert res.stdout.strip() == "EXACT", (res.stdout, res.stderr[-500:])
+
+
+# --- the acting order (DIAGNOSTICS 44) ---
+
+
+def _record_one(cfg: object, turns: bool, tmp_path: Path) -> tuple[object, int]:
+    played = record.play(cfg, 1, horizon=12, record=True, producer_turns=turns)
+    w = store.SegmentWriter(tmp_path / "seg")
+    eid = record.episode_id("acting-order", "x")
+    record.write_episode(w, eid, record.episode_tables(cfg, played, arm="a", world="w", world_seed=3, seed=1,
+                                                       horizon=12, producer_turns=turns, job_key="x",
+                                                       dataset="acting-order"))
+    w.close()
+    con = store.connect()
+    store.convert(tmp_path / "seg", tmp_path / "pq", con)
+    store.attach_views(con, tmp_path / "pq")
+    return con, eid
+
+
+@pytest.mark.parametrize("turns", [False, True])
+def test_replay_acts_in_the_recorded_order_not_the_configuration_order(turns: bool, tmp_path: Path,
+                                                                       monkeypatch: pytest.MonkeyPatch) -> None:
+    """The env acts in its own agent order (sorted ids); a world whose producers are configured in another order used
+    to replay in the configuration's order and diverge (other order ids). Replay now follows the recorded rows."""
+    cfg = record.world_config(3)
+    cfg = replace(cfg, producer_configs=list(reversed(cfg.producer_configs)))
+    cfg.validate()
+    ids = [p.id for p in cfg.producer_configs]
+    assert ids != sorted(ids)
+    con, eid = _record_one(cfg, turns, tmp_path)
+    recorded = {k: store.read_table(con, k, eid) for k in ev.TABLES}
+    first = [r["producer"] for r in recorded["producer_command"] if r["cycle"] == 1]
+    assert first == sorted(ids) and first != ids  # the env's order, not the configuration's
+    tables = replay.load_tables(con, eid)
+    replayed, _row = replay.replay_episode(tables)
+    assert replay.compare_rows(recorded, replayed) == {}
+    # the configuration order (the old replay) does not reproduce the record
+    monkeypatch.setattr(replay, "_acting_order", lambda rows, key, everyone: list(everyone))
+    try:
+        old, _ = replay.replay_episode(tables)
+    except Exception:  # noqa: BLE001 - diverging order ids end the replay with an unknown order
+        return
+    assert replay.compare_rows(recorded, old) != {}

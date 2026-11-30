@@ -59,6 +59,7 @@ are frozen and keep their words; section 2 maps them.
 | reserve | (a) a replacement gate world; (b) "reserved seeds" of finished reads | **reserve world**; **reserved seeds**. A producer's held capacity is a "reservation" |
 | record | (a) an experiment's directory; (b) the event record of a cycle; (c) a decision record (ADR) | "experiment record", "event record", "decision record" |
 | read, reading | a read is a run that measures; a reading is the label it gives | keep the two apart (section 4) |
+| slot | (a) a position in a stream agent's backlog (orderer features, draw key); (b) a request's position in a fund turn (`fund_slots`); (c) the market view's (role, product) key | (a) **backlog slot**; (b) **fund-turn slot**; (c) **order slot** |
 
 ## 3. Stacks, policies and arms
 
@@ -78,7 +79,7 @@ are frozen and keep their words; section 2 maps them.
 | **router** | A hand-written ordering policy. | правило маршрутизации |
 | RR, `round_robin` | Each order whole to the next eligible producer in turn. | — |
 | MWW, `makeable_weighted_whole` | Each order whole to one producer drawn with weight `makeable_qty_now` (the units it can finish now). | — |
-| MWWk, `mww_keyed` | MWW with keyed draws: the same policy, reproducible per (world, episode, replicate, agent, cycle, slot). | — |
+| MWWk, `mww_keyed` | MWW with keyed draws: the same policy, reproducible per (world, episode, replicate, agent, cycle, backlog slot). | — |
 | uTWF | Unsplittable tidal water filling (Goren, Vargaftik, Moses 2020) from local information. Did not beat RR (EXP-0067). | — |
 | TR, TS, TW | The trained orderer of EXP-0012 as deployed (split by softmax); sampled whole; argmax whole. | — |
 | `portable` | The EXP-0035 producer scorer with the EXP-0012 orderer scorer: the gate's subject before M6. Also the property of reading an economy as a table of entities, so a model runs on any size. | — |
@@ -132,7 +133,7 @@ are frozen and keep their words; section 2 maps them.
 | **reference replay** | A sample of an earlier experiment's jobs played again first; it must equal the recorded rows. | повтор эталонных заданий |
 | **digest** | A hash of an episode's demand or shock schedule; equal digests mean the same exogenous episode. | — |
 | **recompute** | A driver mode that rebuilds the reading from the saved rows: MATCH or MISMATCH. | пересчёт |
-| **draw key** | The key of a keyed random draw: (world, episode, replicate, agent, cycle, slot). | ключ случайного выбора |
+| **draw key** | The key of a keyed random draw: (world, episode, replicate, agent, cycle, backlog slot). | ключ случайного выбора |
 | **replicate** | One of R plays of a stochastic arm on the same world-episode. | повтор |
 | **world-episode** | A world with one episode seed. | мир-эпизод |
 | **contract failure** | A job that raises, or an observation or action outside its space. Never mixed with a policy playing badly. | нарушение контракта |
@@ -215,6 +216,12 @@ are frozen and keep their words; section 2 maps them.
 | **fork audit** | Change one decision, play both branches to the end, compare units. A **null fork** changes nothing and must give 0; a **second future** repeats both branches under resampled demand. |
 | **feature version** | The list of inputs a network reads (`v2` to `v5` in `train/m6_gnn.py`). A checkpoint plays only its own version. |
 | **market view** | Domain Language. The producing agent's price, demand and order-fate signals (ADR-0067), read by feature version `v5`. |
+| **order slot** | The key of a producing agent's own-order signals in the market view (ADR-0067; add-producer-market-observations ruling 10): (role, product), one per input product its recipes take (role `input`, its replenishment orders) and one per investment kind it is configured for (`restoration`, `upgrade`, `inventory_expansion`). A product bought both as an input and for an investment is two order slots. Not a backlog slot or a fund-turn slot. |
+| **economy level**, **supplier level** | The two levels of the market view's signals: over all suppliers of a product (or all of an order slot's orders), and per (product or order slot, supplier). The economy level follows the order, the supplier level the bid. |
+| **own prices** | The market view's memory of a producer's own prices per order slot, each with its age and a "none yet" flag: the **own order price** (tokens per unit its funded orders carried), the **own routed price** (per supplier), the **own lost-on-price price** (the highest of its bids displaced on price in the last cycle with one) and the **own accepted price** (the lowest of its accepted bids). |
+| **averaged lowest accepted price** (`accepted_low_avg`) | Per product, at economy and supplier level: an average (α 0.3) of each round's lowest accepted price, updated only in a cycle with an accepted bid; the first round sets it (add-producer-market-observations ruling 12). |
+| **highest displaced price** (`displaced_price`) | Per product, at economy and supplier level: the highest price displaced on price in the last cycle with such a bid, any buyer, with its age (ruling 12). |
+| `entry_age`, `entry_unknown` | Beside the **entry price** (Domain Language): the cycles since a supplier last accepted any bid, its cut-off's age; and the number of a product's suppliers without a cut-off yet, left out of the lowest entry price. |
 
 ## 9. Runs and infrastructure
 

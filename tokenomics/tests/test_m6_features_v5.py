@@ -124,7 +124,7 @@ def test_v2_to_v4_features_and_the_learned_row_equal_the_code_before(market: boo
     assert row == GOLDEN_ROW and feats == GOLDEN_FEATURES
     assert isinstance(env.system, MarketViewSystem) is market
     if market:  # the learned stack's own world with the market view on: v5 finite at every decision
-        blocks = ("global", "capacity", "product", "input", "bought", "supplier")
+        blocks = ("global", "capacity", "product", "input", "slot", "supplier")
         assert len(v5) == 144 and all(np.isfinite(f[k]).all() for f in v5 for k in blocks)
 
 
@@ -173,33 +173,36 @@ def test_v5_arrays_are_finite_and_shaped(producers: int, regime: str) -> None:
             assert f[k].dtype == np.float32 and f[k].shape[1] == d and np.isfinite(f[k]).all(), k
         assert f["global"].shape[0] == 1 and f["product"].shape[0] == len(view.product_rows)
         assert f["input"].shape[0] == len(view.input_rows)
-        assert f["bought"].shape[0] == len(m.bought) and f["supplier"].shape[0] == len(m.suppliers)
-        assert {b for b, _ in f["sup_bought"]} == set(range(len(m.suppliers)))
-        assert all(f["bought_products"][b] == f["inputs"][i] for b, i in f["bought_in"])
-        assert len(f["bought_in"]) == len(view.input_rows)  # every recipe input is a bought product
+        assert f["slot"].shape[0] == len(m.slots) and f["supplier"].shape[0] == len(m.suppliers)
+        assert {k for k, _ in f["sup_slot"]} == set(range(len(m.suppliers)))
+        assert all(f["suppliers"][k][:2] == f["slots"][j] for k, j in f["sup_slot"])
+        assert all(f["slots"][j] == ("input", f["inputs"][i]) for j, i in f["slot_in"])
+        assert len(f["slot_in"]) == len(view.input_rows)  # every recipe input has its input slot
+        roles = f["slot"][:, len(g.V5_ECONOMY_COLS):]
+        assert (roles.sum(1) == 1).all()  # the role is one-hot (ruling 10)
         # the v4 part is the v4 features
         assert np.array_equal(f["capacity"], f4["capacity"])
         for k, w in (("global", 13), ("product", 18), ("input", 6)):
             assert np.array_equal(f[k][:, :w], f4[k]), k
-    late = [f for v, f in out if v.market.bought and any(b.outcomes.delivered_any for b in v.market.bought)]
+    late = [f for v, f in out if v.market.slots and any(b.outcomes.delivered_any for b in v.market.slots)]
     assert late, "no delivery seen in 12 cycles"
 
 
 def test_v5_columns_read_the_market_view() -> None:
     """Spot-check column positions against the view: the budget, a price range, the roles, is_self."""
     env, out = _v5_on_episode(12, "calm")
-    view, f = next((v, f) for v, f in reversed(out) if any(b.accepted_price.known for b in v.market.bought))
+    view, f = next((v, f) for v, f in reversed(out) if any(b.accepted_price.known for b in v.market.slots))
     m = view.market
     gl = dict(zip(g.V5_GLOBAL_COLS, f["global"][0, 13:]))
     assert gl["budget_known"] == 0.0 and gl["budget"] == 0.0 and "market_fund" not in gl
     assert f["global"][0, 8] == pytest.approx(np.log1p(m.fund))  # v4's fund column (ProducerContext) holds it
     assert gl["receipts"] == pytest.approx(np.log1p(m.receipts))
-    i = next(k for k, b in enumerate(m.bought) if b.accepted_price.known)
-    row = dict(zip(g.V5_BOUGHT_COLS, f["bought"][i]))
-    b = m.bought[i]
+    i = next(k for k, b in enumerate(m.slots) if b.accepted_price.known)
+    row = dict(zip(g.V5_SLOT_COLS, f["slot"][i]))
+    b = m.slots[i]
     assert row["price_high"] == pytest.approx(np.log1p(b.accepted_price.high))
     assert row["price_known"] == 1.0 and row["suppliers"] == pytest.approx(np.log1p(b.suppliers))
-    assert [row[f"role_{r}"] for r in g.PRODUCT_ROLES] == [float(r in b.roles) for r in g.PRODUCT_ROLES]
+    assert [row[f"role_{r}"] for r in g.PRODUCT_ROLES] == [float(r == b.role) for r in g.PRODUCT_ROLES]
     assert row["entry_unknown"] == pytest.approx(np.log1p(b.entry_unknown))
     for k, s in enumerate(m.suppliers):
         assert f["supplier"][k, g.V5_SUPPLIER_COLS.index("is_self")] == float(s.supplier == view.producer_id)

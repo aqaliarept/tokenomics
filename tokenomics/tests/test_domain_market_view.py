@@ -124,8 +124,8 @@ def route(table: dict[tuple[str, int], list[tuple[str, int]] | None]) -> Router:
 BASE = {("c1", 1): [("pR1", 3)], ("cF", 4): [("pF", 2)]}
 
 
-def _sup(v: ProducerMarketView, product: int, supplier: str) -> Any:
-    return next(r for r in v.suppliers if r.product == product and r.supplier == supplier)
+def _sup(v: ProducerMarketView, product: int, supplier: str, role: str = "input") -> Any:
+    return next(r for r in v.suppliers if r.role == role and r.product == product and r.supplier == supplier)
 
 
 # --- off: today's classes and nothing kept ---
@@ -201,7 +201,7 @@ def test_the_market_view_changes_no_episode(case: str, monkeypatch: pytest.Monke
         assert s.market.receipts[pid][0] == p.funds
         if s.state == 0 and not s.is_dead():
             v = s.market_view(pid)
-            assert len(v.suppliers) == sum(len(s.market.structure.declarers[g]) for g in s.market.structure.bought[pid])
+            assert len(v.suppliers) == sum(len(s.market.structure.declarers[g]) for _r, g in s.market.structure.slots[pid])
 
 
 # --- hand-checked values (D4.2) ---
@@ -218,31 +218,35 @@ def test_recipe_content_three_step_chain_and_a_circular_recipe() -> None:
 
 
 def test_supplier_rows_follow_the_eligibility_rule() -> None:
-    """Ruling 6: the producers declaring the product (ADR-0028), the buyer itself only when it declares it."""
+    """Ruling 6: the producers declaring the slot's product (ADR-0028), the buyer itself only when it declares it;
+    one row set per order slot (ruling 10)."""
     s = build_market_system(tiny())
-    rows = {pid: [(r.product, r.supplier) for r in s.market_view(pid).suppliers] for pid in s.producing_agents}
-    assert rows["pM"] == [(1, "pR1"), (1, "pR2")]  # inputs of 3 + restoration / upgrade product 1
-    assert rows["pF"] == [(1, "pR1"), (1, "pR2"), (2, "pS"), (3, "pM")]
-    assert rows["pR1"] == [(1, "pR1"), (1, "pR2")]  # buys 1 for restoration and declares it: itself included
-    for pid, p in s.producing_agents.items():
-        view = None
-        for g in s.market.structure.bought[pid]:
+    rows = {pid: [(r.role, r.product, r.supplier) for r in s.market_view(pid).suppliers] for pid in s.producing_agents}
+    # pM buys product 1 as an input of 3 and for restoration and upgrade: three slots, never one
+    assert rows["pM"] == [(role, 1, s_) for role in ("input", "restoration", "upgrade") for s_ in ("pR1", "pR2")]
+    assert rows["pF"] == [("restoration", 1, "pR1"), ("restoration", 1, "pR2"), ("upgrade", 1, "pR1"),
+                          ("upgrade", 1, "pR2"), ("input", 2, "pS"), ("input", 3, "pM")]
+    # pR1 buys 1 for restoration and upgrade and declares it: itself included
+    assert rows["pR1"] == [(role, 1, s_) for role in ("restoration", "upgrade") for s_ in ("pR1", "pR2")]
+    for pid in s.producing_agents:
+        v = s.market_view(pid)
+        assert [(b.role, b.product) for b in v.slots] == list(s.market.structure.slots[pid])
+        for role, g in s.market.structure.slots[pid]:
             eligible = sorted(q for q, a in s.producing_agents.items() if g in a.produces)
-            assert [r.supplier for r in s.market_view(pid).suppliers if r.product == g] == eligible
-        del view, p
+            assert [r.supplier for r in v.suppliers if (r.role, r.product) == (role, g)] == eligible
 
 
 def test_hand_checked_chain_prices_outcomes_delay_unfunded_unrouted() -> None:
     s = build_market_system(tiny())
     # cycle 1: pM buys 3 units of 1 (target 15, funded 15), routed to pR1 where c1's dearer bid displaces it
     v1 = s.market_view("pM")
-    assert v1.bought_row(1).accepted_price == PriceRange(0.0, 0.0, 0, False)
+    assert v1.slot_row("input", 1).accepted_price == PriceRange(0.0, 0.0, 0, False)
     assert v1.declared[0].derived_demand == 2  # cF orders 2 units of 4; 3 is in 4 once
     assert s.market_view("pR1").declared[0].derived_demand == 2 * 2 + 3  # 2 x content(1, 4) + c1's 3
     step(s, {"pM": ProducingAgentCommand(False, False, replenishments={1: 3})},
          route({**BASE, ("pM", 1): [("pR1", 3)]}))
     v = s.market_view("pM")
-    b = v.bought_row(1)
+    b = v.slot_row("input", 1)
     assert b is not None and b.suppliers == 2
     assert b.outcomes.flows == pytest.approx({"ordered": 0.9, "funded": 0.9, "accepted": 0.0, "delivered": 0.0})
     assert b.outcomes.lost == 0.0 and not b.outcomes.delivered_any  # still open: lost only when it resolves
@@ -267,12 +271,20 @@ def test_hand_checked_chain_prices_outcomes_delay_unfunded_unrouted() -> None:
     # cycle 2: the same order, routed whole to pR2, accepted and delivered: delay 1
     step(s, {}, route({**BASE, ("pM", 1): [("pR2", 3)]}))
     v = s.market_view("pM")
-    b = v.bought_row(1)
+    b = v.slot_row("input", 1)
     assert b.outcomes.flows == pytest.approx({"ordered": 0.63, "funded": 0.63, "accepted": 0.9, "delivered": 0.9})
     assert (b.outcomes.delay, b.outcomes.delivered_any, b.outcomes.lost) == (1.0, True, 0.0)
     assert b.own_accepted_price == HeldPrice(5.0, 0, True) and b.own_lost_on_price == HeldPrice(5.0, 1, True)
     assert b.own_order_price == HeldPrice(5.0, 1, True)
     assert b.accepted_price == PriceRange(50 / 3, 5.0, 0, True) and b.lowest_entry_price == 5.0
+    # ruling 12: the lowest accepted price's average (cycle 1's low 50/3, then cycle 2's 5) and the last displaced
+    # price (pM's 5 per unit in cycle 1, none in cycle 2: held, age 1)
+    assert b.accepted_low_avg.value == pytest.approx(0.3 * 5.0 + 0.7 * (50 / 3))
+    assert (b.accepted_low_avg.age, b.accepted_low_avg.known) == (0, True)
+    assert b.displaced_price == HeldPrice(5.0, 1, True)
+    assert _sup(v, 1, "pR2").displaced_price == HeldPrice(0.0, 0, False)
+    low1 = _sup(v, 1, "pR1").accepted_low_avg  # pR1: c1's 50/3 in both cycles
+    assert low1.value == pytest.approx(50 / 3) and (low1.age, low1.known) == (0, True)
     r1, r2 = _sup(v, 1, "pR1"), _sup(v, 1, "pR2")
     assert r2.outcomes.flows == pytest.approx({"ordered": 0.9, "accepted": 0.9, "delivered": 0.9})
     # the supplier's delay runs from routing (cycle 2), the order's from placement (cycle 1)
@@ -283,23 +295,60 @@ def test_hand_checked_chain_prices_outcomes_delay_unfunded_unrouted() -> None:
     assert s.market_view("pR1").declared[0].downstream_stock == 3  # pM holds 3 units of 1 now
 
     # cycle 3: pM asks 30 units (150 > its budget 100: funded 100) and an upgrade (unfunded, expires now); its
-    # ordering agent routes nothing for three cycles, so the 30 units expire at cycle 5 unrouted
+    # ordering agent routes nothing for three cycles, so the 30 units expire at cycle 5 unrouted. The upgrade buys
+    # product 1 too, but it is its own slot (ruling 10): its loss never reaches the input slot
     skip = {**BASE, ("pM", 1): None}
     step(s, {"pM": ProducingAgentCommand(False, True, replenishments={1: 30})}, route(skip))
-    b = s.market_view("pM").bought_row(1)
-    assert b.outcomes.lost_by_group["unfunded"] == pytest.approx(0.3)
-    assert b.outcomes.flows["ordered"] == pytest.approx(0.3 * 31 + 0.7 * 0.63)
+    up = s.market_view("pM").slot_row("upgrade", 1)
+    assert up.outcomes.lost_by_group["unfunded"] == pytest.approx(0.3)
+    assert up.outcomes.flows["ordered"] == pytest.approx(0.3) and up.outcomes.flows["funded"] == 0.0
+    assert not up.own_order_price.known  # unfunded: it carried no tokens
+    b = s.market_view("pM").slot_row("input", 1)
+    assert b.outcomes.lost_by_group["unfunded"] == 0.0
+    assert b.outcomes.flows["ordered"] == pytest.approx(0.3 * 30 + 0.7 * 0.63)
     assert b.outcomes.flows["funded"] == pytest.approx(0.3 * 30 + 0.7 * 0.63)
     assert b.own_order_price == HeldPrice(100 / 30, 0, True)  # funded orders only
     assert (b.outcomes.delay, b.outcomes.delivered_any) == (1.0, True)  # held: no delivery this cycle
     step(s, {}, route(skip))
     step(s, {}, route(skip))
-    b = s.market_view("pM").bought_row(1)
+    b = s.market_view("pM").slot_row("input", 1)
     assert b.outcomes.lost_by_group["unrouted"] == pytest.approx(9.0)
-    assert b.outcomes.lost_by_group["unfunded"] == pytest.approx(0.3 * 0.49)
+    assert s.market_view("pM").slot_row("upgrade", 1).outcomes.lost_by_group["unfunded"] == pytest.approx(0.3 * 0.49)
     assert b.outcomes.delay == 1.0 and not s.market.orders
     r2 = _sup(s.market_view("pM"), 1, "pR2")
     assert r2.entry_known and r2.entry_age == 3  # pR2 last accepted a bid in cycle 2; this is cycle 6
+
+
+def test_one_product_as_input_and_restoration_stays_two_slots() -> None:
+    """Ruling 10: pM buys product 1 as a recipe input and as its restoration product. In one cycle the restoration
+    order (10 tokens for 1 unit) is routed to pR2 and delivered; the input order (10 tokens for 2 units) is routed to
+    pR1, where c1's dearer bid displaces it. The two slots keep their own prices and fates; nothing mixes."""
+    s = build_market_system(tiny())
+
+    def router(o: Order) -> list[tuple[str, int]] | None:
+        if o.consumer_request is not None:
+            return {"c1": [("pR1", 3)], "cF": [("pF", 2)]}[o.consumer_request.consumer_id]
+        return [("pR2", 1)] if o.investment_request is not None else [("pR1", o.unresolved_quantity())]
+
+    step(s, {"pM": ProducingAgentCommand(True, False, replenishments={1: 2})}, router)
+    v = s.market_view("pM")
+    inp, rest = v.slot_row("input", 1), v.slot_row("restoration", 1)
+    assert inp.own_order_price == HeldPrice(5.0, 0, True) and rest.own_order_price == HeldPrice(10.0, 0, True)
+    assert inp.own_lost_on_price == HeldPrice(5.0, 0, True) and not rest.own_lost_on_price.known
+    assert rest.own_accepted_price == HeldPrice(10.0, 0, True) and not inp.own_accepted_price.known
+    assert rest.outcomes.flows == pytest.approx({"ordered": 0.3, "funded": 0.3, "accepted": 0.3, "delivered": 0.3})
+    assert (rest.outcomes.delay, rest.outcomes.delivered_any) == (0.0, True)
+    assert inp.outcomes.flows == pytest.approx({"ordered": 0.6, "funded": 0.6, "accepted": 0.0, "delivered": 0.0})
+    assert not inp.outcomes.delivered_any and inp.outcomes.lost == 0.0  # still open
+    assert _sup(v, 1, "pR1").outcomes.lost_by_group["price"] == pytest.approx(0.6)
+    assert _sup(v, 1, "pR1", "restoration").outcomes.flows["ordered"] == 0.0
+    assert _sup(v, 1, "pR2", "restoration").outcomes.flows["delivered"] == pytest.approx(0.3)
+    assert _sup(v, 1, "pR2").outcomes.flows["ordered"] == 0.0
+    # the market's prices are the product's: the same for both slots (c1's 50 / 3 and the restoration's 10)
+    assert inp.accepted_price == rest.accepted_price == PriceRange(50 / 3, 10.0, 0, True)
+    assert inp.accepted_low_avg == rest.accepted_low_avg == HeldPrice(10.0, 0, True)  # the first round sets it
+    assert inp.displaced_price == rest.displaced_price == HeldPrice(5.0, 0, True)  # the product's, any buyer
+    assert v.slot_row("upgrade", 1).outcomes.flows["ordered"] == 0.0
 
 
 def test_displaced_until_it_expires_reads_price_at_both_levels() -> None:
@@ -309,7 +358,7 @@ def test_displaced_until_it_expires_reads_price_at_both_levels() -> None:
     step(s, {"pM": ProducingAgentCommand(False, False, replenishments={1: 3})}, t)
     step(s, {}, t)
     step(s, {}, t)  # the order's TTL (2) fires
-    b = s.market_view("pM").bought_row(1)
+    b = s.market_view("pM").slot_row("input", 1)
     assert b.outcomes.lost_by_group == pytest.approx({g: (0.3 * 3 if g == "price" else 0.0) for g in ECONOMY_GROUPS})
     r1 = _sup(s.market_view("pM"), 1, "pR1")
     assert r1.outcomes.lost_by_group["price"] == pytest.approx(0.3 * 3 * (1 + 0.7 + 0.49))
@@ -329,13 +378,13 @@ def test_capacity_late_and_the_two_type_entry_price() -> None:
     rm = _sup(vf, 3, "pM")
     assert rm.outcomes.flows["accepted"] == pytest.approx(0.3)  # pM reserved: no input 1 in stock
     cut = s.producing_agents["pM"].cut_off_price
-    assert rm.entry_price == cut * 2 and vf.bought_row(3).lowest_entry_price == cut * 2
+    assert rm.entry_price == cut * 2 and vf.slot_row("input", 3).lowest_entry_price == cut * 2
     assert rm.accepted_price == PriceRange(5.0, 5.0, 0, True)  # pF's order: 5 tokens for 1 unit
     t2 = route({("c1", 1): [("pR2", 3)], ("cF", 4): [("pF", 2)], ("pM", 1): None, ("pF", 3): [("pM", 1)]})
     step(s, {}, t2)
     step(s, {}, t2)
     vf = s.market_view("pF")
-    assert vf.bought_row(3).outcomes.lost_by_group["late"] == pytest.approx(0.3)
+    assert vf.slot_row("input", 3).outcomes.lost_by_group["late"] == pytest.approx(0.3)
     assert _sup(vf, 3, "pM").outcomes.lost_by_group["late"] == pytest.approx(0.3)
 
 
@@ -351,7 +400,7 @@ def test_an_outage_reads_hidden_and_is_never_named() -> None:
     assert any(b.reason == "outage" for b in res.bid_outcomes)  # the domain's diagnostic trace has it
     step(s, {}, skip)  # TTL fires
     v = s.market_view("pM")
-    b, r2 = v.bought_row(1), _sup(v, 1, "pR2")
+    b, r2 = v.slot_row("input", 1), _sup(v, 1, "pR2")
     assert b.outcomes.lost_by_group["hidden"] == pytest.approx(0.9)
     assert r2.outcomes.lost_by_group["hidden"] == pytest.approx(0.3 * 3 * 0.7)
     assert "outage" not in repr(v) and "outage" not in repr(vars(s.market))
