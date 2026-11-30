@@ -27,15 +27,19 @@ an order's tokens. The user chose to restore the original cycle as a world setti
 - Both values share:
   1. **Budgets at the start of the cycle.** After the emission, before any producing agent acts, every producer
      (all N, whether or not it will ask) gets budget_i = fund × share_i, integers by the largest-remainder rule
-     (exact rational quotas; ties to the earlier producer), summing to the fund. `System.producer_budget(pid)`.
+     (exact rational quotas; ties to the earlier producer), summing to the fund. `BudgetFirstSystem.producer_budget(pid)`.
   2. **The budget is spent whole.** At the fund step a producer's budget is spread over its asks in proportion to
      their funding targets, by the largest-remainder rule, **with no cap at the target**. An ask without a target
-     weighs as the mean target of the producer's targeted asks (1 when none has one). An ask whose share is 0 stays
+     weighs as the mean target of the producer's targeted asks. An ask whose share is 0 stays
      unfunded and expires, as today. A producer with no ask leaves its budget unspent. Fund-turn scores (ADR-0062)
-     order nothing under a mechanism.
+     order nothing under a mechanism. When none of a producer's asks has a positive target (none set, or all 0)
+     they share its budget equally (ruling 3).
   3. **The hand-written planner gets its budget.** `eval/baselines.planner_funding_budget` gives the planner the
      producer's budget instead of the whole fund when a mechanism is set, so it trims its asks to what it can pay
-     at cost. What agents observe is unchanged (no observation, space or action changes).
+     at cost. After the input quantities are set, `eval/baselines.fit_investments` re-applies the base planner's
+     own rule in its priority order (restoration, replenishment, upgrade, inventory expansion, each only if what is
+     left covers its cost) and drops an upgrade or an inventory expansion that no longer fits (ruling 6): every
+     ask, investments included, fits the budget. Without a mechanism the command is returned as is. What agents observe is unchanged (no observation, space or action changes).
 - The shares:
   - `spend_cutoff` (the original requirement): by each producer's held cut-off price, the price of its last round
     with an accepted bid. A producer without price history keeps 1 / N; the producers with a price split the rest

@@ -25,6 +25,7 @@ from dataclasses import replace
 
 from ..domain.producer_planner import (
     DEFAULT_INPUT_STOCK_TARGET,
+    _spendable,
     plan_producer_command,
     score_producer_entity_view,
 )
@@ -251,6 +252,28 @@ def planner_funding_budget(system: Any, pid: str) -> int:
     return system.investment_fund if budget is None else int(budget(pid))
 
 
+def fit_investments(system: Any, pid: str, cmd: ProducingAgentCommand, mechanics: Any) -> ProducingAgentCommand:
+    """ADR-0066 (ruling 6 of add-budget-first-fund-diagnostic): under a budget-first mechanism the planner asks within
+    its budget, investments included. After the input quantities are set, the base planner's own rule is re-applied in
+    its priority order (`producer_planner.plan_producer_command`: restoration, replenishment, upgrade, inventory
+    expansion, each only if what is left covers its cost, `_spendable`): an upgrade or an inventory expansion that no
+    longer fits is dropped. Costs are the orders' funding targets. Without a mechanism the command is returned as is."""
+    budget = getattr(system, "producer_budget", None)
+    if budget is None:
+        return cmd
+    left = float(budget(pid))
+    if cmd.do_restoration:
+        left -= max(0.0, float(mechanics.restoration_cost))
+    left -= sum(cmd.replenishments.values()) * float(mechanics.replenish_cost_per_unit)
+    upgrade = cmd.do_upgrade and _spendable(left, mechanics.upgrade_cost)
+    if upgrade:
+        left -= max(0.0, float(mechanics.upgrade_cost))
+    expand = cmd.do_inventory_expansion and _spendable(left, mechanics.inventory_expansion_cost)
+    if (upgrade, expand) == (cmd.do_upgrade, cmd.do_inventory_expansion):
+        return cmd
+    return replace(cmd, do_upgrade=upgrade, do_inventory_expansion=expand)
+
+
 def producing_entity_planner(env: "TokenomicsAECEnv", agent: str) -> np.ndarray:
     """EXP-0010B deterministic producer planner.
 
@@ -268,6 +291,7 @@ def producing_entity_planner(env: "TokenomicsAECEnv", agent: str) -> np.ndarray:
         inventory_expansion_increases=mechanics.inventory_expansion_increases,
         inventory_expansion_cost=mechanics.inventory_expansion_cost,
     )
+    cmd = fit_investments(env.system, pid, cmd, mechanics)
     return _action_from_producing_command(env.spec_, pid, cmd)
 
 
@@ -323,6 +347,7 @@ def producing_entity_planner_buyahead(ahead_cycles: float = BUYAHEAD_K) -> Polic
             inventory_expansion_increases=mechanics.inventory_expansion_increases,
             inventory_expansion_cost=mechanics.inventory_expansion_cost,
         )
+        cmd = fit_investments(env.system, pid, cmd, mechanics)
         return _action_from_producing_command(env.spec_, pid, cmd)
 
     policy.ahead_cycles = ahead_cycles  # type: ignore[attr-defined]  (k, for tests / records)
@@ -491,6 +516,7 @@ def producing_entity_planner_buyahead_rf(ahead_cycles: float = 4, *, blocked_fir
         if cycle != last_cycle:
             per_system[pid] = (cycle, RF_ALPHA * sum(blocked_shortfall(view).values())
                                + (1.0 - RF_ALPHA) * ema)
+        cmd = fit_investments(env.system, pid, cmd, mechanics)
         return _action_from_producing_command(env.spec_, pid, cmd)
 
     policy.ahead_cycles = ahead_cycles  # type: ignore[attr-defined]
@@ -525,6 +551,7 @@ def producing_entity_planner_from_scorer(scorer, *, replenish_tie_rel_tol: float
             inventory_expansion_cost=mechanics.inventory_expansion_cost,
             replenish_tie_rel_tol=replenish_tie_rel_tol,
         )
+        cmd = fit_investments(env.system, pid, cmd, mechanics)
         return _action_from_producing_command(env.spec_, pid, cmd)
 
     return policy

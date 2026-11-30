@@ -10,9 +10,16 @@
 --   displaced_bids    bids displaced at a supplier of that role (fit the auction-start budget, not what higher bids
 --                     left); part = '<order kind>:<buyer role>' (consumer orders: buyer 'consumer')
 --   restoration_displaced  restoration bids displaced by a dearer bid; part = the supplier role
---   floor_cycles      producer-cycles with no receipts at the budget's start (spend_receipts lives on the floor
---                     there); floor_longest: the longest such run of one producer (cycles), floor_producers: producers
---                     ever at it
+--   producer_cycles   budget rows (one per producer and fund cycle)
+--   over_budget_cycles producer-cycles whose asks at cost (the funding targets; an untargeted ask at its grant) exceed
+--                     the budget; over_budget_excess their summed excess (ruling 6: expected 0 for the bar)
+--   untargeted_asks   asks without a funding target, and every ask of a producer-cycle whose targets are all 0
+--                     (rulings 3 / review 5: they share the budget equally; expected 0)
+--   all_priced_at_zero  role 'ALL': fund cycles where producers had a price history and every price was 0 (ruling 4:
+--                     expected 0; spend_cutoff then splits 1 / N)
+--   floor_cycles      producer-cycles at the floor: the receipts part of the share (0.90 r / sum r) below the floor
+--                     part (0.10 / N); producer_cycles gives the share; floor_longest: the longest such run of one
+--                     producer (cycles), floor_producers: producers ever at it
 -- Reads world_sheets / world_producers, fund_budget, fund_grant, producer_state, bid_routed, bid_outcome, order_placed.
 WITH RECURSIVE
 products AS (SELECT DISTINCT episode_id, product FROM world_sheets),
@@ -100,18 +107,27 @@ displaced AS (
     SELECT episode_id, 'restoration_displaced', supplier, '', CAST(count(*) AS DOUBLE)
     FROM disp WHERE detail = 'restoration' GROUP BY 1, 3
 ),
--- receipts at each budget's start (the previous played cycles' funds), 0 before any (as the identities query)
+-- receipts at each budget's start (the average of the previous played cycles' funds, as the identities query); a
+-- producer-cycle is at the floor when its receipts part of the share, 0.90 r / sum r, is below the floor part 0.10 / N
+-- (its budget is within twice the floor); none while sum r = 0 (the equal split)
+nprod AS (SELECT episode_id, count(*) AS n FROM world_producers GROUP BY episode_id),
 prev AS (
     SELECT episode_id, CAST(cycle AS INTEGER) + 1 AS cycle, producer,
-           sum(funds) OVER (PARTITION BY episode_id, producer ORDER BY cycle ROWS UNBOUNDED PRECEDING) AS paid
+           sum(CAST(funds AS DOUBLE) * pow(2.0, CAST(cycle AS DOUBLE)))
+               OVER (PARTITION BY episode_id, producer ORDER BY cycle ROWS UNBOUNDED PRECEDING)
+               * pow(2.0, -(CAST(cycle AS DOUBLE) + 1.0)) AS r
     FROM producer_state
 ),
-fl AS (
-    SELECT b.episode_id, b.producer, b.cycle, coalesce(r.role, 'unknown') AS role,
-           coalesce(p.paid, 0) = 0 AS at_floor
-    FROM fund_budget b
+rin AS (
+    SELECT b.episode_id, b.producer, b.cycle, coalesce(r.role, 'unknown') AS role, coalesce(p.r, 0.0) AS r, n.n
+    FROM fund_budget b JOIN nprod n USING (episode_id)
     LEFT JOIN prev p ON p.episode_id = b.episode_id AND p.cycle = b.cycle AND p.producer = b.producer
     LEFT JOIN role r ON r.episode_id = b.episode_id AND r.producer = b.producer
+),
+fl AS (
+    SELECT i.episode_id, i.producer, i.cycle, i.role,
+           (t.total > 0 AND 0.90 * i.r / t.total < 0.10 / i.n) AS at_floor
+    FROM rin i JOIN (SELECT episode_id, cycle, sum(r) AS total FROM rin GROUP BY 1, 2) t USING (episode_id, cycle)
 ),
 runs AS (
     SELECT episode_id, producer, role, cycle - row_number() OVER (PARTITION BY episode_id, producer ORDER BY cycle) AS grp
@@ -126,6 +142,44 @@ floor_ AS (
     UNION ALL
     SELECT episode_id, 'floor_longest', role, '', CAST(max(n) AS DOUBLE)
     FROM (SELECT episode_id, producer, role, grp, count(*) AS n FROM runs GROUP BY 1, 2, 3, 4) GROUP BY 1, 3
+),
+pcy AS (
+    SELECT b.episode_id, coalesce(r.role, 'unknown') AS role, b.budget,
+           coalesce(a.want, 0) AS want, coalesce(a.untargeted, 0) AS untargeted
+    FROM fund_budget b
+    LEFT JOIN (SELECT episode_id, cycle, producer, sum(coalesce(asked, granted)) AS want,
+                      count(*) FILTER (WHERE asked IS NULL)
+                      + CASE WHEN count(*) FILTER (WHERE asked > 0) = 0 THEN count(*) FILTER (WHERE asked IS NOT NULL)
+                             ELSE 0 END AS untargeted
+               FROM fund_grant GROUP BY 1, 2, 3) a
+      ON a.episode_id = b.episode_id AND a.cycle = b.cycle AND a.producer = b.producer
+    LEFT JOIN role r ON r.episode_id = b.episode_id AND r.producer = b.producer
+),
+over_ AS (
+    SELECT episode_id, 'producer_cycles' AS metric, role, '' AS part, CAST(count(*) AS DOUBLE) AS value
+    FROM pcy GROUP BY 1, 3
+    UNION ALL
+    SELECT episode_id, 'over_budget_cycles', role, '', CAST(count(*) FILTER (WHERE want > budget) AS DOUBLE)
+    FROM pcy GROUP BY 1, 3
+    UNION ALL
+    SELECT episode_id, 'over_budget_excess', role, '', CAST(sum(greatest(0, want - budget)) AS DOUBLE)
+    FROM pcy GROUP BY 1, 3
+    UNION ALL
+    SELECT episode_id, 'untargeted_asks', role, '', CAST(sum(untargeted) AS DOUBLE) FROM pcy GROUP BY 1, 3
+),
+zprice AS (
+    SELECT b.episode_id, b.cycle,
+           count(s.cut_off_price) FILTER (WHERE NOT isnan(s.cut_off_price)) AS h,
+           coalesce(sum(s.cut_off_price) FILTER (WHERE NOT isnan(s.cut_off_price)), 0) AS total
+    FROM fund_budget b
+    LEFT JOIN producer_state s
+      ON s.episode_id = b.episode_id AND CAST(s.cycle AS INTEGER) + 1 = b.cycle AND s.producer = b.producer
+    GROUP BY 1, 2
+),
+zero_ AS (
+    SELECT episode_id, 'all_priced_at_zero' AS metric, 'ALL' AS role, '' AS part,
+           CAST(count(*) FILTER (WHERE h > 0 AND total <= 0) AS DOUBLE) AS value
+    FROM zprice GROUP BY 1
 )
 SELECT * FROM budget
 UNION ALL SELECT * FROM unspent
@@ -134,4 +188,6 @@ UNION ALL SELECT * FROM received
 UNION ALL SELECT * FROM accepted
 UNION ALL SELECT * FROM displaced
 UNION ALL SELECT * FROM floor_
+UNION ALL SELECT * FROM over_
+UNION ALL SELECT * FROM zero_
 ORDER BY episode_id, metric, role, part;

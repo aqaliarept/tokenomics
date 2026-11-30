@@ -103,7 +103,7 @@ ESTIMATE_VCPU_H = 9.0
 ANALYSES = Path(__file__).resolve().parent.parent / "eval" / "events" / "analyses"
 IDENTITY_SQL, TABLES_SQL = ANALYSES / "budget_first_identities.sql", ANALYSES / "budget_first_tables.sql"
 IDENTITIES = ("budget_rows", "budgets_not_fund", "no_budget", "over_budget", "not_whole", "asks_mismatch",
-              "split_mismatch", "share_miss")
+              "split_mismatch", "share_miss", "funds_miss", "cutoff_miss")
 EXP0143_SHARES = {"final": 0.86, "intermediate": 0.09, "raw": 0.05}  # design.md D6: stage-1 budgets in EXP-0143
 BLOCK = 10  # D6: budget shares by chain level in blocks of 10 cycles
 
@@ -123,8 +123,9 @@ DIAGNOSTIC = ("Diagnostic only: EXP-0139 to EXP-0143 read these worlds before, s
               "for adoption as measured, from this read; adoption needs a decision record, the gate's reference "
               "re-screened under the rule and the stacks rebuilt (design.md D7, spec world-rule-read).")
 OUTSIDE_RANGE = ("f40_v15 was trained under today's fund: under a mechanism the tokens on producers' orders, and so "
-                 "the prices it observes, leave its training range, and its fund turn's scores order nothing. Its "
-                 "tables are reported and decide nothing (spec world-rule-read).")
+                 "the prices it observes, leave its training range. Its fund turn reads System.funding_budget(pid) by "
+                 "today's formula, unchanged, and its scores are inert: the mechanism spreads the budget by cost "
+                 "(ruling 5). Its tables are reported and decide nothing (spec world-rule-read).")
 D8 = ("A mechanical allocation says nothing of what a learned one reaches.",
       "The stacks were built under today's rule; the learned stack is outside its training range here.",
       "spend_receipts' two constants (average 0.5, floor 0.10 of the fund) are untuned; a poor result may be theirs.",
@@ -143,13 +144,15 @@ READING_RULE = (
     "(3) spend_receipts - spend_cutoff, paired, with its floor (reported). The learned stack gets the same tables, "
     "marked outside its training range, and decides nothing; 42 producers are reported.")
 D7_RULE = (
-    "design.md D7 on the bar's spend_cutoff at 12 producers, by precedence (the director's reading of D7's three "
-    "bullets; notes/1.2.md): (1) harmful against today's rule, or a guard worse against today's rule or against the "
-    "spill rule -> stop (the side effect is diagnosed from the events first); (2) below_patch -> the restored "
-    "mechanism loses units the spill rule keeps (the share signal is the suspect when spend_receipts is not below_patch); the "
-    "user decides between a learned allocation and the spill rule; (3) lever and matches_patch or above_patch -> the "
-    "director writes the adoption record for the user and revises add-fund-rule-confirmation; (4) anything else (minor "
-    "or none, not below the patch) -> no branch D7 names; (5) an undefined or unplayed label -> no branch.")
+    "design.md D7 on the bar's spend_cutoff at 12 producers, by precedence (director's rulings 1 and 2 before the "
+    "v35 freeze): (1) harmful against today's rule, or a guard worse than under today's rule (cutoff, the guards D5.1 "
+    "uses for lever) -> stop (the side effect is diagnosed from the events first); a guard worse than under "
+    "cutoff_spill is named and carried into whichever branch applies, it never stops; (2) below_patch, a lever below "
+    "the patch included -> the restored mechanism loses units the spill rule keeps (the share signal is the suspect "
+    "when spend_receipts is not below_patch); the user decides between a learned allocation and the spill rule; (3) "
+    "lever and matches_patch or above_patch -> the director writes the adoption record for the user and revises "
+    "add-fund-rule-confirmation; (4) minor or none, not below the patch -> not_named (the director reads the tables "
+    "and brings it to the user); (5) an undefined or unplayed label -> no branch.")
 D7_TEXT = {
     STOP: "stop: the side effect is diagnosed from the events first",
     BELOW: "the restored mechanism loses units the spill rule keeps; the events say which orders lost their place; "
@@ -725,8 +728,8 @@ def d7_branch(r: Mapping[str, Any]) -> dict[str, Any]:
     if mc.get("status") != "read":
         return {"branch": NO_BRANCH, "text": D7_TEXT[NO_BRANCH], "why": "spend_cutoff not played"}
     today, patch = mc["against_today"]["reading"], mc["against_patch"]["reading"]
-    worse = sorted(set(mc["against_today"].get("guards", {}).get("worse", []))
-                   | set(mc["against_patch"].get("guards", {}).get("worse", [])))
+    worse = sorted(mc["against_today"].get("guards", {}).get("worse", []))  # ruling 1: only these stop
+    named = sorted(mc["against_patch"].get("guards", {}).get("worse", []))  # named, carried, never stop
     receipts = r["mechanisms"][SPEND_RECEIPTS]
     rec_patch = receipts.get("against_patch", {}).get("reading") if receipts.get("status") == "read" else NOT_PLAYED
     if {today, patch} & {UNDEFINED, NOT_PLAYED}:
@@ -740,6 +743,7 @@ def d7_branch(r: Mapping[str, Any]) -> dict[str, Any]:
     else:
         b = NOT_NAMED
     out = {"branch": b, "text": D7_TEXT[b], "against_today": today, "against_patch": patch, "guards_worse": worse,
+           "guards_worse_than_spill_named": named,
            "spend_receipts_against_patch": rec_patch, "proposal_only": True}
     if b == BELOW:
         out["share_signal_suspect"] = rec_patch in (MATCHES_PATCH, ABOVE_PATCH)
@@ -802,6 +806,17 @@ def event_tables(tables: Mapping[int, Sequence[Mapping[str, Any]]], eids: Sequen
     per_ep = {m: {r: v / n for r, v in by_role(m).items()}
               for m in ("budget", "budget_unspent", "asked", "granted", "received", "restoration_displaced",
                         "floor_cycles", "floor_producers")}
+    pc, over = by_role("producer_cycles"), by_role("over_budget_cycles")
+    excess = by_role("over_budget_excess")
+    asks_over_budget = {  # ruling 6: producer-cycles whose asks at cost exceed the budget, and by how much
+        "share": {r: (over.get(r, 0.0) / v) if v else None for r, v in sorted(pc.items())},
+        "share_all": (sum(over.values()) / sum(pc.values())) if sum(pc.values()) else None,
+        "producer_cycles_over": sum(over.values()),
+        "mean_excess_tokens": (sum(excess.values()) / sum(over.values())) if sum(over.values()) else None,
+        "excess_tokens_per_episode": sum(excess.values()) / n}
+    floor_share = {r: (by_role("floor_cycles").get(r, 0.0) / v) if v else None for r, v in sorted(pc.items())}
+    counts = {"untargeted_asks": sum(by_role("untargeted_asks").values()),  # ruling 3: expected 0
+              "all_priced_at_zero_cycles": acc.get(("all_priced_at_zero", "ALL", ""), 0.0)}  # ruling 4: expected 0
     kinds: dict[str, dict[str, dict[str, float]]] = {}
     for (m, r, part), v in acc.items():
         if m in ("asked", "granted", "accepted_bids", "displaced_bids"):
@@ -809,7 +824,7 @@ def event_tables(tables: Mapping[int, Sequence[Mapping[str, Any]]], eids: Sequen
     return {"episodes": n, "budget_share": {r: v / total for r, v in sorted(budget.items())} if total else {},
             "budget_share_by_block": shares_by_block, "exp0143_stage1_share": dict(EXP0143_SHARES),
             "per_episode": per_ep, "by_kind_per_episode": kinds, "mean_accepted_price": price,
-            "floor_longest": by_role("floor_longest")}
+            "floor_longest": by_role("floor_longest"), "floor_share": floor_share, "asks_over_budget": asks_over_budget, "counts": counts}
 
 
 def spill_asks(refs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -920,6 +935,7 @@ def reading_doc(pins: Mapping[str, Any], cut: Mapping[str, Any] | None, problems
                      "references": list(REF_RULES)},
         "mechanisms": list(MECHANISMS), "rule": READING_RULE, "reported_note": REPORTED, "cautions": list(D8),
         "references": pins.get("references"), "rows": len(rows), "invalid": list(problems),
+        "recording_cut": None if cut is None else {k: v for k, v in cut.items() if k != "at"},
         "dataset": pins.get("dataset"), "manifest_sha256": store_doc.get("manifest_sha256")}
     if problems:
         return {**doc, "status": INVALID, "reading": INVALID}
@@ -943,7 +959,8 @@ def result_skeleton(reading: Mapping[str, Any]) -> str:
     L += ["## Question", "", "With every producer's budget set before it orders (by the previous round's cut-off "
           "price, spend_cutoff; or by its averaged receipts, spend_receipts) and spent whole over its asks, does the bar "
           "(k5_rf5) deliver more than under today's fund, and how does it stand against the spill rule? (design.md D5)",
-          "", "## Cautions (design.md D8)", "", *[f"- {c}" for c in D8], "", "## Result (plain English)", "",
+          "", "## Cautions (design.md D8)", "", *[f"- {c}" for c in D8], f"- {OUTSIDE_RANGE}", "",
+          "## Result (plain English)", "",
           "TODO (task 2.1).", ""]
     if reading.get("events_note"):
         L += [f"**{reading['events_note']}**", ""]
@@ -966,11 +983,12 @@ def result_skeleton(reading: Mapping[str, Any]) -> str:
                     continue
                 t, p = y["against_today"], y["against_patch"]
                 tp, pp = t.get("prize", {}), p.get("prize", {})
-                worse = sorted(set(t.get("guards", {}).get("worse", [])) | set(p.get("guards", {}).get("worse", [])))
+                worse = (f"cutoff: {', '.join(t.get('guards', {}).get('worse', [])) or 'none'}; spill (named): "
+                         f"{', '.join(p.get('guards', {}).get('worse', [])) or 'none'}")
                 L.append(f"| {s} | {a}{' (outside training range)' if a == V15 else ''} | {m} | "
                          f"{_fmt(tp.get('mean'), 1)}, {_fmt(tp.get('floor'), 1)}, {_fmt(tp.get('relative'), 3)} | "
                          f"{t.get('reading')} | {_fmt(pp.get('mean'), 1)}, {_fmt(pp.get('floor'), 1)} | "
-                         f"{p.get('reading')} | {', '.join(worse) or 'none'} |")
+                         f"{p.get('reading')} | {worse} |")
     lt = reading["leads_to"]
     L += ["", "## What it leads to (design.md D7; a proposal, nothing adopted)", "",
           f"**{lt['branch']}**: {lt['text']}", "", "## The fund under the mechanisms (reported)", "",
@@ -1075,6 +1093,125 @@ def orphan_rows(out: Path) -> list[dict[str, str]]:
     return [] if not good or len(paths) in closed else good
 
 
+REFS_FILE, REFS_FORMAT = "references.json", "m6-fund-budget-first-references-v1"
+REF_PIN_KEYS = ("dry_run", "source_commit", "prereg", "job_fingerprint", "host_arch", "references", "inputs_sha256",
+                "turn_models", "start_models", "filters")
+
+
+def usable_vcpu() -> int:
+    try:
+        return len(os.sched_getaffinity(0))
+    except AttributeError:  # not Linux
+        return os.cpu_count() or 1
+
+
+def usable_workers(workers: int) -> int:
+    """`--workers`: 0 = every usable vCPU (sizing.md: the machine type is chosen at launch, workers = its vCPU); more
+    than the usable vCPU is refused. Never pinned: run.json records it beside the pins."""
+    n = usable_vcpu()
+    if workers <= 0:
+        return n
+    if workers > n:
+        raise ValueError(f"--workers {workers} exceeds the {n} usable vCPU")
+    return workers
+
+
+def common_pins(dry_run: bool, source_commit: str, job_fn: JobFn, refs_from: str, turn_models: str,
+                start_models: str, filters: Mapping[str, Any]) -> dict[str, Any]:
+    """The pins `run` and `references` share (`REF_PIN_KEYS`): equal pins let a run reuse the replayed references."""
+    return {"dry_run": dry_run, "source_commit": source_commit, "prereg": PREREG_V35_SHA256,
+            "job_fingerprint": job_fingerprint() if job_fn is play_budget_job else f"injected:{job_fn.__name__}",
+            "host_arch": sr.host_arch(), "references": refs_from,
+            "inputs_sha256": {SELECTION_FILE: sr.SELECTION_SHA256, LOCK_FILE: sr.LOCK_SHA256,
+                              REFERENCE_FILE: EXP0143_ROWS_SHA256},
+            "turn_models": str(turn_models), "start_models": str(start_models), "filters": dict(filters)}
+
+
+def _setup(out: Path, exp0143: str | Path, turn_models: str, start_models: str, source_commit: str, dry_run: bool,
+           dataset: str | None, filters: Mapping[str, Any], *, need_dataset: bool) -> None:
+    """The refusals of a real run (D8 of tasks 1.2), shared by `run` and `references`."""
+    if not dry_run:
+        p = real_problems(exp0143, turn_models, start_models, source_commit, filters)
+        if need_dataset and not dataset:
+            p.append("a real run needs --dataset (its name keys the episode ids; the EXP directory's name)")
+        ir.refuse(p)
+    elif input_problems(exp0143):
+        raise ValueError("; ".join(input_problems(exp0143)))
+
+
+def reference_results(rows: Sequence[Mapping[str, Any]], exp0143: str | Path, local: bool) -> list[dict[str, Any]]:
+    """D4.1 per replayed reference job: its key, whether it failed, and the fields it differs in from its EXP-0143 row
+    (none compared when the references are local, a dry run off the registered horizon)."""
+    want = {ref_key(r, str(r[RULE_FIELD])) for r in rows if not ir.is_failure(r)}
+    refs = {} if local else load_references(Path(exp0143) / REFERENCE_FILE, want, EXP0143_ROWS_SHA256)
+    out = []
+    for r in rows:
+        if ir.is_failure(r):
+            out.append({"key": list(key(r)), "failed": True, "diff": None})
+            continue
+        ref = refs.get(ref_key(r, str(r[RULE_FIELD])))
+        d = [] if local else ([f"(no EXP-0143 {r[RULE_FIELD]} row)"] if ref is None else row_diff(r, ref))
+        out.append({"key": list(key(r)), "failed": False, "diff": d})
+    return out
+
+
+def run_references(out_dir: str | Path, *, exp0143: str | Path, turn_models: str, start_models: str,
+                   workers: int = 1, source_commit: str = "", dry_run: bool = False,
+                   worlds: Mapping[int, int] | None = None, horizon: int | None = None, episodes: int | None = None,
+                   replicates: Sequence[int] | None = None, arms: Sequence[str] | None = None,
+                   mechanisms: Sequence[str] | None = None, events: bool | None = None,
+                   job_fn: JobFn = play_budget_job, log: Callable[[str], None] = print) -> int:
+    """`--mode references`: the D4.1 replay sample alone, played first on the run's machine (sizing.md: if it differs
+    on another machine type the run moves to the reference rows' type). Writes `references.json` (rows, per-job result, the shared
+    pins); exit 0 when every replay equals its EXP-0143 row, 2 otherwise. `--mode run` reuses the rows when its pins
+    are equal. Takes the run's filters so the pins can match."""
+    filters = _filters(worlds=worlds, horizon=horizon, episodes=episodes, replicates=replicates, arms=arms,
+                       mechanisms=mechanisms, events=events)
+    out, src = Path(out_dir), Path(exp0143)
+    _setup(out, exp0143, turn_models, start_models, source_commit, dry_run, None, filters, need_dataset=False)
+    workers = usable_workers(workers)
+    doc = sr.load_selection(src / SELECTION_FILE)
+    horizons = {s: horizon for s in SIZES} if horizon is not None else dict(HORIZONS)
+    played = tuple(sorted(worlds)) if worlds is not None else SIZES
+    refs_from = LOCAL_REFS if any(horizons[s] != HORIZONS[s] for s in played) else EXP0143_REFS
+    pins = json.loads(json.dumps(common_pins(dry_run, source_commit, job_fn, refs_from, turn_models, start_models,
+                                             filters)))
+    read = read_jobs(doc, src / SELECTION_FILE, horizons, turn_models, start_models, worlds=worlds, episodes=episodes,
+                     replicates=replicates, arms=arms, mechanisms=mechanisms)
+    jobs = reference_jobs(read, refs_from == LOCAL_REFS)
+    out.mkdir(parents=True, exist_ok=True)
+    with ir.WorkerPool(job_fn, workers) as pool:
+        rows = pool.stream(jobs, None, 0, stamp=True)
+    results = reference_results(rows, exp0143, refs_from == LOCAL_REFS)
+    equal = all(not x["failed"] and not x["diff"] for x in results)
+    ir._write_atomic(out / REFS_FILE, json.dumps(
+        {"format": REFS_FORMAT, "pins": pins, "workers": workers, "host": socket.gethostname(), "equal": equal,
+         "results": results, "rows": sorted(rows, key=key)}, indent=1, sort_keys=True) + "\n")
+    log(f"[budget_first] references: {len(rows)} replays, {'equal' if equal else 'DIFFERENT'} "
+        f"{[x for x in results if x['failed'] or x['diff']][:2]}")
+    return 0 if equal else INVALID_EXIT
+
+
+def reuse_references(out: Path, pins: Mapping[str, Any], jobs: Sequence[Mapping[str, Any]]) -> int:
+    """Save `references.json`'s rows as this run's reference rows when its pins equal the run's (`REF_PIN_KEYS`), it
+    holds exactly the run's reference jobs and none is saved yet; else the run replays them itself. Returns the rows
+    reused. D4.1 then checks them as any reference row."""
+    path = out / REFS_FILE
+    if not path.exists():
+        return 0
+    doc = json.loads(path.read_text())
+    if doc.get("format") != REFS_FORMAT or any(doc["pins"].get(k) != pins.get(k) for k in REF_PIN_KEYS):
+        return 0
+    want = {key(j) for j in jobs if j[KIND_FIELD] == REF_KIND}
+    rows = list(doc["rows"])
+    if {key(r) for r in rows} != want or len(rows) != len(want):
+        return 0
+    if want & {key(r) for r in _saved_rows(out)}:
+        return 0
+    ir.save_segment(out, PLAIN_SEGMENT, rows)
+    return len(rows)
+
+
 def run(out_dir: str | Path, *, exp0143: str | Path, turn_models: str, start_models: str, workers: int = 1,
         source_commit: str = "", dry_run: bool = False, dataset: str | None = None, upload: str | None = None,
         worlds: Mapping[int, int] | None = None, horizon: int | None = None, episodes: int | None = None,
@@ -1087,40 +1224,31 @@ def run(out_dir: str | Path, *, exp0143: str | Path, turn_models: str, start_mod
     `episodes`, `replicates`, `arms`, `mechanisms`, `events` (False = recording cut from the start)."""
     filters = _filters(worlds=worlds, horizon=horizon, episodes=episodes, replicates=replicates, arms=arms,
                        mechanisms=mechanisms, events=events)
-    if not dry_run:
-        p = real_problems(exp0143, turn_models, start_models, source_commit, filters)
-        if not dataset:
-            p.append("a real run needs --dataset (its name keys the episode ids; the EXP directory's name)")
-        ir.refuse(p)
-    elif input_problems(exp0143):
-        raise ValueError("; ".join(input_problems(exp0143)))
     out, src = Path(out_dir), Path(exp0143)
+    _setup(out, exp0143, turn_models, start_models, source_commit, dry_run, dataset, filters, need_dataset=True)
     doc = sr.load_selection(src / SELECTION_FILE)
     horizons = {s: horizon for s in SIZES} if horizon is not None else dict(HORIZONS)
     played = tuple(sorted(worlds)) if worlds is not None else SIZES
     refs_from = LOCAL_REFS if any(horizons[s] != HORIZONS[s] for s in played) else EXP0143_REFS
     dataset = dataset or out.name
     up = resolve_upload(upload, dry_run)
-    pins = json.loads(json.dumps({
-        "format": RUN_FORMAT, "dry_run": dry_run, "source_commit": source_commit, "prereg": PREREG_V35_SHA256,
-        "job_fingerprint": job_fingerprint() if job_fn is play_budget_job else f"injected:{job_fn.__name__}",
-        "host_arch": sr.host_arch(), "dataset": dataset, "upload": up, "references": refs_from,
-        "inputs_sha256": {SELECTION_FILE: sr.SELECTION_SHA256, LOCK_FILE: sr.LOCK_SHA256,
-                          REFERENCE_FILE: EXP0143_ROWS_SHA256},
-        "turn_models": str(turn_models), "start_models": str(start_models), "filters": filters}))
+    workers = usable_workers(workers)
+    pins = json.loads(json.dumps({**common_pins(dry_run, source_commit, job_fn, refs_from, turn_models, start_models,
+                                                filters), "format": RUN_FORMAT, "dataset": dataset, "upload": up}))
     run_path = out / RUN_FILE
-    if run_path.exists():
-        bad = ir.resume_problems(json.loads(run_path.read_text()), pins)
+    if run_path.exists():  # the worker count is recorded, never pinned: a resume may use another machine size
+        bad = ir.resume_problems({k: v for k, v in json.loads(run_path.read_text()).items() if k != "workers"}, pins)
         if bad:
             raise ValueError("; ".join(bad))
         log(f"[budget_first] resume in {out}")
     else:
         out.mkdir(parents=True, exist_ok=True)
-        ir._write_atomic(run_path, json.dumps({**pins, "started": time.time()}, indent=1, sort_keys=True) + "\n")
+        ir._write_atomic(run_path, json.dumps({**pins, "started": time.time(), "workers": workers}, indent=1,
+                                              sort_keys=True) + "\n")
     for name in (SELECTION_FILE, LOCK_FILE):
         (out / name).write_bytes((src / name).read_bytes())
     if events is False and not (out / CUT_FILE).exists():
-        ir._write_atomic(out / CUT_FILE, json.dumps({"reasons": ["dry run: --no-events"], "at": time.time()}) + "\n")
+        write_cut(out, ["dry run: --no-events"], None)
     kw = dict(worlds=worlds, episodes=episodes, replicates=replicates, arms=arms, mechanisms=mechanisms)
 
     def jobs_now() -> list[dict[str, Any]]:
@@ -1144,6 +1272,10 @@ def run(out_dir: str | Path, *, exp0143: str | Path, turn_models: str, start_mod
             log(f"[budget_first] resume: closing the last row segment's dataset segment ({len(orphan)} episodes)")
             es.close_segment(out, orphan, con, upload_root, log)
 
+    reused = reuse_references(out, pins, jobs_now())
+    if reused:
+        log(f"[budget_first] reusing {reused} reference replays from {REFS_FILE} (pins equal)")
+
     def on_rows(rs: list[dict[str, str]]) -> None:
         plain = [r for r in rs if r.get("bf_record") != "true"]
         recd = [r for r in rs if r.get("bf_record") == "true"]
@@ -1157,7 +1289,11 @@ def run(out_dir: str | Path, *, exp0143: str | Path, turn_models: str, start_mod
 
     every = segment_rows or max(8, 4 * max(1, workers))
     with ir.WorkerPool(job_fn, workers, out / LIVE_FILE) as pool:
-        for phase in ("first", "rest"):
+        phases = ["first", "rest"]
+        i = 0
+        while i < len(phases):
+            phase = phases[i]
+            i += 1
             jobs = jobs_now()
             saved = _saved_rows(out)
             keys = [key(r) for r in saved]
@@ -1169,13 +1305,16 @@ def run(out_dir: str | Path, *, exp0143: str | Path, turn_models: str, start_mod
             log(f"[budget_first] {phase}: {len(jobs)} jobs ({sum(bool(j['bf_twin']) for j in jobs)} twins, recording "
                 f"{'on' if not (out / CUT_FILE).exists() else 'cut'}); {len(done)} saved, {len(todo)} to play")
             pool.stream(todo, on_rows, every, stamp=True)
-            if phase == "first" and not (out / CUT_FILE).exists():
+            # D3 after every phase, from the saved rows only (a resume reaches the same decision): a twin difference
+            # or a recording failure cuts recording for the whole run; the recorded jobs then replay unrecorded
+            if not (out / CUT_FILE).exists():
                 reasons = cut_reason(_saved_rows(out))
-                if reasons:  # D3: cut recording for the whole run; the recorded jobs replay unrecorded
-                    ir._write_atomic(out / CUT_FILE, json.dumps({"reasons": reasons[:20], "count": len(reasons),
-                                                                 "at": time.time()}, indent=1) + "\n")
+                if reasons:
+                    write_cut(out, reasons, upload_root)
                     con = None
-                    log(f"[budget_first] recording cut (D3): {reasons[:2]}")
+                    log(f"[budget_first] recording cut (D3) after the {phase} phase: {reasons[:2]}")
+                    if phase == "rest":
+                        phases.append("rest")
     jobs = jobs_now()
     rows = sorted(_saved_rows(out), key=key)
     ir._write_atomic(out / ROWS_FILE, ir._jsonl(rows))
@@ -1185,6 +1324,18 @@ def run(out_dir: str | Path, *, exp0143: str | Path, turn_models: str, start_mod
 
         es.finish_dataset(out, con, source_commit, upload_root, dataset)
     return _finish(out, jobs, src, log)
+
+
+def write_cut(out: Path, reasons: Sequence[str], upload_root: str | None) -> dict[str, Any]:
+    """`recording_cut.json`: why recording was cut, and the dataset files already written (and uploaded under the
+    dataset's name, when a bucket is used) that no manifest will name (review item 7), each with its SHA-256."""
+    orphans = [{"path": str(f.relative_to(out / DATASET_DIR)),
+                "sha256": hashlib.sha256(f.read_bytes()).hexdigest()}
+               for f in sorted((out / DATASET_DIR).rglob("*.parquet"))] if (out / DATASET_DIR).exists() else []
+    doc = {"reasons": list(reasons)[:20], "count": len(reasons), "at": time.time(),
+           "orphan_files": orphans, "orphan_root": upload_root if upload_root else str(out / DATASET_DIR)}
+    ir._write_atomic(out / CUT_FILE, json.dumps(doc, indent=1, sort_keys=True) + "\n")
+    return doc
 
 
 def _saved_rows(out: Path) -> list[dict[str, str]]:
@@ -1318,9 +1469,10 @@ def code_fingerprints() -> dict[str, str]:
         "driver": driver_fingerprint(),
         "jobs": job_fingerprint(),
         "mechanism": mechanism_fingerprint(),
-        "validity": src([Reducer, reduce_rows, twin_problems, cut_reason, identity_misses, dataset_checks,
+        "validity": src([Reducer, reduce_rows, twin_problems, cut_reason, write_cut, identity_misses, dataset_checks,
                          input_problems, load_references, ref_slim, real_problems, prereg_problems,
-                         earlier_pin_problems, run, _saved_rows, evaluate, recompute]),
+                         earlier_pin_problems, _setup, common_pins, usable_workers, reference_results, run_references,
+                         reuse_references, run, _saved_rows, evaluate, recompute]),
         "readings": src([_cell, patch_reading, mechanism_reading, arm_reading, d7_branch, build_readings,
                          fr.paired_units, fr.guard_check, fr.guard_flags, fr._flag_values, fr.spill_reading,
                          fr.prize_label, oev.row_flags, pr._flags, pr._guard_ok, ir.mean_se]),
@@ -1424,15 +1576,15 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     args = list(sys.argv[1:] if argv is None else argv)
     pre_mode, pre_out = _prescan(args)
-    if pre_mode in ("run", "recompute") and pre_out:
+    if pre_mode in ("references", "run", "recompute") and pre_out:
         marker_path(pre_out, pre_mode).unlink(missing_ok=True)
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
-    ap.add_argument("--mode", choices=("freeze", "run", "recompute"), required=True)
+    ap.add_argument("--mode", choices=("freeze", "references", "run", "recompute"), required=True)
     ap.add_argument("--exp0143", help="EXP-0143's artifacts/run directory (selection, lock, episode rows)")
     ap.add_argument("--turn-models", default="", help="EXP-0126 models.pt")
     ap.add_argument("--start-models", default="", help="EXP-0110 start_models.pt")
     ap.add_argument("--out-dir", help="run / recompute")
-    ap.add_argument("--workers", type=int, default=1)
+    ap.add_argument("--workers", type=int, default=0, help="0 = every usable vCPU (never pinned)")
     ap.add_argument("--source-commit", default="")
     ap.add_argument("--dataset", help="run: the dataset name (the EXP directory's name; keys the episode ids)")
     ap.add_argument("--upload", help="run: a bucket dataset name, or an absolute local directory standing in for it")
@@ -1448,14 +1600,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--segment-rows", type=int, default=0)
 
     def fail(msg: str) -> NoReturn:
-        if pre_out and pre_mode in ("run", "recompute"):
+        if pre_out and pre_mode in ("references", "run", "recompute"):
             write_exit_marker(pre_out, pre_mode, INVALID_EXIT, f"argument error: {msg}")
         ap.error(msg)
 
     try:
         a = ap.parse_args(args)
     except SystemExit as exc:
-        if pre_out and pre_mode in ("run", "recompute"):
+        if pre_out and pre_mode in ("references", "run", "recompute"):
             write_exit_marker(pre_out, pre_mode, INVALID_EXIT, "argument error")
         raise exc
     if a.mode != "freeze" and not a.out_dir:
@@ -1480,6 +1632,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             sha = freeze(a.exp0143, a.turn_models, a.start_models)
             print(f"[budget_first] froze {PREREG_V35_PATH.name}: sha256 {sha} (pin it in PREREG_V35_SHA256)")
             code = 0
+        elif a.mode == "references":
+            code = run_references(a.out_dir, exp0143=a.exp0143, turn_models=a.turn_models,
+                                  start_models=a.start_models, workers=a.workers, source_commit=a.source_commit,
+                                  dry_run=a.dry_run, worlds=worlds, horizon=a.horizon, episodes=a.episodes,
+                                  replicates=[int(x) for x in a.replicates.split(",")] if a.replicates else None,
+                                  arms=arms, mechanisms=mechs, events=False if a.no_events else None)
         elif a.mode == "recompute":
             code = recompute(a.out_dir, exp0143=a.exp0143, dataset_dir=a.dataset_dir)
         else:

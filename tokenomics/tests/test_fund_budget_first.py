@@ -76,8 +76,9 @@ def test_unset_builds_todays_classes_and_digests() -> None:
 
 @pytest.mark.parametrize("turns", [False, True])
 def test_unset_rows_equal_the_whole_fund_planner(turns: bool, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The bar's rows with the helper equal its rows with the helper replaced by today's expression (plain auction and
-    producer turns)."""
+    """The helper is neutral when unset: the bar's rows equal its rows with the helper replaced by today's expression
+    (plain auction and producer turns). This only shows the helper adds nothing; the proof that the unset path is
+    byte-identical to the code before the change is `test_domain_events.py`'s GOLDEN rows."""
     cfg = _cfg(None)
     a = record.stats_json(_play(cfg, turns=turns).episode_stats)
     monkeypatch.setattr(bl, "planner_funding_budget", lambda system, pid: system.investment_fund)
@@ -161,6 +162,9 @@ def test_spread_is_whole_uncapped_and_leaves_zero_shares_unfunded() -> None:
     assert spread_budget(1, [_Ask(10), _Ask(30), _Ask(5)]) == [0, 1, 0]  # 0 tokens = left unfunded
     assert spread_budget(9, [_Ask(None), _Ask(4), _Ask(8)]) == [3, 2, 4]  # untargeted = the mean target (6)
     assert spread_budget(4, [_Ask(None), _Ask(None)]) == [2, 2]
+    assert spread_budget(5, [_Ask(0), _Ask(0)]) == [3, 2]  # every target 0: equal shares (ruling 3, review 5)
+    assert spread_budget(5, [_Ask(None), _Ask(0)]) == [3, 2]
+    assert spread_budget(5, [_Ask(0), _Ask(4)]) == [0, 5]  # a 0 target beside a positive one claims nothing
 
 
 # --- budgets at the start of the cycle, in a played system ---
@@ -282,16 +286,47 @@ def test_planner_receives_its_budget_and_trims_its_asks(mechanism: str, monkeypa
     assert any(c < f for _, c, f in seen)
 
 
-def test_the_bar_asks_within_its_budget_for_inputs() -> None:
-    """End to end on the bar (k5_rf5 + round robin): each producer's replenishment asks fit its budget every cycle."""
-    env = _play(_cfg(CUT), horizon=20, rec=True)
+@pytest.mark.parametrize("mechanism", FUND_MECHANISMS)
+@pytest.mark.parametrize("seed, regime", [(4, "shocked"), (3, "calm")])
+def test_the_bar_asks_within_its_budget(mechanism: str, seed: int, regime: str) -> None:
+    """Ruling 6, end to end on the bar (k5_rf5 + round robin): no producer-cycle whose asks at cost (inputs and
+    investments) exceed its budget."""
+    env = _play(_cfg(mechanism, seed=seed, regime=regime), horizon=30, rec=True)
     budget = {(b.cycle, b.producer): b.budget for b in _rows(env, ev.FundBudgetRow)}
     asked: dict[tuple[int, str], int] = {}
+    kinds: set[str] = set()
     for g in _rows(env, ev.FundGrantRow):
-        if g.kind == "replenishment" and g.asked is not None:
-            asked[(g.cycle, g.producer)] = asked.get((g.cycle, g.producer), 0) + g.asked
-    assert asked and all(v <= budget[k] for k, v in asked.items())
+        assert g.asked is not None
+        asked[(g.cycle, g.producer)] = asked.get((g.cycle, g.producer), 0) + g.asked
+        kinds.add(g.kind)
+    assert asked and kinds == {"replenishment", "investment"}
+    assert [k for k, v in asked.items() if v > budget[k]] == []
 
+
+def test_fit_investments_drops_what_no_longer_fits_and_is_a_no_op_unset() -> None:
+    from tokenomics.domain.producing_agent import ProducingAgentCommand
+    from tokenomics.env.spaces import ProducerMechanics
+
+    @dataclass
+    class _Sys:
+        b: int
+
+        def producer_budget(self, pid: str) -> int:
+            return self.b
+
+    mech = ProducerMechanics(replenish_cost_per_unit=2.0, restoration_cost=10.0, upgrade_cost=30.0,
+                             inventory_expansion_increases=5, inventory_expansion_cost=20.0)
+    cmd = ProducingAgentCommand(True, True, True, {1: 5})  # 10 + 10 + 30 + 20 = 70
+    plain = build_system(_cfg(None))
+    assert bl.fit_investments(plain, "p", cmd, mech) is cmd
+    assert bl.fit_investments(_Sys(70), "p", cmd, mech) is cmd
+    out = bl.fit_investments(_Sys(55), "p", cmd, mech)  # 35 left: upgrade fits (5 left), expansion not
+    assert (out.do_restoration, out.do_upgrade, out.do_inventory_expansion) == (True, True, False)
+    out = bl.fit_investments(_Sys(45), "p", cmd, mech)  # upgrade no longer fits, expansion still does
+    assert (out.do_upgrade, out.do_inventory_expansion) == (False, True)
+    out = bl.fit_investments(_Sys(15), "p", cmd, mech)
+    assert (out.do_restoration, out.replenishments, out.do_upgrade, out.do_inventory_expansion) == (True, {1: 5},
+                                                                                                    False, False)
 
 # --- the record and the copy ---
 

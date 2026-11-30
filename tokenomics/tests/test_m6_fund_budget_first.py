@@ -98,6 +98,20 @@ def test_a_worse_guard_is_named_and_stops_d7() -> None:
     assert b["branch"] == m.STOP and "rundown_share" in b["guards_worse"]
 
 
+def test_a_guard_worse_only_than_under_the_spill_rule_is_named_and_does_not_stop() -> None:
+    """Ruling 1: the stop is a guard worse than under cutoff; one worse than under cutoff_spill is named and carried."""
+    refs = (_cell(m.K5, "ref", BASE, rule=m.CUTOFF, seed=1, rundown=True)
+            + _cell(m.K5, "ref", {w: u + 20 for w, u in BASE.items()}, rule=m.SPILL, seed=2))
+    rows = _cell(m.K5, m.SPEND_CUTOFF, {w: u + 20 for w, u in BASE.items()}, seed=14, rundown=True)
+    r = _read(rows, refs)
+    mc = r["mechanisms"][m.SPEND_CUTOFF]
+    assert mc["against_today"]["reading"] == m.LEVER
+    assert "rundown_share" in mc["against_patch"]["guards_worse_named"]
+    b = m.d7_branch(r)
+    assert b["branch"] == m.ADOPT and b["guards_worse"] == []
+    assert b["guards_worse_than_spill_named"] == ["rundown_share"]
+
+
 def test_d7_branches() -> None:
     def branch(gain_cut: float, gain_rec: float, spill_up: float = 20.0) -> dict[str, Any]:
         rows = (_cell(m.K5, m.SPEND_CUTOFF, {w: u + gain_cut for w, u in BASE.items()}, seed=6)
@@ -303,8 +317,9 @@ def test_the_registered_document_carries_the_settled_values() -> None:
 
 
 def _dry(out: Path, upload: Path, **kw: Any) -> int:
+    kw.setdefault("segment_rows", 4)
     return m.run(out, exp0143=EXP0143, turn_models="", start_models="", workers=1, dry_run=True, worlds={12: 1},
-                 horizon=8, episodes=1, arms=[m.K5], upload=str(upload), segment_rows=4, **kw)
+                 horizon=8, episodes=1, arms=[m.K5], upload=str(upload), **kw)
 
 
 @pytest.mark.skipif(not (EXP0143 / m.REFERENCE_FILE).exists(), reason="EXP-0143's rows are not lfs-pulled")
@@ -321,6 +336,8 @@ def test_a_dry_run_is_valid_with_the_identities_and_recompute_matches(tmp_path: 
     assert sum(r.get("bf_twin") == "true" for r in rows if r[m.KIND_FIELD] == m.READ_KIND) == 2  # replicate 0
     cell = doc["reported"]["12"]["cells"][f"{m.K5}:{m.SPEND_CUTOFF}"]["events"]
     assert cell["episodes"] == 2 and abs(sum(cell["budget_share"].values()) - 1) < 1e-9
+    assert cell["asks_over_budget"]["share_all"] == 0.0 and cell["asks_over_budget"]["producer_cycles_over"] == 0
+    assert cell["counts"] == {"untargeted_asks": 0.0, "all_priced_at_zero_cycles": 0.0}
     assert m.recompute(out, exp0143=EXP0143) == 0
 
 
@@ -340,3 +357,185 @@ def test_a_twin_difference_cuts_recording_and_replays_unrecorded(tmp_path: Path)
     assert (out / m.CUT_FILE).exists()
     rows = [json.loads(x) for x in (out / m.ROWS_FILE).read_text().splitlines()]
     assert all(r["bf_record"] == "false" for r in rows) and len(rows) == 8
+
+
+# --- the dataset checks fire (review item 3) ---
+
+
+def _tiny_dataset(tmp: Path, mechanism: str, tamper: Any = None) -> tuple[Any, dict[str, Any], int, Path, dict]:
+    """One recorded bar episode under `mechanism` (12 producers, horizon 10) written as a one-segment dataset, its tables
+    first passed through `tamper`; returns (connection, the identity row, episode id, dataset dir, manifest)."""
+    pytest.importorskip("duckdb")
+    from dataclasses import replace
+
+    from tokenomics.env import TokenomicsAECEnv
+    from tokenomics.eval import baselines as bl
+    from tokenomics.eval.events import record, store
+    from tokenomics.eval.rotation_routers import ordering_round_robin
+    from tokenomics.eval.runner import run_episode
+
+    cfg = replace(record.world_config(4, regime="shocked"), fund_mechanism=mechanism)
+    env = TokenomicsAECEnv(config=cfg, horizon=10)
+    env.record_events = True
+    run_episode(env, bl.producing_policy("entity_planner_buyahead_k5_rf5"), ordering_round_robin, seed=1)
+    tables = record.episode_tables(cfg, record.Played(env.episode_stats, env, 0.0), arm=m.K5, world="w",
+                                   world_seed=4, seed=1, horizon=10, producer_turns=False, job_key="k", dataset="t")
+    if tamper is not None:
+        tamper(tables)
+    eid = record.episode_id("t", "k")
+    w = store.SegmentWriter(tmp / "seg")
+    record.write_episode(w, eid, tables)
+    w.close()
+    con = store.connect()
+    store.convert(tmp / "seg", tmp / "ds", con, 0)
+    manifest = store.build_manifest(con, tmp / "ds", source_commit="0" * 40, name="t")
+    store.attach_views(con, tmp / "ds")
+    cur = con.execute(m.IDENTITY_SQL.read_text())
+    row = dict(zip([d[0] for d in cur.description], cur.fetchone()))
+    return con, row, eid, tmp / "ds", manifest
+
+
+@pytest.mark.parametrize("mechanism", [m.SPEND_CUTOFF, m.SPEND_RECEIPTS])
+def test_identities_hold_on_a_recorded_episode(mechanism: str, tmp_path: Path) -> None:
+    """Also the regression for the unsigned cycle: the store's `cycle` is USMALLINT, and -(cycle + 1) wrapped, so
+    spend_receipts' recomputed shares missed (84 of 96 in the first dry run) until the cast."""
+    _, row, _, _, _ = _tiny_dataset(tmp_path, mechanism)
+    assert row["mechanism"] == mechanism and int(row["fund_cycles"]) == 10
+    assert m.identity_misses(row) == []
+
+
+def test_a_changed_budget_misses_the_identities(tmp_path: Path) -> None:
+    def plus_one(t: dict[str, Any]) -> None:
+        b = next(r for r in t["fund_budget"] if r["cycle"] == 5 and r["n_asks"] > 0)
+        b["budget"] += 1
+
+    def moved(t: dict[str, Any]) -> None:  # 5 tokens moved between two producers: the sum holds, the shares do not
+        a, b = [r for r in t["fund_budget"] if r["cycle"] == 6 and r["n_asks"] == 0][:2]
+        a["budget"] += 5
+        b["budget"] -= 5
+
+    _, row, _, _, _ = _tiny_dataset(tmp_path / "a", m.SPEND_RECEIPTS, plus_one)
+    miss = " ".join(m.identity_misses(row))
+    assert "budgets_not_fund" in miss and "not_whole" in miss  # +1 stays within floor .. ceiling of its quota
+    _, row, _, _, _ = _tiny_dataset(tmp_path / "b", m.SPEND_RECEIPTS, moved)
+    assert m.identity_misses(row) == ["share_miss 2"]
+
+
+def test_changed_receipts_or_prices_miss_the_state_identities(tmp_path: Path) -> None:
+    def tamper(t: dict[str, Any]) -> None:
+        rows = [r for r in t["producer_state"] if r["cycle"] == 4]
+        rows[0]["funds"] += 7
+        priced = next(r for r in t["producer_state"] if r["cycle"] == 6 and r["cut_off_price"] is not None
+                      and r["cut_off_price"] == r["cut_off_price"])
+        priced["cut_off_price"] = float(priced["cut_off_price"]) * 2 + 1
+
+    _, row, _, _, _ = _tiny_dataset(tmp_path, m.SPEND_CUTOFF, tamper)
+    assert int(row["funds_miss"]) >= 1 and int(row["cutoff_miss"]) >= 1
+
+
+def test_a_world_under_another_mechanism_is_a_d44_problem(tmp_path: Path) -> None:
+    def tamper(t: dict[str, Any]) -> None:
+        r = t["world_config"][0]
+        r["config"] = r["config"].replace('"fundMechanism":"spend_cutoff"', '"fundMechanism":"spend_receipts"')
+
+    con, row, eid, ds, manifest = _tiny_dataset(tmp_path, m.SPEND_CUTOFF, tamper)
+    assert row["mechanism"] == m.SPEND_RECEIPTS
+    p, _ = m.dataset_checks(con, ds, manifest, {eid: {m.MECH_FIELD: m.SPEND_CUTOFF, "world": "w"}})
+    assert any("another mechanism than their job (D4.4)" in x for x in p)
+    p, _ = m.dataset_checks(con, ds, manifest, {eid: {m.MECH_FIELD: m.SPEND_RECEIPTS, "world": "w"}})
+    assert not any("D4.4" in x for x in p)
+
+
+# --- a recording failure in the second phase cuts recording, also across a resume (review item 1) ---
+
+
+def _phase2_failing(crash: dict[str, bool]) -> Any:
+    from tokenomics.eval.contract import job_failure
+
+    def flaky(job: dict[str, Any]) -> dict[str, str]:
+        late = job.get("bf_record") and not job.get("bf_twin") and job[m.KIND_FIELD] == m.READ_KIND
+        if late and job[m.MECH_FIELD] == m.SPEND_CUTOFF:  # its tables cannot be written
+            base = {k: v for k, v in job.items() if k not in m.JOB_EXTRA}
+            return {**job_failure(base, RuntimeError("disk full")).to_dict(), tr.TTL_FIELD: str(job[tr.TTL_FIELD]),
+                    **m._stamp(job), "bf_recording_failed": "true"}
+        if late and crash.get("now"):
+            crash["now"] = False
+            raise RuntimeError("the worker dies")
+        return m.play_budget_job(job)
+
+    return flaky
+
+
+def _comparable_rows(out: Path) -> list[str]:
+    return [m.comparable_sha(json.loads(x)) + json.loads(x)[m.MECH_FIELD]
+            for x in (out / m.ROWS_FILE).read_text().splitlines()]
+
+
+@pytest.mark.skipif(not (EXP0143 / m.REFERENCE_FILE).exists(), reason="EXP-0143's rows are not lfs-pulled")
+def test_a_second_phase_recording_failure_cuts_recording_also_after_a_resume(tmp_path: Path) -> None:
+    pytest.importorskip("duckdb")
+    pytest.importorskip("torch")
+    whole = tmp_path / "whole"
+    assert _dry(whole, tmp_path / "b1" / "ds", job_fn=_phase2_failing({}), segment_rows=1) == 0
+    doc = json.loads((whole / m.READING_FILE).read_text())
+    assert doc["status"] == "valid" and doc["events"] is False and doc["checks_dropped"]
+    cut = json.loads((whole / m.CUT_FILE).read_text())
+    assert "recording failed" in cut["reasons"][0] and cut["orphan_files"]
+    assert doc["recording_cut"]["orphan_files"] == cut["orphan_files"]
+    assert all(json.loads(x)["bf_record"] == "false" for x in (whole / m.ROWS_FILE).read_text().splitlines())
+    # the same data with the process dying after the failure row was saved: the resume reaches the same outcome
+    crashed = tmp_path / "crashed"
+    with pytest.raises(RuntimeError, match="the worker dies"):
+        _dry(crashed, tmp_path / "b2" / "ds", job_fn=_phase2_failing({"now": True}), segment_rows=1)
+    assert not (crashed / m.CUT_FILE).exists()
+    assert _dry(crashed, tmp_path / "b2" / "ds", job_fn=_phase2_failing({}), segment_rows=1) == 0
+    again = json.loads((crashed / m.READING_FILE).read_text())
+    assert again["status"] == "valid" and again["events"] is False and again["reading"] == doc["reading"]
+    assert sorted(_comparable_rows(crashed)) == sorted(_comparable_rows(whole))
+
+
+# --- the reference sample on its own, first (director, sizing.md revised) ---
+
+
+@pytest.mark.skipif(not (EXP0143 / m.REFERENCE_FILE).exists(), reason="EXP-0143's rows are not lfs-pulled")
+def test_the_reference_mode_replays_the_bar_sample_equal_to_exp0143(tmp_path: Path) -> None:
+    """The bar's two reference jobs at 12 producers (one per rule) at the registered horizon 100: equal to their
+    EXP-0143 rows; the exit marker says 0."""
+    pytest.importorskip("torch")
+    out = tmp_path / "refs"
+    code = m.main(["--mode", "references", "--exp0143", str(EXP0143), "--out-dir", str(out), "--dry-run",
+                   "--worlds", "12:48", "--arms", m.K5, "--workers", "1"])
+    doc = json.loads((out / m.REFS_FILE).read_text())
+    assert code == 0 and doc["equal"] is True and doc["pins"]["references"] == m.EXP0143_REFS
+    assert len(doc["rows"]) == 2 and all(x["diff"] == [] for x in doc["results"])
+    assert json.loads((out / "references.exit").read_text())["exit_code"] == 0
+
+
+@pytest.mark.skipif(not (EXP0143 / m.REFERENCE_FILE).exists(), reason="EXP-0143's rows are not lfs-pulled")
+def test_a_run_reuses_the_references_only_when_the_pins_are_equal(tmp_path: Path) -> None:
+    pytest.importorskip("duckdb")
+    pytest.importorskip("torch")
+    kw = dict(exp0143=EXP0143, turn_models="", start_models="", workers=1, dry_run=True, worlds={12: 1}, horizon=8,
+              episodes=1, arms=[m.K5])
+    out = tmp_path / "run"
+    assert m.run_references(out, **kw) == 0
+    logs: list[str] = []
+    assert m.run(out, upload=str(tmp_path / "b" / "ds"), log=logs.append, **kw) == 0
+    assert any("reusing 4 reference replays" in x for x in logs)
+    other = tmp_path / "other"
+    assert m.run_references(other, **{**kw, "episodes": None}) == 0  # other filters: other pins
+    out2 = tmp_path / "run2"
+    out2.mkdir()
+    (other / m.REFS_FILE).rename(out2 / m.REFS_FILE)  # a references.json whose pins differ from this run's
+    logs = []
+    assert m.run(out2, upload=str(tmp_path / "b2" / "ds"), log=logs.append, **kw) == 0
+    assert not any("reusing" in x for x in logs)
+
+
+def test_workers_default_to_the_usable_vcpu_and_are_never_pinned() -> None:
+    n = m.usable_vcpu()
+    assert m.usable_workers(0) == n and m.usable_workers(1) == 1
+    with pytest.raises(ValueError, match="exceeds"):
+        m.usable_workers(n + 1)
+    doc = json.dumps(m.registered_prereg_v35())
+    assert '"workers"' not in doc and "ccx" not in doc

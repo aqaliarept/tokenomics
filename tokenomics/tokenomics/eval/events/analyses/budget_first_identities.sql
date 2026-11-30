@@ -17,7 +17,12 @@
 --                                   from 0); share = 0.10 / N + 0.90 r / sum r, 1 / N while sum r = 0.
 --                    Prices are stored as FLOAT (float32), hence the tolerance; a largest-remainder budget is the
 --                    floor or the ceiling of its exact quota.
--- Reads episodes, world_config (via world_producers), fund_budget, fund_grant and producer_state.
+--   funds_miss       a producer-cycle whose recorded receipts (producer_state.funds) differ from the tokens of the bids
+--                    it accepted that cycle (bid_outcome 'accepted' joined to bid_routed)
+--   cutoff_miss      a producer-cycle whose recorded held cut-off price differs from the lowest price it accepted that
+--                    cycle, or, with nothing accepted, from its price held at the end of the previous cycle (none before
+--                    cycle 1); NULL and NaN both mean no price. These two tie the share inputs above to the auction.
+-- Reads episodes, world_config (via world_producers), fund_budget, fund_grant, producer_state, bid_outcome, bid_routed.
 WITH ep AS (
     SELECT e.episode_id, json_extract_string(w.config, '$.fundMechanism') AS mechanism
     FROM episodes e JOIN world_config w USING (config_digest)
@@ -91,16 +96,38 @@ share_miss AS (
     SELECT episode_id,
            count(*) FILTER (WHERE q IS NULL OR budget < floor(q - 0.001) OR budget > ceil(q + 0.001)) AS share_miss
     FROM quota GROUP BY episode_id
+),
+acc_bids AS (
+    SELECT o.episode_id, CAST(o.cycle AS INTEGER) AS cycle, o.producer, sum(rt.tokens) AS tokens, min(rt.price) AS low
+    FROM bid_outcome o JOIN bid_routed rt ON rt.episode_id = o.episode_id AND rt.bid_key = o.bid_key
+    WHERE o.outcome = 'accepted' GROUP BY 1, 2, 3
+),
+st AS (
+    SELECT episode_id, CAST(cycle AS INTEGER) AS cycle, producer, funds,
+           CASE WHEN cut_off_price IS NULL OR isnan(cut_off_price) THEN NULL ELSE cut_off_price END AS price,
+           lag(CASE WHEN cut_off_price IS NULL OR isnan(cut_off_price) THEN NULL ELSE cut_off_price END)
+               OVER (PARTITION BY episode_id, producer ORDER BY cycle) AS held
+    FROM producer_state
+),
+state_miss AS (
+    SELECT st.episode_id,
+           count(*) FILTER (WHERE st.funds <> coalesce(a.tokens, 0)) AS funds_miss,
+           count(*) FILTER (WHERE CASE WHEN a.low IS NOT NULL THEN st.price IS DISTINCT FROM a.low
+                                       ELSE st.price IS DISTINCT FROM st.held END) AS cutoff_miss
+    FROM st LEFT JOIN acc_bids a ON a.episode_id = st.episode_id AND a.cycle = st.cycle AND a.producer = st.producer
+    GROUP BY st.episode_id
 )
 SELECT ep.episode_id, ep.mechanism,
        coalesce(c.fund_cycles, 0) AS fund_cycles,
        coalesce(c.budget_rows, 0) AS budget_rows, coalesce(c.budgets_not_fund, 0) AS budgets_not_fund,
        coalesce(p.no_budget, 0) AS no_budget, coalesce(p.over_budget, 0) AS over_budget,
        coalesce(p.not_whole, 0) AS not_whole, coalesce(p.asks_mismatch, 0) AS asks_mismatch,
-       coalesce(o.split_mismatch, 0) AS split_mismatch, coalesce(s.share_miss, 0) AS share_miss
+       coalesce(o.split_mismatch, 0) AS split_mismatch, coalesce(s.share_miss, 0) AS share_miss,
+       coalesce(m.funds_miss, 0) AS funds_miss, coalesce(m.cutoff_miss, 0) AS cutoff_miss
 FROM ep
 LEFT JOIN cyc_miss c ON c.episode_id = ep.episode_id
 LEFT JOIN prod_miss p ON p.episode_id = ep.episode_id
 LEFT JOIN ord_miss o ON o.episode_id = ep.episode_id
 LEFT JOIN share_miss s ON s.episode_id = ep.episode_id
+LEFT JOIN state_miss m ON m.episode_id = ep.episode_id
 ORDER BY ep.episode_id;

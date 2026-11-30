@@ -81,11 +81,15 @@ def receipts_weights(receipts: list[Fraction]) -> list[Fraction]:
 def spread_budget(budget: Tokens, asks: list[Order]) -> list[int]:
     """D1.2: a producer's budget over its asks (creation order) in proportion to their funding targets, whole, by the
     largest remainder, no cap at the target. An ask without a target weighs as the mean target of the producer's
-    targeted asks (1 when none has one); an ask whose share is 0 stays unfunded, as today."""
+    targeted asks; when none has a positive target (none set, or every target 0) they share the budget equally
+    (ruling 3). An ask whose share is 0 stays unfunded, as today."""
     targets = [o.funding_target() for o in asks]
     known = [Fraction(t) for t in targets if t is not None]
     fill = (sum(known, Fraction(0)) / len(known)) if known else Fraction(1)
-    return largest_remainder(int(budget), [fill if t is None else Fraction(t) for t in targets])
+    weights = [fill if t is None else Fraction(t) for t in targets]
+    if not any(w > 0 for w in weights):  # no ask carries a positive target: they share the budget equally
+        weights = [Fraction(1)] * len(weights)
+    return largest_remainder(int(budget), weights)
 
 
 class BudgetFirstSystem(System):
