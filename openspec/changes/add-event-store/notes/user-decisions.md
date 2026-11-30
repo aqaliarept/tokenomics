@@ -34,3 +34,16 @@ state fold, the server scripts and a program of observer ports are more than the
 user chose **"Урезанный вариант"**: the decision log with exact replay, a full state snapshot and the flows
 every cycle, Parquet in the bucket, `clickhouse local`; no fold, no server scripts, no port program; the first
 consumer is the fund-rule diagnostic. Engine and storage choices stand.
+
+## 2026-11-30: DuckDB instead of ClickHouse
+
+Asked for a pragmatic comparison, the director answered: at this volume the two engines are equal in
+capability; DuckDB saves about half a day of glue code (in process, no output parsing) and avoids ClickHouse's
+dialect traps (a join without a match gives 0 or an empty string instead of NULL by default); ClickHouse pays
+off only with a permanent analytics service, which is not planned; the files are Parquet either way, so the
+choice is reversible. The user:
+
+> Окей, согласен. Давай строить на дак дб доя начала
+
+The plan moved to DuckDB the same day. The ClickHouse scripts of task 0.1 are in git history at commit
+caa2621c if a server is ever wanted.

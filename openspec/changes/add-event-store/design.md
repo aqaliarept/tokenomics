@@ -120,32 +120,34 @@ run invalid.
 - One private bucket in Hetzner Object Storage, location `hel1` (the workers' location). Layout:
   `events/v1/<dataset>/<table>/seg_<NNNN>.parquet`, zstd, rows sorted by (`episode_id`, `cycle`, `seq`).
 - A dataset is written once. Its `manifest.json` lists every file with SHA-256, bytes and rows, the schema
-  version, the ClickHouse version, the source commit and the host architecture. The manifest is committed in
-  the EXP directory; its SHA-256 is what a reading pins. Agents never delete or overwrite a sealed dataset;
+  version, the engine version, the source commit and the host architecture. The manifest is committed in the
+  EXP directory; its SHA-256 is what a reading pins. Agents never delete or overwrite a sealed dataset;
   deletion is the user's call.
 - Credentials: created by the user in the Hetzner Console (the only way; they cover every bucket of that
-  project). Kept in `~/.config/tokenomics/s3.env`, mode 600; `scripts/events/events-s3-config` turns them into
-  the ClickHouse named collection `events_s3` in `~/.config/tokenomics/clickhouse-s3.xml`, mode 600. Both files
-  are copied to a worker for the job and are gone with the worker. Never sourced, never in a query text, a
-  process argument, a log, the repository or an EXP directory.
+  project). Kept in `~/.config/tokenomics/s3.env`, mode 600 (refused otherwise). The store parses the file and
+  puts the values into an in-memory DuckDB secret; nothing else is written. The file is copied to a worker for
+  the job and is gone with the worker. Never sourced, never in a process argument, a log, the repository or an
+  EXP directory.
 - The object storage is the only durable copy. `git-lfs` holds no event data.
 
 ## D6. Writing
 
 The driver writes, per segment and table, gzip'd JSON lines to the worker's disk, with the standard library
-only. `clickhouse local` then reads them against the typed structure of `eval/events/schema.sql`, writes
-Parquet locally, and uploads each file byte for byte (so the local SHA-256 is the stored object's).
-`schema.sql` (ClickHouse DDL) is the single definition of the columns; a test checks every record dataclass
-field against it. Python gains no dependency. Segments are converted and uploaded as they close, so a killed
-run keeps what it finished.
+only. DuckDB then reads them against the typed columns of `eval/events/schema.sql` and writes Parquet, once
+to local disk and once to the bucket, on one thread; the stored object's SHA-256 (read back from the bucket)
+must equal the local file's, and that hash goes into the manifest. `schema.sql` is the single definition of
+the columns; a test checks every record dataclass field against it. Segments are converted and uploaded as
+they close, so a killed run keeps what it finished.
 
 ## D7. Engine
 
-ClickHouse 26.8.51.4 (LTS), pinned in `scripts/events/clickhouse-install` with its checksums, recorded in
-every manifest and every result. It runs as `clickhouse local` (no daemon), reading a dataset's Parquet
-straight from the bucket: on the worker at the end of a run, on any later worker, and for small queries on
-the research VM under a memory cap. A server on an ephemeral worker (the user's option of 2026-11-29) is not
-built here; it is added when an analysis session needs loaded tables.
+DuckDB, in process, pinned at 1.5.6 as the optional dependency `events` of the package (the user's choice of
+2026-11-30, replacing ClickHouse: at 1 to 3 GB per experiment the engines are equal in capability, and DuckDB
+needs no separate process and speaks near-standard SQL). The version is recorded in every manifest and every
+result. It reads a dataset's Parquet straight from the bucket through its `httpfs` extension: on the worker at
+the end of a run, on any later worker, and for small queries on the research VM under a memory cap and one
+thread. The data stays plain Parquet, so another engine (ClickHouse, if a permanent analytics service is ever
+wanted) can read the same files; only the SQL files would be rewritten.
 
 Reproducible results: units and tokens are integers; a deciding number uses integer or decimal arithmetic, or
 a float sum in a fixed order on one thread. A result file records the query's SHA-256, the manifest's
@@ -191,4 +193,5 @@ follows this change: it records events from its first run, with no observer and 
 - **A tax on rule changes.** A change of the domain's rules must keep the record and the snapshot coverage
   test current. Accepted: the coverage test makes the miss visible.
 - **One copy of the data.** The bucket is the only copy. Accepted; a second copy is the user's call.
-- **Engine drift.** A ClickHouse upgrade may change a float result; the version is pinned and recorded.
+- **Engine drift.** A DuckDB upgrade may change a float result or the Parquet bytes; the version is pinned
+  and recorded.

@@ -10,8 +10,8 @@ EXP-0140 happened to save the right trace. An observer records only what its que
 question means another replay, another neutrality proof and another pre-registration of collection code.
 
 The user's decision of 2026-11-29: collect the raw events of every episode into an event store and build the
-analyses and aggregates there, without repeated simulation. Engine ClickHouse, run on a worker when analysis
-is needed; raw events in Hetzner Object Storage.
+analyses and aggregates there, without repeated simulation. Raw events go to Hetzner Object Storage; the engine was first
+ClickHouse and is DuckDB since 2026-11-30.
 
 What the simulator returns today is partial. `CycleResult` carries order outcomes, bid outcomes, auctions and
 end capacities. It does not carry order placement, the fund's budgets and grants, routing, production detail,
@@ -31,8 +31,8 @@ Scope cut on 2026-11-29 after the director's cost assessment (the user chose the
   its recorded decisions without a network when a flow turns out to be missing.
 - **An event store:** typed Parquet files in a private Hetzner Object Storage bucket, one immutable dataset per
   run, sealed by a manifest of hashes kept in git.
-- **ClickHouse as the engine**, one pinned version, run as `clickhouse local` (no daemon). A server on an
-  ephemeral worker stays possible and is built when an analysis session needs it.
+- **DuckDB as the engine**, in process, one pinned version (the user's choice of 2026-11-30, replacing
+  ClickHouse). The files stay plain Parquet, so another engine can read them later.
 - **One analysis in this change:** fund accounting, checked against today's observer. Others are ported one at
   a time, when a question needs them.
 - **A verification slice** on a worker: recorded episodes equal EXP-0139's rows, with the measured overhead and
@@ -50,7 +50,7 @@ diagnostic that follows it.
   (done, task 0.1), ADR-0065, spec `event-store`.
 - Changed: `domain/system.py`, `domain/producing_agent.py` (record when the flag is on), `CycleResult`
   (one additive field).
-- New tool: the `clickhouse` binary, pinned 26.8.51.4 (installed on the research VM; a worker installs it with
-  the same script). No new Python dependency.
+- New dependency: `duckdb==1.5.6` as the optional extra `events` (installed in the research VM's venv; a
+  worker installs the extra).
 - Needs from the user: a bucket and S3 credentials (`notes/0.1.md` has the three steps).
 - Compute: tranche 8 vCPU-h for the verification slice (director's authority; estimate ≈ 4).

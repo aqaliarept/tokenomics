@@ -15,6 +15,9 @@ train = ["supersuit>=3.9", "torch>=2.2"]
 # the input-output ceiling B_lp (eval/ceiling_bound.py, task 4.7): HiGHS via scipy; only the
 # atlas bound needs it, so it stays out of the core dependencies
 lp = ["scipy>=1.11"]
+# the event store's engine (add-event-store, design.md D7): one pinned version writes and reads every
+# dataset and is recorded in each manifest; only the store and its analyses need it
+events = ["duckdb==1.5.6"]
 
 [build-system]
 requires = ["setuptools>=68"]

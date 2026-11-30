@@ -24,7 +24,7 @@ No timing or size step: the run is small against its tranche. Stop = 6 vCPU-h bi
 counted from job start. Abort after 5 min of setup, one retry. A stop keeps what was uploaded and goes to the
 director.
 
-Machine: one Hetzner x86 `ccx33` (plain `ubuntu-24.04`, one-off cloud-init as EXP-0140;
-`scripts/events/clickhouse-install --prefix /usr/local/bin` after the code sync), tailnet only, a detached
+Machine: one Hetzner x86 `ccx33` (plain `ubuntu-24.04`, one-off cloud-init as EXP-0140, the
+package installed with its `events` extra), tailnet only, a detached
 watchdog on the research VM that pulls the EXP directory and destroys the worker on the exit marker. Data
 volume expected: 0.3 MB per episode at 12 producers, 2–3 MB at 42 (5–10 × EXP-0140's traces): about 150 MB.
