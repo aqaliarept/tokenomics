@@ -169,6 +169,25 @@ Where a ruling differs from the text above, the ruling holds.
    supplier, never by a producer's single type, and D4.2's hand-built cases include a producer with two
    capacity types and a recipe that takes both.
 
+10. **Own-order signals are keyed by order slot, not by product (director, 2026-11-30, on the implementer's
+    choice 3).** A slot is what the fund turn already lists: one per input product (replenishment orders) and one
+    per investment kind (restoration, upgrade, inventory expansion). Outcomes (D2.5), delay (D2.6), the own last
+    price (ruling 7) and the price memory (ruling 8) are kept per slot, at economy level and per (slot, supplier).
+    Market prices (D2.3) stay per product, because a supplier runs one auction whatever the kind, and are joined to
+    a slot through its product. Checked on EXP-0144's 144 recorded worlds: every producer's restoration and
+    upgrade use the same product, and for a third of the producers (384 of 1,152 at 12 producers, 672 of 2,016 at
+    42) an input product is also its investment product. Under the mechanism an investment bid was accepted at
+    about 36 tokens per capacity unit and an input bid at about 2.7 at the same raw suppliers (EXP-0144), so one
+    key per product would mix prices 13 times apart and corrupt the memory of the last rejected and accepted
+    price.
+11. **The implementer's other choices are confirmed** (ADR-0067 names each): the supplier-level delay starts at
+    the bid's routing cycle and the economy level at the order's placement; several own orders of a slot in one
+    cycle give own price = Σ tokens / Σ units; the order's last failing bid is the last in `bid_outcomes` order;
+    a turn-declined bid the domain labels `displaced` counts as `price`; `lowest_entry_price` is taken over
+    suppliers with a price history, with the count of eligible suppliers still unknown beside it; within one
+    cycle the highest displaced and the lowest accepted price are kept. `unrouted` stays as a group although the
+    domain's API cannot produce it while every ordering agent is called.
+
 ## Risks
 
 - **Three opt-in systems compose** (recording, budget-first, market view). Folding them into `System` voids the
