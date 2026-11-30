@@ -785,3 +785,49 @@ pilot (task 6.1), with its numbers:
    - Default: as drafted, decided with the pilot's routing reading.
 3. **Deaths with replicates.** Run-down and starvation are judged on replicate means, per the
    user's "judged on the mean". Default: a death in any replicate fails the zero-death clause.
+
+## Revision 2026-11-30: gate v3 under the budget-first fund (ADR-0068; director)
+
+The user adopted the budget-first fund (`fundMechanism: spend_cutoff`) as the rule of new world sets
+(ADR-0068, "Внедрять сразу"). Gate v3 is the first new world set, so its registry, roster and screen are
+re-planned under the rule. Where this section differs from the text above, this section holds. Facts about the
+state of the change were read from the code on 2026-11-30 (adopt-budget-first-fund design.md D2).
+
+### R1. Every v3 world carries the rule
+- Today a registry entry cannot carry it: an entry is a generator reference, `_check_generator` refuses unknown
+  parameter keys, and `gate_cli._run_job` rebuilds a job's configuration from the reproducers itself, so the
+  per-job swap the fund experiments used never reaches a gate run.
+- The rule is set **at registry level**: a registry may record `fund_mechanism`, and every job of that registry
+  gets it on its rebuilt configuration, with `validate_fund_mechanism` run in the job. Registries v1 and v2 have
+  no such field and play today's rule byte for byte.
+- The v2 `sparse_wide` entries copied into v3 play the rule too: v3 is a new world set. Their rows are never set
+  beside v2's without naming the rule (spec `fund-mechanism`).
+- The region draws stay (tightness ρ does not depend on the fund); every region record's `config_sha256` and both
+  draft files are rebuilt, and the draft registry gets a new hash.
+
+### R2. The roster draft holds the strongest policies
+- Producing side: the 8 baselines, `entity_planner_buyahead_k4` and **`entity_planner_buyahead_k5_rf5`** (the M5
+  producer, the bar of M6's reads). Ordering side: the 11 routers of D1. 10 × 11 = 110 members, R = 5.
+- `mww_keyed` stays out: it is `makeable_weighted_whole` with keyed draws, the same policy under another seed
+  scheme. `utwf` stays a diagnostic router.
+- `gate_cli` resolves members from the extra producing table too (today a buy-ahead member raises `KeyError`).
+- D1's counts (88 / 32 / 216) are stale: the draft had 99 members before this revision.
+
+### R3. What is dropped or parked
+- **Superseded:** the M4 per-order gate subject and its reads (tasks 4.1, 4.2, 11.2, 11.3, 12.1, 12.2). The
+  gate's candidate is now the M6 stack; its subject is planned with the rebuild (adopt-budget-first-fund D3).
+- **Parked:** the 42-producer teacher read (5.3, 5.4, 8.1), a side-study on checkpoints trained under today's
+  rule.
+- **Kept:** the pilot (6.1), the development screen (7.1), the user's approval and packaging (9.1), the sealed
+  screen (3.2, 10.1, 11.1) and the close (13.1).
+
+### R4. Sizes are measured again
+Every time in sizing.md was measured under today's rule, and the bar delivers 25 to 35% more units under the
+mechanism. The timing probe is run again under the rule on the worker before the pilot, and the pilot's and the
+screen's stops are set from it by sizing.md's rule (stop = 1.5 × estimate, counted from job start). A run whose
+stop would pass 40 vCPU-h goes to the user first.
+
+### R5. What stays a human gate
+Freezing or packaging any v3 registry, roster or side-effect parameter file (task 9.1) and every push. The pilot
+and the screen are baseline-only and decide nothing by themselves.
+

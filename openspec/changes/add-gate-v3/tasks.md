@@ -287,6 +287,17 @@ Coordination with M4: every gate-v3 code commit changes M4's package source hash
 
 - [ ] 13.1 [code][local] Write the HISTORY §15 "Gate v3" summary and update §0: what changed in the bar and the worlds, the pilot and the teacher read at 42, the gated reads' status, and spend per run against each stop. After the last executed task. Verify: every EXP of this change has a README row and a §15 paragraph; spend totals equal the sum of the records' billed vCPU-h.
 
+## 14. Gate v3 under the budget-first fund (revision of 2026-11-30, design.md "Revision")
+
+Order: after adopt-budget-first-fund group 1 (the planner cap removed). Then 14.1 → 14.2 → 6.1 → 7.1, with 6.1
+and 7.1 staging the rebuilt drafts and using 14.2's stops. Tasks 4.1, 4.2, 11.2, 11.3, 12.1 and 12.2 are
+superseded and tasks 5.3, 5.4 and 8.1 are parked (design.md R3): do not start them.
+
+- [ ] 14.1 [code][local] The rule at registry level and the roster draft (design.md R1, R2): a registry may record `fund_mechanism`, applied to every job's rebuilt configuration in `/srv/research/tokenomics/tokenomics/tokenomics/eval/gate_cli.py` with `validate_fund_mechanism`; `build_worlds_v3()` records `spend_cutoff` and rebuilds every region record's `config_sha256`; `entity_planner_buyahead_k5_rf5` joins the v3 roster draft (110 members) and `gate_cli` resolves the extra producing members; both draft files and the pilot roster under `drafts/` rebuilt, with the test that pins them to the builders. Tests: registries v1 and v2 give today's rows (a dry-run report on one v2 world equals its recorded row); a v3 dry-run job's system runs under `spend_cutoff` (read at reset, in the row); a buy-ahead member plays in a dry-run screen. If a pinned function would need an edit, stop and ask the director. Verify: `cd /srv/research/tokenomics/tokenomics && ../.venv/bin/python -m pytest -q tests/test_gate_v3_fund_rule.py` passes and a `--mode screen --dry-run` on two v3 worlds ends without contract failures
+  - Resources: ≤ 1 core, ≤ 1.5 GB; anything over ~2 min goes to a worker
+- [ ] 14.2 [experiment][remote:ccx53] The full suite, then the timing probe under the rule (`probes/timing_screen_v3.py` on the rebuilt drafts) on one worker; write the measured seconds and the re-sized estimates and stops of 6.1 and 7.1 into sizing.md (design.md R4) and report them to the director before 6.1 starts. Verify: sizing.md holds the probe's numbers under the rule, and both stops are ≤ 40 vCPU-h or the director has been asked
+  - Resources: the largest dedicated x86 type that creates (`ccx53` → `ccx43` → `ccx33`), ≤ 30 min, ≤ 12 vCPU-h, the repo at `/srv/research/tokenomics` on the worker; destroyed after the pull
+
 ## Workflow follow-up
 
 - Each task goes through the cross-harness review (`supervise` / `review-orchestrator`) before it is ticked.

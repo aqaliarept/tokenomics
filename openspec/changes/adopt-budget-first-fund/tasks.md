@@ -19,7 +19,7 @@ language first.
 
 ## 2. The gate's reference under the rule
 
-- [ ] 2.1 [code][local] Done by the director, not the supervisor: revise `/srv/research/tokenomics/openspec/changes/add-gate-v3/` for the rule (design.md D2) and bring the plan and its sizes to the user. Verify: `openspec validate add-gate-v3 --strict` passes and the user has the plan
+- [x] 2.1 [code][local] Done by the director on 2026-11-30 (add-gate-v3 design.md "Revision", tasks 14.1 and 14.2; the user is told in chat, and approves v3 after the screen as before): revise `/srv/research/tokenomics/openspec/changes/add-gate-v3/` for the rule (design.md D2) and bring the plan and its sizes to the user. Verify: `openspec validate add-gate-v3 --strict` passes and the user has the plan
   - Resources: none (planning)
 
 ## Workflow follow-up

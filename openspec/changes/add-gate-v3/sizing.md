@@ -319,3 +319,12 @@ python3 openspec/changes/add-gate-v3/probes/attainability_v3.py routing \
   --worlds-csv experiments/EXP-0051-headroom-atlas-screen/worlds.csv --rho-band 0.28,3.1 \
   --slice choice --floor cut-only
 ```
+
+## Revision 2026-11-30: under the budget-first fund (design.md "Revision", tasks 14.1 and 14.2)
+
+Every number above was measured under today's fund rule and priced an 88-member roster; the draft now has 110
+members (R2) and plays `spend_cutoff`. The pilot (≈ 13.5 vCPU-h billed) and the screen with reductions 1 + 2
+(≈ 18.8) are therefore priors only. Task 14.2 measures the seconds again on the worker and replaces them here;
+each run's stop is 1.5 × its new estimate, counted from job start, and a stop above 40 vCPU-h goes to the user.
+Machine: the largest dedicated x86 type that creates, workers = vCPU. Tranche for 14.2: 12 vCPU-h.
+
