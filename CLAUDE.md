@@ -260,7 +260,7 @@ The system creates a fixed amount of tokens each cycle. Half goes equally to con
 _Avoid_: Minting, printing, generation
 
 **Investment Fund:**
-The half of each cycle's emission that funds all producer purchasing — buying input products for assembly and means of production for investment. Distributed to producers proportionally to their cut-off prices. The sole source of producer-to-producer token flow; producers never spend tokens of their own.
+The half of each cycle's emission that funds all producer purchasing — buying input products for assembly and means of production for investment. Distributed to producers proportionally to their cut-off prices. The sole source of producer-to-producer token flow; producers never spend tokens of their own. A diagnostic world setting `fund_rule` (ADR-0064; set by no gate world or registry) can replace this split: `cutoff_spill` lets the tokens stage 2 left ungranted top up the asks still unmet, and `all_asks` grants every ask whatever the fund holds (a ceiling, never a candidate rule).
 _Avoid_: Reserve, pool, treasury
 
 ### Production

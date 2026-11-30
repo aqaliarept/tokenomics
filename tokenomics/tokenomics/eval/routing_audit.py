@@ -316,7 +316,7 @@ def _jsonable(o: object) -> object:
 # (EXP-0050), dropped from the hash when unset so every earlier pin still reproduces. A new
 # optional field joins this tuple. `shocks` / `demand_drift` predate the pins and stay hashed
 # as null (task 4.4 review; tests/test_world_space.py pins EXP-0050's hashes).
-DIGEST_OMIT_WHEN_UNSET = ("demand_pattern", "order_ttl")
+DIGEST_OMIT_WHEN_UNSET = ("demand_pattern", "order_ttl", "fund_rule")
 
 
 def config_digest(cfg: object) -> str:

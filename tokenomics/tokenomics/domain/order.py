@@ -202,6 +202,17 @@ class Order:
         self.tokens = t
         self.funded = True
 
+    def top_up(self, t: Tokens) -> None:
+        """Add tokens to an order funded earlier in the same fund pass (ADR-0064: stage 3 of `cutoff_spill` and
+        the `all_asks` ceiling). Only before any of its sub-orders cleared an auction, so no burn is touched."""
+        if self.requires_funding():
+            raise RuntimeError("not funded yet")
+        if self.investment_request is None and self.replenishment_request is None:
+            raise RuntimeError("not a producer-funded order")
+        if t <= 0 or self.accepted_qty or self.burnt_tokens:
+            raise RuntimeError(f"top-up of {t} on an order already in play")
+        self.tokens += t
+
     # --- distribution-facing view ---
     def unresolved_quantity(self) -> int:
         """Quantity never accepted by any producer — the only part re-biddable

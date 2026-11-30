@@ -31,7 +31,7 @@ from .common import (
     must_get,
     stream_id,
 )
-from .config import Configuration
+from .config import FUND_RULES, Configuration
 from .shocks import ProducerFacts, ShockEvent, ShockKind, ShockModel, validate_shock_model
 from .consumer import Consumer
 from .order import (
@@ -327,6 +327,76 @@ def _stage1(groups: dict[ProducerId, list[Order]], investment_fund: Tokens
     return budgets
 
 
+@dataclass(frozen=True)
+class FundGrant:
+    """One order's grants in a fund pass under a diagnostic rule (ADR-0064): `stage2` from today's stages 1 and 2,
+    `extra` from stage 3 (`cutoff_spill`) or the ceiling (`all_asks`). Diagnostic record; no agent reads it."""
+
+    order_id: OrderId
+    producer_id: ProducerId
+    priority: int
+    target: Tokens | None
+    stage2: Tokens
+    extra: Tokens
+
+
+def distribute_by_fund_rule(orders: dict[OrderId, Order], investment_fund: Tokens,
+                            priority: dict[OrderId, float] | None, rule: str) -> tuple[FundGrant, ...]:
+    """The fund under a diagnostic rule (ADR-0064, add-fund-rule-diagnostic D1). Stages 1 and 2 are today's
+    `distribute_investment_fund`, unchanged (fund-turn scores still order stage 2). Then:
+
+    - `cutoff_spill`, stage 3: the pool is the fund minus every stage-2 grant (unspent budgets and the stage-1
+      remainder). The asks still below their funding target are filled from it, each up to its target, in one
+      order over all producers: stage 2's priority class (survival first), then creation order; fund-turn scores
+      do not reorder it. A partly funded order is topped up; an order without a target takes no part. Total
+      grants stay within the fund.
+    - `all_asks`, the ceiling: every ask with a target is granted its target whatever the fund holds (tokens
+      beyond the emission are created; never a candidate rule); an ask without a target keeps today's grant.
+    - `cutoff`: today's rule, nothing added.
+
+    Returns one record per ask (orders requiring funding before the pass), in creation order."""
+    if rule not in FUND_RULES:
+        raise ValueError(f"unknown fund rule {rule!r}")
+    asks = [o for o in orders.values() if o.requires_funding()]  # dict order = creation order
+    distribute_investment_fund(orders, investment_fund, priority)
+    stage2 = {o.id: (0 if o.requires_funding() else o.tokens) for o in asks}
+    extra: dict[OrderId, Tokens] = {}
+    if rule == "cutoff_spill":
+        pool = investment_fund - sum(stage2.values())
+        for order in sorted(asks, key=_order_priority):  # stable: creation order within a class
+            if pool <= 0:
+                break
+            target = order.funding_target()
+            if target is None:
+                continue
+            grant = min(target - stage2[order.id], pool)
+            if grant > 0:
+                _grant(order, grant)
+                extra[order.id] = grant
+                pool -= grant
+    elif rule == "all_asks":
+        for order in asks:
+            target = order.funding_target()
+            if target is not None and target - stage2[order.id] > 0:
+                extra[order.id] = target - stage2[order.id]
+                _grant(order, extra[order.id])
+    out = []
+    for o in asks:
+        pid = o.producer_id()
+        assert pid is not None  # only producer-funded orders require funding
+        out.append(FundGrant(o.id, pid, _order_priority(o), o.funding_target(), stage2[o.id],
+                             extra.get(o.id, 0)))
+    return tuple(out)
+
+
+def _grant(order: Order, tokens: Tokens) -> None:
+    """Fund an ask stage 2 left unfunded, or top up one it funded below target."""
+    if order.requires_funding():
+        order.fund(tokens)
+    else:
+        order.top_up(tokens)
+
+
 def product_stream_agents(config: Configuration) -> list[tuple[str, int]]:
     """Restricted product-stream coverage (ADR-0052): the (source, product) pairs a
     source can actually order, in deterministic order. Single source of truth for
@@ -366,6 +436,15 @@ class System:
         self.id_gen = id_gen
         self.cycle_emission: Tokens = config.cycle_emission
         self.order_ttl: int = config.ttl  # task 7.12: the world's order TTL
+        # ADR-0064: a diagnostic fund rule. Unset (= `cutoff`) keeps `start_ordering`, today's path, byte for byte;
+        # another rule runs `_start_ordering_by_rule` in its place (see there why it is not a branch).
+        self.fund_rule: str | None = config.fund_rule
+        if self.fund_rule is not None and self.fund_rule not in FUND_RULES:
+            raise ValueError(f"unknown fund rule {self.fund_rule!r}")
+        # The last fund pass under a rule (stage-2 and extra grants per ask); empty on today's path.
+        self.last_fund_grants: tuple[FundGrant, ...] = ()
+        if self.fund_rule not in (None, "cutoff"):
+            self.start_ordering = self._start_ordering_by_rule  # type: ignore[method-assign]
         self.investment_fund: Tokens = 0
         self.process_sheets = {ps.product: ps for ps in config.process_sheets}
         # each producer owns the recipes for the products it makes (ADR-0029), so it
@@ -627,6 +706,27 @@ class System:
         self.state = SystemState.ORDERING
         # Fresh memo for this ordering phase (see StreamViewCache for why its rows
         # cannot change before complete_cycle).
+        self._stream_view_cache = StreamViewCache()
+
+    def _start_ordering_by_rule(self) -> None:
+        """`start_ordering` under a diagnostic fund rule (ADR-0064): the same steps, with the fund run by
+        `distribute_by_fund_rule`. A copy, not a branch, because `start_ordering` and the fund's stages are pinned
+        by pre-registration v32 (its `fund_trace` fingerprint hashes their source); installed per instance only
+        when a rule is set, so the default path is today's code. Keep the two in step (tests/test_fund_rule.py
+        plays this copy under `cutoff` against `start_ordering`)."""
+        if self.state != SystemState.ORDERS_PLACEMENT:
+            raise WrongStateError()
+        self.last_fund_grants = distribute_by_fund_rule(
+            self.orders, self.investment_fund, self.funding_priority, self.fund_rule or "cutoff")
+        self.funding_priority = {}
+        # Refresh live producer state for ordering agents (see module docstring).
+        self.producer_infos = self._snapshot_producer_infos()
+        for order in self.orders.values():
+            if order.requires_funding():
+                continue  # expired this cycle (unfunded) -> rejected in complete_cycle
+            aid = order.stream_agent_id() if self.product_stream_ordering else order.agent_id()
+            must_get(self.ordering_agents, aid).place_order(order.info())
+        self.state = SystemState.ORDERING
         self._stream_view_cache = StreamViewCache()
 
     def complete_cycle(self) -> CycleResult:

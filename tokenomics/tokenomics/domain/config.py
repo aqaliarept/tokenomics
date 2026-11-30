@@ -17,6 +17,12 @@ from .shocks import ProducerFacts, ShockModel, shock_model_from_dict, validate_s
 
 DEFAULT_ORDER_TTL = 2  # = order.ORDER_TTL (the order lifetime the domain was built on)
 MAX_ORDER_TTL = 10  # the largest TTL a world may set (task 7.12: 4; ADR-0063: 10, a reported limit case)
+# Diagnostic investment-fund rules (ADR-0064, add-fund-rule-diagnostic D1). `cutoff` = today's stages 1 and 2
+# (the default; normalised to unset); `cutoff_spill` adds stage 3 (the tokens stage 2 left ungranted top up the
+# asks still below target); `all_asks` grants every target whatever the fund holds: a ceiling, never a candidate
+# rule. No gate world, registry or roster sets it.
+DEFAULT_FUND_RULE = "cutoff"
+FUND_RULES = ("cutoff", "cutoff_spill", "all_asks")
 
 @dataclass(frozen=True)
 class ProcessSheet:
@@ -244,10 +250,15 @@ class Configuration:
     # None = the default 2 (`order.ORDER_TTL`); an explicit 2 is normalised to None so every
     # default-TTL fingerprint and digest stays unchanged (the field is omitted when unset).
     order_ttl: int | None = None
+    # Investment-fund rule (ADR-0064), a diagnostic setting. None = `cutoff`, today's rule; an explicit
+    # `cutoff` is normalised to None so every default fingerprint and digest stays unchanged (omitted when unset).
+    fund_rule: str | None = None
 
     def __post_init__(self) -> None:
         if self.order_ttl == DEFAULT_ORDER_TTL:
             object.__setattr__(self, "order_ttl", None)
+        if self.fund_rule == DEFAULT_FUND_RULE:
+            object.__setattr__(self, "fund_rule", None)
 
     @property
     def ttl(self) -> int:
@@ -258,6 +269,8 @@ class Configuration:
         """Port of Configuration.Validate."""
         if not (isinstance(self.ttl, int) and 1 <= self.ttl <= MAX_ORDER_TTL):
             raise ValueError(f"order TTL must be an int in [1, {MAX_ORDER_TTL}], got {self.ttl}")
+        if self.fund_rule is not None and self.fund_rule not in FUND_RULES:
+            raise ValueError(f"fund rule must be one of {FUND_RULES}, got {self.fund_rule!r}")
         if self.cycle_emission <= 0:
             raise ValueError(f"cycle emission must be positive, got {self.cycle_emission}")
 
@@ -506,6 +519,8 @@ def load_config(path: str | Path) -> Configuration:
         demand_pattern=_load_pattern(data["demandPattern"]) if "demandPattern" in data else None,
         # optional top-level `orderTtl` (task 7.12); absent -> the default 2.
         order_ttl=data.get("orderTtl"),
+        # optional top-level `fundRule` (ADR-0064, diagnostic); absent -> today's rule.
+        fund_rule=data.get("fundRule"),
     )
     cfg.validate()
     return cfg
