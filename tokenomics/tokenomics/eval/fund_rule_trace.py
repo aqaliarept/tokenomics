@@ -7,8 +7,9 @@ pre-registration v32 and is not edited). It keeps every base cell (`ft_*`) and a
   `System.last_fund_grants` (the rule path's record per ask) and the orders' tokens after the fund:
   `cutoff` a producer's grants <= its stage-1 budget; `cutoff_spill` a producer's stage-2 grants <= its stage-1
   budget, total grants <= the fund, no order above its target, a stage-3 grant only to an order stage 2 left below its
-  target; `all_asks` every order with a target at its target. On today's path (`cutoff`, `last_fund_grants` empty)
-  the stage-2 grant is the order's tokens and the extra grant 0.
+  target; `all_asks` every order with a target at its target; under a new rule a pass with asks but no records is a
+  miss (the rule path records every ask). On today's path (`cutoff`, `last_fund_grants` empty) the stage-2 grant is
+  the order's tokens and the extra grant 0.
 - **The stage-3 / ceiling accounting** (`fr_fund`, JSON; reported only): per cycle the fund, stage-1 budgets, stage-2
   and extra grants, the pool (fund - stage-2 grants), asks still unmet after stage 2 and after the rule, cycles where
   the pool did not cover every unmet ask, tokens granted beyond the fund (`all_asks`), orders topped up / newly funded
@@ -135,6 +136,8 @@ class RuleFundObserver(FundObserver):
         tokens after it, `records` = `System.last_fund_grants` (empty on today's path)."""
         asks = [(pid, o, t) for pid, os in orders.items() for o, t in os]
         rec = {g.order_id: g for g in records}
+        if self.rule != CUTOFF and asks and not records:  # D3.4: the rule path records every ask it saw
+            self._miss(f"cycle {c}: {len(asks)} asks but no fund records (System.last_fund_grants) under {self.rule}")
         if records and set(rec) != {o.id for _, o, _ in asks}:
             self._own(f"cycle {c}: fund records {sorted(map(str, rec))[:4]} != the asks "
                       f"{sorted(str(o.id) for _, o, _ in asks)[:4]}")

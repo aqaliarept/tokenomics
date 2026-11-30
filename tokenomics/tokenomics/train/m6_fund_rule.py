@@ -89,7 +89,7 @@ READ_SEGMENT = ir.READ_SEGMENT
 INVALID, INVALID_EXIT, SIZE_EXIT = ir.INVALID, ir.INVALID_EXIT, ir.SIZE_EXIT
 ERROR_EXIT = 1
 PREREG_V33_PATH = Path(__file__).resolve().parent / "registry" / "m6_prereg_v33.json"
-PREREG_V33_SHA256 = "88c9bb0663f5267b7d12ccb688a757a9db9e35892a238b093307287282afd1da"  # task 1.3 (empty: every real mode refuses)
+PREREG_V33_SHA256 = "41449012793bf39f27767f096089d022d41a3aa928250dec8363843c461d15b8"  # task 1.3; re-frozen after review round 1 (task 1.4)
 PREREG_FORMAT = "m6-prereg-v33"
 
 # D4 (v33 freezes them)
@@ -841,14 +841,15 @@ def arm_readings(rows: Sequence[Mapping[str, Any]], size_of: Mapping[str, int], 
         p = paired_units(at[CUTOFF], at[r])
         out["prize"][r] = {**{k: v for k, v in p.items() if k != "diffs"}, "rule": rule_label(r),
                            "ceiling": r == CEILING, "diagnostic": True}
-        out["guards"][r] = guard_check(at[r], at[CUTOFF], arm)
+        out["guards"][r] = {**guard_check(at[r], at[CUTOFF], arm), "rule": rule_label(r), "ceiling": r == CEILING}
     if at[SPILL]:
         out["cutoff_spill"] = {**spill_reading(out["prize"][SPILL], out["guards"][SPILL]), "diagnostic": True}
     else:
         out["cutoff_spill"] = {"reading": NOT_PLAYED}
     if at[SPILL] and at[ALL_ASKS]:
         gap = paired_units(at[SPILL], at[ALL_ASKS])
-        out["ceiling_gap"] = {k: v for k, v in gap.items() if k != "diffs"}
+        out["ceiling_gap"] = {**{k: v for k, v in gap.items() if k != "diffs"},
+                              "rules": f"{rule_label(ALL_ASKS)} - {SPILL}", "ceiling": True}
         out["binds"] = {**binds_reading(out["prize"][ALL_ASKS], gap), "diagnostic": True}
     else:
         out["binds"] = {"reading": NOT_PLAYED}
@@ -1077,7 +1078,7 @@ def result_skeleton(reading: Mapping[str, Any]) -> str:
                               *[f"- {p}" for p in reading["invalid"]], ""])
     L += ["## Readings (deciding: D4, 12 producers; diagnostic)", "", reading["rule"], "",
           "| arm | prize cutoff_spill (mean, floor, relative) | prize all_asks (ceiling) | guards worse (spill) | "
-          "cutoff_spill | binds |", "|---|---|---|---|---|---|"]
+          "cutoff_spill | binds (from all_asks, a ceiling) |", "|---|---|---|---|---|---|"]
     for a in ARMS:
         x = reading["readings"].get(a, {})
         if x.get("status") != "read":

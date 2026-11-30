@@ -175,6 +175,30 @@ def test_records_not_matching_the_orders_are_a_recorder_problem() -> None:
     assert obs2.own >= 1 and obs2.identity == 0
 
 
+@pytest.mark.parametrize("rule", ["cutoff_spill", "all_asks"])
+def test_asks_without_fund_records_under_a_new_rule_are_an_identity_miss(rule: str) -> None:
+    """Review round 1: the rule path records every ask; a pass with asks but no `last_fund_grants` under a new rule is
+    a D3.4 miss (the run is invalid), not today's path read as stage 2."""
+    _, orders, _ = _pass(rule)
+    asks = {"A": [(orders[1], 70)], "B": [(orders[2], 40)]}
+    obs = _observer(rule)
+    obs.account(1, 1000, {"A": 1000, "B": 1000}, asks, ())  # budgets that bind nothing: only the missing records miss
+    assert obs.identity == 1 and "no fund records" in obs.identity_text[0], obs.identity_text
+    row = {frt.FR_IDENTITY: repr(float(obs.identity)), frt.FR_IDENTITY_TEXT: json.dumps(obs.identity_text)}
+    assert frt.identity_problems(row) and "no fund records" in frt.identity_problems(row)[0]
+    empty = _observer(rule)  # no asks, no records: nothing to record
+    empty.account(1, 100, {}, {}, ())
+    assert empty.identity == 0
+
+
+def test_asks_without_fund_records_under_cutoff_are_todays_path() -> None:
+    _, orders, _ = _pass("cutoff")
+    obs = _observer("cutoff")
+    obs.account(1, 100, ds.funding_budgets(orders, 100),
+                {pid: [(o, o.funding_target()) for o in os] for pid, os in ds.funding_groups(orders).items()}, ())
+    assert obs.identity == 0 and obs.own == 0, (obs.identity_text, obs.own_text)
+
+
 def test_the_base_budget_flag_is_superseded_only_under_a_new_rule() -> None:
     o = frt.RuleFundObserver("cutoff_spill")
     o._problem("cycle 3 p1: granted 50.0 > stage-1 budget 40.0")
@@ -718,6 +742,39 @@ def test_no_reported_table_changes_a_reading() -> None:
     d = _readings(rows, jobs, meta)
     assert d["readings"] == base["readings"] and d["leads_to"] == base["leads_to"]
     assert d["reported"] != base["reported"]
+
+
+def test_every_reading_table_names_the_ceiling() -> None:
+    """Review round 1 (spec: the ceiling is named as such in every table): prize, guards and the ceiling gap carry the
+    rule's label and the ceiling flag; every reported table is keyed by label, never by the bare `all_asks`."""
+    d = _readings(*_synthetic(_units(10.0, 30.0)))
+    assert d["ceiling"] == m.CEILING and "all_asks (ceiling)" in d["rules"]
+    for a in m.ARMS:
+        x = d["readings"][a]
+        for r in m.NEW_RULES:
+            for part in ("prize", "guards"):
+                assert x[part][r]["rule"] == m.rule_label(r) and x[part][r]["ceiling"] is (r == m.CEILING), (part, r)
+        assert x["ceiling_gap"]["ceiling"] is True and x["ceiling_gap"]["rules"] == "all_asks (ceiling) - cutoff_spill"
+
+    def keys(o: Any) -> list[str]:
+        if isinstance(o, dict):
+            return [str(k) for k in o] + [k for v in o.values() for k in keys(v)]
+        if isinstance(o, list):
+            return [k for v in o for k in keys(v)]
+        return []
+
+    rep = d["reported"]
+    assert rep and m.ALL_ASKS not in keys(rep) and "all_asks (ceiling)" in keys(rep)
+    for t in rep.values():
+        for a in m.ARMS:
+            for tab in ("fund", "outbid"):
+                cell = t[tab][a]["all_asks (ceiling)"]
+                assert cell["ceiling"] is True and cell["rule"] == m.ALL_ASKS
+    text = m.result_skeleton(d)
+    assert "binds (from all_asks, a ceiling)" in text and "prize all_asks (ceiling)" in text
+    for line in text.splitlines():
+        if line.startswith("| ") and " all_asks" in line and "ceiling" not in line:
+            raise AssertionError(f"a table line names all_asks without the ceiling: {line}")
 
 
 @pytest.mark.parametrize("spill, ceiling", [(10.0, 30.0), (30.0, 10.0), (0.0, 0.0), (-10.0, -10.0), (2.0, 20.0)])

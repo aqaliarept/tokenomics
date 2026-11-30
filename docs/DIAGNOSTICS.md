@@ -2117,3 +2117,60 @@ _Added 2026-11-29 (add-supply-cause-by-ttl, task 1.5). Check run: EXP-0142 (task
   The fund cross-check fires: the fund's split is a candidate cause, and fund-rule variants as diagnostic arms are
   the next read D5 names. The raw-order-lag sub-branch is not measured by these tables. Nothing is tested, and the
   stacks were built at TTL 2.
+
+## 43. The fund's split starves the intermediate level
+
+_Added 2026-11-30 (add-fund-rule-diagnostic, task 1.4). Check run: EXP pending, task 2.1._
+
+**Problem in plain English.**
+- Each cycle half of the emission goes to the investment fund, which pays for every input and investment order
+  producers place (ADR-0025). Stage 1 splits it across producers in proportion to their cut-off prices; stage 2
+  spends each producer's share on its own orders. Budget a producer does not spend is lost.
+- Cut-off prices differ by chain level: 13–15.5 for final producers, about 1 for intermediate producers, 2.1–2.4
+  for raw producers. So in EXP-0142 (entry 42) final producers received 86% of the fund and spent about a fifth of
+  it, while intermediate producers received 9–10%, spent most of it, and had 46–58% of what they asked left
+  ungranted. Only 24–30% of the fund was spent per cycle while 22–32% of the asks went unmet, and in almost every
+  cycle the unspent budgets would have covered every unmet ask.
+- 30–37% of the intermediate producers' raw-input orders are never funded at 12 producers (46–51% at 42), and a
+  funded raw order is accepted 97–99.9% of the time. So the raw step fails on funding, not capacity, and the slow
+  step EXP-0142 found (the intermediate supplier) may be starved by the split.
+- Nothing recorded says what deliveries would do under another split: EXP-0142 measured today's stacks under
+  today's rule only.
+
+**Discriminating check** (`train/m6_fund_rule.py` + `eval/fund_rule_trace.py`; the world setting `fund_rule`,
+ADR-0064; CLAUDE.md "Fund rule diagnostic"; pinned to v33 `41449012…`; real runs on a Hetzner x86 `ccx33`):
+- Replay EXP-0139's locked selection at TTL 2 (12 producers deciding: 48 worlds × 2 episodes × replicates 0 / 1,
+  horizon 100; 42 producers reported) for the bar `k5_rf5` and the deployed learned stack `f40_v15` (deciding),
+  neither rebuilt, under three fund rules on the same world-episodes: `cutoff` (today's), `cutoff_spill` (today's
+  split, then the tokens nobody was granted fill the asks still unmet) and `all_asks` (every ask granted whatever
+  the fund holds: a ceiling that creates tokens, never a candidate rule).
+- The run is invalid unless every `cutoff` row equals EXP-0139's, every new-rule twin equals its unobserved play,
+  the fund identities hold on every cycle, the copied ordering step the new rules run through equals today's at
+  full horizon, and every row ran under its own rule.
+- Readings per stack at 12 producers, from delivered units: the prize of each rule against `cutoff` (`gains` /
+  `level` / `loses`, floor 3 SE over worlds); `cutoff_spill`'s reading `lever` (gains ≥ 5% with no side-effect
+  guard worse), `minor`, `none` or `harmful`; what binds, from the ceiling: `funding_not_the_limit`,
+  `split_binds` (the spill reaches the ceiling), `size_binds` (asks exceed the fund) or `overfunding_hurts`.
+- Reported beside them: who gets the fund, raw orders never funded, supplier acceptance, the nine cause classes,
+  chain timing, outbidding at the supplier's auction (a topped-up order bids higher), 42 producers.
+- Every reading is diagnostic: the worlds were read by EXP-0139 to EXP-0142, and both stacks were built under
+  today's rule (neither trims its asks to its budget, so the prize is "the same asks, more of them funded").
+
+**Outcome branches** (design.md D6 of add-fund-rule-diagnostic, total by precedence on `f40_v15`; the bar is
+reported beside it; each names a candidate, none is adopted):
+1. **`cutoff_spill` harmful:** the rule stays; the side effect is diagnosed first.
+2. **`cutoff_spill` lever:** the director brings the fund-rule options to the user (a fixed spill rule, an
+   adaptive split, a fund agent) with an ADR, naming what binds beside it. Adoption then needs rebuilt stacks, a
+   read on fresh worlds and the user's decision on the gate's baseline.
+3. **`cutoff_spill` minor or none,** by what binds:
+   - `size_binds`: the asks exceed the fund; the director brings the emission's split and the cost of an input
+     unit to the user.
+   - `split_binds`, `funding_not_the_limit` or `overfunding_hurts`: funding is not what limits these stacks. The
+     located limit left is what producers ask for (EXP-0142: the assembler's blocked inputs within budget and not
+     ordered); the director brings input buying with demand visible upstream to the user.
+4. **Fewer than 2 worlds (`undefined`):** no branch.
+- `overfunding_hurts` is also reported on its own under any reading, with the outbid and investment tables: a
+  larger fund would cost deliveries. The bar and the learned stack disagreeing is reported as such; the stacks
+  having been built under today's rule is the first suspect.
+
+**Outcome:** open (EXP pending, task 2.1).
