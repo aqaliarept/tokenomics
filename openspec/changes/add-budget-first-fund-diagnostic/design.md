@@ -213,6 +213,15 @@ The bar only; 12 producers decide (192 episodes per mechanism), 42 reported (48 
 - Validity as D4 (reference replays equal, digests equal, twins on the first 4 kept worlds per size,
   identities by the query, no failed or missing row). Diagnostic: the worlds were read before.
 
+## Outcome of D9 (director, 2026-11-30, after EXP-0145)
+
+`cap_is_cause`. D1.3 (the planner gets its budget and trims its asks to what it can pay at cost) and ruling 6 (it
+drops an investment that no longer fits) are **withdrawn**: they measured a producer's means at a configured cost
+that is not a price under a mechanism, and they caused EXP-0144's stop. The code stays where v35 and v36 pin it and
+is used by no further run. The mechanism itself is cleared: with the stacks ordering as they do today it reads
+`lever` and `matches_patch` for the bar (EXP-0145) and for the learned stack (EXP-0144, reported), no guard worse.
+The adoption proposal is ADR-0068 (proposed); the user decides.
+
 ## Risks
 
 - **Pinned code.** If the mechanism or the planner's budget cannot be added without editing a pinned function,

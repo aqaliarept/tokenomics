@@ -194,3 +194,20 @@ Files:
 
 The worker's suite and run logs were not pulled; the suite counts above were read on the worker before it was
 deleted.
+
+## Director addendum (2026-11-30)
+
+**Independent check.** Recomputed from this run's `episode_rows.jsonl`, EXP-0144's capped-bar rows and EXP-0143's
+`cutoff` / `cutoff_spill` rows (per world the mean paired difference, the mean over worlds, 3 SE). At 12 producers
+under `spend_cutoff`: uncapped − capped +857.8 (floor 341.5, 48 of 48 worlds ahead); against today's rule +866.7
+(340.5, 48 of 48); against the spill +23.7 (58.5, 21 of 48 ahead: level). Guards against today's rule: deaths 0
+against 2 of 192, run-down +0.031 (floor 0.066), starvation −0.307. At 42: +9,928 / +9,945 / −93.5 (floor 256.6).
+`spend_receipts` at 12: +783 / +835 / −8. Every row carries `bf_cap` = `off` with no capped call.
+
+**Reading.** `cap_is_cause` stands. The stop of EXP-0144 was the planner rule I specified (design.md D1.3 and ruling 6
+of add-budget-first-fund-diagnostic), which measured a producer's means at the configured cost. Under a mechanism
+that spends a budget whole, that cost is neither a price nor a limit: the uncapped bar's asks at cost exceed its
+budget in 17% of its producer-cycles (35% at the intermediate level), those orders carry fewer tokens than their
+cost, and they are delivered. I withdraw the rule. The mechanism equals the spill rule for both stacks and beats
+neither it nor itself by moving prices; what it changes is the structure (a budget known before ordering, floating
+prices). The adoption proposal is `/srv/research/tokenomics/docs/adr/0068-budget-first-fund-adoption.md`.
