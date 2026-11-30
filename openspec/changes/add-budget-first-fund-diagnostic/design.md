@@ -1,0 +1,136 @@
+# Design: add-budget-first-fund-diagnostic
+
+## Context
+
+- The fund today (`domain/system.py`): the fund is half of the emission each cycle; `start_ordering` computes
+  stage-1 budgets among the producers that have asks, by cut-off price, and stage 2 fills each producer's asks
+  up to their funding targets (fixed costs). `cut_off_price` is the lowest accepted price of the cycle.
+- A producer's receipts exist already: `ProducingAgent.funds` is the sum of the tokens of the bids it accepted
+  this cycle.
+- The hand-written planner (`domain/producer_planner.py`) takes a `funding_budget` and spends it in the
+  domain's priority order; `eval/baselines.py` passes the whole fund, "because the current system fund is
+  shared across producers". The learned producer observes the fund's level and its own cut-off price, not a
+  budget (add-fund-rule-diagnostic `notes/1.1.md`).
+- EXP-0143 (`experiments/EXP-0143-m6-fund-rule/`) holds rows for `cutoff` and `cutoff_spill` on EXP-0139's
+  locked selection for both stacks: 192 episodes per arm and rule at 12 producers, 48 at 42. Measured from
+  them (director, 2026-11-30): tokens received by level 77–82% / 8–10% / 10–16% (final / intermediate / raw),
+  asks 52–55% / 40–45% / 3–7%, stage-1 budgets 85–87% / 9–10% / 4–6%.
+- Pre-registrations v32 to v34 pin `System.__init__`, `start_ordering`, the fund's stages and
+  `distribute_by_fund_rule`. ADR-0065's `RecordingSystem` shows the pattern for behaviour that must not touch
+  them: a subclass built by `build_system`.
+
+## D1. The two mechanisms
+
+A diagnostic setting, unset by default and set by no gate world, registry or roster; with it unset every path
+is byte-identical. Nothing v27 to v34 pin is edited; the mechanisms live in a subclass or another unpinned
+path, and every pin test passes.
+
+Common to both:
+
+1. **Budgets at the start of the cycle.** After the emission and before any producing agent acts, every
+   producer gets a budget: budget_i = fund × share_i, integers by the largest-remainder rule, summing to the
+   fund. The budget is readable from the system (`producer_budget(pid)`).
+2. **The budget is spent whole.** At the fund step a producer's budget is spread over its orders that require
+   funding in proportion to their funding targets, by the largest-remainder rule, with no cap at the target.
+   An order without a target takes an equal weight. A producer with no such order leaves its budget unspent.
+   An order that would receive 0 tokens is left unfunded, as today.
+3. **The planner gets its budget.** For the bar, the planner's `funding_budget` is the producer's budget
+   instead of the whole fund, so it trims its asks to what it can pay at cost. The learned stack's
+   observations are unchanged.
+
+The share:
+
+- **`spend_cutoff`** (the original requirement, as the user recalled it): by the cut-off price of the previous
+  round, as each producer holds it today (the price of its last round with an accepted bid). A producer with
+  no price history gets the equal share 1 / N; the producers with a history split the rest in proportion to
+  their cut-off prices. In the first round every producer gets 1 / N. Today's code differs from this in two
+  ways the mechanism removes: it splits among the producers that have asks in the cycle, after the asks, and
+  it gives a producer without history only the rounding remainder once any other producer has a price.
+- **`spend_receipts`**: r_i is an exponential moving average of the tokens producer i received for accepted
+  bids (`funds`), r_i ← 0.5 · r_i + 0.5 · funds_i after each cycle, starting at 0. share_i = 0.10 / N + 0.90 ·
+  r_i / Σ r (the equal split alone while Σ r = 0). Receipts can be zero in a round, unlike a held cut-off
+  price, hence the average and the floor. The two constants are set here once, before any data, and are not
+  tuned.
+
+## D2. Sample, arms, references
+
+- EXP-0139's locked selection at TTL 2, by hash, as EXP-0143 played it: 12 producers, 48 worlds × 2 episodes ×
+  replicates 0 / 1, horizon 100 (deciding); 42 producers, 24 worlds × 2 episodes × replicate 0, horizon 200
+  (reported).
+- Arms: `k5_rf5` (the bar, + MWWk; deciding) and `f40_v15` (reported, outside its training range). Each on
+  its EXP-0139 job path by import, neither rebuilt.
+- Both mechanisms are played with the same draw keys. The references are EXP-0143's recorded rows under `cutoff` and `cutoff_spill`,
+  by hash. A seeded sample of reference jobs (one per size, arm and reference rule: 8 jobs) is replayed and
+  must equal its recorded row.
+
+## D3. Recording
+
+Every job plays as a recording system and writes the event tables of add-event-store, which then carry the
+budgets, grants and receipts of every cycle. No eval-layer observer is attached. A twin without recording on
+replicate 0 of the first 8 kept worlds per size must equal its recorded play. The dataset goes to the bucket
+when it is configured, else to `/srv/research/event-data/` with its manifest committed.
+
+## D4. Validity
+
+A miss makes the run `invalid` (exit 2, no reading):
+
+1. The reference sample equals EXP-0143's rows (D2).
+2. Demand and shock digests of every played row equal those of its two reference rows.
+3. Every twin equals its recorded play.
+4. Every row ran under its job's mechanism, read from the system at reset; a reference replay ran under its rule.
+5. **Mechanism identities** per cycle, by a query over the dataset: budgets sum to the fund; a producer's
+   grants never exceed its budget and equal it when it has an order to fund; each share equals its mechanism's
+   formula recomputed from the recorded accepted bids and prices.
+6. A failed job, an observation or action outside its space, a missing, doubled or foreign row, a dataset file
+   that differs from the manifest.
+
+## D5. Readings (the bar, 12 producers, per mechanism; diagnostic: these worlds were read before)
+
+By EXP-0143's rules: per world the mean over episodes and replicates of the difference in delivered units, the
+mean over worlds, floor 3 SE; guards by the paired 3 SE floor, deaths also by a rise of the death share above
+0.01.
+
+1. **Against today's rule** (mechanism − `cutoff`): `lever` (gains, relative ≥ 0.05, no guard worse than
+   under `cutoff`) / `minor` / `none` / `harmful`.
+2. **Against the spill rule** (mechanism − `cutoff_spill`): `above_patch` (gains) / `matches_patch` (level) /
+   `below_patch` (loses), with the guards against `cutoff_spill` named when worse.
+
+The difference between the two mechanisms (`spend_receipts` − `spend_cutoff`) is reported with its floor. The
+learned stack gets the same tables, marked "outside its training range", and decides nothing.
+
+## D6. Reported, never deciding
+
+From the event store, per arm and size: budget shares by chain level in blocks of 10 cycles (whether and when
+they settle), against EXP-0143's 86 / 9 / 5; tokens received and mean accepted price by level; asks trimmed by
+the planner against the asks under `cutoff_spill`; budget left unspent for want of orders; producers at the
+floor and for how long; at each supplier the accepted and displaced bids by kind (input, investment) and by
+the buyer's level; restoration orders lost to a dearer bid. From the rows: run-down, starvation, deaths, held
+stock, investment rejection, lost units by the routing tracer's reasons; by regime and ρ tercile; per world;
+everything at 42 producers.
+
+## D7. What each reading leads to
+
+- **A mechanism reads `lever` and `matches_patch` or `above_patch`, no guard worse:** the director writes the
+  stage 2 proposal on that mechanism's share (on `spend_cutoff` when both qualify and do not differ beyond the
+  floor: it is the original requirement and needs no new signal); the proposal
+  goes to the user: a decision record reversing "tokens do not cascade upstream", the budget in the producing
+  agent's observations, the fund turn turned into an allocation of the budget over the agent's orders, the
+  share signal, the stacks rebuilt, the gate's reference re-screened. The mechanical form then serves as the
+  default allocation and as the rule-based stack's.
+- **Both read `below_patch`:** spreading by cost loses units the spill rule keeps. The events say which orders lost
+  their place; the user decides between betting on a learned allocation and adopting the spill rule.
+- **Both read `harmful` or have a guard worse:** stop; the side effect is diagnosed from the events first.
+- Whatever the reading, adoption waits for add-fund-rule-confirmation's result as well.
+
+## D8. What the result cannot say
+
+A mechanical allocation says nothing of what a learned one reaches. The stacks were built under today's rule,
+and the learned stack is outside its training range here. The two constants are untuned; a poor result may be
+theirs. The worlds were read before.
+
+## Risks
+
+- **Pinned code.** If the mechanism or the planner's budget cannot be added without editing a pinned function,
+  the implementer stops and asks the director.
+- **Starvation at the floor.** A producer whose receipts stay at zero lives on the floor; D6 reports it.
+- **Oscillating shares.** Receipts arrive in bursts; the average damps them, and D6 shows whether it suffices.
