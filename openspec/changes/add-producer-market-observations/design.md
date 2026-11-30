@@ -120,6 +120,37 @@ columns, because the teachers do not read them, and EXP-0138 found no reproducib
 for input buying. The adoption record therefore has to name, for the user, how the rebuilt stack learns from
 the market view (a teacher that reads it, or a learning signal other than delivered units).
 
+## Rulings (director, 2026-11-30, on the implementer's note `notes/1.1.md`)
+
+Where a ruling differs from the text above, the ruling holds.
+
+1. **A separate builder.** `build_system` is fingerprinted by v35, which has data, so D3's
+   `build_system(..., market_view=True)` is replaced by `domain/market_system.py: build_market_system(...)`,
+   which picks the class as `build_system` does and adds the market view; a test proves both builders make the
+   same consumers. The env reaches it the way a recording reaches `record_events` (a wrapped env builder,
+   designed in task 1.2), with no pinned env code edited.
+2. **Coverage beside the pinned module.** `domain/recording.py` is hashed whole by v34 and v35, so the new
+   attributes are listed in a `MARKET_VIEW_COVERAGE` in the new module with a coverage test, as
+   `BUDGET_FIRST_COVERAGE` does. Every statistic is excluded from the snapshot as derived from recorded flows;
+   task 1.3's parity is what proves it.
+3. **A seventh reason group `unrouted`** (economy level only): a funded order no ordering agent routed before
+   it expired.
+4. **Economy level follows the order, supplier level follows the bid.**
+   - Economy level: an order resolved undelivered is lost whole (orders are delivered whole), in the group of
+     its last failing bid; ordered = delivered + lost + still open.
+   - Supplier level: units routed to the supplier, accepted, completed there, and rejected or failed there by
+     group, counted when it happens. A unit displaced at one supplier and delivered by another is lost at the
+     first supplier and not lost at economy level.
+   - The economy level is not the sum of the supplier levels.
+5. **Delay average:** the first delivery sets it; it changes only in a cycle with a delivery and is held
+   otherwise; the flag marks "none yet". It does not start at 0, which would read as instant delivery.
+6. **Supplier rows:** exactly the producers the buyer's ordering agent may route that product to under the
+   domain's eligibility rule; the buyer itself only if its own order may be routed to it.
+7. **Prices (D2.3, when unblocked)** take the accepted bids' tokens from the suppliers' bid lists before the
+   cycle completes. Added by the director after EXP-0144: beside the market prices, the producer's own last
+   price for the product (tokens per unit its orders carried), so it can place itself against the cut-off.
+   EXP-0144 showed why: a configured cost is not a price once budgets are spent whole.
+
 ## Risks
 
 - **Three opt-in systems compose** (recording, budget-first, market view). Folding them into `System` voids the

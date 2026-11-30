@@ -48,7 +48,7 @@ delivery delay.
 
 #### Scenario: An order loses its supplier's auction on price
 - **WHEN** a producer's input order fits its supplier's capacity but is displaced by dearer bids
-- **THEN** its units are counted as lost in the reason group `price` at economy level and for that supplier
+- **THEN** its units are counted as lost in the reason group `price` for that supplier at once, and at economy level when the order expires undelivered with that bid as its last failure
 
 ### Requirement: Budget and receipts are observed
 The market view SHALL give the producer's budget of the cycle when the fund mechanism sets budgets before
