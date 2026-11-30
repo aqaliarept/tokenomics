@@ -186,6 +186,45 @@ superviser starts this change after that read is reported. Task 0.1 (the environ
 credentials are needed from task 2.1's bucket round trip on. The first consumer is whichever diagnostic
 follows this change: it records events from its first run, with no observer and no twin.
 
+## Prototype findings and rulings (2026-11-30)
+
+Task 0.2 built a working slice on branch `proto/event-store` (cb149773, off 41edb532; `notes/0.2.md`): the
+record, JSON lines → Parquet through DuckDB on local files, replay, and fund accounting in SQL equal to
+`FundObserver` in 80 cells. Measured at 12 producers, hand-written stack, horizon 100: recording adds 16–23%
+to a 0.34–0.53 s episode (about 0.08 s, so about 1% of a learned-stack episode); 90 KB of Parquet per
+episode; replay 0.27–0.37 s per episode, exact on the plain auction and the producer-turn path. The director
+read the prototype's changes to `domain/system.py` (every hook sits behind `self._events is not None`); the
+superviser reran its 20 tests. Not measured: 42 producers, a learned stack, the bucket.
+
+The tasks below harden this branch; they do not rebuild it. Rulings where the prototype met the design:
+
+1. **D1, the fund step.** `start_ordering` is pinned by v32, so a recording system binds
+   `_start_ordering_recorded` on the instance. It calls the pinned method, or the fund rule's copy when a rule
+   is set, and reads budgets, asks and grants around the call; it copies nothing, so it cannot drift. Under a
+   fund rule the grant is recorded as two numbers, stage 2 and extra, from `System.last_fund_grants`.
+2. **D2, the bid key.** `Bid.ordinal` is accepted: key = producer | order | routed cycle | ordinal. The field
+   must not take part in comparison (`field(default=0, compare=False)`), so that a stamped and an unstamped bid
+   never compare differently.
+3. **D2, tables.** Added: `sub_order_outcome_state` and `system_state` (state the first list missed).
+   `turn_decision` is one row per producer-cycle with list columns; a per-bid view sits over it.
+4. **The acceptance-rule path.** Neither current stack uses it (the bar plays the plain auction, the learned
+   stacks the producer turns). It is recorded and stays unchanged, but its decisions are not recorded: an
+   episode on that path is marked `replayable = false` in `episodes`. `acceptance_decision` is built when a
+   stack needs it.
+5. **D3.2, the configuration.** A new table `world_config` holds, per configuration digest, the canonical
+   JSON that `load_config` reads; `episodes` carries the digest. Replay rebuilds the world from that JSON, and
+   a test round-trips configuration → JSON → configuration to an equal digest. `world_producers` and
+   `world_sheets` stay, as views for SQL.
+6. **Telemetry stays.** `telemetry_state` is 44% of the rows but 24 KB per episode; the snapshot is the state,
+   and observations read it. Revisit only if 42 producers show it above half of the bytes.
+7. **Typing and packaging.** `CycleResult.events` gets a union type of the row classes, not `object`.
+   `schema.sql` and `analyses/*.sql` become package data.
+8. **Volume.** About 35 MB for D9's slice, and well under 1 GB for an experiment at 12 producers; the earlier
+   estimate (1–3 GB) was 5–10 times too high. 42 producers are unmeasured.
+
+Order: the fund-rule diagnostic cuts its run commit first; the hardened branch merges into `new-model` after
+that, so the diagnostic's run never includes this code.
+
 ## Risks
 
 - **Overhead.** Building rows in Python may slow episodes; the slice measures it. If over 50% at 42

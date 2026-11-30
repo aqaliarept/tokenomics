@@ -27,4 +27,4 @@ director.
 Machine: one Hetzner x86 `ccx33` (plain `ubuntu-24.04`, one-off cloud-init as EXP-0140, the
 package installed with its `events` extra), tailnet only, a detached
 watchdog on the research VM that pulls the EXP directory and destroys the worker on the exit marker. Data
-volume expected: 0.3 MB per episode at 12 producers, 2–3 MB at 42 (5–10 × EXP-0140's traces): about 150 MB.
+volume: the prototype measured 90 KB of Parquet per episode at 12 producers (42 unmeasured): about 35 MB.

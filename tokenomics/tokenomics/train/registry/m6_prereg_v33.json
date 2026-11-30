@@ -1,0 +1,257 @@
+{
+ "change": "add-fund-rule-diagnostic",
+ "checkpoints_sha256": {
+  "start_models (EXP-0110 artifacts/start_models.pt)": "697d94c08321fffe08cb6a44bfeaba14988da21821cbed502ec78d54fb528d2c",
+  "turn_models (EXP-0126 artifacts/models.pt)": "c62a3ce88befa54754cfe7407aebd0c2b3b12209ec7208d33fa9cf2674cbb2d8"
+ },
+ "checks": [
+  "D3.1 every cutoff row equals its EXP-0139 TTL-2 row on every field but seconds and finished_at and the own fields (st_, ct_, ft_, fr_, fd_)",
+  "D3.2 every new-rule twin (cutoff_spill and all_asks; replicate 0 at 12 producers, the first 8 kept worlds at 42) equals its unobserved play (the same job inside the job, without observers), stage excluded too",
+  "D3.3 demand and shock digests equal across rules, arms and replicates of a world-episode",
+  "D3.4 the fund identities on every cycle, from System.last_fund_grants and the orders' tokens (fr_identity = 0): cutoff a producer's grants <= its stage-1 budget; cutoff_spill a producer's stage-2 grants <= its stage-1 budget, total grants <= the fund, no order above its target, a stage-3 grant only to an order stage 2 left below its target; all_asks every order with a target at its target; and the system's fund rule is the job's",
+  "D3.5 a failed job, an observation or action outside its space, a missing, doubled or foreign row, a row of another horizon or lacking a registered field: invalid",
+  "D3.6 in --mode timing each timing world-episode is also played under cutoff with System._start_ordering_by_rule bound in place of start_ordering (no observer); each such row equals its EXP-0139 TTL-2 row, else timing is invalid (exit 2) and no run follows",
+  "D3.7 every play records the fund rule its system ran under, read from the system right after each reset (fd_rule_in_force; the twin's in fd_twin_rule_in_force; the D3.6 copy play's too): it must equal the job's rule, and be unset on a cutoff job (and on the copy play); a difference (a swap leaked into another job) makes the run invalid (exit 2), in --mode timing too",
+  "an observer's own check failing on a cell (size, arm, rule) drops that observer's tables in that cell only: the supply observer's consistency -> the cause tables, the chain timing recorder's -> the chain timing tables, EXP-0142's fund recorder's (cutoff cells) -> its fund tables, the rule recorder's (records vs the orders' tokens, base checks other than the stage-1 budget one) -> the fund and outbid tables; validity and the readings stay",
+  "on a new-rule cell EXP-0142's fund recorder flags grants above the stage-1 budget by design: its tables are superseded there by the rule recorder's",
+  "real runs on x86 only (host_arch recorded and pinned for a resume)"
+ ],
+ "code_fingerprints": {
+  "chain_timing": "bcc9b525863c94f7ad57d8f2d4d88e8548b15673322739542d6541d6747f7405",
+  "fund_rule": "d8ab155598be9159f4025c0df95046ee6ce6257cb9034691474952811cfbe037",
+  "fund_trace": "f5e6c7cadb0092f7ece5b898581b24a59769d9cd94648e55694e199d2c10b1ac",
+  "jobs": "47cb363c262a064a63c44877c6ba52d864837536cfa4aab2b523faa546ad62ae:c54dc3fe4cd06895a166adb8d51c0bbab610519a6c81aa67854bfde210fbf0e0:7af722562c5e22df7168e18a1ffa1a5c3da87c8188cbbdb79bcfcfc5c17ba7fb",
+  "observer": "9040dc7476b44e2c3b8c535333e1a27edafbcf3988bdcbc361cbb04602e0fc51",
+  "readings": "05822ad261585996175bb21eaf63ac3153f3a4befc3d8707c46c6b9d22dc225a",
+  "reported": "ac084b669fad56f324fdba6f4f978b42f312bd448207bb25d0e603d8764cf1d7",
+  "size_rule": "368b072a461deba9847133f0a7a94e91921c85acdc8eff94fe3c67350ac2bbf5",
+  "validity": "a159efca44049ff9423d5d14f1534e74b622f2a903949d3d454c0cc8bc93de17"
+ },
+ "diagnostic": "Diagnostic only: EXP-0139 to EXP-0142 read these worlds before, so no rule is adopted, or proposed for adoption as measured, from this read; adoption would need rebuilt stacks, a pre-registered read on fresh worlds and the user's decision (spec world-rule-read).",
+ "exit_marker": {
+  "file": "<out-dir>/<mode>.exit",
+  "format": "m6-fund-rule-exit-v1"
+ },
+ "format": "m6-prereg-v33",
+ "formats": {
+  "reading": "m6-fund-rule-reading-v1",
+  "run": "m6-fund-rule-run-v1",
+  "sizes": "m6-fund-rule-sizes-v1",
+  "timing": "m6-fund-rule-timing-v1"
+ },
+ "inputs_sha256": {
+  "EXP-0139 artifacts/run/episode_rows.jsonl": "93413026657723cbc72d94ea7801b0bc9c7e095220ef022026ad561be08f9c2e",
+  "EXP-0139 artifacts/run/selection.json": "a898dd354ae8c69b715ede95d2d4db9df3f0e4960e67f6875954ae67b388eafe",
+  "EXP-0139 artifacts/run/selection_lock.json": "6ed85782b062c1046d3260a8d17d998ed6fd120aad36381f954f3391d52458b4"
+ },
+ "neutrality": {
+  "hosts": [
+   "x86_64",
+   "amd64"
+  ],
+  "own_prefixes": [
+   "st_",
+   "ct_",
+   "ft_",
+   "fr_",
+   "fd_"
+  ],
+  "timing_fields": [
+   "seconds",
+   "finished_at"
+  ],
+  "twin_exclude": [
+   "seconds",
+   "finished_at",
+   "stage"
+  ]
+ },
+ "observers": {
+  "fr_columns": [
+   "fr_fund",
+   "fr_outbid",
+   "fr_identity",
+   "fr_identity_text",
+   "fr_problems",
+   "fr_problem_text",
+   "fr_budget_flags",
+   "fr_rule_seen"
+  ],
+  "fund": "eval.fund_rule_trace.RuleFundObserver (subclass of eval.fund_trace.FundObserver)",
+  "supply": "eval.chain_timing.ChainTimingObserver"
+ },
+ "reading": {
+  "binds_total": "the four labels cover every case; undefined only with fewer than 2 worlds",
+  "d6": {
+   "branches": {
+    "harmful": "the rule stays; the side effect is diagnosed first",
+    "input_buying": "funding is not what limits these stacks; the located limit left is what producers ask for (EXP-0142: the assembler's blocked inputs within budget and not ordered); the director brings input buying with demand visible upstream to the user",
+    "lever": "the director brings the fund-rule options to the user (a fixed spill rule, an adaptive split, a fund agent) with an ADR, and names what binds beside it; adoption then needs rebuilt stacks, a read on fresh worlds and the user's decision on the gate's baseline",
+    "no_branch": "undefined (fewer than 2 worlds): no branch",
+    "size_binds": "the asks exceed the fund; the director brings the emission's split and the cost of an input unit to the user"
+   },
+   "overfunding_note": "overfunding_hurts: tokens beyond the fund lower deliveries, so a larger fund would cost deliveries; read it with the outbid and investment tables",
+   "precedence": [
+    "1. cutoff_spill harmful -> harmful (diagnose the side effect first)",
+    "2. cutoff_spill lever -> lever (fund-rule options to the user, what binds named beside it)",
+    "3. cutoff_spill minor or none, by what binds: size_binds -> size_binds (the emission's split and input cost); split_binds, funding_not_the_limit or overfunding_hurts -> input_buying (what producers ask for)",
+    "4. undefined (fewer than 2 worlds) -> no branch",
+    "overfunding_hurts is also reported on its own under any reading, with the outbid and investment tables"
+   ]
+  },
+  "deciding_arm": "f40_v15",
+  "deciding_rule": "cutoff_spill",
+  "deciding_size": 12,
+  "floor_se": 3.0,
+  "guards": {
+   "death_share_rise": 0.01,
+   "deaths": "worse when the paired per-world difference (R - cutoff) is above its 3 SE floor over worlds, OR when the death share rises by more than 0.01, whichever fires",
+   "exp0139_rule": "worse when strictly above (producer_read._guard_ok): reported beside, never deciding",
+   "floor_se": 3.0,
+   "names": [
+    "deaths",
+    "rundown_share",
+    "starvation_share"
+   ],
+   "note": "Guard rule set by the director's ruling of 2026-11-30, before any full-horizon row and after the horizon-12 dry run had been seen. EXP-0139's rule (worse when strictly above) is reported beside it and never decides: it compared a candidate with the bar, and applied to one stack against itself at 192 episodes it turns on a single episode.",
+   "row_flags": "order_es_validate.row_flags",
+   "rundown_share": "worse when the paired per-world difference (R - cutoff) is above its 3 SE floor over worlds",
+   "starvation_share": "worse when the paired per-world difference (R - cutoff) is above its 3 SE floor over worlds"
+  },
+  "labels": {
+   "binds": [
+    "funding_not_the_limit",
+    "split_binds",
+    "size_binds",
+    "overfunding_hurts",
+    "undefined"
+   ],
+   "cutoff_spill": [
+    "lever",
+    "minor",
+    "none",
+    "harmful",
+    "undefined"
+   ],
+   "prize": [
+    "gains",
+    "level",
+    "loses",
+    "undefined"
+   ]
+  },
+  "lever_line": 0.05,
+  "not_rebuilt": "Both stacks were built under today's rule. Neither trims its asks to its budget, so the prize measured is \"the same asks, more of them funded\"; asks change only through the state funding changes (stock, inbound, blocked reservations, cut-off prices). The learned heads were trained on episodes where a third of the raw orders went unfunded, so adapted stacks may gain more or less. A none does not show that funding is irrelevant to a rebuilt stack (design.md D7).",
+  "outbid_note": "A topped-up or newly funded input order carries more tokens, so its bids price higher at the supplier's auction; part of a rule's prize may come from input bids outbidding consumer, input or investment bids there, not only from more orders being funded (the outbid table).",
+  "reported": "Reported, never deciding (design.md D5): per rule, arm and size the fund tables (share spent, budgets and grants by role, asks unmet, stage-3 grants, cycles where the pool did not cover every unmet ask, tokens beyond the fund under all_asks, cut-off prices by role), EXP-0142's base fund tables on cutoff cells, raw-input orders never funded and the supplier's acceptance (chain timing by recipe level), the nine cause classes and b2 sub-causes, chain timing, the share of consumer orders completed in their placement cycle, held stock, investment rejection, the outbid table, the edge f40_v15 - k5_rf5 under each rule by EXP-0139's rule, EXP-0139's strict guard rule beside the deciding guards, overfunding_hurts on its own, per-world tables, prizes by regime and rho tercile, and everything at 42 producers.",
+  "rule": "design.md D4, at 12 producers, per arm (f40_v15 decides; k5_rf5 is read by the same rules), from delivered units only. (1) Prize of a rule R against cutoff: per world the mean over its episodes x replicates of (units under R - units under cutoff), paired on the same (episode, replicate); the mean over worlds; floor = 3 standard errors over worlds (sample stdev / sqrt n): gains if the mean > floor, loses if < -floor, else level; fewer than 2 worlds: undefined. The relative prize = that mean / the mean over the same worlds of the world-mean units under cutoff. (2) Guards against the same stack under cutoff, from each row's flags (order_es_validate.row_flags: dead, run down, starved), paired per world as in (1): run-down share and starvation share are worse when the paired per-world difference (R - cutoff) is above its 3 SE floor over worlds (mean > 3 SE); deaths are worse when that paired difference is above its 3 SE floor, or when the death share (deaths / paired episodes) rises by more than 0.01, whichever fires. EXP-0139's rule (worse when strictly above, producer_read._guard_ok) is reported beside it and never decides. (3) cutoff_spill: lever if it gains, its relative prize >= 0.05 and no guard is worse; minor if it gains otherwise (the failing condition named); none if level; harmful if it loses; undefined with fewer than 2 worlds. (4) What binds, from all_asks (a ceiling): funding_not_the_limit if all_asks is level or loses against cutoff; else, by all_asks - cutoff_spill (paired, same rule as (1)): split_binds if level (the spill reaches the ceiling), size_binds if it gains (asks exceed what the fund holds), overfunding_hurts if it loses (tokens beyond the fund lower deliveries); undefined only with fewer than 2 worlds. The four labels cover every case. (5) D6 by precedence, per arm (f40_v15 decides; the bar's branch beside it): harmful -> the rule stays, the side effect is diagnosed first; lever -> the fund-rule options to the user, what binds named beside it; minor or none -> by what binds: size_binds -> the emission's split and the cost of an input unit; split_binds, funding_not_the_limit or overfunding_hurts -> what producers ask for (input buying with demand visible upstream); undefined -> no branch. overfunding_hurts is also reported on its own under any reading. Every reading is diagnostic."
+ },
+ "recompute": {
+  "salt": "m6-fund-rule-recompute-v1",
+  "sample": {
+   "12:all_asks": 1,
+   "12:cutoff": 1,
+   "12:cutoff_spill": 1,
+   "42:cutoff_spill": 1
+  }
+ },
+ "rules": {
+  "adr": "ADR-0064",
+  "all_asks": "a ceiling, never a candidate rule: tokens beyond the emission are created",
+  "ceiling": "all_asks",
+  "ceiling_note": "all_asks is a ceiling, not a rule: it grants every ask whatever the fund holds and creates tokens beyond the emission. Its gain over cutoff_spill is what no split of a fund this size can reach.",
+  "deciding": "cutoff_spill",
+  "reference": "cutoff",
+  "stage3_order": "cutoff_spill's stage 3: the pool (fund - every stage-2 grant) fills the asks still below their funding target, each up to its target, in one order over all producers: stage 2's priority class first (survival first), then creation order; fund-turn scores order stage 2 only; an order without a target takes no part; total grants <= the fund",
+  "switch": "_ruled: routing_audit.job_config swapped for the job (restored in a finally); System binds _start_ordering_by_rule when a rule is set; checked per row by D3.7",
+  "values": [
+   "cutoff",
+   "cutoff_spill",
+   "all_asks"
+  ]
+ },
+ "sample": {
+  "arms": [
+   "k5_rf5",
+   "f40_v15"
+  ],
+  "deciding_arm": "f40_v15",
+  "deciding_size": 12,
+  "episodes_per_world": 2,
+  "horizons": {
+   "12": 100,
+   "42": 200
+  },
+  "jobs": "m6_indep_read.learned_jobs on the EXP-0139 selection (EXP-0139's draw keys) at order_ttl 2, once per rule, played by m6_ttl_read.play_ttl_job unchanged; no seed drawn",
+  "kept": {
+   "12": 48,
+   "42": 24
+  },
+  "paths": {
+   "f40_def": "default turns: m6_onpolicy.turn_env with the default fund / accept policies",
+   "f40_v15": "learned turn heads: m6_onpolicy.turn_env with the v15 fund / accept heads",
+   "k5_rf5": "plain auction: m6_imitation._episode_env (side_effect_job, kind monitor_base), no turns"
+  },
+  "replicates": {
+   "12": [
+    0,
+    1
+   ],
+   "42": [
+    0
+   ]
+  },
+  "ttl": 2
+ },
+ "settled_details": [
+  "the rule reaches the world through _ruled: eval.routing_audit.job_config swapped for the job's duration by a wrapper returning replace(cfg, fund_rule=rule), validated; cutoff leaves the original in place; no pinned function is edited",
+  "a row's key = (world, episode, replicate, arm, order_ttl, fd_rule); every row, failure rows too, carries fd_rule",
+  "the twin plays inside the job, first plain then observed, under the same rule; fd_twin_diff must be empty and fd_twin_sha256 equal the stored row's comparable hash",
+  "D3.6: one copy play per size and arm (the timing world-episode, replicate 0, under cutoff), against EXP-0139's row",
+  "the guards' row flags are order_es_validate.row_flags (EXP-0139's definitions: dead, r_end < X r_start, a consumer fill below Y); the paired per-world difference is taken over the (episode, replicate) keys common to R and cutoff, as the prize; a guard's 3 SE clause fires when its mean > 3 SE (a standard error of 0 with a positive mean fires; fewer than 2 worlds never fires); the death share is deaths / paired episodes",
+  "the relative prize's base: the mean over the paired worlds of the world-mean units under cutoff",
+  "D6's branch is read from f40_v15; the bar's branch is reported beside it, with a disagreement flag; a dry-run filter that leaves cutoff_spill or all_asks unplayed reads 'not played', never a branch",
+  "outbid: per supplier role and order kind, accepted and displaced bids with their mean capacity-unit price; a displaced bid is below an input bid when an input bid was accepted in the same auction at a strictly higher price, beside one when any input bid was accepted there; the RESULT skeleton shows investment displaced at the supplier role where investment bids actually land (raw if all go to raw), with the sum over roles",
+  "D3.7's rule in force is read by a read-only reset wrapper on the env either path builds (_rule_read), on every play: the observed play, the twin and the D3.6 copy play",
+  "real_problems also refuses when v32 misses its pin or differs from its code (the observers this read runs on)",
+  "share of consumer orders completed in their placement cycle = completed at lag 0 / (completed + lost + open), from the chain timing recorder",
+  "recompute streams episode_rows.jsonl (rows slimmed of st_producer_cycles, st_producer_cycles_x, trace_capacity_ratio_trace) and replays per arm one job of (12, cutoff), (12, cutoff_spill), (12, all_asks), (42, cutoff_spill) in sha256(salt|key) order",
+  "size: wall = max(CPU-s / 8, longest job); billed = (wall + 145 s) x 8 / 3600 <= (25 - billed so far) / 1.5; cuts 42:twins then 42:whole; floor 12 producers whole with its twins",
+  "the exit marker <out-dir>/<mode>.exit is each mode's last act (0 valid / MATCH, 2 invalid / refused / MISMATCH, 3 no run, 1 uncaught error)"
+ ],
+ "size_rule": {
+  "config": {
+   "setup_seconds": 145.0,
+   "stop_factor": 1.5,
+   "tranche_vcpu_h": 25.0,
+   "workers": 8
+  },
+  "cuts": [
+   "42:twins",
+   "42:whole"
+  ],
+  "default": {
+   "sizes": [
+    12,
+    42
+   ],
+   "twins_42": true
+  },
+  "floor": {
+   "sizes": [
+    12
+   ],
+   "twins_42": false
+  },
+  "per_run_limit_vcpu_h": 40.0
+ },
+ "task": "1.3 (frozen before any data; the read 2.1 runs under it)",
+ "twins": {
+  "12": "replicate 0, every kept world",
+  "42": "the first 8 kept worlds, replicate 0",
+  "rules": [
+   "cutoff_spill",
+   "all_asks"
+  ]
+ }
+}
