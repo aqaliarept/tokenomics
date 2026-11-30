@@ -1,0 +1,120 @@
+# Assumptions and simplifications of the test worlds
+
+Audit of 2026-11-30 (director, at the user's request). Every world the experiments and the gate play comes from
+`build_family_config` (`tokenomics/tokenomics/eval/families.py`), on which `build_world`
+(`eval/world_space.py`) applies its levers. The lists below say what is true of **every** such world.
+
+Sources: the generator and domain code as read on 2026-11-30 (line numbers are of that date), and counts over the
+144 world configurations recorded in EXP-0144's dataset (EXP-0139's selection: 96 worlds at 12 producers, 48 at
+42). "Counted" marks a statement checked on those 144; the rest is from the code.
+
+"Generator" means the configuration format and the domain can already express more, so relaxing it is a change of
+the world generator. "Domain" means the simulation itself cannot express more.
+
+## 1. Structure of production
+
+| Assumption | Value | Fixed by | Where |
+|---|---|---|---|
+| Chain levels | exactly 3 in every world (raw, intermediate, final); counted | generator (`DEPTH = 3`) | eval/families.py:113, 382 |
+| A producer's chain level | each producer sits in one level and makes only that level's products; a third of the producers per level; counted | generator | eval/families.py:408 |
+| Inputs per recipe | raw: none; intermediate and final: exactly one input, quantity 1, from the level directly below; counted (1,872 input edges, all quantity 1) | generator | eval/families.py:385-390 |
+| Shape of the recipes | parallel chains without joins: product i of a level takes product i of the level below | generator | eval/families.py:385-390 |
+| Recipes per product | one; a second is rejected | domain | domain/config.py:291-292 |
+| Capacity types | one per producer and per recipe; one type per chain level (`capacity-0/1/2`), shared by all producers of the level; counted | generator | eval/families.py:383-385, 395 |
+| Capacity per unit of product | 2 to 6 units; counted | generator | eval/families.py:385 |
+| Makers per product (fanout) | 2 or 4 at 12 producers; 2, 4, 7 or 14 at 42; or dense (every producer of a level makes all 4 products); counted | generator | eval/families.py:205-209; eval/world_space.py:83-86 |
+| Strong and weak producers | capacity 80 to 140 or 8 to 20; 60% strong | generator | eval/families.py:376, 397-398 |
+
+## 2. Sizes
+
+| Assumption | Value | Fixed by | Where |
+|---|---|---|---|
+| Producers | 12 or 42 only | generator | eval/world_space.py:78, 201-205 |
+| Products | 12 at 12 producers; 42, or 12 when dense, at 42; counted | generator | eval/families.py:116, 158-160 |
+| Consumers | 3 at 12 producers, 11 at 42, times the consumer lever (0.5 to 8) | generator | eval/families.py:181-183, 441-453 |
+| Gate registries | v1 / v2: `sparse_wide`, fanout 2 only; the v3 draft adds loaded worlds at 12 and wide-choice worlds at 42 | generator | eval/registry.py:88-116 |
+
+## 3. Investments
+
+| Assumption | Value | Fixed by | Where |
+|---|---|---|---|
+| Product an investment needs | restoration, upgrade and inventory expansion of a producer all need the same raw product; counted for restoration and upgrade | generator | eval/families.py:399-419 |
+| Who makes it | raw producers; a raw producer may be its own supplier (a third of all producers; counted); for an intermediate producer the product is also its recipe input (counted) | generator | eval/families.py:399, 408 |
+| Size and time | one unit per investment order; no build time (the effect applies when the order completes, possibly in the same cycle); one investment of each kind at a time | domain | domain/order.py:139-142; domain/system.py:861-866 |
+| Costs | restoration 20 to 50, upgrade 20 to 50, expansion 20 to 40 tokens: constants per producer | generator | eval/families.py:405-419 |
+| Inventory | intermediate and final producers only (limit 20 to 40 units, then expandable); raw producers hold nothing and buy only investments; counted | generator | eval/families.py:410-420 |
+| What is held | bought inputs only; products are made to order, no finished stock | domain | domain/producing_agent.py:217-228 |
+| Degradation | 3 to 7% of max capacity per cycle before the heterogeneity lever (1 to 10% counted); capacity starts at max | generator / domain | eval/families.py:403 |
+
+## 4. Demand
+
+| Assumption | Value | Fixed by | Where |
+|---|---|---|---|
+| What consumers order | final products only, from a window of 2 products (4 when dense) | generator | eval/families.py:212-220, 423-428 |
+| How often | exactly one order per consumer per cycle | domain | domain/consumer.py:74-81 |
+| Tokens on an order | the consumer's whole balance: its equal share of the emission plus refunds, whatever the quantity | domain | domain/consumer.py:74-81 |
+| Reaction | none: demand is a script; a consumer does not react to prices, to failures or to its own unfilled orders | domain | domain/consumer.py |
+| Shapes | cyclic (calm gate worlds), independent draws, drift, burst, moving hit, seasonal, switch | generator | eval/families.py:432-434; eval/world_space.py:88-91 |
+
+## 5. Tokens and the fund
+
+| Assumption | Value | Fixed by | Where |
+|---|---|---|---|
+| Emission | 4,400 per cycle at 12 producers, 15,400 at 42 (counted); not adjusted for the load, the number of consumers or capacity | generator | eval/families.py:186-188 |
+| Split | half to the fund, half to the consumers in equal shares | domain | domain/system.py:711-717 |
+| Carry-over | none: the fund is reset every cycle; a producer keeps nothing of what it is paid | domain | domain/system.py:712; domain/order.py:129-136 |
+| Input cost | `replenish_cost_per_unit` 2 to 6 tokens, a constant per producer | generator | eval/families.py:417 |
+
+## 6. Time
+
+| Assumption | Value | Fixed by | Where |
+|---|---|---|---|
+| Order lifetime | TTL 2 in every world; reservations share it | generator (1 to 10 allowed) | domain/config.py:18-19 |
+| Production | no duration: a bid whose inputs are in stock completes in the cycle it is accepted | domain | domain/producing_agent.py:921-926 |
+| Delivery | no transport; delivered inputs are usable from the next cycle | domain | domain/system.py:872-874 |
+| Horizon | 100 cycles (200 in some reads at 42 producers) | harness | env/aec_env.py:89 |
+| Start | capacity at max, empty inventory, no open orders | domain | domain/producing_agent.py:238-239 |
+
+## 7. Shocks
+
+| Assumption | Value | Fixed by | Where |
+|---|---|---|---|
+| Kinds | capacity hit and producer outage; supply-link cut, demand surge and fund shock are declared and not implemented | domain | domain/shocks.py:34-44 |
+| Profile `shocks-i` | hits: one per 6 producers, 30 to 60% of current capacity; outages: one per 12 producers, 3 to 6 cycles; onsets in cycles 21 to 90 | generator | eval/registry/shock_profiles_v1.json |
+| A hit | lowers current capacity, never max capacity | domain | domain/system.py:540-552 |
+
+## 8. Other
+
+| Assumption | Value | Fixed by | Where |
+|---|---|---|---|
+| Orders | all or nothing: a partly delivered order counts as lost | domain | domain/order.py:285-300 |
+| Population | no producer enters or leaves; the episode ends when a product can no longer be made | domain | domain/system.py:999-1004 |
+| Holding cost | only in the training reward, not in the economy | env | env/aec_env.py:57-81 |
+| Units | integers | domain | domain/common.py |
+
+## What it costs to relax
+
+**The generator only (the domain already supports it):** several capacity types per producer and per recipe;
+recipes with several inputs, input quantities above 1, joins and uneven depth (`config/phase1.json` and
+`eval/fixtures.py` already hold such worlds for tests); more or fewer than 3 chain levels; producers that span
+levels; separate products for restoration, upgrade and expansion, made at other levels; consumers that order
+intermediate products; inventory for raw producers; an order lifetime other than 2; an emission tied to the load.
+
+**New domain code:** production, delivery or investment lead times; finished-goods stock; partial delivery;
+tokens a producer keeps, fund carry-over; consumers that react or place several orders; several recipes per
+product; investment orders above one unit; the three unimplemented shock kinds; producer entry and exit.
+
+## Which of these bear on the present findings
+
+- **Consumer prices carry no preference.** Every consumer spends its whole equal balance on one order, so the
+  price per unit only reflects the order's size. The price signal the fund's split follows starts there.
+- **One input per recipe, no joins.** A producer never waits for one of several inputs; derived demand is a
+  product's demand times one. Coordination across inputs is untested.
+- **Every investment needs one raw product, one unit, at once.** Restoration, upgrade and expansion compete with
+  input orders for the same raw suppliers (EXP-0144: investment bids accepted at about 36 tokens per capacity unit,
+  input bids at about 2.7).
+- **Raw producers buy nothing but investments.** Under the budget-first fund they leave two thirds of their
+  budget unspent (EXP-0144).
+- **No lead times and no finished stock.** The only delay in the chain is the cycle between a delivery and its
+  use, so the order lifetime of 2 against 3 chain levels is the binding calendar (EXP-0141, EXP-0142).
+- **The emission does not follow the load.** Tokens per unit of demand differ between worlds by construction.
