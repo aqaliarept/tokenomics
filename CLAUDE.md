@@ -346,6 +346,14 @@ _Avoid_: Market price, clearing price, minimum price
 The tokens a producing agent received in a cycle for the bids it accepted (`funds`, the sum of the accepted bids' tokens). Under the diagnostic `spend_receipts` mechanism (ADR-0066) an exponential average of them sets the producer's share of the investment fund. Not income or profit: tokens are never accumulated.
 _Avoid_: Revenue, income, earnings, profit
 
+**Entry Price:**
+What one unit of a product would have needed to clear a supplier's last auction: the supplier's held cut-off price (tokens per capacity unit, over all its products) times the capacity units one unit of the product takes, summed over all the recipe's capacity types (ADR-0067). A product's own lowest accepted price can overstate it, because a supplier's capacity is shared by its products.
+_Avoid_: Reserve price, floor price, ask
+
+**Market View:**
+A producing agent's opt-in statistics of the economy it buys from (ADR-0067, `ProducerEntityView.market`, kept only by a system from `build_market_system`): its budget and receipts; per product it can order, prices at economy and supplier level with its own last, lost-on-price and accepted prices; derived demand and downstream stock per product it declares; the outcomes of its own orders by reason group and their delivery delay. It reads only its own state, state written before the producing phase and statistics of earlier cycles; an outage's reason reads `hidden`.
+_Avoid_: Market data, price feed, market state
+
 **Producer Turn:**
 One of a producing agent's two extra decision points per cycle (ADR-0062, opt-in `producer_turns`). The **fund turn** (after the investment phase, before routing) scores the producer's own funding requests, and the fund's stage 2 fills them in score order. The **accept turn** (after the last ordering agent, before production) gives each routed bid an accept bit and a priority, and each carried reservation and pending claim a priority; the domain then runs every claim in one priority order. The domain keeps feasibility, TTL and token accounting. The default turn policies reproduce today's auction and funding order byte for byte.
 _Avoid_: Phase, sub-step, auction step
@@ -359,6 +367,10 @@ _Avoid_: Exchange, marketplace, market
 **Order:**
 A demand for a quantity of a product as a whole, backed by tokens. Capacity and input-product requirements scale with the quantity. Can be a consumer order (from a consumer) or an investment order (from a producing agent). Its remaining lifetime (TTL − cycles played; 0 = its last cycle) is visible to agents: the ordering agent sees it on its order rows, and the producer on every routed sub-order (ADR-0061).
 _Avoid_: Request, demand, task
+
+**Derived Demand:**
+The units of a product that the open consumer orders of the cycle take through the process sheets: for each ordered product, its unresolved quantity times the units of the product one unit of it contains along the recipe paths (ADR-0067). It is visible at every recipe level and is the economy's need, not one producer's share; the number of declaring producers and the units already downstream (held, embodied or in flight) stand beside it.
+_Avoid_: Upstream demand, forecast, requirement
 
 **Demand Drift:**
 A seeded, slowly changing consumer demand schedule (ADR-0055). Between consecutive cycles at most floor(j·N) of the N randomized consumers change their order, where a change of product or of quantity counts as one changed order. The rest repeat their previous order. The env draws it before the episode starts, from the world configuration and the episode seed, on a stream of its own. Without drift, randomized consumers keep per-cycle independent sampling.

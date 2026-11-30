@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from . import metrics
 from .common import CapacityType, CapacityUnitPrice, OrderId, Product, ProducerId
 from .config import ProcessSheet
+from .market_view import ProducerMarketView
 from .order import Order
 from .producing_agent import ProducingAgent
 from .telemetry import EconomyTelemetry
@@ -126,6 +127,9 @@ class ProducerEntityView:
     product_rows: list[ProductRow]
     input_rows: list[InputRow]
     relations: Relations
+    # The market view (ADR-0067), additive: set only by a market-view system (`market_system.build_market_system`);
+    # None everywhere else, so every existing view, feature and policy is unchanged.
+    market: ProducerMarketView | None = None
 
 
 def _open_consumer_qty(all_orders: dict[OrderId, Order]) -> dict[Product, int]:
