@@ -1,0 +1,126 @@
+{
+ "cap": {
+  "off": "eval.baselines.planner_funding_budget -> the whole fund; eval.baselines.fit_investments -> the command as planned (per-job swap of the module attributes, restored in a finally)",
+  "proof": "every row: bf_cap from the calls counted during the job (off in a reading job, on in a capped replay)"
+ },
+ "cautions": [
+  "The uncapped planner asks without regard to its budget, as the learned stack does: its asks can exceed the budget, and those orders carry less than their cost.",
+  "The stacks were built under today's rule; the worlds were read before; every reading is diagnostic.",
+  "A cap that helps or hurts here says nothing of what a learned allocation of the budget reaches."
+ ],
+ "change": "add-budget-first-fund-diagnostic",
+ "code_fingerprints": {
+  "cap": "a6df408cb01128d52a0027a949a5242f79d2260b2453341ea0a1f2b2d8ba4239",
+  "driver": "c2184db445c25df759d72dace3aa100565dab818bc84874e234518970bd7a1dc",
+  "jobs": "1c6632d3894dcd54fc08510c108d4dbce6acd423565043099447b87360df4f26:b07df25820f19c9d2d515f4ea3d61b0f5e93860d94c83b21cb7026e5e483ec21:c308d69c147823cae9fcbb247b9c503efad8439dc393e757f08e52074fe7d996:358a522b33c63455f71795078d21182026036436f7c92a3bf3483bf29224796e",
+  "mechanism": "358a522b33c63455f71795078d21182026036436f7c92a3bf3483bf29224796e",
+  "readings": "0ea2264322f83bd4a852be456a1fac4b0700841a6d386783d2013a54a9515bb6",
+  "reported": "2cacb3b9d14357e16a24fa6497ceb28be029afea38502a869688419587a825e1",
+  "v35_driver": "9f54ef855e19fc3298058540af5fe4d79b35e6c4069c28664d3d627a72dafb7b",
+  "validity": "29a0afc8881c9b1424348610fa2eb864f657d978011d101a8be0fc7b3f65a5a4"
+ },
+ "diagnostic": "Diagnostic only: the worlds were read by EXP-0139 to EXP-0144; the verdict names the cause of EXP-0144's stop, it adopts nothing (design.md D9).",
+ "earlier_pins": {
+  "v29": "7db4208389e967f491ddad9ef389902932f4ae5adcaf9ab849dfe1291e8d31ea",
+  "v33": "41449012793bf39f27767f096089d022d41a3aa928250dec8363843c461d15b8",
+  "v35": "f69557c2075b7d4df862aff2bf89e8f5eed91825f7bea86b15241dce18b54afd"
+ },
+ "format": "m6-prereg-v36",
+ "host": {
+  "arch": [
+   "x86_64",
+   "amd64"
+  ],
+  "engine": "duckdb 1.5.6"
+ },
+ "identities": [
+  "budget_rows",
+  "budgets_not_fund",
+  "no_budget",
+  "over_budget",
+  "not_whole",
+  "asks_mismatch",
+  "split_mismatch",
+  "share_miss",
+  "funds_miss",
+  "cutoff_miss"
+ ],
+ "inputs_sha256": {
+  "EXP-0139 selection.json": "a898dd354ae8c69b715ede95d2d4db9df3f0e4960e67f6875954ae67b388eafe",
+  "EXP-0139 selection_lock.json": "6ed85782b062c1046d3260a8d17d998ed6fd120aad36381f954f3391d52458b4",
+  "EXP-0143 artifacts/run/episode_rows.jsonl": "406724cb10edea8d748820a56af724255696189dcac640938524ce4f42eb68b8",
+  "EXP-0144 artifacts/run/episode_rows.jsonl": "4ac034ba28f7c91277dfe9287b1e87b75dcb658c726ff8cfb03925aa01738cc9",
+  "EXP-0144 artifacts/run/reading.json": "fe84adb3702a77b6b392e7fe6311d162ec1aa8397769b2cdca71d32f318e97ea"
+ },
+ "mechanisms": {
+  "adr": "ADR-0066",
+  "deciding": "spend_cutoff",
+  "values": [
+   "spend_cutoff",
+   "spend_receipts"
+  ]
+ },
+ "question": "design.md D9: is the bar's planner cap (D1.3 + ruling 6), not the mechanism, the cause of EXP-0144's stop?",
+ "reading": {
+  "death_share_rise": 0.01,
+  "floor_se": 3.0,
+  "guards": [
+   "deaths",
+   "rundown_share",
+   "starvation_share"
+  ],
+  "leads_to": {
+   "cap_is_cause": "H1 holds: the stop is the planner rule's, not the mechanism's. The director brings the adoption record to the user with the rule 'a budget prices a producer's orders; a configured cost never caps a quantity', and the budget and price signals of add-producer-market-observations go ahead.",
+   "cap_not_cause": "H2 is the suspect (the split across producers starves the intermediate level): the events of both runs say where the intermediate level loses its inputs.",
+   "cap_partial": "The cap explains part of it: the remaining gap or guard is diagnosed from the events (the split across producers, producers at a small budget).",
+   "undefined": "undefined: no branch."
+  },
+  "lever_line": 0.05,
+  "rule": "design.md D9, the bar k5_rf5 at 12 producers; spend_cutoff decides, spend_receipts reported; EXP-0143's rules unchanged (m6_fund_rule.paired_units / guard_check / spill_reading; paired per world, floor 3 SE over worlds). (1) Cap effect = uncapped - capped (EXP-0144's rows of the same mechanism): gains / level / loses. (2) Uncapped against today's rule (EXP-0143's cutoff rows): lever / minor / none / harmful, guards against cutoff. (3) Uncapped against the spill (EXP-0143's cutoff_spill rows): above_patch / matches_patch / below_patch, guards named. Verdict: cap_is_cause when (1) gains, (3) is matches_patch or above_patch and no guard is worse than under cutoff; cap_partial when (1) gains but (3) is below_patch or a guard is worse; cap_not_cause when (1) is level or loses; undefined when a reading is undefined or not played.",
+  "verdicts": [
+   "cap_is_cause",
+   "cap_partial",
+   "cap_not_cause"
+  ]
+ },
+ "references": {
+  "capped": "EXP-0144's k5_rf5 reading rows of the same mechanism",
+  "replays": "per size the first spend_cutoff world-episode in sha256(salt|key) order, salt m6-fund-budget-first-cap-reference-v1, replayed with the cap on, equal to its EXP-0144 row (2 jobs)",
+  "rules": "EXP-0143's k5_rf5 rows under cutoff and cutoff_spill"
+ },
+ "sample": {
+  "arm": "k5_rf5",
+  "deciding_size": 12,
+  "horizons": {
+   "12": 100,
+   "42": 200
+  },
+  "jobs": "EXP-0144's bar jobs (m6_fund_budget_first.read_jobs, arms k5_rf5), both mechanisms, the same world-episodes, replicates and draw keys; no seed drawn",
+  "kept": {
+   "12": 48,
+   "42": 24
+  },
+  "replicates": {
+   "12": [
+    0,
+    1
+   ],
+   "42": [
+    0
+   ]
+  },
+  "ttl": 2
+ },
+ "stop": {
+  "estimate_vcpu_h": 2.0,
+  "rule": "sizing.md: stop counted from the run's start, enforced by the watchdog",
+  "stop_billed_vcpu_h": 6.0
+ },
+ "task": "3.1 (frozen before any data; task 3.2 runs under it)",
+ "twins": {
+  "cut": "as v35 (D3): a twin difference or a recording failure cuts recording; D4.3 / D4.5 dropped",
+  "played_first": true,
+  "replicate": 0,
+  "worlds_per_size": 4
+ }
+}
