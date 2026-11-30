@@ -25,7 +25,8 @@ Code map (2026-11-29, `tokenomics/tokenomics/`):
 
 ## D1. The domain returns the record; it writes nothing
 
-`System(record_events: bool = False)`. When on, the domain collects frozen dataclasses from a new
+`build_system(..., record_events=True)` returns a `RecordingSystem`, a subclass of `System` (ruling 9 below; the
+first design had a constructor flag). When on, the domain collects frozen dataclasses from a new
 `domain/events.py` in a plain list owned by the system and hands them over in `CycleResult.events` (additive,
 default `()`). The record of cycle t holds everything from `start_cycle(t)` to the end of
 `complete_cycle(t)`, and three kinds of rows:
@@ -221,6 +222,21 @@ The tasks below harden this branch; they do not rebuild it. Rulings where the pr
    `schema.sql` and `analyses/*.sql` become package data.
 8. **Volume.** About 35 MB for D9's slice, and well under 1 GB for an experiment at 12 producers; the earlier
    estimate (1–3 GB) was 5–10 times too high. 42 producers are unmeasured.
+
+9. **A subclass, not a constructor flag** (2026-11-30, after the hardening met v33). Pre-registration v33 pins
+   `System.__init__`, so the flag cannot be added there without re-freezing a read that is running.
+   `RecordingSystem(System)` sets the flag and the list, runs the unchanged constructor (whose first
+   `start_cycle` already records) and then binds `_start_ordering_recorded`, which calls the pinned method or
+   the rule's copy by name: no stored inner function, no closure. `System` itself carries only class
+   defaults (`record_events = False`, `_events = None`). A test holds the pinned functions' sources equal to
+   the fund diagnostic's run commit, and a deep-copied recording system must step apart from the original.
+
+10. **Queries across experiments** (2026-11-30, from the user's question). The bucket keeps every dataset, one
+    per run, and the engine holds nothing: a query sees exactly the datasets it is pointed at. As built, the
+    views attach to one dataset and `episode_id` is only unique inside it. So: `episode_id` becomes a 64-bit
+    hash of the dataset name and the job key (unique across the bucket, stable on a re-run); `episodes` gains
+    a `dataset` column; `attach_views` accepts a list of datasets (or a glob) and unions them. A reading still
+    pins one manifest; a query over several datasets records every manifest's SHA-256 in its result.
 
 Order: the fund-rule diagnostic cuts its run commit first; the hardened branch merges into `new-model` after
 that, so the diagnostic's run never includes this code.
