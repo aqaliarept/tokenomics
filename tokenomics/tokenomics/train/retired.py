@@ -19,24 +19,28 @@ FORMAT = "prereg-retired-v1"
 def record(version: str, path: Path | None = None) -> dict[str, Any] | None:
     """The retirement record of `version`, or None when it is not retired (or the file is missing)."""
     p = RETIRED_PATH if path is None else Path(path)
-    if not p.exists():
+    try:
+        doc = json.loads(p.read_text())
+        rec = doc.get("versions", {}).get(version) if doc.get("format") == FORMAT else None
+    except (OSError, ValueError, AttributeError):  # missing or malformed: no record
         return None
-    doc = json.loads(p.read_text())
-    if doc.get("format") != FORMAT:
-        return None
-    rec = doc.get("versions", {}).get(version)
-    return dict(rec) if rec else None
+    return dict(rec) if isinstance(rec, dict) and rec else None
 
 
-def pin_problems(version: str, prereg_path: Path, pinned_sha256: str | None, path: Path | None = None
+def pin_problems(version: str, prereg_path: Path, pinned_sha256: str | None, driver: str, path: Path | None = None
                  ) -> list[str] | None:
     """None when `version` has no record (the caller runs its ordinary pin check). Else the record's problems: it
-    must name the pinned SHA-256, the frozen file must still hash to it, and it must name the experiment, run commit
-    and decision record."""
+    must name the calling driver (`driver`, its module name), the frozen file and the pinned SHA-256, the frozen file
+    must still hash to it, and it must name the experiment, run commit and decision record."""
     rec = record(version, path)
     if rec is None:
         return None
     p: list[str] = []
+    if rec.get("driver") != driver:
+        p.append(f"{version}: the retirement record names driver {rec.get('driver')!r}, not {driver!r}")
+    if rec.get("prereg_file") != Path(prereg_path).name:
+        p.append(f"{version}: the retirement record names file {rec.get('prereg_file')!r}, not "
+                 f"{Path(prereg_path).name!r}")
     if not pinned_sha256 or rec.get("prereg_sha256") != pinned_sha256:
         p.append(f"{version}: the retirement record names SHA-256 {rec.get('prereg_sha256')}, the driver pins "
                  f"{pinned_sha256}")

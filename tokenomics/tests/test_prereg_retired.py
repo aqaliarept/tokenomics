@@ -86,3 +86,48 @@ def test_the_retired_v36_driver_refuses_every_mode(tmp_path: Path, capsys: pytes
         assert code == cap.INVALID_EXIT and msg in capsys.readouterr().err, mode
         assert json.loads((out / f"{mode}.exit").read_text())["error"] == f"refused: {msg}"
     assert cap.main(["--mode", "freeze", "--exp0144", str(EXP0144), "--exp0143", str(EXP0143)]) == cap.INVALID_EXIT
+
+
+def _with(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: str, **change: str) -> None:
+    doc = json.loads(rt.RETIRED_PATH.read_text())
+    doc["versions"][version].update(change)
+    bad = tmp_path / "retired.json"
+    bad.write_text(json.dumps(doc))
+    monkeypatch.setattr(rt, "RETIRED_PATH", bad)
+
+
+def test_a_record_naming_another_driver_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _with(tmp_path, monkeypatch, "v35", driver="tokenomics.train.m6_fund_rule")
+    assert any("names driver" in p for p in bf.prereg_problems()) and cap.prereg_problems() == []
+
+
+def test_a_record_naming_another_frozen_file_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _with(tmp_path, monkeypatch, "v36", prereg_file="m6_prereg_v35.json")
+    assert any("names file" in p for p in cap.prereg_problems()) and bf.prereg_problems() == []
+
+
+@pytest.mark.parametrize("content", [None, "{not json", json.dumps({"format": "other"})])
+def test_v36_refuses_every_mode_without_a_readable_record(content: str | None, tmp_path: Path,
+                                                          monkeypatch: pytest.MonkeyPatch,
+                                                          capsys: pytest.CaptureFixture[str]) -> None:
+    """Review fix 2: a missing or malformed `retired.json` still refuses, with the fixed fallback message (the code
+    v36 pins is gone, so a dry run would crash)."""
+    path = tmp_path / "retired.json"
+    if content is not None:
+        path.write_text(content)
+    monkeypatch.setattr(rt, "RETIRED_PATH", path)
+    assert rt.record("v36") is None
+    out = tmp_path / "o"
+    code = cap.main(["--mode", "run", "--exp0144", str(EXP0144), "--exp0143", str(EXP0143), "--out-dir", str(out),
+                     "--dry-run"])
+    assert code == cap.INVALID_EXIT and cap.RETIRED_FALLBACK in capsys.readouterr().err
+    assert cap.RETIRED_FALLBACK == rt.refusal("v36", Path(__file__).parents[1] / "tokenomics" / "train" / "registry"
+                                              / "retired.json")
+
+
+def test_a_real_v35_recompute_refuses_before_reading_any_file(tmp_path: Path) -> None:
+    """Review fix 1: no reading.json, no run.json: the refusal, not a traceback."""
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(ValueError, match="v35 is retired"):
+        bf.recompute(empty, exp0143=EXP0143)

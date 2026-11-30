@@ -265,11 +265,11 @@ def test_the_planner_gets_the_whole_fund_under_every_mechanism(mechanism: str) -
     under today's rule, and `fit_investments` is gone."""
     s = build_system(_cfg(mechanism))
     pid = next(iter(s.producing_agents))
-    assert bl.planner_funding_budget(s, pid) is s.investment_fund
+    assert bl.planner_funding_budget(s, pid) == s.investment_fund
     assert not hasattr(bl, "fit_investments")
 
 
-def test_the_bar_asks_past_its_budget_without_the_cap() -> None:
+def test_the_hand_written_stack_asks_past_its_budget_without_the_cap() -> None:
     """End to end on the hand-written stack (k5_rf5 + round robin): with the planner cap gone some producer-cycle's asks
     at cost exceed its budget under each mechanism (EXP-0145: 17% / 8% of producer-cycles at 12 producers); the spread
     still grants each producer its budget whole."""
@@ -277,9 +277,12 @@ def test_the_bar_asks_past_its_budget_without_the_cap() -> None:
         env = _play(_cfg(mechanism, seed=4, regime="shocked"), horizon=30, rec=True)
         budget = {(b.cycle, b.producer): b.budget for b in _rows(env, ev.FundBudgetRow)}
         asked: dict[tuple[int, str], int] = {}
+        granted: dict[tuple[int, str], int] = {}
         for g in _rows(env, ev.FundGrantRow):
             asked[(g.cycle, g.producer)] = asked.get((g.cycle, g.producer), 0) + (g.asked or 0)
+            granted[(g.cycle, g.producer)] = granted.get((g.cycle, g.producer), 0) + (g.granted or 0)
         assert [k for k, v in asked.items() if v > budget[k]], mechanism
+        assert asked and all(granted[k] == budget[k] for k in asked), mechanism  # the budget spent whole
 
 
 # --- golden rows: the edited path equals EXP-0145's swapped path (adopt-budget-first-fund 1.1) ---
@@ -290,6 +293,19 @@ _TIMING = ("seconds", "finished_at", "stage")
 
 def _golden_cases() -> list[tuple[int, str]]:
     return [(int(r["size"]), str(r["mechanism"])) for r in json.loads(GOLDEN.read_text())["rows"]]
+
+
+def test_the_golden_spend_cutoff_rows_were_played_uncapped_and_differ_from_the_capped_play() -> None:
+    """Review fix 4: the cap proof of each `spend_cutoff` golden row, replayed at a6f4bd1b: both replacements called,
+    neither original; the capped play (EXP-0144's planner) of the same job delivers other units."""
+    rows = [r for r in json.loads(GOLDEN.read_text())["rows"] if r["mechanism"] == "spend_cutoff"]
+    assert {r["size"] for r in rows} == {12, 42}
+    for r in rows:
+        p = r["cap_proof"]
+        assert p["bf_cap"] == "off" and p["budget_off"] > 0 and p["fit_off"] > 0
+        assert p["budget_on"] == 0 and p["fit_on"] == 0
+        assert r["capped"]["bf_cap"] == "on" and r["capped"]["units"] != r["row"]["units"]
+        assert "units" in r["capped"]["differs_from_golden_in"]
 
 
 @pytest.mark.parametrize("size, mechanism", _golden_cases())

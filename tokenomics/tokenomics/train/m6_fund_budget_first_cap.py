@@ -525,15 +525,20 @@ def _write_result(out: Path, doc: Mapping[str, Any]) -> None:
 RETIRED_VERSION = "v36"  # ADR-0068 retired v36 (adopt-budget-first-fund D1.2); registry/retired.json
 
 
-def retired_refusal() -> None:
-    """Every mode refuses at HEAD, dry runs included: the cap this ablation switches off no longer exists."""
-    if rt.record(RETIRED_VERSION) is not None:
-        raise ValueError(rt.refusal(RETIRED_VERSION))
+RETIRED_FALLBACK = ("pre-registration v36 is retired (ADR-0068): the code it pins was removed at HEAD. EXP-0145 stays "
+                    "reproducible at its run commit 417ecd4076251878b1f40c63b9046dcbc8f47783; check out "
+                    "417ecd4076251878b1f40c63b9046dcbc8f47783 to reproduce it")
+
+
+def retired_refusal() -> NoReturn:
+    """Every mode refuses at HEAD, dry runs included, whether or not `retired.json` is present and well formed: the
+    cap this ablation switches off no longer exists (a dry run would fail at `bl.fit_investments`)."""
+    raise ValueError(rt.refusal(RETIRED_VERSION) if rt.record(RETIRED_VERSION) is not None else RETIRED_FALLBACK)
 
 
 def prereg_problems() -> list[str]:
     """v36 is retired (ADR-0068): its pin check passes only through its retirement record."""
-    retired = rt.pin_problems(RETIRED_VERSION, PREREG_V36_PATH, PREREG_V36_SHA256)
+    retired = rt.pin_problems(RETIRED_VERSION, PREREG_V36_PATH, PREREG_V36_SHA256, __name__)
     if retired is not None:
         return retired
     try:

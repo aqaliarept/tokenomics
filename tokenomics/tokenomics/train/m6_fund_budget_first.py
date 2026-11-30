@@ -1016,7 +1016,7 @@ RETIRED_VERSION = "v35"  # ADR-0068 retired v35 (adopt-budget-first-fund D1.2); 
 def prereg_problems() -> list[str]:
     """A real run needs the pinned v35 (task 1.3), equal to the code's document. v35 is retired (ADR-0068): its pin
     check passes only through its retirement record, and the real modes refuse (`retired_refusal`)."""
-    retired = rt.pin_problems(RETIRED_VERSION, PREREG_V35_PATH, PREREG_V35_SHA256)
+    retired = rt.pin_problems(RETIRED_VERSION, PREREG_V35_PATH, PREREG_V35_SHA256, __name__)
     if retired is not None:
         return retired
     if not PREREG_V35_SHA256:
@@ -1430,9 +1430,13 @@ def recompute(out_dir: str | Path, *, exp0143: str | Path, dataset_dir: str | Pa
     """Rebuild `reading.json` from `episode_rows.jsonl` (streamed), EXP-0143's rows (streamed) and the dataset (verified
     against the manifest, both queries re-run); MATCH 0, MISMATCH or invalid 2."""
     out = Path(out_dir)
+    try:  # v35 is retired: refuse a real recompute before anything else is read (a missing file included)
+        dry = bool(json.loads((out / RUN_FILE).read_text()).get("dry_run"))
+    except (OSError, ValueError):
+        dry = False
+    retired_refusal(dry)
     recorded = json.loads((out / READING_FILE).read_text())
     pins = json.loads((out / RUN_FILE).read_text())
-    retired_refusal(bool(pins.get("dry_run")))
     cut = json.loads((out / CUT_FILE).read_text()) if (out / CUT_FILE).exists() else None
     try:
         if not pins.get("dry_run"):
