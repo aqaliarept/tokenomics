@@ -47,3 +47,15 @@ choice is reversible. The user:
 
 The plan moved to DuckDB the same day. The ClickHouse scripts of task 0.1 are in git history at commit
 caa2621c if a server is ever wanted.
+
+## 2026-11-30: a prototype, by a cheaper model, through the superviser
+
+Right after the switch to DuckDB the user wrote:
+
+> Делегируй прототип более дешевой можели
+
+> Делегируй скпервизору
+
+Director's reading: build a prototype of this design now, through the superviser thread, with an implementer on
+a cheaper model. The user's earlier order (fund-rule diagnostic first) stands: the prototype runs beside it in
+an isolated worktree and yields the machine to it. Task 0.2.
