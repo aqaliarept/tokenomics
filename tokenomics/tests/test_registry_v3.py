@@ -22,7 +22,7 @@ from tokenomics.eval.registry import (
     REGION_WORLD_COUNTS, REGISTRY_V1, REGISTRY_V2, RESERVE, RESERVES_PER_GROUP, RHO_BAND, SEALED,
     WS_LOADED, WS_WIDE, Exclusion, Registry, ScreeningRecord, WorldEntry, build_worlds_v2,
     draft_worlds_v3, load_registry, record_exclusions, record_headroom, region_entries,
-    region_reserved_seeds, registry_from_dict, save_registry, smoke_variant)
+    region_reserved_seeds, registry_from_dict, save_registry, smoke_variant, with_fund_mechanism)
 from tokenomics.eval.roster import content_hash
 from tokenomics.eval.routing_audit import config_digest
 from tokenomics.eval.shock_profiles import (SHOCKS_I, SHOCKS_I_SMOKE, SMOKE_START_WINDOW,
@@ -57,12 +57,14 @@ def _kinds_key(gens: object) -> list:
 
 def test_v2_entries_carried_over(v3: Registry) -> None:
     """Every frozen v2 entry is in v3 with the same id, seeds, generator ref, status and reserve
-    position, and replays the same configuration (gate-harness "Registry v3 keeps v2 entries")."""
+    position, and replays the same configuration under v3's fund rule (gate-harness "Registry v3
+    keeps v2 entries"; add-gate-v3 R1: v3 is a new world set, its v2 entries play `spend_cutoff`)."""
     frozen = load_registry(REGISTRY_V2)
     for e in frozen.entries:
         got = v3.entry(e.id)
         assert got.to_dict() == e.to_dict()
-        assert config_digest(got.config()) == config_digest(e.config())
+        assert got.config().fund_mechanism == "spend_cutoff" and e.config().fund_mechanism is None
+        assert config_digest(got.config()) == config_digest(with_fund_mechanism(e.config(), "spend_cutoff"))
     legacy = [e for e in v3.entries if e.family not in REGION_FAMILIES]
     assert len(legacy) == len(frozen.entries)
     assert v3.shock_profiles == frozen.shock_profiles and v3.name == "worlds-v3"
@@ -263,9 +265,10 @@ def test_region_family_size_refused(v3: Registry) -> None:
 
 
 def test_region_family_refused_before_v3(v3: Registry) -> None:
-    """A v2 (or v1) registry holding a region entry is refused."""
+    """A v2 (or v1) registry holding a region entry is refused (the entry taken without v3's fund
+    rule, which a v2 registry would refuse first)."""
     v2 = build_worlds_v2()
-    e = _region(v3)[0]
+    e = replace(_region(v3)[0], fund_mechanism=None)
     for name in ("worlds-v2", "worlds-v1"):
         with pytest.raises(ValueError, match="from registry v3 on"):
             replace(v2, name=name, entries=v2.entries + (e,))
@@ -301,8 +304,12 @@ def test_smoke_variant_replays_and_is_test_only(v3: Registry) -> None:
     sm = smoke_variant(e)
     from tokenomics.eval.world_space import point_from_record, world_record
 
-    full = world_record(replace(point_from_record(e.region["record"]),
-                                shock_window=tuple(SMOKE_START_WINDOW)))
+    from tokenomics.eval.routing_audit import config_digest
+
+    point = replace(point_from_record(e.region["record"]), shock_window=tuple(SMOKE_START_WINDOW))
+    full = world_record(point)
+    # add-gate-v3 R1: the config hash is the world's under the registry's fund mechanism
+    full["config_sha256"] = config_digest(with_fund_mechanism(point.config(), v3.fund_mechanism))
     assert sm.region["record"] == full  # the cheap record equals a full re-measure
     assert sm.generator["params"]["shock_profile"] == SHOCKS_I_SMOKE
     assert sm.generator["params"]["shock_window"] == list(SMOKE_START_WINDOW)

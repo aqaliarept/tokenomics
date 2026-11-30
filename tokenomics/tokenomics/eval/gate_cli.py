@@ -61,7 +61,7 @@ from multiprocessing import get_context
 from pathlib import Path
 from typing import Callable, Collection, Mapping, Sequence
 
-from .baselines import ORDERING_BASELINES, PRODUCING_BASELINES, Policy
+from .baselines import ORDERING_BASELINES, PRODUCING_BASELINES, Policy, producing_policy
 from .gate import (
     CALIBRATION_RULE,
     CANDIDATE,
@@ -126,6 +126,7 @@ from .registry import (
     SPLITS,
     WS_WIDE,
     Registry,
+    with_fund_mechanism,
     ReplacementPlan,
     ScreeningRecord,
     WorldEntry,
@@ -168,6 +169,9 @@ BASELINE_PREFIX = "baseline:"
 BLAS_ENV = ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS",
             "NUMEXPR_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
 Job = dict  # one (world, episode, subject, replicate) run; plain data so it pickles
+# add-gate-v3 R1: the episode row's column for the fund mechanism the system ran under, written only
+# on a registry that records one (v3); v1 / v2 rows and files keep today's columns.
+FUND_COLUMN = "fund_mechanism"
 
 
 # --- subject ---
@@ -228,6 +232,8 @@ def build_jobs(worlds: Sequence[WorldEntry], roster: Roster, subject: str | None
         for ep in episodes:
             base = {"world": e.id, "size": e.size, "regime": e.regime, "world_seed": e.world_seed,
                     "generator": e.generator, "episode": ep}
+            if e.fund_mechanism is not None:  # add-gate-v3 R1: the registry's rule (absent on v1 / v2)
+                base["fund_mechanism"] = e.fund_mechanism
             cand: list[Job] = []
             if subject is None:
                 pass
@@ -329,7 +335,8 @@ def _policies(job: Job) -> tuple[Policy, Policy]:
         if "portable" not in _W:
             raise RuntimeError("portable subject requested but no checkpoints were loaded")
         return _W["portable"]
-    return PRODUCING_BASELINES[job["producing"]], ORDERING_BASELINES[job["ordering"]]
+    # add-gate-v3 R2: a roster member may name an extra producer (`baselines.EXTRA_PRODUCING`)
+    return producing_policy(job["producing"]), ORDERING_BASELINES[job["ordering"]]
 
 
 def run_job(job: Job) -> dict[str, str]:
@@ -357,6 +364,7 @@ def _run_job(job: Job) -> dict[str, str]:
         g = job["generator"]
         cfg = REPRODUCERS[g["generator"]](job["world_seed"], **g.get("params", {}))
         cfg.validate()
+        cfg = with_fund_mechanism(cfg, job.get("fund_mechanism"))  # add-gate-v3 R1
         configs[key] = shock_free_twin(cfg) if twin else cfg
     cfg = configs[key]
     horizon = _W["horizon"]
@@ -379,7 +387,14 @@ def _run_job(job: Job) -> dict[str, str]:
     row = row_from_stats(job["world"], job["size"], job["regime"], job["episode"],
                          job["subject"], job["replicate"], env.episode_stats,
                          shock_schedule=schedule)
-    return row_to_dict(row)
+    if "fund_mechanism" not in job:
+        return row_to_dict(row)  # v1 / v2: today's rule, today's row
+    # add-gate-v3 R1: the mechanism the episode's system ran under (built at reset), in the row
+    in_force = getattr(env.system, "fund_mechanism", None)
+    if in_force != job["fund_mechanism"]:
+        raise RuntimeError(f"{job['world']}/{job['episode']}: the system ran under fund mechanism "
+                           f"{in_force!r}, the registry records {job['fund_mechanism']!r}")
+    return {**row_to_dict(row), FUND_COLUMN: str(in_force)}
 
 
 # --- output ---
@@ -388,7 +403,8 @@ def _run_job(job: Job) -> dict[str, str]:
 def _append_row(path: Path, row: Mapping[str, str]) -> None:
     new = not path.exists() or path.stat().st_size == 0
     with path.open("a", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=CSV_COLUMNS, lineterminator="\n")
+        w = csv.DictWriter(fh, fieldnames=CSV_COLUMNS + ((FUND_COLUMN,) if FUND_COLUMN in row else ()),
+                           lineterminator="\n")
         if new:
             w.writeheader()
         w.writerow(row)
@@ -1213,7 +1229,8 @@ def run_screen(
         scope = Registry(name=f"{registry.name}-dry-run", seed_ranges=registry.seed_ranges,
                          entries=tuple(cut(e) for e in (*gate, *extra)),
                          saturation_ceiling=registry.saturation_ceiling,
-                         shock_profiles=registry.shock_profiles)
+                         shock_profiles=registry.shock_profiles,
+                         fund_mechanism=registry.fund_mechanism)
     else:
         scope = registry
     # wave 1: gate worlds (plus every reserve when eager); the pinned grid is wave 1's.
@@ -1382,7 +1399,7 @@ def _sub_registry(scope: Registry, keep: Callable[[WorldEntry], bool]) -> Regist
         return None
     return Registry(name=scope.name, seed_ranges=scope.seed_ranges, entries=entries,
                     saturation_ceiling=scope.saturation_ceiling,
-                    shock_profiles=scope.shock_profiles)
+                    shock_profiles=scope.shock_profiles, fund_mechanism=scope.fund_mechanism)
 
 
 def _apply(scope: Registry, plan: ReplacementPlan) -> dict[str, WorldEntry]:
@@ -1725,7 +1742,7 @@ def screen_outcome_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow
     screened = Registry(name=scope.name, seed_ranges=scope.seed_ranges,
                         entries=tuple(updated.values()), screening=record,
                         saturation_ceiling=scope.saturation_ceiling,
-                        shock_profiles=scope.shock_profiles)
+                        shock_profiles=scope.shock_profiles, fund_mechanism=scope.fund_mechanism)
     screened = record_headroom(screened, plan.headroom1 + plan.headroom2)
     screened = record_exclusions(screened)
     screened = replace(screened, screened_on=screened_on)
@@ -1937,7 +1954,7 @@ def run_screen_v3(
         scope = Registry(name=f"{reg.name}-dry-run", seed_ranges=reg.seed_ranges,
                          entries=tuple(cut(e) for e in (*gate, *extra)),
                          saturation_ceiling=reg.saturation_ceiling,
-                         shock_profiles=reg.shock_profiles)
+                         shock_profiles=reg.shock_profiles, fund_mechanism=reg.fund_mechanism)
         epw = None  # the scope already holds the cut episodes
     else:
         scope, epw = reg, None
@@ -2122,7 +2139,8 @@ def run_probe(
         worlds = [scaled_entry(e, sc) for e in gate]
         scope = Registry(name=f"{registry.name}-probe", seed_ranges=registry.seed_ranges,
                          entries=tuple(worlds), saturation_ceiling=registry.saturation_ceiling,
-                         shock_profiles=registry.shock_profiles)
+                         shock_profiles=registry.shock_profiles,
+                         fund_mechanism=registry.fund_mechanism)
         sub = out / f"scale-{sc:g}"
         grid = job_grid(worlds, episodes_per_world)
         expected = expected_keys(grid, roster, 0)

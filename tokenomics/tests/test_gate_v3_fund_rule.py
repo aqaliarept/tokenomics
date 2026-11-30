@@ -1,0 +1,136 @@
+"""add-gate-v3 14.1 (ADR-0068): a registry may record a fund mechanism; registry v3 records
+`spend_cutoff` and the gate applies it to every job's rebuilt configuration. Registries v1 / v2
+record none and give today's rows; the v3 roster draft's buy-ahead members play."""
+
+from __future__ import annotations
+
+import csv
+import dataclasses
+import json
+from pathlib import Path
+
+import pytest
+
+from tokenomics.eval import gate_cli as g
+from tokenomics.eval.contract import is_failure
+from tokenomics.eval.registry import (
+    V3_FUND_MECHANISM,
+    Registry,
+    load_registry,
+    registry_from_dict,
+)
+from tokenomics.eval.roster import V3_EXTRA_PRODUCING, load_roster
+from tokenomics.eval.routing_audit import config_digest
+
+REPO = Path(__file__).resolve().parents[2]
+DRAFTS = REPO / "openspec" / "changes" / "add-gate-v3" / "drafts"
+PACKAGED = Path(g.__file__).resolve().parent / "registry"
+EXP_0047 = REPO / "experiments" / "EXP-0047-registry-v2-calibration"
+V2_WORLD = "dev-sparse_wide-12-calm-00"
+V2_MEMBER = "entity_planner/proportional"
+
+
+def _v3() -> Registry:
+    return load_registry(DRAFTS / "worlds_v3_draft.json")
+
+
+def _v3_calm_region_12() -> g.WorldEntry:
+    return next(e for e in _v3().entries
+                if e.size == 12 and e.regime == "calm" and e.family in g.REGION_FAMILIES)
+
+
+@pytest.mark.parametrize("version", [1, 2])
+def test_frozen_v1_v2_files_carry_no_mechanism_and_round_trip_byte_identical(version: int) -> None:
+    path = PACKAGED / f"worlds_v{version}.json"
+    text = path.read_text()
+    reg = load_registry(path)
+    assert reg.fund_mechanism is None and "fund_mechanism" not in text
+    assert all(e.fund_mechanism is None for e in reg.entries)
+    assert reg.to_json() == text
+
+
+@pytest.mark.skipif(not (EXP_0047 / "episodes.csv").exists(), reason="EXP-0047 record absent")
+def test_a_v2_world_row_equals_its_recorded_row(tmp_path: Path) -> None:
+    """A dry-run report on one v2 world (horizon 100, a roster member as the baseline subject)
+    gives the EXP-0047 rows byte for byte, with no fund column."""
+    reg = load_registry()
+    e = next(x for x in reg.entries if x.id == V2_WORLD)
+    ep = e.episode_seeds[0]
+    with (EXP_0047 / "episodes.csv").open() as f:
+        recorded = {r["subject"]: r for r in csv.DictReader(f)
+                    if r["world"] == V2_WORLD and r["episode"] == str(ep) and r["replicate"] == "0"}
+    out = tmp_path / "rep"
+    code = g.main(["--mode", "report", "--dry-run", "--subject", f"baseline:{V2_MEMBER}",
+                   "--sizes", "12", "--regimes", "calm", "--max-worlds", "1",
+                   "--episodes-per-world", "1", "--max-members", "1", "--horizon", "100",
+                   "--workers", "1", "--out-dir", str(out)])
+    assert code == 0
+    with (out / "episodes.csv").open() as f:
+        rows = list(csv.DictReader(f))
+    assert g.FUND_COLUMN not in rows[0]
+    by_subject = {r["subject"]: r for r in rows}
+    member = next(m.id for m in load_roster().members)  # --max-members 1: the roster's first
+    assert by_subject[member] == recorded[member]
+    # candidate rows alone carry the schedule and trace (resilience input); the rest is the member's row
+    cand = {**by_subject[g.CANDIDATE], "subject": V2_MEMBER, "shock_schedule": "", "fulfilled_trace": ""}
+    assert cand == recorded[V2_MEMBER]
+
+
+def test_v3_draft_records_spend_cutoff_and_the_region_hashes_carry_it() -> None:
+    reg = _v3()
+    assert reg.fund_mechanism == V3_FUND_MECHANISM == "spend_cutoff"
+    assert json.loads((DRAFTS / "worlds_v3_draft.json").read_text())["fund_mechanism"] == "spend_cutoff"
+    assert all(e.fund_mechanism == "spend_cutoff" for e in reg.entries)
+    e = _v3_calm_region_12()
+    assert e.config().fund_mechanism == "spend_cutoff"
+    assert config_digest(e.config()) != config_digest(dataclasses.replace(e.config(), fund_mechanism=None))
+
+
+def test_a_derived_registry_must_carry_its_sources_mechanism() -> None:
+    reg = _v3()
+    with pytest.raises(ValueError, match="fund mechanism"):
+        Registry(name="worlds-v3-dry-run", seed_ranges=reg.seed_ranges, entries=reg.entries,
+                 saturation_ceiling=reg.saturation_ceiling, shock_profiles=reg.shock_profiles)
+    bad = json.loads(reg.to_json())
+    bad["fund_mechanism"] = "spend_everything"
+    with pytest.raises(ValueError):
+        registry_from_dict(bad)
+
+
+def test_a_v3_job_runs_under_spend_cutoff_read_at_reset() -> None:
+    e = _v3_calm_region_12()
+    roster = load_roster(DRAFTS / "roster_v3_draft.json")
+    job = next(j for j in g.build_jobs([e], roster, None, episodes_per_world=1)
+               if j["subject"] == "entity_planner/round_robin")
+    assert job["fund_mechanism"] == "spend_cutoff"
+    g._worker_init(12, None, None)
+    row = g.run_job(job)
+    assert not is_failure(row) and row[g.FUND_COLUMN] == "spend_cutoff"
+
+
+def test_a_mechanism_not_in_force_is_a_contract_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    e = _v3_calm_region_12()
+    roster = load_roster(DRAFTS / "roster_v3_draft.json")
+    job = next(j for j in g.build_jobs([e], roster, None, episodes_per_world=1)
+               if j["subject"] == "entity_planner/round_robin")
+    monkeypatch.setattr(g, "with_fund_mechanism", lambda cfg, mechanism: cfg)
+    g._worker_init(12, None, None)
+    row = g.run_job(job)
+    assert is_failure(row) and "spend_cutoff" in row["message"]
+
+
+def test_buy_ahead_members_play_in_a_dry_run_v3_screen(tmp_path: Path) -> None:
+    members = [f"{p}/round_robin" for p in V3_EXTRA_PRODUCING] + ["entity_planner/round_robin"]
+    out = tmp_path / "screen"
+    code = g.main(["--mode", "screen", "--dry-run", "--member-waves", "v3",
+                   "--registry", str(DRAFTS / "worlds_v3_draft.json"),
+                   "--roster", str(DRAFTS / "roster_v3_draft.json"), "--members", ",".join(members),
+                   "--sizes", "12", "--max-worlds", "1", "--episodes-per-world", "1",
+                   "--horizon", "12", "--shock-profile", "shocks-i-smoke", "--reserves", "none",
+                   "--workers", "1", "--out-dir", str(out)])
+    assert code in (0, g.HEADROOM_FAILED)  # a 12-cycle scope may fail headroom; never a contract failure
+    assert not (out / g.FAILURES_FILE).exists() or not g.read_failures(out)
+    with (out / "episodes.csv").open() as f:
+        rows = list(csv.DictReader(f))
+    assert {r["subject"] for r in rows} >= {f"{p}/round_robin" for p in V3_EXTRA_PRODUCING}
+    assert {r[g.FUND_COLUMN] for r in rows} == {"spend_cutoff"}

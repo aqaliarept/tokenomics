@@ -54,9 +54,11 @@ PROMOTED_V3 = ("round_robin", "even_split_rotating", "random_whole", "makeable_w
 ROSTER_V3_ORDERING = ROSTER_V2_ORDERING + PROMOTED_V3
 # Producers the v3 draft adds beyond `PRODUCING_BASELINES` (add-gate-v3 task 1.3, user decision
 # "draft now, re-screen later"; the roster holds the strongest known policy): M4's buy-ahead
-# producer at k* = 4 (EXP-0076 / EXP-0077). They live in `baselines.EXTRA_PRODUCING`, so the v1 /
-# v2 drafts (which cross `PRODUCING_BASELINES` only) and every frozen file stay byte-identical.
-V3_EXTRA_PRODUCING = ("entity_planner_buyahead_k4",)
+# producer at k* = 4 (EXP-0076 / EXP-0077) and (add-gate-v3 R2) `entity_planner_buyahead_k5_rf5`,
+# the producer of the hand-written stack in M6's reads. They live in `baselines.EXTRA_PRODUCING`,
+# so the v1 / v2 drafts (which cross `PRODUCING_BASELINES` only) and every frozen file stay
+# byte-identical.
+V3_EXTRA_PRODUCING = ("entity_planner_buyahead_k4", "entity_planner_buyahead_k5_rf5")
 # The pre-screen pilot's roster (add-gate-v3 D3 step 0): `entity_planner` alone, the only
 # producer that has ever set the per-episode best. A dry-run screen input, never a gate roster.
 PILOT_PRODUCING = "entity_planner"
@@ -410,10 +412,10 @@ def build_roster_v2(replicates: int = DEFAULT_REPLICATES) -> Roster:
 
 
 def build_roster_v3(replicates: int = DEFAULT_REPLICATES) -> Roster:
-    """Draft roster v3 (add-gate-v3 D1): every producing baseline (8) plus `V3_EXTRA_PRODUCING`
-    (task 1.3: `entity_planner_buyahead_k4`) × the v2 ordering baselines and the five promoted
-    routers (11) = 99 members, 35 stochastic (239 runs per world-episode at R = 5), unfrozen and
-    unpruned. `obs_stock_aware` × a promoted router runs LEGACY
+    """Draft roster v3 (add-gate-v3 D1, R2): every producing baseline (8) plus `V3_EXTRA_PRODUCING`
+    (task 1.3: `entity_planner_buyahead_k4`; R2: `entity_planner_buyahead_k5_rf5`) × the v2 ordering
+    baselines and the five promoted routers (11) = 110 members, 38 stochastic (262 runs per
+    world-episode at R = 5), unfrozen and unpruned. `obs_stock_aware` × a promoted router runs LEGACY
     (`contract_for`); the routers read `env.system` and emit the raw action both contracts
     decode. The two-wave v3 development screen (D3) prunes and freezes it."""
     return Roster(name="roster-v3", replicates=replicates,

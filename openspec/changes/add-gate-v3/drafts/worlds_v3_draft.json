@@ -1,5 +1,5 @@
 {
- "content_hash": "f6fd52a5da8cb25e6be761e50398b6a0d93b2b404a6844709a39d7358aee2d10",
+ "content_hash": "508f352a72652d33ad07161b46ec90208271b2440d3546d3f247fb566c42e97a",
  "entries": [
   {
    "episode_seeds": [
@@ -1111,7 +1111,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "d565a5c4af79c77a56007a7e18c741f961ea3dbba6851b0c88971bbca43f6122",
+     "config_sha256": "1df1b41eed1e5d1a512f3bb9b2496d67837923cff6e758c6a5a8764ee1332e88",
      "coordinates": {
       "cv_capacity": 0.6434492599821826,
       "cv_cost": 0.11428796427660211,
@@ -1211,7 +1211,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "de270f7be825439822122a43fb3ae62231b146ac72f9cee86bbd937ce8896ec4",
+     "config_sha256": "e274fca1e4b87f4058c760349b1cbf78c4d8d9f60401526282ee0ec4b6a1960f",
      "coordinates": {
       "cv_capacity": 0.5190156162841089,
       "cv_cost": 0.1914620540412687,
@@ -1311,7 +1311,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "3855f3aee8d901607de0ae51d6bb07b1b2f9ba0c74c4e716b2323819d42219a3",
+     "config_sha256": "ffde69a03d950930d2613ee159e1b3db920584ae5c83f413dc69763e427b508c",
      "coordinates": {
       "cv_capacity": 0.202305257071695,
       "cv_cost": 0.22592114051882617,
@@ -1411,7 +1411,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "85fa2795837e10014a590c9ad36a473ba2fce325c9dc54c796e6714813a6d884",
+     "config_sha256": "96398558ebeec0cc5c1bc44033f2aabc2675df1b1173c0fdc1cd0b806e61d299",
      "coordinates": {
       "cv_capacity": 1.0021803606986213,
       "cv_cost": 0.3195748570350865,
@@ -1511,7 +1511,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "b8c9fc079030e9e3f9c23822cf52a427621490829d0030d56a8fcc5c7fc17d5d",
+     "config_sha256": "b23c73b25c20d67ae36e8752762bd0e3ea69f39394d665c55db5a5ed2defccd5",
      "coordinates": {
       "cv_capacity": 0.734977849487854,
       "cv_cost": 0.33071360008496453,
@@ -1611,7 +1611,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "afbec646393259ca90f06978e10ad570b014d482ad49f9c5e251b77660f65c38",
+     "config_sha256": "7df0e277230211b222bb197a90a7f6f0c9307fa1ce3aec1aba62e9f665b8fbbd",
      "coordinates": {
       "cv_capacity": 0.13864310819960524,
       "cv_cost": 0.26616459438274653,
@@ -1711,7 +1711,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "676d785aa27c12514aa87a1cd2f6a4337c22b0c0e5719786a23ce8e85d320cab",
+     "config_sha256": "aded9235f183edd11b0fe6fbfb960cb9a956e3581d6211115fbff2bcf3583070",
      "coordinates": {
       "cv_capacity": 0.3437576776287187,
       "cv_cost": 0.08997888559259551,
@@ -1811,7 +1811,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "bb8bf1747ac25e2b70dceb487427d5e33bb0a74c49622c6d0c6d001f4203950d",
+     "config_sha256": "b1fd8ca9945b0e2a8e1a89d95c6af7296645131e796345ffe27aad225e826f46",
      "coordinates": {
       "cv_capacity": 0.1315281021095554,
       "cv_cost": 0.14726007037394967,
@@ -1919,7 +1919,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "9eb24d2f965dfb4877543e22cde43d4e589d6c940f790726864da7fd3e24b163",
+     "config_sha256": "a6ba8ac3985043412c89f9e0c94fe83a67bdc9d16be5a85ce5137cc06cfba4b7",
      "coordinates": {
       "cv_capacity": 0.15813530336927706,
       "cv_cost": 0.09566137611118168,
@@ -2027,7 +2027,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "88115a9831841603e8de92a4247a7836676501f16d1b80760851abd4a8646c10",
+     "config_sha256": "3d133cd8c334392f767a9b0bb05fb324ddd50ab4e454ff329cc52f6447e5891c",
      "coordinates": {
       "cv_capacity": 0.8477356798629191,
       "cv_cost": 0.11732053549159673,
@@ -2135,7 +2135,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "8007daf703eb2819e9d79ac4d9c8163274c36c28e9ed4a4c99ac0e569a86e0c9",
+     "config_sha256": "3ef63f0deec1a92411a646f44d85ea8378caae6ec8df5ecd2cd5b8a00cbf1879",
      "coordinates": {
       "cv_capacity": 0.46285848132778185,
       "cv_cost": 0.16864438653333869,
@@ -2243,7 +2243,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "41a130e3434ae12b63173ef6f4a3b9dcff695461a30f25b18e64b0e5025c80c8",
+     "config_sha256": "2784e41318f694ba1618aaa6699bc1fb57d14b144387e9a629b55283640cc822",
      "coordinates": {
       "cv_capacity": 0.895190926450649,
       "cv_cost": 0.11531663384551719,
@@ -2351,7 +2351,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "08ea9bc9b2fd5c27e1690b693ca35805a005ffda5faa832fff820b3abc651868",
+     "config_sha256": "f02c2d5ba5c1c6099d732115eaa92d78476d08a9504034f332d13dd66edfa58f",
      "coordinates": {
       "cv_capacity": 0.579473398218019,
       "cv_cost": 0.18703136953578303,
@@ -2459,7 +2459,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "187ee10fd7523180965fe8f9b3b504bf5a30aa4954e3807a267bfdb419aca473",
+     "config_sha256": "67fbeeb7d1c106296ca8d15c00ae1690557233da13118da5880ad3f6f9798096",
      "coordinates": {
       "cv_capacity": 0.5765765887273898,
       "cv_cost": 0.2307809916673349,
@@ -2559,7 +2559,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "db6c1e640404fc1430ed3fac09cba22bcb7bba6955963c4089e0a032fcbcb379",
+     "config_sha256": "d633bb769d2d4f354ea62dd34bb2e850b5af6c8c91cb014c6f3360077fa89d21",
      "coordinates": {
       "cv_capacity": 0.7519152513282495,
       "cv_cost": 0.04678982726773023,
@@ -2689,7 +2689,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "9fde5a01abd6fde9f0fa5f27e7f1c8ef44cb973ba58decbfe210cda75a449aba",
+     "config_sha256": "4c987691e82596754b630552e0a90dd249dc00dc27f3fd57b34d75478938e2e0",
      "coordinates": {
       "cv_capacity": 0.32316735691586423,
       "cv_cost": 0.35104972091980163,
@@ -2819,7 +2819,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "6c4e3cf975d5e2255462674eb70afadcad829c1eab099ae20ed28100ff4a9238",
+     "config_sha256": "b05c882dcc0693ee95ab4fcedaabc844242956b93c40d1fe03fdea4485e79de1",
      "coordinates": {
       "cv_capacity": 0.6508905349535404,
       "cv_cost": 0.4651968228077721,
@@ -2949,7 +2949,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "42d6a9f1ec83099cebc8bbf1c645ea93e5fb96c863162d83c8c02bb43d85e372",
+     "config_sha256": "285ed59e3dc32ae98ed7fd5b3bcaa076de37b1fc80fbbbaa9d967bd4ae50814b",
      "coordinates": {
       "cv_capacity": 0.0,
       "cv_cost": 0.4125166260941473,
@@ -3079,7 +3079,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "f40b17585524a37e424cd4781139c81a4de4f7e3e8fb9f7bbcce6409a653b0ab",
+     "config_sha256": "f8afd87fd04d16677c86c523fc7d87eb18a94bb20e5fe54e4886d3ba4c022a78",
      "coordinates": {
       "cv_capacity": 0.029469385914537276,
       "cv_cost": 0.4141099652475655,
@@ -3209,7 +3209,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "68e4911406a460a36d90ece01a2886945f3f1ec16d775514c11158a99145a72a",
+     "config_sha256": "ea85ca333b30ff2e8e655c94d08f40bd4450029b56aba002a3d521300af717eb",
      "coordinates": {
       "cv_capacity": 0.549855424525875,
       "cv_cost": 0.07934788323487207,
@@ -3339,7 +3339,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "811cc1c43aee160d8952d3474efe9f0425020b14c903166c0957d545bf8f5f52",
+     "config_sha256": "ec875de3e4421adea06887b396bdea82bb3d1dab924b6db2a55b881bb42614f8",
      "coordinates": {
       "cv_capacity": 0.748827682206672,
       "cv_cost": 0.0816940567590678,
@@ -3469,7 +3469,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "8cb1e1e24ea10a8bfcbf5f83f548d6af3e3611cb2abab05ff79a7351cab68a75",
+     "config_sha256": "7aca31f5e1744fc49d6c3f221d408e5ec597c7991c460fa61894987e758adbd4",
      "coordinates": {
       "cv_capacity": 0.1900318108617288,
       "cv_cost": 0.16593419950651714,
@@ -3607,7 +3607,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "f8dd68285e6cb5f8b56b58ef0b79a991cceea277108fee8ef0651905b7864e11",
+     "config_sha256": "dd960359bbb741ecd2d710267fd28b1a10825628665c3cb0a8577b800274b0c2",
      "coordinates": {
       "cv_capacity": 0.21492775728324068,
       "cv_cost": 0.4688279365309529,
@@ -3745,7 +3745,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "2ef53828e811e70ea44ded1460d63f40304526deca98f853dc6dd4ea1505ab33",
+     "config_sha256": "64b3cc6267f9d764e255cbde1ed51bf365773537ddb3c58a5ed30185bdc32bca",
      "coordinates": {
       "cv_capacity": 0.1373428449394998,
       "cv_cost": 0.33535673772962393,
@@ -3883,7 +3883,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "fbf9b06b811288dcc4c48e0e4229f61433fb767b4bb634b30048482af6ade954",
+     "config_sha256": "b31cd8c88fd27fe710b2724c586a64492326c1614ea4af6ee71ebe5eb021afad",
      "coordinates": {
       "cv_capacity": 0.07693611792535665,
       "cv_cost": 0.4749344925518966,
@@ -4021,7 +4021,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "bff7d5be3dfa3e1ec9cdb31a2a6eedfec8155db91a137da5b67326d6995a5866",
+     "config_sha256": "2cfc4310bb4b4677c438707a8ac31d47770523b41799d07db71a86f18aa2b63b",
      "coordinates": {
       "cv_capacity": 0.6463752366711354,
       "cv_cost": 0.05487419599416468,
@@ -4159,7 +4159,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "4696871010531f3be51f0248a45ce653345aaa9e95e25e0ec98d55f59253a463",
+     "config_sha256": "a24579727a3eb95ff85b4525ac54d25177e68059b9880d7554d2a59e8578e3bc",
      "coordinates": {
       "cv_capacity": 0.6416223115596313,
       "cv_cost": 0.5005055814789783,
@@ -4297,7 +4297,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-development",
-     "config_sha256": "7779ea41b3ad287d3aeb2a2e5ca40edb14616550c98b84f4f8ea6f2366ebc062",
+     "config_sha256": "efce862c04f0181e705345edb8f8fa900ec617c709de8526b00c0edf6c201b1d",
      "coordinates": {
       "cv_capacity": 0.5240832723604455,
       "cv_cost": 0.12392699721541886,
@@ -6131,7 +6131,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "360d9fc3f0f11022ccd525aa53cd2fe59764acdffb74bef22b1e44a646c7c719",
+     "config_sha256": "a575bc201330903e35c54b94275f8a374bc2a76946ac05e09bc6883c5e276531",
      "coordinates": {
       "cv_capacity": 0.8677362951746538,
       "cv_cost": 0.44173826832804053,
@@ -6231,7 +6231,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "d8a48691958ab2a648bf5c54bcc4c303add1a7dc8a8036877c150da6982f29ad",
+     "config_sha256": "b2a8131a9555b1088bc8d42c1666b545d93462c7dd007c4856676cf661ff80f3",
      "coordinates": {
       "cv_capacity": 0.19339104821853068,
       "cv_cost": 0.01427991179603297,
@@ -6331,7 +6331,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "7f91583e353721ef3953ef7cee66cf015e8984a8c28b8561ea804d8d5375b6d7",
+     "config_sha256": "e618c00f29f1f882bb422532d6516d9cbcc94010962b8ce7f0060a2034a6bc55",
      "coordinates": {
       "cv_capacity": 0.3311074718384934,
       "cv_cost": 0.094334679149464,
@@ -6431,7 +6431,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "3501336188c9c545d60d076289328dff618363ecd2f3db562060c793d8e9c0c4",
+     "config_sha256": "56bcc483d08445ce700fdb6a71349c80d9290755c966cc6eddaf59eb6b76f512",
      "coordinates": {
       "cv_capacity": 0.19058485396645486,
       "cv_cost": 0.06723818708429098,
@@ -6531,7 +6531,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "2c028cbc36c5a2d415d451a1cc244ac3b137968b83541438cb3104cce0caf7c9",
+     "config_sha256": "73d1ad27f0c310b24af8dcbba537d4e8b96a469f729149179c84794b034c0146",
      "coordinates": {
       "cv_capacity": 0.6741405082785416,
       "cv_cost": 0.3900436414843207,
@@ -6631,7 +6631,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "8f70790b617a02601d1cdeec86d1f2d8174c1b5211dc2dd7df93376512f506c3",
+     "config_sha256": "535b932afda7c873be67a56e6ffe194a19f0295a8c9034e52300b5e845cc0e35",
      "coordinates": {
       "cv_capacity": 0.6472081693885788,
       "cv_cost": 0.07939990302864944,
@@ -6731,7 +6731,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "9ea49c2444a66714e0cad9136513477f8b09f16a3255a2a18bb575bd78a077a0",
+     "config_sha256": "9620f78f570f5819af524393b5945e2c00928e8d36e7c7666e341d77fd79bba2",
      "coordinates": {
       "cv_capacity": 0.590770465152024,
       "cv_cost": 0.04002934810257519,
@@ -6831,7 +6831,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "df417b293b1f44bfae0e121b366836b124e0dc79ea4cf4f93dad31f6d1e9c46f",
+     "config_sha256": "000f8811e0e282c9a76fb9eac58b61ab65bb1c1b4166fdac5e1d9675916bd2aa",
      "coordinates": {
       "cv_capacity": 0.4633981145970815,
       "cv_cost": 0.231391414149626,
@@ -6931,7 +6931,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "da57a53aecdb0cd75f4f3c0df49fb957e25ba42b31547a5c388d15544abf4f82",
+     "config_sha256": "ea0a59845b5967829a886f050fa180da21cff44e1d6688ba13d56a4e6a4e2153",
      "coordinates": {
       "cv_capacity": 0.6540024907638894,
       "cv_cost": 0.21568970144827662,
@@ -7031,7 +7031,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "163efe095cc6d4ef7db9403cf5bc345eff254139f3212838b60a4f7d08de47ea",
+     "config_sha256": "30e84277649c82a4a408b0fe4df052effa49638b267129d4a2ffb5ffdf3c2169",
      "coordinates": {
       "cv_capacity": 0.43877687436027024,
       "cv_cost": 0.40165405893195816,
@@ -7131,7 +7131,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "7d08d54a936fc2d72fc149cb28c481901fcd3474efbf4d0e12bda7fb6ef8815d",
+     "config_sha256": "57c9fe80c15647078132131b1de65c755c09acac68ec61052b9415151263db9a",
      "coordinates": {
       "cv_capacity": 0.5292615157190342,
       "cv_cost": 0.1228073672831036,
@@ -7231,7 +7231,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "882b950a23a0ada40c788fd97a2c676059736432e6966ad10b92d39c232d70f9",
+     "config_sha256": "90bdd729d58cfe6745d83d54bad310c7be7c427731a53bc07b40d1db688b278e",
      "coordinates": {
       "cv_capacity": 0.7592270485986014,
       "cv_cost": 0.11682130450341063,
@@ -7339,7 +7339,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "49166e376cc4c13bf0547bbb40cb09abfc1cd3c8055e211011d771661b5e795f",
+     "config_sha256": "f234f0d27fca8e3684ca4e0cb3f94a94bf41ca8f1102b59892150687c7fb1335",
      "coordinates": {
       "cv_capacity": 0.4896241393224107,
       "cv_cost": 0.2507600747997393,
@@ -7447,7 +7447,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "add618caefb0a79a989bc8a048be3e6810b6ff229ec3f3d57fb536ae5fc43b0d",
+     "config_sha256": "676ec8d42d17dabf26b2762c4c987c5fed92e34505a009f5618b731b8de93bfc",
      "coordinates": {
       "cv_capacity": 0.7169291675258807,
       "cv_cost": 0.23708916295046048,
@@ -7555,7 +7555,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "acb0943ae427883547e2c4197c67e6933761fb452fc3c4688eccdeea47f06b8b",
+     "config_sha256": "ac8a356527737bbff62ed7fb5d74c0896fd3333106279051946dba1039d7e07f",
      "coordinates": {
       "cv_capacity": 0.37408152940384215,
       "cv_cost": 0.02209028622441854,
@@ -7663,7 +7663,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "b495803baace2c57e694474feae59c458bd93d65b1518e56d1cd105231c18031",
+     "config_sha256": "a948b3d5fd912086b97125ba526b438b307ec27170a4ec7a01b878d74bedba9b",
      "coordinates": {
       "cv_capacity": 0.545949227530958,
       "cv_cost": 0.08203207652716563,
@@ -7771,7 +7771,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "8be2ee694b7b8e8c79449c17ea3b60395a9dea586d802bcd16fcc5a6b6c5483b",
+     "config_sha256": "2b8350e8e357cc7f5d04cfe19bfde9bae213c89c71a04849eb2180d1d640fcee",
      "coordinates": {
       "cv_capacity": 0.811298397910233,
       "cv_cost": 0.1426390157925697,
@@ -7879,7 +7879,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "3966f3358909fd257e8d03903d587d924d47dda613be02bd8e762b20a182c703",
+     "config_sha256": "00264aba503353a0e1509427453492d0e198c7ad0e45cbf32aeae06c65758d4b",
      "coordinates": {
       "cv_capacity": 0.18631524932779686,
       "cv_cost": 0.29098674072870967,
@@ -7987,7 +7987,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "a1aa6a8187661f63412e6930bfd266f0e75f338ca9daca48eb3ba2bc8f927a71",
+     "config_sha256": "01334a3d8268b571fbb96c27c80a3fb50755a7992abb30bfdc14d6abf6c3ba2c",
      "coordinates": {
       "cv_capacity": 1.0202026295412054,
       "cv_cost": 0.09887280755978148,
@@ -8095,7 +8095,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "9fdef79a3aa54838eca4d0479d8d0efa25db3025cbf54fcc158e780c2a7545c0",
+     "config_sha256": "107821d5f6e20a8688256e3604148682b17ec84666947152dab1f56fdb7f394e",
      "coordinates": {
       "cv_capacity": 0.2438194257893469,
       "cv_cost": 0.22130635453559167,
@@ -8195,7 +8195,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "d142c57dee3eba8f03a8ae7755cc17a131821e4952233576dd24657db5e24c01",
+     "config_sha256": "c5f102ba2eb4d6f0c022cd3aea8f8ca647cf668f5b2e88662e09c342a51082bd",
      "coordinates": {
       "cv_capacity": 0.19580713252638948,
       "cv_cost": 0.25074075743504093,
@@ -8325,7 +8325,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "4273683ecf6adc94ca9142b6637090a97f9d1fd7d39760c7aba9feb9e6e929a4",
+     "config_sha256": "f0790cb7fce8252edd4c0396c459ee013a56366b41c2d602139ae8d24a6a203e",
      "coordinates": {
       "cv_capacity": 0.3402783633500823,
       "cv_cost": 0.34634768273674754,
@@ -8455,7 +8455,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "c3d59d7a50f4831331327baf853c00ad4d91c01c5e21ab80b9889e20fb6682ac",
+     "config_sha256": "914587a4a10b9f58049cd6701604501c11c4a909df3d3c0282229e70455f213f",
      "coordinates": {
       "cv_capacity": 0.7541774787403811,
       "cv_cost": 0.26414923070706,
@@ -8585,7 +8585,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "1ad284ab9891774f9a8b452667ff784d2f129e44cb3c172ff61a07f0c05afdaf",
+     "config_sha256": "548d053afe86859d4236c8648d77d91b4948de261e0d1caa96e03720f5a82854",
      "coordinates": {
       "cv_capacity": 0.6816997337327299,
       "cv_cost": 0.14075383433984726,
@@ -8715,7 +8715,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "73404798b7d0ae22e9758c46c31210391a575919605fbbfce67720ee267e4561",
+     "config_sha256": "276263d8bb9dc6166cc4c61dd026455eb93f10f1e78f17a2ba62173cf046403d",
      "coordinates": {
       "cv_capacity": 0.07779052357396073,
       "cv_cost": 0.45663661541802136,
@@ -8845,7 +8845,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "d37f12399406cbff38171bbd734985226109eea392c16edc33bd194c06e8a6b0",
+     "config_sha256": "e922edd02bcef14a24e7b86dde938d0633bd92cb8587c0a16e32978bc1ae20c5",
      "coordinates": {
       "cv_capacity": 0.11836081972404484,
       "cv_cost": 0.23930033560885672,
@@ -8975,7 +8975,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "a7039f957180d2a3b43dcb7c837a62cd3bfcabc1369c7e383414a1d9dbf61b61",
+     "config_sha256": "4e192621f10f3dcbd75623e92d4f3f45316d7e0a3929585180448520a402c242",
      "coordinates": {
       "cv_capacity": 0.4227261088325221,
       "cv_cost": 0.04651209735370383,
@@ -9105,7 +9105,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "eeca0432c92ff4f649257158832977e58cdb10adea65beb4357f8d72ce4bf857",
+     "config_sha256": "fa91924f926638710d4b09d26573260c4b291d033902b220f173fa6afe1d274f",
      "coordinates": {
       "cv_capacity": 0.283968557908957,
       "cv_cost": 0.14045801219159199,
@@ -9235,7 +9235,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "583070462916e266f6ef997efbed3819b066f7ca8717f94c2eb56dd42e1cf1ae",
+     "config_sha256": "23f40a35b8b51678d1c5aba9bc7d3afb2e49171e95938250527e421f803669cc",
      "coordinates": {
       "cv_capacity": 0.4457025780705404,
       "cv_cost": 0.25952795084025704,
@@ -9365,7 +9365,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "8a8d71fb162f9bc7bc8554f465cda6381ff15be3976735ab3433a2b5beb9782d",
+     "config_sha256": "0bd3296930f0f8daf03fd7d17f30bc2076e9c5f2edc7bb7a69b9a1b31527e6c2",
      "coordinates": {
       "cv_capacity": 0.06150975351481039,
       "cv_cost": 0.3245743349049237,
@@ -9495,7 +9495,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "a9ca51044252de00d50165cae95e5cb2dfe9e9212a83c8fa6617c1700a59bf86",
+     "config_sha256": "3fcf641add649b45f9eac90dc0d133c8092222a2d73d99cacb20eb16fb8ace52",
      "coordinates": {
       "cv_capacity": 0.7703418719678741,
       "cv_cost": 0.1281376666251332,
@@ -9625,7 +9625,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "e18d302a98efdefe09fd3a9db7387e5beca1c6b0193ae2175fb3c621d7867e17",
+     "config_sha256": "e2608a802a2faae76cfa06063349ca395c70f46b816551782a2718a91ab9ad68",
      "coordinates": {
       "cv_capacity": 0.8125407470157207,
       "cv_cost": 0.28206702841196396,
@@ -9763,7 +9763,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "89873d99920c0e624a0c9237cb98ed3b192015963cf614589a47f6e72317c343",
+     "config_sha256": "a5ad0fdfb569bccf7aa6e02d0f5afde64e880d2af5a5d953699014047aa7a269",
      "coordinates": {
       "cv_capacity": 0.7194110073794935,
       "cv_cost": 0.10882841650000194,
@@ -9901,7 +9901,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "0a600c65b9def9ed9126d4f38a6e9dc747e8127c6100b2b23cef46b1f1651ff1",
+     "config_sha256": "8c75194e1b2fd8d6080c86de5be32c0e54aed4bb3caf502637ad4ad6f3018efa",
      "coordinates": {
       "cv_capacity": 0.5041481702307589,
       "cv_cost": 0.12191418520740899,
@@ -10039,7 +10039,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "fbd0386eb69eeccee8469b6ceac3295f5fc656a4e37b94dc853b6d5730e00e96",
+     "config_sha256": "2ea95f00eac5e71603aa9dc123e52a43eb61cbaf58a672ee5548229350646458",
      "coordinates": {
       "cv_capacity": 0.5162118702160794,
       "cv_cost": 0.16235153174710537,
@@ -10177,7 +10177,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "60c3a1dde81cd01863f70d5ccebee688ed8d47783f890aa01db0f10d09e73dce",
+     "config_sha256": "ce356b2408b3d1c814dde928517ff015937d6c8b6e5218d881f5ce199fd41fde",
      "coordinates": {
       "cv_capacity": 0.01576059883681571,
       "cv_cost": 0.47754252133712227,
@@ -10315,7 +10315,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "870c53a468645726c84085e08173605e8c10d9283b07361c79b0d6865aeaf71c",
+     "config_sha256": "9862945ff450246f21491d85a74325e938e46071bccaf253e3368c4fb2aaf0f9",
      "coordinates": {
       "cv_capacity": 0.3561267828930313,
       "cv_cost": 0.32126955437350024,
@@ -10453,7 +10453,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "e8515c8158ac98324187133daf040901ec9ba8aeefa770c252124ecffe9fa93b",
+     "config_sha256": "dcfb16918513ce03cb9fb1e77507cebdd642301763d16633258482ad220da91c",
      "coordinates": {
       "cv_capacity": 0.641757098744585,
       "cv_cost": 0.35586334982208534,
@@ -10591,7 +10591,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "e04d3b6696f4890598ab8810e0f23f3f26266db440faf7c94c595638b79e5dc9",
+     "config_sha256": "760d8baa90f6143e19615cf5d9972fe3d9360c8e3c229805f6d758f4f98bac57",
      "coordinates": {
       "cv_capacity": 0.16384780587761788,
       "cv_cost": 0.06987759013462777,
@@ -10729,7 +10729,7 @@
     "pool": 128,
     "record": {
      "atlas": "gate-v3-sealed",
-     "config_sha256": "4d769dd69043dbc05eecc489611fc61f1832cd324b7cd5a646e6f8c90e0a91f4",
+     "config_sha256": "48951815abd0d1a4bb7d4e883c70e11bf50692a8d374ea33f1ae8fe5b885ca97",
      "coordinates": {
       "cv_capacity": 0.15342647081398694,
       "cv_cost": 0.08056046771312753,
@@ -10822,6 +10822,7 @@
    "world_seed": 156979593
   }
  ],
+ "fund_mechanism": "spend_cutoff",
  "name": "worlds-v3",
  "saturation_ceiling": 0.95,
  "screening": null,

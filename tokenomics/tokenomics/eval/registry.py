@@ -45,7 +45,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Collection, Iterable, Mapping, Sequence
 
-from ..domain.config import Configuration
+from ..domain.config import FUND_MECHANISMS, Configuration, validate_fund_mechanism
 from .families import (CALM, DENSE, FAMILIES, NEUTRAL_CAPACITY_SCALE, REGIMES, SHOCKED,
                        SPARSE_WIDE, check_capacity_scale)
 from .gate import CANDIDATE, EpisodeRow, Headroom, episode_baseline, world_baseline
@@ -110,6 +110,9 @@ CALM_SCHEDULE_LENGTH = 7
 REGION_CHOICES = {WS_LOADED: ("dense", "sparse_f4"), WS_WIDE: ("sparse_f14",)}
 REGION_POOL = 128
 RHO_BAND = (0.28, 3.1)
+# The fund mechanism of registry v3 (add-gate-v3 R1, ADR-0068): the rule of new world sets. Recorded at
+# registry level and applied to every job's rebuilt configuration; v1 / v2 record none.
+V3_FUND_MECHANISM = "spend_cutoff"
 REGION_WORLD_COUNTS = {
     DEVELOPMENT: {CALM: (4, 3), SHOCKED: (2, 10)},
     SEALED: {CALM: (8, 3), SHOCKED: (4, 10)},
@@ -119,6 +122,16 @@ REGION_WORLD_COUNTS = {
 # by a test without importing the training module), its first 4,096 indices at each size.
 M4_TRAIN_STREAM = "m4-es-train-v1"
 M4_RESERVED_INDICES = 4096
+
+
+def with_fund_mechanism(cfg: Configuration, mechanism: str | None) -> Configuration:
+    """`cfg` under a registry's fund mechanism (add-gate-v3 R1), checked by `validate_fund_mechanism`;
+    `cfg` itself when the registry records none (v1 / v2: today's rule, byte for byte)."""
+    if mechanism is None:
+        return cfg
+    out = replace(cfg, fund_mechanism=mechanism)
+    validate_fund_mechanism(out)
+    return out
 
 
 class RegistryHashMismatch(ValueError):
@@ -151,6 +164,10 @@ class WorldEntry:
     # draw's hypercube pool size and the world record. None (and omitted from the payload, so v1 /
     # v2 hashes are unchanged) on legacy entries.
     region: dict | None = None
+    # The registry's fund mechanism (add-gate-v3 R1), stamped on every entry by `Registry` so that
+    # `config()`, the replay and the gate's jobs see it. Never in the entry's payload (it is the
+    # registry's), and not compared: a v2 entry copied into v3 is the same entry under v3's rule.
+    fund_mechanism: str | None = field(default=None, compare=False)
 
     @property
     def group(self) -> tuple[str, str, int, str]:
@@ -164,7 +181,7 @@ class WorldEntry:
             raise KeyError(f"{self.id}: unknown generator {name!r}")
         cfg = REPRODUCERS[name](self.world_seed, **self.generator.get("params", {}))
         cfg.validate()
-        return cfg
+        return with_fund_mechanism(cfg, self.fund_mechanism)
 
     def to_dict(self) -> dict:
         return {
@@ -283,9 +300,20 @@ class Registry:
     # the frozen registry's own hash differs, since screening writes its record into the file.
     # None on v1 and on unscreened drafts; omitted from the payload then (hash unchanged).
     screened_on: str | None = None
+    # The fund mechanism every world of this registry plays under (add-gate-v3 R1, ADR-0068).
+    # None on v1 / v2 (today's rule) and omitted from the payload then, so their hashes are
+    # unchanged; v3 records `spend_cutoff`.
+    fund_mechanism: str | None = None
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "entries", tuple(sorted(self.entries, key=lambda e: e.id)))
+        carried = {e.fund_mechanism for e in self.entries} - {None}
+        if carried and carried != {self.fund_mechanism}:
+            raise ValueError(f"registry {self.name!r} (fund mechanism {self.fund_mechanism!r}) is "
+                             f"built from entries of a registry under {sorted(carried)}: a derived "
+                             "registry must carry its source's fund mechanism")
+        object.__setattr__(self, "entries", tuple(sorted(
+            (replace(e, fund_mechanism=self.fund_mechanism) for e in self.entries),
+            key=lambda e: e.id)))
         object.__setattr__(self, "seed_ranges", tuple(sorted(self.seed_ranges)))
         self.validate()
 
@@ -303,6 +331,9 @@ class Registry:
         family, an `excluded` entry or a recorded exclusion is refused."""
         if not 0 < self.saturation_ceiling <= 1:
             raise ValueError(f"saturation ceiling must be in (0, 1], got {self.saturation_ceiling}")
+        if self.fund_mechanism is not None and self.fund_mechanism not in FUND_MECHANISMS:
+            raise ValueError(f"registry {self.name!r}: fund mechanism {self.fund_mechanism!r} is "
+                             f"none of {FUND_MECHANISMS}")
         if self.screened_on is not None:
             if self.screening is None or self.version_tag < 2:
                 raise ValueError(f"registry {self.name!r}: screened_on is recorded only on a "
@@ -694,7 +725,8 @@ class Registry:
             "screening": None if self.screening is None else self.screening.to_dict(),
             "saturation_ceiling": self.saturation_ceiling,
         } | ({} if self.shock_profiles is None else {"shock_profiles": self.shock_profiles}) | (
-            {} if self.screened_on is None else {"screened_on": self.screened_on})
+            {} if self.screened_on is None else {"screened_on": self.screened_on}) | (
+            {} if self.fund_mechanism is None else {"fund_mechanism": self.fund_mechanism})
 
     @property
     def version(self) -> str:
@@ -724,6 +756,7 @@ def registry_from_dict(d: dict) -> Registry:
         saturation_ceiling=d["saturation_ceiling"],
         shock_profiles=d.get("shock_profiles"),
         screened_on=d.get("screened_on"),
+        fund_mechanism=d.get("fund_mechanism"),
     )
     if reg.version != recorded:
         raise RegistryHashMismatch(
@@ -902,7 +935,7 @@ def _rho(cfg: Configuration) -> float:
 
 def region_entries(split: str, family: str, pool: int = REGION_POOL,
                    counts: Mapping[str, Mapping[str, tuple[int, int]]] = REGION_WORLD_COUNTS,
-                   ) -> tuple[list[WorldEntry], list[dict]]:
+                   fund_mechanism: str | None = None) -> tuple[list[WorldEntry], list[dict]]:
     """One region family's entries in one split, and its acceptance rows (D2 "Acceptance filter").
 
     Slots in a fixed order: regimes in `REGIMES` order, each gate worlds then
@@ -949,6 +982,11 @@ def region_entries(split: str, family: str, pool: int = REGION_POOL,
             record = world_record(point)
             if record["coordinates"]["rho"] != rho:
                 raise AssertionError(f"{wid}: record rho {record['coordinates']['rho']} != {rho}")
+            if fund_mechanism is not None:  # R1: the record hashes the world the gate plays
+                from .routing_audit import config_digest
+
+                record["config_sha256"] = config_digest(with_fund_mechanism(point.config(),
+                                                                            fund_mechanism))
             params: dict = {"producers": size, "levers": point.levers.to_dict(),
                             "shock_window": list(point.shock_window)}
             if regime == SHOCKED:
@@ -967,17 +1005,21 @@ def draft_worlds_v3(pool: int = REGION_POOL) -> tuple[Registry, list[dict]]:
     """Draft registry v3 and its acceptance rows (add-gate-v3 D2): every v2 draft entry
     unchanged (the frozen v2 set has no replacements, so ids, seeds, episode seeds, generator refs,
     statuses and reserve positions equal the frozen v2's), plus `ws_loaded` (12) and `ws_wide`
-    (42) per split with the D2 counts and 4 reserves per regime. Unscreened."""
+    (42) per split with the D2 counts and 4 reserves per regime. Unscreened. Every world plays
+    under `V3_FUND_MECHANISM` (add-gate-v3 R1, ADR-0068): the registry records it, and each region
+    record's `config_sha256` hashes the world under it (the draws and their rho do not depend on the
+    fund)."""
     v2 = build_worlds_v2()
     entries = list(v2.entries)
     rows: list[dict] = []
     for split in SPLITS:
         for family in REGION_FAMILIES:
-            got, r = region_entries(split, family, pool)
+            got, r = region_entries(split, family, pool, fund_mechanism=V3_FUND_MECHANISM)
             entries += got
             rows += r
     reg = Registry(name="worlds-v3", seed_ranges=v2.seed_ranges, entries=tuple(entries),
-                   saturation_ceiling=v2.saturation_ceiling, shock_profiles=v2.shock_profiles)
+                   saturation_ceiling=v2.saturation_ceiling, shock_profiles=v2.shock_profiles,
+                   fund_mechanism=V3_FUND_MECHANISM)
     return reg, rows
 
 
@@ -1018,7 +1060,8 @@ def smoke_variant(e: WorldEntry) -> WorldEntry:
     # record is the original with the window and the config hash replaced; a test pins it equal
     # to a full `world_space.world_record` of the smoke point.
     record = copy.deepcopy(e.region["record"]) | {
-        "shock_window": list(SMOKE_START_WINDOW), "config_sha256": config_digest(point.config())}
+        "shock_window": list(SMOKE_START_WINDOW),
+        "config_sha256": config_digest(with_fund_mechanism(point.config(), e.fund_mechanism))}
     return replace(e, generator=g, region={"pool": e.region["pool"], "record": record})
 
 
@@ -1180,7 +1223,7 @@ def screen_zero_baselines(
     return Registry(name=registry.name, seed_ranges=registry.seed_ranges,
                     entries=tuple(updated.values()), screening=record,
                     saturation_ceiling=registry.saturation_ceiling,
-                    shock_profiles=registry.shock_profiles)
+                    shock_profiles=registry.shock_profiles, fund_mechanism=registry.fund_mechanism)
 
 
 def _check_headroom(h: Headroom, ceiling: float) -> None:
