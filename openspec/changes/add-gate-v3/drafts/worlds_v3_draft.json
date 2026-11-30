@@ -1,5 +1,5 @@
 {
- "content_hash": "508f352a72652d33ad07161b46ec90208271b2440d3546d3f247fb566c42e97a",
+ "content_hash": "1e2c11aaa8be271dad29925d232172fa22b722af2df3ab96f69c4a342721789d",
  "entries": [
   {
    "episode_seeds": [
@@ -1138,6 +1138,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 1,
      "levers": {
@@ -1238,6 +1239,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 3,
      "levers": {
@@ -1338,6 +1340,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 4,
      "levers": {
@@ -1438,6 +1441,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 5,
      "levers": {
@@ -1538,6 +1542,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 6,
      "levers": {
@@ -1638,6 +1643,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 7,
      "levers": {
@@ -1738,6 +1744,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 10,
      "levers": {
@@ -1838,6 +1845,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 12,
      "levers": {
@@ -1946,6 +1954,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 15,
      "levers": {
@@ -2054,6 +2063,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 16,
      "levers": {
@@ -2162,6 +2172,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 18,
      "levers": {
@@ -2270,6 +2281,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 19,
      "levers": {
@@ -2378,6 +2390,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 22,
      "levers": {
@@ -2486,6 +2499,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 23,
      "levers": {
@@ -2616,6 +2630,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 1,
      "levers": {
@@ -2746,6 +2761,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 3,
      "levers": {
@@ -2876,6 +2892,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 4,
      "levers": {
@@ -3006,6 +3023,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 6,
      "levers": {
@@ -3136,6 +3154,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 7,
      "levers": {
@@ -3266,6 +3285,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 8,
      "levers": {
@@ -3396,6 +3416,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 10,
      "levers": {
@@ -3526,6 +3547,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 11,
      "levers": {
@@ -3664,6 +3686,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 12,
      "levers": {
@@ -3802,6 +3825,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 13,
      "levers": {
@@ -3940,6 +3964,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 14,
      "levers": {
@@ -4078,6 +4103,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 16,
      "levers": {
@@ -4216,6 +4242,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 17,
      "levers": {
@@ -4354,6 +4381,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 18,
      "levers": {
@@ -6158,6 +6186,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 0,
      "levers": {
@@ -6258,6 +6287,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 2,
      "levers": {
@@ -6358,6 +6388,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 4,
      "levers": {
@@ -6458,6 +6489,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 5,
      "levers": {
@@ -6558,6 +6590,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 8,
      "levers": {
@@ -6658,6 +6691,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 10,
      "levers": {
@@ -6758,6 +6792,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 11,
      "levers": {
@@ -6858,6 +6893,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 14,
      "levers": {
@@ -6958,6 +6994,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 15,
      "levers": {
@@ -7058,6 +7095,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 16,
      "levers": {
@@ -7158,6 +7196,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 18,
      "levers": {
@@ -7258,6 +7297,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 19,
      "levers": {
@@ -7366,6 +7406,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 20,
      "levers": {
@@ -7474,6 +7515,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 21,
      "levers": {
@@ -7582,6 +7624,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 22,
      "levers": {
@@ -7690,6 +7733,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 23,
      "levers": {
@@ -7798,6 +7842,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 25,
      "levers": {
@@ -7906,6 +7951,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 26,
      "levers": {
@@ -8014,6 +8060,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 28,
      "levers": {
@@ -8122,6 +8169,7 @@
       "23": 4,
       "3": 4
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 29,
      "levers": {
@@ -8252,6 +8300,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 0,
      "levers": {
@@ -8382,6 +8431,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 1,
      "levers": {
@@ -8512,6 +8562,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 2,
      "levers": {
@@ -8642,6 +8693,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 5,
      "levers": {
@@ -8772,6 +8824,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 6,
      "levers": {
@@ -8902,6 +8955,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 8,
      "levers": {
@@ -9032,6 +9086,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 10,
      "levers": {
@@ -9162,6 +9217,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 11,
      "levers": {
@@ -9292,6 +9348,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 12,
      "levers": {
@@ -9422,6 +9479,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 13,
      "levers": {
@@ -9552,6 +9610,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 14,
      "levers": {
@@ -9682,6 +9741,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 16,
      "levers": {
@@ -9820,6 +9880,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 17,
      "levers": {
@@ -9958,6 +10019,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 19,
      "levers": {
@@ -10096,6 +10158,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 20,
      "levers": {
@@ -10234,6 +10297,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 21,
      "levers": {
@@ -10372,6 +10436,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 23,
      "levers": {
@@ -10510,6 +10575,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 25,
      "levers": {
@@ -10648,6 +10714,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 26,
      "levers": {
@@ -10786,6 +10853,7 @@
       "8": 14,
       "9": 14
      },
+     "fund_mechanism": "spend_cutoff",
      "generator_version": "world-space-v1",
      "index": 27,
      "levers": {

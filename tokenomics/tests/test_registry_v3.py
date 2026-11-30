@@ -309,6 +309,7 @@ def test_smoke_variant_replays_and_is_test_only(v3: Registry) -> None:
     point = replace(point_from_record(e.region["record"]), shock_window=tuple(SMOKE_START_WINDOW))
     full = world_record(point)
     # add-gate-v3 R1: the config hash is the world's under the registry's fund mechanism
+    full["fund_mechanism"] = v3.fund_mechanism
     full["config_sha256"] = config_digest(with_fund_mechanism(point.config(), v3.fund_mechanism))
     assert sm.region["record"] == full  # the cheap record equals a full re-measure
     assert sm.generator["params"]["shock_profile"] == SHOCKS_I_SMOKE

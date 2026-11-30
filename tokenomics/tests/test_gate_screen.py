@@ -326,10 +326,15 @@ def test_screen_dry_run_writes_frozen_files(fixture_inputs: dict[str, Path],
 def _stub_rows(fill: float) -> Callable[[dict], dict]:
     def stub(job: dict) -> dict:
         k = 0 if job["subject"].startswith("entity_planner") else 1
-        return row_to_dict(_row(job["world"], job["episode"], job["subject"], 10.0 - k,
-                                replicate=job["replicate"], size=job["size"],
-                                regime=job["regime"], ordered=100, fulfilled=100 * fill))
+        return _ruled(job, row_to_dict(_row(job["world"], job["episode"], job["subject"], 10.0 - k,
+                                            replicate=job["replicate"], size=job["size"],
+                                            regime=job["regime"], ordered=100, fulfilled=100 * fill)))
     return stub
+
+
+def _ruled(job: dict, row: dict) -> dict:
+    """As `gate_cli._run_job`: a job of a registry with a fund rule writes it in its row."""
+    return {**row, "fund_mechanism": job["fund_mechanism"]} if "fund_mechanism" in job else row
 
 
 def test_screen_headroom_failure_stops_without_frozen_files(fixture_inputs: dict[str, Path],
@@ -866,12 +871,12 @@ def _stub(units: Callable[[dict], float] | None = None, *, dead: Callable[[dict]
     def run(job: dict) -> dict:
         u = units(job) if units else base.get(job["subject"], 10.0) + job["replicate"]
         f = fill(job) if fill else 0.5
-        return row_to_dict(EpisodeRow(
+        return _ruled(job, row_to_dict(EpisodeRow(
             world=job["world"], size=job["size"], regime=job["regime"], episode=job["episode"],
             subject=job["subject"], replicate=job["replicate"], units=float(u),
             dead=bool(dead(job)) if dead else False, demand_digest=f"d{job['episode']}",
             r_start=1.0, r_end=0.9, consumer_fill_rate={"c0": 0.7},
-            ordered_units=100.0, fulfilled_units=100.0 * f))
+            ordered_units=100.0, fulfilled_units=100.0 * f)))
     return run
 
 

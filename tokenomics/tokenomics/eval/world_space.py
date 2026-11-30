@@ -531,8 +531,16 @@ def point_from_record(record: Mapping) -> WorldPoint:
 
 
 def config_from_record(record: Mapping) -> Configuration:
-    """Rebuild a recorded world; its config sha256 must equal the recorded one."""
+    """Rebuild a recorded world; its config sha256 must equal the recorded one. A record that
+    names a `fund_mechanism` (registry v3's region records, add-gate-v3 R1) hashes the world under
+    that rule, so the rule is applied (and validated) before the hash; atlas records carry none."""
     cfg = point_from_record(record).config()
+    mechanism = record.get("fund_mechanism")
+    if mechanism is not None:
+        from ..domain.config import validate_fund_mechanism
+
+        cfg = replace(cfg, fund_mechanism=mechanism)
+        validate_fund_mechanism(cfg)
     digest = config_digest(cfg)
     if digest != record["config_sha256"]:
         raise ValueError(f"{record['world_id']}: rebuilt config sha256 {digest} != recorded "

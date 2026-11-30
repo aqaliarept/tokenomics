@@ -19,7 +19,7 @@ from tokenomics.eval.registry import (
     load_registry,
     registry_from_dict,
 )
-from tokenomics.eval.roster import V3_EXTRA_PRODUCING, load_roster
+from tokenomics.eval.roster import V3_EXTRA_PRODUCING, content_hash, load_roster
 from tokenomics.eval.routing_audit import config_digest
 
 REPO = Path(__file__).resolve().parents[2]
@@ -117,6 +117,80 @@ def test_a_mechanism_not_in_force_is_a_contract_failure(monkeypatch: pytest.Monk
     g._worker_init(12, None, None)
     row = g.run_job(job)
     assert is_failure(row) and "spend_cutoff" in row["message"]
+    assert row["check"] == g.FUND_COLUMN == "fund_mechanism" and row["error_type"] == "ContractViolation"
+
+
+def _v2_dry_report(out: Path) -> None:
+    assert g.main(["--mode", "report", "--dry-run", "--subject", f"baseline:{V2_MEMBER}",
+                   "--sizes", "12", "--regimes", "calm", "--max-worlds", "1",
+                   "--episodes-per-world", "1", "--max-members", "1", "--horizon", "12",
+                   "--workers", "1", "--out-dir", str(out)]) == 0
+
+
+def _rewrite_rows(path: Path, rule: str) -> None:
+    with path.open(newline="") as f:
+        rows = list(csv.DictReader(f))
+    with path.open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=[*rows[0], g.FUND_COLUMN], lineterminator="\n")
+        w.writeheader()
+        w.writerows({**r, g.FUND_COLUMN: rule} for r in rows)
+
+
+def test_recompute_is_invalid_when_a_row_is_not_under_the_pinned_rule(tmp_path: Path) -> None:
+    """Review fix 3: `row_from_dict` drops the column, so recompute checks it on the raw rows. A
+    v1 / v2 run pins no rule: a row carrying one is invalid; a run pinning a rule: a row without
+    it is invalid. Both exit 2, never a verdict."""
+    out = tmp_path / "rep"
+    _v2_dry_report(out)
+    spec = json.loads((out / "spec.json").read_text())
+    assert g.FUND_COLUMN not in spec["pins"]
+    assert g.recompute_details(out).ok
+    pinned = tmp_path / "pinned"
+    pinned.mkdir()
+    for name in ("episodes.csv", "verdict.json", "resilience.csv"):
+        if (out / name).exists():
+            (pinned / name).write_bytes((out / name).read_bytes())
+    spec["pins"][g.FUND_COLUMN] = "spend_cutoff"
+    (pinned / "spec.json").write_text(json.dumps(spec))
+    r = g.recompute_details(pinned)
+    assert r.status == g.INVALID and r.fund_rule_rows == 2 and r.report is None
+    assert g.main(["--mode", "recompute", "--out-dir", str(pinned)]) == g.CONTRACT_INVALID
+    _rewrite_rows(out / "episodes.csv", "spend_cutoff")  # a rule on rows of an unpinned run
+    r = g.recompute_details(out)
+    assert r.status == g.INVALID and r.fund_rule_rows == 2
+    _rewrite_rows(pinned / "episodes.csv", "spend_cutoff")
+    assert g.recompute_details(pinned).fund_rule_rows == 0
+
+
+def test_a_resume_refuses_rows_not_under_the_pinned_rule(tmp_path: Path) -> None:
+    out = tmp_path / "rep"
+    _v2_dry_report(out)
+    _rewrite_rows(out / "episodes.csv", "spend_cutoff")
+    with pytest.raises(ValueError, match="not under the pinned fund mechanism"):
+        _v2_dry_report(out)
+
+
+def test_a_v3_region_record_rebuilds_under_its_rule() -> None:
+    """Review fix 4: the record names the rule and `world_space.config_from_record` applies it, so
+    every consumer of a region record rebuilds the world the gate plays."""
+    from tokenomics.eval.world_space import config_from_record
+
+    e = _v3_calm_region_12()
+    rec = e.region["record"]
+    assert rec["fund_mechanism"] == "spend_cutoff"
+    cfg = config_from_record(rec)
+    assert cfg.fund_mechanism == "spend_cutoff" and config_digest(cfg) == rec["config_sha256"]
+    assert cfg == e.config()
+    with pytest.raises(ValueError, match="rebuilt config sha256"):
+        config_from_record({k: v for k, v in rec.items() if k != "fund_mechanism"})
+    reg = _v3()
+    bad = json.loads(reg.to_json())
+    target = next(d for d in bad["entries"] if d["id"] == e.id)
+    del target["region"]["record"]["fund_mechanism"]
+    bad.pop("content_hash")
+    bad["content_hash"] = content_hash(bad)  # a consistent file, so the record check decides
+    with pytest.raises(ValueError, match="world record names fund mechanism"):
+        registry_from_dict(bad)
 
 
 def test_buy_ahead_members_play_in_a_dry_run_v3_screen(tmp_path: Path) -> None:

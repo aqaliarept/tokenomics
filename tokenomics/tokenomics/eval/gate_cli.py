@@ -101,6 +101,7 @@ from .contract import (
     FAILURES_FILE,
     ContractMonitor,
     ContractRunError,
+    ContractViolation,
     append_failure,
     ensure_failures_file,
     failure_from_dict,
@@ -392,8 +393,9 @@ def _run_job(job: Job) -> dict[str, str]:
     # add-gate-v3 R1: the mechanism the episode's system ran under (built at reset), in the row
     in_force = getattr(env.system, "fund_mechanism", None)
     if in_force != job["fund_mechanism"]:
-        raise RuntimeError(f"{job['world']}/{job['episode']}: the system ran under fund mechanism "
-                           f"{in_force!r}, the registry records {job['fund_mechanism']!r}")
+        raise ContractViolation(FUND_COLUMN, f"{job['world']}/{job['episode']}: the system ran under "
+                                f"fund mechanism {in_force!r}, the registry records "
+                                f"{job['fund_mechanism']!r}")
     return {**row_to_dict(row), FUND_COLUMN: str(in_force)}
 
 
@@ -424,6 +426,25 @@ def read_rows(path: Path) -> list[EpisodeRow]:
     if not text.strip():
         return []
     return [row_from_dict(d) for d in csv.DictReader(text.splitlines())]
+
+
+def rule_pin(registry: Registry) -> dict[str, str]:
+    """The registry's fund mechanism as a pin (add-gate-v3 R1); empty for v1 / v2, whose pins
+    stay as they were."""
+    return {} if registry.fund_mechanism is None else {FUND_COLUMN: registry.fund_mechanism}
+
+
+def fund_rule_problems(path: Path, mechanism: str | None) -> list[str]:
+    """Rows of `episodes.csv` whose `fund_mechanism` cell is not the pinned rule (a missing cell
+    or column reads as no rule). `row_from_dict` drops the column, so a resume and a recompute
+    check it here: under a rule every row must carry that rule, without one no row may."""
+    if not path.exists():
+        return []
+    with path.open(newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    return [f"{d.get('world')}/{d.get('episode')} {d.get('subject')} r{d.get('replicate')}: "
+            f"fund mechanism {d.get(FUND_COLUMN) or None!r}, pinned {mechanism!r}"
+            for d in rows if (d.get(FUND_COLUMN) or None) != mechanism]
 
 
 def _write_table(path: Path, rows: Sequence[Mapping[str, object]]) -> None:
@@ -600,6 +621,10 @@ def _prepare_resume(out: Path, pins: Mapping[str, object], grid: Mapping[str, Ma
                          f"refusing to resume:\n  recorded {old_spec.get('pins')}\n  now      {pins}")
     done = read_rows(episodes) if old_spec is not None else []
     check_rows(done, grid, expected, complete=False)
+    bad = fund_rule_problems(episodes, pins.get(FUND_COLUMN)) if old_spec is not None else []
+    if bad:
+        raise ValueError(f"{episodes}: {len(bad)} row(s) not under the pinned fund mechanism; "
+                         f"refusing to resume (first: {bad[0]})")
     return old_spec, done
 
 
@@ -815,7 +840,7 @@ def run_report(
         "params_version": params.version,
         "checkpoints": ckpt_hashes,
         "source": {"tree_sha256": source["tree_sha256"], "commit": source["commit"]},
-        "candidate_replicates": candidate_replicates, "grid": grid,
+        "candidate_replicates": candidate_replicates, "grid": grid, **rule_pin(registry),
     }
     expected = expected_keys(grid, roster, candidate_replicates)
     old_spec, done = _prepare_resume(out, pins, grid, expected)
@@ -960,6 +985,7 @@ class Recomputed:
     resilience_ok: bool
     contract_failures: int
     missing_rows: int
+    fund_rule_rows: int = 0  # rows not under the pinned fund mechanism (add-gate-v3 R1)
 
     @property
     def ok(self) -> bool:
@@ -996,8 +1022,10 @@ def recompute_details(out_dir: str | Path) -> Recomputed:
     expected = expected_keys(grid, roster, pins["candidate_replicates"])
     check_rows(rows, grid, expected, complete=False)
     missing = len(expected - {job_key(r.world, r.episode, r.subject, r.replicate) for r in rows})
-    if failures or missing:  # decided before anything only a verdict needs is read
-        return Recomputed(INVALID, None, False, False, failures, missing)
+    # add-gate-v3 R1: under a pinned rule every row carries it; without one no row carries any
+    rule_rows = len(fund_rule_problems(out / "episodes.csv", pins.get(FUND_COLUMN)))
+    if failures or missing or rule_rows:  # decided before anything only a verdict needs is read
+        return Recomputed(INVALID, None, False, False, failures, missing, rule_rows)
     params = params_from_dict(spec["side_effect_params"])
     if params.version != pins["params_version"]:
         raise ValueError(f"embedded params hashes to {params.version}, spec pins "
@@ -1244,6 +1272,7 @@ def run_screen(
         "roster_version": roster.version,
         "source": {"tree_sha256": source["tree_sha256"], "commit": source["commit"]},
         "candidate_replicates": 0, "grid": dict(grid),  # a copy: later waves extend `grid`
+        **rule_pin(registry),
     }
     out = Path(out_dir)
     # Reserve waves already scheduled by an earlier run of this screen: their worlds join the
@@ -1974,6 +2003,7 @@ def run_screen_v3(
         "reuse_rows": None if src is None else {
             "path": str(src.resolve()), "episodes_sha256": sha256_file(str(src / "episodes.csv"))},
         "shock_profile": shock_profile, "worlds_per_family": worlds_per_family,
+        **rule_pin(registry),
     }
     out = Path(out_dir)
     spec_path, episodes = out / "spec.json", out / "episodes.csv"
@@ -1982,6 +2012,10 @@ def run_screen_v3(
         raise ValueError(f"{episodes} exists without spec.json: orphan rows, refusing to resume")
     if old_spec is not None and old_spec.get("pins") != pins:
         raise ValueError(f"{out} holds a run with different pins; refusing to resume")
+    bad = fund_rule_problems(episodes, registry.fund_mechanism) if old_spec is not None else []
+    if bad:
+        raise ValueError(f"{episodes}: {len(bad)} row(s) not under the registry's fund mechanism; "
+                         f"refusing to resume (first: {bad[0]})")
     spec = _open_spec(out, old_spec, workers, {
         "experiment": out.name, "driver": DRIVER, "mode": "screen",
         "kind": "dry-run" if dry_run else "screen", "pins": pins,
@@ -2149,7 +2183,7 @@ def run_probe(
             "registry_version": registry.version, "scope_version": scope.version,
             "roster_version": roster.version,
             "source": {"tree_sha256": source["tree_sha256"], "commit": source["commit"]},
-            "candidate_replicates": 0, "grid": grid,
+            "candidate_replicates": 0, "grid": grid, **rule_pin(registry),
         }
         old_spec, done = _prepare_resume(sub, pins, grid, expected)
         spec = _open_spec(sub, old_spec, workers, {
@@ -2325,7 +2359,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         r = recompute_details(args.out_dir)
         if r.status == INVALID:
             print(f"[gate] recomputed status INVALID: {r.contract_failures} contract failure(s), "
-                  f"{r.missing_rows} missing row(s); no verdict from partial rows")
+                  f"{r.missing_rows} missing row(s), {r.fund_rule_rows} row(s) not under the "
+                  "pinned fund mechanism; no verdict from partial rows")
             return CONTRACT_INVALID
         assert r.report is not None
         print(f"[gate] recomputed verdict {r.report.overall}; "

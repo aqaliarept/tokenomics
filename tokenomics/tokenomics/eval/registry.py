@@ -486,6 +486,9 @@ class Registry:
         if drawn.seed != e.world_seed or drawn.levers != levers:
             raise ValueError(f"{e.id}: levers / seed are not draw {index} of {stream} "
                              f"(size {e.size}, pool {pool})")
+        if rec.get("fund_mechanism") != e.fund_mechanism:  # R1: the record hashes under the rule
+            raise ValueError(f"{e.id}: world record names fund mechanism "
+                             f"{rec.get('fund_mechanism')!r}, the registry {e.fund_mechanism!r}")
         rho = (rec.get("coordinates") or {}).get("rho")
         lo, hi = RHO_BAND
         if not isinstance(rho, (int, float)) or not lo < rho <= hi:
@@ -944,7 +947,9 @@ def region_entries(split: str, family: str, pool: int = REGION_POOL,
     `region_sample(gate_v3_stream(split), size, pool)` in index order, each index tried once by
     the slot that reaches it; a slot takes the first draw whose world (built with the slot's
     choice and regime) has rho in `RHO_BAND`. Rejections are kept with their rho. A pool too small
-    for every slot is refused, never shrunk."""
+    for every slot is refused, never shrunk. With `fund_mechanism` (registry v3, add-gate-v3 R1)
+    each world record also names the rule, and its `config_sha256` hashes the world under it
+    (`world_space.config_from_record` applies it); the draws do not depend on it."""
     from .shock_profiles import SHOCKS_I
     from .world_space import CYCLIC, DRIFT, gate_v3_stream, world_record
 
@@ -982,9 +987,11 @@ def region_entries(split: str, family: str, pool: int = REGION_POOL,
             record = world_record(point)
             if record["coordinates"]["rho"] != rho:
                 raise AssertionError(f"{wid}: record rho {record['coordinates']['rho']} != {rho}")
-            if fund_mechanism is not None:  # R1: the record hashes the world the gate plays
+            if fund_mechanism is not None:  # R1: the record names the rule and hashes the world
+                # the gate plays under it (`world_space.config_from_record` applies it)
                 from .routing_audit import config_digest
 
+                record["fund_mechanism"] = fund_mechanism
                 record["config_sha256"] = config_digest(with_fund_mechanism(point.config(),
                                                                             fund_mechanism))
             params: dict = {"producers": size, "levers": point.levers.to_dict(),

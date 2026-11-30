@@ -478,12 +478,14 @@ def _family_stub(roster: Roster):  # -> Callable[[Job], dict[str, str]]
     def stub(job: Job) -> dict[str, str]:
         cand = job["subject"] == "candidate"
         k = 0 if cand else ids.index(job["subject"])
-        return row_to_dict(EpisodeRow(
+        row = row_to_dict(EpisodeRow(
             world=job["world"], size=job["size"], regime=job["regime"], episode=job["episode"],
             subject=job["subject"], replicate=job["replicate"],
             units=120.0 if cand else 100.0 - k, dead=False, demand_digest=f"d{job['episode']}",
             r_start=1.0, r_end=0.9, consumer_fill_rate={"c0": 0.9, "c1": 0.1 if cand else 0.8},
             ordered_units=100, fulfilled_units=50))
+        # as `gate_cli._run_job`: a job of a registry with a fund rule writes it in its row
+        return {**row, "fund_mechanism": job["fund_mechanism"]} if "fund_mechanism" in job else row
 
     return stub
 

@@ -16,6 +16,17 @@ Run from `/srv/research/tokenomics/tokenomics`, one command at a time:
 
 `--guard-load` / `--guard-mem-mb` refuse to start a job while the 1-min load average is above
 the bound or MemAvailable below it (the box is shared; design note in notes/5.2.md).
+
+Under a registry fund rule (add-gate-v3 R1, task 14.2) every line records `fund_mechanism` (the
+job's rule, None under today's), the host and the pool's concurrency, and the default output is
+`timing_screen_v3_<rule>.jsonl`: lines of another rule never share a file with them, and
+`extrapolate_screen_v3.load_timings` refuses a file holding another rule's lines. On a worker,
+`--worlds gate` times every development gate world and `--members classes` the class set
+(`CLASS_MEMBERS`), `--workers N` in a spawn pool (one job per process, the screen's own load),
+42-producer region worlds first:
+
+    OMP_NUM_THREADS=1 ../.venv/bin/python ../openspec/changes/add-gate-v3/probes/timing_screen_v3.py \\
+        --worlds gate --members classes --workers 32 --guard-load 1000 --guard-mem-mb 0
 """
 
 from __future__ import annotations
@@ -34,6 +45,41 @@ OUT = HERE / "timing_screen_v3.jsonl"
 DEFAULT_MEMBERS = ("entity_planner/round_robin", "entity_planner/proportional",
                    "entity_planner/makeable_weighted_whole", "entity_planner/makeable_split",
                    "noop/even_split", "random/random")
+# 14.2: one timed member per pricing class of the 110-member draft (extrapolate_screen_v3
+# `class_member`): the three planning producers x {two whole, two splitting routers}, every other
+# producer x its class router.
+PLANNERS = ("entity_planner", "entity_planner_buyahead_k4", "entity_planner_buyahead_k5_rf5")
+CLASS_MEMBERS = tuple(f"{p}/{o}" for p in PLANNERS for o in (
+    "round_robin", "makeable_weighted_whole", "proportional", "makeable_split")) + (
+    "noop/even_split", "random/random", "stock_aware/proportional",
+    "obs_stock_aware/proportional", "always_restore/proportional", "always_both/proportional",
+    "restore_when_low/proportional")
+
+
+def out_for(rule: str | None) -> Path:
+    """Today's rule keeps the 5.2 file; a registry rule gets a file of its own."""
+    return OUT if rule is None else HERE / f"timing_screen_v3_{rule}.jsonl"
+
+
+def host() -> dict:
+    import os
+    import platform
+
+    model = next((ln.split(":", 1)[1].strip() for ln in
+                  Path("/proc/cpuinfo").read_text().splitlines() if ln.startswith("model name")),
+                 None)
+    return {"machine": platform.machine(), "cpus": os.cpu_count(), "cpu_model": model,
+            "node": platform.node()}
+
+
+def _timed(job: dict) -> tuple[float, dict, int]:
+    """In a worker: (wall s, row, peak RSS MB) of one `run_job`."""
+    from tokenomics.eval.gate_cli import run_job
+
+    t0 = time.perf_counter()
+    row = run_job(job)
+    return (time.perf_counter() - t0, row,
+            resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024)
 
 
 def load1() -> float:
@@ -47,69 +93,124 @@ def mem_available_mb() -> int:
     raise RuntimeError("no MemAvailable in /proc/meminfo")
 
 
+def _line(e, pair: str, job: dict, episode: int, horizon: int, dt: float, row: dict, rss: int,
+          l0: float, m0: int, tag: str, hostinfo: dict, workers: int) -> dict:
+    from tokenomics.eval.roster import is_stochastic
+
+    prod, order = pair.split("/")
+    rec = (e.region or {}).get("record", {})
+    lv = e.generator["params"].get("levers", {})
+    failed = "units" not in row
+    return {
+        "time": datetime.now(timezone.utc).isoformat(timespec="seconds"), "tag": tag,
+        "world": e.id, "family": e.family, "size": e.size, "regime": e.regime,
+        "choice": lv.get("choice", f"fanout_{e.generator['params'].get('fanout')}"),
+        "rho": rec.get("coordinates", {}).get("rho"),
+        "load_kc_mq": (lv["k_c"] * lv["m_q"]) if lv else None,
+        "member": pair, "stochastic": is_stochastic(prod, order),
+        "contract": job["contract"], "horizon": horizon, "episode": episode,
+        "replicate": 0, "seconds": round(dt, 4),
+        "units": None if failed else float(row["units"]),
+        "dead": None if failed else row["dead"] == "true",
+        "failure": row if failed else None,
+        # 14.2: the rule the job ran under (the row's own column; None = today's rule)
+        "fund_mechanism": job.get("fund_mechanism"),
+        "row_fund_mechanism": None if failed else row.get("fund_mechanism"),
+        "host": hostinfo, "concurrency": workers,
+        "load1_before": l0, "load1_after": load1(),
+        "mem_available_mb_before": m0, "mem_available_mb_after": mem_available_mb(),
+        "maxrss_mb": rss,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--world", required=True)
+    ap.add_argument("--world", help="one world id (5.2's form)")
+    ap.add_argument("--worlds", help="comma-separated world ids, or 'gate' = every development "
+                                     "gate world of the registry")
     ap.add_argument("--members", default=",".join(DEFAULT_MEMBERS),
-                    help="comma-separated producing/ordering pairs, run in order")
+                    help="comma-separated producing/ordering pairs, run in order; 'classes' = "
+                         "CLASS_MEMBERS")
     ap.add_argument("--horizon", type=int, default=100)
     ap.add_argument("--episode-index", type=int, default=0)
     ap.add_argument("--registry", default=str(DRAFT))
-    ap.add_argument("--out", default=str(OUT))
+    ap.add_argument("--out", help="default: timing_screen_v3.jsonl under today's rule, "
+                                  "timing_screen_v3_<rule>.jsonl under a registry rule")
     ap.add_argument("--tag", default="", help="free label recorded on every line (e.g. rerun)")
+    ap.add_argument("--workers", type=int, default=1, help="spawn pool size (1 = in process)")
     ap.add_argument("--guard-load", type=float, default=6.0)
     ap.add_argument("--guard-mem-mb", type=int, default=400)
     args = ap.parse_args(argv)
+    if (args.world is None) == (args.worlds is None):
+        ap.error("pass exactly one of --world / --worlds")
 
-    from tokenomics.eval.gate_cli import _worker_init, build_jobs, run_job
-    from tokenomics.eval.registry import load_registry
+    from tokenomics.eval.gate_cli import _worker_init, build_jobs, pin_blas
+    from tokenomics.eval.registry import DEVELOPMENT, load_registry
     from tokenomics.eval.roster import Roster, RosterMember, contract_for, is_stochastic
 
     reg = load_registry(args.registry)
-    e = reg.entry(args.world)
-    episode = e.episode_seeds[args.episode_index]
-    rec = (e.region or {}).get("record", {})
-    lv = e.generator["params"].get("levers", {})
-    _worker_init(args.horizon, None, None)
-    for pair in args.members.split(","):
-        prod, order = pair.split("/")
-        roster = Roster(name="probe", replicates=5, members=(
-            RosterMember(prod, order, contract_for(prod, order), is_stochastic(prod, order)),))
-        job = next(j for j in build_jobs([e], roster, None)
-                   if j["episode"] == episode and j["replicate"] == 0)
-        l0, m0 = load1(), mem_available_mb()
-        if l0 > args.guard_load or m0 < args.guard_mem_mb:
-            print(f"[probe] refused {args.world} {pair}: load {l0} > {args.guard_load} or "
-                  f"MemAvailable {m0} MB < {args.guard_mem_mb}", file=sys.stderr)
-            return 3
-        t0 = time.perf_counter()
-        row = run_job(job)
-        dt = time.perf_counter() - t0
-        failed = "units" not in row
-        line = {
-            "time": datetime.now(timezone.utc).isoformat(timespec="seconds"), "tag": args.tag,
-            "world": e.id, "family": e.family, "size": e.size, "regime": e.regime,
-            "choice": lv.get("choice", f"fanout_{e.generator['params'].get('fanout')}"),
-            "rho": rec.get("coordinates", {}).get("rho"),
-            "load_kc_mq": (lv["k_c"] * lv["m_q"]) if lv else None,
-            "member": pair, "stochastic": is_stochastic(prod, order),
-            "contract": job["contract"], "horizon": args.horizon, "episode": episode,
-            "replicate": 0, "seconds": round(dt, 4),
-            "units": None if failed else float(row["units"]),
-            "dead": None if failed else row["dead"] == "true",
-            "failure": row if failed else None,
-            "load1_before": l0, "load1_after": load1(),
-            "mem_available_mb_before": m0, "mem_available_mb_after": mem_available_mb(),
-            "maxrss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024,
-        }
-        with Path(args.out).open("a") as fh:
+    out = Path(args.out) if args.out else out_for(reg.fund_mechanism)
+    if args.worlds == "gate":
+        worlds = list(reg.gate_worlds(DEVELOPMENT))
+    else:
+        worlds = [reg.entry(w) for w in (args.worlds or args.world).split(",")]
+    pairs = list(CLASS_MEMBERS) if args.members == "classes" else args.members.split(",")
+    work = []  # (entry, pair, episode, job)
+    for e in worlds:
+        episode = e.episode_seeds[args.episode_index]
+        for pair in pairs:
+            prod, order = pair.split("/")
+            roster = Roster(name="probe", replicates=5, members=(
+                RosterMember(prod, order, contract_for(prod, order), is_stochastic(prod, order)),))
+            job = next(j for j in build_jobs([e], roster, None)
+                       if j["episode"] == episode and j["replicate"] == 0)
+            if job.get("fund_mechanism") != reg.fund_mechanism:
+                raise AssertionError(f"{e.id}: job rule {job.get('fund_mechanism')!r} != "
+                                     f"registry {reg.fund_mechanism!r}")
+            work.append((e, pair, episode, job))
+    hostinfo = host()
+    failed_any = False
+
+    def emit(e, pair, episode, job, dt, row, rss, l0, m0) -> None:
+        nonlocal failed_any
+        line = _line(e, pair, job, episode, args.horizon, dt, row, rss, l0, m0, args.tag,
+                     hostinfo, args.workers)
+        with out.open("a") as fh:
             fh.write(json.dumps(line, sort_keys=True) + "\n")
         print(f"[probe] {e.id} {pair} h{args.horizon}: {dt:.2f} s units {line['units']} "
-              f"dead {line['dead']} load {l0}->{line['load1_after']} mem {m0}->"
-              f"{line['mem_available_mb_after']} MB rss {line['maxrss_mb']} MB", flush=True)
-        if failed:
-            return 2
-    return 0
+              f"dead {line['dead']} rule {line['fund_mechanism']} load {l0}->"
+              f"{line['load1_after']} mem {m0}->{line['mem_available_mb_after']} MB "
+              f"rss {line['maxrss_mb']} MB", flush=True)
+        failed_any = failed_any or line["failure"] is not None
+
+    if args.workers <= 1:
+        _worker_init(args.horizon, None, None)
+        for e, pair, episode, job in work:
+            l0, m0 = load1(), mem_available_mb()
+            if l0 > args.guard_load or m0 < args.guard_mem_mb:
+                print(f"[probe] refused {e.id} {pair}: load {l0} > {args.guard_load} or "
+                      f"MemAvailable {m0} MB < {args.guard_mem_mb}", file=sys.stderr)
+                return 3
+            dt, row, rss = _timed(job)
+            emit(e, pair, episode, job, dt, row, rss, l0, m0)
+            if failed_any:
+                return 2
+        return 0
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+    from multiprocessing import get_context
+
+    # the costliest first (42-producer region worlds, then 42, then 12), so the pool's tail is short
+    work.sort(key=lambda w: (-w[0].size, w[0].family == "sparse_wide"))
+    pin_blas()
+    l0, m0 = load1(), mem_available_mb()
+    with ProcessPoolExecutor(max_workers=args.workers, mp_context=get_context("spawn"),
+                             initializer=_worker_init, initargs=(args.horizon, None, None)) as pool:
+        futs = {pool.submit(_timed, w[3]): w for w in work}
+        for fut in as_completed(futs):
+            e, pair, episode, job = futs[fut]
+            dt, row, rss = fut.result()
+            emit(e, pair, episode, job, dt, row, rss, l0, m0)
+    return 2 if failed_any else 0
 
 
 if __name__ == "__main__":
