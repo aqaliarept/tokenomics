@@ -149,9 +149,8 @@ In this order; nothing below is planned as a change yet.
      and producer today); the action space of the env adapter and a head of the learned producer for it.
    - New domain code and an ADR; `System.__init__` is pinned by v32 and v33, so it comes with the fold of ADR-0068
      point 4 or as a subclass. The hand-written planners keep the world's default lifetime.
-   - The director's readings, to confirm when the change is written: a consumer is not an agent, so a consumer
-     order's TTL comes from the demand schedule (urgent and patient orders); the world still sets the default and
-     the largest lifetime.
+   - Confirmed by the user on 2026-11-30: a consumer is not an agent, so a consumer order's TTL comes from the
+     demand schedule (urgent and patient orders); the world still sets the default and the largest lifetime.
 
 ## Which of these bear on the present findings
 
