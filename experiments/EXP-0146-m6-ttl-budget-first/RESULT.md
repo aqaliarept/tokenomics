@@ -202,6 +202,12 @@ attributed in proportion to the buyer's input orders for that product placed whi
    (1 to 2 units), 14% (3 to 5), 23% (6 to 8), 33% (9 to 11), 44% (12 and more). Every consumer puts its whole equal
    balance on one order, so a larger order has a lower price per unit; capacity and inputs go to the dearer bids
    first, also to those that arrive later.
+   Price and size both count (`director/expired4.py`). Within one size group the cheaper half of the accepted bids
+   expires about twice as often as the dearer half (6 to 8 units: 30% against 16%; 12 and more: 58% against 29%). At
+   a like price a larger bid still expires more often (about 13 to 15 tokens per capacity unit: 9% at 1 to 2 units,
+   23% at 9 to 11). A producer sorts its bids and its waiting reservations by price (`domain/producing_agent.py`),
+   never by age. An accepted order's tokens are burnt at acceptance, so an order that expires returns nothing: only
+   4% of consumer orders carry a refund, those of orders never accepted.
 5. **Why a longer lifetime helps little.** At TTL 4 the expired units are 1,195. For 30% of them the input orders
    were delivered at least two cycles before the bid failed, for another 15% in the last cycle, and for 35% the
    producer held enough of the input the cycle before the failure: the inputs went to dearer bids. The supply still
