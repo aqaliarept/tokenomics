@@ -3,8 +3,9 @@ the world configuration, the recorded demand and shock schedules, then driven cy
 decoded commands (producer commands, fund-turn scores, ordering commands, accept-turn decisions). No policy, no
 network, no torch. The replayed record is compared with the recorded one, table by table.
 
-Prototype scope: the configuration is passed in (rebuilt from the generator reference), not rebuilt from the
-`world_*` tables; the episode-row comparison covers the fields derivable from the domain's `CycleResult`s."""
+The world is rebuilt from the `world_config` row (the canonical JSON `load_config` reads) its episode names by digest;
+a digest that does not match is refused. An episode on the acceptance-rule path (`replayable = false`) is refused: its
+decisions are not recorded. The episode-row comparison covers the fields derivable from the domain's `CycleResult`s."""
 
 from __future__ import annotations
 
@@ -14,16 +15,28 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from ...domain import build_system, events as ev
-from ...domain.config import Configuration
 from ...domain.consumer import ScheduledConsumer, ScriptedConsumer
 from ...domain.ordering_agent import OrderingAgentCommand, SubOrder
 from ...domain.producing_agent import ProducingAgentCommand, TurnDecision
 from ...domain.shocks import shock_model_from_dict
 from ...env.aec_env import cycle_reward
 from . import store
+from .world import config_digest, config_from_json
 
 DECISION_AND_STATIC = ("episodes", "demand_schedule", "shock_schedule", "consumer_state", "producer_command",
                        "funding_priority", "turn_decision", "ordering_command")
+
+
+class NotReplayable(ValueError):
+    """The episode's decisions are not all recorded (the acceptance-rule path)."""
+
+
+def load_tables(con: Any, episode_id: int) -> dict[str, list[dict[str, Any]]]:
+    """What a replay reads: the decision and schedule tables of one episode and its world's configuration JSON."""
+    tables = {t: store.read_table(con, t, episode_id) for t in DECISION_AND_STATIC}
+    tables["world_config"] = [{"config_digest": tables["episodes"][0]["config_digest"],
+                               "config": store.read_config(con, tables["episodes"][0]["config_digest"])}]
+    return tables
 ROW_FIELDS = ("cycles", "dead", "consumer_completed", "consumer_completed_units", "investment_completed",
               "replenishment_completed", "consumer_rejected", "consumer_rejected_units", "investment_rejected",
               "replenishment_rejected", "in_progress", "holding_units", "return")
@@ -47,10 +60,16 @@ def _consumers(tables: Mapping[str, Sequence[Mapping[str, Any]]]) -> dict[str, A
             for cid, entries in sched.items()}
 
 
-def replay_episode(cfg: Configuration, tables: Mapping[str, Sequence[Mapping[str, Any]]], *,
-                   product_stream_ordering: bool = False) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
-    """Returns (replayed rows per table, replayed episode-row fields). `tables` holds `DECISION_AND_STATIC`."""
+def replay_episode(tables: Mapping[str, Sequence[Mapping[str, Any]]]
+                   ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
+    """Returns (replayed rows per table, replayed episode-row fields). `tables` is `load_tables`' result."""
     episode = tables["episodes"][0]
+    if not episode["replayable"]:
+        raise NotReplayable("the episode ran under an acceptance rule; its decisions are not recorded")
+    cfg = config_from_json(tables["world_config"][0]["config"])
+    if config_digest(cfg) != episode["config_digest"]:
+        raise ValueError("the stored world configuration does not rebuild to the episode's digest")
+    product_stream_ordering = bool(episode["product_stream_ordering"])
     n_cycles, turns = int(episode["cycles"]), bool(episode["producer_turns"])
     shocks = shock_model_from_dict({"events": [json.loads(r["event"]) for r in tables["shock_schedule"]]}).events
     system = build_system(cfg, _consumers(tables), product_stream_ordering=product_stream_ordering,

@@ -67,7 +67,7 @@ class Bid:
     order_kind: str | None = None
     # placement ordinal among this producer's bids of the same order in the routing cycle, stamped by the system
     # only when it records events (add-event-store: with routed_cycle it makes the bid key unique); read by no path
-    ordinal: int = 0
+    ordinal: int = field(default=0, compare=False)
 
     def is_composite(self) -> bool:
         return bool(self.inputs)

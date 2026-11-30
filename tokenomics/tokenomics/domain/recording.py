@@ -106,12 +106,15 @@ def snapshot_rows(system: Any) -> list[Any]:
 
 
 def _telemetry_rows(cycle: int, t: Any) -> Iterable[ev.TelemetryStateRow]:
+    """The EMA series, each in key order: the series dicts are built from sets (`_EmaSeries.fold`), so their iteration
+    order depends on the process's hash seed; sorted, two processes record the same rows in the same order."""
     for name in _TELEMETRY_SERIES:
-        for key, v in getattr(t, "_" + name)._ema.items():
+        ema = getattr(t, "_" + name)._ema
+        for key in sorted(ema, key=lambda k: (k[0], k[1]) if isinstance(k, tuple) else ("", k)):
             if isinstance(key, tuple):
-                yield ev.TelemetryStateRow(cycle, name, key[0], key[1], v)
+                yield ev.TelemetryStateRow(cycle, name, key[0], key[1], ema[key])
             else:
-                yield ev.TelemetryStateRow(cycle, name, None, key, v)
+                yield ev.TelemetryStateRow(cycle, name, None, key, ema[key])
 
 
 # Every instance attribute, per class: ("recorded", table.column) or ("excluded", reason).

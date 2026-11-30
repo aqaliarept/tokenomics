@@ -12,7 +12,7 @@ import math
 from dataclasses import dataclass, replace
 from fractions import Fraction
 from collections.abc import Sequence
-from typing import Protocol
+from typing import Any, Protocol
 
 from .common import (
     Capacity,
@@ -208,7 +208,7 @@ class CycleResult:
     order_resolutions: tuple[OrderResolution, ...] = ()
     # The cycle's event record (decisions, flows, end-of-cycle snapshot; domain/events.py) when the system was built
     # with `record_events`; () otherwise (add-event-store D1). Additive, read by no simulation path.
-    events: tuple[object, ...] = ()
+    events: tuple[ev.EventRow, ...] = ()
 
     @property
     def completed(self) -> int:
@@ -429,6 +429,12 @@ def product_stream_agents(config: Configuration) -> list[tuple[str, int]]:
 
 
 class System:
+    # add-event-store D1: the record is a plain list owned by the system (deep-copied with it). Off by these class
+    # defaults, so `__init__` stays as pre-registrations v32 / v33 hash it; `RecordingSystem` turns it on. When off no
+    # row is built anywhere and nothing is installed.
+    record_events: bool = False
+    _events: list[ev.EventRow] | None = None
+
     def __init__(
         self,
         id_gen: OrderIdGenerator,
@@ -436,7 +442,6 @@ class System:
         consumers: dict[ConsumerId, Consumer],
         product_stream_ordering: bool = False,
         shock_schedule: tuple[ShockEvent, ...] = (),
-        record_events: bool = False,
     ) -> None:
         self.state = SystemState.ORDERS_PLACEMENT
         self.id_gen = id_gen
@@ -451,13 +456,6 @@ class System:
         self.last_fund_grants: tuple[FundGrant, ...] = ()
         if self.fund_rule not in (None, "cutoff"):
             self.start_ordering = self._start_ordering_by_rule  # type: ignore[method-assign]
-        # add-event-store D1: the record is a plain list owned by the system (deep-copied with it); None = off, and
-        # then no row is built anywhere. `start_ordering` is pinned by pre-registration v32, so a recording system
-        # installs a per-instance wrapper (a bound method, as the fund rule does) instead of a branch in it.
-        self.record_events = record_events
-        self._events: list[object] | None = [] if record_events else None
-        if record_events:
-            self.start_ordering = self._start_ordering_recorded  # type: ignore[method-assign]
         self.investment_fund: Tokens = 0
         self.process_sheets = {ps.product: ps for ps in config.process_sheets}
         # each producer owns the recipes for the products it makes (ADR-0029), so it
@@ -761,28 +759,6 @@ class System:
         # cannot change before complete_cycle).
         self._stream_view_cache = StreamViewCache()
 
-    def _start_ordering_recorded(self) -> None:
-        """`start_ordering` of a recording system (add-event-store D2): today's fund pass or the rule's, run
-        unchanged, with each producer's stage-1 budget and each ask's target and grant read around it (the same pure
-        functions `eval/fund_trace.FundObserver` reads). Installed per instance only when `record_events` is on."""
-        if self.state != SystemState.ORDERS_PLACEMENT:
-            raise WrongStateError()
-        assert self._events is not None
-        cycle, fund = self.cycle_counter, self.investment_fund
-        budgets = funding_budgets(self.orders, fund)
-        asks = {pid: [(o, o.funding_target()) for o in os] for pid, os in funding_groups(self.orders).items()}
-        if self.fund_rule not in (None, "cutoff"):
-            self._start_ordering_by_rule()
-        else:
-            System.start_ordering(self)
-        for pid, os in asks.items():
-            self._events.append(ev.FundBudgetRow(cycle, pid, fund, budgets.get(pid, 0), os[0][0].cut_off_price(),
-                                                 len(os)))
-            for slot, (o, target) in enumerate(os):
-                kind = "replenishment" if o.replenishment_request is not None else "investment"
-                self._events.append(ev.FundGrantRow(cycle, pid, o.id, kind, slot, target,
-                                                    o.tokens if o.funded else 0))
-
     def _start_ordering_by_rule(self) -> None:
         """`start_ordering` under a diagnostic fund rule (ADR-0064): the same steps, with the fund run by
         `distribute_by_fund_rule`. A copy, not a branch, because `start_ordering` and the fund's stages are pinned
@@ -1000,7 +976,7 @@ class System:
         self.telemetry.end_cycle()
 
         end_capacities = self._snapshot_end_capacities()  # before the next cycle's shocks
-        events: tuple[object, ...] = ()
+        events: tuple[ev.EventRow, ...] = ()
         if self._events is not None:
             # the end-of-cycle snapshot, before the next start_cycle; the next cycle's rows start a fresh list
             self._events.extend(rec.snapshot_rows(self))
@@ -1043,3 +1019,42 @@ class System:
 
     def get_ordering_agent_ids(self) -> list[OrderingAgentId]:
         return list(self.ordering_agents.keys())
+
+
+class RecordingSystem(System):
+    """A `System` that records its cycles (add-event-store D1): `CycleResult.events` carries each cycle's decisions, flows
+    and end-of-cycle snapshot (`domain/events.py`). A subclass, not a flag of `System.__init__`, because pre-registrations
+    v32 and v33 hash `System.__init__` and `start_ordering`: the flag and the list are set before the unchanged
+    constructor runs (its first `start_cycle` already records), and `start_ordering` is wrapped per instance afterwards
+    (a bound method, as ADR-0064 binds the rule's copy). Build one with `build_system(..., record_events=True)`."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        self.record_events = True
+        self._events = []
+        super().__init__(*args, **kwargs)
+        self.start_ordering = self._start_ordering_recorded  # type: ignore[method-assign]
+
+    def _start_ordering_recorded(self) -> None:
+        """`start_ordering` of a recording system (add-event-store D2): today's fund pass or the rule's, run
+        unchanged, with each producer's stage-1 budget and each ask's target and grant read around it (the same pure
+        functions `eval/fund_trace.FundObserver` reads). Installed per instance only when `record_events` is on."""
+        if self.state != SystemState.ORDERS_PLACEMENT:
+            raise WrongStateError()
+        assert self._events is not None
+        cycle, fund = self.cycle_counter, self.investment_fund
+        budgets = funding_budgets(self.orders, fund)
+        asks = {pid: [(o, o.funding_target()) for o in os] for pid, os in funding_groups(self.orders).items()}
+        if self.fund_rule not in (None, "cutoff"):
+            self._start_ordering_by_rule()
+        else:
+            System.start_ordering(self)
+        by_rule = {g.order_id: g for g in self.last_fund_grants}  # empty on today's path
+        for pid, os in asks.items():
+            self._events.append(ev.FundBudgetRow(cycle, pid, fund, budgets.get(pid, 0), os[0][0].cut_off_price(),
+                                                 len(os)))
+            for slot, (o, target) in enumerate(os):
+                kind = "replenishment" if o.replenishment_request is not None else "investment"
+                granted = o.tokens if o.funded else 0
+                g = by_rule.get(o.id)
+                stage2, extra = (granted, 0) if g is None else (g.stage2, g.extra)
+                self._events.append(ev.FundGrantRow(cycle, pid, o.id, kind, slot, target, granted, stage2, extra))

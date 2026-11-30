@@ -107,7 +107,8 @@ class FundBudgetRow:
 @dataclass(frozen=True)
 class FundGrantRow:
     """One ask's grant after the fund ran. `asked` None = unbounded target. `slot` = index in the producer's
-    `funding_groups` list (today's stage-2 order, before fund-turn scores)."""
+    `funding_groups` list (today's stage-2 order, before fund-turn scores). `granted` = `stage2` + `extra`; under a
+    fund rule the two come from `System.last_fund_grants`."""
 
     cycle: int
     producer: str
@@ -116,6 +117,8 @@ class FundGrantRow:
     slot: int
     asked: int | None
     granted: int
+    stage2: int  # of `granted`: today's stages 1 and 2 (= granted on today's path)
+    extra: int  # of `granted`: stage 3 / the ceiling under a fund rule (ADR-0064; 0 on today's path)
 
 
 @dataclass(frozen=True)
@@ -286,6 +289,13 @@ class SubOrderOutcomeStateRow:
     kind: str
     reason: str | None
 
+
+# every row class a cycle's record may hold (CycleResult.events)
+EventRow = (ProducerCommandRow | FundingPriorityRow | TurnDecisionRow | OrderingCommandRow | OrderPlacedRow
+            | ShockAppliedRow | FundBudgetRow | FundGrantRow | BidRoutedRow | BidOutcomeRow | DeliveryRow
+            | InvestmentAppliedRow | OrderResolvedRow | SystemStateRow | ProducerStateRow | ProducerStockRow
+            | ReservationStateRow | OrderStateRow | ConsumerStateRow | TelemetryStateRow
+            | SubOrderOutcomeStateRow)
 
 TABLES: dict[str, type] = {
     "producer_command": ProducerCommandRow,

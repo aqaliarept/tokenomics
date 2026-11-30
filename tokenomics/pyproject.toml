@@ -30,7 +30,7 @@ include = ["tokenomics*"]
 # held-out manifest + its base, the gate registry files) must ship in the wheel/sdist, else they are missing
 # from a non-source install and loading raises FileNotFoundError.
 [tool.setuptools.package-data]
-tokenomics = ["config/*.json", "eval/manifests/*.json", "eval/registry/*.json"]
+tokenomics = ["config/*.json", "eval/manifests/*.json", "eval/registry/*.json", "eval/events/*.sql", "eval/events/analyses/*.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -3,10 +3,11 @@
 -- Key of every row: episode_id, cycle, seq. Dict-valued fields are JSON text of [[key, value], ...] pairs in the
 -- dict's order; prices are 32-bit floats (the domain's f32 values), NaN is NULL.
 
--- written once per episode by the eval layer
-CREATE TABLE episodes (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, arm VARCHAR, world VARCHAR, world_seed BIGINT, episode_seed BIGINT, horizon INTEGER, order_ttl INTEGER, fund_rule VARCHAR, producer_turns BOOLEAN, record_events BOOLEAN, cycles INTEGER, dead BOOLEAN, demand_digest VARCHAR, shock_digest VARCHAR, row VARCHAR);
-CREATE TABLE world_producers (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, producer VARCHAR, produces VARCHAR, capacities VARCHAR, inventory_limit BIGINT, degradation BIGINT, replenish_cost_per_unit BIGINT);
-CREATE TABLE world_sheets (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, product INTEGER, kind VARCHAR, input_product INTEGER, capacity_type VARCHAR, qty BIGINT);
+-- written by the eval layer: one episodes / schedule row set per episode, one world_config row per digest.
+-- `world_producers` and `world_sheets` are views over world_config (views.sql)
+CREATE TABLE episodes (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, job_key VARCHAR, arm VARCHAR, world VARCHAR, world_seed BIGINT, episode_seed BIGINT, horizon INTEGER, order_ttl INTEGER, fund_rule VARCHAR, producer_turns BOOLEAN, product_stream_ordering BOOLEAN, record_events BOOLEAN, replayable BOOLEAN, config_digest VARCHAR, cycles INTEGER, dead BOOLEAN, demand_digest VARCHAR, shock_digest VARCHAR, row VARCHAR);
+-- keyed by its digest, not by episode: the canonical JSON `load_config` reads (world.config_json), once per digest
+CREATE TABLE world_config (config_digest VARCHAR, config VARCHAR);
 CREATE TABLE demand_schedule (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, consumer VARCHAR, product INTEGER, quantity BIGINT);
 CREATE TABLE shock_schedule (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, event VARCHAR);
 
@@ -20,7 +21,7 @@ CREATE TABLE ordering_command (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER
 CREATE TABLE order_placed (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, order_id VARCHAR, kind VARCHAR, owner VARCHAR, product INTEGER, quantity BIGINT, tokens BIGINT, ttl INTEGER, detail VARCHAR, target BIGINT, cut_off_price FLOAT);
 CREATE TABLE shock_applied (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, kind VARCHAR, producer VARCHAR, capacity_type VARCHAR, before BIGINT, removed BIGINT);
 CREATE TABLE fund_budget (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, producer VARCHAR, fund BIGINT, budget BIGINT, cut_off_price FLOAT, n_asks INTEGER);
-CREATE TABLE fund_grant (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, producer VARCHAR, order_id VARCHAR, kind VARCHAR, slot INTEGER, asked BIGINT, granted BIGINT);
+CREATE TABLE fund_grant (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, producer VARCHAR, order_id VARCHAR, kind VARCHAR, slot INTEGER, asked BIGINT, granted BIGINT, stage2 BIGINT, extra BIGINT);
 CREATE TABLE bid_routed (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, bid_key VARCHAR, producer VARCHAR, agent VARCHAR, order_id VARCHAR, product INTEGER, quantity BIGINT, tokens BIGINT, capacities VARCHAR, inputs VARCHAR, price FLOAT, order_kind VARCHAR, remaining_ttl INTEGER);
 CREATE TABLE bid_outcome (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, bid_key VARCHAR, producer VARCHAR, order_id VARCHAR, order_kind VARCHAR, outcome VARCHAR, reason VARCHAR, routed_cycle INTEGER, capacities VARCHAR, inputs_consumed VARCHAR, tokens_burnt BIGINT);
 CREATE TABLE delivery (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, producer VARCHAR, product INTEGER, quantity BIGINT, order_id VARCHAR);

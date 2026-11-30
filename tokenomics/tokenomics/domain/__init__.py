@@ -17,6 +17,7 @@ from .system import (
     CycleResult,
     ProducerAuctionRecord,
     SequentialOrderIdGenerator,
+    RecordingSystem,
     System,
     SystemState,
     product_stream_agents,
@@ -42,11 +43,10 @@ def build_system(
             else ScriptedConsumer(c.id, c.product)
             for c in config.consumers
         }
-    return System(
+    return (RecordingSystem if record_events else System)(
         SequentialOrderIdGenerator(), config, consumers,
         product_stream_ordering=product_stream_ordering,
         shock_schedule=shock_schedule,
-        record_events=record_events,
     )
 
 
@@ -61,6 +61,7 @@ __all__ = [
     "OrderingAgentCommand",
     "ProducingAgentCommand",
     "System",
+    "RecordingSystem",
     "SystemState",
     "CycleResult",
     "CapacitySnapshot",
