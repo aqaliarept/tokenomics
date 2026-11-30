@@ -102,6 +102,8 @@ are frozen and keep their words; section 2 maps them.
 | **read** | An experiment that measures and trains nothing. | чтение |
 | **reading** | The label a read gives by its pre-registered rule. | вывод |
 | **pre-registration** | The file `train/registry/m6_prereg_vNN.json`, frozen before data: the sample, the readings, their thresholds. Its hash is **pinned** in the driver; its **fingerprints** hash the code the read runs on. An edit of pinned code voids it. **Retired** = a pre-registration whose code an adopted decision changed; its experiment is reproduced at its run commit. | предрегистрация |
+| **retired version**, `retired.json` | A pre-registration whose pinned code an adopted decision removed. `train/registry/retired.json` names its experiment, run commit and decision record; its pin check passes only through that record, and its driver refuses real runs, recomputes and freezes at HEAD, naming the run commit that reproduces the experiment (`train/retired.py`). v35 and v36 (ADR-0068). | списанная предрегистрация |
+| **golden rows** | Rows recorded before a code edit and kept as a test file (`tokenomics/tests/data/`); the edited code must reproduce them on every field but the timing fields. | эталонные строки |
 | **deciding / reported** | Deciding rows and arms give the reading. Reported ones are shown and never decide. | решающий / справочный |
 | **diagnostic** | A read on worlds read before, or with stacks built under another rule. It shows a direction and cannot be adopted on its own. | диагностический |
 | **paired difference** | Per world, the mean over its episodes and replicates of (A − B) on the same world-episodes and draw keys; then the mean over worlds. | парная разница |

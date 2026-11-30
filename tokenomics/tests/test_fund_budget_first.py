@@ -3,8 +3,8 @@
 `test_domain_events.py`'s GOLDEN, run beside this file); budgets at the start of the cycle summing to the fund; the
 first cycle's equal split; `spend_cutoff`'s 1 / N without price history and a budget for a producer without asks;
 `spend_receipts`' floor and average; the spread (whole, above a target when the budget allows, 0 = unfunded); the
-planner handed the whole fund (ADR-0068: no cap) and the golden rows of the edited path; the record; a deep-copied system stepped apart; validation. Hand-written
-stacks, 12 producers, no torch."""
+planner handed the whole fund (ADR-0068: no cap) and the golden rows of the edited path; the record; a deep-copied
+system stepped apart; validation. Hand-written stacks, 12 producers, no torch."""
 
 from __future__ import annotations
 
@@ -261,8 +261,8 @@ def test_an_ask_granted_zero_expires_unfunded(mechanism: str) -> None:
 
 @pytest.mark.parametrize("mechanism", FUND_MECHANISMS)
 def test_the_planner_gets_the_whole_fund_under_every_mechanism(mechanism: str) -> None:
-    """The cap of ADR-0066's ruling 6 is removed: the planner is handed the whole fund, as under today's rule, and
-    `fit_investments` is gone."""
+    """The planner cap (add-budget-first-fund-diagnostic ruling 6) is removed: the planner is handed the whole fund, as
+    under today's rule, and `fit_investments` is gone."""
     s = build_system(_cfg(mechanism))
     pid = next(iter(s.producing_agents))
     assert bl.planner_funding_budget(s, pid) is s.investment_fund
@@ -270,9 +270,9 @@ def test_the_planner_gets_the_whole_fund_under_every_mechanism(mechanism: str) -
 
 
 def test_the_bar_asks_past_its_budget_without_the_cap() -> None:
-    """End to end on the bar (k5_rf5 + round robin): with the cap gone some producer-cycle's asks at cost exceed its
-    budget under each mechanism (EXP-0145: 17% / 8% of producer-cycles at 12 producers); the spread still grants
-    each producer its budget whole."""
+    """End to end on the hand-written stack (k5_rf5 + round robin): with the planner cap gone some producer-cycle's asks
+    at cost exceed its budget under each mechanism (EXP-0145: 17% / 8% of producer-cycles at 12 producers); the spread
+    still grants each producer its budget whole."""
     for mechanism in FUND_MECHANISMS:
         env = _play(_cfg(mechanism, seed=4, regime="shocked"), horizon=30, rec=True)
         budget = {(b.cycle, b.producer): b.budget for b in _rows(env, ev.FundBudgetRow)}
@@ -284,7 +284,7 @@ def test_the_bar_asks_past_its_budget_without_the_cap() -> None:
 
 # --- golden rows: the edited path equals EXP-0145's swapped path (adopt-budget-first-fund 1.1) ---
 
-GOLDEN = Path(__file__).resolve().parent / "fixtures" / "budget_first_golden.json"
+GOLDEN = Path(__file__).resolve().parent / "data" / "budget_first_golden.json"  # fixtures/ holds world configs only
 _TIMING = ("seconds", "finished_at", "stage")
 
 
@@ -294,8 +294,8 @@ def _golden_cases() -> list[tuple[int, str]]:
 
 @pytest.mark.parametrize("size, mechanism", _golden_cases())
 def test_golden_rows(size: int, mechanism: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The bar (k5_rf5 + MWWk), horizon 12, the first kept world of EXP-0139's selection, at 12 and 42 producers.
-    `spend_cutoff`: the rows recorded before the cap was removed through EXP-0145's swapped path
+    """The hand-written stack (k5_rf5 + MWWk), horizon 12, the first kept world of EXP-0139's selection, at 12 and 42
+    producers. `spend_cutoff`: the rows recorded before the cap was removed through EXP-0145's swapped path
     (`m6_fund_budget_first_cap.play_cap_job`, cap off) equal the edited code's. `unset`: today's rows, unchanged."""
     from tokenomics.eval import routing_audit as ra
     from tokenomics.train import m6_ttl_read as tr

@@ -246,7 +246,8 @@ def _action_from_producing_command(
 def planner_funding_budget(system: Any, pid: str) -> int:
     """What the hand-written planner may spend on funded asks this cycle: the whole fund, under every fund rule and
     mechanism. Under a budget-first mechanism the budget prices a producer's orders; a configured cost never caps a
-    quantity (ADR-0068, after EXP-0145 found the cap of ADR-0066's ruling 6 to be the cause of EXP-0144's stop)."""
+    quantity (ADR-0068, after EXP-0145 found the planner cap of add-budget-first-fund-diagnostic ruling 6 to be the
+    cause of EXP-0144's stop)."""
     return system.investment_fund
 
 
