@@ -1,8 +1,10 @@
 # ADR-0066: Budget-first fund mechanisms (`fund_mechanism`), a diagnostic setting
 
 Status: accepted as a diagnostic setting (user decisions 2026-11-30: "Да, как предложено", "Ок, тогда давай
-восстановим изначальный цикл", "Ввести и сразу измерить"; change `add-budget-first-fund-diagnostic` task 1.1). Not
-adopted as a rule of any world set: adoption waits for the change's read and a decision record of its own.
+восстановим изначальный цикл", "Ввести и сразу измерить"; change `add-budget-first-fund-diagnostic` task 1.1).
+**Adopted by ADR-0068 (2026-11-30):** `spend_cutoff` is the rule of new world sets; `spend_receipts` stays a
+diagnostic value; the planner cap of D1.3 / ruling 6 is removed (EXP-0145 found it the cause of EXP-0144's stop;
+change `adopt-budget-first-fund`). Existing world sets, registries and gate worlds keep today's split.
 
 ## Context
 The investment fund (ADR-0025, ADR-0027, ADR-0064) is split after the producers have ordered: stage 1 divides it
