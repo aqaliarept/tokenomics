@@ -221,6 +221,32 @@ of 0.0001) as a hard "spend now". On a 24 000-decision audit the model fired
 thresholding "should I act" are different questions; the gate heads answer
 the second directly.
 
+**The market view (opt-in, ADR-0067).** A producer's entity view describes
+its own plant. What it cannot see there is the market it buys from: its budget,
+what each product costs, how much is needed further down the recipe chain, and
+what happened to its own orders. The user decided these signals (2026-11-30).
+A system built by `domain/market_system.build_market_system` (the env reaches
+it through `eval/market_env.enable_market_view`) fills
+`ProducerEntityView.market` with a `ProducerMarketView`:
+
+| Part | One entry per | Facts |
+|---|---|---|
+| producer-wide | (one) | fund, budget (known only under a budget-first mechanism, ADR-0066) and its share, receipts and their average |
+| declared | product it makes | derived demand (units the open consumer orders need of it through the recipes), declarers, units already downstream |
+| bought | product it can order | last round's highest and lowest accepted price, lowest supplier entry price, its own last order / lost-on-price / accepted price with ages, averages of units ordered / funded / accepted / delivered / lost by reason group, delivery delay |
+| supplier | (bought product, supplier it may route to) | the same at that supplier, its entry price and the price's age |
+
+The view holds only what the producer may know at its decision: its own state,
+public state from before the producing phase, and statistics of earlier
+cycles. It never holds another agent's decision of the same cycle, and never an
+outage's reason (such losses read `hidden`). The values are pure statistics in
+the domain and equal, value for value, a query over the recorded events
+(`eval/events/analyses/market_observations.sql`). Feature version `v5`
+(`train/m6_gnn.producer_features_v5`) carries the view to the GNN, but no model
+is built on it yet: `LATEST_FEATURES` stays v4. Which stack is rebuilt on it,
+and how that stack learns to use columns its teachers never read, is for the
+adoption record. Without the market view every path is unchanged.
+
 ### 4.3 The orderer side
 
 Each ordering agent serves one **product stream** — all orders from one
