@@ -1,0 +1,11 @@
+2026-11-30T21:53:31Z [worker-gv14] start: pid=2246206 rdir=/srv/research/tokenomics/runs/gv14 marker=job.exit vcpu=32 stop_life=10
+2026-11-30T21:53:32Z [worker-gv14] periodic pull: 1 files, life 1.137 vCPU-h
+2026-11-30T21:57:35Z [worker-gv14] periodic pull: 173 files, life 3.297 vCPU-h
+2026-11-30T21:59:36Z [worker-gv14] marker seen: {"exit_code": 0, "suite_files_nonzero": 0, "probe_rc": 0, "host": "worker-gv14", "time": "2026-11-30T21:59:26Z"}, life 4.373 vCPU-h
+2026-11-30T21:59:37Z [worker-gv14] final pulls (marker): transferred 4 then 0
+2026-11-30T21:59:37Z [worker-gv14] sha256 lists equal (174 files)
+Waiting for delete_server (server: 178407162) ...
+Waiting for delete_server (server: 178407162) ... done
+Server worker-gv14 deleted
+2026-11-30T21:59:47Z [worker-gv14] DELETED worker: life 4.471 vCPU-h
+ubuntu-4gb-hel1-8

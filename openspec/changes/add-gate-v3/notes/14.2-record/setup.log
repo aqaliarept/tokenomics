@@ -1,0 +1,11 @@
+synced in 39 s
+tree equal pre-install (6402 files)
+08e9d1e57586af976515f70c21884dabc46e592b history-ok 
+hashes ok (v3 world + roster + pilot drafts, EXP-0047 episodes.csv)
+duckdb 1.5.6 httpfs+aws installed
+tree equal post-install
+x86_64 3.12.3 2.15.0+cpu 2.5.5 1.18.1 1.5.6 9.2.0
+32
+               total        used        free      shared  buff/cache   available
+Mem:             122           2         113           0           8         120
+SETUP_OK
