@@ -26,7 +26,7 @@ pytest.importorskip("duckdb")
 from tokenomics.domain import market_system as ms  # noqa: E402
 from tokenomics.domain.market_view import ProducerMarketView  # noqa: E402
 from tokenomics.env import TokenomicsAECEnv  # noqa: E402
-from tokenomics.eval.baselines import producing_policy  # noqa: E402
+from tokenomics.eval.baselines import ORDERING_BASELINES, producing_policy  # noqa: E402
 from tokenomics.eval.events import record, replay, store  # noqa: E402
 from tokenomics.eval.market_env import enable_market_view  # noqa: E402
 from tokenomics.eval.rotation_routers import ordering_round_robin  # noqa: E402
@@ -40,7 +40,11 @@ CASES = ((3, "calm", 1, False, None, PLANNER), (4, "shocked", 1, True, None, PLA
          (3, "calm", 2, True, "spend_cutoff", PLANNER), (4, "shocked", 2, False, "spend_cutoff", PLANNER),
          ("tiny", "outage", 1, False, None, HAND_WRITTEN_K5),
          ("tiny", "outage", 1, True, "spend_cutoff", HAND_WRITTEN_K5),
-         ("tiny", "outage", 1, False, None, PLANNER))
+         ("tiny", "outage", 1, False, None, PLANNER),
+         # add-partial-delivery 1.2 (ADR-0069): partial delivery with a splitting orderer, so parts and `partial`
+         # resolutions happen (8-tuples: + the rule and the orderer)
+         ("tiny", "outage", 1, False, None, HAND_WRITTEN_K5, "by_part", "proportional"),
+         (3, "calm", 1, True, "spend_cutoff", PLANNER, "by_part", "proportional"))
 HORIZON = 12
 BUILD = ms.build_market_system  # the real builder, taken once (the fixture patches the module attribute)
 
@@ -48,7 +52,8 @@ Views = dict[int, dict[str, ProducerMarketView]]
 
 
 def _name(c: tuple) -> str:
-    return f"w{c[0]}-{c[1]}-s{c[2]}-{'turns' if c[3] else 'auction'}-{c[4] or 'cutoff'}-{c[5]}"
+    extra = f"-{c[6]}-{c[7]}" if len(c) > 6 else ""
+    return f"w{c[0]}-{c[1]}-s{c[2]}-{'turns' if c[3] else 'auction'}-{c[4] or 'cutoff'}-{c[5]}{extra}"
 
 
 def _tiny() -> Any:
@@ -83,7 +88,8 @@ def _tiny() -> Any:
 
 def _cfg(c: tuple) -> Any:
     cfg = _tiny() if c[0] == "tiny" else record.world_config(c[0], regime=c[1])
-    return replace(cfg, fund_mechanism=c[4]) if c[4] else cfg
+    cfg = replace(cfg, fund_mechanism=c[4]) if c[4] else cfg
+    return replace(cfg, partial_delivery=c[6]) if len(c) > 6 else cfg
 
 
 def _capturing_builder(views: Views) -> Any:
@@ -177,7 +183,8 @@ def dataset(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
             env = enable_market_view(TokenomicsAECEnv(config=cfg, horizon=HORIZON, producer_turns=c[3]))
             env.record_events = True
             t0 = time.perf_counter()
-            stats = run_episode(env, producing_policy(c[5]), ordering_round_robin, seed=c[2])
+            order = ORDERING_BASELINES[c[7]] if len(c) > 6 else ordering_round_robin
+            stats = run_episode(env, producing_policy(c[5]), order, seed=c[2])
             assert isinstance(env.system, ms.MarketViewSystem)
             eid = record.episode_id(DATASET, _name(c))
             record.write_episode(writer, eid, record.episode_tables(
@@ -319,3 +326,18 @@ def test_one_product_bought_for_two_slots_stays_apart_in_view_and_query(dataset:
                     assert (a, b) == (inv.own_order_price.value, inp.own_order_price.value) and a != b
                     seen += 1
     assert seen > 0, "no recorded producer priced one product differently as an input and as an investment"
+
+
+def test_partial_delivery_cases_split_and_resolve_partial(dataset: dict[str, Any]) -> None:
+    """add-partial-delivery 1.2: the rule's cases really split orders and resolve some `partial`, so the parity above
+    covers parts delivered at economy level and orders losing only their undelivered units."""
+    con = dataset["con"]
+    ids = [eid for eid, p in dataset["played"].items() if len(p["case"]) > 6]
+    assert len(ids) == 2
+    for eid in ids:
+        n = con.execute("SELECT count(*) FROM order_resolved WHERE episode_id = ? AND outcome = 'partial'",
+                        [eid]).fetchone()[0]
+        assert n > 0, dataset["played"][eid]["case"]
+    other = [eid for eid in dataset["played"] if eid not in ids]
+    assert con.execute(f"SELECT count(*) FROM order_resolved WHERE outcome = 'partial' AND episode_id IN "
+                       f"({','.join(str(e) for e in other)})").fetchone()[0] == 0

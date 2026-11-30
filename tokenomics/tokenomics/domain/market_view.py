@@ -332,10 +332,12 @@ class MarketStatistics:
 
     def fold(self, cycle: int, new_orders: Sequence[tuple[OrderId, ProducerId, str, Product, int, Tokens, bool]],
              routed: Sequence[tuple[ProducerId, Bid]], production: Sequence[tuple[ProducerId, ProductionResult]],
-             bid_outcomes: Sequence[Any], resolutions: Sequence[Any]) -> None:
+             bid_outcomes: Sequence[Any], resolutions: Sequence[Any], by_part: bool = False) -> None:
         """Fold played cycle `cycle`: `new_orders` = producer-funded orders placed in it (id, buyer, slot role,
         product, quantity, tokens, funded); `routed` = every bid routed in it (supplier, bid), before production; `production`
-        = each supplier's production result; `bid_outcomes` / `resolutions` = the cycle's `CycleResult` lists."""
+        = each supplier's production result; `bid_outcomes` / `resolutions` = the cycle's `CycleResult` lists.
+        `by_part` (ADR-0069, the world's partial-delivery rule): an order slot's economy level counts a completed part
+        as delivered in the cycle it completes, and a resolved order loses only its undelivered units."""
         acc_e: dict[EconomyKey, _Acc] = {}
         acc_s: dict[SupplierKey, _Acc] = {}
 
@@ -411,6 +413,11 @@ class MarketStatistics:
                 a.add("delivered", bo.quantity)
                 a.delay_units += bo.quantity  # from routing: a supplier is not charged for an earlier one's loss
                 a.delay_sum += (cycle - bo.routed_cycle) * bo.quantity
+                if by_part:  # ADR-0069: the part reaches the buyer now, from the order's placement
+                    e = ae(o)
+                    e.add("delivered", bo.quantity)
+                    e.delay_units += bo.quantity
+                    e.delay_sum += (cycle - o.placed) * bo.quantity
             else:  # rejected or failed
                 group = reason_group(bo.outcome, bo.reason)
                 as_(o, s).add(group, bo.quantity)
@@ -420,13 +427,15 @@ class MarketStatistics:
             if o is None:
                 continue
             a = ae(o)
-            if r.completed:
+            if r.completed and by_part:
+                pass  # ADR-0069: delivered with its parts
+            elif r.completed:
                 a.add("delivered", o.quantity)
                 a.delay_units += o.quantity
                 a.delay_sum += (cycle - o.placed) * o.quantity
-            else:  # orders are delivered whole: the whole order is lost (ruling 4)
+            else:  # all-or-nothing: the whole order is lost (ruling 4); under ADR-0069 its undelivered units
                 group = UNFUNDED if not o.funded else (o.last_group or UNROUTED)
-                a.add(group, o.quantity)
+                a.add(group, o.quantity - (r.completed_qty if by_part else 0))
         for series, accs in ((self.economy, acc_e), (self.supplier, acc_s)):
             for key, sr in series.items():  # type: ignore[attr-defined]
                 _fold_series(sr, accs.get(key), cycle)  # type: ignore[arg-type]

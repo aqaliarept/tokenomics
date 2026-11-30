@@ -62,6 +62,9 @@ R_CONSUMER_PER_UNIT = 10.0  # the objective: delivered consumer units
 # held inventory grows with producer count, so the penalty is divided by the number
 # of producers — keeping its per-producer weight comparable across phase1 and scale.
 R_HOLDING_PER_UNIT = 0.1
+# Episode statistics written under partial delivery only (ADR-0069, add-partial-delivery D3): consumer orders played,
+# resolved delivered in full, resolved partly delivered, and the units of those parts.
+PARTIAL_STATS = ("consumer_orders_placed", "consumer_orders_full", "consumer_orders_partial", "consumer_partial_units")
 
 
 def cycle_reward(result: CycleResult, held: int, num_producers: int = 1) -> float:
@@ -336,6 +339,9 @@ class TokenomicsAECEnv(AECEnv):
         # Shock-schedule digest + event count (D3): fixed at reset, compared across subjects.
         self.episode_stats["shock_digest"] = shock_digest(self._shock_schedule)
         self.episode_stats["shock_events"] = len(self._shock_schedule)
+        if self.system.partial_delivery is not None:  # ADR-0069 (design D3): orders in full beside units; under the
+            # rule only, so every all-or-nothing episode's statistics keep today's keys
+            self.episode_stats.update({k: 0 for k in PARTIAL_STATS})
         # Side-effect metrics (design D3): raw quantities only, no X/Y verdict. The key
         # list and every edge case (None on a zero denominator) are documented in
         # env/side_effects.py; written now so they exist before the first cycle.
@@ -358,6 +364,11 @@ class TokenomicsAECEnv(AECEnv):
             if req is not None and o.placement_cycle == cycle:
                 units[req.consumer_id] = units.get(req.consumer_id, 0) + o.quantity
         return units
+
+    def _orders_placed_for(self, cycle: int) -> int:
+        """Consumer orders first played in `cycle` (ADR-0069 statistics; read as `_units_placed_for` is)."""
+        return sum(1 for o in self.system.orders.values()
+                   if o.consumer_request is not None and o.placement_cycle == cycle)
 
     def _accumulate_consumer_units(self, placed: dict[ConsumerId, int], result: CycleResult) -> None:
         """Ordered = whole quantity of every played order, resolved or still open at the
@@ -484,6 +495,8 @@ class TokenomicsAECEnv(AECEnv):
         if self._agent_selector.is_last():
             # system.cycle_counter = the cycle complete_cycle is about to play.
             placed = self._units_placed_for(self.system.cycle_counter)
+            placed_orders = (self._orders_placed_for(self.system.cycle_counter)
+                             if self.system.partial_delivery is not None else 0)
             result = self.system.complete_cycle()
             if result.events:
                 self.event_log.append(result.events)
@@ -494,6 +507,12 @@ class TokenomicsAECEnv(AECEnv):
             self.rewards = {a: reward for a in self.agents}
             self._accumulate_episode_stats(result, reward, held)
             self._accumulate_consumer_units(placed, result)
+            if self.system.partial_delivery is not None:
+                s = self.episode_stats
+                s["consumer_orders_placed"] += placed_orders
+                s["consumer_orders_full"] += result.consumer_completed
+                s["consumer_orders_partial"] += result.consumer_partial
+                s["consumer_partial_units"] += result.consumer_partial_units
 
             dead = self.system.is_dead()
             truncate = self.current_cycle >= self.horizon

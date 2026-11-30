@@ -17,7 +17,9 @@ cyc AS (SELECT episode_id, unnest(range(1, cycles + 1)) AS c FROM episodes),
 cfg AS (
     SELECT e.episode_id, w.config,
            CAST(json_extract(w.config, '$.cycleEmission') AS BIGINT) // 2 AS fund,
-           json_extract_string(w.config, '$.fundMechanism') AS mechanism
+           json_extract_string(w.config, '$.fundMechanism') AS mechanism,
+           -- ADR-0069: under partial delivery a part is delivered when it completes and an order loses only the rest
+           coalesce(json_extract_string(w.config, '$.partialDelivery') = 'by_part', false) AS by_part
     FROM episodes e JOIN world_config w USING (config_digest)
 ),
 pcfg AS (
@@ -98,9 +100,15 @@ eflow AS (
     UNION ALL
     SELECT r.episode_id, r.cycle, w.buyer, w.product,
            CASE WHEN r.outcome = 'completed' THEN 'delivered' WHEN r.outcome = 'expired' THEN 'lost_unfunded'
-                ELSE 'lost_' || coalesce(g.grp, 'unrouted') END, sum(w.quantity)
-    FROM order_resolved r JOIN own w USING (episode_id, order_id)
-    LEFT JOIN last_grp g USING (episode_id, order_id) GROUP BY ALL
+                ELSE 'lost_' || coalesce(g.grp, 'unrouted') END,
+           sum(CASE WHEN k.by_part THEN w.quantity - r.completed_qty ELSE w.quantity END)
+    FROM order_resolved r JOIN own w USING (episode_id, order_id) JOIN cfg k USING (episode_id)
+    LEFT JOIN last_grp g USING (episode_id, order_id)
+    WHERE NOT (k.by_part AND r.outcome = 'completed')  -- under the rule a completed order came in with its parts
+    GROUP BY ALL
+    UNION ALL  -- ADR-0069: a completed part is delivered in the cycle it completes
+    SELECT o.episode_id, o.cycle, o.buyer, o.product, 'delivered', sum(o.quantity)
+    FROM own_outc o JOIN cfg k USING (episode_id) WHERE k.by_part AND o.outcome = 'completed' GROUP BY ALL
 ),
 sflow AS (
     SELECT r.episode_id, r.cycle AS c, w.buyer, w.product, r.producer AS supplier, 'ordered' AS name,
@@ -149,7 +157,11 @@ sema(episode_id, buyer, product, supplier, name, c, v) AS (
 edel AS (
     SELECT r.episode_id, r.cycle AS c, w.buyer, w.product, sum((r.cycle - w.placed) * w.quantity) AS s,
            sum(w.quantity) AS u
-    FROM order_resolved r JOIN own w USING (episode_id, order_id) WHERE r.outcome = 'completed' GROUP BY ALL
+    FROM order_resolved r JOIN own w USING (episode_id, order_id) JOIN cfg k USING (episode_id)
+    WHERE r.outcome = 'completed' AND NOT k.by_part GROUP BY ALL
+    UNION ALL  -- ADR-0069: each part from the order's placement, in the cycle it completes
+    SELECT o.episode_id, o.cycle, o.buyer, o.product, sum((o.cycle - o.placed) * o.quantity), sum(o.quantity)
+    FROM own_outc o JOIN cfg k USING (episode_id) WHERE k.by_part AND o.outcome = 'completed' GROUP BY ALL
 ),
 sdel AS (
     -- from routing: a supplier is not charged for the cycles an earlier supplier lost

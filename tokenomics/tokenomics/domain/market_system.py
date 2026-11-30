@@ -145,7 +145,7 @@ class MarketViewSystem(System):
         self._market_production.clear()
         result = super().complete_cycle()
         self.market.fold(cycle, new, routed, list(self._market_production), result.bid_outcomes,
-                         result.order_resolutions)
+                         result.order_resolutions, by_part=self.partial_delivery is not None)
         self._market_production.clear()
         return result
 
