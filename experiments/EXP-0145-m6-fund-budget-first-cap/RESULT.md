@@ -211,3 +211,39 @@ budget in 17% of its producer-cycles (35% at the intermediate level), those orde
 cost, and they are delivered. I withdraw the rule. The mechanism equals the spill rule for both stacks and beats
 neither it nor itself by moving prices; what it changes is the structure (a budget known before ordering, floating
 prices). The adoption proposal is `/srv/research/tokenomics/docs/adr/0068-budget-first-fund-adoption.md`.
+
+## Director addendum 2 (2026-11-30): what the recorded events say about the market view's signals
+
+Task 2.1 of add-producer-market-observations (its design.md D5). Read from this run's dataset
+(`/srv/research/event-data/EXP-0145-m6-fund-budget-first-cap/`): the bar, uncapped, under `spend_cutoff`, 12
+producers, one episode per world (48 episodes, replicate 0), by queries run one episode at a time on the research
+VM (5 s in all). Prices are tokens per capacity unit, as the auction ranks them. Not covered: the learned stack,
+42 producers, receipts against the next budget (the budget is an identity of the held cut-off price).
+
+**Prices carry information now.** Under today's rule the upstream prices were constants (about 1 and 2.3).
+- 18% of the input bids routed lose on price (13,727 displaced of 75,519; 5% more do not fit). A displaced input
+  bid carries 1.40 tokens per capacity unit on average, an accepted one 4.16.
+- 89% of the displaced input bids are priced below their supplier's cut-off of that cycle, at a median of 0.65 of
+  it. The rest lost at or above the cut-off (the capacity left did not hold them).
+- At one upstream supplier in one cycle the dearest accepted input bid pays a median 2.3 times the cut-off (upper
+  quartile 4.2, upper decile 8.4). The split by configured cost overpays most accepted orders and underpays the
+  displaced ones: this is the room a learned split of the budget has. Its size in delivered units is not measured
+  here; the displaced input units are about 500 per episode against 4,258 delivered consumer units.
+- The same input product in the same cycle clears at prices a median 2.0 times apart across suppliers (upper
+  decile 6.5), so the supplier level adds to the economy level.
+
+**One round's cut-off is a weak forecast.** An upstream supplier's cut-off changes by a median factor of 2 from
+one cycle to the next (median |ln ratio| 0.72); it stays within ±25% in 18% of the cases. A displaced input bid
+re-priced at the supplier's previous cut-off plus 10% would clear the current one in 52% of the cases. The cut-off
+is a minimum, set by whichever small cheap bid still fitted. Consequence for the view: a held last value with its
+age is not enough; an average of the cut-off and the highest price that lost on price (the threshold seen from
+below) are added (design.md ruling 12).
+
+**Derived demand cannot be guessed from its own past.** For the 376 upstream product series, an average of past
+derived demand (α 0.3) predicts the current cycle's value no better than the series mean (squared error over
+variance: median 1.09, quartiles 0.85 and 1.25) and misses it by a median 56% of its level. An upstream producer
+that sees only past orders cannot know the current need; the signal tells it.
+
+**Delivery.** 89% of the input orders are delivered: 78% of those in the cycle they were placed, 14% one cycle
+later, 8% two cycles later; 11% are never delivered. The delay signal is mostly 0, and its information is in the
+late fifth and in the lost share, which the outcome groups carry.

@@ -27,7 +27,7 @@ Reports are in plain language first.
 
 ## 2. The informativeness report
 
-- [ ] 2.1 [experiment][local] Done by the director, not the supervisor: design.md D5 from add-budget-first-fund-diagnostic's recorded dataset, with the queries of task 1.3, written as an addendum to that experiment's `RESULT.md`. Verify: the addendum names, per signal, what the events show and what it means for the rebuild proposal
+- [x] 2.1 [experiment][local] Done by the director on 2026-11-30 (addendum 2 of `/srv/research/tokenomics/experiments/EXP-0145-m6-fund-budget-first-cap/RESULT.md`: the bar at 12 producers; the learned stack and 42 producers not covered): design.md D5 from add-budget-first-fund-diagnostic's recorded dataset, with the queries of task 1.3, written as an addendum to that experiment's `RESULT.md`. Verify: the addendum names, per signal, what the events show and what it means for the rebuild proposal
   - Resources: ≤ 1 core, 400 MB query limit
 
 ## Workflow follow-up

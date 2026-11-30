@@ -188,6 +188,13 @@ Where a ruling differs from the text above, the ruling holds.
     cycle the highest displaced and the lowest accepted price are kept. `unrouted` stays as a group although the
     domain's API cannot produce it while every ordering agent is called.
 
+12. **Smoothed and from-below price signals (director, 2026-11-30, from the events of EXP-0145, addendum 2 of its
+    RESULT.md).** A supplier's cut-off changes by a median factor of 2 from one cycle to the next and stays
+    within ±25% in 18% of the cases, so a held last value with its age is a weak signal. Added per product at
+    economy level and per (product, supplier): an average (α 0.3, updated only in a cycle with an accepted bid) of
+    the lowest accepted price, and last round's highest price that lost on price (`displaced`) with its age and a
+    "none yet" flag. Both read earlier cycles only. They join the price signals of D2.3 and the parity query.
+
 ## Risks
 
 - **Three opt-in systems compose** (recording, budget-first, market view). Folding them into `System` voids the
