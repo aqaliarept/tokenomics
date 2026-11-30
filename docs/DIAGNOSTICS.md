@@ -2354,3 +2354,34 @@ with the sorted ids.
   `test_a_42_producer_family_world_replays_only_in_the_recorded_order`, both failing under the configuration order).
 - Rows differ or the event replay stops: some decision is replayed in another order than recorded; find the table whose
   rows differ first and replay that decision in its rows' order.
+
+## 45. Consumer orders expire and a longer order lifetime barely helps
+
+_Added 2026-11-30 (add-ttl-under-budget-first, D5's branch `ttl2_stays_diagnose_expired`; EXP-0146, director's
+addendum 2)._
+
+**Problem in plain English.**
+- Under the budget-first fund the largest loss of both stacks is consumer orders that expire: a final producer
+  accepted the bid and did not make it within the order's lifetime (1,632 units per episode for the hand-written
+  stack at 12 producers).
+- Letting orders live 3 or 4 cycles removes a fifth to a quarter of them, and only half of that becomes deliveries
+  (EXP-0146: `no_lever`).
+
+**Check.** On a recorded dataset run `experiments/EXP-0146-m6-ttl-budget-first/director/expired.py <size> <arm>
+<ttl> <episodes>` and `expired2.py <arm> <ttl>` (event record only, one episode at a time). They give: the input
+units the accepted consumer bids need against the input units ordered and delivered; the fate of input orders by
+the buyer's recipe level (delivered with its lag, expired at the supplier, lost on price, did not fit); for the
+expired bids, the fate of the buyer's input orders placed while they waited; expired share by bid size and price.
+
+**Outcome branches.**
+- **Delivered input units fall short of the accepted need, and the final producers' input orders arrive late or
+  expire at the intermediate suppliers while raw orders arrive in the same cycle** (EXP-0146: 77% delivered, 46% in
+  the same cycle; raw 87%): the cause is the supply of intermediate products, not the consumer order's lifetime.
+  A longer lifetime does not address it. Levers that do are world rules or agent abilities (finished-goods stock, a
+  lifetime chosen per order, acceptance and routing that look at inputs) and go to the user.
+- **Expired bids are larger and cheaper than completed ones** (EXP-0146: 8.8 units at 6.8 tokens per capacity unit
+  against 5.9 at 12.4; expired share 7% to 44% by size): the priority by price works against large orders, because
+  a consumer's balance does not grow with its order. A rule question for the user.
+- **Input orders are delivered in the same cycle and the accepted need is covered, yet orders expire:** not this
+  cause; look at capacity held by reservations (DIAGNOSTICS 41).
+

@@ -169,3 +169,57 @@ equals the tables above.
   lifetime for every order is another lever than an urgent order placed with a short one.
 - **Next (D5's branch, the director):** the expired consumer units diagnosed from this run's events, before any
   other lever is proposed.
+
+## Director's addendum 2 (2026-11-30): where the expired units come from (D5's branch)
+
+**Question.** A consumer order expires when a final producer accepted its bid and did not make it within the
+lifetime. Why, at which recipe level does the supply break, and why does a longer lifetime help so little?
+
+**What was measured.** From this run's event record only, with `director/expired.py` and `director/expired2.py`
+(research VM, one episode at a time, about 10 s per cell): replicate 0 of every world-episode at 12 producers,
+96 episodes per stack and lifetime. Numbers are per episode, the hand-written stack at TTL 2 unless said otherwise.
+An input order's fate is its completion, else the reason of its last failing bid. The inputs of an expired bid are
+attributed in proportion to the buyer's input orders for that product placed while the bid waited: an approximation.
+
+**What the numbers say.**
+
+1. **Final producers accept more than the chain supplies.** The consumer bids they accept need 5,931 input units.
+   They order 5,900 (as much as they accepted). 4,569 are ever delivered (77%). The expired bids' need is 1,637.
+2. **The break is at the intermediate level, not at the raw level.**
+
+   | input orders (units) | same cycle | 1 cycle later | 2 cycles later | accepted, then expired at the supplier | lost on price | did not fit |
+   |---|---:|---:|---:|---:|---:|---:|
+   | intermediate producers buying raw products | 87% | 7% | 2% | 0% | 3% | 0% |
+   | final producers buying intermediate products | 46% | 20% | 12% | 12% | 7% | 3% |
+
+   A delivered input is usable from the next cycle, and a product is made to order (no finished stock). So an input
+   that is not delivered in the cycle it is ordered arrives after a TTL-2 consumer order has expired.
+3. **The tracer's two halves are one mechanism.** For 47% of the expired units the final producer's stock at routing
+   covered that bid alone, for 44% a part, for 9% nothing. Stock is shared by the bids of a cycle, and the accepted
+   need exceeds it. "Inputs there" does not mean the inputs were this bid's.
+4. **Waiting orders are the cheap ones.** An expired bid averages 8.8 units at 6.8 tokens per capacity unit; a
+   completed one 5.9 units at 12.4. Of the accepted units, the share that expires rises with the bid's size: 7%
+   (1 to 2 units), 14% (3 to 5), 23% (6 to 8), 33% (9 to 11), 44% (12 and more). Every consumer puts its whole equal
+   balance on one order, so a larger order has a lower price per unit; capacity and inputs go to the dearer bids
+   first, also to those that arrive later.
+5. **Why a longer lifetime helps little.** At TTL 4 the expired units are 1,195. For 30% of them the input orders
+   were delivered at least two cycles before the bid failed, for another 15% in the last cycle, and for 35% the
+   producer held enough of the input the cycle before the failure: the inputs went to dearer bids. The supply still
+   falls short of the accepted need (4,836 delivered against 5,739). The bids rejected at the auction and bid again
+   double (lost on price 1,557 → 3,125 units, no fit 594 → 1,252).
+6. **Where the intermediate level loses time.** Of the final producers' input bids that an intermediate supplier
+   accepted and let expire (738 units), the supplier's raw orders of that window were: delivered in the last cycle
+   34%, delivered earlier and used elsewhere 30%, delivered late 12%, not ordered 17%, lost on price 6%.
+7. **The learned stack** shows the same picture, milder: 58% of the final producers' input orders arrive in the
+   same cycle, 7% expire at the supplier, 1,391 units expire.
+
+**What changes.** Expiry is not a matter of the consumer order's lifetime. It is a shortfall and delay of
+intermediate products at the final producers, met by an auction that accepts on capacity alone and serves by price.
+Three things the diagnosis points at, none of them proposed here:
+- the calendar of a made-to-order chain (an input usable the cycle after delivery, no finished stock): the user's
+  direction of the same day covers it (finished-goods stock; a lifetime chosen per order);
+- acceptance and routing that ignore whether the inputs can arrive in time;
+- the consumer's price per unit, which falls with the order's size (a domain rule, the user's call).
+
+**Not diagnosed:** why the intermediate suppliers do not hold the raw inputs ahead (point 6 lists the fates, not the
+reason); 42 producers; replicate 1. DIAGNOSTICS 45.
