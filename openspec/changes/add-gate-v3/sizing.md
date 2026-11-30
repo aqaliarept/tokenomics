@@ -418,3 +418,89 @@ non-EP members (13 members, 29 runs, 5.2's model) and **upper** = the three plan
 
 **14.2 cost:** worker life 4.47 vCPU-h of the 12 tranche (10 stop): setup 1.1, suite 1.7 (3,732 passed, 4 skipped,
 1 deselected, 0 failed on `08e9d1e5`), probe 1.5, pulls and delete 0.2.
+
+### Re-timed under both delivery rules (after task 14.3, 2026-11-30)
+
+**Method.** As 14.2, on the 14.3 commit `50112957` (tree proved byte-equal) and the rebuilt drafts (registry
+`e9182777…`, roster `f811dfbe…`, pilot `18551343…`). One Hetzner `ccx53` (32 vCPU, x86), every job under
+`spend_cutoff`, TTL 2. The probe timed every development gate world (36) × the 19 pricing classes, first episode,
+replicate 0, 32 jobs at once, twice:
+- under `by_part` (the registry's rule; every line and row read back `by_part`) →
+  `probes/timing_screen_v3_spend_cutoff_by_part.jsonl`: 684 lines, 0 failed, 4,633 CPU-s, longest 61.9 s;
+- under all-or-nothing (`--delivery all_or_nothing`, the rule stripped from the jobs) →
+  `probes/timing_screen_v3_spend_cutoff_all_or_nothing.jsonl`: 684 lines, 0 failed, 4,963 CPU-s, longest 91.5 s.
+
+Extrapolation `probes/extrapolate_screen_v3.py --delivery registry|all_or_nothing` →
+`probes/extrapolate_screen_v3_spend_cutoff_{by_part,all_or_nothing}.json` (the same rule as 14.2: each job at its own
+world's class measurement; estimate = vCPU × driver wall from job start; stop = 1.5 × estimate; billed adds 4 min).
+
+**Seconds per class** (mean over the family's development gate worlds; all-or-nothing | `by_part`):
+
+| member | sparse_wide 12 | ws_loaded 12 | sparse_wide 42 | ws_wide 42 |
+|---|---|---|---|---|
+| entity_planner / round_robin | 0.90 \| 0.92 | 2.07 \| 2.08 | 5.05 \| 5.09 | 26.9 \| 26.8 |
+| entity_planner / makeable_weighted_whole | 0.94 \| 0.95 | 2.23 \| 2.25 | 5.21 \| 5.23 | 27.8 \| 28.1 |
+| entity_planner / proportional | 0.91 \| 0.93 | 2.47 \| 2.35 | 4.99 \| 5.06 | 51.3 \| 34.5 |
+| entity_planner / makeable_split | 0.97 \| 0.96 | 2.47 \| 2.42 | 5.16 \| 5.27 | 39.4 \| 33.2 |
+| buyahead_k4 / round_robin | 0.88 \| 0.87 | 2.00 \| 2.03 | 4.91 \| 4.92 | 26.0 \| 26.2 |
+| buyahead_k4 / makeable_weighted_whole | 0.92 \| 0.93 | 2.16 \| 2.18 | 5.03 \| 5.06 | 27.3 \| 28.2 |
+| buyahead_k4 / proportional | 0.90 \| 0.89 | 2.39 \| 2.27 | 4.92 \| 4.92 | 49.6 \| 34.3 |
+| buyahead_k4 / makeable_split | 0.94 \| 0.94 | 2.32 \| 2.26 | 5.07 \| 5.13 | 35.7 \| 32.3 |
+| buyahead_k5_rf5 / round_robin | 0.88 \| 0.89 | 2.03 \| 2.02 | 4.92 \| 4.92 | 26.7 \| 27.3 |
+| buyahead_k5_rf5 / makeable_weighted_whole | 0.93 \| 0.93 | 2.16 \| 2.18 | 5.04 \| 5.04 | 28.3 \| 28.5 |
+| buyahead_k5_rf5 / proportional | 0.88 \| 0.89 | 2.16 \| 2.14 | 4.92 \| 4.94 | 43.0 \| 34.4 |
+| buyahead_k5_rf5 / makeable_split | 0.93 \| 0.93 | 2.27 \| 2.25 | 5.12 \| 5.15 | 39.1 \| 33.5 |
+| noop / even_split | 0.10 \| 0.10 | 0.44 \| 0.45 | 0.57 \| 0.57 | 6.5 \| 6.5 |
+| random / random | 0.84 \| 0.84 | 2.45 \| 2.51 | 3.58 \| 3.56 | 38.9 \| 37.2 |
+| stock_aware / proportional | 0.78 \| 0.79 | 1.96 \| 2.05 | 4.64 \| 4.66 | 33.6 \| 32.6 |
+| obs_stock_aware / proportional | 0.41 \| 0.41 | 0.80 \| 0.83 | 2.22 \| 2.22 | 9.5 \| 10.0 |
+| always_restore / proportional | 0.82 \| 0.83 | 1.81 \| 1.83 | 4.83 \| 4.81 | 25.6 \| 25.9 |
+| always_both / proportional | 0.94 \| 0.95 | 1.97 \| 1.98 | 5.35 \| 5.33 | 27.5 \| 27.5 |
+| restore_when_low / proportional | 0.68 \| 0.68 | 1.68 \| 1.73 | 4.18 \| 4.21 | 24.1 \| 24.1 |
+
+- Under `by_part` the splitting routers on `ws_wide` run 15–33% faster (`proportional` 43–51 s → 34 s, the longest job
+  91.5 s → 61.9 s); every other class is within a few percent of all-or-nothing. (14.2's all-or-nothing seconds on the
+  same machine type were 1–8% higher at 12 producers and up to 10% at 42: box noise between runs.)
+
+**6.1, the pilot** (pilot roster `entity_planner` × 11, 36 development gate worlds, 4,416 jobs):
+
+| rule | shape | compute | driver wall | estimate | **stop** | billed with setup |
+|---|---|---:|---:|---:|---:|---:|
+| `by_part` | **ccx53 (32)** | 9.50 | 19.3 min | 10.29 | **15.44** | 12.42 |
+| `by_part` | ccx43 / ccx33 | 9.50 | 37.0 / 72.7 min | ≈ 10.0 | ≈ 15.0 | |
+| all-or-nothing | **ccx53 (32)** | 11.23 | 22.8 min | 12.16 | **18.24** | 14.30 |
+
+Upper model (every job at its world's slowest class), ccx53: stop 17.95 (`by_part`), 22.55 (all-or-nothing). Every
+pilot stop is ≤ 40.
+
+**7.1, the screen** (wave 1: the 110-member draft on the 24 v2 and 6 `ws_loaded` worlds; wave 2: W2 on the 6 `ws_wide`
+worlds; base / upper W2 as in 14.2; D3 reduction 2 unavailable under the rules), ccx53 (32 vCPU), class model:
+
+| variant | W2 | jobs | `by_part`: wall, estimate, **stop** | all-or-nothing: wall, estimate, **stop** |
+|---|---|---:|---|---|
+| no reduction | base | 42,848 | 66.5 min, 35.5, **53.2** | 69.9 min, 37.3, **55.9** |
+| no reduction | upper | 44,320 | 90.7 min, 48.4, **72.6** | 97.8 min, 52.2, **78.3** |
+| reduction 1 | base | 39,938 | 59.1 min, 31.5, **47.3** | 61.4 min, 32.8, **49.1** |
+| reduction 1 | upper | 40,950 | 75.7 min, 40.4, **60.6** | 80.8 min, 43.1, **64.6** |
+| reduction 1 + v2 at 42: 3 episodes | base | 32,602 | 44.0 min, 23.5, **35.2** | 46.3 min, 24.7, **37.1** |
+| reduction 1 + v2 at 42: 3 episodes | upper | 33,614 | 60.6 min, 32.3, **48.4** | 65.7 min, 35.0, **52.6** |
+| **reduction 1 + v2 at 42: 1 episode** | **base** | 26,314 | 30.8 min, 16.5, **24.7** | 33.2 min, 17.7, **26.6** |
+| **reduction 1 + v2 at 42: 1 episode** | upper | 27,326 | 47.4 min, 25.3, **37.9** | 52.6 min, 28.0, **42.1** |
+
+- **The director's variant** plays the twelve 42-producer v2 worlds of wave 1 (8 calm at 3 episodes, 4 shocked at 10:
+  64 world-episodes) at their first n episodes, priced for n = 1 (12 world-episodes) and n = 3 (36). Those worlds are
+  most of the screen's cost: `sparse_wide` is 22.0 of 30.7 compute (`by_part`, reduction 1). With n = 1 it falls to
+  6.9, saving 15.1 compute-vCPU-h (the estimate 31.5 → 16.5, −48%; the stop 47.3 → 24.7); with n = 3 it saves 8.1
+  (stop 35.2). The 12-producer v2 worlds and the region worlds are unchanged.
+- **Stops ≤ 40 on ccx53:** under `by_part`, reduction 1 + v2-42 at 1 episode (24.7 base, 37.9 upper) and at 3
+  episodes with the base W2 (35.2). Under all-or-nothing the same at 1 episode (26.6 base; upper 42.1 is over) and
+  at 3 episodes base (37.1). Every other variant is over 40 and goes to the director and the user.
+- ccx43 / ccx33 give the same vCPU-h at about 2× / 4× the wall (e.g. `by_part`, reduction 1 + v2-42 at 1 episode, base:
+  60.2 / 118.7 min).
+- Uncertainties as in 14.2: the first episode stands for a world's episodes; W2 is modelled; reserves are not in the
+  totals.
+
+**Re-time cost:** worker life 5.49 vCPU-h of the 8 stop (ccx53, 23:35:56Z → 23:46:14Z): setup 1.07, full suite 1.48
+(**3,770 passed, 4 skipped, 1 deselected, 0 failed** on `50112957`), probe `by_part` 1.30, probe all-or-nothing 1.40,
+marker → delete 0.25. The watchdog pulled (sha256 lists equal, 180 files) and deleted the worker; `hcloud server list`
+shows only the research VM.

@@ -1,0 +1,11 @@
+2026-11-30T23:37:56Z [worker-gvrt] start: pid=2268210 rdir=/srv/research/tokenomics/runs/gvrt marker=job.exit vcpu=32 stop_life=8
+2026-11-30T23:37:57Z [worker-gvrt] periodic pull: 1 files, life 1.075 vCPU-h
+2026-11-30T23:42:00Z [worker-gvrt] periodic pull: 177 files, life 3.235 vCPU-h
+2026-11-30T23:46:03Z [worker-gvrt] marker seen: {"exit_code": 0, "step": "done", "host": "worker-gvrt", "time": "2026-11-30T23:45:46Z"}, life 5.395 vCPU-h
+2026-11-30T23:46:04Z [worker-gvrt] final pulls (marker): transferred 6 then 0
+2026-11-30T23:46:04Z [worker-gvrt] sha256 lists equal (180 files)
+Waiting for delete_server (server: 178416884) ...
+Waiting for delete_server (server: 178416884) ... done
+Server worker-gvrt deleted
+2026-11-30T23:46:14Z [worker-gvrt] DELETED worker: life 5.493 vCPU-h
+ubuntu-4gb-hel1-8

@@ -1,0 +1,1148 @@
+{
+ "partial_delivery": "by_part",
+ "rule": "spend_cutoff",
+ "runs": {
+  "pilot": {
+   "class": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 2.5400128333332743,
+     "ws_loaded": 0.47909719444444065,
+     "ws_wide": 6.483695722222284
+    },
+    "compute_vcpu_h": 9.50280575,
+    "jobs": 4416,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 10.223207555555536,
+      "busy": 0.9943771350414725,
+      "driver_wall_min": 72.67405666666652,
+      "estimate_vcpu_h": 9.689874222222203,
+      "longest_job_s": 57.1334,
+      "stop_vcpu_h": 14.534811333333305,
+      "stop_wall_min": 109.01108499999978,
+      "vcpu": 8,
+      "wave_walls_min": [
+       71.67405666666652
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 10.941901777777778,
+      "busy": 0.9889928770288778,
+      "driver_wall_min": 37.03213166666667,
+      "estimate_vcpu_h": 9.875235111111111,
+      "longest_job_s": 57.1334,
+      "stop_vcpu_h": 14.812852666666668,
+      "stop_wall_min": 55.5481975,
+      "vcpu": 16,
+      "wave_walls_min": [
+       36.03213166666667
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 12.42470933333333,
+      "busy": 0.9738434309640241,
+      "driver_wall_min": 19.296329999999998,
+      "estimate_vcpu_h": 10.291375999999998,
+      "longest_job_s": 57.1334,
+      "stop_vcpu_h": 15.437063999999996,
+      "stop_wall_min": 28.944494999999996,
+      "vcpu": 32,
+      "wave_walls_min": [
+       18.296329999999998
+      ]
+     }
+    }
+   },
+   "shocked_region_episodes": null,
+   "upper": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 2.5881548611110725,
+     "ws_loaded": 0.5295634999999977,
+     "ws_wide": 8.021948944444352
+    },
+    "compute_vcpu_h": 11.139667305555557,
+    "jobs": 4416,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 11.844654222222234,
+      "busy": 0.9965718113560642,
+      "driver_wall_min": 84.83490666666675,
+      "estimate_vcpu_h": 11.3113208888889,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 16.96698133333335,
+      "stop_wall_min": 127.25236000000014,
+      "vcpu": 8,
+      "wave_walls_min": [
+       83.83490666666675
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 12.591694222222232,
+      "busy": 0.9894572944938652,
+      "driver_wall_min": 43.21885333333337,
+      "estimate_vcpu_h": 11.525027555555566,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 17.287541333333348,
+      "stop_wall_min": 64.82828000000005,
+      "vcpu": 16,
+      "wave_walls_min": [
+       42.21885333333337
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 14.098212444444448,
+      "busy": 0.9744672787131187,
+      "driver_wall_min": 22.43414833333334,
+      "estimate_vcpu_h": 11.964879111111115,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 17.94731866666667,
+      "stop_wall_min": 33.65122250000001,
+      "vcpu": 32,
+      "wave_walls_min": [
+       21.43414833333334
+      ]
+     }
+    }
+   },
+   "v2_42_episodes": null,
+   "waves": [
+    [
+     {
+      "members": 11,
+      "roster": "roster-v3-pilot-ep (pilot, not a gate roster)",
+      "runs_per_world_episode": 23,
+      "worlds": 36
+     }
+    ]
+   ]
+  },
+  "screen-red1-v2x42e1-w2base": {
+   "class": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 6.94147850000008,
+     "ws_loaded": 3.0416024999999833,
+     "ws_wide": 5.649992777777802
+    },
+    "compute_vcpu_h": 15.633073777777778,
+    "jobs": 26314,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 16.36119311111102,
+      "busy": 0.9960844523162832,
+      "driver_wall_min": 118.70894833333267,
+      "estimate_vcpu_h": 15.82785977777769,
+      "longest_job_s": 57.1334,
+      "stop_vcpu_h": 23.741789666666534,
+      "stop_wall_min": 178.063422499999,
+      "vcpu": 8,
+      "wave_walls_min": [
+       74.9432899999994,
+       42.76565833333328
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 17.120301333333376,
+      "busy": 0.9902518189545791,
+      "driver_wall_min": 60.20113000000016,
+      "estimate_vcpu_h": 16.05363466666671,
+      "longest_job_s": 57.1334,
+      "stop_vcpu_h": 24.080452000000065,
+      "stop_wall_min": 90.30169500000025,
+      "vcpu": 16,
+      "wave_walls_min": [
+       37.509368333333484,
+       21.69176166666667
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 18.58181422222222,
+      "busy": 0.9822763956920204,
+      "driver_wall_min": 30.84090166666666,
+      "estimate_vcpu_h": 16.448480888888888,
+      "longest_job_s": 57.1334,
+      "stop_vcpu_h": 24.67272133333333,
+      "stop_wall_min": 46.261352499999994,
+      "vcpu": 32,
+      "wave_walls_min": [
+       18.791768333333327,
+       11.049133333333335
+      ]
+     }
+    }
+   },
+   "shocked_region_episodes": 5,
+   "upper": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 9.253417888888974,
+     "ws_loaded": 4.17887816666652,
+     "ws_wide": 7.043003638888831
+    },
+    "compute_vcpu_h": 20.47529969444444,
+    "jobs": 26314,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 21.20312844444472,
+      "busy": 0.9970217808697801,
+      "driver_wall_min": 155.02346333333537,
+      "estimate_vcpu_h": 20.669795111111384,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 31.004692666667076,
+      "stop_wall_min": 232.53519500000306,
+      "vcpu": 8,
+      "wave_walls_min": [
+       100.81923666666867,
+       53.20422666666672
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 21.964158222222455,
+      "busy": 0.9924615135224942,
+      "driver_wall_min": 78.3655933333342,
+      "estimate_vcpu_h": 20.89749155555579,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 31.346237333333683,
+      "stop_wall_min": 117.54839000000132,
+      "vcpu": 16,
+      "wave_walls_min": [
+       50.45711000000086,
+       26.908483333333347
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 23.35367111111109,
+      "busy": 0.9897662926225728,
+      "driver_wall_min": 39.7881333333333,
+      "estimate_vcpu_h": 21.220337777777758,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 31.830506666666636,
+      "stop_wall_min": 59.682199999999945,
+      "vcpu": 32,
+      "wave_walls_min": [
+       25.26182499999997,
+       13.526308333333331
+      ]
+     }
+    }
+   },
+   "v2_42_episodes": 1,
+   "waves": [
+    [
+     {
+      "members": 110,
+      "roster": "roster-v3",
+      "runs_per_world_episode": 262,
+      "worlds": 30
+     }
+    ],
+    [
+     {
+      "members": 13,
+      "roster": "w2-base",
+      "runs_per_world_episode": 29,
+      "worlds": 6
+     }
+    ]
+   ]
+  },
+  "screen-red1-v2x42e1-w2upper": {
+   "class": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 6.94147850000008,
+     "ws_loaded": 3.0416024999999833,
+     "ws_wide": 14.544494388888873
+    },
+    "compute_vcpu_h": 24.527575388888888,
+    "jobs": 27326,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 25.24883955555549,
+      "busy": 0.9977789799035782,
+      "driver_wall_min": 185.3662966666662,
+      "estimate_vcpu_h": 24.71550622222216,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 37.07325933333324,
+      "stop_wall_min": 278.0494449999993,
+      "vcpu": 8,
+      "wave_walls_min": [
+       74.9432899999994,
+       109.4230066666668
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 25.990157777777817,
+      "busy": 0.9947580818508558,
+      "driver_wall_min": 93.46309166666681,
+      "estimate_vcpu_h": 24.92349111111115,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 37.38523666666673,
+      "stop_wall_min": 140.19463750000023,
+      "vcpu": 16,
+      "wave_walls_min": [
+       37.509368333333484,
+       54.95372333333333
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 27.41133422222222,
+      "busy": 0.9912267091008897,
+      "driver_wall_min": 47.396251666666664,
+      "estimate_vcpu_h": 25.278000888888887,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 37.91700133333333,
+      "stop_wall_min": 71.09437750000001,
+      "vcpu": 32,
+      "wave_walls_min": [
+       18.791768333333327,
+       27.60448333333334
+      ]
+     }
+    }
+   },
+   "shocked_region_episodes": 5,
+   "upper": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 9.253417888888974,
+     "ws_loaded": 4.17887816666652,
+     "ws_wide": 18.214664583333057
+    },
+    "compute_vcpu_h": 31.64696063888889,
+    "jobs": 27326,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 32.3799404444447,
+      "busy": 0.9979089784500392,
+      "driver_wall_min": 238.84955333333522,
+      "estimate_vcpu_h": 31.846607111111364,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 47.769910666667045,
+      "stop_wall_min": 358.27433000000286,
+      "vcpu": 8,
+      "wave_walls_min": [
+       100.81923666666867,
+       137.03031666666655
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 33.153075111111356,
+      "busy": 0.9945700018530698,
+      "driver_wall_min": 120.3240316666676,
+      "estimate_vcpu_h": 32.08640844444469,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 48.12961266666704,
+      "stop_wall_min": 180.48604750000138,
+      "vcpu": 16,
+      "wave_walls_min": [
+       50.45711000000086,
+       68.86692166666673
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 34.530420444444445,
+      "busy": 0.9931962461045604,
+      "driver_wall_min": 60.74453833333333,
+      "estimate_vcpu_h": 32.397087111111105,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 48.59563066666666,
+      "stop_wall_min": 91.1168075,
+      "vcpu": 32,
+      "wave_walls_min": [
+       25.26182499999997,
+       34.48271333333336
+      ]
+     }
+    }
+   },
+   "v2_42_episodes": 1,
+   "waves": [
+    [
+     {
+      "members": 110,
+      "roster": "roster-v3",
+      "runs_per_world_episode": 262,
+      "worlds": 30
+     }
+    ],
+    [
+     {
+      "members": 35,
+      "roster": "w2-upper",
+      "runs_per_world_episode": 75,
+      "worlds": 6
+     }
+    ]
+   ]
+  },
+  "screen-red1-v2x42e3-w2base": {
+   "class": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 13.959234055556006,
+     "ws_loaded": 3.0416024999999833,
+     "ws_wide": 5.649992777777802
+    },
+    "compute_vcpu_h": 22.650829333333334,
+    "jobs": 32602,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 23.378944222222223,
+      "busy": 0.9972944931624793,
+      "driver_wall_min": 171.34208166666667,
+      "estimate_vcpu_h": 22.84561088888889,
+      "longest_job_s": 57.1334,
+      "stop_vcpu_h": 34.268416333333334,
+      "stop_wall_min": 257.0131225,
+      "vcpu": 8,
+      "wave_walls_min": [
+       127.57642333333338,
+       42.76565833333328
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 24.1380466666666,
+      "busy": 0.9932520967156818,
+      "driver_wall_min": 86.51767499999976,
+      "estimate_vcpu_h": 23.071379999999934,
+      "longest_job_s": 57.1334,
+      "stop_vcpu_h": 34.6070699999999,
+      "stop_wall_min": 129.77651249999963,
+      "vcpu": 16,
+      "wave_walls_min": [
+       63.82591333333308,
+       21.69176166666667
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 25.599575999999995,
+      "busy": 0.987699772588819,
+      "driver_wall_min": 43.99920499999999,
+      "estimate_vcpu_h": 23.466242666666663,
+      "longest_job_s": 57.1334,
+      "stop_vcpu_h": 35.199363999999996,
+      "stop_wall_min": 65.99880749999998,
+      "vcpu": 32,
+      "wave_walls_min": [
+       31.950071666666656,
+       11.049133333333335
+      ]
+     }
+    }
+   },
+   "shocked_region_episodes": 5,
+   "upper": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 18.610456777777415,
+     "ws_loaded": 4.17887816666652,
+     "ws_wide": 7.043003638888831
+    },
+    "compute_vcpu_h": 29.832338583333335,
+    "jobs": 32602,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 30.560184666666007,
+      "busy": 0.9979534219871342,
+      "driver_wall_min": 225.20138499999504,
+      "estimate_vcpu_h": 30.026851333332672,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 45.04027699999901,
+      "stop_wall_min": 337.80207749999255,
+      "vcpu": 8,
+      "wave_walls_min": [
+       170.99715833332831,
+       53.20422666666672
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 31.32097822222259,
+      "busy": 0.9948209902401017,
+      "driver_wall_min": 113.4536683333347,
+      "estimate_vcpu_h": 30.254311555555923,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 45.38146733333389,
+      "stop_wall_min": 170.18050250000206,
+      "vcpu": 16,
+      "wave_walls_min": [
+       85.54518500000135,
+       26.908483333333347
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 32.70999288888909,
+      "busy": 0.9929772210530727,
+      "driver_wall_min": 57.331236666667046,
+      "estimate_vcpu_h": 30.57665955555576,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 45.86498933333364,
+      "stop_wall_min": 85.99685500000056,
+      "vcpu": 32,
+      "wave_walls_min": [
+       42.80492833333371,
+       13.526308333333331
+      ]
+     }
+    }
+   },
+   "v2_42_episodes": 3,
+   "waves": [
+    [
+     {
+      "members": 110,
+      "roster": "roster-v3",
+      "runs_per_world_episode": 262,
+      "worlds": 30
+     }
+    ],
+    [
+     {
+      "members": 13,
+      "roster": "w2-base",
+      "runs_per_world_episode": 29,
+      "worlds": 6
+     }
+    ]
+   ]
+  },
+  "screen-red1-v2x42e3-w2upper": {
+   "class": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 13.959234055556006,
+     "ws_loaded": 3.0416024999999833,
+     "ws_wide": 14.544494388888873
+    },
+    "compute_vcpu_h": 31.545330944444444,
+    "jobs": 33614,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 32.26659066666669,
+      "busy": 0.9982723675045682,
+      "driver_wall_min": 237.99943000000016,
+      "estimate_vcpu_h": 31.733257333333352,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 47.599886000000026,
+      "stop_wall_min": 356.9991450000003,
+      "vcpu": 8,
+      "wave_walls_min": [
+       127.57642333333338,
+       109.4230066666668
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 33.00790311111104,
+      "busy": 0.9959197919895999,
+      "driver_wall_min": 119.7796366666664,
+      "estimate_vcpu_h": 31.941236444444375,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 47.911854666666564,
+      "stop_wall_min": 179.6694549999996,
+      "vcpu": 16,
+      "wave_walls_min": [
+       63.82591333333308,
+       54.95372333333333
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 34.429096,
+      "busy": 0.9931649312270628,
+      "driver_wall_min": 60.554555,
+      "estimate_vcpu_h": 32.29576266666667,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 48.443644000000006,
+      "stop_wall_min": 90.83183249999999,
+      "vcpu": 32,
+      "wave_walls_min": [
+       31.950071666666656,
+       27.60448333333334
+      ]
+     }
+    }
+   },
+   "shocked_region_episodes": 5,
+   "upper": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 18.610456777777415,
+     "ws_loaded": 4.17887816666652,
+     "ws_wide": 18.214664583333057
+    },
+    "compute_vcpu_h": 41.00399952777778,
+    "jobs": 33614,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 41.73699666666598,
+      "busy": 0.9983849539991149,
+      "driver_wall_min": 309.0274749999948,
+      "estimate_vcpu_h": 41.20366333333264,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 61.80549499999896,
+      "stop_wall_min": 463.54121249999224,
+      "vcpu": 8,
+      "wave_walls_min": [
+       170.99715833332831,
+       137.03031666666655
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 42.50989511111149,
+      "busy": 0.9958092117809237,
+      "driver_wall_min": 155.41210666666808,
+      "estimate_vcpu_h": 41.44322844444482,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 62.16484266666723,
+      "stop_wall_min": 233.11816000000212,
+      "vcpu": 16,
+      "wave_walls_min": [
+       85.54518500000135,
+       68.86692166666673
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 43.88674222222244,
+      "busy": 0.9947579904969662,
+      "driver_wall_min": 78.28764166666707,
+      "estimate_vcpu_h": 41.753408888889105,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 62.630113333333654,
+      "stop_wall_min": 117.4314625000006,
+      "vcpu": 32,
+      "wave_walls_min": [
+       42.80492833333371,
+       34.48271333333336
+      ]
+     }
+    }
+   },
+   "v2_42_episodes": 3,
+   "waves": [
+    [
+     {
+      "members": 110,
+      "roster": "roster-v3",
+      "runs_per_world_episode": 262,
+      "worlds": 30
+     }
+    ],
+    [
+     {
+      "members": 35,
+      "roster": "w2-upper",
+      "runs_per_world_episode": 75,
+      "worlds": 6
+     }
+    ]
+   ]
+  },
+  "screen-red1-w2base": {
+   "class": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 22.031651166667686,
+     "ws_loaded": 3.0416024999999833,
+     "ws_wide": 5.649992777777802
+    },
+    "compute_vcpu_h": 30.723246444444445,
+    "jobs": 39938,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 31.45136955555566,
+      "busy": 0.9980036693981955,
+      "driver_wall_min": 231.88527166666745,
+      "estimate_vcpu_h": 30.918036222222327,
+      "longest_job_s": 57.1334,
+      "stop_vcpu_h": 46.37705433333349,
+      "stop_wall_min": 347.8279075000012,
+      "vcpu": 8,
+      "wave_walls_min": [
+       188.11961333333417,
+       42.76565833333328
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 32.21046133333327,
+      "busy": 0.9950163254964811,
+      "driver_wall_min": 116.78922999999976,
+      "estimate_vcpu_h": 31.1437946666666,
+      "longest_job_s": 57.1334,
+      "stop_vcpu_h": 46.715691999999905,
+      "stop_wall_min": 175.18384499999962,
+      "vcpu": 16,
+      "wave_walls_min": [
+       94.09746833333308,
+       21.69176166666667
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 33.67199288888877,
+      "busy": 0.9909022154530507,
+      "driver_wall_min": 59.134986666666435,
+      "estimate_vcpu_h": 31.53865955555543,
+      "longest_job_s": 57.1334,
+      "stop_vcpu_h": 47.30798933333315,
+      "stop_wall_min": 88.70247999999965,
+      "vcpu": 32,
+      "wave_walls_min": [
+       47.085853333333105,
+       11.049133333333335
+      ]
+     }
+    }
+   },
+   "shocked_region_episodes": 5,
+   "upper": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 29.482459722224913,
+     "ws_loaded": 4.17887816666652,
+     "ws_wide": 7.043003638888831
+    },
+    "compute_vcpu_h": 40.70434152777777,
+    "jobs": 39938,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 41.43199866666549,
+      "busy": 0.9985038642093961,
+      "driver_wall_min": 306.73998999999117,
+      "estimate_vcpu_h": 40.898665333332154,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 61.34799799999823,
+      "stop_wall_min": 460.10998499998675,
+      "vcpu": 8,
+      "wave_walls_min": [
+       252.5357633333245,
+       53.20422666666672
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 42.19295511111125,
+      "busy": 0.9961996650178343,
+      "driver_wall_min": 154.2235816666672,
+      "estimate_vcpu_h": 41.12628844444459,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 61.68943266666689,
+      "stop_wall_min": 231.3353725000008,
+      "vcpu": 16,
+      "wave_walls_min": [
+       126.31509833333386,
+       26.908483333333347
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 43.58824444444486,
+      "busy": 0.9946914009234905,
+      "driver_wall_min": 77.72795833333412,
+      "estimate_vcpu_h": 41.45491111111153,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 62.18236666666729,
+      "stop_wall_min": 116.59193750000118,
+      "vcpu": 32,
+      "wave_walls_min": [
+       63.20165000000079,
+       13.526308333333331
+      ]
+     }
+    }
+   },
+   "v2_42_episodes": null,
+   "waves": [
+    [
+     {
+      "members": 110,
+      "roster": "roster-v3",
+      "runs_per_world_episode": 262,
+      "worlds": 30
+     }
+    ],
+    [
+     {
+      "members": 13,
+      "roster": "w2-base",
+      "runs_per_world_episode": 29,
+      "worlds": 6
+     }
+    ]
+   ]
+  },
+  "screen-red1-w2upper": {
+   "class": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 22.031651166667686,
+     "ws_loaded": 3.0416024999999833,
+     "ws_wide": 14.544494388888873
+    },
+    "compute_vcpu_h": 39.61774805555555,
+    "jobs": 40950,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 40.33901600000013,
+      "busy": 0.9986236943691148,
+      "driver_wall_min": 298.54262000000097,
+      "estimate_vcpu_h": 39.8056826666668,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 59.708524000000196,
+      "stop_wall_min": 447.81393000000145,
+      "vcpu": 8,
+      "wave_walls_min": [
+       188.11961333333417,
+       109.4230066666668
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 41.08031777777771,
+      "busy": 0.996748523423973,
+      "driver_wall_min": 150.0511916666664,
+      "estimate_vcpu_h": 40.01365111111104,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 60.02047666666655,
+      "stop_wall_min": 225.0767874999996,
+      "vcpu": 16,
+      "wave_walls_min": [
+       94.09746833333308,
+       54.95372333333333
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 42.50151288888877,
+      "busy": 0.9945500438120068,
+      "driver_wall_min": 75.69033666666645,
+      "estimate_vcpu_h": 40.368179555555436,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 60.55226933333316,
+      "stop_wall_min": 113.53550499999967,
+      "vcpu": 32,
+      "wave_walls_min": [
+       47.085853333333105,
+       27.60448333333334
+      ]
+     }
+    }
+   },
+   "shocked_region_episodes": 5,
+   "upper": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 29.482459722224913,
+     "ws_loaded": 4.17887816666652,
+     "ws_wide": 18.214664583333057
+    },
+    "compute_vcpu_h": 51.87600247222222,
+    "jobs": 40950,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 52.60881066666548,
+      "busy": 0.9987266307725652,
+      "driver_wall_min": 390.5660799999911,
+      "estimate_vcpu_h": 52.07547733333214,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 78.1132159999982,
+      "stop_wall_min": 585.8491199999866,
+      "vcpu": 8,
+      "wave_walls_min": [
+       252.5357633333245,
+       137.03031666666655
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 53.38187200000016,
+      "busy": 0.9966850905161897,
+      "driver_wall_min": 196.1820200000006,
+      "estimate_vcpu_h": 52.31520533333349,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 78.47280800000023,
+      "stop_wall_min": 294.2730300000009,
+      "vcpu": 16,
+      "wave_walls_min": [
+       126.31509833333386,
+       68.86692166666673
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 54.76499377777821,
+      "busy": 0.9957325954360269,
+      "driver_wall_min": 98.68436333333415,
+      "estimate_vcpu_h": 52.631660444444876,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 78.9474906666673,
+      "stop_wall_min": 148.02654500000122,
+      "vcpu": 32,
+      "wave_walls_min": [
+       63.20165000000079,
+       34.48271333333336
+      ]
+     }
+    }
+   },
+   "v2_42_episodes": null,
+   "waves": [
+    [
+     {
+      "members": 110,
+      "roster": "roster-v3",
+      "runs_per_world_episode": 262,
+      "worlds": 30
+     }
+    ],
+    [
+     {
+      "members": 35,
+      "roster": "w2-upper",
+      "runs_per_world_episode": 75,
+      "worlds": 6
+     }
+    ]
+   ]
+  },
+  "screen-w2base": {
+   "class": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 22.031651166667686,
+     "ws_loaded": 4.410093750000027,
+     "ws_wide": 8.24674805555561
+    },
+    "compute_vcpu_h": 34.68849297222222,
+    "jobs": 42848,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 35.41297888888905,
+      "busy": 0.9983359600975674,
+      "driver_wall_min": 261.59734166666783,
+      "estimate_vcpu_h": 34.87964555555571,
+      "longest_job_s": 57.1334,
+      "stop_vcpu_h": 52.31946833333357,
+      "stop_wall_min": 392.3960125000018,
+      "vcpu": 8,
+      "wave_walls_min": [
+       198.38269333333466,
+       62.2146483333332
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 36.17235199999989,
+      "busy": 0.9956793933869225,
+      "driver_wall_min": 131.64631999999958,
+      "estimate_vcpu_h": 35.10568533333322,
+      "longest_job_s": 57.1334,
+      "stop_vcpu_h": 52.65852799999983,
+      "stop_wall_min": 197.46947999999935,
+      "vcpu": 16,
+      "wave_walls_min": [
+       99.22922499999956,
+       31.417095000000018
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 37.62108888888879,
+      "busy": 0.9923921142707133,
+      "driver_wall_min": 66.5395416666665,
+      "estimate_vcpu_h": 35.48775555555546,
+      "longest_job_s": 57.1334,
+      "stop_vcpu_h": 53.23163333333319,
+      "stop_wall_min": 99.80931249999973,
+      "vcpu": 32,
+      "wave_walls_min": [
+       49.65185333333316,
+       15.887688333333337
+      ]
+     }
+    }
+   },
+   "shocked_region_episodes": null,
+   "upper": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 29.482459722224913,
+     "ws_loaded": 6.032419000000817,
+     "ws_wide": 10.114631277777708
+    },
+    "compute_vcpu_h": 45.62951,
+    "jobs": 42848,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 46.33420511110974,
+      "busy": 0.9991672762373797,
+      "driver_wall_min": 343.506538333323,
+      "estimate_vcpu_h": 45.8008717777764,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 68.7013076666646,
+      "stop_wall_min": 515.2598074999845,
+      "vcpu": 8,
+      "wave_walls_min": [
+       266.4239816666563,
+       76.08255666666676
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 47.09215733333362,
+      "busy": 0.9971740095418475,
+      "driver_wall_min": 172.59559000000107,
+      "estimate_vcpu_h": 46.02549066666695,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 69.03823600000042,
+      "stop_wall_min": 258.89338500000156,
+      "vcpu": 16,
+      "wave_walls_min": [
+       133.24794166666769,
+       38.347648333333375
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 48.50699822222277,
+      "busy": 0.9954009591902581,
+      "driver_wall_min": 86.9506216666677,
+      "estimate_vcpu_h": 46.37366488888944,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 69.56049733333415,
+      "stop_wall_min": 130.42593250000155,
+      "vcpu": 32,
+      "wave_walls_min": [
+       66.65487500000104,
+       19.295746666666666
+      ]
+     }
+    }
+   },
+   "v2_42_episodes": null,
+   "waves": [
+    [
+     {
+      "members": 110,
+      "roster": "roster-v3",
+      "runs_per_world_episode": 262,
+      "worlds": 30
+     }
+    ],
+    [
+     {
+      "members": 13,
+      "roster": "w2-base",
+      "runs_per_world_episode": 29,
+      "worlds": 6
+     }
+    ]
+   ]
+  },
+  "screen-w2upper": {
+   "class": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 22.031651166667686,
+     "ws_loaded": 4.410093750000027,
+     "ws_wide": 21.182656611110822
+    },
+    "compute_vcpu_h": 47.62440152777778,
+    "jobs": 44320,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 48.342837333333534,
+      "busy": 0.9989141506508348,
+      "driver_wall_min": 358.57128000000154,
+      "estimate_vcpu_h": 47.8095040000002,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 71.7142560000003,
+      "stop_wall_min": 537.8569200000022,
+      "vcpu": 8,
+      "wave_walls_min": [
+       198.38269333333466,
+       159.18858666666685
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 49.08408355555544,
+      "busy": 0.9973539956156431,
+      "driver_wall_min": 180.0653133333329,
+      "estimate_vcpu_h": 48.017416888888775,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 72.02612533333317,
+      "stop_wall_min": 270.09796999999935,
+      "vcpu": 16,
+      "wave_walls_min": [
+       99.22922499999956,
+       79.83608833333332
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 50.51766311111102,
+      "busy": 0.995264572662982,
+      "driver_wall_min": 90.72061833333315,
+      "estimate_vcpu_h": 48.38432977777768,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 72.57649466666652,
+      "stop_wall_min": 136.08092749999975,
+      "vcpu": 32,
+      "wave_walls_min": [
+       49.65185333333316,
+       40.06876499999999
+      ]
+     }
+    }
+   },
+   "shocked_region_episodes": null,
+   "upper": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 29.482459722224913,
+     "ws_loaded": 6.032419000000817,
+     "ws_wide": 26.15852916666598
+    },
+    "compute_vcpu_h": 61.67340788888889,
+    "jobs": 44320,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 62.41594977777635,
+      "busy": 0.9987712371966446,
+      "driver_wall_min": 464.11962333332264,
+      "estimate_vcpu_h": 61.882616444443016,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 92.82392466666452,
+      "stop_wall_min": 696.1794349999839,
+      "vcpu": 8,
+      "wave_walls_min": [
+       266.4239816666563,
+       196.69564166666632
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 63.163040444444746,
+      "busy": 0.9974721015265098,
+      "driver_wall_min": 232.8614016666678,
+      "estimate_vcpu_h": 62.096373777778076,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 93.14456066666712,
+      "stop_wall_min": 349.29210250000165,
+      "vcpu": 16,
+      "wave_walls_min": [
+       133.24794166666769,
+       98.61346000000013
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 64.68112000000059,
+      "busy": 0.9945005490476249,
+      "driver_wall_min": 117.2771000000011,
+      "estimate_vcpu_h": 62.54778666666725,
+      "longest_job_s": 61.8732,
+      "stop_vcpu_h": 93.82168000000087,
+      "stop_wall_min": 175.91565000000165,
+      "vcpu": 32,
+      "wave_walls_min": [
+       66.65487500000104,
+       49.622225000000064
+      ]
+     }
+    }
+   },
+   "v2_42_episodes": null,
+   "waves": [
+    [
+     {
+      "members": 110,
+      "roster": "roster-v3",
+      "runs_per_world_episode": 262,
+      "worlds": 30
+     }
+    ],
+    [
+     {
+      "members": 35,
+      "roster": "w2-upper",
+      "runs_per_world_episode": 75,
+      "worlds": 6
+     }
+    ]
+   ]
+  }
+ },
+ "setup_min": 4.0,
+ "stop_factor": 1.5,
+ "timed_cells": 684,
+ "timings": "/srv/research/tokenomics/openspec/changes/add-gate-v3/probes/timing_screen_v3_spend_cutoff_by_part.jsonl"
+}
