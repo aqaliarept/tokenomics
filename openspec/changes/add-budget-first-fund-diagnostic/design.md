@@ -135,6 +135,36 @@ A mechanical allocation says nothing of what a learned one reaches. The stacks w
 and the learned stack is outside its training range here. The two constants are untuned; a poor result may be
 theirs. The worlds were read before.
 
+## Rulings before the v35 freeze (director, 2026-11-30)
+
+Asked by the superviser after tasks 1.1 and 1.2 (commit 343c7e71).
+
+1. **The guard that stops (D7)** is a guard worse than under today's rule (`cutoff`), the one D5.1 uses for
+   `lever`. A guard worse than under `cutoff_spill` is named in the reading (D5.2) and carried to the user in
+   whichever branch applies; it does not stop. The spill rule is a reference for units, not a candidate.
+2. **Order of D7's branches:** stop (`harmful`, or a guard worse than under `cutoff`) → `below_patch` (a
+   `lever` below the patch included) → adoption (`lever` with `matches_patch` or `above_patch`) → `not_named`
+   (`minor` or `none`, not below the patch: the director reads the tables and brings it to the user) → no
+   branch when a reading is undefined.
+3. **An order without a funding target** takes the mean target of the producer's other orders that have one;
+   when none of its orders has a target, they share the budget equally. Weight 1 would leave it almost
+   unfunded beside targets in tokens. The result reports how many such orders occurred (none is expected).
+4. **`spend_cutoff` when every producer with a price history has price 0:** every producer gets 1 / N, as in
+   the first round. The result reports how often it occurred (never is expected: a funded order carries at
+   least one token).
+5. **The learned stack's fund turn** reads `System.funding_budget(pid)` by today's formula, and its scores
+   change nothing under a mechanism, which spreads the budget by cost. Accepted: it is what "observations
+   unchanged" means here. The result says so beside "outside its training range".
+6. **The bar asks within its budget, investments included.** D1.3 and the user's principle (no order without
+   money) hold for every ask. Under a mechanism the planner layer re-applies the base planner's own rule and
+   priority order (`domain/producer_planner.py`: restoration, replenishment, upgrade, inventory expansion,
+   each only if what is left of the budget covers its cost) after it has set its input quantities: an upgrade
+   or an inventory expansion that no longer fits is dropped. Only under a mechanism; with the mechanism unset
+   the planner's path stays byte-identical. A test plays the bar under each mechanism and finds no
+   producer-cycle whose asks at cost exceed its budget. D6 also reports, per arm, the share of producer-cycles
+   whose asks at cost exceed the budget and by how much (expected 0 for the bar; for the learned stack it
+   measures how often it orders without money).
+
 ## Risks
 
 - **Pinned code.** If the mechanism or the planner's budget cannot be added without editing a pinned function,
