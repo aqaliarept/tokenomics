@@ -1,0 +1,133 @@
+14 passed in 8.78s
+14 passed in 11.48s
+41 passed in 19.35s
+10 passed in 1.87s
+22 passed in 23.05s
+22 passed in 5.13s
+23 passed in 16.06s
+11 passed in 0.56s
+3 passed, 1 deselected in 5.13s
+7 passed in 19.38s
+13 passed in 0.29s
+30 passed in 50.41s
+7 passed in 0.60s
+41 passed in 0.52s
+30 passed in 2.42s
+27 passed in 2.99s
+7 passed in 0.13s
+5 passed in 0.13s
+17 passed in 0.44s
+5 passed in 0.12s
+35 passed in 25.49s
+7 passed in 0.13s
+24 passed in 3.34s
+13 passed in 0.15s
+16 passed in 0.13s
+10 passed in 0.16s
+18 passed in 0.13s
+14 passed in 0.16s
+78 passed in 0.39s
+6 passed in 0.13s
+5 passed, 4 warnings in 0.31s
+24 passed, 4 warnings in 0.56s
+8 passed in 0.29s
+23 passed in 0.35s
+17 passed in 2.67s
+17 passed in 35.79s
+10 passed in 9.05s
+13 passed in 8.57s
+15 passed, 1 skipped in 7.57s
+63 passed in 1.92s
+6 passed in 0.25s
+2 passed in 2.01s
+7 passed in 1.80s
+40 passed in 4.31s
+26 passed in 1.42s
+18 passed in 10.46s
+9 passed in 0.32s
+25 passed in 5.87s
+35 passed in 4.90s
+68 passed in 0.47s
+75 passed in 16.30s
+25 passed in 3.42s
+54 passed in 10.62s
+8 passed in 0.29s
+9 passed in 0.33s
+3 passed in 3.74s
+336 passed in 22.96s
+102 passed in 132.07s (0:02:12)
+11 passed, 3 warnings in 15.22s
+7 passed in 7.00s
+6 passed in 1.70s
+34 passed in 209.17s (0:03:29)
+26 passed in 27.32s
+38 passed in 44.44s
+85 passed in 47.05s
+110 passed in 9.18s
+18 passed in 70.35s (0:01:10)
+69 passed in 34.51s
+37 passed in 16.70s
+7 passed, 1 warning in 13.64s
+7 passed, 1 skipped in 40.40s
+88 passed in 73.11s (0:01:13)
+66 passed in 15.21s
+2 passed, 2 skipped in 1.64s
+7 passed in 35.13s
+19 passed in 42.79s
+49 passed in 20.23s
+72 passed in 43.68s
+21 passed in 24.09s
+11 passed, 1 warning in 26.69s
+7 passed in 0.27s
+11 passed in 2.78s
+5 passed in 5.44s
+5 passed in 0.28s
+23 passed in 26.01s
+37 passed in 34.13s
+6 passed in 15.75s
+19 passed in 3.51s
+9 passed in 35.01s
+4 passed in 38.66s
+34 passed in 41.01s
+23 passed in 22.54s
+20 passed, 10 warnings in 3.26s
+31 passed, 16 warnings in 2.60s
+27 passed in 16.99s
+7 passed in 1.66s
+21 passed in 73.81s (0:01:13)
+12 passed in 0.26s
+22 passed in 72.22s (0:01:12)
+13 passed in 14.04s
+21 passed in 10.02s
+20 passed, 7 warnings in 10.08s
+24 passed, 4 warnings in 0.46s
+24 passed, 4 warnings in 29.90s
+6 passed in 1.78s
+48 passed in 1.96s
+31 passed in 1.19s
+31 passed in 6.44s
+7 passed in 0.36s
+14 passed in 0.21s
+13 passed in 1.08s
+36 passed in 2.23s
+143 passed in 25.07s
+15 passed in 0.77s
+18 passed in 0.09s
+27 passed in 0.24s
+10 passed in 0.08s
+20 passed in 1.89s
+21 passed in 4.57s
+21 passed in 31.58s
+22 passed in 0.70s
+25 passed in 0.40s
+15 passed in 0.31s
+34 passed in 0.94s
+57 passed in 8.18s
+10 passed in 7.95s
+28 passed in 35.36s
+23 passed in 0.38s
+73 passed in 53.05s
+5 passed in 0.19s
+19 passed in 6.41s
+26 passed, 1 warning in 59.29s
+52 passed in 39.09s
