@@ -22,7 +22,7 @@
   targets 48 / 24, floors 36 / 16; horizons 100 / 200; 2 episodes × replicates 0 / 1. Two stages that never
   share a seed: `m6-fund-screen` (the bar at today's rule only; EXP-0139's three filters, in waves;
   `selection.json` and its lock written before any reading job is built) and `m6-fund-read`. Timing worlds
-  under `m6-fund-v1-timing`. The read's seeds join `order_es_worlds.later_reserved_seeds` as source `m6_fund`;
+  under `m6-fund-v1-timing`. The read's seeds are reserved as source `m6_fund` in the tier `order_es_worlds.post_v29_reserved_seeds` (ruling 1);
   a draw whose world or episode seed belongs to an earlier set is skipped and recorded.
 - **Gate development worlds (reported).** Registry v2 entries with split `development` and status `gate`, their
   three episode seeds, replicate 0, the registry's horizon. A job naming a sealed world is refused. These rows
@@ -59,9 +59,10 @@ A miss makes the run `invalid` (exit 2, no reading):
 2. Demand and shock digests are equal across rules, arms and replicates of a world-episode.
 3. Every twin equals its recorded play (D3).
 4. Every row ran under its job's rule, read from the system at reset (unset on a `cutoff` job).
-5. **Fund identities** from the recorded grants, per cycle: under both rules a producer's stage 2 grants ≤ its
-   stage-1 budget; under `cutoff_spill` total grants ≤ the fund, no order above its target, extra grants only
-   to orders stage 2 left below target; under `cutoff` no extra grant. Checked by a query over the dataset.
+5. **Fund identities** from the recorded grants, per cycle, under both rules: a producer's stage 2 grants ≤ its
+   stage-1 budget, total grants ≤ the fund, no order above its target; under `cutoff` no extra grant; under
+   `cutoff_spill` extra grants only to orders stage 2 left below target (ruling 6). Checked by a query over
+   the dataset.
 6. **The copy at full horizon** (timing only): each timing job under `cutoff` is played once through the
    pinned method and once with the rule path's copy bound; the two rows must be equal.
 7. A failed job, an observation or action outside its space, a missing, doubled or foreign row, a dataset file
@@ -114,10 +115,12 @@ read. A world where the asks exceed the fund is not in the sample unless the scr
 ## Rulings before the v34 freeze (director, 2026-11-30)
 
 1. **Reserved seeds.** Adding source `m6_fund` to `later_reserved_seeds` would void v29, which fingerprints that
-   function and the set it rebuilds. A third tier is added instead: `post_v29_reserved_seeds()`, fingerprinted
-   by no frozen pre-registration, included in `reserved_union` and `all_reserved_seeds`, pinned by v34. Every
-   pin test v21 to v33 must still pass, and a test shows training draws exclude the new tier's seeds. Later
-   reads add their seeds to the newest tier only.
+   function, `reserved_union`, `all_reserved_seeds` and `fresh_candidates`, and the set they rebuild. A third
+   tier stands beside them: `post_v29_reserved_seeds()`, with `every_reserved_seeds()` (refuses a reused
+   source name) and `training_reserved_union()`, which the only training draw (`run_bar`) uses; v34 pins the
+   `m6_fund` source by its seed digest. Every pin test v21 to v33 passes. Because `fresh_candidates` still
+   defaults to the two older tiers, a test scans the package and fails on any call to it outside tests that
+   does not pass `reserved` explicitly. Later reads add their seeds to the newest tier only.
 2. **Gate sample.** Registry v2 has 12 worlds with status `gate` per size (the 20 of D1 counted reserves). Each
    is played on its first three episode seeds, replicate 0: 288 episodes. The registry's remaining seeds of
    shocked worlds are not played; the part is reported and is not the gate's own sample.

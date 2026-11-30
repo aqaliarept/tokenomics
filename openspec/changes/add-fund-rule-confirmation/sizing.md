@@ -12,9 +12,9 @@ about 125; the spill rule adds about 15%.
 | Screen, the bar, both pools (waves stop at the targets) | ≤ 576 | ≈ 5,000 |
 | Fresh 12, two arms × two rules × replicates 0 / 1 | 768 | ≈ 4,500 |
 | Fresh 42, two arms × two rules × replicates 0 / 1 | 384 | ≈ 36,000 |
-| Gate development worlds, both sizes, replicate 0 | 480 | ≈ 12,000 |
-| Twins (recording off) | ≈ 280 | ≈ 8,000 |
-| Total | | ≈ 65,500 (18 vCPU-h) |
+| Gate development worlds, both sizes, three seeds, replicate 0 | 288 | ≈ 7,000 |
+| Twins (recording off), both rules and arms | 496 | ≈ 12,000 |
+| Total | | ≈ 64,500 (18 vCPU-h) |
 
 Recording, conversion and upload: under 5% by the prototype's numbers, unmeasured for these cells.
 **Estimate ≈ 19 vCPU-h.**
