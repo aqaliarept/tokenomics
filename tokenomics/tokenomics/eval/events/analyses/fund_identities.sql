@@ -1,11 +1,13 @@
--- Fund identities per episode (add-fund-rule-confirmation design.md D4.5), from the recorded grants: one row per
--- episode with its fund rule (unset = cutoff) and a count per identity; the driver (train/m6_fund_confirm.py) decides
--- which counts are misses under which rule:
---   both rules       no_budget (a producer granted without a stage-1 budget row), stage2_over_budget (a producer's
---                    stage-2 grants above its stage-1 budget), split_mismatch (stage2 + extra <> granted), negative;
---   cutoff_spill     over_fund (a cycle's grants above the fund), above_target (an order granted above its target),
---                    extra_not_below (an extra grant to an order stage 2 left at or above its target, or untargeted);
---   cutoff           extra_any (any extra grant).
+-- Fund identities per episode (add-fund-rule-confirmation design.md D4.5, director's ruling 6), from the recorded
+-- grants: one row per episode with its fund rule (unset = cutoff) and a count per identity; the driver
+-- (train/m6_fund_confirm.py, IDENTITY_BOTH / IDENTITY_RULE) decides which counts are misses under which rule, as
+-- EXP-0143 (eval/fund_rule_trace.py) counted them:
+--   both rules       stage2_over_budget (a producer's stage-2 grants above its stage-1 budget), over_fund (a cycle's
+--                    grants above the fund), above_target (an order granted above its target); and the record's own
+--                    consistency: no_budget (a producer granted without a stage-1 budget row), split_mismatch
+--                    (stage2 + extra <> granted), negative;
+--   cutoff           extra_any (any extra grant);
+--   cutoff_spill     extra_not_below (an extra grant to an order stage 2 left at or above its target, or untargeted).
 -- Reads only episodes, fund_budget and fund_grant.
 WITH ep AS (SELECT episode_id, coalesce(fund_rule, 'cutoff') AS rule FROM episodes),
 gp AS (

@@ -299,6 +299,10 @@ def test_identities_hold_on_good_grants() -> None:
     (None, [(1, "p1", "o1", 50, 40, 30, 10)], OK_BUDGETS, "extra_any"),
     (m.SPILL, [(1, "p1", "o1", 200, 120, 40, 80)], OK_BUDGETS, "over_fund"),
     (m.SPILL, [(1, "p1", "o1", 50, 60, 40, 20)], OK_BUDGETS, "above_target"),
+    # ruling 6: total <= fund and grant <= target decide under cutoff too
+    (None, [(1, "p1", "o1", 50, 40, 40, 0), (1, "p2", "o2", 80, 60, 60, 0)], [(1, "p1", 90, 40), (1, "p2", 90, 60)],
+     "over_fund"),
+    (None, [(1, "p1", "o1", 30, 40, 40, 0)], OK_BUDGETS, "above_target"),
     (m.SPILL, [(1, "p1", "o1", 40, 50, 40, 10)], OK_BUDGETS, "extra_not_below"),
     (m.SPILL, [(1, "p1", "o1", None, 50, 40, 10)], OK_BUDGETS, "extra_not_below"),
     ("all_asks", [(1, "p1", "o1", 50, 40, 40, 0)], OK_BUDGETS, "not a rule of this read"),
@@ -307,6 +311,19 @@ def test_each_identity_miss(rule: str | None, grants: list[tuple[Any, ...]], bud
                             needle: str) -> None:
     got = _misses(_con(grants, budgets, rule))
     assert any(needle in x for x in got), got
+
+
+def test_identities_decide_under_both_rules() -> None:
+    """Ruling 6: stage-2 <= budget, total <= fund and grant <= target are misses under either rule; extra grants are
+    a miss under cutoff and allowed below target under cutoff_spill."""
+    assert set(m.IDENTITY_BOTH) >= {"stage2_over_budget", "over_fund", "above_target"}
+    assert m.IDENTITY_RULE == {m.SPILL: ("extra_not_below",), m.CUTOFF: ("extra_any",)}
+    row = {k: 0 for k in (*m.IDENTITY_BOTH, "extra_not_below", "extra_any")}
+    for rule in m.RULES:
+        for n in ("over_fund", "above_target", "stage2_over_budget"):
+            assert m.identity_misses({**row, "rule": rule, n: 1}) == [f"{n} 1"]
+    assert m.identity_misses({**row, "rule": m.CUTOFF, "extra_not_below": 2}) == []  # extra_any counts it there
+    assert m.identity_misses({**row, "rule": m.SPILL, "extra_any": 3}) == []
 
 
 def test_dataset_checks_on_a_written_dataset(tmp_path: Path) -> None:
@@ -410,6 +427,12 @@ def test_twins_follow_design_d3() -> None:
     reg = m.registry_v2()
     ids = [w for s in m.SIZES for w in m.gate_world_ids(reg, s)]
     assert len(ids) == 24 and all(reg.entry(w).split == "development" and reg.entry(w).status == "gate" for w in ids)
+    gate = m.gate_jobs(reg, ids, m.Plan(), 100, "", "")  # ruling 2: first three episode seeds, replicate 0
+    assert len(gate) == 288 and {j["replicate"] for j in gate} == {0} and {j["horizon"] for j in gate} == {100}
+    for w in ids:
+        assert sorted({int(j["episode"]) for j in gate if j["world"] == w}) == \
+            sorted(int(x) for x in reg.entry(w).episode_seeds[:3])
+    assert all(n == 3 for s in m.SIZES for _, n, _ in m.gate_layout(reg, s))
     assert m.gate_twin_worlds(reg, ids) == {"dev-sparse_wide-12-calm-00", "dev-sparse_wide-12-shocked-00",
                                             "dev-sparse_wide-42-calm-00", "dev-sparse_wide-42-shocked-00"}
 
@@ -444,14 +467,16 @@ def test_a_run_naming_a_sealed_world_refuses_and_writes_the_marker(tmp_path: Pat
 # --- refusals and the exit marker ---
 
 
-def test_real_modes_refuse_without_the_v34_pin(tmp_path: Path) -> None:
-    assert m.PREREG_V34_SHA256 == ""
+def test_real_modes_refuse_without_the_v34_pin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(m, "PREREG_V34_SHA256", "")
     assert m.prereg_problems() == ["no pinned m6_prereg_v34.json (task 1.2: freeze and pin it)"]
     p = m.real_problems("", "", "abc", {"pools": None, "horizon": 12})
     assert any("v34" in x for x in p) and any("40-hex" in x for x in p) and any("filter" in x for x in p)
     assert any("checkpoint" in x or "--turn-models" in x for x in p)
     code = m.main(["--mode", "run", "--out-dir", str(tmp_path)])
     assert code == m.INVALID_EXIT and "v34" in json.loads((tmp_path / "run.exit").read_text())["error"]
+    monkeypatch.setattr(m, "PREREG_V34_SHA256", "0" * 64)
+    assert m.prereg_problems() == ["m6_prereg_v34.json does not match its pinned SHA-256"]
 
 
 def test_a_store_refusal_with_a_message_exits_2_with_its_marker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -489,17 +514,102 @@ def test_the_read_seeds_are_disjoint_from_the_earlier_sets() -> None:
     assert not own & tr.ttl_read_seeds() and not own & ir.confirmation_seeds()
 
 
-def test_training_reservation_is_named_until_the_source_exists() -> None:
+def test_the_read_seeds_sit_in_the_post_v29_tier_and_the_training_union() -> None:
+    """Ruling 1: this read's seeds are the third tier's `m6_fund` source; the closed and later tiers (what v27-v29
+    rebuild and fingerprint) are unchanged; every training draw's union holds them."""
+    from tokenomics.train import m6_indep_read as ir
     from tokenomics.train import order_es_worlds as oew
 
-    if m.RESERVED_SOURCE in oew.all_reserved_seeds():
-        assert m.training_reservation_problems() == []
-    else:
-        assert "not reserved for training" in m.training_reservation_problems()[0]
+    own = m.fund_read_seeds()
+    assert len(own) == 1472
+    assert oew.post_v29_reserved_seeds() == {m.RESERVED_SOURCE: own}
+    assert set(oew.reserved_seeds()) == {"atlas_world", "atlas_screen_episode", "atlas_confirm_episode", "exp0050",
+                                         "registry", ir.RESERVED_SOURCE}
+    assert oew.later_reserved_seeds() == {tr.RESERVED_SOURCE: tr.ttl_read_seeds()}
+    assert m.RESERVED_SOURCE not in oew.all_reserved_seeds() and not own <= oew.reserved_union()
+    assert oew.every_reserved_seeds() == {**oew.all_reserved_seeds(), m.RESERVED_SOURCE: own}
+    assert oew.training_reserved_union() == oew.reserved_union() | own
+    assert m.training_reservation_problems() == []
+    assert f"order_es:{m.RESERVED_SOURCE}" not in m.reserved_seeds()  # this read's own set leaves its source out
 
 
-def test_v29_check_holds_and_reproduces_v29s_fingerprint() -> None:
-    doc = json.loads(tr.PREREG_V29_PATH.read_text())
-    assert m._v29_draws_fingerprint() == doc["code_fingerprints"]["draws_and_reserved"]
-    assert m.v29_problems() == []
+def test_training_reservation_is_named_when_the_source_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tokenomics.train import order_es_worlds as oew
+
+    monkeypatch.setattr(oew, "post_v29_reserved_seeds", lambda: {})
+    assert "not reserved for training" in m.training_reservation_problems()[0]
+    monkeypatch.setattr(oew, "post_v29_reserved_seeds", lambda: {m.RESERVED_SOURCE: {1, 2}})
+    assert any("differs from fund_read_seeds" in x for x in m.training_reservation_problems())
+
+
+@pytest.mark.parametrize("name", ["registry", tr.RESERVED_SOURCE])
+def test_a_post_v29_source_reusing_an_earlier_name_is_refused(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    from tokenomics.train import order_es_worlds as oew
+
+    monkeypatch.setattr(oew, "post_v29_reserved_seeds", lambda: {name: {1}})
+    with pytest.raises(ValueError, match="reuses an earlier name"):
+        oew.every_reserved_seeds()
+    with pytest.raises(ValueError, match="reuses an earlier name"):
+        oew.training_reserved_union()
+
+
+def test_a_training_draw_on_a_post_v29_seed_is_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Training draws (`order_es_worlds.run_bar` passes `training_reserved_union` to `fresh_candidates`) skip a world
+    or an episode seed of the post-v29 tier; the next draw is unchanged."""
+    import inspect
+
+    from tokenomics.train import order_es_worlds as oew
+
+    assert "reserved = training_reserved_union()" in inspect.getsource(oew.run_bar)
+    real = m.fund_read_seeds()
+    fresh = oew.fresh_candidates(23, pool=4, reserved=oew.training_reserved_union())
+    assert not {s for c in fresh for s in (c.point.seed, *c.episodes)} & real
+    for seed in (fresh[0].point.seed, fresh[0].episodes[1]):  # a world seed, an episode seed
+        monkeypatch.setattr(m, "fund_read_seeds", lambda s=seed: real | {int(s)})
+        again = oew.fresh_candidates(23, pool=4, reserved=oew.training_reserved_union())
+        assert again[0].screened == oew.SKIPPED_SEED and again[1].world == fresh[1].world
+        assert again[1].screened == fresh[1].screened
+
+
+def test_v29_check_holds() -> None:
+    assert m.v29_problems() == [] and tr.prereg_problems() == []
     assert fr.prereg_problems() == []
+
+
+PINNED = [("v21", "tokenomics.eval.rollout_target_reread", "prereg_problems"),
+          ("v22", "tokenomics.train.m6_e5", "prereg_problems"),
+          ("v23", "tokenomics.train.m6_fork_audit", "prereg_problems"),
+          ("v24", "tokenomics.train.m6_credit_horizon", "prereg_problems"),
+          ("v25", "tokenomics.train.m6_credit_horizon", "prereg_v25_problems"),
+          ("v26", "tokenomics.train.m6_credit_horizon", "prereg_v26_problems"),
+          ("v27", "tokenomics.train.m6_indep_read", "prereg_problems"),
+          ("v28", "tokenomics.train.m6_signal_terms", "prereg_problems"),
+          ("v29", "tokenomics.train.m6_ttl_read", "prereg_problems"),
+          ("v30", "tokenomics.train.m6_slack_read", "prereg_problems"),
+          ("v31", "tokenomics.train.m6_input_timing", "prereg_problems"),
+          ("v32", "tokenomics.train.m6_supply_ttl", "prereg_problems"),
+          ("v33", "tokenomics.train.m6_fund_rule", "prereg_problems")]
+
+
+def test_prereg_v34_is_pinned_and_equals_the_code() -> None:
+    """Task 1.2: v34 frozen, on its pin, rebuilt from the code equal to the file; it pins the post-v29 tier's m6_fund
+    source by content and the rulings."""
+    from tokenomics.eval.provenance import sha256_file
+
+    assert m.PREREG_V34_SHA256 and sha256_file(str(m.PREREG_V34_PATH)) == m.PREREG_V34_SHA256
+    assert m.prereg_problems() == []
+    doc = json.loads(m.PREREG_V34_PATH.read_text())
+    assert doc["seeds"]["source"] == m.RESERVED_SOURCE and doc["seeds"]["sha256"] == m.fund_seeds_digest()
+    assert doc["gate"]["episodes_total"] == 288 and doc["gate"]["horizon"] == 100
+    assert doc["fund_identities"]["both"] == list(m.IDENTITY_BOTH)
+    assert doc["earlier_pins"] == {"v29": tr.PREREG_V29_SHA256, "v33": fr.PREREG_V33_SHA256}
+    assert set(doc["rulings"]) >= {"1_reserved_seeds", "2_gate_sample", "6_fund_identities", "7_gate_horizon"}
+    assert {"driver", "recording", "analyses", "fund_rule_domain"} <= set(doc["code_fingerprints"])
+
+
+@pytest.mark.parametrize("version, module, fn", PINNED)
+def test_earlier_preregistrations_stay_on_their_pins(version: str, module: str, fn: str) -> None:
+    """Ruling 1: the post-v29 tier leaves v21-v33 exactly as frozen."""
+    import importlib
+
+    assert getattr(importlib.import_module(module), fn)() == [], version

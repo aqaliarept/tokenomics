@@ -1,0 +1,288 @@
+{
+ "arms": {
+  "arms": [
+   "f40_v15",
+   "k5_rf5"
+  ],
+  "deciding": "f40_v15",
+  "rules": [
+   "cutoff",
+   "cutoff_spill"
+  ],
+  "ttl": 2
+ },
+ "change": "add-fund-rule-confirmation",
+ "checkpoints_sha256": {
+  "start_models (EXP-0110 artifacts/start_models.pt)": "697d94c08321fffe08cb6a44bfeaba14988da21821cbed502ec78d54fb528d2c",
+  "turn_models (EXP-0126 artifacts/models.pt)": "c62a3ce88befa54754cfe7407aebd0c2b3b12209ec7208d33fa9cf2674cbb2d8"
+ },
+ "checks": [
+  "D4.1 screening rows are the bar under today's rule only; no reading row before the selection lock",
+  "D4.2 demand and shock digests equal across rules, arms and replicates of a world-episode",
+  "D4.3 every twin equals its recorded play on every field but the timing fields",
+  "D4.4 every row ran under its job's rule, read from the system at reset (unset on a cutoff job), and the dataset's episode records the same rule",
+  "D4.5 fund identities per cycle from the recorded grants (a query over the dataset; director's ruling 6, as EXP-0143 counted them): under both rules a producer's stage-2 grants <= its stage-1 budget, total grants <= the fund, no order above its target (and the record consistent: a budget row for every granted producer, stage 2 + extra = granted, nothing negative); under cutoff no extra grant; under cutoff_spill extra grants only to orders stage 2 left below target",
+  "D4.6 (timing only) each timing job under cutoff played through the pinned method and with the rule path's copy bound gives equal rows",
+  "D4.7 a failed job, an observation or action outside its space, a missing, doubled or foreign row, a dataset file that differs from the manifest"
+ ],
+ "code_fingerprints": {
+  "analyses": "ffcd0773ae929473a52f67ab92cad0f3003b74571a0b76d33e02ea008d6ab551",
+  "draws_and_reserved": "4a9e176f011dbcc4212bb92b527318f3b325fa816b57dbce7fbd3d0b94a6026a",
+  "driver": "e10e16a9763bcf06bc4a470867c2152140a730389906fa75219eddd414395b07",
+  "fund_rule_domain": "4075014d70497ef19bb1b79d75ede7f45b49fb85c81c4d7c478a40622b28adad:{\"FUND_RULES\": [\"cutoff\", \"cutoff_spill\", \"all_asks\"], \"DEFAULT_FUND_RULE\": \"cutoff\"}",
+  "gate": "53eb628bba94ab34cb3b270026c412dd7a7233fec52bac4fcc71b92fede2415a",
+  "jobs": "baa1fc6adc011ded567e19faa9f5f437bf12181221a02a6ae40974282ba45514:c308d69c147823cae9fcbb247b9c503efad8439dc393e757f08e52074fe7d996",
+  "readings": "91f17210dd533b720e7dc5a717bb1b3c450215cfd5312524efe5fc10e179e87f",
+  "recording": "b1a5200be7c2327647ac0383a96bdc16e15e150da1fac7b6d3e362f355e8d3d6",
+  "reported": "7c3ee3e40dbb2e78dabf15f7f9d516e41c6479718ed770e582f921191d6e2a45",
+  "selection": "44e8891b61bdcc1e7423d5c1490488286a8d8769d2811beb25376d29134bc77f",
+  "size_rule": "734edbcd19b4251d9a84c056114133fcecce56523ddca66a6d890e1f83569733",
+  "validity": "5edfa1f4b05f39706067ed81d681fb202a933f47480b911758ab0178960c95f4"
+ },
+ "earlier_pins": {
+  "v29": "7db4208389e967f491ddad9ef389902932f4ae5adcaf9ab849dfe1291e8d31ea",
+  "v33": "41449012793bf39f27767f096089d022d41a3aa928250dec8363843c461d15b8"
+ },
+ "engine": {
+  "duckdb": "1.5.6",
+  "host_arch": "x86 only"
+ },
+ "format": "m6-prereg-v34",
+ "formats": {
+  "exit": "m6-fund-confirm-exit-v1",
+  "reading": "m6-fund-confirm-reading-v1",
+  "run": "m6-fund-confirm-run-v1",
+  "selection": "m6-fund-confirm-selection-v1",
+  "sizes": "m6-fund-confirm-sizes-v1",
+  "timing": "m6-fund-confirm-timing-v1"
+ },
+ "fund_identities": {
+  "both": [
+   "no_budget",
+   "stage2_over_budget",
+   "split_mismatch",
+   "negative",
+   "over_fund",
+   "above_target"
+  ],
+  "cutoff": [
+   "extra_any"
+  ],
+  "cutoff_spill": [
+   "extra_not_below"
+  ]
+ },
+ "gate": {
+  "deciding": false,
+  "episodes": "the first 3 registry episode seeds",
+  "episodes_per_world": 3,
+  "episodes_total": 288,
+  "horizon": 100,
+  "registry": "eval/registry/worlds_v2.json",
+  "registry_sha256": "be0c68a307a5a1db5be365f86644ff585d0bd65d6a5326993fd6f4a688eb16da",
+  "replicate": 0,
+  "sealed": "a job naming a sealed world (or a development world whose status is not gate) refuses the run",
+  "split": "development",
+  "status": "gate",
+  "worlds": [
+   "dev-sparse_wide-12-calm-00",
+   "dev-sparse_wide-12-calm-01",
+   "dev-sparse_wide-12-calm-02",
+   "dev-sparse_wide-12-calm-03",
+   "dev-sparse_wide-12-calm-04",
+   "dev-sparse_wide-12-calm-05",
+   "dev-sparse_wide-12-calm-06",
+   "dev-sparse_wide-12-calm-07",
+   "dev-sparse_wide-12-shocked-00",
+   "dev-sparse_wide-12-shocked-01",
+   "dev-sparse_wide-12-shocked-02",
+   "dev-sparse_wide-12-shocked-03",
+   "dev-sparse_wide-42-calm-00",
+   "dev-sparse_wide-42-calm-01",
+   "dev-sparse_wide-42-calm-02",
+   "dev-sparse_wide-42-calm-03",
+   "dev-sparse_wide-42-calm-04",
+   "dev-sparse_wide-42-calm-05",
+   "dev-sparse_wide-42-calm-06",
+   "dev-sparse_wide-42-calm-07",
+   "dev-sparse_wide-42-shocked-00",
+   "dev-sparse_wide-42-shocked-01",
+   "dev-sparse_wide-42-shocked-02",
+   "dev-sparse_wide-42-shocked-03"
+  ],
+  "worlds_sha256": "b6be68258a675863ef4cdff6c491cea1fe58947ca36d9f784dee995e8e9599e4"
+ },
+ "reading": {
+  "cautions": [
+   "The stacks were built under today's rule (not rebuilt for cutoff_spill).",
+   "The roster's hindsight baseline under the rule is not measured: two stacks on development gate worlds show the direction, not the gate's new reference.",
+   "Sealed worlds are not read.",
+   "A world where the asks exceed the fund is not in the sample unless the screen draws one."
+  ],
+  "death_share_rise": 0.01,
+  "floor_se": 3.0,
+  "leads_to": {
+   "confirmed": "The director brings an ADR to the user proposing cutoff_spill as the rule of new world sets (existing sets keep today's rule and stay reproducible), with what adoption needs: the gate's registry, roster and parameters re-screened under the rule (gate v3; each a human gate), the learned stack rebuilt or re-read under it, and the side effects (held stock, run-down).",
+   "confirmed_12_only": "To the user with the size that failed (42) and its cause read from the recorded events, before any proposal.",
+   "confirmed_42_only": "To the user with the size that failed (12) and its cause read from the recorded events, before any proposal.",
+   "not_confirmed": "EXP-0143's gain did not carry to fresh worlds; the difference between the two world sets is diagnosed from the events and EXP-0143's rows first.",
+   "undefined": "A size stopped below its floor of worlds (or a label is undefined): the director decides on a wider pool; no reading."
+  },
+  "lever_line": 0.05,
+  "reported": "Reported, never deciding (design.md D6): the bar's labels; the edge f40_v15 - k5_rf5 under each rule by EXP-0139's rule; from the event store per rule, arm and size the share of the fund spent, budgets, asks and grants by role, asks unmet after stage 2 and after the rule, the share of cycles where the pool did not cover every unmet ask, input orders never funded by role; held stock, investment rejection, lost units by the routing tracer's reasons; by regime and rho tercile; per world; the gate's development worlds (prize per arm by size and regime, with the same guards); the store at scale (recording overhead from the twins, bytes per episode and table, conversion, upload and query times).",
+  "rule": "design.md D5, per size (12 and 42) and arm, on the fresh worlds only, by EXP-0143's rules unchanged (m6_fund_rule.paired_units, guard_check, spill_reading): (1) prize of cutoff_spill against cutoff = per world the mean over its episodes x replicates of the paired difference in delivered units, the mean over worlds, floor 3 SE (sample stdev / sqrt n) -> gains / level / loses (undefined below 2 worlds); relative prize = that mean / the mean over the same worlds of the world-mean units under cutoff. (2) Guards against the same stack under cutoff: run-down and starvation share worse when the paired per-world difference is above its 3 SE floor; deaths worse when that fires or the death share rises by more than 0.01. (3) Label: lever (gains, relative >= 0.05, no guard worse) / minor (gains otherwise, the failing condition named) / none (level) / harmful (loses). The reading, from f40_v15: a size confirms when f40_v15 reads lever there and the bar (k5_rf5) is not harmful there; confirmed when both sizes confirm, confirmed_12_only / confirmed_42_only when only that size does, not_confirmed when neither; undefined when a size stopped below its floor of worlds or a label there is undefined. The bar's labels are reported beside it. Nothing here is marked diagnostic: the worlds are fresh.",
+  "values": [
+   "confirmed",
+   "confirmed_12_only",
+   "confirmed_42_only",
+   "not_confirmed",
+   "undefined"
+  ]
+ },
+ "rulings": {
+  "1_reserved_seeds": "a third tier order_es_worlds.post_v29_reserved_seeds holds this read's source m6_fund; it is fingerprinted by no frozen pre-registration (v34 pins its m6_fund source by content); training draws (order_es_worlds.run_bar) take every tier through training_reserved_union; v21-v33 stay on their pins; later reads add their seeds to that tier only",
+  "2_gate_sample": "the 12 status-gate development worlds of registry v2 per size, their first 3 episode seeds, replicate 0: 288 episodes; reported only",
+  "3_twins": "twins on both rules and both arms (D3's sample)",
+  "4_size_confirms": "a size confirms when f40_v15 reads lever there and the bar is not harmful there",
+  "5_below_floor": "a size below its floor reads undefined, the rest plays, the overall reading is undefined",
+  "6_fund_identities": "decide under both rules as EXP-0143 counted them, any miss invalidates the run: both rules stage-2 grants <= budget, total <= fund, grant <= target; cutoff no extra; cutoff_spill extra only to orders stage 2 left below target",
+  "7_gate_horizon": "100 at both sizes; fresh worlds keep 100 / 200",
+  "by": "director, 2026-11-30 (design.md 'Rulings before the v34 freeze')"
+ },
+ "seeds": {
+  "reserved_for_this_read": {
+   "rule": "every order_es_worlds.all_reserved_seeds source (closed and later tiers), the m4-es-train-v1 world seeds, the first EARLIER_DEPTH episodes of every earlier stage on the earlier worlds",
+   "sha256": "11ea8d5984238f93b9e586e8560b757a0b2736b5f0a85464fbbe4c2feb542ace",
+   "sources": {
+    "m4_train_world": 8192,
+    "order_es:atlas_confirm_episode": 1280,
+    "order_es:atlas_screen_episode": 640,
+    "order_es:atlas_world": 640,
+    "order_es:exp0050": 128,
+    "order_es:m6_indep": 1488,
+    "order_es:m6_ttl": 1472,
+    "order_es:registry": 696,
+    "stage_episode": 2235251
+   }
+  },
+  "seeds": 1472,
+  "sha256": "fcd32081669cdd19ca84807d94b3b5a3cb27269652ff4041ea12913390dd6c4a",
+  "source": "m6_fund",
+  "tier": "order_es_worlds.post_v29_reserved_seeds (third tier; fingerprinted by no pre-registration)",
+  "training_union": "order_es_worlds.training_reserved_union (every tier; order_es_worlds.run_bar)"
+ },
+ "size_rule": {
+  "config": {
+   "setup_seconds": 145.0,
+   "stop_factor": 1.5,
+   "tranche_vcpu_h": 35.0,
+   "workers": 8
+  },
+  "cuts": [
+   "events",
+   "gate@42",
+   "fresh@42:replicate1",
+   "gate@12",
+   "fresh@42:worlds"
+  ],
+  "default": {
+   "events": true,
+   "gate": [
+    12,
+    42
+   ],
+   "replicates": {
+    "12": [
+     0,
+     1
+    ],
+    "42": [
+     0,
+     1
+    ]
+   },
+   "worlds": {
+    "12": 48,
+    "42": 24
+   }
+  },
+  "floor": {
+   "events": true,
+   "gate": [],
+   "replicates": {
+    "12": [
+     0,
+     1
+    ],
+    "42": [
+     0
+    ]
+   },
+   "worlds": {
+    "12": 48,
+    "42": 16
+   }
+  },
+  "floor_42_worlds": 16
+ },
+ "task": "1.2 (frozen before any data)",
+ "twins": {
+  "12": "replicate 0",
+  "42": "the first 8 kept worlds, replicate 0",
+  "arms": [
+   "f40_v15",
+   "k5_rf5"
+  ],
+  "compared": "every field but the timing fields, the stage and the driver's own fields (fc_, fd_, es_)",
+  "gate": [
+   "dev-sparse_wide-12-calm-00",
+   "dev-sparse_wide-12-shocked-00",
+   "dev-sparse_wide-42-calm-00",
+   "dev-sparse_wide-42-shocked-00"
+  ],
+  "rules": [
+   "cutoff",
+   "cutoff_spill"
+  ]
+ },
+ "worlds": {
+  "atlas_name": "m6-fund-v1",
+  "episodes_per_world": 2,
+  "floor": {
+   "12": 36,
+   "42": 16
+  },
+  "horizons": {
+   "12": 100,
+   "42": 200
+  },
+  "pool": {
+   "12": 192,
+   "42": 96
+  },
+  "replicates": [
+   0,
+   1
+  ],
+  "reserved_source": "m6_fund",
+  "rho_loaded": 0.28,
+  "saturation_fill": 0.95,
+  "screen_filters": [
+   "measured rho > 0.28 (offline)",
+   "the bar alive on every screening episode at replicates 0 and 1, today's rule",
+   "the bar's fill on the screening episodes under today's rule < 0.95"
+  ],
+  "stages": {
+   "read": "m6-fund-read",
+   "screen": "m6-fund-screen",
+   "timing": "m6-fund-timing"
+  },
+  "target": {
+   "12": 48,
+   "42": 24
+  },
+  "timing_atlas": "m6-fund-v1-timing",
+  "timing_episodes": 1,
+  "timing_pool": 8
+ }
+}

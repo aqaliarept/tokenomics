@@ -8,7 +8,9 @@ worlds, plus fresh `eval/world_space` draws at 12 producers, 64 in all.
   off / on and the seven demand patterns). The redraw order is the index order.
 - A draw whose world seed or training episode seed is a reserved seed (`reserved_seeds`: every
   atlas v1 / v2 world seed at 12 and 42 producers, the screen's and confirm's episode seeds,
-  hence the validation and held-out splits, EXP-0050's fanout worlds and registry v1 / v2) is
+  hence the validation and held-out splits, EXP-0050's fanout worlds and registry v1 / v2; plus
+  the later reads' sources in `later_reserved_seeds` and `post_v29_reserved_seeds`, the bar run
+  taking all three tiers through `training_reserved_union`) is
   skipped, so the stream is disjoint by construction. Atlas train worlds get fresh episode
   seeds too (stage `TRAIN_STAGE`).
 - Filters on a draw (in this order): measured rho <= 0.28 (offline), a bar arm dies on a
@@ -335,6 +337,37 @@ def all_reserved_seeds() -> dict[str, set[int]]:
 
 def reserved_union() -> set[int]:
     return set().union(*all_reserved_seeds().values())
+
+
+def post_v29_reserved_seeds() -> dict[str, set[int]]:
+    """The third tier: reserved sources added after v29 froze (add-fund-rule-confirmation, director's ruling 1). v29
+    fingerprints `later_reserved_seeds`, `all_reserved_seeds`, `reserved_union` and `fresh_candidates` and digests the
+    reserved set it rebuilds from `all_reserved_seeds`, so none of them may change; this function is fingerprinted by
+    no frozen pre-registration (v34 pins its `m6_fund` source by content only). Later reads add their sources here
+    only. `every_reserved_seeds` / `training_reserved_union` include it. `m6_fund`: every `m6-fund-v1` pool draw with
+    its `m6-fund-screen` and `m6-fund-read` episode seeds, and the `m6-fund-v1-timing` LHS with its `m6-fund-timing`
+    episode seeds."""
+    from .m6_fund_confirm import RESERVED_SOURCE as FUND_SOURCE
+    from .m6_fund_confirm import fund_read_seeds
+
+    return {FUND_SOURCE: fund_read_seeds()}
+
+
+def every_reserved_seeds() -> dict[str, set[int]]:
+    """Every reserved source of the three tiers (closed, later, post-v29); a source never reuses another tier's
+    name."""
+    tiers = (reserved_seeds(), later_reserved_seeds(), post_v29_reserved_seeds())
+    seen: set[str] = set()
+    for t in tiers:
+        if seen & set(t):
+            raise ValueError(f"a later reserved source reuses an earlier name: {sorted(seen & set(t))}")
+        seen |= set(t)
+    return {k: v for t in tiers for k, v in t.items()}
+
+
+def training_reserved_union() -> set[int]:
+    """Every seed a training draw avoids: the three tiers (`run_bar` passes it to `fresh_candidates`)."""
+    return set().union(*every_reserved_seeds().values())
 
 
 # --- candidates ---
@@ -1136,7 +1169,7 @@ def run_bar(*, atlas_path: str | Path, out_dir: str | Path, orderer_ckpt: str, r
     if not dry_run and len(atl) != ATLAS_WORLDS:
         raise ValueError(f"the atlas holds {len(atl)} loaded non-collapse 12-producer train "
                          f"worlds, D6 registers {ATLAS_WORLDS}")
-    reserved = reserved_union()
+    reserved = training_reserved_union()
     clash = sorted(c.world for c in atl if reserved & set(c.episodes))
     if clash:
         raise ValueError(f"training episode seeds of {clash} are reserved seeds")

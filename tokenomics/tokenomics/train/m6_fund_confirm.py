@@ -8,8 +8,9 @@ Worlds (D1). Fresh: `m6_indep_read.draws` under the atlas `m6-fund-v1`, pools 19
 36 / 16, horizons 100 / 200, 2 episodes x replicates 0 / 1; a screening stage (`m6-fund-screen`, the bar under today's
 rule only, EXP-0139's three filters, in waves; `m6_indep_read.screen` / `select` unchanged) and a reading stage
 (`m6-fund-read`) that share no seed; `selection.json` and its lock are written before any reading job is built. Timing
-worlds under `m6-fund-v1-timing`. Gate: registry v2 entries with split `development` and status `gate`, every episode
-seed the registry lists, replicate 0, horizon 100 (the gate's); a job naming a sealed world refuses the run.
+worlds under `m6-fund-v1-timing`. Gate (reported): registry v2 entries with split `development` and status `gate` (12 per
+size), the first three episode seeds the registry lists, replicate 0, horizon 100 (the gate's; director's ruling 2):
+288 episodes; a job naming a sealed world refuses the run.
 
 Arms and rules (D2): each arm on its EXP-0139 job path (`m6_ttl_read.play_ttl_job` at TTL 2), the rule reaching the
 world through `m6_fund_rule._ruled` (import; nothing pinned is edited), the same draw keys under both rules.
@@ -69,6 +70,7 @@ EPISODES_PER_WORLD = ir.EPISODES_PER_WORLD  # 2
 REPLICATES = ir.REPLICATES  # (0, 1)
 GATE_HORIZON = 100  # the gate's horizon at both sizes (gate_cli's default; the registry file holds none)
 GATE_REPLICATE = 0
+GATE_EPISODES = 3  # ruling 2: the first three registry episode seeds of each development gate world
 TTL = 2
 TTL_FIELD, RULE_FIELD = tr.TTL_FIELD, fr.RULE_FIELD  # order_ttl, fd_rule
 RULE_IN_FORCE, TWIN_RULE_IN_FORCE, UNSET = fr.RULE_IN_FORCE, fr.TWIN_RULE_IN_FORCE, fr.UNSET
@@ -81,7 +83,7 @@ FRESH, GATE = "fresh", "gate"
 PART_FIELD, KIND_FIELD = "fc_part", "fc_kind"
 SCREEN_KIND, COPY_KIND = "screen", "copy"
 TWIN_REPLICATE_12, TWIN_WORLDS_42 = 0, 8  # D3
-RESERVED_SOURCE = "m6_fund"  # this read's source for order_es_worlds.later_reserved_seeds (see notes/1.1.md)
+RESERVED_SOURCE = "m6_fund"  # this read's source in order_es_worlds.post_v29_reserved_seeds (ruling 1)
 OWN_PREFIXES = ("fc_", "fd_", "es_")  # this driver's job fields and cells
 TIMING_FIELDS = ("seconds", ir.FINISHED_AT)
 JOB_EXTRA = (PART_FIELD, KIND_FIELD, "fc_twin", "fc_record", RULE_FIELD, "es_episode_id", "es_work", "es_dataset")
@@ -99,7 +101,7 @@ X86 = sr.X86
 ANALYSES = Path(__file__).resolve().parents[1] / "eval" / "events" / "analyses"
 IDENTITY_SQL, TABLES_SQL = ANALYSES / "fund_identities.sql", ANALYSES / "fund_tables.sql"
 PREREG_V34_PATH = Path(__file__).resolve().parent / "registry" / "m6_prereg_v34.json"
-PREREG_V34_SHA256 = ""  # task 1.2 freezes v34 and pins it here; empty = every real mode refuses
+PREREG_V34_SHA256 = "709202df3d9337fe15ac9d79777c3601942316e438a9f8a4cdef8420f35372b6"  # task 1.2 (v34 frozen 2026-11-30)
 PREREG_FORMAT = "m6-prereg-v34"
 
 Key = tuple[str, str, str, str, str, str]  # (world, episode, replicate, arm, order_ttl, fd_rule)
@@ -152,9 +154,11 @@ CHECKS = ("D4.1 screening rows are the bar under today's rule only; no reading r
           "D4.3 every twin equals its recorded play on every field but the timing fields",
           "D4.4 every row ran under its job's rule, read from the system at reset (unset on a cutoff job), and the "
           "dataset's episode records the same rule",
-          "D4.5 fund identities per cycle from the recorded grants (a query over the dataset): under both rules a "
-          "producer's stage-2 grants <= its stage-1 budget; under cutoff_spill total grants <= the fund, no order above "
-          "its target, extra grants only to orders stage 2 left below target; under cutoff no extra grant",
+          "D4.5 fund identities per cycle from the recorded grants (a query over the dataset; director's ruling 6, as "
+          "EXP-0143 counted them): under both rules a producer's stage-2 grants <= its stage-1 budget, total grants <= "
+          "the fund, no order above its target (and the record consistent: a budget row for every granted producer, "
+          "stage 2 + extra = granted, nothing negative); under cutoff no extra grant; under cutoff_spill extra grants "
+          "only to orders stage 2 left below target",
           "D4.6 (timing only) each timing job under cutoff played through the pinned method and with the rule path's "
           "copy bound gives equal rows",
           "D4.7 a failed job, an observation or action outside its space, a missing, doubled or foreign row, a dataset "
@@ -186,8 +190,10 @@ def earlier_stages() -> list[str]:
 
 @functools.lru_cache(maxsize=1)
 def reserved_seeds() -> dict[str, frozenset[int]]:
-    """{source: seeds}: every `order_es_worlds.all_reserved_seeds` source but this read's own, the `m4-es-train-v1`
-    world seeds, and the first `EARLIER_DEPTH` episodes of every earlier stage on every world those runs used."""
+    """{source: seeds}: every `order_es_worlds.all_reserved_seeds` source (the closed and later tiers, both frozen by
+    v29), the `m4-es-train-v1` world seeds, and the first `EARLIER_DEPTH` episodes of every earlier stage on every
+    world those runs used. The post-v29 tier holds only this read's own source at the freeze and later reads add theirs
+    there, so it is left out: this read's reserved set never moves after v34."""
     from ..eval.registry import M4_RESERVED_INDICES, M4_TRAIN_STREAM
     from ..eval.world_space import episode_seeds, world_seed
     from .m6_credit_horizon import EARLIER_DEPTH
@@ -223,16 +229,25 @@ def fund_read_seeds() -> set[int]:
 
 
 def training_reservation_problems() -> list[str]:
-    """A real run needs this read's seeds reserved for every later training draw (`order_es_worlds.all_reserved_seeds`
-    holds `RESERVED_SOURCE` with exactly `fund_read_seeds()`)."""
-    from .order_es_worlds import all_reserved_seeds
+    """A real run needs this read's seeds reserved for every later training draw (ruling 1): the post-v29 tier
+    (`order_es_worlds.post_v29_reserved_seeds`) holds `RESERVED_SOURCE` with exactly `fund_read_seeds()`, and the
+    training union (`training_reserved_union`, what `run_bar` passes to `fresh_candidates`) holds them all."""
+    from .order_es_worlds import every_reserved_seeds, post_v29_reserved_seeds, training_reserved_union
 
-    got = all_reserved_seeds().get(RESERVED_SOURCE)
+    got = post_v29_reserved_seeds().get(RESERVED_SOURCE)
     if got is None:
-        return [f"this read's seeds are not reserved for training: order_es_worlds.later_reserved_seeds has no source "
-                f"{RESERVED_SOURCE!r} (notes/1.1.md, For the supervisor)"]
-    return [] if set(got) == fund_read_seeds() else [f"the reserved source {RESERVED_SOURCE!r} differs from "
-                                                     "fund_read_seeds()"]
+        return [f"this read's seeds are not reserved for training: order_es_worlds.post_v29_reserved_seeds has no "
+                f"source {RESERVED_SOURCE!r}"]
+    own = fund_read_seeds()
+    p = [] if set(got) == own else [f"the reserved source {RESERVED_SOURCE!r} differs from fund_read_seeds()"]
+    if set(every_reserved_seeds().get(RESERVED_SOURCE, ())) != own or not own <= training_reserved_union():
+        p.append("the training union (order_es_worlds.training_reserved_union) does not hold this read's seeds")
+    return p
+
+
+def fund_seeds_digest() -> str:
+    """sha256 of this read's sorted seeds (v34 pins the post-v29 tier's `m6_fund` source by this content)."""
+    return hashlib.sha256(json.dumps(sorted(fund_read_seeds())).encode()).hexdigest()
 
 
 # --- the screen (D1): the bar under today's rule, in waves ---
@@ -498,8 +513,8 @@ def fresh_jobs(doc: Mapping[str, Any], plan: Plan, horizons: Mapping[int, int], 
 def gate_jobs(registry: Any, world_ids: Sequence[str], plan: Plan, horizon: int, turn_models: str,
               start_models: str, *, arms: Sequence[str] = ARMS, rules: Sequence[str] = RULES,
               episodes: int | None = None) -> list[dict[str, Any]]:
-    """Every gate job: the named development gate worlds (refused if one is sealed), every registry episode seed (or
-    the first `episodes`), replicate 0, arms x rules."""
+    """Every gate job: the named development gate worlds (refused if one is sealed), the first `GATE_EPISODES`
+    registry episode seeds (ruling 2; a dry run's `episodes` instead), replicate 0, arms x rules."""
     bad = sealed_problems(world_ids, registry)
     if bad:
         raise ValueError("refused: " + "; ".join(bad))
@@ -507,8 +522,7 @@ def gate_jobs(registry: Any, world_ids: Sequence[str], plan: Plan, horizon: int,
     out = []
     for w in world_ids:
         e = gate_entry(registry.entry(w))
-        if episodes is not None:
-            e["episode_seeds"] = e["episode_seeds"][:episodes]
+        e["episode_seeds"] = e["episode_seeds"][:GATE_EPISODES if episodes is None else episodes]
         for j in ir.learned_jobs(e, list(arms), horizon, turn_models, start_models, GATE_STAGE):
             if int(j["replicate"]) != GATE_REPLICATE:
                 continue
@@ -776,8 +790,11 @@ def reduce_rows(rows: Iterator[Mapping[str, Any]] | Sequence[Mapping[str, Any]],
 
 # --- the dataset: manifest, episodes, the rule in force, the fund identities (D4.4, D4.5, D4.7) ---
 
-IDENTITY_BOTH = ("no_budget", "stage2_over_budget", "split_mismatch", "negative")
-IDENTITY_RULE = {SPILL: ("over_fund", "above_target", "extra_not_below"), CUTOFF: ("extra_any",)}
+# ruling 6 (as EXP-0143 counted them): under both rules stage-2 grants <= budget, total <= the fund, no order above its
+# target (plus the record's own consistency: a budget row, stage2 + extra = granted, nothing negative); under cutoff
+# no extra grant; under cutoff_spill extra grants only to orders stage 2 left below target
+IDENTITY_BOTH = ("no_budget", "stage2_over_budget", "split_mismatch", "negative", "over_fund", "above_target")
+IDENTITY_RULE = {SPILL: ("extra_not_below",), CUTOFF: ("extra_any",)}
 TABLE_FIELDS = ("budget", "asked", "granted", "stage2", "extra", "unmet2", "unmet", "input_orders",
                 "input_never_funded", "investment_orders", "investment_never_funded", "fund", "cycles_with_asks",
                 "cycles_unmet2", "cycles_pool_short")
@@ -1143,50 +1160,10 @@ def prereg_problems() -> list[str]:
     return [f"the v34 pre-registration differs from the code in {diff}"] if diff else []
 
 
-# v29 fingerprints `order_es_worlds.later_reserved_seeds` (section draws_and_reserved) and digests the reserved set it
-# rebuilds; adding this read's source there would change both. The v29 check below rebuilds v29 without this read's
-# source and with that function's source as v29 froze it, so it holds before and after that one edit and fails on any
-# other change (notes/1.1.md, For the supervisor).
-V29_LATER_RESERVED_SOURCE = '''def later_reserved_seeds() -> dict[str, set[int]]:
-    """Reserved sources added after `reserved_seeds` was frozen into closed pre-registrations: v27 rebuilds its
-    reserved digest from `reserved_seeds` and v28 fingerprints its source, so a new source there would void both
-    (add-ttl-price-read task 1.3, supervisor constraint). Kept apart; `reserved_union` (every training draw) and every
-    later driver (`all_reserved_seeds`) include them. `m6_ttl`: every `m6-ttl-v1` pool draw with its `m6-ttl-screen`
-    and `m6-ttl-read` episode seeds, and the `m6-ttl-v1-timing` LHS with its `m6-ttl-timing` episode seeds."""
-    from .m6_ttl_read import RESERVED_SOURCE as TTL_SOURCE
-    from .m6_ttl_read import ttl_read_seeds
-
-    return {TTL_SOURCE: ttl_read_seeds()}
-'''
-
-
-def _v29_draws_fingerprint() -> str:
-    """v29's `draws_and_reserved` fingerprint (m6_ttl_read.code_fingerprints) with `later_reserved_seeds` as v29 froze
-    it."""
-    from . import m6_signal_terms as sg
-    from . import order_es_worlds as oew
-
-    fns = [tr.earlier_stages, tr.reserved_seeds, tr.ttl_read_seeds, tr.build_pools, ir.draws, ir.earlier_worlds,
-           ir.reserved_digest, ir.holder, ir.entry_dict, ir.pool_seeds, ir.confirmation_seeds, ir.earlier_stages,
-           sg.earlier_stages, sg.stage_names, oew.reserved_seeds, oew.later_reserved_seeds, oew.all_reserved_seeds,
-           oew.reserved_union, oew.fresh_candidates]
-    text = "".join(V29_LATER_RESERVED_SOURCE if f is oew.later_reserved_seeds else inspect.getsource(f) for f in fns)
-    return hashlib.sha256(text.encode()).hexdigest()
-
-
 def v29_problems() -> list[str]:
-    """v29 (the TTL read's screen, selection and job path, used here by import) on its pin and equal to the code, this
-    read's own reserved source aside (see V29_LATER_RESERVED_SOURCE)."""
-    if sr._sha(tr.PREREG_V29_PATH) != tr.PREREG_V29_SHA256:
-        return ["v29: m6_prereg_v29.json does not match its pinned SHA-256"]
-    doc = json.loads(tr.PREREG_V29_PATH.read_text())
-    reserved = {k: v for k, v in tr.reserved_seeds().items() if k != f"order_es:{RESERVED_SOURCE}"}
-    code = json.loads(json.dumps(tr.registered_prereg_v29(reserved)))
-    diff = ir.prereg_diff(doc, code)
-    if "code_fingerprints.draws_and_reserved" in diff and \
-            _v29_draws_fingerprint() == doc["code_fingerprints"]["draws_and_reserved"]:
-        diff.remove("code_fingerprints.draws_and_reserved")
-    return [f"v29: the pre-registration differs from the code in {diff}"] if diff else []
+    """v29 (the TTL read's screen, selection and job path, used here by import) on its pin and equal to the code. This
+    read's seeds sit in the post-v29 tier, which v29 neither fingerprints nor rebuilds (ruling 1)."""
+    return [f"v29: {x}" for x in tr.prereg_problems()]
 
 
 def engine_problems() -> list[str]:
@@ -1630,10 +1607,10 @@ class SizeConfig:
 
 
 def gate_layout(registry: Any, size: int) -> list[tuple[str, int, bool]]:
-    """(world, episodes, twin) of every development gate world at `size`."""
+    """(world, episodes, twin) of every development gate world at `size` (its first `GATE_EPISODES` seeds)."""
     ids = gate_world_ids(registry, size)
     twins = gate_twin_worlds(registry, ids)
-    return [(w, len(registry.entry(w).episode_seeds), w in twins) for w in ids]
+    return [(w, min(GATE_EPISODES, len(registry.entry(w).episode_seeds)), w in twins) for w in ids]
 
 
 def estimate(timing: Mapping[str, Any], plan: Plan, cfg: SizeConfig, registry: Any) -> dict[str, Any]:
@@ -1778,65 +1755,144 @@ def run_size(timing_path: str | Path, billed_so_far: float, out_dir: str | Path,
 # --- the pre-registration v34 (task 1.2 reviews, freezes and pins it) ---
 
 
+RULINGS = {
+    "1_reserved_seeds": "a third tier order_es_worlds.post_v29_reserved_seeds holds this read's source m6_fund; it is "
+                        "fingerprinted by no frozen pre-registration (v34 pins its m6_fund source by content); training "
+                        "draws (order_es_worlds.run_bar) take every tier through training_reserved_union; v21-v33 stay "
+                        "on their pins; later reads add their seeds to that tier only",
+    "2_gate_sample": f"the 12 status-gate development worlds of registry v2 per size, their first {GATE_EPISODES} "
+                     f"episode seeds, replicate {GATE_REPLICATE}: 288 episodes; reported only",
+    "3_twins": "twins on both rules and both arms (D3's sample)",
+    "4_size_confirms": "a size confirms when f40_v15 reads lever there and the bar is not harmful there",
+    "5_below_floor": "a size below its floor reads undefined, the rest plays, the overall reading is undefined",
+    "6_fund_identities": "decide under both rules as EXP-0143 counted them, any miss invalidates the run: both rules "
+                         "stage-2 grants <= budget, total <= fund, grant <= target; cutoff no extra; cutoff_spill extra "
+                         "only to orders stage 2 left below target",
+    "7_gate_horizon": f"{GATE_HORIZON} at both sizes; fresh worlds keep 100 / 200",
+}
+PIN_LINE = "PREREG_V34_SHA256 = "
+
+
+def driver_fingerprint() -> str:
+    """This module's source whole, the pin line masked (the pin cannot hash itself)."""
+    lines = Path(__file__).read_text().splitlines(keepends=True)
+    text = "".join(PIN_LINE + "<pin>\n" if ln.startswith(PIN_LINE) else ln for ln in lines)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _files(*paths: Path) -> str:
+    return hashlib.sha256("".join(f"{p.name}:{hashlib.sha256(p.read_bytes()).hexdigest()}\n" for p in paths).encode()
+                          ).hexdigest()
+
+
 def code_fingerprints() -> dict[str, str]:
+    from ..domain import config as dc
+    from ..domain import events as de
+    from ..domain import order as do
+    from ..domain import recording as drec
+    from ..domain import system as ds
     from ..eval import routing_audit as ra
     from ..eval.events import record, store
     from . import m6_event_slice as es
     from . import m6_imitation as im
     from . import m6_onpolicy as op
     from . import order_es_validate as oev
+    from . import order_es_worlds as oew
     from . import producer_read as pr
 
     src = ir._sources
-    sql = hashlib.sha256(IDENTITY_SQL.read_bytes() + TABLES_SQL.read_bytes()).hexdigest()
+    ev = Path(store.__file__).resolve().parent
     return {
+        "driver": driver_fingerprint(),
         "jobs": src([job_fingerprint, fresh_jobs, gate_jobs, fresh_twin, gate_twin_worlds, with_ids, _recording,
                      play_confirm_job, screen_job, copy_job, timing_jobs, timing_draw, op.turn_env, im._episode_env,
-                     ra.job_config, fr._ruled, fr._rule_read, fr._copy_bound, fr.play_rule_job, record.episode_tables,
+                     ra.job_config, tr.play_ttl_job, tr._stamped, fr._ruled, fr._rule_read, fr._copy_bound,
+                     fr.play_rule_job, fr.expected_in_force, fr.seen_text, record.episode_tables,
                      record.static_tables, store.SegmentWriter, es.close_segment, es.finish_dataset])
         + ":" + tr.job_fingerprint(),
-        "draws_and_reserved": src([earlier_stages, reserved_seeds, fund_read_seeds, build_pools, ir.draws,
-                                   ir.earlier_worlds, ir.reserved_digest, ir.holder, ir.collision_problems]),
+        "draws_and_reserved": src([earlier_stages, reserved_seeds, fund_read_seeds, fund_seeds_digest,
+                                   training_reservation_problems, build_pools, ir.draws, ir.earlier_worlds,
+                                   ir.reserved_digest, ir.holder, ir.collision_problems, oew.every_reserved_seeds,
+                                   oew.training_reserved_union]),
         "selection": src([screen_player, selection_inputs, selection_doc, load_selection, read_sizes, readable,
                           ir.select, ir.screen, ir.bar_outcome, ir.draw_status, ir.row_problems, ir.selection_doc,
                           ir.kept_entries]),
-        "gate": src([registry_v2, gate_entry, gate_world_ids, sealed_problems]),
+        "gate": src([registry_v2, gate_entry, gate_world_ids, gate_twin_worlds, sealed_problems, gate_jobs,
+                     gate_layout]),
         "validity": src([key, comparable, row_diff, comparable_sha, Reducer, rule_force_problems, screen_problems,
                          identity_misses, dataset_checks, evaluate, real_problems, v29_problems, prereg_problems,
-                         plan_problems, sizes_problems, run, run_timing, recompute]) + ":" + sql,
+                         plan_problems, sizes_problems, run, run_timing, recompute]),
         "size_rule": src([Plan, apply_cut, floor_plan, SizeConfig, gate_layout, estimate, size_rule]),
         "readings": src([cell_rows, arm_reading, size_confirms, overall_reading, build_readings, fr.paired_units,
-                         fr.guard_check, fr.spill_reading, fr.prize_label, oev.row_flags, pr._flags, pr._guard_ok]),
+                         fr.guard_check, fr.guard_flags, fr.spill_reading, fr.prize_label, oev.row_flags, pr._flags,
+                         pr._guard_ok]),
         "reported": src([sum_tables, loss_reasons, axis_prizes, reported_tables, store_report, result_skeleton]),
+        # the recording code whole (domain record, the eval layer's tables and store), the store's schema and views
+        "recording": _files(Path(drec.__file__), Path(de.__file__), Path(record.__file__), Path(store.__file__),
+                            ev / "schema.sql", ev / "views.sql"),
+        "analyses": _files(IDENTITY_SQL, TABLES_SQL),
+        # the fund-rule path in domain/ (v33's rule fingerprint without its eval recorder) and today's pinned stages
+        "fund_rule_domain": src([ds.FundGrant, ds.distribute_by_fund_rule, ds._grant, ds.distribute_investment_fund,
+                                 ds.System._start_ordering_by_rule, ds.System.start_ordering, ds.System.__init__,
+                                 do.Order.top_up, dc.Configuration.__post_init__, dc.Configuration.validate])
+        + ":" + json.dumps({"FUND_RULES": list(dc.FUND_RULES), "DEFAULT_FUND_RULE": dc.DEFAULT_FUND_RULE}),
     }
 
 
 def registered_prereg_v34() -> dict[str, Any]:
-    """The v34 document from the code (task 1.2 completes, reviews and freezes it)."""
+    """The v34 document from the code (task 1.2; frozen before any data)."""
+    from ..eval.events.store import ENGINE_VERSION
+
+    reg = registry_v2()
+    gate_ids = [w for s in SIZES for w in gate_world_ids(reg, s)]
+    reserved = reserved_seeds()
+    own = fund_read_seeds()
     return {
         "format": PREREG_FORMAT, "change": CHANGE, "task": "1.2 (frozen before any data)",
+        "rulings": {"by": "director, 2026-11-30 (design.md 'Rulings before the v34 freeze')", **RULINGS},
         "worlds": {"atlas_name": ATLAS_NAME, "timing_atlas": TIMING_ATLAS, "pool": {str(s): n for s, n in POOL.items()},
                    "target": {str(s): n for s, n in TARGET.items()}, "floor": {str(s): n for s, n in FLOOR.items()},
                    "horizons": {str(s): h for s, h in HORIZONS.items()}, "episodes_per_world": EPISODES_PER_WORLD,
-                   "replicates": list(REPLICATES), "rho_loaded": ir.RHO_LOADED, "saturation_fill": ir.SATURATION_FILL,
+                   "replicates": list(REPLICATES), "timing_pool": TIMING_POOL, "timing_episodes": TIMING_EPISODES,
+                   "screen_filters": [f"measured rho > {ir.RHO_LOADED} (offline)",
+                                      "the bar alive on every screening episode at replicates 0 and 1, today's rule",
+                                      f"the bar's fill on the screening episodes under today's rule < "
+                                      f"{ir.SATURATION_FILL}"],
+                   "rho_loaded": ir.RHO_LOADED, "saturation_fill": ir.SATURATION_FILL,
                    "stages": {"screen": SCREEN_STAGE, "read": STAGE, "timing": TIMING_STAGE},
                    "reserved_source": RESERVED_SOURCE},
+        "seeds": {"tier": "order_es_worlds.post_v29_reserved_seeds (third tier; fingerprinted by no pre-registration)",
+                  "source": RESERVED_SOURCE, "seeds": len(own), "sha256": fund_seeds_digest(),
+                  "training_union": "order_es_worlds.training_reserved_union (every tier; order_es_worlds.run_bar)",
+                  "reserved_for_this_read": {"rule": "every order_es_worlds.all_reserved_seeds source (closed and later "
+                                                     "tiers), the m4-es-train-v1 world seeds, the first EARLIER_DEPTH "
+                                                     "episodes of every earlier stage on the earlier worlds",
+                                             "sources": {k: len(v) for k, v in sorted(reserved.items())},
+                                             "sha256": ir.reserved_digest(reserved)}},
         "gate": {"registry": "eval/registry/worlds_v2.json", "registry_sha256": sr._sha(registry_path()),
-                 "split": "development", "status": "gate", "episodes": "every registry episode seed",
-                 "replicate": GATE_REPLICATE, "horizon": GATE_HORIZON,
-                 "worlds": [w for s in SIZES for w in gate_world_ids(registry_v2(), s)], "deciding": False},
+                 "split": "development", "status": "gate", "episodes": f"the first {GATE_EPISODES} registry episode "
+                                                                       "seeds", "episodes_per_world": GATE_EPISODES,
+                 "replicate": GATE_REPLICATE, "horizon": GATE_HORIZON, "worlds": gate_ids,
+                 "worlds_sha256": hashlib.sha256(json.dumps(gate_ids).encode()).hexdigest(),
+                 "episodes_total": len(gate_ids) * GATE_EPISODES * len(ARMS) * len(RULES), "deciding": False,
+                 "sealed": "a job naming a sealed world (or a development world whose status is not gate) refuses the run"},
         "arms": {"arms": list(ARMS), "deciding": DECIDING_ARM, "rules": list(RULES), "ttl": TTL},
         "twins": {"12": f"replicate {TWIN_REPLICATE_12}", "42": f"the first {TWIN_WORLDS_42} kept worlds, replicate 0",
-                  "gate": "the first development gate world of each size x regime", "rules": list(RULES),
-                  "arms": list(ARMS)},
-        "checks": list(CHECKS), "reading": {"rule": READING_RULE, "floor_se": fr.FLOOR_SE, "lever_line": fr.LEVER_LINE,
-                                            "death_share_rise": fr.DEATH_SHARE_RISE,
-                                            "values": [CONFIRMED, CONFIRMED_12, CONFIRMED_42, NOT_CONFIRMED, UNDEFINED],
-                                            "leads_to": dict(D7), "reported": REPORTED, "cautions": list(D8)},
-        "size_rule": {"config": asdict(SizeConfig()), "cuts": list(SIZE_CUTS), "default": Plan().to_dict(),
-                      "floor": floor_plan().to_dict()},
+                  "gate": sorted(gate_twin_worlds(reg, gate_ids)), "rules": list(RULES), "arms": list(ARMS),
+                  "compared": "every field but the timing fields, the stage and the driver's own fields "
+                              f"({', '.join(OWN_PREFIXES)})"},
+        "checks": list(CHECKS),
+        "fund_identities": {"both": list(IDENTITY_BOTH), **{r: list(v) for r, v in IDENTITY_RULE.items()}},
+        "reading": {"rule": READING_RULE, "floor_se": fr.FLOOR_SE, "lever_line": fr.LEVER_LINE,
+                    "death_share_rise": fr.DEATH_SHARE_RISE,
+                    "values": [CONFIRMED, CONFIRMED_12, CONFIRMED_42, NOT_CONFIRMED, UNDEFINED],
+                    "leads_to": dict(D7), "reported": REPORTED, "cautions": list(D8)},
+        "size_rule": {"config": asdict(SizeConfig()), "cuts": list(SIZE_CUTS), "floor_42_worlds": FLOOR_42,
+                      "default": Plan().to_dict(), "floor": floor_plan().to_dict()},
         "checkpoints_sha256": {"turn_models (EXP-0126 artifacts/models.pt)": tr.TURN_MODELS_SHA256,
                                "start_models (EXP-0110 artifacts/start_models.pt)": tr.START_MODELS_SHA256},
+        "earlier_pins": {"v29": tr.PREREG_V29_SHA256, "v33": fr.PREREG_V33_SHA256},
+        "engine": {"duckdb": ENGINE_VERSION, "host_arch": "x86 only"},
         "formats": {"selection": SELECTION_FORMAT, "run": RUN_FORMAT, "timing": TIMING_FORMAT, "sizes": SIZES_FORMAT,
                     "reading": READING_FORMAT, "exit": EXIT_FORMAT},
         "code_fingerprints": code_fingerprints(),
