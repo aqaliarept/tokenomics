@@ -1,0 +1,176 @@
+{
+ "cautions": [
+  "The splitting orderers were written for the all-or-nothing rule and for another producer (entity_planner); no orderer is written or tuned here.",
+  "The worlds were read by eight experiments (EXP-0139 to EXP-0146): the reading is diagnostic.",
+  "No learned policy splits today, so the read does not measure what a learned split would deliver.",
+  "Under by_part the potential Φ undercounts split deliveries (DIAGNOSTICS 46, ruling 1); Φ is not a measure here.",
+  "Under by_part the routing tracer's wasted_* columns count the delivered parts of partly delivered orders (the tracer is pinned by v32 / v33); the read's waste is pd_wasted_units_*, zero under the rule."
+ ],
+ "change": "add-partial-delivery",
+ "checkpoints_sha256": {
+  "start_models": "697d94c08321fffe08cb6a44bfeaba14988da21821cbed502ec78d54fb528d2c",
+  "turn_models": "c62a3ce88befa54754cfe7407aebd0c2b3b12209ec7208d33fa9cf2674cbb2d8"
+ },
+ "code_fingerprints": {
+  "analyses": "ff457feb078be55b20b8be53c8313bef2590774813ba59f6d2389128d84c5dcd",
+  "driver": "652700894d2ecc47981f2a44948f2e197d01209f7851633c95c54c1b6a54c5e8",
+  "jobs": "0822173dff17be986ae238d098499ed98415bc9ded42170ed6b08a88a29b8625:b07df25820f19c9d2d515f4ea3d61b0f5e93860d94c83b21cb7026e5e483ec21:c308d69c147823cae9fcbb247b9c503efad8439dc393e757f08e52074fe7d996:3965493e561251749ed3bbc5634ae77f1d511579e1ad6af9e1f3aafefea145c5",
+  "mechanism": "3965493e561251749ed3bbc5634ae77f1d511579e1ad6af9e1f3aafefea145c5",
+  "planner": "8bed2d236d111bd73ef5302864afae2e413f03c41f0c8c4cce1b94ff03849e64:480509c726f49eec3b32584fa59683c959dc6141d61efb2773a1368a956007ba",
+  "readings": "44cc8c5bcfd39861708739bb2692a835c9e287fb104d6417272e6565f766827d",
+  "recording": "5cbd1136667a854889f9fe2bd19d270019d2dc303b69042c00aac9f155f7dd67",
+  "reported": "2969a9e81ff725ac49e0e51cc08cb181f5dd80427bfb804a5096dcedf7f74a75",
+  "rule": "1cbfdea9f2c5d4a668fb5306f3f6150218aabf5694831df851fe564280cb7318",
+  "size_rule": "5d8e175a2c8bf712db7b06959a648b3738238883e946cd1d6b8064bb09d08ce9",
+  "store_segments": "5b9d0aa6558c02f27a9d0aa52a4bda68a0f8171f491e614b3650390db1c4c72f",
+  "v35_driver": "d366da68ad369c131626eab9aa1e845abf03ee9ae49a386e3699669aed1cd2f0",
+  "validity": "22921394d0f9661dfd9c345927947249ce5fa7ecb19060e04d282554e76d2ee0"
+ },
+ "diagnostic": "Diagnostic only (design.md D7): the splitting orderers were written for all-or-nothing and for another producer; the worlds were read by EXP-0139 to EXP-0146; no learned policy splits, so the read does not measure what a learned split would deliver. No orderer is written or tuned here.",
+ "earlier_pins": {
+  "retired": "v35 / v36 (ADR-0068; train/registry/retired.json)",
+  "v27": "46e3162c67531d2b1c35eb83334a6363a16d8c46115f87e5c264dfa58d152475",
+  "v29": "7db4208389e967f491ddad9ef389902932f4ae5adcaf9ab849dfe1291e8d31ea",
+  "v32": "ce8e9bbf8d167c0c118ae091f10591536bfcb2589d7608517277243266d504b6",
+  "v33": "41449012793bf39f27767f096089d022d41a3aa928250dec8363843c461d15b8",
+  "v34": "7400b717d589c4cb00b1b29d33f644f2dbd514b75970d317a06127e299269e40",
+  "v37": "dabd93b1a97e0b1618fe9a52e39e259b84ce656dd91f8b24c5d27f172e51a9d7"
+ },
+ "format": "m6-prereg-v38",
+ "host": {
+  "arch": [
+   "x86_64",
+   "amd64"
+  ],
+  "engine": "duckdb 1.5.6"
+ },
+ "identities": [
+  "budget_rows",
+  "budgets_not_fund",
+  "no_budget",
+  "over_budget",
+  "not_whole",
+  "asks_mismatch",
+  "split_mismatch",
+  "share_miss",
+  "funds_miss",
+  "cutoff_miss"
+ ],
+ "inputs_sha256": {
+  "EXP-0139 selection.json": "a898dd354ae8c69b715ede95d2d4db9df3f0e4960e67f6875954ae67b388eafe",
+  "EXP-0139 selection_lock.json": "6ed85782b062c1046d3260a8d17d998ed6fd120aad36381f954f3391d52458b4",
+  "EXP-0146 artifacts/run/episode_rows.jsonl": "31f3475cedb83ad353bda7a0ddd66b965e6cfb8fa1b7522dcf255545e739a5e8"
+ },
+ "question": "design.md D5: what partial delivery by part (ADR-0069) is worth for the hand-written producer with the existing splitting orderers, and whether one beats the hand-written stack (MWWk, whole orders), every job under spend_cutoff at TTL 2",
+ "reading": {
+  "d6": {
+   "diagnose_loss": "The rule's worth reads loses for an arm: diagnosed before anything else.",
+   "no_branch": "A deciding label is undefined: no branch.",
+   "split_reference": "A splitting orderer reads split_beats_whole with no guard worse than the hand-written stack's: k5_rf5 with that orderer is the strongest hand-written stack under the rule; the director records it as the reference for later reads, checks that add-gate-v3's roster draft holds it, and the ordering agent's split is reopened in the rebuild proposal.",
+   "whole_stays": "No splitting orderer beats the hand-written stack under the rule: the rule stays (the user's decision); the hand-written stack stays MWWk with whole orders; splitting is left to the learned orderer of the rebuild."
+  },
+  "death_share_rise": 0.01,
+  "deciding_measure": "delivered units (parts included); orders in full reported beside them",
+  "floor_se": 3.0,
+  "guards": [
+   "deaths",
+   "rundown_share",
+   "starvation_share"
+  ],
+  "labels": {
+   "gains": "split_beats_whole",
+   "level": "split_matches_whole",
+   "loses": "whole_stays_ahead"
+  },
+  "rule": "design.md D5, 12 producers decide, delivered units decide; EXP-0143's paired difference, 3 SE noise floor and guard rule (m6_fund_rule.paired_units / guard_check), per splitting orderer s (even_split, proportional), every job under spend_cutoff at TTL 2: (1) worth of the rule = units(s, by_part) - units(s, all_or_nothing) -> gains / level / loses, with the guards against s under all-or-nothing; (2) against the hand-written stack = units(s, by_part) - units(MWWk, by_part) -> split_beats_whole (above the noise floor) / split_matches_whole (inside it) / whole_stays_ahead (below it), with the guards against MWWk named. D6 by precedence: loses on any arm -> diagnose_loss; a split_beats_whole with no guard worse -> split_reference; an undefined label -> no_branch; else whole_stays."
+ },
+ "reported": [
+  "orders delivered in full and partly delivered and their units (pd_*)",
+  "units wasted under all-or-nothing (pd_wasted_units_*)",
+  "expired share by bid size",
+  "lost units by reason",
+  "held stock",
+  "fill",
+  "input orders by lag",
+  "per world, by regime and rho tercile",
+  "budget tables",
+  "everything at 42 producers"
+ ],
+ "sample": {
+  "deciding_size": 12,
+  "horizons": {
+   "12": 100,
+   "42": 200
+  },
+  "jobs": "EXP-0144's jobs (m6_fund_budget_first.read_jobs) under spend_cutoff at TTL 2: the same world-episodes, replicates and draw keys under both rules; no seed drawn",
+  "kept": {
+   "12": 48,
+   "42": 24
+  },
+  "learned_neutrality": {
+   "arm": "f40_v15",
+   "episodes": "every registered (2)",
+   "replicate": 0,
+   "rule": "by_part",
+   "size": 12,
+   "worlds": 4
+  },
+  "mechanism": "spend_cutoff",
+  "orderers": [
+   "mww_keyed",
+   "even_split",
+   "proportional"
+  ],
+  "producer": "k5_rf5 (entity_planner_buyahead_k5_rf5)",
+  "replicates": {
+   "mww_keyed": {
+    "12": [
+     0,
+     1
+    ],
+    "42": [
+     0
+    ]
+   },
+   "splitting": [
+    0
+   ]
+  },
+  "reported_size": 42,
+  "rules": [
+   "all_or_nothing",
+   "by_part"
+  ],
+  "splitting_check": "both even_split and proportional split every consumer order with k5_rf5 (task 1.3 probe: split share 1.0, about 3.8 producers per order)",
+  "ttl": 2
+ },
+ "size_rule": {
+  "cuts": [
+   "42:proportional",
+   "42:whole"
+  ],
+  "floor": "12 producers whole",
+  "rule": "each planned job at its cell's recorded seconds plus its twin's plain seconds; wall = max(CPU-s / workers, longest job) + setup; billed = workers x wall / 3600; stop = 1.5 x billed <= tranche - billed so far",
+  "setup_s": 145.0,
+  "stop_factor": 1.5,
+  "tranche_vcpu_h": 15.0
+ },
+ "task": "1.3 (frozen before any data; task 2.1 runs under it)",
+ "unrecorded_twins": {
+  "every_orderer_and_rule": true,
+  "on_difference": "the run stops at the first difference (ruling 4, as v37), invalid",
+  "played_first": true,
+  "recording_cut": false,
+  "replicate": 0,
+  "worlds_per_size": 8
+ },
+ "validity": [
+  "demand and shock digests equal across orderers, rules and replicates of a world-episode",
+  "mechanism in force spend_cutoff at reset (row and unrecorded twin)",
+  "rule in force = the job's at reset (row and unrecorded twin; ruling 2c) and in every recorded episode's stored world",
+  "every MWWk row under both rules and every learned row equals its EXP-0146 TTL-2 row (timing and the drivers' own fields aside); MWWk's rows under the two rules equal each other",
+  "unrecorded twins equal their recorded play",
+  "the mechanism identities hold (budget_first_identities.sql)",
+  "no failed, missing, doubled or foreign row; the dataset equals its manifest"
+ ]
+}
