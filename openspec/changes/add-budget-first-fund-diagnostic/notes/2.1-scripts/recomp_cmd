@@ -1,0 +1,1 @@
+OMP_NUM_THREADS=1 ../.venv/bin/python -m tokenomics.train.m6_fund_budget_first --mode recompute --exp0143 /opt/tokenomics/tokenomics/_pod_ckpts/m6_fund_budget_first/exp0143 --out-dir /opt/tokenomics/runs/bf_read

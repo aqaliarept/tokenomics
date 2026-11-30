@@ -1858,3 +1858,44 @@ Director's addendum (descriptive, not registered; RESULT.md end): at 42 the gain
   recompute). The detached watchdog pulled the results and deleted the worker. Recompute returned MATCH on the worker
   and again locally (1.6 GB cap, 0.59 GB peak). The D3.6 check (the copied ordering step at full horizon) equals
   EXP-0139.
+
+### Does the restored budget-first fund deliver? (add-budget-first-fund-diagnostic, EXP-0144)
+
+- **Question.** The user's principle (2026-11-30): no order without money. Today a producer orders before it knows
+  its budget, and its orders carry fixed costs, so the fund's share never reaches upstream prices. The user restored
+  the original mechanism as a diagnostic world setting (`fund_mechanism`, ADR-0066):
+  - every producer's budget is set at the start of the cycle by the previous round's cut-off price (`spend_cutoff`,
+    the candidate), or by averaged receipts (`spend_receipts`, reported);
+  - it is spent whole over the producer's orders by cost;
+  - the bar's planner orders within its budget.
+
+  Does the bar deliver more than under today's rule, and how does it stand against EXP-0143's spill rule?
+- **Setup.** v35. EXP-0143's world-episodes at TTL 2 are replayed under both mechanisms. The bar decides; the learned
+  stack is reported, being outside its training range. EXP-0143's recorded `cutoff` / `cutoff_spill` rows are the
+  references; 8 of them were replayed first and were equal. Every job was recorded in the event store, and the
+  mechanism identities were checked on every cycle by query.
+- **Result (diagnostic).**
+  - The bar reads **`none`** against today's rule (+8.9 units per episode, floor 216) and **`below_patch`** against
+    the spill (−834, −19.7%).
+  - Deaths (2 → 4 of 192) and run-down (a rise equal to its floor) are worse, so **D7 says `stop`**. Both crossings
+    are marginal.
+  - `spend_receipts` reads the same.
+  - The learned stack gains like the spill (`lever` +17%, `matches_patch`), but it does not see its budget and
+    orders past it in 18.5% of its producer-cycles.
+  - 42 producers look the same.
+- **What the tables show.**
+  - Under its own budget the bar's intermediate level asks for about a fifth less than under the spill (19.8k vs
+    25.3k tokens at cost per episode), and the consumer units it loses to TTL rise from 1,620 to 2,257.
+  - The shares settle at about 0.57 final / 0.19 intermediate / 0.24 raw, twice the old intermediate share. Raw
+    producers leave two thirds of theirs unspent.
+  - So the restored split alone does not carry the spill's gain once the planner must stay inside its budget. Which
+    cycles the budget binds in is the diagnosis left to the events.
+- **Consequence (D7).** Stop: the side effect is diagnosed from the recorded events first (outside git at
+  `/srv/research/event-data/EXP-0144-m6-fund-budget-first/`). Nothing is adopted; the director brings the reading to
+  the user. DIAGNOSTICS 43 follow-up outcome filled.
+- **Cost.** One Hetzner ccx53 x86 (32 vCPU): 22.32 vCPU-h of the 30 tranche.
+  - References, full suite (3,608 passed; 1 path-only failure and 2 git-history skips, all passing on the VM): 9.46.
+  - The run: 11.79, under its 14 stop.
+  - Recompute (MATCH), pulls and delete: 1.08.
+  - The watchdog pulled and deleted the worker.
+

@@ -2283,4 +2283,16 @@ _Outcome branches_ (design.md D7, by precedence on the bar's `spend_cutoff`; eac
 - The result cannot say what a learned allocation reaches; the constants of `spend_receipts` are untuned; the
   worlds were read before.
 
-_Outcome_: open (task 2.1).
+_Outcome (EXP-0144, 2026-11-30; diagnostic): **`stop`**._
+- **Bar, `spend_cutoff`:** `none` against today's rule (+8.9 units per episode, floor 216) and `below_patch` against
+  the spill (−834, −19.7%).
+- **Guards worse than under today's rule:** deaths (2 → 4 of 192; share rise 0.0104 > 0.01) and run-down (+0.078, at
+  its floor). Both crossings are marginal.
+- **`spend_receipts`:** the same.
+- **Learned stack (reported, outside its training range):** `lever` +17% / `matches_patch`; it orders past its
+  budget in 18.5% of its producer-cycles.
+- **What the tables show:** the bar's intermediate level asks for about a fifth less under its own budget than under
+  the spill, and its TTL losses rise 1,620 → 2,257 per episode. The shares settle at about 0.57 / 0.19 / 0.24
+  (final / intermediate / raw), with raw leaving two thirds of its share unspent.
+- **Next:** the side effect, and in which cycles the budget binds the planner, are diagnosed from the recorded events
+  first; nothing adopted.
