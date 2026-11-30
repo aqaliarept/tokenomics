@@ -231,6 +231,13 @@ The tasks below harden this branch; they do not rebuild it. Rulings where the pr
    defaults (`record_events = False`, `_events = None`). A test holds the pinned functions' sources equal to
    the fund diagnostic's run commit, and a deep-copied recording system must step apart from the original.
 
+10. **Queries across experiments** (2026-11-30, from the user's question). The bucket keeps every dataset, one
+    per run, and the engine holds nothing: a query sees exactly the datasets it is pointed at. As built, the
+    views attach to one dataset and `episode_id` is only unique inside it. So: `episode_id` becomes a 64-bit
+    hash of the dataset name and the job key (unique across the bucket, stable on a re-run); `episodes` gains
+    a `dataset` column; `attach_views` accepts a list of datasets (or a glob) and unions them. A reading still
+    pins one manifest; a query over several datasets records every manifest's SHA-256 in its result.
+
 Order: the fund-rule diagnostic cuts its run commit first; the hardened branch merges into `new-model` after
 that, so the diagnostic's run never includes this code.
 
