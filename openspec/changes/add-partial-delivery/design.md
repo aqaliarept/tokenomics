@@ -111,3 +111,12 @@ Under `by_part`:
 The splitting orderers were written for the all-or-nothing rule and for another producer; the worlds have been read
 by eight experiments, so the reading is diagnostic. No learned policy splits today, so the read does not measure
 what a learned split would deliver.
+
+## Rulings (director, 2026-11-30)
+
+1. **`env/potential.py` stays as v28 pins it** (the superviser's question before task 1.1's code). Under `by_part`
+   its per-producer credit and its count of starved consumers do not see the delivered parts of split orders. That
+   touches only the Φ training reward and the signal-terms tools, not this change's delivered units or its guards
+   (deaths, run-down, starvation from the episode statistics). The RESULT and a DIAGNOSTICS note say that Φ under
+   `by_part` undercounts split deliveries. The rebuild of the learned stack gets a new potential function beside the
+   pinned one; v28 is not retired for it.

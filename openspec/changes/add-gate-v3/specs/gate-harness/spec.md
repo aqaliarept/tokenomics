@@ -304,8 +304,9 @@ generator reference, status and reserve position.
 
 #### Scenario: v2 worlds carried over
 - **WHEN** registry v3 is drafted
-- **THEN** each of its v2 entries replays the same configuration and episode seeds as the frozen
-  v2 entry with the same id
+- **THEN** each of its v2 entries rebuilds the same world and episode seeds as the frozen v2 entry with the
+  same id, played under the rules registry v3 records (the fund mechanism of ADR-0068, partial delivery of
+  ADR-0069), not under the rules of v2
 
 ### Requirement: Region families in registry v3
 Registry v3 SHALL add, per split, the region families `ws_loaded` at 12 producers and `ws_wide` at
