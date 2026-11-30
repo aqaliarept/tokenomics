@@ -5,7 +5,13 @@ recording reaches `record_events`, with no env code edited.
 `reset` is wrapped per instance to swap that attribute for `domain.market_system.build_market_system` for the call
 only (restored in a `finally`), so the env builds the market composition of whatever it would have built (budget-first,
 record on, shocks, product streams: the same arguments). Nothing else of the env changes; no observation or space reads
-the market view."""
+the market view.
+
+Not thread-safe: the swap is of a module global for the duration of `reset`, so two threads resetting envs at once
+could each build the other's kind of system. Process pools (one env per worker process) are fine. `MarketReset.inner`
+is the env's earlier instance `reset` when one was installed; if that is a closure, a deep copy of the env shares it
+with the original (DIAGNOSTICS 22), so wrap such an env only after any closure-based `reset` wrapper is replaced by a
+callable object, or deep-copy before wrapping."""
 
 from __future__ import annotations
 

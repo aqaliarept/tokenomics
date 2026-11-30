@@ -124,7 +124,8 @@ def test_v2_to_v4_features_and_the_learned_row_equal_the_code_before(market: boo
     assert row == GOLDEN_ROW and feats == GOLDEN_FEATURES
     assert isinstance(env.system, MarketViewSystem) is market
     if market:  # the learned stack's own world with the market view on: v5 finite at every decision
-        assert len(v5) == 144 and all(np.isfinite(f[k]).all() for f in v5 for k in g.V5_DIMS)
+        blocks = ("global", "capacity", "product", "input", "bought", "supplier")
+        assert len(v5) == 144 and all(np.isfinite(f[k]).all() for f in v5 for k in blocks)
 
 
 def test_latest_features_stay_v4_and_no_model_is_built_on_v5() -> None:
@@ -165,7 +166,10 @@ def test_v5_arrays_are_finite_and_shaped(producers: int, regime: str) -> None:
     assert out
     for view, f in out:
         m = view.market
-        for k, d in g.V5_DIMS.items():
+        f4 = g.producer_features(view, g.producer_context(env, view.producer_id), g.FEATURES_V4)
+        widths = g.v5_widths(f4)
+        assert widths["global"] == 13 + len(g.V5_GLOBAL_COLS) and widths["input"] == 6 + len(g.V5_ECONOMY_COLS)
+        for k, d in widths.items():
             assert f[k].dtype == np.float32 and f[k].shape[1] == d and np.isfinite(f[k]).all(), k
         assert f["global"].shape[0] == 1 and f["product"].shape[0] == len(view.product_rows)
         assert f["input"].shape[0] == len(view.input_rows)
@@ -174,7 +178,6 @@ def test_v5_arrays_are_finite_and_shaped(producers: int, regime: str) -> None:
         assert all(f["bought_products"][b] == f["inputs"][i] for b, i in f["bought_in"])
         assert len(f["bought_in"]) == len(view.input_rows)  # every recipe input is a bought product
         # the v4 part is the v4 features
-        f4 = g.producer_features(view, g.producer_context(env, view.producer_id), g.FEATURES_V4)
         assert np.array_equal(f["capacity"], f4["capacity"])
         for k, w in (("global", 13), ("product", 18), ("input", 6)):
             assert np.array_equal(f[k][:, :w], f4[k]), k
@@ -188,7 +191,8 @@ def test_v5_columns_read_the_market_view() -> None:
     view, f = next((v, f) for v, f in reversed(out) if any(b.accepted_price.known for b in v.market.bought))
     m = view.market
     gl = dict(zip(g.V5_GLOBAL_COLS, f["global"][0, 13:]))
-    assert gl["budget_known"] == 0.0 and gl["market_fund"] == pytest.approx(np.log1p(m.fund))
+    assert gl["budget_known"] == 0.0 and gl["budget"] == 0.0 and "market_fund" not in gl
+    assert f["global"][0, 8] == pytest.approx(np.log1p(m.fund))  # v4's fund column (ProducerContext) holds it
     assert gl["receipts"] == pytest.approx(np.log1p(m.receipts))
     i = next(k for k, b in enumerate(m.bought) if b.accepted_price.known)
     row = dict(zip(g.V5_BOUGHT_COLS, f["bought"][i]))
@@ -196,8 +200,10 @@ def test_v5_columns_read_the_market_view() -> None:
     assert row["price_high"] == pytest.approx(np.log1p(b.accepted_price.high))
     assert row["price_known"] == 1.0 and row["suppliers"] == pytest.approx(np.log1p(b.suppliers))
     assert [row[f"role_{r}"] for r in g.PRODUCT_ROLES] == [float(r in b.roles) for r in g.PRODUCT_ROLES]
+    assert row["entry_unknown"] == pytest.approx(np.log1p(b.entry_unknown))
     for k, s in enumerate(m.suppliers):
         assert f["supplier"][k, g.V5_SUPPLIER_COLS.index("is_self")] == float(s.supplier == view.producer_id)
+        assert f["supplier"][k, g.V5_SUPPLIER_COLS.index("entry_age")] == pytest.approx(np.log1p(s.entry_age))
 
 
 def test_the_market_env_swaps_the_builder_only_during_reset_and_deep_copies() -> None:

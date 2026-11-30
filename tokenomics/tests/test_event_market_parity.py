@@ -2,7 +2,14 @@
 ADR-0067): on recorded dry-run episodes (horizon 12, 12 producers; plain auction and producer turns; today's fund rule
 and `spend_cutoff`) every value of every producer's market view at every played cycle equals what
 `eval/events/analyses/market_observations.sql` computes from the events; a replay of a recorded episode rebuilds the
-same views. Hand-written stack (`entity_planner` + `round_robin`), no torch."""
+same views. Hand-written stacks (`entity_planner` or the bar's producer `k5_rf5`, + `round_robin`), no torch.
+
+Besides the 12-producer worlds, a small hand-built world (`_tiny`: two suppliers of a raw input, one with capacity 4,
+an intermediate on two capacity types, outages) played by the bar's producer loses own orders at economy level to
+`price`, `capacity`, `hidden` and `late` (and `unfunded` under `entity_planner`), so the query's groups are checked on
+real losses. `declined` is unreachable with hand-written stacks: the default accept turn reproduces the auction, and a
+bid it declines that would not have fitted is labelled `displaced` (ADR-0067); `unrouted` is unreachable with
+`round_robin`, which routes every order."""
 
 from __future__ import annotations
 
@@ -18,7 +25,7 @@ pytest.importorskip("duckdb")
 from tokenomics.domain import market_system as ms  # noqa: E402
 from tokenomics.domain.market_view import ProducerMarketView  # noqa: E402
 from tokenomics.env import TokenomicsAECEnv  # noqa: E402
-from tokenomics.eval.baselines import PRODUCING_BASELINES  # noqa: E402
+from tokenomics.eval.baselines import producing_policy  # noqa: E402
 from tokenomics.eval.events import record, replay, store  # noqa: E402
 from tokenomics.eval.market_env import enable_market_view  # noqa: E402
 from tokenomics.eval.rotation_routers import ordering_round_robin  # noqa: E402
@@ -26,9 +33,12 @@ from tokenomics.eval.runner import run_episode  # noqa: E402
 
 SQL = Path(store.__file__).resolve().parent / "analyses" / "market_observations.sql"
 DATASET = "market-parity"
-# (world seed, regime, episode seed, producer turns, fund mechanism)
-CASES = ((3, "calm", 1, False, None), (4, "shocked", 1, True, None), (3, "calm", 2, True, "spend_cutoff"),
-         (4, "shocked", 2, False, "spend_cutoff"))
+PLANNER, BAR = "entity_planner", "entity_planner_buyahead_k5_rf5"
+# (world seed or "tiny", regime, episode seed, producer turns, fund mechanism, producing policy)
+CASES = ((3, "calm", 1, False, None, PLANNER), (4, "shocked", 1, True, None, PLANNER),
+         (3, "calm", 2, True, "spend_cutoff", PLANNER), (4, "shocked", 2, False, "spend_cutoff", PLANNER),
+         ("tiny", "outage", 1, False, None, BAR), ("tiny", "outage", 1, True, "spend_cutoff", BAR),
+         ("tiny", "outage", 1, False, None, PLANNER))
 HORIZON = 12
 BUILD = ms.build_market_system  # the real builder, taken once (the fixture patches the module attribute)
 
@@ -36,11 +46,41 @@ Views = dict[int, dict[str, ProducerMarketView]]
 
 
 def _name(c: tuple) -> str:
-    return f"w{c[0]}-{c[1]}-s{c[2]}-{'turns' if c[3] else 'auction'}-{c[4] or 'cutoff'}"
+    return f"w{c[0]}-{c[1]}-s{c[2]}-{'turns' if c[3] else 'auction'}-{c[4] or 'cutoff'}-{c[5]}"
+
+
+def _tiny() -> Any:
+    """`test_domain_market_view.tiny()` with an outage of pb (cycles 2-5): raw 1 (pa capacity 4, pb), raw 2 (pc),
+    intermediate 3 on capacity types a and b (pd), final 4 (pe); consumers order 4 and, competing for pa, product 1.
+    Producer ids sort in configuration order: the env acts in sorted-id order and the event store's replay in
+    configuration order (it records no acting order), which coincide in every family world."""
+    from tokenomics.domain.config import (Configuration, ConsumerConfig, ProcessSheet, ProducingAgentConfig,
+                                          Restoration, Upgrade)
+    from tokenomics.domain.shocks import ShockEvent, ShockKind, ShockModel, ShockTarget
+
+    def producer(pid: str, caps: dict[str, int], produces: set[int]) -> ProducingAgentConfig:
+        t = sorted(caps)[0]
+        return ProducingAgentConfig(pid, caps, 0, Restoration(1, 1, t, cost=10), Upgrade(1, 1, t, cost=10),
+                                    produces=frozenset(produces), inventory_limit=50, replenish_cost_per_unit=5)
+
+    def outage(pid: str, start: int, duration: int) -> ShockEvent:
+        return ShockEvent(ShockKind.PRODUCER_OUTAGE, ShockTarget(producer=pid), start, duration, 1.0)
+
+    cfg = Configuration(
+        cycle_emission=200,
+        process_sheets=[ProcessSheet(1, {"a": 1}), ProcessSheet(2, {"b": 2}),
+                        ProcessSheet(3, {"a": 1, "b": 1}, {1: 2}), ProcessSheet(4, {"c": 1}, {3: 1, 2: 1})],
+        producer_configs=[producer("pa", {"a": 4}, {1}), producer("pb", {"a": 10}, {1}),
+                          producer("pc", {"b": 10}, {2}), producer("pd", {"a": 10, "b": 10}, {3}),
+                          producer("pe", {"c": 10}, {4})],
+        consumers=[ConsumerConfig("cF", 4, schedule=((4, 2),)), ConsumerConfig("c1", 1, schedule=((1, 3),))],
+        shocks=ShockModel(events=(outage("pb", 2, 4),)))
+    cfg.validate()
+    return cfg
 
 
 def _cfg(c: tuple) -> Any:
-    cfg = record.world_config(c[0], regime=c[1])
+    cfg = _tiny() if c[0] == "tiny" else record.world_config(c[0], regime=c[1])
     return replace(cfg, fund_mechanism=c[4]) if c[4] else cfg
 
 
@@ -99,6 +139,7 @@ def flatten(views: Views, cycles: int) -> dict[tuple, float]:
                 out[(*k, "suppliers")] = float(b.suppliers)
                 rng(b.accepted_price, k)
                 out[(*k, "lowest_entry_price")], out[(*k, "entry_known")] = b.lowest_entry_price, float(b.entry_known)
+                out[(*k, "entry_unknown")] = float(b.entry_unknown)
                 held("own_order_price", b.own_order_price, k)
                 held("own_lost_on_price", b.own_lost_on_price, k)
                 held("own_accepted_price", b.own_accepted_price, k)
@@ -107,6 +148,7 @@ def flatten(views: Views, cycles: int) -> dict[tuple, float]:
                 k = (t, pid, "supplier", s.product, s.supplier)
                 rng(s.accepted_price, k)
                 out[(*k, "entry_price")], out[(*k, "entry_known")] = s.entry_price, float(s.entry_known)
+                out[(*k, "entry_age")] = float(s.entry_age)
                 held("own_routed_price", s.own_routed_price, k)
                 held("own_lost_on_price", s.own_lost_on_price, k)
                 held("own_accepted_price", s.own_accepted_price, k)
@@ -127,13 +169,13 @@ def dataset(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
             env = enable_market_view(TokenomicsAECEnv(config=cfg, horizon=HORIZON, producer_turns=c[3]))
             env.record_events = True
             t0 = time.perf_counter()
-            stats = run_episode(env, PRODUCING_BASELINES["entity_planner"], ordering_round_robin, seed=c[2])
+            stats = run_episode(env, producing_policy(c[5]), ordering_round_robin, seed=c[2])
             assert isinstance(env.system, ms.MarketViewSystem)
             eid = record.episode_id(DATASET, _name(c))
             record.write_episode(writer, eid, record.episode_tables(
                 cfg, record.Played(stats, env, time.perf_counter() - t0),
-                arm=record.ARM_TURNS if c[3] else record.ARM_AUCTION, world=f"sparse_wide-12-{c[1]}",
-                world_seed=c[0], seed=c[2], horizon=HORIZON, producer_turns=c[3], job_key=_name(c),
+                arm=record.ARM_TURNS if c[3] else record.ARM_AUCTION, world=f"{c[0]}-{c[1]}",
+                world_seed=0 if c[0] == "tiny" else c[0], seed=c[2], horizon=HORIZON, producer_turns=c[3], job_key=_name(c),
                 dataset=DATASET))
             played[eid] = {"case": c, "views": views, "cycles": int(stats["cycles"]),
                            "row": record.stats_json(stats)}
@@ -160,7 +202,7 @@ def test_every_value_of_every_view_equals_the_query(dataset: dict[str, Any]) -> 
         diff = [(k, py[k], q[k]) for k in py if py[k] != q[k]]
         assert not diff, (p["case"], len(diff), diff[:5])
         total += len(py)
-    assert total > 50_000  # 4 episodes x 12 cycles x 12 producers x every field
+    assert total > 50_000  # 7 episodes x 12 cycles x (12 or 5) producers x every field
 
 
 def test_the_parity_is_not_trivial(dataset: dict[str, Any]) -> None:
@@ -171,11 +213,18 @@ def test_the_parity_is_not_trivial(dataset: dict[str, Any]) -> None:
         for k, v in flatten(p["views"], p["cycles"]).items():
             f = k[-1] if k[2] != "producer" or k[-1] != "budget_known" else f"budget_known:{p['case'][4]}"
             vals[f] = max(vals.get(f, 0.0), v)
+            vals[f"{k[2]}:{k[-1]}"] = max(vals.get(f"{k[2]}:{k[-1]}", 0.0), v)
     for f in ("price_known", "entry_known", "own_order_price_known", "own_accepted_price_known",
               "own_routed_price_known", "delivered_any", "derived_demand", "downstream_stock", "receipts",
               "ema_ordered", "ema_funded", "ema_accepted", "ema_delivered", "budget_known:spend_cutoff"):
         assert vals.get(f, 0.0) > 0, f
     assert vals.get("budget_known:None", 0.0) == 0.0
+    # real own-order losses in every group a hand-written stack can reach, at both levels
+    for f in ("bought:lost_price", "bought:lost_capacity", "bought:lost_hidden", "bought:lost_late",
+              "bought:lost_unfunded", "supplier:lost_price", "supplier:lost_capacity", "supplier:lost_hidden",
+              "supplier:lost_late", "own_lost_on_price_known", "entry_age", "entry_unknown"):
+        assert vals.get(f, 0.0) > 0, f
+    assert vals.get("bought:lost_declined", 0.0) == 0.0 and vals.get("bought:lost_unrouted", 0.0) == 0.0
 
 
 def test_a_replay_rebuilds_the_same_views(dataset: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -223,3 +272,15 @@ def test_every_reason_maps_to_its_group(dataset: dict[str, Any], reason: str, gr
         assert total(new, level, "lost_late") == 0.0
         moved = total(new, level, f"lost_{group}") - total(base, level, f"lost_{group}")
         assert moved == pytest.approx(late), (level, group)
+
+
+def test_an_unknown_failure_reason_stops_the_query(dataset: dict[str, Any]) -> None:
+    """As `market_view.reason_group` raises on a failed bid with an unknown reason, the query raises too."""
+    import duckdb
+
+    con = store.connect()
+    store.attach_views(con, dataset["out"] / "parquet")
+    con.execute("CREATE OR REPLACE VIEW bid_outcome AS SELECT * REPLACE (CASE WHEN reason = 'ttl' THEN 'mystery' "
+                f"ELSE reason END AS reason) FROM read_parquet('{dataset['out'] / 'parquet' / 'bid_outcome'}/*.parquet')")
+    with pytest.raises(duckdb.Error, match="unknown reason mystery"):
+        con.execute(SQL.read_text()).fetchall()

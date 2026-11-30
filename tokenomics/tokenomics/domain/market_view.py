@@ -119,6 +119,7 @@ class BoughtMarket:
     accepted_price: PriceRange  # all accepted bids for the product, any buyer, any supplier
     lowest_entry_price: float  # min over its suppliers with a held cut-off price; 0.0 when none
     entry_known: bool
+    entry_unknown: int  # its suppliers without a held cut-off price (no accepted bid yet): left out of the minimum
     own_order_price: HeldPrice  # tokens per unit its funded orders carried (ruling 7)
     own_lost_on_price: HeldPrice  # its bids displaced on price (ruling 8)
     own_accepted_price: HeldPrice  # its bids accepted (ruling 8)
@@ -134,6 +135,7 @@ class SupplierMarket:
     accepted_price: PriceRange  # the supplier's accepted bids for the product, any buyer
     entry_price: float  # the supplier's held cut-off price x the product's capacity units; 0.0 when none
     entry_known: bool
+    entry_age: int  # cycles since the supplier last accepted any bid (its cut-off covers all its products); 0 if none
     own_routed_price: HeldPrice  # tokens per unit of its sub-orders routed here (ruling 7)
     own_lost_on_price: HeldPrice
     own_accepted_price: HeldPrice
@@ -281,6 +283,7 @@ class MarketStatistics:
         self.market_round: dict[Product, tuple[float, float, int]] = {}  # (high, low, cycle)
         self.supplier_round: dict[tuple[Product, ProducerId], tuple[float, float, int]] = {}
         self.receipts: dict[ProducerId, tuple[Tokens, float]] = {b: (0, 0.0) for b in producers}
+        self.last_accept: dict[ProducerId, int] = {}  # supplier -> last cycle it accepted any bid (its cut-off's age)
         self.derived_demand: dict[Product, int] = {}
         self.downstream_stock: dict[Product, int] = {}
 
@@ -347,6 +350,8 @@ class MarketStatistics:
         receipts: dict[ProducerId, Tokens] = {}
         for s, res in production:
             receipts[s] = receipts.get(s, 0) + sum(b.tokens for b in res.accepted)
+            if res.accepted:
+                self.last_accept[s] = cycle
             for bid in res.accepted:
                 price = _unit_price(bid)
                 round_m.setdefault(bid.product, []).append(price)
@@ -373,8 +378,8 @@ class MarketStatistics:
             elif bo.outcome == "completed":
                 a = as_(o.buyer, o.product, s)
                 a.add("delivered", bo.quantity)
-                a.delay_units += bo.quantity
-                a.delay_sum += (cycle - o.placed) * bo.quantity
+                a.delay_units += bo.quantity  # from routing: a supplier is not charged for an earlier one's loss
+                a.delay_sum += (cycle - bo.routed_cycle) * bo.quantity
             else:  # rejected or failed
                 group = reason_group(bo.outcome, bo.reason)
                 as_(o.buyer, o.product, s).add(group, bo.quantity)
@@ -424,14 +429,16 @@ class MarketStatistics:
             sr = self.economy[(pid, g)]
             bought.append(BoughtMarket(
                 g, st.roles[pid][g], len(sups), _range(self.market_round.get(g), cycle),
-                min(entries) if entries else 0.0, bool(entries),
+                min(entries) if entries else 0.0, bool(entries), len(sups) - len(entries),
                 _held(sr.own_price, cycle), _held(sr.lost_on_price, cycle), _held(sr.accepted_price, cycle),
                 _outcomes(sr, ECONOMY_FLOWS, ECONOMY_GROUPS)))
             for s in sups:
                 ss = self.supplier[(pid, g, s)]
                 e = entry(s, g)
+                last_acc = self.last_accept.get(s)
                 suppliers.append(SupplierMarket(
                     g, s, _range(self.supplier_round.get((g, s)), cycle), 0.0 if e is None else e, e is not None,
+                    0 if e is None or last_acc is None else _age(last_acc, cycle),
                     _held(ss.own_price, cycle), _held(ss.lost_on_price, cycle), _held(ss.accepted_price, cycle),
                     _outcomes(ss, SUPPLIER_FLOWS, SUPPLIER_GROUPS)))
         last, ema = self.receipts.get(pid, (0, 0.0))

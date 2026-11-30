@@ -147,26 +147,32 @@ def producer_features(view: ProducerEntityView, ctx: ProducerContext,
 # No "affordable quantity at cost" column: under a budget-first mechanism a configured cost is neither a cap nor a
 # price (EXP-0144 / EXP-0145).
 
-V5_GLOBAL_COLS = ("market_fund", "budget", "budget_known", "budget_share", "receipts", "receipts_ema")
+# The fund is not repeated: v4's `global` already carries it (`ProducerContext.investment_fund`, the same value).
+V5_GLOBAL_COLS = ("budget", "budget_known", "budget_share", "receipts", "receipts_ema")
 V5_PRODUCT_COLS = ("derived_demand", "declarers", "downstream_stock")
 _HELD = ("value", "age", "known")
 _RANGE = ("price_high", "price_low", "price_age", "price_known")
 V5_ECONOMY_COLS = (
-    *_RANGE, "lowest_entry_price", "entry_known",
+    *_RANGE, "lowest_entry_price", "entry_known", "entry_unknown",
     *[f"own_order_price_{c}" for c in _HELD], *[f"own_lost_on_price_{c}" for c in _HELD],
     *[f"own_accepted_price_{c}" for c in _HELD], "suppliers",
     *[f"ema_{n}" for n in ECONOMY_FLOWS], *[f"lost_{n}" for n in ECONOMY_GROUPS], "delay", "delivered_any")
 V5_SUPPLIER_COLS = (
-    *_RANGE, "entry_price", "entry_known",
+    *_RANGE, "entry_price", "entry_known", "entry_age",
     *[f"own_routed_price_{c}" for c in _HELD], *[f"own_lost_on_price_{c}" for c in _HELD],
     *[f"own_accepted_price_{c}" for c in _HELD],
     *[f"ema_{n}" for n in SUPPLIER_FLOWS], *[f"lost_{n}" for n in SUPPLIER_GROUPS], "delay", "delivered_any",
     *[f"role_{r}" for r in PRODUCT_ROLES], "is_self")
 V5_BOUGHT_COLS = (*V5_ECONOMY_COLS, *[f"role_{r}" for r in PRODUCT_ROLES])
 V5_FUND_COLS = (*V5_ECONOMY_COLS, "budget", "budget_known", "budget_share")
-V5_DIMS = {"global": 13 + len(V5_GLOBAL_COLS), "capacity": CAPACITY_DIM[FEATURES_V4],
-           "product": 18 + len(V5_PRODUCT_COLS), "input": 6 + len(V5_ECONOMY_COLS), "bought": len(V5_BOUGHT_COLS),
-           "supplier": len(V5_SUPPLIER_COLS)}
+V5_ADDED = {"global": len(V5_GLOBAL_COLS), "product": len(V5_PRODUCT_COLS), "input": len(V5_ECONOMY_COLS)}
+V5_NEW = {"bought": len(V5_BOUGHT_COLS), "supplier": len(V5_SUPPLIER_COLS)}
+
+
+def v5_widths(f4: dict[str, Any]) -> dict[str, int]:
+    """v5 block widths from the v4 arrays' own widths (never hard-coded) plus the market columns."""
+    out = {k: int(f4[k].shape[1]) + V5_ADDED.get(k, 0) for k in ("global", "capacity", "product", "input")}
+    return {**out, **V5_NEW}
 
 
 def _held_cols(h: HeldPrice) -> list[float]:
@@ -186,7 +192,7 @@ def economy_columns(b: BoughtMarket | None) -> list[float]:
     """V5_ECONOMY_COLS of one bought product (zeros when the producer cannot order it)."""
     if b is None:
         return [0.0] * len(V5_ECONOMY_COLS)
-    return (_range_cols(b.accepted_price) + [_q(b.lowest_entry_price), float(b.entry_known)]
+    return (_range_cols(b.accepted_price) + [_q(b.lowest_entry_price), float(b.entry_known), _q(b.entry_unknown)]
             + _held_cols(b.own_order_price) + _held_cols(b.own_lost_on_price) + _held_cols(b.own_accepted_price)
             + [_q(b.suppliers)] + _outcome_cols(b.outcomes))
 
@@ -204,7 +210,7 @@ def producer_features_v5(view: ProducerEntityView, ctx: ProducerContext) -> dict
     if m is None:
         raise ValueError("feature version v5 needs a market-view system (domain.market_system.build_market_system)")
     f = producer_features(view, ctx, FEATURES_V4)
-    glob = f["global"][0].tolist() + [_q(m.fund), *_budget_cols(m), _q(m.receipts), _q(m.receipts_ema)]
+    glob = f["global"][0].tolist() + [*_budget_cols(m), _q(m.receipts), _q(m.receipts_ema)]
     dec = {d.product: d for d in m.declared}
     prods = [r + ([_q(dec[x.product].derived_demand), _q(dec[x.product].declarers),
                    _q(dec[x.product].downstream_stock)] if x.product in dec else [0.0] * len(V5_PRODUCT_COLS))
@@ -215,13 +221,14 @@ def producer_features_v5(view: ProducerEntityView, ctx: ProducerContext) -> dict
     b_index = {b.product: i for i, b in enumerate(m.bought)}
     bought = [economy_columns(b) + [float(r in b.roles) for r in PRODUCT_ROLES] for b in m.bought]
     roles = {b.product: b.roles for b in m.bought}
-    sups = [_range_cols(r.accepted_price) + [_q(r.entry_price), float(r.entry_known)]
+    sups = [_range_cols(r.accepted_price) + [_q(r.entry_price), float(r.entry_known), _q(r.entry_age)]
             + _held_cols(r.own_routed_price) + _held_cols(r.own_lost_on_price) + _held_cols(r.own_accepted_price)
             + _outcome_cols(r.outcomes) + [float(x in roles[r.product]) for x in PRODUCT_ROLES]
             + [float(r.supplier == view.producer_id)] for r in m.suppliers]
-    return {**f, "global": _arr([glob], V5_DIMS["global"]), "product": _arr(prods, V5_DIMS["product"]),
-            "input": _arr(inputs, V5_DIMS["input"]), "bought": _arr(bought, V5_DIMS["bought"]),
-            "supplier": _arr(sups, V5_DIMS["supplier"]),
+    w = v5_widths(f)
+    return {**f, "global": _arr([glob], w["global"]), "product": _arr(prods, w["product"]),
+            "input": _arr(inputs, w["input"]), "bought": _arr(bought, w["bought"]),
+            "supplier": _arr(sups, w["supplier"]),
             "bought_in": [(i, in_index[b.product]) for i, b in enumerate(m.bought) if b.product in in_index],
             "sup_bought": [(k, b_index[r.product]) for k, r in enumerate(m.suppliers)],
             "bought_products": [b.product for b in m.bought],

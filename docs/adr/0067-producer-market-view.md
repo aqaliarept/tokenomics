@@ -44,11 +44,16 @@ age in cycles (0 = set in the previous cycle) and a flag `known` (False = never 
    and the products its restoration, upgrade and inventory expansion require):
    - *economy level*: last round's highest and lowest accepted price for the product over all accepted bids of any
      order kind at any supplier (`PriceRange`; the round = the last cycle with an accepted bid for it); the lowest
-     supplier entry price over its suppliers with a held cut-off price.
+     supplier entry price over its suppliers with a held cut-off price, and beside it `entry_unknown`, the number of
+     its suppliers without one (no accepted bid yet). Those suppliers are left out of the minimum rather than read as
+     0 (a supplier with no history is not free) or as unbounded; the count says how much of the market the minimum
+     covers.
    - *supplier level*, per supplier (below): the supplier's last-round highest and lowest accepted price for the
      product; its **entry price** = its held cut-off price (tokens per capacity unit over all its products) × the
      capacity units one unit of the product takes, summed over all the recipe's capacity types. A supplier's capacity
-     is shared by its products, so the product's own lowest accepted price can overstate what a bid needed.
+     is shared by its products, so the product's own lowest accepted price can overstate what a bid needed. Beside it
+     `entry_age` = cycles since the supplier last accepted any bid (its cut-off is held from then, for all its
+     products).
    - *own prices* (memory for pricing): economy level, `own_order_price` = Σ tokens / Σ units of its orders for the
      product funded in the last cycle it had one; supplier level, `own_routed_price` = the same over its sub-orders
      routed to that supplier. At both levels `own_lost_on_price` = the highest price among its bids displaced on price
@@ -78,8 +83,10 @@ age in cycles (0 = set in the previous cycle) and a flag `known` (False = never 
    - The routing tracer (`eval/routing_trace.py`) counts differently: a lost order's units are quantity −
      completed_qty under its last reason, and the completed part of a rejected order is "wasted". Here the buyer's
      view counts the whole order lost, since none of it reached its stock.
-6. **Delivery delay**, same two levels: the unit-weighted mean of (delivery cycle − order placement cycle) of the
-   cycle's deliveries (economy: whole orders; supplier: sub-orders completed there), averaged with α = 0.3. The first
+6. **Delivery delay**, same two levels: the unit-weighted mean of the cycles a delivery took, over the cycle's
+   deliveries, averaged with α = 0.3. Economy level: from the order's placement to its delivery (whole orders).
+   Supplier level: from the sub-order's routing (`Bid.routed_cycle`) to its completion there, so a supplier is not
+   charged for the cycles an earlier supplier lost the units. The first
    delivery sets it, it changes only in a cycle with a delivery and is held otherwise; `delivered_any` marks "none
    yet". It does not start at 0, which would read as instant delivery.
 
@@ -119,6 +126,19 @@ The rule does not exclude the buyer, so the buyer has a row for itself when it d
 ## Consequences
 - With the market view off every path is today's code (GOLDEN rows, producer turns, the acceptance rule); with it on,
   no episode changes (tests/test_domain_market_view.py).
+- Open choices, made here and named so the director can revisit them (none changes a pinned path):
+  - Several own orders (or sub-orders) for one product in one cycle: the own order / routed price is Σ tokens / Σ
+    units; several displaced bids: the highest price; several accepted bids: the lowest price.
+  - Investment and replenishment orders for the same product share one key (buyer, product): their own prices and
+    outcomes mix. Splitting the key by order kind is for the director.
+  - "The last failing bid" of an order is the last rejected or failed bid in `CycleResult.bid_outcomes` order (the
+    producers' order within a cycle, a reservation swept with its order last), as the routing tracer reads it.
+  - On the producer-turn path (ADR-0062) a bid the accept turn declines that would not have fitted is labelled
+    `displaced` by the domain, so it counts as `price`, not `declined`; with today's default turn policies no bid is
+    declined at all, so `declined` appears only with a learned accept head or an acceptance rule.
+- Event-store replay plays producers in configuration order, the env in sorted-id order; they coincide in every
+  family world (ids `p<i>_<j>`), and the parity test's hand-built world names its producers accordingly. A world whose
+  ids sort differently would not replay; the record holds no acting order.
 - Not settled here, for the adoption record:
   - A new column helps only a policy that learns to use it. Today's teachers do not read the market view, and EXP-0138
     found no reproducible gradient on delivered units for input buying. The rebuild has to name how the stack learns

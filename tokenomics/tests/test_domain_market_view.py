@@ -257,6 +257,7 @@ def test_hand_checked_chain_prices_outcomes_delay_unfunded_unrouted() -> None:
     assert r1.own_routed_price == HeldPrice(5.0, 0, True) and r1.own_lost_on_price == HeldPrice(5.0, 0, True)
     assert r2.outcomes.flows == {"ordered": 0.0, "accepted": 0.0, "delivered": 0.0}
     assert r2.accepted_price.known is False and r2.entry_known is False and r2.entry_price == 0.0
+    assert (r1.entry_age, r2.entry_age, b.entry_unknown) == (0, 0, 1)  # pR2 has accepted nothing yet
     vr1 = s.market_view("pR1")
     assert (vr1.receipts, vr1.receipts_ema) == (50, 15.0) and (v.receipts, v.receipts_ema) == (0, 0.0)
     assert (vr1.declared[0].derived_demand, vr1.declared[0].downstream_stock) == (2 * 2 + 3, 3)  # pM's 3 in flight
@@ -274,7 +275,9 @@ def test_hand_checked_chain_prices_outcomes_delay_unfunded_unrouted() -> None:
     assert b.accepted_price == PriceRange(50 / 3, 5.0, 0, True) and b.lowest_entry_price == 5.0
     r1, r2 = _sup(v, 1, "pR1"), _sup(v, 1, "pR2")
     assert r2.outcomes.flows == pytest.approx({"ordered": 0.9, "accepted": 0.9, "delivered": 0.9})
-    assert (r2.outcomes.delay, r2.entry_price, r2.accepted_price) == (1.0, 5.0, PriceRange(5.0, 5.0, 0, True))
+    # the supplier's delay runs from routing (cycle 2), the order's from placement (cycle 1)
+    assert (r2.outcomes.delay, r2.entry_price, r2.accepted_price) == (0.0, 5.0, PriceRange(5.0, 5.0, 0, True))
+    assert (r1.entry_age, r2.entry_age, b.entry_unknown) == (0, 0, 0)
     assert r1.outcomes.lost_by_group["price"] == pytest.approx(0.63) and not r1.outcomes.delivered_any
     assert r1.own_lost_on_price == HeldPrice(5.0, 1, True) and r1.accepted_price == PriceRange(50 / 3, 50 / 3, 0, True)
     assert s.market_view("pR1").declared[0].downstream_stock == 3  # pM holds 3 units of 1 now
@@ -295,6 +298,8 @@ def test_hand_checked_chain_prices_outcomes_delay_unfunded_unrouted() -> None:
     assert b.outcomes.lost_by_group["unrouted"] == pytest.approx(9.0)
     assert b.outcomes.lost_by_group["unfunded"] == pytest.approx(0.3 * 0.49)
     assert b.outcomes.delay == 1.0 and not s.market.orders
+    r2 = _sup(s.market_view("pM"), 1, "pR2")
+    assert r2.entry_known and r2.entry_age == 3  # pR2 last accepted a bid in cycle 2; this is cycle 6
 
 
 def test_displaced_until_it_expires_reads_price_at_both_levels() -> None:
@@ -396,6 +401,46 @@ def test_the_view_ignores_acting_order_and_others_same_cycle_commands(mech: str 
                         s.producing_agent_action(pid, cmds.get(pid, NOOP))
                 assert s.producer_entity_view(reader).market == want.market, (reader, order, bool(cmds))
                 assert s.producer_entity_view(reader) == want, (reader, order, bool(cmds))
+
+
+@pytest.mark.parametrize("turns", [False, True])
+@pytest.mark.parametrize("mech", [None, "spend_cutoff"])
+def test_the_view_is_the_same_at_the_accept_turn(turns: bool, mech: str | None) -> None:
+    """The view is readable in the ordering phase too (the accept turn): after the other producers' commands, their
+    fund-turn scores, the fund pass, routing and the other producers' accept turns, every producer's view equals its
+    placement-phase read (plain auction path and producer-turn path)."""
+    from tokenomics.domain.producing_agent import TurnDecision
+
+    base = _mid(tiny(fund_mechanism=mech))
+    others = {"pF": ProducingAgentCommand(True, False, replenishments={3: 2, 2: 2}),
+              "pM": ProducingAgentCommand(False, True, replenishments={1: 7}),
+              "pS": ProducingAgentCommand(True, False)}
+    for reader in base.producing_agents:
+        want = copy.deepcopy(base).market_view(reader)
+        s = copy.deepcopy(base)
+        for pid in s.producing_agents:
+            s.producing_agent_action(pid, NOOP if pid == reader else others.get(pid, NOOP))
+        if turns:
+            for pid in s.producing_agents:
+                if pid != reader:
+                    s.set_funding_priorities(pid, [float(k) for k in range(len(s.funding_requests(pid)))])
+        s.start_ordering()
+        for aid in s.ordering_agents:
+            view = s.ordering_agent_view(aid)
+            if view.incoming:
+                s.ordering_agent_action(aid, OrderingAgentCommand({
+                    oid: [SubOrder(sorted(view.eligible[oid])[0], oi.quantity, oi.tokens)]
+                    for oid, oi in view.incoming.items()}))
+        if turns:
+            for pid in s.producing_agents:
+                if pid != reader:
+                    lists = s.producer_turn_lists(pid)
+                    s.set_producer_turn(pid, TurnDecision(
+                        tuple(True for _ in lists.bids), tuple(1.0 for _ in lists.bids),
+                        tuple(0.0 for _ in lists.reservations), tuple(0.0 for _ in lists.pending)))
+        assert any(p.bids for p in s.producing_agents.values())  # something was routed
+        assert reader not in s._market_views  # computed now, in the ordering phase, not served from a cache
+        assert s.market_view(reader) == want, (reader, turns, mech)
 
 
 # --- coverage and the deep copy ---

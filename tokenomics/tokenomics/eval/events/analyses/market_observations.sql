@@ -59,15 +59,20 @@ own AS (
 ),
 funded AS (SELECT episode_id, order_id, granted FROM fund_grant WHERE granted > 0),
 outc AS (
-    SELECT o.episode_id, o.cycle, o.seq, o.outcome, o.reason, o.order_id, r.producer AS supplier, r.product,
-           r.quantity, r.tokens
+    SELECT o.episode_id, o.cycle, o.seq, o.outcome, o.reason, o.order_id, o.routed_cycle, r.producer AS supplier,
+           r.product, r.quantity, r.tokens
     FROM bid_outcome o JOIN bid_routed r ON r.episode_id = o.episode_id AND r.bid_key = o.bid_key
 ),
 own_outc AS (
     SELECT x.*, w.buyer, w.placed,
            CASE WHEN x.outcome IN ('rejected', 'failed') THEN
                 CASE x.reason WHEN 'displaced' THEN 'price' WHEN 'no_fit' THEN 'capacity' WHEN 'dropped' THEN 'capacity'
-                              WHEN 'ttl' THEN 'late' WHEN 'outage' THEN 'hidden' ELSE 'declined' END END AS grp
+                              WHEN 'ttl' THEN 'late' WHEN 'outage' THEN 'hidden' WHEN 'declined' THEN 'declined'
+                    -- another rejection reason is an acceptance policy's own (ADR-0061): `declined`, as the domain;
+                    -- a failure with an unknown reason stops the query, as `market_view.reason_group` raises
+                    ELSE CASE WHEN x.outcome = 'rejected' THEN 'declined'
+                              ELSE error('market_observations: a failed bid with unknown reason '
+                                         || coalesce(x.reason, 'NULL')) END END END AS grp
     FROM outc x JOIN own w ON w.episode_id = x.episode_id AND w.order_id = x.order_id
 ),
 last_grp AS (
@@ -140,7 +145,8 @@ edel AS (
     FROM order_resolved r JOIN own w USING (episode_id, order_id) WHERE r.outcome = 'completed' GROUP BY ALL
 ),
 sdel AS (
-    SELECT episode_id, cycle AS c, buyer, product, supplier, sum((cycle - placed) * quantity) AS s,
+    -- from routing: a supplier is not charged for the cycles an earlier supplier lost
+    SELECT episode_id, cycle AS c, buyer, product, supplier, sum((cycle - routed_cycle) * quantity) AS s,
            sum(quantity) AS u
     FROM own_outc WHERE outcome = 'completed' GROUP BY ALL
 ),
@@ -263,13 +269,21 @@ range_s AS (
     JOIN sround m ON m.episode_id = g.episode_id AND m.product = s.product AND m.supplier = s.supplier AND m.c < g.t
     GROUP BY g.episode_id, g.t, s.buyer, s.product, s.supplier
 ),
--- entry price at t: the supplier's held cut-off (end of t - 1) x the product's capacity units over all types
+-- entry price at t: the supplier's held cut-off (end of t - 1) x the product's capacity units over all types; its age
+-- = cycles since the supplier last accepted any bid (the cut-off covers all its products)
+last_accept AS (
+    SELECT g.episode_id, g.t, o.supplier, max(o.cycle) AS c
+    FROM grid g JOIN outc o ON o.episode_id = g.episode_id AND o.outcome = 'accepted' AND o.cycle < g.t
+    GROUP BY g.episode_id, g.t, o.supplier
+),
 entry AS (
     SELECT g.episode_id, g.t, s.buyer, s.product, s.supplier,
-           CAST(p.cut_off_price AS DOUBLE) * CAST(u.n AS DOUBLE) AS v
+           CAST(p.cut_off_price AS DOUBLE) * CAST(u.n AS DOUBLE) AS v,
+           CASE WHEN p.cut_off_price IS NULL OR a.c IS NULL THEN 0 ELSE g.t - 1 - a.c END AS age
     FROM grid g JOIN sup s ON s.episode_id = g.episode_id
     JOIN units u ON u.episode_id = s.episode_id AND u.product = s.product
     LEFT JOIN producer_state p ON p.episode_id = g.episode_id AND p.cycle = g.t - 1 AND p.producer = s.supplier
+    LEFT JOIN last_accept a ON a.episode_id = g.episode_id AND a.t = g.t AND a.supplier = s.supplier
 ),
 -- start of cycle t: open consumer quantity (orders carried from t - 1 + placed for t), every producer's stock and
 -- inbound at the end of t - 1
@@ -336,7 +350,8 @@ out_bought AS (
     FROM grid g JOIN bought b ON b.episode_id = g.episode_id
     LEFT JOIN declarers n ON n.episode_id = b.episode_id AND n.product = b.product
     LEFT JOIN range_e r ON r.episode_id = g.episode_id AND r.t = g.t AND r.buyer = b.producer AND r.product = b.product
-    LEFT JOIN (SELECT episode_id, t, buyer, product, min(v) AS v FROM entry WHERE v IS NOT NULL GROUP BY ALL) x
+    LEFT JOIN (SELECT episode_id, t, buyer, product, min(v) AS v, count(*) - count(v) AS unknown
+               FROM entry GROUP BY ALL) x
            ON x.episode_id = g.episode_id AND x.t = g.t AND x.buyer = b.producer AND x.product = b.product
     LEFT JOIN held_e o ON o.episode_id = g.episode_id AND o.t = g.t AND o.buyer = b.producer
          AND o.product = b.product AND o.kind = 'own_order_price'
@@ -350,6 +365,7 @@ out_bought AS (
                     ('price_high', coalesce(r.hi, 0.0)), ('price_low', coalesce(r.lo, 0.0)),
                     ('price_age', CAST(coalesce(r.age, 0) AS DOUBLE)), ('price_known', CAST(r.hi IS NOT NULL AS DOUBLE)),
                     ('lowest_entry_price', coalesce(x.v, 0.0)), ('entry_known', CAST(x.v IS NOT NULL AS DOUBLE)),
+                    ('entry_unknown', CAST(coalesce(x.unknown, 0) AS DOUBLE)),
                     ('own_order_price_value', coalesce(o.v, 0.0)), ('own_order_price_age', CAST(coalesce(o.age, 0) AS DOUBLE)),
                     ('own_order_price_known', CAST(o.v IS NOT NULL AS DOUBLE)),
                     ('own_lost_on_price_value', coalesce(l.v, 0.0)),
@@ -383,6 +399,7 @@ out_supplier AS (
     LATERAL (VALUES ('price_high', coalesce(r.hi, 0.0)), ('price_low', coalesce(r.lo, 0.0)),
                     ('price_age', CAST(coalesce(r.age, 0) AS DOUBLE)), ('price_known', CAST(r.hi IS NOT NULL AS DOUBLE)),
                     ('entry_price', coalesce(x.v, 0.0)), ('entry_known', CAST(x.v IS NOT NULL AS DOUBLE)),
+                    ('entry_age', CAST(x.age AS DOUBLE)),
                     ('own_routed_price_value', coalesce(o.v, 0.0)),
                     ('own_routed_price_age', CAST(coalesce(o.age, 0) AS DOUBLE)),
                     ('own_routed_price_known', CAST(o.v IS NOT NULL AS DOUBLE)),

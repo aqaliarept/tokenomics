@@ -56,6 +56,7 @@ MARKET_VIEW_COVERAGE: dict[str, dict[str, tuple[str, str]]] = {
         "market_round": ("excluded", "derived: bid_routed.tokens / quantity of bid_outcome accepted rows"),
         "supplier_round": ("excluded", "derived: bid_routed.tokens / quantity of bid_outcome accepted rows"),
         "receipts": ("excluded", "derived: producer_state.funds"),
+        "last_accept": ("excluded", "derived: the last cycle with a bid_outcome 'accepted' row of the supplier"),
         "derived_demand": ("excluded", "derived: order_state of open consumer orders, world_config sheets"),
         "downstream_stock": ("excluded", "derived: producer_stock (inventory, inbound), world_config sheets"),
     },
