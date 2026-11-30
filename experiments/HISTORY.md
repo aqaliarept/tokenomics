@@ -1899,3 +1899,32 @@ Director's addendum (descriptive, not registered; RESULT.md end): at 42 the gain
   - Recompute (MATCH), pulls and delete: 1.08.
   - The watchdog pulled and deleted the worker.
 
+### Was the planner's cap the cause of the stop? (add-budget-first-fund-diagnostic, EXP-0145)
+
+- **Question.** EXP-0144's bar did not gain from the budget-first fund. Its planner had also been told to stay
+  inside its budget: it capped its asks at budget ÷ configured cost and dropped investments that no longer fitted
+  (D1.3, ruling 6). The learned stack, which ignores its budget, gained like the spill. Was the cap the cause (H1),
+  or the split of the fund across producers (H2)?
+- **Setup.** v36. The same 480 world-episodes and draw keys. The bar only, both mechanisms, with its two budget
+  functions swapped per job for today's behaviour (whole fund, no investment dropped). Every row proves the cap was
+  off from counted calls. The references are EXP-0144's capped rows (two replayed equal first) and EXP-0143's
+  `cutoff` / `cutoff_spill` rows.
+- **Result (diagnostic): `cap_is_cause`.**
+  - At 12 producers under `spend_cutoff`, removing the cap gains 858 units per episode (+25%). The mechanism is then
+    a `lever` against today's rule (+867, +25.6%) and `matches_patch` against the spill (+24, floor 59).
+  - No guard is worse; deaths are 0 against 2.
+  - `spend_receipts` reads the same, and so does 42 under `spend_cutoff`. At 42 `spend_receipts`, the cap effect is
+    inside its wide 24-world floor, but the cell still reads lever / matches_patch.
+- **What the tables show.**
+  - Uncapped, the bar asks past its budget in 17% of its producer-cycles, 35% at the intermediate level. Its
+    intermediate asks return to the spill's (25.3k against 19.8k tokens at cost per episode).
+  - Consumer units lost to TTL fall from 2,257 to 1,632 per episode (spill: 1,620). Almost the whole gain is orders
+    that no longer time out waiting for inputs.
+- **Consequence (D9).** H1 holds: EXP-0144's stop was the planner rule's, not the mechanism's. The director brings the
+  adoption record to the user with the rule "a budget prices a producer's orders; a configured cost never caps a
+  quantity". The budget and price signals of add-producer-market-observations go ahead. Nothing is adopted here.
+  DIAGNOSTICS 43 follow-up outcome amended.
+- **Cost.** One Hetzner ccx43 x86 (16 vCPU), 4.43 vCPU-h:
+  - the full suite passed in one pass (3,637), with the repo at its own path and with git history;
+  - the run took 2.15 of its 6 stop;
+  - recompute MATCH on the worker; the dataset (378 MB) is outside git.

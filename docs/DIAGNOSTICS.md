@@ -2296,3 +2296,20 @@ _Outcome (EXP-0144, 2026-11-30; diagnostic): **`stop`**._
   (final / intermediate / raw), with raw leaving two thirds of its share unspent.
 - **Next:** the side effect, and in which cycles the budget binds the planner, are diagnosed from the recorded events
   first; nothing adopted.
+
+_Outcome of the stop's diagnosis (EXP-0145, 2026-11-30; design.md D9; diagnostic): **`cap_is_cause`**._
+- **The check:** the bar under each mechanism with its planner uncapped (asks and investments as under today's rule),
+  the same world-episodes; every row proves the cap off.
+- **12 producers, `spend_cutoff`:**
+  - cap effect +858 units per episode (+25%, floor 342);
+  - `lever` against today's rule (+867);
+  - `matches_patch` against the spill (+24, floor 59);
+  - no guard worse (deaths 0 against 2).
+- **Also:** `spend_receipts` and 42 under `spend_cutoff` read the same. At 42 `spend_receipts` the cap effect is inside
+  its 24-world floor.
+- **Where the units come from:** TTL losses fall from 2,257 to 1,632 per episode (spill: 1,620). The intermediate
+  level's asks return to the spill's (25.3k against 19.8k).
+- **The cost:** the uncapped bar asks past its budget in 17% of producer-cycles (35% at the intermediate level).
+- **So EXP-0144's stop came from the planner rule (D1.3, ruling 6), not from the mechanism.** Next (a proposal): the
+  director brings the adoption record to the user with "a budget prices a producer's orders; a configured cost never
+  caps a quantity".
