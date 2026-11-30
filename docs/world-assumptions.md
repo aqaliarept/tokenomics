@@ -11,6 +11,19 @@ Sources: the generator and domain code as read on 2026-11-30 (line numbers are o
 "Generator" means the configuration format and the domain can already express more, so relaxing it is a change of
 the world generator. "Domain" means the simulation itself cannot express more.
 
+## 0. Principles of the domain (not simplifications, not to be relaxed)
+
+The user's ruling of 2026-11-30: **tokens are used for distribution only, never for accumulation.** This is the
+core constraint of the domain, as *Token* in CLAUDE.md's Domain Language says: a token is a demand signal, fresh
+tokens are emitted every cycle, the tokens on an accepted order are burnt, the fund starts every cycle anew, and a
+producing agent keeps nothing of what it is paid (`funds` is a record, not a balance). No proposal may add a
+balance that a producer, the fund or anyone else carries from one cycle to the next. Signals computed from past
+cycles (a held cut-off price, averaged receipts, the market view) are not accumulation.
+
+One place where the code carries tokens across cycles today, to be confirmed or removed by the user: a consumer
+order that is rejected returns its tokens to the consumer (`domain/system.py:884`, `domain/consumer.py:71-81`), and
+the consumer's next order carries its new share plus that refund.
+
 ## 1. Structure of production
 
 | Assumption | Value | Fixed by | Where |
@@ -62,7 +75,7 @@ the world generator. "Domain" means the simulation itself cannot express more.
 |---|---|---|---|
 | Emission | 4,400 per cycle at 12 producers, 15,400 at 42 (counted); not adjusted for the load, the number of consumers or capacity | generator | eval/families.py:186-188 |
 | Split | half to the fund, half to the consumers in equal shares | domain | domain/system.py:711-717 |
-| Carry-over | none: the fund is reset every cycle; a producer keeps nothing of what it is paid | domain | domain/system.py:712; domain/order.py:129-136 |
+| No accumulation | a principle, see section 0: the fund is reset every cycle; a producer keeps nothing of what it is paid | domain | domain/system.py:712; domain/order.py:129-136 |
 | Input cost | `replenish_cost_per_unit` 2 to 6 tokens, a constant per producer | generator | eval/families.py:417 |
 
 ## 6. Time
@@ -101,7 +114,7 @@ levels; separate products for restoration, upgrade and expansion, made at other 
 intermediate products; inventory for raw producers; an order lifetime other than 2; an emission tied to the load.
 
 **New domain code:** production, delivery or investment lead times; finished-goods stock; partial delivery;
-tokens a producer keeps, fund carry-over; consumers that react or place several orders; several recipes per
+consumers that react or place several orders; several recipes per
 product; investment orders above one unit; the three unimplemented shock kinds; producer entry and exit.
 
 ## Which of these bear on the present findings
