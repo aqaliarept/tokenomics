@@ -120,3 +120,13 @@ what a learned split would deliver.
    (deaths, run-down, starvation from the episode statistics). The RESULT and a DIAGNOSTICS note say that Φ under
    `by_part` undercounts split deliveries. The rebuild of the learned stack gets a new potential function beside the
    pinned one; v28 is not retired for it.
+2. **The form of `notes/1.1.md` is accepted** (no `Order` attribute, `domain.partial_delivery.apply` after the system
+   is built, `resolve` in place of `Order.complete_cycle` under the rule, parts delivered in the completion step),
+   with one addition. Because the rule is applied by the callers and not by the pinned `build_system`, a caller that
+   forgets it would play all-or-nothing on a world that sets the rule, silently. So:
+   - a system whose configuration sets `partial_delivery` and whose instance was not given the rule refuses to run
+     its first cycle (a check in unpinned code; the message names `domain.partial_delivery.apply`);
+   - `build_market_system` applies the rule itself;
+   - every episode row of a driver that can play the rule records the rule in force, read from the system at reset
+     (as `bf_mechanism_in_force` does), and the read treats a difference from the job's rule as `invalid`.
+
