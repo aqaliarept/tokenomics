@@ -287,7 +287,7 @@ def test_jobs_sample_twins_and_references() -> None:
 def test_a_real_run_refuses_without_the_pin_and_on_a_filter(tmp_path: Path) -> None:
     p = m.real_problems(EXP0143, "", "", "abc", {"worlds": [(12, 1)]})
     text = " | ".join(p)
-    assert "no pinned m6_prereg_v35.json" in text and "a filter is set" in text and "--turn-models missing" in text
+    assert "a filter is set" in text and "--turn-models missing" in text and "40-hex --source-commit" in text
     with pytest.raises(ValueError, match="not a valid real run"):
         m.ir.refuse(p)
 
@@ -310,7 +310,27 @@ def test_the_registered_document_carries_the_settled_values() -> None:
     assert doc["reading"]["floor_se"] == 3.0 and doc["reading"]["lever_line"] == 0.05
     assert doc["inputs_sha256"][f"EXP-0143 artifacts/run/{m.REFERENCE_FILE}"] == m.EXP0143_ROWS_SHA256
     assert {"driver", "jobs", "mechanism", "validity", "readings", "analyses"} <= set(doc["code_fingerprints"])
-    assert m.PREREG_V35_SHA256 is None  # task 1.3 freezes it
+
+
+
+def test_v35_is_pinned_equals_the_code_and_freeze_reproduces_it(tmp_path: Path) -> None:
+    """Task 1.3: v35 frozen and pinned, rebuilt from the code equal to the file, a fresh freeze byte-equal; no worker
+    count, machine type or setup time in it; x86 pinned; v29 and v33 (run here by import) on their pins."""
+    from tokenomics.eval.provenance import sha256_file
+
+    assert m.PREREG_V35_SHA256 and sha256_file(str(m.PREREG_V35_PATH)) == m.PREREG_V35_SHA256
+    assert m.prereg_problems() == [] and m.earlier_pin_problems() == []
+    sha = m.freeze(EXP0143, str(REPO / "experiments/EXP-0126-m6-turn-imitation-v15/artifacts/models.pt"),
+                   str(REPO / "experiments/EXP-0110-m6-stage0/artifacts/start_models.pt"), path=tmp_path / "v35.json")
+    assert sha == m.PREREG_V35_SHA256
+    text = m.PREREG_V35_PATH.read_text()
+    assert "ccx" not in text and '"workers"' not in text and "setup" not in text
+    assert json.loads(text)["host"]["arch"] == list(m.X86)
+
+
+def test_an_edit_of_a_fingerprinted_function_voids_v35(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(m, "IDENTITIES", (*m.IDENTITIES, "extra"))
+    assert m.prereg_problems() and "identities" in m.prereg_problems()[0]
 
 
 # --- one small dry run end to end ---
