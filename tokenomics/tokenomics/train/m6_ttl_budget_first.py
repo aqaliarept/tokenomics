@@ -7,12 +7,12 @@ what a longer lifetime adds over TTL 2 under the same fund rule, with the guards
 edge holds. 12 producers decide, 42 are reported.
 
 Everything is reused by import, nothing pinned is edited: the jobs and the play of EXP-0144 (`m6_fund_budget_first`:
-`read_jobs`, `play_budget_job` with its mechanism swap, twin and recording; that driver's own modes are retired, its
-helpers run here under this pre-registration's fingerprints), `m6_ttl_read.play_ttl_job` (the world rebuilt at the
-job's lifetime), `m6_fund_rule`'s paired difference, guard rule and labels, `m6_indep_read`'s edge rule, the event
-store and its mechanism identities. TTL 2 is played here too, so the three lifetimes share one code path; its rows
-are compared with EXP-0145's (the hand-written stack) and EXP-0144's (the learned stack) and every difference is
-reported with its fields (D1).
+`read_jobs`, `play_budget_job` with its mechanism swap, unrecorded twin and recording; that driver's own modes are
+retired, its helpers run here under this pre-registration's fingerprints), `m6_ttl_read.play_ttl_job` (the world
+rebuilt at the job's lifetime), `m6_fund_rule`'s paired difference, guard rule and labels, `m6_indep_read`'s edge rule,
+the event store and its mechanism identities. TTL 2 is played here too, so the three lifetimes share one code path;
+its rows are compared with EXP-0145's (the hand-written stack) and EXP-0144's (the learned stack) and every
+difference is reported with its fields (D1).
 
 DIAGNOSTIC ONLY (D6): neither stack was built for a longer lifetime, the learned stack was trained under another fund
 rule, and the worlds were read by seven experiments. No lifetime is adopted here.
@@ -49,13 +49,17 @@ K5, V15 = bf.K5, bf.V15  # the hand-written stack; the learned stack (F40 + v15 
 ARMS = (K5, V15)
 SIZES, DECIDING_SIZE, REPORTED_SIZE = bf.SIZES, 12, 42
 KEPT, HORIZONS, REPLICATES_AT = dict(bf.KEPT), dict(bf.HORIZONS), dict(bf.REPLICATES_AT)
-TWIN_WORLDS, TWIN_REPLICATE = 4, 0  # D1: twins on replicate 0 of the first 4 kept worlds per size
-TTL_IN_FORCE, TWIN_TTL_IN_FORCE = "bf_ttl_in_force", "bf_twin_ttl_in_force"  # bf_: never compared (bf.comparable)
+TWIN_WORLDS, TWIN_REPLICATE = 4, 0  # D1: unrecorded twins on replicate 0 of the first 4 kept worlds per size
+TTL_IN_FORCE = "bf_ttl_in_force"  # bf_: never compared (bf.comparable); the row's lifetime, every reset of the job
+# Ruling 4 (design.md, director 2026-11-30): no recording cut. A difference of an unrecorded twin from its recorded
+# play, a recording failure or a mechanism identity miss makes the run invalid; the jobs with an unrecorded twin play
+# first and the run stops at the first difference, its evidence saved in `stopped.json`.
+STOPPED_FILE = "stopped.json"
 EXP0144_ROWS_SHA256 = "4ac034ba28f7c91277dfe9287b1e87b75dcb658c726ff8cfb03925aa01738cc9"
 EXP0145_ROWS_SHA256 = "cb5c3f091e56b53b96bc3442ce962e8c7fc3b4d5fb32f6621d0239ca18364ba9"
 SELECTION_FILE, LOCK_FILE, ROWS = bf.SELECTION_FILE, bf.LOCK_FILE, "episode_rows.jsonl"
 RUN_FILE, ROWS_FILE, LIVE_FILE, READING_FILE = ir.RUN_FILE, ir.ROWS_FILE, ir.LIVE_FILE, ir.READING_FILE
-CUT_FILE, MANIFEST_FILE, DATASET_DIR = bf.CUT_FILE, bf.MANIFEST_FILE, bf.DATASET_DIR
+MANIFEST_FILE, DATASET_DIR = bf.MANIFEST_FILE, bf.DATASET_DIR
 EVENT_SEGMENT, PLAIN_SEGMENT = bf.EVENT_SEGMENT, bf.PLAIN_SEGMENT
 DELIVERY_SQL = bf.ANALYSES / "ttl_delivery.sql"
 RUN_FORMAT, READING_FORMAT, EXIT_FORMAT = ("m6-ttl-budget-first-run-v1", "m6-ttl-budget-first-reading-v1",
@@ -63,21 +67,22 @@ RUN_FORMAT, READING_FORMAT, EXIT_FORMAT = ("m6-ttl-budget-first-run-v1", "m6-ttl
 INVALID, INVALID_EXIT, ERROR_EXIT = ir.INVALID, ir.INVALID_EXIT, 1
 UNDEFINED, NOT_PLAYED = ir.UNDEFINED, ir.NOT_PLAYED
 PREREG_V37_PATH = Path(__file__).resolve().parent / "registry" / "m6_prereg_v37.json"
-PREREG_V37_SHA256: str | None = "2c7ac727ded74d14bd1a52b366aa830ea7d2a8b385763280ab4dba4a0a493bf8"
+PREREG_V37_SHA256: str | None = "dabd93b1a97e0b1618fe9a52e39e259b84ce656dd91f8b24c5d27f172e51a9d7"
 PREREG_FORMAT = "m6-prereg-v37"
 GAINS, LEVEL, LOSES = fr.GAINS, fr.LEVEL, fr.LOSES
 LEVER, MINOR, NONE_READING, HARMFUL = fr.LEVER, fr.MINOR, fr.NONE_READING, fr.HARMFUL
 # D3.4: the reading at TTL 3 from the two stacks' labels
-LEVER_BOTH, LEVER_BAR_ONLY, LEVER_LEARNED_ONLY, NO_LEVER = ("lever_both", "lever_bar_only", "lever_learned_only",
-                                                            "no_lever")
-READINGS = (HARMFUL, LEVER_BOTH, LEVER_BAR_ONLY, LEVER_LEARNED_ONLY, NO_LEVER, UNDEFINED)
+LEVER_BOTH, LEVER_HAND_WRITTEN_ONLY, LEVER_LEARNED_ONLY, NO_LEVER = (
+    "lever_both", "lever_hand_written_only", "lever_learned_only", "no_lever")  # ruling 3: no bare "bar"
+READINGS = (HARMFUL, LEVER_BOTH, LEVER_HAND_WRITTEN_ONLY, LEVER_LEARNED_ONLY, NO_LEVER, UNDEFINED)
 # D5: what each reading leads to (a proposal; adopting a lifetime is the user's decision)
 PROPOSE_TTL, TO_USER, TTL2_DIAGNOSE_EXPIRED, TTL2_DIAGNOSE_SIDE_EFFECT, NO_BRANCH = (
     "propose_ttl", "to_user_both_tables", "ttl2_stays_diagnose_expired", "ttl2_stays_diagnose_side_effect",
     "no_branch")
 LEADS = {
-    PROPOSE_TTL: "lever_both at 12 producers and at 42 (reported): the director proposes TTL 3, or TTL 4 when the step "
-                 "from 3 to 4 also gains, to the user as part of the gate's new world set, before that set is screened. "
+    PROPOSE_TTL: "lever_both at 12 producers and at 42 (reported): the director proposes TTL 3, or TTL 4 when the "
+                 "difference TTL 4 − TTL 3 also gains, to the user as part of the gate's new world set, before that "
+                 "set is screened. "
                  "The user decides; it is a world rule.",
     TO_USER: "Only one stack reads lever (or both at 12 but not at 42): to the user with both tables; no proposal "
              "without the user.",
@@ -89,6 +94,14 @@ LEADS = {
 STOP_VCPU_H, ESTIMATE_VCPU_H = 16.0, 11.0  # sizing.md: estimate ≈ 11, stop 16 billed from the run's start
 
 Key = tuple[str, ...]
+
+
+class Stopped(Exception):
+    """Ruling 4: the first difference of an unrecorded twin, or a recording failure; the run stops."""
+
+    def __init__(self, reasons: Sequence[str]) -> None:
+        super().__init__("; ".join(reasons[:2]))
+        self.reasons = list(reasons)
 JobFn = Callable[[Mapping[str, Any]], dict[str, str]]
 
 DIAGNOSTIC = ("Diagnostic only (design.md D6): the worlds were read by EXP-0139 to EXP-0145; neither stack was built "
@@ -101,9 +114,9 @@ READING_RULE = (
     "against the same arm at TTL 2: run-down and starvation share by the paired noise floor, deaths by that floor or a "
     "death-share rise above 0.01; (3) label lever (gains, relative >= 0.05, no guard worse) / minor (failing condition "
     "named) / none / harmful; (4) the reading is the hand-written stack's label at T = 3 with the learned stack's "
-    "beside it: harmful when either reads harmful, else lever_both / lever_bar_only / lever_learned_only / no_lever; "
-    "undefined when a label is undefined or not played. T = 4 is reported with the step from 3 to 4 (paired, same "
-    "noise floor).")
+    "beside it: undefined when either label is undefined or not played (ruling 5), else harmful when either reads "
+    "harmful, else lever_both / lever_hand_written_only / lever_learned_only / no_lever. T = 4 is reported with the "
+    "difference TTL 4 − TTL 3 (paired, same noise floor).")
 D6 = ("Neither stack was built for a longer lifetime, and the learned stack was trained at TTL 2 under another fund "
       "rule (outside its training range twice over); it is reported beside the hand-written stack and never decides "
       "alone.",
@@ -124,8 +137,8 @@ def read_jobs(doc: Mapping[str, Any], selection_path: str | Path, horizons: Mapp
               episodes: int | None = None, replicates: Sequence[int] | None = None, arms: Sequence[str] | None = None,
               ttls: Sequence[int] | None = None) -> list[dict[str, Any]]:
     """EXP-0144's jobs under `spend_cutoff` (`m6_fund_budget_first.read_jobs`: EXP-0139's world-episodes, replicates
-    and draw keys), once per lifetime; twins on replicate 0 of the first 4 kept worlds per size, every arm and
-    lifetime. `record` False = the recording cut (no twin)."""
+    and draw keys), once per lifetime; unrecorded twins on replicate 0 of the first 4 kept worlds per size, every
+    arm and lifetime. `record` False only for a test that plays a job unrecorded (no run does: ruling 4)."""
     base = bf.read_jobs(doc, selection_path, horizons, turn_models, start_models, record=record, worlds=worlds,
                         episodes=episodes, replicates=replicates, arms=arms, mechanisms=[MECHANISM])
     index = {str(e["id"]): i for s in SIZES for i, e in enumerate(ir.kept_entries(doc, s))}
@@ -139,8 +152,8 @@ def read_jobs(doc: Mapping[str, Any], selection_path: str | Path, horizons: Mapp
 
 @contextlib.contextmanager
 def _ttl_read(seen: list[str]) -> Iterator[None]:
-    """D2: every env either job path builds records, right after each reset, the order lifetime its fresh system
-    carries (`System.order_ttl`). Nested around `play_budget_job`, so a twin job's two plays both report."""
+    """D2: every env either job path builds records, right after each reset, the order lifetime its fresh system carries
+    (`System.order_ttl`). Nested around `play_budget_job`, so a job with an unrecorded twin reports both plays."""
     from . import m6_imitation as im
     from . import m6_onpolicy as op
 
@@ -169,9 +182,9 @@ def _ttl_read(seen: list[str]) -> Iterator[None]:
 
 
 def play_job(job: Mapping[str, Any]) -> dict[str, str]:
-    """One job: `m6_fund_budget_first.play_budget_job` (the mechanism swap, the twin and the recording) on the world
-    rebuilt at the job's lifetime (`m6_ttl_read.play_ttl_job` checks the configuration carries it), the lifetime in
-    force read at every reset."""
+    """One job: `m6_fund_budget_first.play_budget_job` (the mechanism swap, the unrecorded twin and the recording) on
+    the world rebuilt at the job's lifetime (`m6_ttl_read.play_ttl_job` checks the configuration carries it), the
+    lifetime in force read at every reset."""
     seen: list[str] = []
     with _ttl_read(seen):
         row = bf.play_budget_job(job)
@@ -213,15 +226,14 @@ def load_ttl2_references(exp0144: str | Path, exp0145: str | Path, keys: set[Key
 
 
 class Reducer:
-    def __init__(self, jobs: Sequence[Mapping[str, Any]], events: bool,
-                 ttl2_refs: Mapping[Key, Mapping[str, Any]] | None) -> None:
+    def __init__(self, jobs: Sequence[Mapping[str, Any]], ttl2_refs: Mapping[Key, Mapping[str, Any]] | None) -> None:
         self.jobs = {key(j): j for j in jobs}
-        self.events, self.ttl2_refs = events, ttl2_refs
+        self.ttl2_refs = ttl2_refs
         self.seen: set[Key] = set()
         self.problems_: dict[str, list[str]] = {n: [] for n in (
             "failed jobs", "duplicate rows", "rows that are not jobs of this read", "rows of another horizon",
             "plays under another mechanism than spend_cutoff", "plays under another lifetime than their job",
-            "twins that differ from their recorded play")}
+            "unrecorded twins that differ from their recorded play")}
         self.lacking: set[str] = set()
         self.digests: dict[tuple[str, str], set[tuple[str, str]]] = {}
         self.rows: list[dict[str, Any]] = []
@@ -246,12 +258,12 @@ class Reducer:
         self.lacking.update(f for f in need if r.get(f) in (None, ""))
         if r.get(bf.MECH_IN_FORCE) != MECHANISM or (job["bf_twin"] and r.get(bf.TWIN_MECH_IN_FORCE) != MECHANISM):
             self._p("plays under another mechanism than spend_cutoff",
-                    f"{k}: {r.get(bf.MECH_IN_FORCE)!r} / twin {r.get(bf.TWIN_MECH_IN_FORCE)!r}")
+                    f"{k}: {r.get(bf.MECH_IN_FORCE)!r} / unrecorded twin {r.get(bf.TWIN_MECH_IN_FORCE)!r}")
         if r.get(TTL_IN_FORCE) != str(job[TTL_FIELD]):
             self._p("plays under another lifetime than their job", f"{k}: {r.get(TTL_IN_FORCE)!r}")
-        if self.events and job["bf_twin"]:
+        if job["bf_twin"]:
             for p in bf.twin_problems(r):
-                self._p("twins that differ from their recorded play", p)
+                self._p("unrecorded twins that differ from their recorded play", p)
         self.digests.setdefault((str(r["world"]), str(r["episode"])), set()).add(
             (str(r.get("demand_digest")), str(r.get("shock_digest"))))
         if self.ttl2_refs is not None and str(r.get(TTL_FIELD)) == str(BASE_TTL):
@@ -284,8 +296,8 @@ class Reducer:
 
 
 def reduce_rows(rows: Iterator[Mapping[str, Any]] | Sequence[Mapping[str, Any]], jobs: Sequence[Mapping[str, Any]],
-                events: bool, ttl2_refs: Mapping[Key, Mapping[str, Any]] | None = None) -> Reducer:
-    red = Reducer(jobs, events, ttl2_refs)
+                ttl2_refs: Mapping[Key, Mapping[str, Any]] | None = None) -> Reducer:
+    red = Reducer(jobs, ttl2_refs)
     for r in rows:
         red.add(r)
     return red
@@ -300,7 +312,10 @@ def delivery_checks(con: Any, recorded: Mapping[int, Mapping[str, Any]]
     eps = {int(v[0]): dict(zip(cols, v)) for v in cur.fetchall()}
     wrong = [e for e, j in recorded.items() if e in eps
              and (int(eps[e]["ttl_min"]), int(eps[e]["ttl_max"])) != (int(j[TTL_FIELD]), int(j[TTL_FIELD]))]
+    absent = sorted(e for e in recorded if e not in eps)
     p = ([f"{len(wrong)} episodes' orders carry another lifetime than their job, e.g. {wrong[:2]}"] if wrong else [])
+    if absent:
+        p.append(f"{len(absent)} recorded episodes placed no order in the dataset, e.g. {absent[:2]}")
     return p, eps
 
 
@@ -331,7 +346,7 @@ def _rows(rows: Sequence[Mapping[str, Any]], size_of: Mapping[str, int], size: i
 
 
 def arm_cell(rows: Sequence[Mapping[str, Any]], size_of: Mapping[str, int], size: int, arm: str) -> dict[str, Any]:
-    """D3 for one arm at one size: per T = 3, 4 the price, guards and label; the step from 3 to 4."""
+    """D3 for one arm at one size: per T = 3, 4 the price, guards and label; the difference TTL 4 − TTL 3."""
     base = _rows(rows, size_of, size, arm, BASE_TTL)
     if not base:
         return {"status": NOT_PLAYED}
@@ -345,21 +360,21 @@ def arm_cell(rows: Sequence[Mapping[str, Any]], size_of: Mapping[str, int], size
         g = fr.guard_check(rt, base, arm)
         out["by_ttl"][str(t)] = {"price": bf._prize(p), "guards": g, **label(p, g)}
     r3, r4 = _rows(rows, size_of, size, arm, 3), _rows(rows, size_of, size, arm, 4)
-    out["step_3_to_4"] = ({**bf._prize(fr.paired_units(r3, r4)), "difference": "units at TTL 4 - units at TTL 3"}
+    out["ttl4_minus_ttl3"] = ({**bf._prize(fr.paired_units(r3, r4)), "difference": "units at TTL 4 - units at TTL 3"}
                           if r3 and r4 else {"reading": NOT_PLAYED})
     return out
 
 
-def combine(bar: str, learned: str) -> str:
-    """D3.4 from the two labels at T = 3."""
-    if HARMFUL in (bar, learned):
-        return HARMFUL
-    if {bar, learned} & {UNDEFINED, NOT_PLAYED}:
+def combine(hand_written: str, learned: str) -> str:
+    """D3.4 from the two labels at T = 3 (ruling 5: a missing label gives no "only" reading)."""
+    if {hand_written, learned} & {UNDEFINED, NOT_PLAYED}:  # ruling 5: before every other value
         return UNDEFINED
-    if bar == LEVER and learned == LEVER:
+    if HARMFUL in (hand_written, learned):
+        return HARMFUL
+    if hand_written == LEVER and learned == LEVER:
         return LEVER_BOTH
-    if bar == LEVER:
-        return LEVER_BAR_ONLY
+    if hand_written == LEVER:
+        return LEVER_HAND_WRITTEN_ONLY
     if learned == LEVER:
         return LEVER_LEARNED_ONLY
     return NO_LEVER
@@ -377,13 +392,14 @@ def size_reading(rows: Sequence[Mapping[str, Any]], size_of: Mapping[str, int], 
             "labels_at_ttl3": {a: _t3(cells[a]) for a in ARMS}}
 
 
-def step_gains_both(cells: Mapping[str, Mapping[str, Any]]) -> bool:
-    return all(cells[a].get("step_3_to_4", {}).get("reading") == GAINS for a in ARMS)
+def ttl4_gains_over_ttl3_both(cells: Mapping[str, Mapping[str, Any]]) -> bool:
+    return all(cells[a].get("ttl4_minus_ttl3", {}).get("reading") == GAINS for a in ARMS)
 
 
 def d5_branch(per_size: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
     """D5 by precedence on the reading at 12 producers; `lever_both` proposes only when 42 (reported) reads
-    `lever_both` too; the proposed lifetime is 4 when the step from 3 to 4 gains for both stacks at 12, else 3."""
+    `lever_both` too; the proposed lifetime is 4 when the difference TTL 4 − TTL 3 gains for both stacks at 12,
+    else 3."""
     r12 = per_size[str(DECIDING_SIZE)]["reading"]
     r42 = per_size.get(str(REPORTED_SIZE), {}).get("reading", NOT_PLAYED)
     out: dict[str, Any] = {"reading_12": r12, "reading_42": r42}
@@ -395,7 +411,7 @@ def d5_branch(per_size: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
         b = TTL2_DIAGNOSE_EXPIRED
     elif r12 == LEVER_BOTH and r42 == LEVER_BOTH:
         b = PROPOSE_TTL
-        out["proposed_ttl"] = 4 if step_gains_both(per_size[str(DECIDING_SIZE)]["arms"]) else 3
+        out["proposed_ttl"] = 4 if ttl4_gains_over_ttl3_both(per_size[str(DECIDING_SIZE)]["arms"]) else 3
     else:
         b = TO_USER
     return {**out, "branch": b, "leads_to": LEADS[b], "proposal_only": True}
@@ -479,17 +495,15 @@ def reported_tables(rows: Sequence[Mapping[str, Any]], meta: Mapping[str, Mappin
     return out
 
 
-def reading_doc(pins: Mapping[str, Any], cut: Mapping[str, Any] | None, problems: Sequence[str],
-                red: Reducer | None, meta: Mapping[str, Mapping[str, Any]], eps: Mapping[int, Any] | None,
-                tables: Mapping[int, Any] | None, store_doc: Mapping[str, Any]) -> dict[str, Any]:
-    events = cut is None
-    note = None if events else f"recording cut: {list(cut.get('reasons', []))[:3]}; twins and identities dropped"
+def reading_doc(pins: Mapping[str, Any], problems: Sequence[str], red: Reducer | None,
+                meta: Mapping[str, Mapping[str, Any]], eps: Mapping[int, Any] | None, tables: Mapping[int, Any] | None,
+                store_doc: Mapping[str, Any]) -> dict[str, Any]:
     rows = red.rows if red is not None else []
     doc: dict[str, Any] = {
         "format": READING_FORMAT, "change": CHANGE, "task": TASK, "dry_run": bool(pins.get("dry_run")),
         "note": "dry run: not a reading" if pins.get("dry_run") else None, "diagnostic": True,
-        "diagnostic_note": DIAGNOSTIC, "mechanism": MECHANISM, "ttls": list(TTLS), "events": events,
-        "events_note": note, "recording_cut": None if cut is None else {k: v for k, v in cut.items() if k != "at"},
+        "diagnostic_note": DIAGNOSTIC, "mechanism": MECHANISM, "ttls": list(TTLS),
+        "recording": "every job recorded; no recording cut (ruling 4)",
         "deciding": {"size": DECIDING_SIZE, "ttl": DECIDING_TTL, "arms": list(ARMS)}, "rule": READING_RULE,
         "cautions": list(D6), "rows": len(rows), "invalid": list(problems), "dataset": pins.get("dataset"),
         "manifest_sha256": store_doc.get("manifest_sha256")}
@@ -504,7 +518,7 @@ def reading_doc(pins: Mapping[str, Any], cut: Mapping[str, Any] | None, problems
         return {**doc, "status": INVALID, "reading": INVALID}
     size_of = {w: int(m["size"]) for w, m in meta.items()}
     return {**doc, "status": "valid", **build_readings(rows, size_of),
-            "reported": reported_tables(rows, meta, eps, tables, note),
+            "reported": reported_tables(rows, meta, eps, tables, None),
             "store": {k: v for k, v in store_doc.items() if k != "manifest_sha256"}}
 
 
@@ -627,13 +641,12 @@ def run(out_dir: str | Path, *, exp0144: str | Path, exp0145: str | Path, turn_m
         workers: int = 1, source_commit: str = "", dry_run: bool = False, dataset: str | None = None,
         upload: str | None = None, worlds: Mapping[int, int] | None = None, horizon: int | None = None,
         episodes: int | None = None, replicates: Sequence[int] | None = None, arms: Sequence[str] | None = None,
-        ttls: Sequence[int] | None = None, events: bool | None = None, job_fn: JobFn = play_job,
+        ttls: Sequence[int] | None = None, job_fn: JobFn = play_job,
         segment_rows: int = 0, log: Callable[[str], None] = print) -> int:
-    """The read end to end, resumable blind on the same `--out-dir`: twins first, the recording cut after every
-    phase as EXP-0144's driver did, the rest, the dataset and its manifest, validity, readings. Exit 0 valid, 2
-    invalid."""
-    filters = _filters(worlds=worlds, horizon=horizon, episodes=episodes, replicates=replicates, arms=arms, ttls=ttls,
-                       events=events)
+    """The read end to end, resumable blind on the same `--out-dir`: the jobs with an unrecorded twin first, a stop at
+    the first difference (ruling 4), the rest, the dataset and its manifest, validity, readings. Exit 0 valid, 2
+    invalid (a stopped run too)."""
+    filters = _filters(worlds=worlds, horizon=horizon, episodes=episodes, replicates=replicates, arms=arms, ttls=ttls)
     out = Path(out_dir)
     if not dry_run:
         ir.refuse(real_problems(exp0144, exp0145, turn_models, start_models, source_commit, filters, dataset, True))
@@ -658,66 +671,62 @@ def run(out_dir: str | Path, *, exp0144: str | Path, exp0145: str | Path, turn_m
                                               sort_keys=True) + "\n")
     for name in (SELECTION_FILE, LOCK_FILE):
         (out / name).write_bytes((Path(exp0144) / name).read_bytes())
-    if events is False and not (out / CUT_FILE).exists():
-        bf.write_cut(out, ["dry run: --no-events"], None)
     kw = dict(worlds=worlds, episodes=episodes, replicates=replicates, arms=arms, ttls=ttls)
 
     def jobs_now() -> list[dict[str, Any]]:
-        reads = read_jobs(doc, out / SELECTION_FILE, horizons, turn_models, start_models,
-                          record=not (out / CUT_FILE).exists(), **kw)
-        return bf.with_ids(reads, out, dataset)
+        return bf.with_ids(read_jobs(doc, out / SELECTION_FILE, horizons, turn_models, start_models, **kw), out,
+                           dataset)
 
-    con, upload_root = None, None
-    if not (out / CUT_FILE).exists():
-        from ..eval.events import store
+    from ..eval.events import store
 
-        con = store.connect()
-        if up == "bucket":
-            upload_root = f"{store.create_secret(con, store.read_env())}/{dataset}"
-        elif up is not None:
-            upload_root = up if up.startswith("/") else f"{store.create_secret(con, store.read_env())}/{up}"
-        orphan = bf.orphan_rows(out)
-        if orphan:
-            from . import m6_event_slice as es
+    con = store.connect()
+    upload_root = None
+    if up == "bucket":
+        upload_root = f"{store.create_secret(con, store.read_env())}/{dataset}"
+    elif up is not None:
+        upload_root = up if up.startswith("/") else f"{store.create_secret(con, store.read_env())}/{up}"
+    orphan = bf.orphan_rows(out)
+    if orphan:
+        from . import m6_event_slice as es
 
-            es.close_segment(out, orphan, con, upload_root, log)
+        es.close_segment(out, orphan, con, upload_root, log)
 
     def on_rows(rs: list[dict[str, str]]) -> None:
+        """Save, then stop at the first difference (ruling 4): an unrecorded twin unequal to its recorded play or a
+        recording failure raises `Stopped` once the segment holding it is saved."""
         ir.save_segment(out, PLAIN_SEGMENT, [r for r in rs if r.get("bf_record") != "true"])
         recd = [r for r in rs if r.get("bf_record") == "true"]
         ir.save_segment(out, EVENT_SEGMENT, recd)
         good = [r for r in recd if not ir.is_failure(r)]
-        if good and con is not None:
+        if good:
             from . import m6_event_slice as es
 
             es.close_segment(out, good, con, upload_root, log)
+        reasons = bf.cut_reason(rs)
+        if reasons:
+            raise Stopped(reasons)
 
-    every = segment_rows or max(8, 4 * max(1, workers))
-    with ir.WorkerPool(job_fn, workers, out / LIVE_FILE) as pool:
-        phases, i = ["first", "rest"], 0
-        while i < len(phases):
-            phase = phases[i]
-            i += 1
-            jobs = jobs_now()
-            saved = bf._saved_rows(out)
-            keys = [key(r) for r in saved]
-            if len(set(keys)) != len(keys) or set(keys) - {key(j) for j in jobs}:
-                raise ValueError("resume: saved rows are doubled or not jobs of this read")
-            done = set(keys)
-            todo = [j for j in (jobs if phase == "rest" else [j for j in jobs if j["bf_twin"]]) if key(j) not in done]
-            log(f"[ttl_budget_first] {phase}: {len(jobs)} jobs; {len(done)} saved, {len(todo)} to play")
-            pool.stream(todo, on_rows, every, stamp=True)
-            if not (out / CUT_FILE).exists():
-                reasons = bf.cut_reason(bf._saved_rows(out))
-                if reasons:
-                    bf.write_cut(out, reasons, upload_root)
-                    con = None
-                    log(f"[ttl_budget_first] recording cut after the {phase} phase: {reasons[:2]}")
-                    if phase == "rest":
-                        phases.append("rest")
     jobs = jobs_now()
+    if not (out / STOPPED_FILE).exists():
+        saved = bf._saved_rows(out)
+        keys = [key(r) for r in saved]
+        if len(set(keys)) != len(keys) or set(keys) - {key(j) for j in jobs}:
+            raise ValueError("resume: saved rows are doubled or not jobs of this read")
+        done = set(keys)
+        first = [j for j in jobs if j["bf_twin"] and key(j) not in done]
+        rest = [j for j in jobs if not j["bf_twin"] and key(j) not in done]
+        try:
+            with ir.WorkerPool(job_fn, workers, out / LIVE_FILE) as pool:
+                log(f"[ttl_budget_first] jobs with an unrecorded twin: {len(first)} to play ({len(done)} saved)")
+                pool.stream(first, on_rows, segment_rows or max(1, workers), stamp=True)
+                log(f"[ttl_budget_first] the rest: {len(rest)} to play")
+                pool.stream(rest, on_rows, segment_rows or max(8, 4 * max(1, workers)), stamp=True)
+        except Stopped as exc:
+            ir._write_atomic(out / STOPPED_FILE, json.dumps({"reasons": exc.reasons, "at": time.time()}, indent=1,
+                                                            sort_keys=True) + "\n")
+            log(f"[ttl_budget_first] stopped at the first difference (ruling 4): {exc.reasons[:2]}")
     ir._write_atomic(out / ROWS_FILE, ir._jsonl(sorted(bf._saved_rows(out), key=key)))
-    if con is not None and any(j["bf_record"] for j in jobs):
+    if not (out / STOPPED_FILE).exists():
         from . import m6_event_slice as es
 
         es.finish_dataset(out, con, source_commit, upload_root, dataset)
@@ -729,18 +738,20 @@ def evaluate(out: Path, jobs: Sequence[Mapping[str, Any]], exp0144: str | Path, 
                                                        dict[str, Any]]:
     from ..eval.events import store
 
-    events = not (out / CUT_FILE).exists()
     pins = json.loads((out / RUN_FILE).read_text())
     refs = None
     if pins.get("references") != "none":
         refs = load_ttl2_references(exp0144, exp0145, {key(j) for j in jobs if int(j[TTL_FIELD]) == BASE_TTL})
-    red = reduce_rows(bf.iter_rows(out / ROWS_FILE), jobs, events, refs)
+    red = reduce_rows(bf.iter_rows(out / ROWS_FILE), jobs, refs)
     problems = red.problems()
+    if (out / STOPPED_FILE).exists():
+        stopped = json.loads((out / STOPPED_FILE).read_text())
+        problems.append(f"the run stopped at the first difference (ruling 4): {list(stopped['reasons'])[:2]}")
     tables: dict[int, Any] | None = None
     eps: dict[int, Any] | None = None
     store_doc: dict[str, Any] = {}
     recorded = {int(j["es_episode_id"]): j for j in jobs if j["bf_record"]}
-    if events and recorded:
+    if recorded and not (out / STOPPED_FILE).exists():
         if not (out / MANIFEST_FILE).exists():
             problems.append("no manifest.json: the dataset was not finished")
         else:
@@ -763,10 +774,9 @@ def evaluate(out: Path, jobs: Sequence[Mapping[str, Any]], exp0144: str | Path, 
 def _finish(out: Path, jobs: Sequence[Mapping[str, Any]], exp0144: str | Path, exp0145: str | Path,
             log: Callable[[str], None], dataset_dir: Path | str | None = None) -> int:
     pins = json.loads((out / RUN_FILE).read_text())
-    cut = json.loads((out / CUT_FILE).read_text()) if (out / CUT_FILE).exists() else None
     problems, red, eps, tables, store_doc = evaluate(out, jobs, exp0144, exp0145, dataset_dir)
     meta = sr.world_meta(sr.load_selection(out / SELECTION_FILE))
-    rd = ir._canon_json(reading_doc(pins, cut, problems, red, meta, eps, tables, store_doc))
+    rd = ir._canon_json(reading_doc(pins, problems, red, meta, eps, tables, store_doc))
     ir._write_atomic(out / READING_FILE, json.dumps(rd, indent=1, sort_keys=True) + "\n")
     _write_result(out, rd)
     if problems:
@@ -783,7 +793,6 @@ def recompute(out_dir: str | Path, *, exp0144: str | Path, exp0145: str | Path,
     out = Path(out_dir)
     recorded = json.loads((out / READING_FILE).read_text())
     pins = json.loads((out / RUN_FILE).read_text())
-    cut = json.loads((out / CUT_FILE).read_text()) if (out / CUT_FILE).exists() else None
     red: Reducer | None = None
     try:
         if not pins.get("dry_run"):
@@ -794,7 +803,6 @@ def recompute(out_dir: str | Path, *, exp0144: str | Path, exp0145: str | Path,
         f = dict(pins.get("filters") or {})
         horizons = {s: int(f["horizon"]) for s in SIZES} if f.get("horizon") else dict(HORIZONS)
         reads = read_jobs(doc, out / SELECTION_FILE, horizons, pins["turn_models"], pins["start_models"],
-                          record=cut is None,
                           worlds={int(s): int(n) for s, n in f["worlds"]} if f.get("worlds") else None,
                           episodes=f.get("episodes"), replicates=f.get("replicates"), arms=f.get("arms"),
                           ttls=f.get("ttls"))
@@ -803,7 +811,7 @@ def recompute(out_dir: str | Path, *, exp0144: str | Path, exp0145: str | Path,
         meta = sr.world_meta(doc)
     except (ValueError, OSError, KeyError) as exc:
         problems, eps, tables, store_doc, meta = [f"recompute: {exc}"], None, None, {}, {}
-    rebuilt = ir._canon_json(reading_doc(pins, cut, problems, red, meta, eps, tables, store_doc))
+    rebuilt = ir._canon_json(reading_doc(pins, problems, red, meta, eps, tables, store_doc))
     if recorded.get("status") == INVALID or rebuilt.get("status") == INVALID:
         log(f"[ttl_budget_first] recompute: invalid (recorded {recorded.get('invalid')}, rebuilt "
             f"{rebuilt.get('invalid')})")
@@ -843,12 +851,17 @@ def code_fingerprints() -> dict[str, str]:
 
     src = ir._sources
     ev = Path(store.__file__).parent
+    from . import m6_event_slice as es
+
     return {"driver": driver_fingerprint(), "jobs": job_fingerprint(),
+            "v35_driver": bf.driver_fingerprint(),  # the retired driver whose helpers run here, whole but its pin line
+            "store_segments": src([es.close_segment, es.finish_dataset, fr.seen_text]),
             "mechanism": bf.mechanism_fingerprint(), "planner": planner_fingerprint(),
             "validity": src([Reducer, reduce_rows, delivery_checks, input_problems, load_ttl2_references,
                              real_problems, prereg_problems, earlier_pin_problems, run, evaluate, recompute,
                              bf.dataset_checks, bf.twin_problems, bf.cut_reason, bf.row_diff, bf.comparable]),
-            "readings": src([label, arm_cell, combine, _t3, size_reading, step_gains_both, d5_branch, build_readings,
+            "readings": src([label, arm_cell, combine, _t3, size_reading, ttl4_gains_over_ttl3_both, d5_branch,
+                             build_readings,
                              fr.paired_units, fr.guard_check, fr.prize_label]),
             "reported": src([delivery_table, reported_tables, reading_doc, result_skeleton, ir.arm_reading,
                              ir.paired_gaps, ir.gap_stats, tr.loss_classes, tr.fill_rate]),
@@ -858,6 +871,8 @@ def code_fingerprints() -> dict[str, str]:
 
 
 def registered_prereg_v37() -> dict[str, Any]:
+    from . import m6_fund_confirm as fc
+
     return {
         "format": PREREG_FORMAT, "change": CHANGE, "task": "1.1 (frozen before any data; task 2.1 runs under it)",
         "diagnostic": DIAGNOSTIC,
@@ -875,14 +890,18 @@ def registered_prereg_v37() -> dict[str, Any]:
                    "mechanism": MECHANISM,
                    "jobs": "EXP-0144's jobs (m6_fund_budget_first.read_jobs) under spend_cutoff, once per lifetime: "
                            "the same world-episodes, replicates and draw keys; no seed drawn"},
-        "twins": {"worlds_per_size": TWIN_WORLDS, "replicate": TWIN_REPLICATE, "played_first": True,
+        "unrecorded_twins": {"worlds_per_size": TWIN_WORLDS, "replicate": TWIN_REPLICATE, "played_first": True,
                   "every_arm_and_lifetime": True,
-                  "cut": "a twin difference or a recording failure cuts recording (EXP-0144's rule); twins and "
-                         "identities dropped"},
+                  "recording_cut": False,
+                  "on_difference": "ruling 4: no recording cut; a difference of an unrecorded twin, a recording "
+                                   "failure or a mechanism identity miss makes the run invalid; the jobs with an "
+                                   "unrecorded twin play first and the run stops at the first difference (the "
+                                   "segment holding it saved), the evidence in " + STOPPED_FILE},
         "validity": ["demand and shock digests equal across arms, lifetimes and replicates of a world-episode",
-                     "mechanism in force spend_cutoff at reset (row and twin)",
+                     "mechanism in force spend_cutoff at reset (row and unrecorded twin)",
                      "lifetime in force = the job's at reset (row) and on every order the episode placed (dataset)",
-                     "twins equal their recorded play", "the mechanism identities hold (budget_first_identities.sql)",
+                     "unrecorded twins equal their recorded play",
+                     "the mechanism identities hold (budget_first_identities.sql)",
                      "no failed, missing, doubled or foreign row; the dataset equals its manifest"],
         "identities": list(bf.IDENTITIES),
         "ttl2_comparison": {"reported": True, K5: "EXP-0145's rows (uncapped planner)", V15: "EXP-0144's rows",
@@ -892,14 +911,16 @@ def registered_prereg_v37() -> dict[str, Any]:
                     "readings": list(READINGS), "d5": dict(LEADS),
                     "d5_rule": "harmful -> ttl2_stays_diagnose_side_effect; undefined -> no_branch; no_lever -> "
                                "ttl2_stays_diagnose_expired; lever_both at 12 and lever_both at 42 -> propose_ttl "
-                               "(TTL 4 when the step from 3 to 4 gains for both stacks at 12, else TTL 3); any other "
+                               "(TTL 4 when the difference TTL 4 − TTL 3 gains for both stacks at 12, else TTL 3); "
+                               "any other "
                                "-> to_user_both_tables"},
         "cautions": list(D6),
         "stop": {"estimate_vcpu_h": ESTIMATE_VCPU_H, "stop_billed_vcpu_h": STOP_VCPU_H,
                  "rule": "sizing.md: stop counted from the run's start, enforced by the watchdog"},
         "host": {"arch": list(sr.X86), "engine": "duckdb 1.5.6"},
         "earlier_pins": {"v27": ir.PREREG_V27_SHA256, "v29": tr.PREREG_V29_SHA256, "v32": fr.st.PREREG_V32_SHA256,
-                         "v33": fr.PREREG_V33_SHA256, "retired": "v35 / v36 (ADR-0068; train/registry/retired.json)"},
+                         "v33": fr.PREREG_V33_SHA256, "v34": fc.PREREG_V34_SHA256,
+                         "retired": "v35 / v36 (ADR-0068; train/registry/retired.json)"},
         "code_fingerprints": code_fingerprints(),
     }
 
@@ -950,7 +971,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--replicates")
     ap.add_argument("--arms")
     ap.add_argument("--ttls")
-    ap.add_argument("--no-events", action="store_true")
     ap.add_argument("--segment-rows", type=int, default=0)
 
     def fail(msg: str) -> NoReturn:
@@ -995,7 +1015,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                        start_models=a.start_models, workers=a.workers, source_commit=a.source_commit,
                        dry_run=a.dry_run, dataset=a.dataset, upload=a.upload, worlds=worlds, horizon=a.horizon,
                        episodes=a.episodes, replicates=reps, arms=arms, ttls=ttls,
-                       events=False if a.no_events else None, segment_rows=a.segment_rows)
+                       segment_rows=a.segment_rows)
     except ValueError as exc:
         print(f"[ttl_budget_first] refused: {exc}", file=sys.stderr)
         code, error = INVALID_EXIT, f"refused: {exc}"

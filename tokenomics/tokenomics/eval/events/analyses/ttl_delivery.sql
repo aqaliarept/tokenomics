@@ -1,7 +1,9 @@
 -- add-ttl-under-budget-first D2 / D4: per episode, the order lifetime every order of the episode carried (its world's
 -- `order_ttl`; D2 reads it at reset too) and the delivery of input orders (kind `replenishment`): how many were placed,
 -- delivered, rejected or still open at the episode's end, and the delay from placement to delivery in cycles.
--- One delivery row per delivered input order; cycles cast before subtracting (USMALLINT).
+-- One delivery row per delivered input order; cycles cast before subtracting (USMALLINT). Three disjoint classes sum
+-- to input_orders: delivered (a delivery row), not_delivered (no delivery row, resolved, e.g. expired or rejected),
+-- open_at_end (no delivery row, not resolved when the episode ended).
 WITH lifetimes AS (
     SELECT episode_id, min(ttl) AS ttl_min, max(ttl) AS ttl_max, count(*) AS orders
     FROM order_placed GROUP BY episode_id
@@ -18,7 +20,7 @@ WITH lifetimes AS (
            count(*) AS input_orders,
            count(d.delivered_cycle) AS delivered,
            count(*) FILTER (WHERE d.delivered_cycle IS NULL AND r.outcome IS NOT NULL) AS not_delivered,
-           count(*) FILTER (WHERE r.outcome IS NULL) AS open_at_end,
+           count(*) FILTER (WHERE d.delivered_cycle IS NULL AND r.outcome IS NULL) AS open_at_end,
            coalesce(sum(d.delivered_cycle - p.placed_cycle), 0) AS delay_sum,
            count(*) FILTER (WHERE d.delivered_cycle - p.placed_cycle = 0) AS delay_0,
            count(*) FILTER (WHERE d.delivered_cycle - p.placed_cycle = 1) AS delay_1,

@@ -10,15 +10,17 @@
   "turn_models": "c62a3ce88befa54754cfe7407aebd0c2b3b12209ec7208d33fa9cf2674cbb2d8"
  },
  "code_fingerprints": {
-  "analyses": "cbfd9cb7be3f4191cee663d05df40f2d691592282b06fcbb5240dacd82e3a14c",
-  "driver": "3dcbbba58ed6bfe15745d92aa3f0adceab4076da1ee270c658a36da333f55f42",
-  "jobs": "089d210adfa12208878592134a01d86b51803ebfafb330f50f894f8a7b9e7d92:b07df25820f19c9d2d515f4ea3d61b0f5e93860d94c83b21cb7026e5e483ec21:c308d69c147823cae9fcbb247b9c503efad8439dc393e757f08e52074fe7d996:3965493e561251749ed3bbc5634ae77f1d511579e1ad6af9e1f3aafefea145c5",
+  "analyses": "a7e4ff515d771391260856677ec691aa9ca909325f22386ec66edb4ce0065ad7",
+  "driver": "8cf05ed394fc67945b82b5c2845b417e12c353985eeeb08ef2c32ab97ab9f7d8",
+  "jobs": "86af704f041595d4b0a7e4b791aa1dd8130cc713d46fcbfbbd84a87c489c20e2:b07df25820f19c9d2d515f4ea3d61b0f5e93860d94c83b21cb7026e5e483ec21:c308d69c147823cae9fcbb247b9c503efad8439dc393e757f08e52074fe7d996:3965493e561251749ed3bbc5634ae77f1d511579e1ad6af9e1f3aafefea145c5",
   "mechanism": "3965493e561251749ed3bbc5634ae77f1d511579e1ad6af9e1f3aafefea145c5",
   "planner": "8bed2d236d111bd73ef5302864afae2e413f03c41f0c8c4cce1b94ff03849e64:480509c726f49eec3b32584fa59683c959dc6141d61efb2773a1368a956007ba",
-  "readings": "e6111846d4d6f805116a2a128d0d35bf2fc1032c71cfe281ba01928097b78bc6",
+  "readings": "5efb18262aa13ce1d592cebee5f354964ba459334ad51e5badb70cc45a83db10",
   "recording": "5cbd1136667a854889f9fe2bd19d270019d2dc303b69042c00aac9f155f7dd67",
-  "reported": "3c91291be6fe7f87bf8d98be57c1884b6c0534fbdaed068538c01297e8c2a631",
-  "validity": "057d62d1d1b52534958cbc02e8b205ac6137ba2b9c4c50d6020f942ddad070b6"
+  "reported": "486f64dd669351595abfec3238e1d2b8c256bbe5dd1568f62605d518fb8a5c32",
+  "store_segments": "5b9d0aa6558c02f27a9d0aa52a4bda68a0f8171f491e614b3650390db1c4c72f",
+  "v35_driver": "d366da68ad369c131626eab9aa1e845abf03ee9ae49a386e3699669aed1cd2f0",
+  "validity": "f9d2d1217443437d9c359f810ca37165d1b219498610401a05ba588f97f2ea5d"
  },
  "diagnostic": "Diagnostic only (design.md D6): the worlds were read by EXP-0139 to EXP-0145; neither stack was built for a longer lifetime and the learned stack was trained under another fund rule. No lifetime is adopted here.",
  "earlier_pins": {
@@ -26,7 +28,8 @@
   "v27": "46e3162c67531d2b1c35eb83334a6363a16d8c46115f87e5c264dfa58d152475",
   "v29": "7db4208389e967f491ddad9ef389902932f4ae5adcaf9ab849dfe1291e8d31ea",
   "v32": "ce8e9bbf8d167c0c118ae091f10591536bfcb2589d7608517277243266d504b6",
-  "v33": "41449012793bf39f27767f096089d022d41a3aa928250dec8363843c461d15b8"
+  "v33": "41449012793bf39f27767f096089d022d41a3aa928250dec8363843c461d15b8",
+  "v34": "7400b717d589c4cb00b1b29d33f644f2dbd514b75970d317a06127e299269e40"
  },
  "format": "m6-prereg-v37",
  "host": {
@@ -58,12 +61,12 @@
  "reading": {
   "d5": {
    "no_branch": "undefined: no branch.",
-   "propose_ttl": "lever_both at 12 producers and at 42 (reported): the director proposes TTL 3, or TTL 4 when the step from 3 to 4 also gains, to the user as part of the gate's new world set, before that set is screened. The user decides; it is a world rule.",
+   "propose_ttl": "lever_both at 12 producers and at 42 (reported): the director proposes TTL 3, or TTL 4 when the difference TTL 4 − TTL 3 also gains, to the user as part of the gate's new world set, before that set is screened. The user decides; it is a world rule.",
    "to_user_both_tables": "Only one stack reads lever (or both at 12 but not at 42): to the user with both tables; no proposal without the user.",
    "ttl2_stays_diagnose_expired": "no_lever: TTL 2 stays; the expired units are diagnosed from the events (waiting for inputs or not, at which recipe level) before any other lever is proposed.",
    "ttl2_stays_diagnose_side_effect": "harmful: TTL 2 stays; the side effect is diagnosed first."
   },
-  "d5_rule": "harmful -> ttl2_stays_diagnose_side_effect; undefined -> no_branch; no_lever -> ttl2_stays_diagnose_expired; lever_both at 12 and lever_both at 42 -> propose_ttl (TTL 4 when the step from 3 to 4 gains for both stacks at 12, else TTL 3); any other -> to_user_both_tables",
+  "d5_rule": "harmful -> ttl2_stays_diagnose_side_effect; undefined -> no_branch; no_lever -> ttl2_stays_diagnose_expired; lever_both at 12 and lever_both at 42 -> propose_ttl (TTL 4 when the difference TTL 4 − TTL 3 gains for both stacks at 12, else TTL 3); any other -> to_user_both_tables",
   "death_share_rise": 0.01,
   "deciding_ttl": 3,
   "floor_se": 3.0,
@@ -76,12 +79,12 @@
   "readings": [
    "harmful",
    "lever_both",
-   "lever_bar_only",
+   "lever_hand_written_only",
    "lever_learned_only",
    "no_lever",
    "undefined"
   ],
-  "rule": "design.md D3, 12 producers, per arm and lifetime T = 3, 4, under spend_cutoff; EXP-0143's rules unchanged (m6_fund_rule.paired_units / guard_check; paired per world, noise floor 3 SE over worlds): (1) price of the lifetime p(T) = units at T - units at TTL 2 -> gains / level / loses, relative to the mean at TTL 2; (2) guards against the same arm at TTL 2: run-down and starvation share by the paired noise floor, deaths by that floor or a death-share rise above 0.01; (3) label lever (gains, relative >= 0.05, no guard worse) / minor (failing condition named) / none / harmful; (4) the reading is the hand-written stack's label at T = 3 with the learned stack's beside it: harmful when either reads harmful, else lever_both / lever_bar_only / lever_learned_only / no_lever; undefined when a label is undefined or not played. T = 4 is reported with the step from 3 to 4 (paired, same noise floor)."
+  "rule": "design.md D3, 12 producers, per arm and lifetime T = 3, 4, under spend_cutoff; EXP-0143's rules unchanged (m6_fund_rule.paired_units / guard_check; paired per world, noise floor 3 SE over worlds): (1) price of the lifetime p(T) = units at T - units at TTL 2 -> gains / level / loses, relative to the mean at TTL 2; (2) guards against the same arm at TTL 2: run-down and starvation share by the paired noise floor, deaths by that floor or a death-share rise above 0.01; (3) label lever (gains, relative >= 0.05, no guard worse) / minor (failing condition named) / none / harmful; (4) the reading is the hand-written stack's label at T = 3 with the learned stack's beside it: undefined when either label is undefined or not played (ruling 5), else harmful when either reads harmful, else lever_both / lever_hand_written_only / lever_learned_only / no_lever. T = 4 is reported with the difference TTL 4 − TTL 3 (paired, same noise floor)."
  },
  "sample": {
   "arms": [
@@ -127,18 +130,19 @@
   "reported": true,
   "rule": "m6_fund_budget_first.row_diff (timing, stage and the drivers' own fields aside)"
  },
- "twins": {
-  "cut": "a twin difference or a recording failure cuts recording (EXP-0144's rule); twins and identities dropped",
+ "unrecorded_twins": {
   "every_arm_and_lifetime": true,
+  "on_difference": "ruling 4: no recording cut; a difference of an unrecorded twin, a recording failure or a mechanism identity miss makes the run invalid; the jobs with an unrecorded twin play first and the run stops at the first difference (the segment holding it saved), the evidence in stopped.json",
   "played_first": true,
+  "recording_cut": false,
   "replicate": 0,
   "worlds_per_size": 4
  },
  "validity": [
   "demand and shock digests equal across arms, lifetimes and replicates of a world-episode",
-  "mechanism in force spend_cutoff at reset (row and twin)",
+  "mechanism in force spend_cutoff at reset (row and unrecorded twin)",
   "lifetime in force = the job's at reset (row) and on every order the episode placed (dataset)",
-  "twins equal their recorded play",
+  "unrecorded twins equal their recorded play",
   "the mechanism identities hold (budget_first_identities.sql)",
   "no failed, missing, doubled or foreign row; the dataset equals its manifest"
  ]

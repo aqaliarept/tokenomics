@@ -94,7 +94,7 @@ def test_a_guard_worse_than_at_ttl2_makes_minor() -> None:
 
 
 @pytest.mark.parametrize("bar, learned, want", [
-    (20.0, 20.0, m.LEVER_BOTH), (20.0, 0.0, m.LEVER_BAR_ONLY), (0.0, 20.0, m.LEVER_LEARNED_ONLY),
+    (20.0, 20.0, m.LEVER_BOTH), (20.0, 0.0, m.LEVER_HAND_WRITTEN_ONLY), (0.0, 20.0, m.LEVER_LEARNED_ONLY),
     (0.0, 0.0, m.NO_LEVER), (20.0, -20.0, m.HARMFUL), (-20.0, 20.0, m.HARMFUL)])
 def test_each_value_of_the_reading(bar: float, learned: float, want: str) -> None:
     assert _read(_stacks(bar, learned))["reading"] == want
@@ -105,13 +105,13 @@ def test_undefined_with_one_world_or_a_stack_not_played() -> None:
     assert _read(_stacks(20.0, 20.0, base=one))["reading"] == m.UNDEFINED
     rows = [r for r in _stacks(20.0, 20.0) if r["arm"] == m.K5]
     assert _read(rows)["reading"] == m.UNDEFINED
-    assert m.combine(m.LEVER, m.NOT_PLAYED) == m.UNDEFINED and m.combine(m.HARMFUL, m.UNDEFINED) == m.HARMFUL
+    assert m.combine(m.LEVER, m.NOT_PLAYED) == m.UNDEFINED and m.combine(m.HARMFUL, m.UNDEFINED) == m.UNDEFINED
 
 
-def test_the_step_from_3_to_4_is_reported() -> None:
-    x = _read(_stacks(20.0, 20.0, gain4=40.0))["arms"][m.K5]["step_3_to_4"]
+def test_the_difference_ttl4_minus_ttl3_is_reported() -> None:
+    x = _read(_stacks(20.0, 20.0, gain4=40.0))["arms"][m.K5]["ttl4_minus_ttl3"]
     assert x["reading"] == m.GAINS and x["difference"].startswith("units at TTL 4")
-    assert _read(_stacks(20.0, 20.0))["arms"][m.V15]["step_3_to_4"]["reading"] == m.LEVEL
+    assert _read(_stacks(20.0, 20.0))["arms"][m.V15]["ttl4_minus_ttl3"]["reading"] == m.LEVEL
 
 
 # --- D5 ---
@@ -157,8 +157,8 @@ def _good(twin: bool = False) -> tuple[list[dict[str, Any]], list[dict[str, Any]
     return rows, [_job(r, twin) for r in rows]
 
 
-def _problems(rows: list[dict[str, Any]], jobs: list[dict[str, Any]], events: bool = True) -> str:
-    return " | ".join(m.reduce_rows(rows, jobs, events).problems())
+def _problems(rows: list[dict[str, Any]], jobs: list[dict[str, Any]]) -> str:
+    return " | ".join(m.reduce_rows(rows, jobs).problems())
 
 
 def test_a_clean_run_has_no_problem() -> None:
@@ -189,11 +189,11 @@ def test_the_lifetime_in_force_must_be_the_jobs() -> None:
     assert "another lifetime" in _problems(bad, jobs)
 
 
-def test_a_twin_that_differs_is_invalid_unless_recording_was_cut() -> None:
+def test_an_unrecorded_twin_that_differs_or_a_recording_failure_is_invalid() -> None:
+    """Ruling 4: no recording cut, so no branch where the difference is dropped."""
     rows, jobs = _good(twin=True)
-    bad = [{**rows[0], "bf_twin_diff": '["units"]'}, *rows[1:]]
-    assert "twins that differ" in _problems(bad, jobs)
-    assert _problems(bad, jobs, events=False) == ""
+    assert "unrecorded twins that differ" in _problems([{**rows[0], "bf_twin_diff": '["units"]'}, *rows[1:]], jobs)
+    assert "unrecorded twins that differ" in _problems([{**rows[0], "bf_recording_failed": "true"}, *rows[1:]], jobs)
 
 
 def test_digests_must_be_equal_across_arms_lifetimes_and_replicates() -> None:
@@ -216,9 +216,11 @@ def test_the_datasets_orders_must_carry_the_jobs_lifetime() -> None:
     con.execute("INSERT INTO delivery VALUES (1, 3, 'a'), (2, 1, 'a')")
     con.execute("INSERT INTO order_resolved VALUES (1, 3, 'a', 'replenishment', 'completed'), "
                 "(1, 4, 'b', 'replenishment', 'rejected'), (2, 1, 'a', 'replenishment', 'completed')")
-    p, eps = m.delivery_checks(con, {1: {tr.TTL_FIELD: 3}, 2: {tr.TTL_FIELD: 3}})
-    assert len(p) == 1 and "another lifetime" in p[0] and "[2]" in p[0]
+    p, eps = m.delivery_checks(con, {1: {tr.TTL_FIELD: 3}, 2: {tr.TTL_FIELD: 3}, 3: {tr.TTL_FIELD: 3}})
+    assert len(p) == 2 and "another lifetime" in p[0] and "[2]" in p[0]
+    assert "placed no order" in p[1] and "[3]" in p[1]  # review fix 3: a recorded episode with no order rows
     e1 = eps[1]
+    assert e1["delivered"] + e1["not_delivered"] + e1["open_at_end"] == e1["input_orders"]  # review fix 4: disjoint
     assert (e1["input_orders"], e1["delivered"], e1["not_delivered"], e1["open_at_end"], e1["delay_2"]) == (2, 1, 1,
                                                                                                          0, 1)
     t = m.delivery_table(eps, [1])
@@ -316,9 +318,60 @@ def test_a_dry_run_is_valid_and_recompute_matches(tmp_path: Path) -> None:
                               dry_run=True, worlds={12: 1}, horizon=8, episodes=1, arms=[m.K5], ttls=[2, 3])
     assert m.run(out, upload=str(tmp_path / "bucket" / "tb-dry"), segment_rows=4, **kw) == 0
     doc = json.loads((out / m.READING_FILE).read_text())
-    assert doc["status"] == "valid" and doc["events"] is True and doc["ttl2_against_exp0144_exp0145"]["skipped"]
+    assert doc["status"] == "valid" and "ruling 4" in doc["recording"] and doc["ttl2_against_exp0144_exp0145"]["skipped"]
     rows = [json.loads(x) for x in (out / m.ROWS_FILE).read_text().splitlines()]
     assert len(rows) == 4 and all(r[m.TTL_IN_FORCE] == str(r[tr.TTL_FIELD]) for r in rows)
     cell = doc["reported"]["12"]["cells"][f"{m.K5}:ttl3"]["input_delivery"]
     assert cell["episodes"] == 2 and cell["per_episode"]["input_orders"] > 0
     assert m.recompute(out, exp0144=EXP0144, exp0145=EXP0145) == 0
+
+
+def test_v37_fingerprints_an_imported_helpers_source(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review fix 1: editing an imported helper (not a constant) voids v37: here the store's segment closer, the rule
+    reader's text and one of the retired driver's helpers."""
+    from tokenomics.train import m6_event_slice as es
+    from tokenomics.train import m6_fund_rule as fr
+
+    def edited(*args: Any, **kwargs: Any) -> Any:  # another source
+        return None
+
+    for mod, name in ((es, "close_segment"), (fr, "seen_text"), (bf, "twin_problems")):
+        with monkeypatch.context() as mp:
+            mp.setattr(mod, name, edited)
+            assert m.prereg_problems() and "code_fingerprints" in m.prereg_problems()[0], name
+    doc = m.registered_prereg_v37()
+    assert {"v35_driver", "store_segments"} <= set(doc["code_fingerprints"])
+    assert doc["earlier_pins"]["v34"] and doc["unrecorded_twins"]["recording_cut"] is False
+
+
+def test_ruling_5_a_missing_label_gives_undefined_never_an_only_reading() -> None:
+    """Ruling 5: when either stack's label at TTL 3 is undefined, the combined reading is undefined (before harmful)."""
+    for hw, le in ((m.LEVER, m.UNDEFINED), (m.UNDEFINED, m.LEVER), (m.HARMFUL, m.UNDEFINED), (m.UNDEFINED, m.HARMFUL)):
+        assert m.combine(hw, le) == m.UNDEFINED, (hw, le)
+    rows = [r for r in _stacks(20.0, 20.0) if r["arm"] == m.K5 or r["world"] == "w0"]  # the learned stack: one world
+    x = _read(rows)
+    assert x["labels_at_ttl3"] == {m.K5: m.LEVER, m.V15: m.UNDEFINED} and x["reading"] == m.UNDEFINED
+
+
+@pytest.mark.skipif(not HAVE_ROWS, reason="EXP-0144's / EXP-0145's rows are not lfs-pulled")
+def test_ruling_4_the_first_difference_stops_the_run_invalid(tmp_path: Path) -> None:
+    """Ruling 4: the jobs with an unrecorded twin play first; the first difference stops the run (its segment saved):
+    `invalid`, exit 2, the evidence in `stopped.json`, no other job played; a resume stays stopped; the CLI writes the
+    exit marker with code 2."""
+    pytest.importorskip("duckdb")
+
+    def corrupt(job: dict[str, Any]) -> dict[str, str]:
+        row = m.play_job(job)
+        return {**row, "bf_twin_diff": '["units"]'} if job.get("bf_twin") else row
+
+    out = tmp_path / "run"
+    kw: dict[str, Any] = dict(exp0144=EXP0144, exp0145=EXP0145, turn_models="", start_models="", workers=1,
+                              dry_run=True, worlds={12: 1}, horizon=8, episodes=1, arms=[m.K5], ttls=[2, 3],
+                              upload=str(tmp_path / "bucket" / "tb-stop"), job_fn=corrupt)
+    assert m.run(out, **kw) == m.INVALID_EXIT
+    assert json.loads((out / m.STOPPED_FILE).read_text())["reasons"]
+    rows = [json.loads(x) for x in (out / m.ROWS_FILE).read_text().splitlines()]
+    assert len(rows) == 1 and rows[0]["bf_twin"] == "true"  # stopped at the first one, nothing else played
+    doc = json.loads((out / m.READING_FILE).read_text())
+    assert doc["status"] == m.INVALID and any("stopped at the first difference" in p for p in doc["invalid"])
+    assert m.run(out, **kw) == m.INVALID_EXIT and len((out / m.ROWS_FILE).read_text().splitlines()) == 1
