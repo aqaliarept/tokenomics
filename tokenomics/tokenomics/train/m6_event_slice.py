@@ -55,7 +55,7 @@ SLICE = {12: {"worlds": 48, "episodes": 2, "replicates": (0, 1)}, 42: {"worlds":
 HORIZONS = dict(tr.HORIZONS)  # 100 / 200
 TIMING_FIELDS = ss.TIMING_FIELDS  # the only reference fields a replay may differ in
 OWN_PREFIXES = ("es_", "ft_")  # this driver's job fields and the fund observer's cells
-JOB_EXTRA = ("es_episode_id", "es_work", "es_reference", "es_twin")
+JOB_EXTRA = ("es_episode_id", "es_work", "es_reference", "es_twin", "es_dataset")
 EXP0139, TWIN = "exp0139", "twin"  # a job's neutrality reference
 EVENT_SEGMENT = "event"
 REPLAY_SAMPLE = {12: 2, 42: 1}  # per size and arm played
@@ -86,7 +86,7 @@ def real_problems(exp0139: str | Path, turn_models: str, start_models: str, sour
 
 
 def slice_jobs(doc: Mapping[str, Any], selection_path: str | Path, out: Path, turn_models: str, start_models: str, *,
-               worlds: Mapping[int, int] | None = None, horizon: int | None = None, episodes: int | None = None,
+               dataset: str = "slice", worlds: Mapping[int, int] | None = None, horizon: int | None = None, episodes: int | None = None,
                replicates: Sequence[int] | None = None, arms: Sequence[str] | None = None) -> list[dict[str, Any]]:
     """The slice's jobs on EXP-0139's selection (`m6_indep_read.learned_jobs`, TTL 2), each with its episode id (its
     place in key order), work directory, neutrality reference and whether it is also played unrecorded (twin): the
@@ -110,9 +110,10 @@ def slice_jobs(doc: Mapping[str, Any], selection_path: str | Path, out: Path, tu
                     jobs.append({**j, tr.TTL_FIELD: TTL})
     jobs.sort(key=lambda j: (-int(j["size"]), tr.key(j)))
     first: set[tuple[int, str]] = set()
-    for i, j in enumerate(jobs):
+    for i, j in enumerate(jobs):  # `es_episode_id`: a 64-bit hash of the dataset name and the job key (ruling 10)
         mark = (int(j["size"]), str(j["arm"]))
-        j["es_episode_id"] = i
+        j["es_episode_id"] = record.episode_id(dataset, json.dumps(list(tr.key(j))))
+        j["es_dataset"] = dataset
         j["es_work"] = str(out / WORK_DIR / f"e{i:06d}")
         j["es_reference"] = TWIN if off_horizon else EXP0139
         j["es_twin"] = off_horizon or mark not in first
@@ -184,7 +185,8 @@ def play_event_job(job: Mapping[str, Any]) -> dict[str, str]:
         tables = record.episode_tables(
             cfg, record.Played(env.episode_stats, env, played), arm=str(job["arm"]), world=str(job["world"]),
             world_seed=int(job["world_seed"]), seed=int(job["episode"]), horizon=int(job["horizon"]),
-            producer_turns=bool(env.producer_turns), job_key=json.dumps(list(tr.key(row))))
+            producer_turns=bool(env.producer_turns), job_key=json.dumps(list(tr.key(row))),
+            dataset=str(job["es_dataset"]))
         work = Path(str(job["es_work"]))
         writer = store.SegmentWriter(work)
         record.write_episode(writer, int(job["es_episode_id"]), tables)
@@ -271,7 +273,8 @@ def close_segment(out: Path, rows: Sequence[Mapping[str, str]], con: Any, upload
     return entry
 
 
-def finish_dataset(out: Path, con: Any, source_commit: str, upload_root: str | None = None) -> dict[str, Any]:
+def finish_dataset(out: Path, con: Any, source_commit: str, upload_root: str | None = None,
+                   dataset: str = "") -> dict[str, Any]:
     """The world configurations (one row per digest) as the dataset's last file, then `manifest.json`."""
     cfg_dir = out / "world_config_segment"
     cfg_dir.mkdir(exist_ok=True)
@@ -283,7 +286,7 @@ def finish_dataset(out: Path, con: Any, source_commit: str, upload_root: str | N
         bad = store.upload(con, cfg_dir, out / DATASET_DIR, upload_root, 0, ["world_config"])
         if bad:
             raise RuntimeError(f"upload of world_config does not match the local file: {bad}")
-    man = store.build_manifest(con, out / DATASET_DIR, source_commit=source_commit)
+    man = store.build_manifest(con, out / DATASET_DIR, source_commit=source_commit, name=dataset)
     ir._write_atomic(out / MANIFEST_FILE, store.manifest_text(man))
     return man
 
@@ -486,6 +489,7 @@ def job_fingerprint() -> str:
 
 def run(out_dir: str | Path, *, exp0139: str | Path, turn_models: str, start_models: str, workers: int = 1,
         source_commit: str = "", dry_run: bool = False, exp0142: str | Path | None = None, upload: str | None = None,
+        dataset: str | None = None,
         worlds: Mapping[int, int] | None = None, horizon: int | None = None, episodes: int | None = None,
         replicates: Sequence[int] | None = None, arms: Sequence[str] | None = None, segment_rows: int = 0,
         job_fn: Callable[[Mapping[str, Any]], dict[str, str]] = play_event_job,
@@ -500,6 +504,7 @@ def run(out_dir: str | Path, *, exp0139: str | Path, turn_models: str, start_mod
     elif sr.input_problems(exp0139):
         raise ValueError("; ".join(sr.input_problems(exp0139)))
     out, src = Path(out_dir), Path(exp0139)
+    dataset = dataset or upload or out.name  # the dataset's name: its episodes' ids and `dataset` column
     doc = sr.load_selection(src / sr.SELECTION_FILE)
     pins = json.loads(json.dumps({
         "format": RUN_FORMAT, "dry_run": dry_run, "source_commit": source_commit, "host_arch": sr.host_arch(),
@@ -507,7 +512,7 @@ def run(out_dir: str | Path, *, exp0139: str | Path, turn_models: str, start_mod
         "engine_version": store.ENGINE_VERSION, "schema_sha256": hashlib.sha256(store.SCHEMA_PATH.read_bytes()).hexdigest(),
         "inputs_sha256": {sr.SELECTION_FILE: sr.SELECTION_SHA256, sr.LOCK_FILE: sr.LOCK_SHA256,
                           sr.REFERENCE_FILE: sr.REFERENCE_ROWS_SHA256},
-        "turn_models": str(turn_models), "start_models": str(start_models), "filters": filters, "upload": upload}))
+        "turn_models": str(turn_models), "start_models": str(start_models), "filters": filters, "upload": upload, "dataset": dataset}))
     run_path = out / RUN_FILE
     if run_path.exists():
         bad = ir.resume_problems(json.loads(run_path.read_text()), pins)
@@ -519,7 +524,7 @@ def run(out_dir: str | Path, *, exp0139: str | Path, turn_models: str, start_mod
         ir._write_atomic(run_path, json.dumps({**pins, "started": time.time()}, indent=1, sort_keys=True) + "\n")
     for name in (sr.SELECTION_FILE, sr.LOCK_FILE):
         (out / name).write_bytes((src / name).read_bytes())
-    jobs = slice_jobs(doc, out / sr.SELECTION_FILE, out, turn_models, start_models, worlds=worlds, horizon=horizon,
+    jobs = slice_jobs(doc, out / sr.SELECTION_FILE, out, turn_models, start_models, dataset=dataset, worlds=worlds, horizon=horizon,
                       episodes=episodes, replicates=replicates, arms=arms)
     rows = ir.load_segments(out, EVENT_SEGMENT)
     done = {row_key(r) for r in rows}
@@ -543,7 +548,7 @@ def run(out_dir: str | Path, *, exp0139: str | Path, turn_models: str, start_mod
     rows = sorted(rows + new, key=row_key)
     run_s = time.perf_counter() - t0
     ir._write_atomic(out / ROWS_FILE, ir._jsonl(rows))
-    finish_dataset(out, con, source_commit, upload_root)
+    finish_dataset(out, con, source_commit, upload_root, dataset)
     reference = ss.load_reference(src / sr.REFERENCE_FILE)
     ref0142, note = load_exp0142(exp0142, dry_run or horizon is not None and horizon != HORIZONS[12])
     chk = checks(out, rows, jobs, reference, ref0142, note, source_commit)
@@ -570,7 +575,7 @@ def recompute(out_dir: str | Path, *, exp0139: str | Path, exp0142: str | Path |
     rows = [json.loads(x) for x in (out / ROWS_FILE).read_text().splitlines() if x]
     doc = sr.load_selection(out / sr.SELECTION_FILE)
     f = pins["filters"]
-    jobs = slice_jobs(doc, out / sr.SELECTION_FILE, out, pins["turn_models"], pins["start_models"],
+    jobs = slice_jobs(doc, out / sr.SELECTION_FILE, out, pins["turn_models"], pins["start_models"], dataset=pins["dataset"],
                       worlds={int(k): v for k, v in f["worlds"]} if f.get("worlds") else None, horizon=f.get("horizon"),
                       episodes=f.get("episodes"), replicates=f.get("replicates"), arms=f.get("arms"))
     reference = ss.load_reference(Path(exp0139) / sr.REFERENCE_FILE)
@@ -615,6 +620,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--source-commit", default="")
     ap.add_argument("--upload", help="upload each segment to this dataset name in the bucket")
+    ap.add_argument("--dataset", help="the dataset's name (default: --upload, else the out dir's name)")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--worlds", help="dry run: the first n kept worlds per size, e.g. 12:2 (its keys = sizes played)")
     ap.add_argument("--horizon", type=int, help="dry run: one horizon (off 100 / 200: every job also plays unrecorded)")
@@ -643,7 +649,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             code = run(a.out_dir, exp0139=a.exp0139, turn_models=a.turn_models, start_models=a.start_models,
                        workers=a.workers, source_commit=a.source_commit, dry_run=a.dry_run, exp0142=a.exp0142,
-                       upload=a.upload, worlds=worlds, horizon=a.horizon, episodes=a.episodes,
+                       upload=a.upload, dataset=a.dataset, worlds=worlds, horizon=a.horizon, episodes=a.episodes,
                        replicates=[int(x) for x in a.replicates.split(",")] if a.replicates else None, arms=arms,
                        segment_rows=a.segment_rows)
     except ValueError as exc:

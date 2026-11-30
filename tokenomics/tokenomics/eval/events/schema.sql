@@ -1,11 +1,12 @@
 -- Event store schema v1 (add-event-store prototype, task 0.2). One CREATE TABLE per table; `store.parse_schema`
 -- reads this file, so it is the single definition of the columns (a test checks every record field against it).
--- Key of every row: episode_id, cycle, seq. Dict-valued fields are JSON text of [[key, value], ...] pairs in the
+-- Key of every row: episode_id, cycle, seq. episode_id = record.episode_id(dataset, job_key): a 64-bit hash, unique across
+-- datasets and the same on a re-run (queries may union datasets). Dict-valued fields are JSON text of [[key, value], ...] pairs in the
 -- dict's order; prices are 32-bit floats (the domain's f32 values), NaN is NULL.
 
 -- written by the eval layer: one episodes / schedule row set per episode, one world_config row per digest.
 -- `world_producers` and `world_sheets` are views over world_config (views.sql)
-CREATE TABLE episodes (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, job_key VARCHAR, arm VARCHAR, world VARCHAR, world_seed BIGINT, episode_seed BIGINT, horizon INTEGER, order_ttl INTEGER, fund_rule VARCHAR, producer_turns BOOLEAN, product_stream_ordering BOOLEAN, record_events BOOLEAN, replayable BOOLEAN, config_digest VARCHAR, cycles INTEGER, dead BOOLEAN, demand_digest VARCHAR, shock_digest VARCHAR, row VARCHAR);
+CREATE TABLE episodes (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, dataset VARCHAR, job_key VARCHAR, arm VARCHAR, world VARCHAR, world_seed BIGINT, episode_seed BIGINT, horizon INTEGER, order_ttl INTEGER, fund_rule VARCHAR, producer_turns BOOLEAN, product_stream_ordering BOOLEAN, record_events BOOLEAN, replayable BOOLEAN, config_digest VARCHAR, cycles INTEGER, dead BOOLEAN, demand_digest VARCHAR, shock_digest VARCHAR, row VARCHAR);
 -- keyed by its digest, not by episode: the canonical JSON `load_config` reads (world.config_json), once per digest
 CREATE TABLE world_config (config_digest VARCHAR, config VARCHAR);
 CREATE TABLE demand_schedule (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, consumer VARCHAR, product INTEGER, quantity BIGINT);

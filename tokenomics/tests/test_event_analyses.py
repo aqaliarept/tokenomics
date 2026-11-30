@@ -81,7 +81,10 @@ def test_slice_jobs_are_the_registered_grid(tmp_path: Path) -> None:
     assert len(by_size[12]) == 48 * 2 * 2 * 2 and len(by_size[42]) == 4 * 1 * 1 * 2  # worlds x episodes x reps x arms
     assert {j["arm"] for j in jobs} == {"k5_rf5", "f40_v15"}
     assert {j["order_ttl"] for j in jobs} == {2} and {int(j["horizon"]) for j in by_size[12]} == {100}
-    assert [j["es_episode_id"] for j in jobs] == list(range(len(jobs)))
+    ids = [j["es_episode_id"] for j in jobs]
+    assert len(set(ids)) == len(ids) and all(0 <= i < 2**64 for i in ids)  # unique 64-bit hashes
+    assert ids == [record.episode_id("slice", json.dumps(list(es.tr.key(j)))) for j in jobs]
+    assert {j["es_dataset"] for j in jobs} == {"slice"}
     assert sum(bool(j["es_twin"]) for j in jobs) == 4  # the overhead sample: first job per size and arm
     assert {j["es_reference"] for j in jobs} == {"exp0139"}
 

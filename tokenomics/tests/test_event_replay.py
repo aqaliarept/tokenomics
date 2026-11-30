@@ -37,6 +37,10 @@ def test_the_digest_keys_the_json_and_changes_with_the_world() -> None:
     assert world.config_digest(replace(a, order_ttl=4)) != world.config_digest(a)
 
 
+def eid0(report: dict) -> int:
+    return report["episodes"][0]["episode_id"]
+
+
 # --- replay ---
 
 
@@ -72,7 +76,7 @@ def test_replay_from_world_config_is_exact(fixture: str, request: pytest.Fixture
 def test_replay_reads_the_configuration_from_the_store(slice_report: dict) -> None:
     con = store.connect()
     store.attach_views(con, slice_report["out"] / "parquet")
-    tables = replay.load_tables(con, 0)
+    tables = replay.load_tables(con, eid0(slice_report))
     assert world.config_digest(world.config_from_json(tables["world_config"][0]["config"])) == \
         tables["episodes"][0]["config_digest"]
     n_cfg, n_ep = con.execute("SELECT (SELECT count(*) FROM world_config), (SELECT count(*) FROM episodes)").fetchone()
@@ -82,7 +86,7 @@ def test_replay_reads_the_configuration_from_the_store(slice_report: dict) -> No
 def test_replay_refuses_a_stored_config_that_does_not_match_the_digest(slice_report: dict) -> None:
     con = store.connect()
     store.attach_views(con, slice_report["out"] / "parquet")
-    tables = replay.load_tables(con, 0)
+    tables = replay.load_tables(con, eid0(slice_report))
     other = world.config_json(record.world_config(9))
     with pytest.raises(ValueError, match="digest"):
         replay.replay_episode(dict(tables, world_config=[{"config_digest": "x", "config": other}]))
@@ -91,7 +95,7 @@ def test_replay_refuses_a_stored_config_that_does_not_match_the_digest(slice_rep
 def test_replay_refuses_an_episode_that_is_not_replayable(slice_report: dict) -> None:
     con = store.connect()
     store.attach_views(con, slice_report["out"] / "parquet")
-    tables = replay.load_tables(con, 0)
+    tables = replay.load_tables(con, eid0(slice_report))
     flagged = dict(tables, episodes=[dict(tables["episodes"][0], replayable=False)])
     with pytest.raises(replay.NotReplayable):
         replay.replay_episode(flagged)
@@ -101,9 +105,9 @@ def test_replay_would_notice_a_change(slice_report: dict) -> None:
     """The comparison is not vacuous: a changed recorded decision either breaks the replay or shows as a difference."""
     con = store.connect()
     store.attach_views(con, slice_report["out"] / "parquet")
-    tables = replay.load_tables(con, 0)
+    tables = replay.load_tables(con, eid0(slice_report))
     good, _ = replay.replay_episode(tables)
-    recorded = {t: store.read_table(con, t, 0) for t in ev.TABLES}
+    recorded = {t: store.read_table(con, t, eid0(slice_report)) for t in ev.TABLES}
     assert replay.compare_rows(recorded, good) == {}
     first = tables["ordering_command"][0]
     other = next(r["producer"] for r in tables["producer_command"] if r["producer"] != first["producer"])
@@ -125,11 +129,11 @@ def test_replay_is_exact_in_another_process_with_another_hash_seed(slice_report:
     code = ("import sys\nfrom pathlib import Path\n"
             "from tokenomics.eval.events import replay, store\n"
             "con = store.connect(); store.attach_views(con, Path(sys.argv[1]))\n"
-            "t = replay.load_tables(con, 0)\n"
+            "eid = int(sys.argv[2])\nt = replay.load_tables(con, eid)\n"
             "r, row = replay.replay_episode(t)\n"
-            "bad = replay.compare_rows({k: store.read_table(con, k, 0) for k in replay.ev.TABLES}, r)\n"
+            "bad = replay.compare_rows({k: store.read_table(con, k, eid) for k in replay.ev.TABLES}, r)\n"
             "print('EXACT' if not bad and not replay.compare_episode_row(t['episodes'][0]['row'], row) else bad)\n")
     env = {**os.environ, "PYTHONHASHSEED": "12345", "PYTHONPATH": str(Path(__file__).resolve().parents[1])}
-    res = subprocess.run([sys.executable, "-c", code, str(slice_report["out"] / "parquet")], env=env,
+    res = subprocess.run([sys.executable, "-c", code, str(slice_report["out"] / "parquet"), str(eid0(slice_report))], env=env,
                          capture_output=True, text=True, timeout=120)
     assert res.stdout.strip() == "EXACT", (res.stdout, res.stderr[-500:])

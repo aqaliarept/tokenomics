@@ -17,7 +17,7 @@ import platform
 import re
 import stat
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import fields
 from pathlib import Path
 from typing import Any
@@ -184,9 +184,10 @@ def file_sha256(con: Any, path: str | Path) -> tuple[str, int]:
     return sha, int(size)
 
 
-def build_manifest(con: Any, dataset: Path | str, *, source_commit: str, host_arch: str | None = None) -> dict[str, Any]:
-    """Every Parquet file of the dataset with SHA-256, bytes and rows, plus the schema version, engine version, source
-    commit and host architecture."""
+def build_manifest(con: Any, dataset: Path | str, *, source_commit: str, host_arch: str | None = None,
+                   name: str = "") -> dict[str, Any]:
+    """Every Parquet file of the dataset with SHA-256, bytes and rows, plus its name (the `dataset` column of its
+    episodes), the schema version, engine version, source commit and host architecture."""
     import duckdb
 
     files = []
@@ -195,7 +196,7 @@ def build_manifest(con: Any, dataset: Path | str, *, source_commit: str, host_ar
             sha, size = file_sha256(con, p)
             rows = con.execute(f"SELECT count(*) FROM read_parquet('{p}')").fetchone()[0]
             files.append({"path": f"{table}/{p.name}", "sha256": sha, "bytes": size, "rows": int(rows)})
-    return {"format": "event-manifest-v1", "schema_version": SCHEMA_VERSION, "engine": "duckdb",
+    return {"format": "event-manifest-v1", "dataset": name, "schema_version": SCHEMA_VERSION, "engine": "duckdb",
             "engine_version": duckdb.__version__, "source_commit": source_commit,
             "host_arch": host_arch or platform.machine(), "schema_sha256": hashlib.sha256(
                 SCHEMA_PATH.read_bytes()).hexdigest(), "files": files}
@@ -228,26 +229,42 @@ def verify(con: Any, dataset: Path | str, manifest: Mapping[str, Any]) -> list[s
     return problems
 
 
-def attach_views(con: Any, root: Path | str) -> None:
+def attach_views(con: Any, roots: Path | str | Iterable[Path | str]) -> None:
     """One view per table over its Parquet files, named as the table, then the world views of `views.sql`, so analyses
-    are plain SQL. `root` is a dataset directory or `s3://` prefix."""
+    are plain SQL. `roots` is a dataset directory or `s3://` prefix, a glob over datasets (`s3://b/events/v1/*`), or a
+    list of them: the views then union the datasets (`episode_id` is unique across them, ruling 10). A world
+    configuration stored in several datasets is one row (`SELECT DISTINCT`), so the world views never double."""
+    rs = [str(roots)] if isinstance(roots, (str, Path)) else [str(r) for r in roots]
     for table in parse_schema():
-        con.execute(f"CREATE OR REPLACE VIEW {table} AS SELECT * FROM read_parquet('{str(root).rstrip('/')}/{table}/*.parquet')")
+        files = [f"{r.rstrip('/')}/{table}/*.parquet" for r in rs]
+        arg = repr(files[0]) if len(files) == 1 else repr(files)
+        distinct = "DISTINCT " if table in DIGEST_KEYED else ""
+        con.execute(f"CREATE OR REPLACE VIEW {table} AS SELECT {distinct}* FROM read_parquet({arg})")
     con.execute(VIEWS_PATH.read_text())
 
 
-def run_query(con: Any, sql_file: Path, dataset: Path | str, manifest: Mapping[str, Any]) -> dict[str, Any]:
-    """Run an analysis file over a dataset; the result carries the query's and the manifest's SHA-256, the engine
-    version and the host architecture (design D7)."""
+def run_query(con: Any, sql_file: Path, datasets: Path | str | Sequence[Path | str],
+              manifests: Mapping[str, Any] | Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Run an analysis file over one or several datasets (one manifest each, in order); the result carries the query's
+    SHA-256, every manifest's SHA-256 (`manifests_sha256`, by dataset name; `manifest_sha256` when there is exactly one:
+    what a reading pins), the engine version and the host architecture (design D7, ruling 10)."""
     import duckdb
 
+    roots = [datasets] if isinstance(datasets, (str, Path)) else list(datasets)
+    mans = [manifests] if isinstance(manifests, Mapping) else list(manifests)
+    if len(roots) != len(mans):
+        raise ValueError(f"{len(roots)} datasets but {len(mans)} manifests")
     text = Path(sql_file).read_text()
-    attach_views(con, dataset)
+    attach_views(con, roots)
     cur = con.execute(text)
     cols = [d[0] for d in cur.description]
-    return {"query": str(sql_file), "query_sha256": hashlib.sha256(text.encode()).hexdigest(),
-            "manifest_sha256": manifest_sha256(manifest), "engine_version": duckdb.__version__,
-            "host_arch": platform.machine(), "columns": cols, "rows": [list(r) for r in cur.fetchall()]}
+    shas = {str(m.get("dataset") or r): manifest_sha256(m) for r, m in zip(roots, mans)}
+    out: dict[str, Any] = {"query": str(sql_file), "query_sha256": hashlib.sha256(text.encode()).hexdigest(),
+                           "manifests_sha256": shas, "engine_version": duckdb.__version__,
+                           "host_arch": platform.machine(), "columns": cols, "rows": [list(r) for r in cur.fetchall()]}
+    if len(mans) == 1:
+        out["manifest_sha256"] = manifest_sha256(mans[0])
+    return out
 
 
 def read_table(con: Any, table: str, episode_id: int) -> list[dict[str, Any]]:

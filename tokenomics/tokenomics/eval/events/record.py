@@ -5,6 +5,7 @@ decisions, flows and snapshot come from `env.event_log`."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import platform
 import time
@@ -29,6 +30,12 @@ class Played:
     stats: dict[str, Any]
     env: TokenomicsAECEnv
     seconds: float
+
+
+def episode_id(dataset: str, job_key: str) -> int:
+    """The episode's key in the store: the first 64 bits of sha256(dataset name, job key). Unique across the bucket's
+    datasets (a query may union them) and equal on a re-run of the same dataset (add-event-store ruling 10)."""
+    return int.from_bytes(hashlib.sha256(f"{dataset}\x00{job_key}".encode()).digest()[:8], "big")
 
 
 def world_config(world_seed: int, producers: int = 12, regime: str = "calm", ttl: int | None = None,
@@ -58,12 +65,13 @@ def stats_json(stats: dict[str, Any]) -> str:
 
 
 def static_tables(cfg: Configuration, env: TokenomicsAECEnv, *, arm: str, world: str, world_seed: int,
-                  seed: int, horizon: int, producer_turns: bool, job_key: str = "") -> dict[str, list[dict]]:
+                  seed: int, horizon: int, producer_turns: bool, job_key: str = "",
+                  dataset: str = "") -> dict[str, list[dict]]:
     """The episode row, world configuration, demand and shock tables of one played episode. `replayable` is false on the
     acceptance-rule path (its decisions are not recorded)."""
     s = env.episode_stats
     digest = world_digest(cfg)
-    episode = {"cycle": 0, "job_key": job_key, "arm": arm, "world": world, "world_seed": world_seed, "episode_seed": seed,
+    episode = {"cycle": 0, "dataset": dataset, "job_key": job_key, "arm": arm, "world": world, "world_seed": world_seed, "episode_seed": seed,
                "horizon": horizon, "order_ttl": cfg.ttl, "fund_rule": cfg.fund_rule,
                "producer_turns": producer_turns, "product_stream_ordering": env.product_stream_ordering,
                "record_events": env.record_events, "replayable": env.acceptance_rule is None,

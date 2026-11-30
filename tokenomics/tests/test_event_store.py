@@ -81,13 +81,13 @@ def test_world_views_read_the_stored_configuration(dataset: dict) -> None:
     con = store.connect()
     store.attach_views(con, dataset["out"] / "parquet")
     cfg = record.world_config(3)
-    producers = con.execute("SELECT producer, produces FROM world_producers WHERE episode_id = 0 ORDER BY producer"
+    producers = con.execute(f"SELECT producer, produces FROM world_producers WHERE episode_id = {dataset['episodes'][0]['episode_id']} ORDER BY producer"
                             ).fetchall()
     assert [p for p, _ in producers] == sorted(p.id for p in cfg.producer_configs)
     assert {json.dumps(sorted(json.loads(x))) for _, x in producers} == \
         {json.dumps(sorted(p.produces)) for p in cfg.producer_configs}
     sheets = con.execute("SELECT product, kind, input_product, capacity_type, qty FROM world_sheets "
-                         "WHERE episode_id = 0").fetchall()
+                         f"WHERE episode_id = {dataset['episodes'][0]['episode_id']}").fetchall()
     want = {(ps.product, "capacity", None, t, q) for ps in cfg.process_sheets for t, q in ps.require.items()} | \
            {(ps.product, "input", g, None, q) for ps in cfg.process_sheets for g, q in ps.inputs.items()}
     assert set(sheets) == want
@@ -121,3 +121,89 @@ def test_the_bucket_round_trip_when_credentials_exist(tmp_path: Path) -> None:
     w.close()
     store.convert(seg, tmp_path / "local", con)
     assert store.upload(con, seg, tmp_path / "local", f"{root}/{tmp_path.name}", tables=["order_state"]) == []
+
+
+# --- queries across datasets (ruling 10) ---
+
+TWO_CASES = (Case(3, "calm", 1, False), Case(4, "shocked", 1, True))
+
+
+@pytest.fixture(scope="module")
+def two_datasets(tmp_path_factory: pytest.TempPathFactory) -> dict:
+    """Two datasets of the same job keys (the same two cases), under different names."""
+    out = {}
+    base = tmp_path_factory.mktemp("datasets")  # alone in its directory, so a glob over `exp-*` sees these two
+    for name in ("exp-a", "exp-b"):
+        d = base / name
+        rep = run_slice(d, TWO_CASES, horizon=15, repeats=1, log=lambda *_: None, dataset=name)
+        con = store.connect()
+        man = store.build_manifest(con, d / "parquet", source_commit="b" * 40, name=name)
+        (d / "manifest.json").write_text(store.manifest_text(man))
+        out[name] = {"dir": d, "report": rep, "manifest": man}
+    return out
+
+
+def test_episode_ids_hash_the_dataset_and_the_job_key() -> None:
+    a = record.episode_id("exp-a", "job-1")
+    assert a == record.episode_id("exp-a", "job-1")  # the same on a re-run
+    assert a != record.episode_id("exp-b", "job-1") and a != record.episode_id("exp-a", "job-2")
+    assert 0 <= a < 2**64
+    assert record.episode_id("ab", "c") != record.episode_id("a", "bc")  # the separator keeps the pair unambiguous
+
+
+def test_a_rerun_of_a_dataset_gives_the_same_ids(two_datasets: dict, tmp_path: Path) -> None:
+    again = run_slice(tmp_path, TWO_CASES, horizon=15, repeats=1, log=lambda *_: None, dataset="exp-a")
+    first = two_datasets["exp-a"]["report"]
+    assert [e["episode_id"] for e in again["episodes"]] == [e["episode_id"] for e in first["episodes"]]
+
+
+def test_one_query_over_two_datasets_with_the_same_job_keys(two_datasets: dict, tmp_path: Path) -> None:
+    ids = {n: [e["episode_id"] for e in d["report"]["episodes"]] for n, d in two_datasets.items()}
+    assert not set(ids["exp-a"]) & set(ids["exp-b"])  # the same job keys, no id collision
+    roots = [d["dir"] / "parquet" for d in two_datasets.values()]
+    con = store.connect()
+    store.attach_views(con, roots)
+    assert con.execute("SELECT count(*), count(DISTINCT episode_id) FROM episodes").fetchone() == (4, 4)
+    assert dict(con.execute("SELECT dataset, count(*) FROM episodes GROUP BY dataset").fetchall()) == \
+        {"exp-a": 2, "exp-b": 2}
+    # every table's rows per dataset are right: the union is the sum of the parts, nothing doubled or lost
+    for table in ("bid_outcome", "fund_grant", "order_state", "producer_state"):
+        per = dict(con.execute(f"SELECT e.dataset, count(*) FROM {table} t JOIN episodes e USING (episode_id) "
+                               "GROUP BY e.dataset").fetchall())
+        for name, d in two_datasets.items():
+            one = store.connect()
+            store.attach_views(one, d["dir"] / "parquet")
+            assert per[name] == one.execute(f"SELECT count(*) FROM {table}").fetchone()[0], (table, name)
+    # the same worlds in both datasets: one world_config row per digest, and the world views do not double
+    assert con.execute("SELECT count(*) FROM world_config").fetchone()[0] == 2
+    assert con.execute("SELECT count(*) FROM world_producers").fetchone()[0] == 4 * 12
+    # the fund analysis runs over both: one row set per episode, none merged across datasets
+    sql = (Path(store.__file__).parent / "analyses" / "fund_accounting.sql").read_text()
+    got = {r[0] for r in con.execute(sql).fetchall()}
+    assert got == set(ids["exp-a"]) | set(ids["exp-b"])
+
+
+def test_a_glob_over_datasets_and_the_manifests_of_a_query(two_datasets: dict, tmp_path: Path) -> None:
+    parent = Path(two_datasets["exp-a"]["dir"]).parent
+    con = store.connect()
+    store.attach_views(con, f"{parent}/exp-*/parquet")
+    assert con.execute("SELECT count(*) FROM episodes").fetchone()[0] == 4
+    sql = tmp_path / "q.sql"
+    sql.write_text("SELECT dataset, count(*) AS n FROM episodes GROUP BY dataset ORDER BY dataset;")
+    roots = [d["dir"] / "parquet" for d in two_datasets.values()]
+    mans = [d["manifest"] for d in two_datasets.values()]
+    res = store.run_query(store.connect(), sql, roots, mans)
+    assert res["rows"] == [["exp-a", 2], ["exp-b", 2]]
+    assert res["manifests_sha256"] == {n: store.manifest_sha256(d["manifest"]) for n, d in two_datasets.items()}
+    assert "manifest_sha256" not in res  # a reading pins exactly one manifest
+    one = store.run_query(store.connect(), sql, roots[0], mans[0])
+    assert one["manifest_sha256"] == store.manifest_sha256(mans[0]) and one["rows"] == [["exp-a", 2]]
+    with pytest.raises(ValueError):
+        store.run_query(store.connect(), sql, roots, mans[:1])
+    # the CLI: --dataset and --manifest repeat, in the same order
+    out = tmp_path / "r.json"
+    args = ["query", "--sql", str(sql), "--out", str(out)]
+    for d in two_datasets.values():
+        args += ["--dataset", str(d["dir"] / "parquet"), "--manifest", str(d["dir"] / "manifest.json")]
+    assert cli.main(args) == 0
+    assert set(json.loads(out.read_text())["manifests_sha256"]) == {"exp-a", "exp-b"}

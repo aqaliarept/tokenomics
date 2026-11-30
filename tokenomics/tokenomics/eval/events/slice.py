@@ -88,16 +88,18 @@ def observed_sums(obs: RuleFundObserver) -> dict[str, Any]:
 
 
 def run_slice(out: Path, cases: tuple[Case, ...] = DEFAULT_CASES, horizon: int = 100, repeats: int = 3,
-              log: Any = print) -> dict[str, Any]:
+              log: Any = print, dataset: str = "slice") -> dict[str, Any]:
     out = Path(out)
     seg, pq = out / "segment", out / "parquet"
     writer = store.SegmentWriter(seg)
-    report: dict[str, Any] = {"horizon": horizon, "episodes": [], "engine": store.ENGINE_VERSION,
+    report: dict[str, Any] = {"dataset": dataset, "horizon": horizon, "episodes": [], "engine": store.ENGINE_VERSION,
                               "host_arch": record.host_arch()}
     configs: dict[int, Any] = {}
     observed: dict[int, dict[str, Any]] = {}
     rules: dict[int, str | None] = {}
-    for eid, case in enumerate(cases):
+    eids = [record.episode_id(dataset, c.name) for c in cases]
+    assert len(set(eids)) == len(eids), "two cases share a job key"
+    for eid, case in zip(eids, cases):
         cfg = record.world_config(case.world_seed, regime=case.regime, ttl=case.ttl, fund_rule=case.fund_rule)
         configs[eid] = cfg
         off, t_off = _best_of(repeats, lambda: record.play(cfg, case.seed, horizon=horizon, record=False,
@@ -106,7 +108,8 @@ def run_slice(out: Path, cases: tuple[Case, ...] = DEFAULT_CASES, horizon: int =
                                                           producer_turns=case.turns))
         identical = record.stats_json(off.stats) == record.stats_json(on.stats)
         meta = dict(arm=record.ARM_TURNS if case.turns else record.ARM_AUCTION, world=f"sparse_wide-12-{case.regime}",
-                    world_seed=case.world_seed, seed=case.seed, horizon=horizon, producer_turns=case.turns)
+                    world_seed=case.world_seed, seed=case.seed, horizon=horizon, producer_turns=case.turns,
+                    job_key=case.name, dataset=dataset)
         record.write_episode(writer, eid, record.episode_tables(cfg, on, **meta))
         # the fund observer's cells on a recording run (observer and record coexist; the run is deterministic)
         obs = RuleFundObserver(case.fund_rule)
@@ -142,7 +145,7 @@ def run_slice(out: Path, cases: tuple[Case, ...] = DEFAULT_CASES, horizon: int =
     report["fund_parity"] = fund_parity(con, observed, rules)
     report["fund_sql_seconds"] = time.perf_counter() - t0
     report["replay"] = []
-    for eid, case in enumerate(cases):
+    for eid, case in zip(eids, cases):
         tables = replay.load_tables(con, eid)
         t0 = time.perf_counter()
         replayed, row = replay.replay_episode(tables)

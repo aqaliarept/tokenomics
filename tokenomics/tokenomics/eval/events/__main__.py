@@ -4,7 +4,8 @@
     manifest  --dataset DIR --source-commit SHA --out FILE      every file's SHA-256, bytes, rows; versions; host
     upload    --segment DIR --local DIR --name NAME [--seg N]   Parquet to the bucket, stored hashes read back
     verify    (--dataset DIR | --name NAME) --manifest FILE      MATCH (exit 0) or the differing files (exit 2)
-    query     --sql FILE (--dataset DIR | --name NAME) --manifest FILE --out FILE   result with the query's hashes
+    query     --sql FILE (--dataset DIR | --name NAME)+ --manifest FILE+ --out FILE   result with the query's hashes;
+              --dataset / --name / --manifest repeat: one query over several datasets, one manifest each, same order
 
 Bucket access only through an in-memory DuckDB secret built from ~/.config/tokenomics/s3.env (mode 600, parsed,
 never printed)."""
@@ -20,11 +21,12 @@ from typing import Any
 from . import store
 
 
-def _con_and_root(a: argparse.Namespace) -> tuple[Any, str]:
+def _con_and_roots(a: argparse.Namespace) -> tuple[Any, list[str]]:
     con = store.connect()
-    if getattr(a, "name", None):
-        return con, f"{store.create_secret(con, store.read_env())}/{a.name}"
-    return con, str(a.dataset)
+    if a.name:
+        base = store.create_secret(con, store.read_env())
+        return con, [f"{base}/{n}" for n in a.name]
+    return con, [str(d) for d in a.dataset]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -36,6 +38,7 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--seg", type=int, default=0)
     m = sub.add_parser("manifest")
     m.add_argument("--dataset", type=Path, required=True)
+    m.add_argument("--name", default="", help="the dataset's name (the `dataset` column of its episodes)")
     m.add_argument("--source-commit", required=True)
     m.add_argument("--out", type=Path, required=True)
     u = sub.add_parser("upload")
@@ -46,9 +49,9 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("verify", "query"):
         v = sub.add_parser(name)
         g = v.add_mutually_exclusive_group(required=True)
-        g.add_argument("--dataset", type=Path)
-        g.add_argument("--name")
-        v.add_argument("--manifest", type=Path, required=True)
+        g.add_argument("--dataset", type=Path, action="append")
+        g.add_argument("--name", action="append")
+        v.add_argument("--manifest", type=Path, required=True, action="append")
         if name == "query":
             v.add_argument("--sql", type=Path, required=True)
             v.add_argument("--out", type=Path, required=True)
@@ -58,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.cmd == "manifest":
         con = store.connect()
-        man = store.build_manifest(con, a.dataset, source_commit=a.source_commit)
+        man = store.build_manifest(con, a.dataset, source_commit=a.source_commit, name=a.name)
         a.out.write_text(store.manifest_text(man))
         print(f"manifest {a.out}: {len(man['files'])} files, sha256 {store.manifest_sha256(man)}")
         return 0
@@ -68,16 +71,19 @@ def main(argv: list[str] | None = None) -> int:
         bad = store.upload(con, a.segment, a.local, remote, a.seg)
         print("MATCH" if not bad else f"MISMATCH {bad}")
         return 0 if not bad else 2
-    man = json.loads(a.manifest.read_text())
-    con, root = _con_and_root(a)
+    mans = [json.loads(m.read_text()) for m in a.manifest]
+    con, roots = _con_and_roots(a)
+    if len(roots) != len(mans):
+        ap.error(f"{len(roots)} datasets but {len(mans)} manifests")
     if a.cmd == "verify":
-        bad = store.verify(con, root, man)
+        bad = [p for r, m in zip(roots, mans) for p in store.verify(con, r, m)]
         print("MATCH" if not bad else "MISMATCH\n" + "\n".join(bad))
         return 0 if not bad else 2
-    out = store.run_query(con, a.sql, root, man)
+    out = store.run_query(con, a.sql, roots, mans)
     a.out.write_text(json.dumps(out, indent=1, sort_keys=True) + "\n")
-    print(f"{a.out}: {len(out['rows'])} rows, query sha256 {out['query_sha256'][:12]}…, manifest sha256 "
-          f"{out['manifest_sha256'][:12]}…, duckdb {out['engine_version']}, {out['host_arch']}")
+    print(f"{a.out}: {len(out['rows'])} rows over {len(roots)} dataset(s), query sha256 {out['query_sha256'][:12]}…, "
+          f"manifests {[s[:12] + '…' for s in out['manifests_sha256'].values()]}, duckdb {out['engine_version']}, "
+          f"{out['host_arch']}")
     return 0
 
 

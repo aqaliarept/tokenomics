@@ -272,3 +272,46 @@ def test_the_pinned_system_methods_are_unedited() -> None:
     for fn in (ds.System.__init__, ds.System.start_ordering, ds.System._start_ordering_by_rule, ds.System._emit,
                ds.distribute_investment_fund, ds.distribute_by_fund_rule, ds.funding_budgets):
         assert inspect.getsource(fn) in base, fn.__qualname__
+
+
+# --- recording is only ever built through build_system; observers coexist with it ---
+
+
+def test_nothing_builds_a_recording_system_except_build_system() -> None:
+    """`RecordingSystem` is constructed in `domain/__init__.build_system` and nowhere else in the package."""
+    import re
+    from pathlib import Path
+
+    pkg = Path(ds.__file__).resolve().parents[1]
+    hits = []
+    for path in sorted(pkg.rglob("*.py")):
+        for n, line in enumerate(path.read_text().splitlines(), 1):
+            code = line.split("#")[0]
+            if re.search(r"RecordingSystem(\s*\(| if )", code) and not re.match(r"\s*(class RecordingSystem\b|\"\"\"|#)", code):
+                hits.append((str(path.relative_to(pkg)), n, code.strip()))
+    assert [h[0] for h in hits] == ["domain/__init__.py"], hits
+    assert "RecordingSystem if record_events else System" in hits[0][2]
+    # and the flag cannot be passed to `System` itself
+    with pytest.raises(TypeError):
+        ds.System(ds.SequentialOrderIdGenerator(), record.world_config(3), {}, record_events=True)  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize("rule", [None, "cutoff_spill"])
+def test_a_fund_observer_does_not_change_the_record(rule: str | None) -> None:
+    """EXP-0142's `FundObserver` wraps `start_ordering` (the recording wrapper); rows and episode are the same with it."""
+    from tokenomics.eval.baselines import PRODUCING_BASELINES
+    from tokenomics.eval.fund_trace import FundObserver
+    from tokenomics.eval.rotation_routers import ordering_round_robin
+    from tokenomics.eval.runner import run_episode
+
+    cfg = record.world_config(4, regime="shocked", fund_rule=rule)
+    runs = []
+    for observed in (False, True):
+        env = TokenomicsAECEnv(config=cfg, horizon=40, producer_turns=True)
+        env.record_events = True
+        if observed:
+            FundObserver().attach(env)
+        stats = run_episode(env, PRODUCING_BASELINES["entity_planner"], ordering_round_robin, seed=1)
+        runs.append((record.stats_json(stats), store.events_by_table(env.event_log)))
+    assert runs[0][0] == runs[1][0]
+    assert runs[0][1] == runs[1][1] and runs[0][1]["fund_grant"]
