@@ -20,9 +20,9 @@ producing agent keeps nothing of what it is paid (`funds` is a record, not a bal
 balance that a producer, the fund or anyone else carries from one cycle to the next. Signals computed from past
 cycles (a held cut-off price, averaged receipts, the market view) are not accumulation.
 
-One place where the code carries tokens across cycles today, to be confirmed or removed by the user: a consumer
-order that is rejected returns its tokens to the consumer (`domain/system.py:884`, `domain/consumer.py:71-81`), and
-the consumer's next order carries its new share plus that refund.
+One carry-over stays, by the user's decision of 2026-11-30: a consumer order that is rejected returns its tokens to
+the consumer (`domain/system.py:884`, `domain/consumer.py:71-81`), and the consumer's next order carries its new
+share plus that refund. It is the only one; it is not a precedent for a producer or fund balance.
 
 ## 1. Structure of production
 
@@ -114,8 +114,26 @@ levels; separate products for restoration, upgrade and expansion, made at other 
 intermediate products; inventory for raw producers; an order lifetime other than 2; an emission tied to the load.
 
 **New domain code:** production, delivery or investment lead times; finished-goods stock; partial delivery;
-consumers that react or place several orders; several recipes per
-product; investment orders above one unit; the three unimplemented shock kinds; producer entry and exit.
+consumers that react or place several orders; investment orders above one unit; the three unimplemented shock kinds; producer entry and exit.
+
+## Direction set by the user (2026-11-30)
+
+In this order; nothing below is planned as a change yet.
+
+1. **First, the present worlds.** Every problem on them is identified before the worlds are made richer.
+2. **Then a richer structure** (the generator; the domain already expresses it, `config/phase1.json` holds a join
+   and investments bought across producers, and recipes may be circular across producers, ADR-0025):
+   - **A closed economy.** Raw producers buy the equipment they extract with: an investment needs a product made
+     further down the chain, so what the chain makes flows back to its start. Today every investment needs one raw
+     product, a raw producer may supply itself, and nothing an intermediate or final producer makes goes anywhere
+     but forward. (The director's reading of "equipment": a composite product. To be confirmed when the change is
+     written; that an investment may name a composite product is to be proved on a test world.)
+   - A more complex dependency graph and complex recipes: several inputs, quantities above 1, joins, uneven depth.
+   - Producers with several recipes and several capacity types. This wakes the auction's one price over all capacity
+     types (ADR-0068, open rule question).
+   - **One recipe per product stays.**
+3. **Then finished-goods stock:** a producer may make a product without an order and hold it. New domain code and an
+   ADR (today products are made to order only, `domain/producing_agent.py:217-228`).
 
 ## Which of these bear on the present findings
 
