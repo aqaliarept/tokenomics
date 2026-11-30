@@ -1,6 +1,8 @@
 # Sizing: add-budget-first-fund-diagnostic
 
-Tranche: **18 vCPU-h** (director's authority; per-run stop ≤ 40, daily ≤ 100). Only task 2.1 spends it.
+Tranche: **30 vCPU-h** (director's authority; per-run stop ≤ 40, daily ≤ 100): the run (task 2.1, stop 14
+vCPU-h billed from its start) and, since the user's rule of 2026-11-30 that long operations run on a worker, the
+full suite before it and the recompute after it (together ≤ 12 vCPU-h billed).
 
 ## Estimate (seconds per episode on a `ccx33`, x86, 8 workers, from EXP-0142 / EXP-0143)
 
@@ -23,7 +25,11 @@ No timing or size step: the run is small against its tranche. Stop = 14 vCPU-h b
 rounded up), counted from job start and enforced by the watchdog. Abort after 5 min of setup, one retry. A stop
 keeps what was pulled and goes to the director. Jobs run longest first, so a stop loses the cheap ones.
 
-Machine: one Hetzner x86 `ccx33` (plain `ubuntu-24.04`, one-off cloud-init as EXP-0140, the `events` extra and
+Machine (revised 2026-11-30: the user reports Hetzner raised the dedicated-vCPU limit): the largest dedicated
+x86 type that creates, tried in the order `ccx53` (32 vCPU), `ccx43` (16), `ccx33` (8), workers = vCPU. The
+stop stays 14 vCPU-h billed from the run's start, so the wall limit is 14 / vCPU hours (26 min on 32 vCPU).
+EXP-0143's reference rows were played on a `ccx33`: the reference replay sample (D4.1) is played first, and if
+it differs on the larger type the worker is destroyed and the run goes to a `ccx33`. One worker (plain `ubuntu-24.04`, one-off cloud-init as EXP-0140, the `events` extra and
 DuckDB's `httpfs` and `aws` extensions), tailnet only, a detached watchdog on the research VM that pulls the EXP
 directory and the dataset and destroys the worker on the exit marker. Only `episode_rows.jsonl` and the
 dataset's manifest are committed.
