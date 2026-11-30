@@ -1,7 +1,8 @@
-# ADR-0068: Adopt the budget-first fund as the rule of new world sets (proposed)
+# ADR-0068: Adopt the budget-first fund as the rule of new world sets
 
-Status: **proposed by the director on 2026-11-30; nothing is adopted until the user decides.** ADR-0067 is the
-producing agent's market view (change `add-producer-market-observations`).
+Status: **accepted by the user on 2026-11-30** (the director proposed a fresh-world confirmation first; the user
+chose "Внедрять сразу": adopt at once, without it). ADR-0067 is the producing agent's market view (change
+`add-producer-market-observations`).
 
 ## Context
 ADR-0066 restored the original fund cycle as a diagnostic setting (`fund_mechanism`): every producer's budget is set
@@ -27,17 +28,17 @@ world-episodes (EXP-0139's locked selection at TTL 2; 12 producers decide, 42 ar
   it does not beat it. Raw producers receive a quarter of the fund and leave two thirds of it unspent.
 - **Diagnostic only:** these worlds have been read by seven experiments.
 
-## Decision proposed
+## Decision
 1. **The rule of new world sets is `spend_cutoff`:** budgets at the start of the cycle by the previous round's cut-off
    price (an equal share without history), each budget spent whole over the producer's orders. Existing world sets,
    registries and experiments keep today's rule and stay reproducible at their run commits.
 2. **A budget prices a producer's orders; a configured cost never caps a quantity.** The planner rule of ADR-0066
    point 3 and `fit_investments` are withdrawn from the mechanism. The configured costs remain only as the default
    weights that spread a budget over a producer's orders until a learned fund turn decides the split.
-3. **Before adoption: a confirmation on fresh worlds** (`m6-fund-v1`, reserved and never played): both stacks, today's
-   rule against `spend_cutoff`, with EXP-0143's reading rules. The parked change `add-fund-rule-confirmation` is
-   revised for it.
-4. **After a confirmation, in this order,** each a decision of the user's where marked:
+3. **No fresh-world confirmation before adoption** (the user's decision). The worlds `m6-fund-v1` stay reserved and
+   unplayed; they serve the independent read of the rebuilt stack. The parked change `add-fund-rule-confirmation`
+   is revised to that purpose.
+4. **Adoption, in this order,** each a decision of the user's where marked:
    - the gate's registry, roster and side-effect parameters re-screened under the rule (gate v3; **human gates**);
    - the producing agent's market view (ADR-0067) and the fund turn as the split of the budget over the agent's
      orders; the learned stack rebuilt on them (**the learning method is the user's decision**: imitating today's
@@ -45,7 +46,7 @@ world-episodes (EXP-0139's locked selection at TTL 2; 12 producers decide, 42 ar
    - the mechanism folded into `System`, which ends the diagnostic subclasses and retires the pins of v32 to v36 for
      code at HEAD (their experiments stay reproducible at their run commits).
 
-## Open rule questions for the user (none blocks the confirmation)
+## Open rule questions for the user (none blocks the adoption's first steps)
 - **The share signal.** `spend_cutoff` is the original requirement. `spend_receipts` (the tokens a producer received)
   reads the same for both stacks at 12 producers and for the uncapped stacks at 42.
 - **Unspent budgets.** Two thirds of the raw level's budget is not spent. Leave it (tokens are not value and expire),
@@ -59,7 +60,8 @@ world-episodes (EXP-0139's locked selection at TTL 2; 12 producers decide, 42 ar
 - **Adopt the spill rule (ADR-0064).** Same units, a smaller change. Rejected by the user on 2026-11-30: an order is
   placed before its money is known, and the fund's share never reaches prices upstream.
 - **Keep today's rule.** Loses 17 to 35% of delivered units on every stack measured.
-- **Adopt without a fresh-world confirmation.** Rejected as the proposal: every read so far reused the same worlds.
+- **Confirm on fresh worlds first.** The director's proposal (every read so far reused the same worlds); the user
+  chose to adopt at once. The risk is carried by the gate's re-screen and by the later independent read.
 
 ## Consequences
 - The hindsight baseline and every stack's numbers change under the rule; results under the two rules are never

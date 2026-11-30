@@ -116,3 +116,13 @@ Advice given, for the adoption record, each item tied to a diagnosed loss; none 
 Not to add: shocks ahead of time (ADR-0055), other agents' decisions of the same cycle. Caution stated:
 observations do not replace a learning signal (EXP-0138); each signal is first checked on this read's
 recorded events, then one decision record and one rebuild cover all of them.
+
+## 2026-11-30, after EXP-0145: adoption
+
+Asked how to proceed with ADR-0068 (the director recommended a confirmation on fresh worlds first), the user chose:
+
+> Внедрять сразу
+
+and, on the records: "Push + archive (Recommended)". ADR-0068 is accepted as of that answer; its point 3 now says
+no confirmation precedes adoption and the reserved worlds `m6-fund-v1` serve the independent read of the rebuilt
+stack. The adoption is planned in its own change.
