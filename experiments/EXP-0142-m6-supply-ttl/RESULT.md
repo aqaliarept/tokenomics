@@ -556,7 +556,7 @@ Delivered per episode at 42 (vs TTL 2): `k5_rf5` 28,695.1 → 29,273.1 (+578.0, 
 - **Cost.** Worker life 12.271 vCPU-h (20:28:56Z → 22:00:58Z), of the 30 vCPU-h tranche. The watchdog deleted the
   worker after the final pull, which compared equal sha256 lists over 87 files.
 - **Files.**
-  - `artifacts/run/`: `reading.json`, `episode_rows.jsonl`, `rows.live.jsonl` and `segments/`, all under git-lfs;
+  - `artifacts/run/`: `reading.json` and `episode_rows.jsonl`, under git-lfs. The run's working files `rows.live.jsonl` and `segments/` (the same 2,496 rows in another order, equal as sets, not byte-identical) were not committed and are deleted (director's storage ruling, 2026-11-30);
     `run.json`, the exit markers, and the driver's own `RESULT.md` skeleton (kept as pulled).
   - `artifacts/timing/` and `artifacts/size/`.
   - `artifacts/watchdog.log` with its sha256 lists, and `artifacts/hetzner_envbuild_ccx33.log`.

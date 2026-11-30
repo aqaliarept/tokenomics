@@ -173,6 +173,8 @@ EXP-NNNN-title/
   they *are* the durable record).
 - **`artifacts/`** is tracked via **git-lfs** (`.gitattributes`). Run `git lfs install` once
   after cloning.
+- From EXP-0142 on, only a run's `episode_rows.jsonl` is committed; live rows (`rows.live.jsonl`) and
+  `segments/` are working files and stay out of git.
 
 ### Artifact retention
 
