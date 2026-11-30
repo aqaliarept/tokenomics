@@ -39,3 +39,16 @@ can raise its price. Built as statistics in the market view (design.md ruling 8:
 bid lost on price and of the most recent accepted bid, per product, at both levels, with age), not as a
 recurrent network; told to the user so he can object. Open for the adoption record: whether tokens may be added
 to an order that is still open (today they cannot).
+
+## 2026-11-30, later: one price over all capacity types
+
+> Объединение всех типов мощностей это сомнительное решение, как думаещь?
+
+Director's answer: questionable as a rule, dormant in practice. A bid's price divides its tokens by the sum of
+capacity units over all types, so with several types a bid heavy in an abundant type and light in the scarce one
+is ranked below a bid that uses only the scarce type, and the cut-off does not say which type is scarce. Checked
+on EXP-0144's 144 recorded world configurations and on `config/phase1.json`: every producer owns exactly one
+capacity type and every recipe requires exactly one, so the sum has one term everywhere and no result so far was
+touched by it. No change proposed now. For the adoption record: name the limitation; when a world with
+multi-type producers enters the world space, the price needs the binding type (or a cut-off per type), a world
+rule with its own decision record.
