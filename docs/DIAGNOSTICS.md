@@ -2239,3 +2239,48 @@ _Outcome branches_ (design.md D7 of add-fund-rule-confirmation; each a proposal,
 
 _Outcome_: run cancelled by the user 2026-11-30 (spill rule no longer a candidate); change parked, fresh worlds
 `m6-fund-v1` never played and stay reserved.
+
+**Follow-up check: does the restored budget-first fund deliver? (add-budget-first-fund-diagnostic, task 1.4.)**
+
+_Question in plain English._ Today a producing agent orders before it knows its budget, and the tokens on its input
+and investment orders are fixed costs, so the fund's share never reaches the prices upstream (the user's critique of
+2026-11-30: no order without money). The user restored the original mechanism as a diagnostic world setting
+(`fund_mechanism`, ADR-0066): every producer's budget is set at the start of the cycle, before it orders, by the
+previous round's cut-off price (an equal share without history; `spend_cutoff`, the candidate), and spent whole over
+its orders in proportion to their costs, with no cap at the cost. `spend_receipts` (shares by averaged receipts with
+an equal floor) is reported beside it. The question is whether the rule-based stack delivers more under the restored
+mechanism than under today's rule, and how it stands against the spill rule EXP-0143 measured.
+
+_Check_ (`train/m6_fund_budget_first.py` + `eval/events/analyses/budget_first_identities.sql` /
+`budget_first_tables.sql`; CLAUDE.md "Fund budget-first diagnostic"; pinned to v35 `f69557c2…`; real runs on a
+Hetzner x86 worker, the largest dedicated type that creates):
+- EXP-0143's world-episodes at TTL 2 (EXP-0139's locked selection; 12 producers deciding, 42 reported), the bar
+  `k5_rf5` (deciding; its planner asks within its budget, investments included) and the learned `f40_v15` (reported:
+  outside its training range), neither rebuilt, under both mechanisms. References: EXP-0143's recorded rows under
+  `cutoff` and `cutoff_spill`, a seeded sample of 8 of them replayed first (`--mode references`) and equal.
+- Every job is recorded in the event store; twins (the same job unrecorded) must equal their recorded play, and a
+  twin difference or a recording failure cuts recording for the whole run (checks named as dropped). The mechanism
+  identities hold on every cycle by a query: one budget per producer, budgets summing to the fund, each producer's
+  grants equal to its budget when it asks, each budget the quota of its share recomputed from the previous cycle's
+  recorded state, and that state tied to the auction (receipts = the accepted bids' tokens, the held cut-off price =
+  the lowest accepted price).
+- Readings for the bar at 12 producers by EXP-0143's rules: against today's rule `lever` / `minor` / `none` /
+  `harmful` (3 SE floor, 0.05 line, guards against `cutoff`); against the spill rule `above_patch` /
+  `matches_patch` / `below_patch` (guards against the spill named, never stopping); the two mechanisms against each
+  other. Reported: budget shares by chain level over time, prices by level, asks over budget, producers at the
+  floor, displaced bids by kind and buyer level, restoration lost to dearer bids, run-down, held stock, 42 producers.
+
+_Outcome branches_ (design.md D7, by precedence on the bar's `spend_cutoff`; each a proposal, nothing adopted):
+- **`harmful`, or a guard worse than under `cutoff`:** stop; the side effect is diagnosed from the events first.
+- **`below_patch` (a `lever` below the patch included):** the restored mechanism loses units the spill rule keeps;
+  if `spend_receipts` does not, the share signal is the suspect; the events say which orders lost their place; the
+  user decides between a learned allocation and the spill rule.
+- **`lever` with `matches_patch` or `above_patch`:** the director writes the adoption record for the user (the
+  restored mechanism as the rule of new world sets, the budget in the producing agent's observations, the stacks
+  rebuilt, the gate re-screened) and revises add-fund-rule-confirmation to confirm it on the fresh worlds.
+- **`minor` or `none`, not below the patch:** no branch named; the director reads the tables and brings it to the
+  user. **Undefined:** no branch.
+- The result cannot say what a learned allocation reaches; the constants of `spend_receipts` are untuned; the
+  worlds were read before.
+
+_Outcome_: open (task 2.1).
