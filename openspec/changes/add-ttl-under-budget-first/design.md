@@ -70,4 +70,10 @@ and for a candidate alike; it is not an improvement of an agent.
    step at 42 is reported beside it. Confirmed.
 3. **The label is `lever_hand_written_only`**, not `lever_bar_only`: GLOSSARY.md forbids "bar" bare, and the label
    was the director's own wording. v37 is re-frozen with the new name before any data.
+4. **No recording cut (D2 stands).** A twin difference, a recording failure or an identity miss makes the run
+   `invalid`; the cut EXP-0144 carried is removed from this driver. The store has been clean in more than 2,000
+   recorded episodes, and the dataset-side lifetime check stays deciding. The twins are played first and the run
+   stops at the first difference with the evidence saved, so an invalid run costs minutes.
+5. **A missing label gives no "only" reading.** When either stack's label at T = 3 is `undefined`, the combined
+   reading is `undefined`. It can occur only with fewer than 2 worlds, that is in a dry run.
 
