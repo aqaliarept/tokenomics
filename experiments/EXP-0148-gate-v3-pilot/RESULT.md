@@ -257,3 +257,20 @@ Files:
 - `probes/attainability_v3.py` on the rows → `attainability_headroom.json` (pilot roster),
   `attainability_headroom_ep_only.json` (`entity_planner` alone), and `routing.json` (with `worlds_for_routing.csv`,
   family × regime groups).
+
+## Director's addendum (2026-12-01): own check from the rows, and Z
+
+Recomputed from `artifacts/screen/episodes.csv` (5,568 rows) without the analysis script: per world-episode the
+member with the most units, its fill and the ratio of ordered units to its units.
+
+- **Saturation confirmed.** Median fill of the best member per world-episode: `sparse_wide` 0.998 at 12 and 0.996 at
+  42; `ws_loaded` 12 0.946; `ws_wide` 42 0.837 (the record's 0.941 and 0.831 take the median over worlds). The room a
+  perfect candidate would have over the hindsight baseline: 1.002 to 1.005 on `sparse_wide`, 1.061 / 1.064 on
+  `ws_loaded`, 1.235 / 1.161 on `ws_wide`: equal to the tables above.
+- **`k5_rf5` with `makeable_split` sets the hindsight baseline** on 163 of 192 world-episodes.
+- **Its full-order share by family** (the record pools by size and regime): equal to MWW's on `sparse_wide` (0.99) and
+  `ws_loaded` (0.93 / 0.91 against 0.94 / 0.93), lower on calm `ws_wide` (0.733 against 0.781, a ratio of 0.94) and
+  higher on shocked `ws_wide` (0.852 against 0.835). On the wide worlds a split that follows what producers can make
+  gains many units and gives up about 5 points of orders in full in calm worlds.
+- **Z is fixed at 0.95** (design.md R8). The pilot's replicate-against-replicate ratio of the world-mean full-order
+  share is never below 0.990, so 0.95 is well outside the noise.

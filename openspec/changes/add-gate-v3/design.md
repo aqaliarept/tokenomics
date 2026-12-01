@@ -851,6 +851,9 @@ the share of orders delivered in full is a guard**, as deaths and starvation are
   member, replicate against replicate on the pilot's worlds, falls below 0.95 of itself in more than a share q of the
   worlds, Z is lowered to that q-quantile. Z is fixed by the director after the pilot and before the screen, recorded
   in sizing.md and in the screen's parameters file, and is never changed after the screen's rows are seen.
+- **Z = 0.95, fixed by the director on 2026-12-01 after the pilot** (EXP-0148: over every replicated member and
+  cell the replicate-against-replicate ratio of the world-mean full-order share has minimum 0.990 and 5th percentile
+  0.995; both `k5_rf5` members pass at 0.990 to 1.009, the `entity_planner` members fail at 0.84 to 0.93).
 - **What it does not change.** The units clause, X and Y, the roster, the screen's jobs and costs. The clause is
   computed from the rows.
 - **Reads outside the gate** (the M6 drivers' guards): a later pre-registration adds the same guard in their form, the
