@@ -255,3 +255,23 @@ def test_the_environment_is_the_lock_not_what_is_installed(tree: Path) -> None:
     assert affected(tree) == every
     r = repo(tree)
     assert {Path(t).stem for t in S.affected_since(r, base, S.digests(r))} == every  # --since sees the lock too
+
+
+def test_a_stat_dirty_filtered_file_hashes_to_its_committed_blob(tree: Path) -> None:
+    """A file under a clean filter (as LFS) whose disk content is the smudged form and whose index stat is stale: it
+    hashes through the filter to the committed blob, so the digest equals a machine where the file is clean."""
+    _git(tree, "config", "filter.up.clean", "tr a-z A-Z")
+    _git(tree, "config", "filter.up.smudge", "cat")
+    (tree / ".gitattributes").write_text("experiments/EXP-0001-x/artifacts/*.json filter=up\n")
+    edit(tree, "experiments/EXP-0001-x/artifacts/f.json", "big content\n", commit=False)
+    _git(tree, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
+    _git(tree, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "filtered")
+    green_all(tree)
+    f = tree / "experiments/EXP-0001-x/artifacts/f.json"
+    f.write_text("big content\n")  # same content, new stat
+    import os
+    os.utime(f, (1, 1))
+    r = repo(tree)
+    committed = r.tracked()["experiments/EXP-0001-x/artifacts/f.json"]
+    assert S.current_blob(r, "experiments/EXP-0001-x/artifacts/f.json") == committed
+    assert affected(tree) == set()

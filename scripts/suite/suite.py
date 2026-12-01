@@ -54,6 +54,7 @@ class Repo:
     python: str = sys.executable
     _tracked: dict[str, str] | None = field(default=None, repr=False)
     _dirty: set[str] | None = field(default=None, repr=False)
+    _filtered: dict[str, str] | None = field(default=None, repr=False)
 
     @classmethod
     def default(cls) -> "Repo":
@@ -93,6 +94,15 @@ class Repo:
                         i += 1
         return self._dirty
 
+    def filtered_blobs(self) -> dict[str, str]:
+        """Dirty and untracked files hashed as git would store them (clean filters applied), one batch."""
+        if self._filtered is None:
+            paths = sorted(p for p in self.dirty() if (self.root / p).is_file())
+            out = subprocess.run(["git", "-C", str(self.root), "hash-object", "--stdin-paths"], input="\n".join(paths),
+                                 capture_output=True, text=True, check=True).stdout.split() if paths else []
+            self._filtered = dict(zip(paths, out))
+        return self._filtered
+
     def files(self) -> set[str]:
         return set(self.tracked()) | {p for p in self.dirty() if (self.root / p).is_file()}
 
@@ -112,10 +122,14 @@ def blob_id(data: bytes) -> str:
 
 
 def current_blob(repo: Repo, path: str) -> str | None:
-    """The git blob id of `path` as it is now: the index's when clean, else hashed from disk (None when absent)."""
+    """The git blob id of `path` as it is now: the index's when clean, else hashed from disk through git's clean
+    filters (`git hash-object --path`), as `git add` would store it: an LFS file whose content is on disk on one
+    machine and a pointer on another hashes to the same pointer blob on both (None when absent)."""
     if path in repo.dirty() or path not in repo.tracked():
         f = repo.root / path
-        return blob_id(f.read_bytes()) if f.is_file() else None
+        if not f.is_file():
+            return None
+        return repo.filtered_blobs().get(path) or blob_id(f.read_bytes())
     return repo.tracked()[path]
 
 
