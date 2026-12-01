@@ -8,3 +8,5 @@
   с аукциона со штрафом приема заказов и последующи их невыполнениеи".
 - 2026-12-01 (tool): "Единицы + ограничение по полным"; "Трудные миры решают".
 - 2026-12-01: "Давай пропосал".
+- 2026-12-01 (tool), the learning method: "B: планировщик-учитель (Recommended)". The option's text said that the
+  planner is written by hand and works only as a teacher, and that choosing it permits this.

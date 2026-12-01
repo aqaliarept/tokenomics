@@ -1,0 +1,15 @@
+# Sizing
+
+- **Local budget** (probed 2026-12-01): 2 cores, about 3.8 GB RAM, `/tmp` a 1.9 GB tmpfs (use `/var/tmp`). Code
+  tasks: ≤ 1 core, ≤ 1.5 GB, targeted tests and horizon-12 dry runs only. Anything over ~2 min runs on a worker.
+- **Tranche RB = 150 vCPU-h** (the director's decision, 2026-12-01). Per stage, estimates before any timing
+  (design.md D5): stage 1 15, stage 2 15, stage 3 50, stage 4 40, stage 5 15; 15 unassigned.
+- **Every run** has a timing step on real data first; its stop is 1.5 × that estimate, counted from the run's
+  start, inside its stage's share. A stop above 40 vCPU-h, or a stage that needs more than its share, goes to the
+  director before launch.
+- **Workers:** the largest dedicated x86 type that creates (`ccx53` → `ccx43` → `ccx33`); the full suite first on
+  the run's commit; a detached watchdog pulls and destroys on the exit marker.
+- **The linear programs:** EXP-0140's programs took seconds per episode at 12 producers and about 8 minutes at 42
+  on one core; the ceiling's and the planner's programs are timed before they are sized. The planner solves one
+  small program per cycle; if a cycle's solve at 42 producers makes an episode longer than 20 minutes, 42 is cut
+  from the teacher read and reported.

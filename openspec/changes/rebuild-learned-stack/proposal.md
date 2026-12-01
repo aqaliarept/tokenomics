@@ -1,7 +1,8 @@
 # Proposal: rebuild-learned-stack
 
-Status: **draft for the user's decision on the learning method** (design.md, "Options"). No task list and no spec
-delta yet: they follow the decision.
+Status: **the learning method is decided: option B, by the user on 2026-12-01** (asked with the tool; design.md D3
+and "Decision"). A hand-written optimiser is used as a training teacher only and never plays in the deployed stack.
+Tasks in tasks.md, tranche in sizing.md, ADR-0070.
 
 ## Why
 
@@ -37,7 +38,8 @@ A learned stack with no hand-written code at run time, rebuilt for the new rules
 - **Ordering agent:** where each order goes and whether it is split.
 - **Measured** on the gate's v3 set (hard worlds decide: units against the hindsight baseline, the full-order guard,
   no regression on the standard worlds, the side-effect guards) and then once on the reserved fresh worlds.
-- **The learning method** is the user's decision; design.md lays out the options with their evidence.
+- **The learning method** is option B (the user, 2026-12-01): imitation, the hindsight plan ceiling, the
+  visible-demand planner as the teacher, then RL for the accept turn.
 
 ## Not in this change
 
@@ -48,5 +50,5 @@ finished-goods stock, a lifetime chosen per order): the user's later steps. Fold
 
 - New training code and feature use under `tokenomics/tokenomics/train/`; a new reward term in the env layer; ADRs
   for the method and the reward.
-- A new tranche, proposed 150 vCPU-h (the director's to manage), with a stop per stage.
+- A new tranche, RB = 150 vCPU-h (the director's decision, sizing.md), with a stop per stage.
 - Depends on add-gate-v3 being frozen for the final measurement; the first stages do not wait for it.

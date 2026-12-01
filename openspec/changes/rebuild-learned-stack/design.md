@@ -8,8 +8,8 @@ EXP-0149 (the new rules and the gate's new worlds), ADR-0062 / 0067 / 0068 / 006
 ## D1. What success means
 
 1. **Stage target, parity:** the rebuilt stack is not below the strongest hand-written stack under the new rules on
-   the gate's development worlds, within the noise floor, with no guard worse. (The user's rule of 2026-11-06:
-   parity with the best hand-written completion, by agents trained by themselves.)
+   the rebuild's validation worlds (D7), within the noise floor, with no guard worse. (The user's rule of
+   2026-11-06: parity with the best hand-written completion, by agents trained by themselves.)
 2. **Final target, the gate:** the rebuilt stack passes gate v3 as frozen: units above the hindsight baseline by the
    margins on the hard worlds (1.05 calm, 1.10 shocked), `full_orders` at Z = 0.95, `no_regression` at G = 0.98 on
    the standard worlds, the side-effect guards; then one read on the reserved fresh worlds (`m6-fund-v1`).
@@ -80,7 +80,13 @@ Only B.2, at 12 producers: about 10 to 15 vCPU-h. It decides between A and B wit
 - **More score-function variants with a critic.** A critic cuts noise; the audit found the signal missing, not noisy
   (DIAGNOSTICS 39, EXP-0132).
 
-### The director's recommendation
+### Decision (the user, 2026-12-01)
+
+Asked with the tool, the user chose **option B**. Choosing it accepts a hand-written optimiser (the visible-demand
+planner) as a training teacher under the rule of 2026-11-06: it labels decisions, it is played as a stack only to
+measure it, and it never runs in the deployed stack. ADR-0070 records the decision.
+
+### The director's recommendation (as given before the decision)
 
 **Option B, in this order: imitation, the ceiling read, then the visible-demand teacher if the ceiling shows room in
 input buying, and RL for acceptance.** The ceiling read is the first thing bought either way, and it can stop the
@@ -101,7 +107,7 @@ planner path cheaply.
 
 | stage | what | check before the next stage | estimate, vCPU-h |
 |---|---|---|---:|
-| 1 | imitation of the two strongest hand-written stacks, new heads and `v5` inputs wired | parity on development gate worlds (D1.1) | 15 |
+| 1 | imitation of the two strongest hand-written stacks, new heads and `v5` inputs wired | `faithful` on the validation worlds (D8.1) | 15 |
 | 2 | the hindsight plan ceiling at 12 producers | room above the hindsight baseline per kind of decision | 15 |
 | 3 | the visible-demand teacher and DAgger (option B) or the signal check under the new rules (option A) | the trained stack beats stage 1 beyond the noise floor on training-family worlds | 40 to 60 |
 | 4 | RL for the accept turn with the penalty | a signal check first; then a pilot | 40 |
@@ -119,3 +125,82 @@ one is proposed (the root-cause rule).
 - **42 producers.** Planner labels are a 12-producer method first; transfer to 42 rests on the topology-agnostic
   network, as F40's gains did (EXP-0137).
 - **The acceptance term can be gamed** by declining; D4 ties it to delivered units and the gate measures the rest.
+
+## D7. Worlds of the rebuild
+
+- **Rules of every world:** `fund_mechanism = spend_cutoff`, `partial_delivery = by_part`, TTL 2, horizon 100 at
+  both sizes (the gate's).
+- **Training list T:** fresh draws of the gate's families on streams of their own (atlas name `rb-train-v1`):
+  `ws_loaded` at 12 and 42 producers, `ws_wide` at 42, `sparse_wide` at 12 and 42. Not filtered: easy and hard draws
+  both train. Every draw passes `training_reserved_union()`.
+- **Validation list V:** streams of their own (`rb-valid-v1`). Hard-family draws kept by the pre-screen's rule (both
+  selection members survive, the better fill in [0.50, 0.93 calm / 0.88 shocked)) and standard-family draws as drawn.
+  Targets: at 12 producers 24 hard worlds (16 calm, 8 shocked) and 8 standard; at 42 producers 12 hard (6
+  `ws_loaded`, 6 `ws_wide`; 8 calm, 4 shocked) and 4 standard; 2 episodes per world. V's seeds enter the newest
+  reserved tier (source `rb_validation`), so no training draw can touch them.
+- **Every stage check reads V.** The gate's worlds, development and sealed, are never trained on and are read only
+  in stage 5. V is read by several checks; the final verdict is therefore the gate's and the fresh worlds', never V's.
+- **Reference members** (what "the strongest hand-written stack" means in a check): `k5_rf5` × `makeable_split` and
+  `k5_rf5` × `makeable_weighted_whole`; per world-episode the reference R is the larger units of the two. After
+  add-gate-v3 7.1 every member that sets the hindsight baseline on at least 5% of the development world-episodes of
+  a size joins the reference members of that size, from then on.
+
+## D8. The pre-registered checks
+
+Every reading is frozen in a pre-registration before its run (as the M6 reads), with the paired rule of EXP-0137:
+per world the difference of mean units, the mean over worlds, the noise floor 3 SE; guards against the compared
+stack: deaths, run-down, starvation, and the full-order share (worse when the paired difference is below −3 SE).
+12 producers decide; 42 producers are reported unless a check says otherwise.
+
+1. **Stage 1, imitation.** Two imitated stacks: `rb_imit_split` (teacher `k5_rf5` × `makeable_split`, the orderer's
+   scores decoded as a split) and `rb_imit_whole` (teacher `k5_rf5` × MWWk, decoded whole by the keyed draw). Each is
+   `faithful` when its difference to its own teacher is not below −3 SE at 12 and at 42 and no guard is worse. Both
+   read the market view (`v5`); a stack that is not `faithful` is diagnosed against the same imitation on `v4`
+   inputs before anything else.
+2. **Stage 2, the hindsight plan ceiling.** One linear program per episode with perfect information, on V's hard
+   worlds at 12 producers (first episode per world). A nested chain from the reference's realised play to free
+   decisions, each bound an upper bound of the one before: `C_accept` (which accepted work is done, routing and
+   inputs as realised), `C_route` (plus the routing and split of consumer orders), `C_buy` (plus input buying;
+   investments as realised), `C_all` (plus investments). Valid only when every program is optimal, the chain nests
+   (R ≤ C_accept ≤ C_route ≤ C_buy ≤ C_all) and C_all is not below any played member's units. Reading per regime on
+   the pooled ratios to R against the gate's margins (1.05 calm, 1.10 shocked):
+   - `attainable`: C_buy / R reaches the margin in both regimes;
+   - `investment_needed`: C_all / R does, C_buy / R does not;
+   - `out_of_reach`: C_all / R is below the margin in a regime. This goes to the user: the gate's margins would ask
+     for more than a planner with hindsight delivers.
+   The increments of the chain say which kind of decision holds the room. The ceiling knows the future demand and
+   the shocks, relaxes whole sub-orders to divisible flows and ignores the auction: it is an upper reference, not a
+   ceiling for a policy. At 42 producers it is reported on a few episodes of each hard family if the timing allows.
+3. **Stage 3a, the teacher read.** The visible-demand planner plays as a stack (`rb_teacher`) through the agents'
+   own actions: the routing and split of consumer and input orders, input quantities, accept bits and priorities
+   under producer turns; investment gates as `k5_rf5` sets them. Planning horizon = order lifetime + recipe depth.
+   `teacher_ahead` when its difference to R is above 3 SE at 12 and its deaths are not worse; `teacher_level`;
+   `teacher_short`. **Only `teacher_ahead` licenses 3b.** Anything else is diagnosed against the ceiling's chain
+   (which step the mechanism does not let the planner take) before another teacher is proposed.
+4. **Stage 3b, DAgger.** The stage-1 stack with the better units drives; the teacher labels the states it reaches;
+   heads trained: input quantities, the fund turn's split where the domain lets a policy set it, accept bits and
+   priorities, the orderer. `rb_dagger` is `better` when its difference to the stage-1 stack it started from is above
+   3 SE at 12 with no guard worse; its closure of the gap to `rb_teacher` is reported.
+5. **Stage 4, the accept turn.** First a signal check on the stack the stage starts from (`rb_dagger`, or the
+   stage-1 stack if stage 3 stopped): the accept head's gradient of the acceptance term, same-seed siblings, split
+   halves, `reproducible` by `m6_power.detection`'s null as in EXP-0138. No training without it. Then a pilot of
+   critic-free RL on the accept head only; `rb_accept` is `better` by the same rule, with the full-order guard. The
+   weight c is fixed before the signal check from recorded episodes of the two reference members (D4).
+6. **Stage 5, the gate.** The best stack that passed its check, on gate v3's development split once the set is
+   frozen. The gate's verdict is the result. The fresh worlds follow in a change of their own.
+
+A check that fails stops its stage. The cause is diagnosed with evidence and written down before the next step is
+proposed (CLAUDE.md, "Root cause before next strategy").
+
+## D9. Code rules
+
+- No code that a pre-registration with data pins is edited: the rebuild lives in new modules and imports the
+  rest (`train/m6_gnn.py`'s `producer_features`, `m6_imitation.py`, `m6_onpolicy.py`, `env/potential.py`,
+  `System.__init__`, `start_ordering`, `build_system` and the routing tracer are pinned). A pin that would have to be
+  retired goes to the director first.
+- The planner and the ceiling live in `eval/` (they read the system; they are never a policy of the deployed stack);
+  the linear programs use scipy HiGHS through the `lp` extra, as `eval/slack_trace.py` does.
+- A change of what an agent may decide (an action or a turn the domain does not offer today, for example the fund
+  turn's split under the budget-first fund) is an ADR and goes to the director before coding; if it changes a world
+  rule it goes to the user.
+- Real runs on a Hetzner x86 worker, one architecture for every compared row.
