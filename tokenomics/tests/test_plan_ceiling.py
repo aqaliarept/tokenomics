@@ -205,6 +205,110 @@ def test_the_reference_members_are_k5_rf5x_and_the_random_producer_at_42() -> No
         d = next(x for x in rb.draws(rb.VALID_ATLAS, fam, size, "calm") if x.candidate is not None)
         e = rb.entry(rb.VALID_ATLAS, fam, size, "calm", d)
         js = r.jobs([e])
-        assert {j["subject"] for j in js} == set(r.members_for(size)) and len(js) == len(r.members_for(size))
-        assert {(j["replicate"], j["episode"]) for j in js} == {(0, e.episode_seeds[0])}
+        assert len(js) == 1 and js[0]["episode"] == e.episode_seeds[0]  # ruling 20: one job per world-episode
+        ms = js[0]["members"]
+        assert {j["subject"] for j in ms} == set(r.members_for(size)) and len(ms) == len(r.members_for(size))
+        assert {(j["replicate"], j["episode"]) for j in ms} == {(0, e.episode_seeds[0])}
+        assert js[0]["chain"] == ("all" if size == 12 else "reference")
+        assert [j["episode"] for j in r.jobs([e], 2)] == list(e.episode_seeds[:2])
     assert r.members_for(42) == r.MEMBERS + ("random/makeable_split",)
+
+
+# --- ruling 20 (after EXP-0156 attempt 1) ---
+
+
+def test_the_run_order_puts_12_first_and_ws_wide_first_at_42() -> None:
+    from tokenomics.eval import plan_ceiling_read as r
+
+    js = [{"size": 42, "family": "ws_loaded", "world": "a"}, {"size": 42, "family": "ws_wide", "world": "b"},
+          {"size": 12, "family": "ws_loaded", "world": "c"}, {"size": 12, "family": "ws_loaded", "world": "d"}]
+    assert [j["world"] for j in r.run_order(js)] == ["c", "d", "b", "a"]
+
+
+def _timing(**price: float) -> dict:
+    return {"load_factor": 1.5, "price_s": {"12/ws_loaded": 40.0, "42/ws_loaded": 700.0, "42/ws_wide": 1600.0, **price}}
+
+
+def test_the_size_rule_prices_by_family_and_picks_the_cheapest_type() -> None:
+    """Each job priced by its family and size; wall = max(longest, sum / vCPU) x the load factor + setup; billed =
+    wall x vCPU; the type with the least billed vCPU-h."""
+    from tokenomics.eval import plan_ceiling_read as r
+
+    counts = {"12/ws_loaded/calm": 16, "42/ws_loaded/calm": 2, "42/ws_wide/calm": 2, "42/ws_wide/shocked": 2}
+    plan = r.size_plan(_timing(), counts, 0.0)
+    total = 16 * 40 + 2 * 700 + 4 * 1600
+    want = {t: (max(1600, total / v) * 1.5 + r.SETUP_S) * v / 3600 for t, v in r.CCX_TYPES.items()}
+    t = min(want, key=want.get)
+    assert plan["type"] == t and plan["estimate_vcpu_h"] == pytest.approx(want[t]) and plan["cuts"] == []
+    assert plan["run"] and plan["workers"] == r.CCX_TYPES[t]
+
+
+def test_the_cuts_follow_ruling_20_and_never_touch_12() -> None:
+    from tokenomics.eval import plan_ceiling_read as r
+
+    counts = {"12/ws_loaded/calm": 16, "42/ws_loaded/calm": 2, "42/ws_wide/calm": 2, "42/ws_wide/shocked": 2}
+    assert r.cut_counts(counts, ["42:ws_wide:one_per_regime"], 1) == {
+        "12/ws_loaded/calm": 16, "42/ws_loaded/calm": 2, "42/ws_wide/calm": 1, "42/ws_wide/shocked": 1}
+    assert r.cut_counts(counts, ["42:ws_wide:one_per_regime", "42:ws_wide"], 1) == {
+        "12/ws_loaded/calm": 16, "42/ws_loaded/calm": 2}
+    assert r.cut_counts(counts, list(r.CUT_ORDER), 1) == {"12/ws_loaded/calm": 16}
+    huge = r.size_plan(_timing(**{"42/ws_wide": 60000.0}), counts, 0.0)
+    assert huge["cuts"][:2] == ["42:ws_wide:one_per_regime", "42:ws_wide"] and "12/ws_loaded/calm" in huge["counts"]
+    never = r.size_plan(_timing(**{"12/ws_loaded": 10 ** 6}), counts, 0.0)
+    assert never["cuts"] == list(r.CUT_ORDER) and never["counts"] == {"12/ws_loaded/calm": 16} and not never["run"]
+
+    class E:
+        def __init__(self, size: int, family: str, regime: str, i: str) -> None:
+            self.size, self.family, self.regime, self.id = size, family, regime, i
+
+    es = [E(12, "ws_loaded", "calm", "a"), E(42, "ws_wide", "calm", "b"), E(42, "ws_wide", "calm", "c"),
+          E(42, "ws_loaded", "calm", "d")]
+    assert [e.id for e in r.plan_entries(es, ["42:ws_wide:one_per_regime"])] == ["a", "b", "d"]
+    assert [e.id for e in r.plan_entries(es, ["42"])] == ["a"]
+
+
+def test_at_42_only_the_member_that_sets_r_has_a_chain() -> None:
+    """Rows of the other members carry units and digests without bounds; the member that sets R must have a chain."""
+    from tokenomics.eval import plan_ceiling_read as r
+
+    m1, m2, m3 = r.members_for(42)
+    rows = [{**_row("w", m1, "calm", 100, _b(100, 100, 120, 130)), "size": 42, "chain": True},
+            {**_row("w", m2, "calm", 90, None), "size": 42, "chain": False},
+            {**_row("w", m3, "calm", 80, None), "size": 42, "chain": False}]
+    doc = r.reading(rows)
+    assert doc["status"] == "valid" and doc["sizes"]["42"]["deciding"] is False
+    rows[1]["units"] = 110
+    assert r.reading(rows)["status"] == "invalid"  # the member that sets R has no chain
+
+
+def test_the_panel_lists_the_development_shocked_ws_loaded_gate_worlds(tmp_path) -> None:
+    from tokenomics.eval import plan_ceiling_read as r
+    from tokenomics.eval.registry import build_worlds_v3, save_registry
+
+    reg = build_worlds_v3()
+    path = tmp_path / "worlds.json"
+    save_registry(reg, path)
+    doc = r.panel_list(path)
+    want = [e for e in reg.entries if (e.split, e.status, e.family, e.regime)
+            == ("development", "gate", "ws_loaded", "shocked")]
+    assert [w["id"] for w in doc["worlds"]] == [e.id for e in want] and want
+    assert doc["episodes_per_world"] == 3 and doc["dry_run"] is False
+    assert all(w["fund_mechanism"] == reg.fund_mechanism and w["partial_delivery"] == reg.partial_delivery
+               for w in doc["worlds"])
+    (tmp_path / "panel.json").write_text(__import__("json").dumps(doc))
+    es = r._entries(tmp_path / "panel.json", [12, 42])
+    assert r.episodes_per_world(tmp_path / "panel.json") == 3
+    assert {j["episode"] for j in r.jobs(es[:1], 3)} == set(es[0].episode_seeds[:3])
+
+
+def test_the_combined_reading_takes_calm_from_v_and_shocked_from_the_panel() -> None:
+    from tokenomics.eval import plan_ceiling_read as r
+
+    m1, m2 = r.MEMBERS
+    v = [_row("v1", m1, "calm", 100, _b(100, 100, 106, 106)), _row("v1", m2, "calm", 90, _b(90, 90, 90, 90)),
+         _row("vs", m1, "shocked", 100, _b(100, 100, 100, 100)), _row("vs", m2, "shocked", 1, _b(1, 1, 1, 1))]
+    p = [_row("p1", m1, "shocked", 100, _b(100, 100, 111, 112)), _row("p1", m2, "shocked", 50, _b(50, 50, 50, 60)),
+         _row("pc", m1, "calm", 100, _b(100, 100, 100, 100)), _row("pc", m2, "calm", 1, _b(1, 1, 1, 1))]
+    doc = r.combined_reading(v, p, {"calm": "V", "shocked": "panel"})
+    assert doc["reading"] == r.ATTAINABLE and doc["sources"] == {"calm": "V", "shocked": "panel"}
+    assert doc["rests_on"] == {"12": {"calm": 1, "shocked": 1}}

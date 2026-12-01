@@ -6,14 +6,29 @@
   "C_buy",
   "C_all"
  ],
- "code_fingerprints": {
-  "jobs": "bd64b12e67d45518f304551596fd68903aeb4d379fffff3a84dd74e86b83a36b",
-  "observer_base": "405fe9a3c6e761cc80b646e335200cfb1eed448fbea43d16d5b9353413d555f1",
-  "programs": "86b037781e461bbcef194bf28619b76e996932d8f5655ea816a1a2541138f2bd",
-  "reading": "450bb1c519dd4929772b0a3a7ed5e74a472c2987159088bca0d5dd1039c30808",
-  "recompute": "66cca733732978f17564291dadb77d2cff23cb6a4564536078c1ce7188b0dd9e",
-  "size_rule": "dd7e8f00cc592c2e4d0a23b23ea859310ec98a348e6ff330a5ddb5e344010539"
+ "ccx_types": {
+  "ccx13": 2,
+  "ccx23": 4,
+  "ccx33": 8,
+  "ccx43": 16,
+  "ccx53": 32,
+  "ccx63": 48
  },
+ "code_fingerprints": {
+  "jobs": "c33d284f084f61512ebd919f8a73a5c7fe14a8be3e8033412b159c168eff2175",
+  "observer_base": "405fe9a3c6e761cc80b646e335200cfb1eed448fbea43d16d5b9353413d555f1",
+  "panel": "ca35cb56b4adf7a0d8c323f868b963a15ce1291cb1d03a7c220cbea9cbf0a1a7",
+  "programs": "86b037781e461bbcef194bf28619b76e996932d8f5655ea816a1a2541138f2bd",
+  "reading": "b9d796475d341ae5434025e637b70ae9201d6dd68e473272ebfb337bc9128e1c",
+  "recompute": "c176f544b06a33da319fe1cae4a9a418fd8f4b1da292ee849897e69b1113c61c",
+  "size_rule": "d1d4e1ee76f6704ad6ff4e87e8dab38f8177dee135eb0de7e6ed1e7eaff9aced",
+  "timing": "a0421d90ec17d1544988d9da96dd22cffee00410ba7a67934d52fffeb615fe77"
+ },
+ "cut_order": [
+  "42:ws_wide:one_per_regime",
+  "42:ws_wide",
+  "42"
+ ],
  "deciding_chain": [
   "C_accept",
   "C_route",
@@ -44,6 +59,18 @@
   ]
  },
  "nest_tol": 1e-06,
+ "panel": {
+  "family": "ws_loaded",
+  "regime": "shocked",
+  "split": "development",
+  "status": "gate"
+ },
+ "panel_episodes": 3,
+ "refrozen": {
+  "previous_sha256": "913160616b2f6a0a78628f9205d493bd7ac4661207dd8a843828ec432d4c74bd",
+  "reason": "rebuild-learned-stack ruling 20 after EXP-0156 attempt 1 (stopped at its own stop; no reading)"
+ },
+ "setup_s": 145,
  "size_decides": 12,
  "solver": "highs-ipm",
  "stage_share_vcpu_h": 15.0,
