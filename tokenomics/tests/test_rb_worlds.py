@@ -137,3 +137,20 @@ def test_t_and_v_avoid_the_v3_draft_registrys_seeds(tmp_path: Path) -> None:
         rb.train_list({12: {"ws_loaded": (1, 0)}}, reserved=seeds)
     with pytest.raises(ValueError, match="is not the v3 draft"):
         rb.draft_registry_seeds(fake)
+
+
+def test_mode_valid_writes_its_exit_marker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The 1.1 review: `--mode valid` leaves `valid.exit` beside --out, 0 on success, 2 on a refusal, 1 on an
+    uncaught error."""
+    out = tmp_path / "sel"
+    assert _select(out, lambda i, m: (0.80, False)) == 0
+    args = ["--mode", "valid", "--selection", str(out / rb.SELECTION_FILE), "--out", str(tmp_path / "v" / "valid.json")]
+    (tmp_path / "v").mkdir()
+    assert rb.main(args) == 2  # a dry selection without --allow-dry-run-selection
+    assert json.loads((tmp_path / "v" / "valid.exit").read_text())["exit_code"] == 2
+    assert rb.main([*args, "--allow-dry-run-selection"]) == 0
+    assert json.loads((tmp_path / "v" / "valid.exit").read_text())["exit_code"] == 0
+    monkeypatch.setattr(rb, "write_valid", lambda *a, **k: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        rb.main([*args, "--allow-dry-run-selection"])
+    assert json.loads((tmp_path / "v" / "valid.exit").read_text())["exit_code"] == 1

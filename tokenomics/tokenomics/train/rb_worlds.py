@@ -522,14 +522,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--out")
     ap.add_argument("--allow-dry-run-selection", action="store_true")
     a = ap.parse_args(argv)
-    if a.mode == "valid":
+    if a.mode == "valid":  # the marker `valid.exit` sits beside --out (the 1.1 review)
         if not a.selection or not a.out:
+            _exit_marker(Path(a.out).parent if a.out else None, "valid", 2, "--mode valid needs --selection and --out")
             ap.error("--mode valid needs --selection and --out")
+        where = Path(a.out).parent
         try:
             print(write_valid(Path(a.selection), Path(a.out), allow_dry_run=a.allow_dry_run_selection))
         except ValueError as exc:
             print(f"[rb_worlds] refused: {exc}", file=sys.stderr)
+            _exit_marker(where, "valid", 2, str(exc))
             return 2
+        except Exception:  # noqa: BLE001 - the watchdog needs a marker
+            _exit_marker(where, "valid", 1, traceback.format_exc()[-2000:])
+            raise
+        _exit_marker(where, "valid", 0)
         return 0
     if not a.out_dir:
         ap.error("--mode select needs --out-dir")
