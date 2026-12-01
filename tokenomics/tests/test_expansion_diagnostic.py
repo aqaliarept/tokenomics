@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from tokenomics.eval import baselines as bl
-from tokenomics.eval import inventory_ablation as ia
+from tokenomics.eval import expansion_diagnostic as ia
 
 
 def test_the_forced_producer_sets_only_the_expansion_gate(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -17,9 +17,11 @@ Worlds: every development gate world of the v3 draft (EXP-0150's) at 12 and 42 p
 Rows are the gate's (`gate_cli.run_job`): units, ordered / fulfilled units, orders placed / in full, deaths,
 r_start / r_end (run-down), per-consumer fill (starvation), held units per cycle, investment rejection rate.
 `summary.json` per size, family, regime and router: both arms' means and the paired per-world difference of units
-(3 SE). A diagnostic, not a reading. Resumable on the same `--out-dir` (`episodes.csv`, `spec.json` pins); `run.exit`.
+(3 SE); per world both arms' means per router, and on gate worlds the keep band of the pre-screen (`prescreen.FLOOR` /
+`LINES`) judged with each arm (best fill of its two routers, both alive); the run-down and starvation lines X / Y it
+counts against are named (`lines`). A diagnostic, not a reading (add-gate-v3 16.1, R10 ruling 2). Resumable on the same `--out-dir` (`episodes.csv`, `spec.json` pins); `run.exit`.
 
-Usage (from tokenomics/): python -m tokenomics.eval.inventory_ablation --workers N --source-commit C --out-dir D
+Usage (from tokenomics/): python -m tokenomics.eval.expansion_diagnostic --workers N --source-commit C --out-dir D
 Dry run: --dry-run --horizon 12 --max-worlds 1 --episodes 1 --replicates 1
 """
 
@@ -39,8 +41,8 @@ from typing import Any
 
 import numpy as np
 
-DRIVER = "tokenomics.eval.inventory_ablation"
-FORMAT = "inventory-ablation-v1"
+DRIVER = "tokenomics.eval.expansion_diagnostic"
+FORMAT = "expansion-diagnostic-v1"
 K5 = "entity_planner_buyahead_k5_rf5"
 FORCED = "diag_k5_exp"
 ROUTERS = ("makeable_split", "makeable_weighted_whole")
@@ -111,7 +113,7 @@ def roster(replicates: int | None = None) -> Any:
 
     draft = load_roster(ROSTER)
     members = tuple(RosterMember(p, o, contract_for(K5, o), is_stochastic(K5, o)) for p in (K5, FORCED) for o in ROUTERS)
-    return Roster(name="inventory-ablation", replicates=replicates or draft.replicates, members=members)
+    return Roster(name="expansion-diagnostic", replicates=replicates or draft.replicates, members=members)
 
 
 def _f(x: Any) -> float | None:
@@ -144,7 +146,7 @@ def summary(rows: Sequence[Any]) -> dict[str, Any]:
         for k, v in vals.items():
             cells.setdefault(key, {}).setdefault(arm, {}).setdefault(k, []).append(v)
         units.setdefault(key, {}).setdefault(arm, {}).setdefault(r.world, []).append(float(r.units))
-    out = {}
+    out: dict[str, Any] = {}
     for key in sorted(cells):
         arms = {arm: {k: fmean(v) for k, v in m.items()} | {"rows": len(m["units"])} for arm, m in cells[key].items()}
         u = units[key]
@@ -153,7 +155,59 @@ def summary(rows: Sequence[Any]) -> dict[str, Any]:
         se = (float(np.std(diffs, ddof=1)) / math.sqrt(len(diffs))) if len(diffs) > 1 else None
         out["/".join(map(str, key))] = arms | {"units_diff": {"mean": fmean(diffs) if diffs else None, "se": se,
                                                               "worlds": len(diffs)}}
-    return {"format": FORMAT, "note": "a diagnostic, not a reading", "cells": out}
+    return {"format": FORMAT, "note": "a diagnostic, not a reading", "cells": out, "worlds": per_world(rows),
+            "lines": lines()}
+
+
+def lines() -> dict[str, Any]:
+    """The lines the summary counts against, named: run-down X and starvation Y (`order_es_worlds`, the packaged v2
+    side-effect parameters, as `order_es_validate.row_flags` reads them) and the pre-screen's keep band."""
+    from ..train import order_es_worlds as ow
+    from .prescreen import FLOOR, LINES
+
+    return {"run_down_x": ow.X_RUNDOWN, "starvation_y": ow.Y_STARVATION,
+            "side_effect_params": ow.SIDE_EFFECT_PARAMS.name,
+            "keep_band": {"fill_floor": FLOOR, "line": dict(LINES)}}
+
+
+def per_world(rows: Sequence[Any]) -> dict[str, Any]:
+    """Per world: each arm x router's means (units, fill, full-order share, deaths, run-down share, held units per
+    cycle); the leading arm x router by units; on gate worlds the keep band judged with each arm (best fill of its two
+    routers: `inside` [0.50, line), `above`, `below`, or `death` when a router of that arm died in any episode)."""
+    from ..train.order_es_validate import row_flags
+    from .gate import row_to_dict
+    from .prescreen import FLOOR, LINES
+
+    acc: dict[str, dict[str, dict[str, list[float]]]] = {}
+    for r in rows:
+        d = row_to_dict(r)
+        dead, rundown, _ = row_flags(d)
+        placed = _f(d.get("orders_placed")) or 0.0
+        vals = {"units": float(r.units),
+                "fill": (r.fulfilled_units or 0.0) / r.ordered_units if r.ordered_units else 0.0,
+                "full_order_share": (_f(d.get("orders_full")) or 0.0) / placed if placed else 0.0,
+                "deaths": float(dead), "rundown_share": float(rundown),
+                "held_units_per_cycle": _f(d.get("holding_units_per_cycle")) or 0.0}
+        for k, v in vals.items():
+            acc.setdefault(r.world, {}).setdefault(r.subject, {}).setdefault(k, []).append(v)
+    out: dict[str, Any] = {}
+    for w in sorted(acc):
+        e = registry_entry(w)
+        means = {m: {k: fmean(v) for k, v in d.items()} for m, d in sorted(acc[w].items())}
+        doc: dict[str, Any] = {"size": e.size, "family": e.family, "regime": e.regime, "status": e.status,
+                               "members": means, "leading": max(means, key=lambda m: (means[m]["units"], m))}
+        if e.status == "gate":
+            band = {}
+            for arm, prod in (("as_is", K5), ("forced", FORCED)):
+                ms = [means[f"{prod}/{o}"] for o in ROUTERS if f"{prod}/{o}" in means]
+                if not ms:
+                    continue
+                best = max(m["fill"] for m in ms)
+                band[arm] = {"best_fill": best, "band": "death" if any(m["deaths"] > 0 for m in ms) else
+                             "below" if best < FLOOR else "above" if best >= LINES[e.regime] else "inside"}
+            doc["keep_band"] = band
+        out[w] = doc
+    return out
 
 
 _REG: dict[str, Any] = {}
@@ -205,7 +259,7 @@ def run(out: Path, *, workers: int, horizon: int, source_commit: str | None, dry
     episodes_csv = out / "episodes.csv"
     done = g.read_rows(episodes_csv) if episodes_csv.exists() and episodes_csv.stat().st_size else []
     keys = {g.job_key(j["world"], j["episode"], j["subject"], j["replicate"]) for j in js}
-    log(f"[inventory_ablation] {len(ws)} worlds, {len(js)} jobs, {len(done)} done")
+    log(f"[expansion_diagnostic] {len(ws)} worlds, {len(js)} jobs, {len(done)} done")
     g._execute(out, spec, done, js, keys, workers, (horizon, None, None), run_job, log)
     if read_failures(out):
         spec["status"] = g.INVALID
@@ -224,7 +278,7 @@ def _exit(out: Path | None, code: int, error: str = "") -> None:
         return
     out.mkdir(parents=True, exist_ok=True)
     tmp = out / "run.exit.tmp"
-    tmp.write_text(json.dumps({"format": "inventory-ablation-exit-v1", "exit_code": code, "error": error,
+    tmp.write_text(json.dumps({"format": "expansion-diagnostic-exit-v1", "exit_code": code, "error": error,
                                "host": platform.node(), "time": datetime.now(timezone.utc).isoformat()}) + "\n")
     tmp.replace(out / "run.exit")
 
@@ -245,7 +299,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         code = run(out, workers=a.workers, horizon=a.horizon, source_commit=a.source_commit, dry_run=a.dry_run,
                    max_worlds=a.max_worlds, episodes=a.episodes, replicates=a.replicates)
     except ValueError as exc:
-        print(f"[inventory_ablation] refused: {exc}", file=sys.stderr)
+        print(f"[expansion_diagnostic] refused: {exc}", file=sys.stderr)
         _exit(out, 2, str(exc))
         return 2
     except Exception:  # noqa: BLE001 - the watchdog needs a marker
