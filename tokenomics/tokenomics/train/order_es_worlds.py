@@ -347,13 +347,17 @@ def post_v29_reserved_seeds() -> dict[str, set[int]]:
     only. `every_reserved_seeds` / `training_reserved_union` include it. `m6_fund`: every `m6-fund-v1` pool draw with
     its `m6-fund-screen` and `m6-fund-read` episode seeds, and the `m6-fund-v1-timing` LHS with its `m6-fund-timing`
     episode seeds. `gate_v3_prescreen` (add-gate-v3 R9 ruling 3): every pool draw of gate v3's pre-screen streams,
-    kept or not, with its selection episode seeds (`eval.prescreen.reserved_seeds`)."""
+    kept or not, with its selection episode seeds (`eval.prescreen.reserved_seeds`). `rb_validation`
+    (rebuild-learned-stack D7): every pool draw of the rebuild's validation streams, kept or not, with its selection
+    and validation episode seeds (`train.rb_worlds.valid_reserved_seeds`)."""
     from ..eval.prescreen import RESERVED_SOURCE as PRESCREEN_SOURCE
     from ..eval.prescreen import reserved_seeds as prescreen_seeds
     from .m6_fund_confirm import RESERVED_SOURCE as FUND_SOURCE
     from .m6_fund_confirm import fund_read_seeds
+    from .rb_worlds import RESERVED_SOURCE as RB_SOURCE
+    from .rb_worlds import valid_reserved_seeds
 
-    return {FUND_SOURCE: fund_read_seeds(), PRESCREEN_SOURCE: prescreen_seeds()}
+    return {FUND_SOURCE: fund_read_seeds(), PRESCREEN_SOURCE: prescreen_seeds(), RB_SOURCE: valid_reserved_seeds()}
 
 
 def every_reserved_seeds() -> dict[str, set[int]]:
