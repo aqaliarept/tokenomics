@@ -68,7 +68,7 @@ STOP_FACTOR = 1.5
 SETUP_S = 145
 ATTAINABLE, INVESTMENT_NEEDED, OUT_OF_REACH = "attainable", "investment_needed", "out_of_reach"
 PREREG = Path(__file__).resolve().parents[1] / "train" / "registry" / "rb_prereg_ceiling_v1.json"
-PREREG_SHA256 = "ba96281d91be99ee8cbc7a7718b3a359403159ccf7426bf6bbd152257a395c5b"  # rb_prereg_ceiling_v1.json
+PREREG_SHA256 = "5e61b11b145d10e5811c5928b1b8cb3ac0979b3169a2d4fef574c3ed4abb11d6"  # rb_prereg_ceiling_v1.json
 
 
 # --- jobs ---
@@ -444,7 +444,7 @@ def freeze() -> str:
 
 CCX_TYPES = {"ccx13": 2, "ccx23": 4, "ccx33": 8, "ccx43": 16, "ccx53": 32, "ccx63": 48}  # dedicated x86 types, vCPU
 CCX_RAM_GB = {"ccx13": 8, "ccx23": 16, "ccx33": 32, "ccx43": 64, "ccx53": 128, "ccx63": 192}
-RAM_MARGIN = 0.8  # the superviser (2026-12-01): parallel jobs' peak memory within 80% of the type's RAM
+RAM_MARGIN = 0.85  # 2.2 review: parallel jobs' peak memory within 85% of the type's RAM
 CUT_ORDER = ("42:ws_wide:one_per_regime", "42:ws_wide", "42")  # ruling 20; the 12-producer part is never cut
 
 
@@ -468,14 +468,16 @@ def cut_counts(counts: Mapping[str, int], cuts: Sequence[str], per_world: int) -
     return out
 
 
-def size_plan(timing: Mapping[str, Any], counts: Mapping[str, int], billed: float, per_world: int = 1) -> dict:
+def size_plan(timing: Mapping[str, Any], counts: Mapping[str, int], billed: float, per_world: int = 1,
+              max_vcpu: int | None = None) -> dict:
     """Arithmetic only (ruling 20): each job priced by its family and size (`timing["price_s"]["size/family"]`, the
     timed job's wall seconds alone), wall = max(longest job, sum of prices / workers) x the measured load factor +
     setup, billed = wall x vCPU / 3600 on each dedicated type, the type with the least billed vCPU-h chosen; runs if
     1.5 x estimate fits stage 2's share less what it has billed, else the cuts in order until it does; 12 is never
     cut. Memory bound (the superviser, 2026-12-01): on each type the workers are capped so that that many of the
     largest planned job's peak memory (`timing["jobs"][size/family]["peak_rss_mb"]`) fit RAM_MARGIN of its RAM; a type
-    that fits no worker is skipped. The whole type is billed either way."""
+    that fits no worker is skipped. The whole type is billed either way. `max_vcpu` (a real size: the timing's load
+    width, 2.2 review) leaves out the types wider than the width the load factor was measured at."""
     factor = float(timing["load_factor"])
     price = timing["price_s"]
     rss = {k: float(m["peak_rss_mb"]) for k, m in timing["jobs"].items()}
@@ -486,6 +488,8 @@ def size_plan(timing: Mapping[str, Any], counts: Mapping[str, int], billed: floa
         peak = max((rss[f] for f in fams), default=0.0)
         out = []
         for t, v in CCX_TYPES.items():
+            if max_vcpu is not None and v > max_vcpu:
+                continue
             w = min(v, int(CCX_RAM_GB[t] * 1024 * RAM_MARGIN // peak)) if peak else v
             if w < 1:
                 continue
@@ -509,7 +513,7 @@ def size_plan(timing: Mapping[str, Any], counts: Mapping[str, int], billed: floa
         t, e, wall, w = best(cs)
     run = STOP_FACTOR * e <= STAGE_SHARE - billed and any(k.startswith(f"{SIZE_DECIDES}/") for k in cs)
     return {"counts": dict(sorted(cs.items())), "cuts": cuts, "type": t, "vcpu": CCX_TYPES[t], "workers": w,
-            "wall_s": round(wall, 1), "estimate_vcpu_h": e, "stop_vcpu_h": STOP_FACTOR * e,
+            "max_vcpu": max_vcpu, "wall_s": round(wall, 1), "estimate_vcpu_h": e, "stop_vcpu_h": STOP_FACTOR * e,
             "stop_s": round(STOP_FACTOR * wall), "run": run}
 
 
@@ -541,8 +545,28 @@ def _exit(out: Path | None, mode: str, code: int, error: str = "") -> None:
     tmp.replace(out / f"{mode}.exit")
 
 
+def _complete(rows: Sequence[Mapping[str, Any]]) -> list[dict]:
+    """The rows of the world-episodes that hold a row of every member of their size (2.2 review): a world-episode with
+    fewer, from a kill between writes, is incomplete and dropped, so it is played again."""
+    by: dict[tuple[str, int], list[Mapping[str, Any]]] = {}
+    for r in rows:
+        by.setdefault((r["world"], int(r["episode"])), []).append(r)
+    return [dict(r) for rs in by.values()
+            if sorted(r["member"] for r in rs) == sorted(members_for(int(rs[0]["size"]))) for r in rs]
+
+
 def _done(rows: Sequence[Mapping[str, Any]]) -> set[tuple[str, int]]:
-    return {(r["world"], int(r["episode"])) for r in rows}
+    return {(r["world"], int(r["episode"])) for r in _complete(rows)}
+
+
+def _keep_complete(path: Path) -> None:
+    """Rewrite `path` with the complete world-episodes only (atomically), before a resume plays the rest."""
+    rows = _read_rows(path)
+    keep = _complete(rows)
+    if len(keep) != len(rows) or (path.exists() and path.read_text() and not path.read_text().endswith("\n")):
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in keep))
+        tmp.replace(path)
 
 
 def _run_jobs(js: Sequence[dict], workers: int, horizon: int, rows_path: Path) -> list[dict]:
@@ -550,20 +574,19 @@ def _run_jobs(js: Sequence[dict], workers: int, horizon: int, rows_path: Path) -
     (`as_completed`), so a stop loses only the jobs still running."""
     from concurrent.futures import as_completed
 
+    _keep_complete(rows_path)
     done = _done(_read_rows(rows_path))
     todo = [j | {"trace_dir": str(rows_path.parent / "traces")} for j in run_order(js)
             if (j["world"], j["episode"]) not in done]
     if workers <= 1:
         _init(horizon)
         for j in todo:
-            for r in play_world(j)["rows"]:
-                _append(rows_path, r)
+            _append_rows(rows_path, play_world(j)["rows"])
     else:
         with ProcessPoolExecutor(workers, mp_context=get_context("spawn"), initializer=_init,
                                  initargs=(horizon,)) as ex:
             for f in as_completed([ex.submit(play_world, j) for j in todo]):
-                for r in f.result()["rows"]:
-                    _append(rows_path, r)
+                _append_rows(rows_path, f.result()["rows"])
     return _read_rows(rows_path)
 
 
@@ -593,8 +616,7 @@ def timing_run(entries: Sequence[Any], episodes: int, workers: int, load_workers
         for j, res in zip(a_jobs, ex.map(play_world, a_jobs)):
             k = f"{j['size']}/{j['family']}"
             measures[k], rows_a[k] = res["measure"], res["rows"]
-            for r in res["rows"]:
-                _append(out / "rows.jsonl", r)
+            _append_rows(out / "rows.jsonl", res["rows"])
     loaded, problems = {}, []
     if load_workers > len(a_jobs):
         filler_dir = out / "timing_filler_traces"
@@ -633,7 +655,12 @@ def timing_run(entries: Sequence[Any], episodes: int, workers: int, load_workers
             "load_factor": factor, "load_measured": bool(loaded),
             "price_s": {k: m["wall_s"] for k, m in measures.items()},
             "problems": problems + [p for rs in rows_a.values() for r in rs for p in r["problems"]],
-            "host": {"nproc": os.cpu_count(), "cpu": _cpu_model()}}
+            "host": host_facts()}
+
+
+def host_facts() -> dict:
+    """The host a timing or run plays on: vCPU, CPU model and the server type the launcher passes (`SERVER_TYPE`)."""
+    return {"nproc": os.cpu_count(), "cpu": _cpu_model(), "server_type": os.environ.get("SERVER_TYPE")}
 
 
 def _cpu_model() -> str:
@@ -645,12 +672,31 @@ def _cpu_model() -> str:
 
 
 def _append(path: Path, row: Mapping[str, Any]) -> None:
+    _append_rows(path, [row])
+
+
+def _append_rows(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
+    """A world-episode's rows in one write, flushed and synced (2.2 review: a kill never leaves part of them)."""
     with path.open("a") as fh:
-        fh.write(json.dumps(row, sort_keys=True) + "\n")
+        fh.write("".join(json.dumps(r, sort_keys=True) + "\n" for r in rows))
+        fh.flush()
+        os.fsync(fh.fileno())
 
 
 def _read_rows(path: Path) -> list[dict]:
-    return [json.loads(ln) for ln in path.read_text().splitlines() if ln.strip()] if path.exists() else []
+    """The rows; a last line that does not parse (a write cut by a kill) is dropped."""
+    if not path.exists():
+        return []
+    lines = [ln for ln in path.read_text().splitlines() if ln.strip()]
+    out = []
+    for i, ln in enumerate(lines):
+        try:
+            out.append(json.loads(ln))
+        except ValueError:
+            if i == len(lines) - 1:
+                break
+            raise
+    return out
 
 
 def _real_checks(a: argparse.Namespace, valid: Path) -> None:
@@ -700,7 +746,8 @@ def combined_reading(v_rows: Sequence[Mapping[str, Any]], panel_rows: Sequence[M
     calm = [r for r in v_rows if r["regime"] == "calm"]
     shocked = [r for r in panel_rows if r["regime"] == "shocked"]
     doc = reading([*calm, *shocked])
-    doc["sources"] = dict(sources)
+    doc["sources"] = dict(sources) | {"note": "V's own shocked rows (ws_wide at 42) stay in V's reading.json only; "
+                                                  "the shocked regime here is the panel's"}
     doc["rests_on"] = {str(size): {regime: len({r["world"] for r in rows if r["size"] == size})
                                    for regime, rows in (("calm", calm), ("shocked", shocked))}
                        for size in sorted({r["size"] for r in [*calm, *shocked]})}
@@ -777,7 +824,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             for j in jobs(_entries(valid, sizes), per_world):
                 k = job_key(j["size"], j["family"], j["regime"])
                 counts[k] = counts.get(k, 0) + 1
-            plan = size_plan(timing, counts, a.billed_vcpu_h, per_world)
+            max_vcpu = None
+            if not a.dry_run:
+                if not timing.get("load_measured"):
+                    raise ValueError("a real size needs a measured load factor (load_measured: false)")
+                if not str((timing.get("host") or {}).get("server_type") or "").startswith("ccx"):
+                    raise ValueError(f"the timing host is not a dedicated ccx: {timing.get('host')}")
+                max_vcpu = int(timing["load_workers"])
+            plan = size_plan(timing, counts, a.billed_vcpu_h, per_world, max_vcpu)
             (out / "sizes.json").write_text(json.dumps(plan | {
                 "timing": timing, "all_counts": counts, "billed_vcpu_h": a.billed_vcpu_h, "per_world": per_world,
                 "prereg_sha256": PREREG_SHA256}, indent=1, sort_keys=True) + "\n")
@@ -787,6 +841,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return code
         entries = _entries(valid, sizes, a.max_worlds)
         if a.mode == "timing":
+            lw0 = a.workers if a.load_workers is None else a.load_workers
+            if lw0 > (os.cpu_count() or 1):
+                raise ValueError(f"--load-workers {lw0} > this host's {os.cpu_count()} vCPU")
             if _read_rows(rows_path):
                 raise ValueError(f"{rows_path} already holds rows: the timing writes its rows there first")
             lw = a.workers if a.load_workers is None else a.load_workers
@@ -802,7 +859,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         workers = a.workers
         if not a.dry_run:
             plan = json.loads(Path(a.sizes_json).read_text())
-            again = size_plan(plan["timing"], plan["all_counts"], plan["billed_vcpu_h"], plan["per_world"])
+            again = size_plan(plan["timing"], plan["all_counts"], plan["billed_vcpu_h"], plan["per_world"],
+                              plan["max_vcpu"])
             if plan.get("prereg_sha256") != PREREG_SHA256 or any(plan[k] != v for k, v in again.items()):
                 raise ValueError("sizes.json was not sized under this pre-registration, or the size rule does not "
                                  "reproduce it")
@@ -814,9 +872,20 @@ def main(argv: Sequence[str] | None = None) -> int:
                                  f"{os.cpu_count()}")
             workers = plan["workers"]
             entries = plan_entries(entries, plan["cuts"])
+            got: dict[str, int] = {}
+            for j in jobs(entries, per_world):
+                k = job_key(j["size"], j["family"], j["regime"])
+                got[k] = got.get(k, 0) + 1
+            if got != plan["counts"]:
+                raise ValueError(f"the run's jobs {got} differ from sizes.json's counts {plan['counts']}")
+            tcpu = plan["timing"]["host"]["cpu"]
+            if _cpu_model() != tcpu:
+                raise ValueError(f"this host's CPU ({_cpu_model()}) is not the timing host's ({tcpu})")
         spec = {"format": FORMAT, "driver": DRIVER, "dry_run": a.dry_run, "horizon": a.horizon,
                 "valid": {"path": valid.name, "sha256": hashlib.sha256(valid.read_bytes()).hexdigest()},
                 "episodes_per_world": per_world, "source_commit": a.source_commit, "host": platform.machine(),
+                "host_facts": host_facts(),
+                "timing_host": (json.loads(Path(a.sizes_json).read_text())["timing"]["host"] if a.sizes_json else None),
                 "prereg_sha256": PREREG_SHA256, "worlds": [e.id for e in entries]}
         spec_path = out / "spec.json"
         if spec_path.exists() and json.loads(spec_path.read_text()) != spec:

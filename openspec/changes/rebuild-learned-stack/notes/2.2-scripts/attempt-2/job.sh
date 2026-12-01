@@ -21,7 +21,7 @@ stamp CHECK_START
 SUITE_SERVER_TYPE=$TYPE bash scripts/suite/worker_check.sh $W > $RDIR/worker_check.log 2>&1 || fin 4 worker_check
 stamp CHECK_END
 cd $W/tokenomics
-export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 SERVER_TYPE=$TYPE
 stamp PROOF_START
 ../.venv/bin/python -u $W/openspec/changes/rebuild-learned-stack/notes/2.2-scripts/attempt-2/proof.py $A1 $N > $RDIR/proof.jsonl 2> $RDIR/proof.log || fin 5 proof
 stamp PROOF_END

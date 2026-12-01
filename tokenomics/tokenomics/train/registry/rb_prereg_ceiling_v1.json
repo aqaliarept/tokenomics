@@ -23,14 +23,14 @@
   "ccx63": 48
  },
  "code_fingerprints": {
-  "jobs": "c33d284f084f61512ebd919f8a73a5c7fe14a8be3e8033412b159c168eff2175",
+  "jobs": "ac844039316eb4f2d0940c6cc1458c750498dfba3dd7d5f633b600e10d02df1d",
   "observer_base": "405fe9a3c6e761cc80b646e335200cfb1eed448fbea43d16d5b9353413d555f1",
   "panel": "ca35cb56b4adf7a0d8c323f868b963a15ce1291cb1d03a7c220cbea9cbf0a1a7",
   "programs": "86b037781e461bbcef194bf28619b76e996932d8f5655ea816a1a2541138f2bd",
-  "reading": "b9d796475d341ae5434025e637b70ae9201d6dd68e473272ebfb337bc9128e1c",
+  "reading": "00ccbd10205bcad36ca433871b6124c3cbf2ac2b5350a20995622978ad2e0716",
   "recompute": "c176f544b06a33da319fe1cae4a9a418fd8f4b1da292ee849897e69b1113c61c",
-  "size_rule": "c05d30caea7ef950778b1850cc2168c3878f64b10be945e67d9ffac9dcfd41a7",
-  "timing": "a0421d90ec17d1544988d9da96dd22cffee00410ba7a67934d52fffeb615fe77"
+  "size_rule": "4d391b028db75209dde5183cb451de216a85c03e850aaf3cf91d034a233a0ac8",
+  "timing": "48ed64b390df1b8d89e6833e133478e62436d4769b432d8ed0781db2fd5ba052"
  },
  "cut_order": [
   "42:ws_wide:one_per_regime",
@@ -74,7 +74,7 @@
   "status": "gate"
  },
  "panel_episodes": 3,
- "ram_margin": 0.8,
+ "ram_margin": 0.85,
  "refrozen": {
   "previous_sha256": "913160616b2f6a0a78628f9205d493bd7ac4661207dd8a843828ec432d4c74bd",
   "reason": "rebuild-learned-stack ruling 20 after EXP-0156 attempt 1 (stopped at its own stop; no reading)"

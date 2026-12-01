@@ -330,5 +330,42 @@ def test_the_combined_reading_takes_calm_from_v_and_shocked_from_the_panel() -> 
     p = [_row("p1", m1, "shocked", 100, _b(100, 100, 111, 112)), _row("p1", m2, "shocked", 50, _b(50, 50, 50, 60)),
          _row("pc", m1, "calm", 100, _b(100, 100, 100, 100)), _row("pc", m2, "calm", 1, _b(1, 1, 1, 1))]
     doc = r.combined_reading(v, p, {"calm": "V", "shocked": "panel"})
-    assert doc["reading"] == r.ATTAINABLE and doc["sources"] == {"calm": "V", "shocked": "panel"}
+    assert doc["reading"] == r.ATTAINABLE and (doc["sources"]["calm"], doc["sources"]["shocked"]) == ("V", "panel")
+    assert "ws_wide at 42" in doc["sources"]["note"]
     assert doc["rests_on"] == {"12": {"calm": 1, "shocked": 1}}
+
+
+def test_a_real_size_stays_within_the_load_width() -> None:
+    """2.2 review: a real size leaves out types wider than the width the load factor was measured at."""
+    from tokenomics.eval import plan_ceiling_read as r
+
+    counts = {"12/ws_loaded/calm": 16, "42/ws_wide/calm": 2}
+    plan = r.size_plan(_timing(), counts, 0.0, 1, max_vcpu=4)
+    assert r.CCX_TYPES[plan["type"]] <= 4 and plan["max_vcpu"] == 4
+
+
+def _rows_of(world: str, size: int, members: tuple[str, ...]) -> list[dict]:
+    return [{**_row(world, m, "calm", 10, _b(10, 10, 10, 10)), "size": size, "chain": True} for m in members]
+
+
+def test_a_kill_between_members_and_a_cut_last_line_resume_to_complete_rows(tmp_path) -> None:
+    """2.2 review: a world-episode's rows are written in one write; on resume an incomplete world-episode (a kill
+    between members) is dropped and played again, and a last line cut mid-write is dropped."""
+    import json
+
+    from tokenomics.eval import plan_ceiling_read as r
+
+    path = tmp_path / "rows.jsonl"
+    full = _rows_of("w1", 12, r.MEMBERS)
+    r._append_rows(path, full)
+    part = _rows_of("w2", 12, r.MEMBERS)[:1]
+    r._append_rows(path, part)
+    with path.open("a") as fh:
+        fh.write(json.dumps(_rows_of("w3", 12, r.MEMBERS)[0])[:40])  # cut mid-line
+    assert [x["world"] for x in r._read_rows(path)] == ["w1", "w1", "w2"]
+    assert r._done(r._read_rows(path)) == {("w1", 1)}
+    r._keep_complete(path)
+    assert r._read_rows(path) == [dict(x) for x in full] and path.read_text().endswith("\n")
+    with pytest.raises(ValueError):  # a bad line that is not the last is corruption, not a cut write
+        path.write_text("{bad\n" + json.dumps(full[0]) + "\n")
+        r._read_rows(path)

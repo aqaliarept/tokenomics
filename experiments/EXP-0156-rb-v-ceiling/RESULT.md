@@ -132,6 +132,11 @@ superviser:
 - (c) decide whether 42 producers are read at all;
 - (d) decide whether `sparse_wide` worlds enter the ceiling read.
 
+## Attempt 2 (planned under ruling 20)
+
+The rerun times on one ccx23 and measures the load factor 4-wide. The extra load comes from copies of the 12-producer
+timing job only, so the factor is a lower-bound proxy for contention among the heavier 42-producer jobs.
+
 ## Files
 
 - `artifacts/`: `host.json`, `stamps`, `v.exit`, `job.exit`, `worker_check.log`, `v_select.log`, `v_valid.log`,
