@@ -241,7 +241,7 @@ Coordination with M4: every gate-v3 code commit changes M4's package source hash
 
 ## 9. Package v3 (code). Gated: the director approves v3 after 7.1 and reports the decision to the user (the user's instruction of 2026-12-01)
 
-- [ ] 9.1 [code][local-exclusive] Copy the screen's `frozen/{worlds,roster,side_effect_params}_v3.json` to `/srv/research/tokenomics/tokenomics/tokenomics/eval/registry/` unchanged.
+- [x] 9.1 [code][local-exclusive] Copy the screen's `frozen/{worlds,roster,side_effect_params}_v3.json` to `/srv/research/tokenomics/tokenomics/tokenomics/eval/registry/` unchanged.
   - Add the constants `REGISTRY_V3`, `ROSTER_V3` and `PARAMS_V3`. **The defaults stay v2** (design D8).
   - Document the explicit v3 paths in the CLAUDE.md Gate harness bullet (`/srv/research/tokenomics/CLAUDE.md`), `/srv/research/tokenomics/ARCHITECTURE.md` §7.2 and the ADR's status.
   - Tests in `/srv/research/tokenomics/tokenomics/tests/test_gate_versions.py`:
