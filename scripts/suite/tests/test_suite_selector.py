@@ -166,20 +166,23 @@ def test_run_plays_only_the_affected_files_and_writes_the_ledger(tree: Path) -> 
     (tree / "tokenomics/tests/test_d.py").write_text("from tokenomics.sub import d\n\ndef test_bad():\n    assert False\n")
     p = tree / "tokenomics/tests/test_a.py"
     p.write_text(p.read_text() + "\ndef test_ok2():\n    assert True\n")  # affected and passing
+    p = tree / "tokenomics/tests/test_a.py"  # a tmp_path test under a basetemp parent that does not exist yet
     r = repo(tree)
-    env = {"PYTHONPATH": str(tree / "tokenomics")}
+    env = {"PYTHONPATH": str(tree / "tokenomics"), "SUITE_BASETEMP": str(tree.parent / "fresh" / "pt")}
+    p.write_text(p.read_text() + "\ndef test_tmp(tmp_path):\n    assert tmp_path.exists()\n")
     import os
-    old = os.environ.get("PYTHONPATH")
+    old = {k: os.environ.get(k) for k in env}
     os.environ.update(env)
     try:
         assert S.main(["run", "--workers", "1"], r) == 1
     finally:
-        if old is None:
-            os.environ.pop("PYTHONPATH")
-        else:
-            os.environ["PYTHONPATH"] = old
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k)
+            else:
+                os.environ[k] = v
     led = json.loads(r.ledger.read_text())["files"]
-    assert affected(tree) == {"test_d"} and led["tokenomics/tests/test_a.py"]["passed"] == 2
+    assert affected(tree) == {"test_d"} and led["tokenomics/tests/test_a.py"]["passed"] == 3
 
 
 def test_review_1_test_owned_data_files(tree: Path) -> None:

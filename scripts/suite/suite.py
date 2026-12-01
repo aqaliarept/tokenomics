@@ -442,6 +442,7 @@ def play(repo: Repo, tests: list[str], workers: int, log: Callable[[str], None] 
     order = sorted(tests, key=lambda t: -led.get(t, {}).get("seconds", 60.0))
     cwd = repo.tests.parent
     base = Path(os.environ.get("SUITE_BASETEMP", "/var/tmp/suite-pt"))
+    base.mkdir(parents=True, exist_ok=True)  # pytest's --basetemp needs its parent (first ledger run: every tmp_path)
 
     def one(t: str) -> tuple[str, dict]:
         t0 = time.time()
