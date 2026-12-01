@@ -349,15 +349,21 @@ def post_v29_reserved_seeds() -> dict[str, set[int]]:
     episode seeds. `gate_v3_prescreen` (add-gate-v3 R9 ruling 3): every pool draw of gate v3's pre-screen streams,
     kept or not, with its selection episode seeds (`eval.prescreen.reserved_seeds`). `rb_validation`
     (rebuild-learned-stack D7): every pool draw of the rebuild's validation streams, kept or not, with its selection
-    and validation episode seeds (`train.rb_worlds.valid_reserved_seeds`)."""
+    and validation episode seeds (`train.rb_worlds.valid_reserved_seeds`). `gate_v3_registry` (add-gate-v3 9.1,
+    rebuild ruling 2): every world and episode seed of the frozen v3 registry (`eval.registry.REGISTRY_V3`)."""
     from ..eval.prescreen import RESERVED_SOURCE as PRESCREEN_SOURCE
+    from ..eval.registry import REGISTRY_V3, registry_seeds
     from ..eval.prescreen import reserved_seeds as prescreen_seeds
     from .m6_fund_confirm import RESERVED_SOURCE as FUND_SOURCE
     from .m6_fund_confirm import fund_read_seeds
     from .rb_worlds import RESERVED_SOURCE as RB_SOURCE
     from .rb_worlds import valid_reserved_seeds
 
-    return {FUND_SOURCE: fund_read_seeds(), PRESCREEN_SOURCE: prescreen_seeds(), RB_SOURCE: valid_reserved_seeds()}
+    return {FUND_SOURCE: fund_read_seeds(), PRESCREEN_SOURCE: prescreen_seeds(), RB_SOURCE: valid_reserved_seeds(),
+            GATE_V3_SOURCE: registry_seeds(REGISTRY_V3)}
+
+
+GATE_V3_SOURCE = "gate_v3_registry"  # add-gate-v3 9.1: the frozen v3 registry's world and episode seeds
 
 
 def every_reserved_seeds() -> dict[str, set[int]]:

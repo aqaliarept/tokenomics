@@ -1152,3 +1152,4 @@ removes the hollow X and the 0.99 line, and still leaves 34 world-episodes at `w
    G1 (143.35 of 170 used after 16.3).
 8. **Then** the director checks the re-derived set against EXP-0154's files and his own read, decides the freeze
    and the packaging (9.1) and reports to the user.
+9. Frozen by the director's decision of 2026-12-01, recorded in experiments/EXP-0157-gate-v3-rederive/director_decision.md.

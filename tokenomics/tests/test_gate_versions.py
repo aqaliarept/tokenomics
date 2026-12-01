@@ -595,3 +595,61 @@ def test_real_report_refuses_v3_params_without_the_paired_margins(v2_screen: Pat
     with pytest.raises(ValueError) as e:  # still a mixed set here (v2 registry), but no margin problem
         _real_report(tmp_path / "r2", reg, roster, paired)
     assert "run_down_margin" not in str(e.value)
+
+
+# --- the frozen v3 set, packaged (add-gate-v3 9.1; EXP-0157, the director's decision of 2026-12-01) ---
+
+EXP_0157 = EXPERIMENTS / "EXP-0157-gate-v3-rederive"
+
+
+def test_the_packaged_v3_files_are_exp0157s_frozen_files_byte_for_byte() -> None:
+    from tokenomics.eval.gate import PARAMS_V3
+    from tokenomics.eval.registry import REGISTRY_V3
+    from tokenomics.eval.roster import ROSTER_V3
+
+    for packaged in (REGISTRY_V3, ROSTER_V3, PARAMS_V3):
+        assert packaged.read_bytes() == (EXP_0157 / "frozen" / packaged.name).read_bytes(), packaged.name
+    reg, roster, params = load_registry(REGISTRY_V3), load_roster(ROSTER_V3), load_side_effect_params(PARAMS_V3)
+    assert reg.version_tag == roster.version_tag == 3 and roster.frozen and params.per_family and params.paired
+    assert reg.screened_on == roster.screened_on == params.screened_on
+    assert (params.run_down_margin, params.worst_fill_margin, params.full_orders_margin,
+            params.no_regression_margin) == (0.95, 0.95, 0.95, 0.98)
+
+
+def test_version_set_problem_admits_v3_and_refuses_it_mixed() -> None:
+    from tokenomics.eval.gate import PARAMS_V2, PARAMS_V3
+    from tokenomics.eval.registry import REGISTRY_V3
+    from tokenomics.eval.roster import ROSTER_V3
+
+    reg, roster, params = load_registry(REGISTRY_V3), load_roster(ROSTER_V3), load_side_effect_params(PARAMS_V3)
+    assert version_set_problem(reg, roster, params) is None
+    for other in ((reg, load_roster(ROSTER_V2), params), (reg, roster, load_side_effect_params(PARAMS_V2)),
+                  (reg, load_roster(ROSTER_V1), params), (reg, roster, load_side_effect_params(PARAMS_V1)),
+                  (load_registry(REGISTRY_V2), roster, params), (load_registry(REGISTRY_V1), roster, params)):
+        assert (version_set_problem(*other) or "").startswith("mixed versions"), [o.name for o in other]
+
+
+def test_the_defaults_stay_v2() -> None:
+    from tokenomics.eval.gate import DEFAULT_PARAMS, PARAMS_V2
+    from tokenomics.eval.registry import DEFAULT_REGISTRY
+    from tokenomics.eval.roster import DEFAULT_ROSTER
+
+    assert (DEFAULT_REGISTRY, DEFAULT_ROSTER, DEFAULT_PARAMS) == (REGISTRY_V2, ROSTER_V2, PARAMS_V2)
+
+
+def test_drivers_that_load_the_v2_set_still_load_it() -> None:
+    """9.1: the import-time and real-run loads of the drivers that read the packaged set are unchanged (they still
+    load the v2 parameters and roster), checked without editing them."""
+    import inspect
+
+    from tokenomics.eval import atlas, decoder_check, routing_audit, split_need, teacher_audit
+    from tokenomics.eval.gate import PARAMS_V2
+    from tokenomics.train import order_es, order_es_worlds
+
+    assert order_es_worlds.SIDE_EFFECT_PARAMS.version == load_side_effect_params(PARAMS_V2).version
+    assert order_es_worlds.ROSTER_V2 == ROSTER_V2 and order_es_worlds.DEFAULT_ROSTER == ROSTER_V2
+    for m in (split_need, teacher_audit, decoder_check, atlas, routing_audit):
+        assert m.DEFAULT_ROSTER == ROSTER_V2, m.__name__
+    assert routing_audit.DEFAULT_REGISTRY == REGISTRY_V2
+    assert "load_roster(ROSTER_V2)" in inspect.getsource(order_es.bar_registration)
+    assert order_es.bar_registration()["guards"]["side_effect_params"] == load_side_effect_params(PARAMS_V2).version

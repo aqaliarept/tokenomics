@@ -80,17 +80,9 @@ V_BUDGET_FACTOR = 8  # candidates per kept world a hard V cell may play at most
 KEEP_RULE = "r10"  # ruling 16: V's keep rule is the pre-screen's revised one (add-gate-v3 R10 ruling 3)
 MIN_BATCH = 4
 SELECTION_FILE, LOCK_FILE = "selection.json", "selection_lock.json"
-# Ruling 2 (director, 2026-12-01): until gate v3 is frozen its draft registry's seeds stand in no reserved tier, so T
-# and V are checked against every world and episode seed of the draft (gate, guard and reserve worlds, both splits).
-# At the freeze (add-gate-v3 9.1) the frozen registry's seeds enter the newest tier and this check is dropped.
-DRAFT_REGISTRY = Path(__file__).resolve().parents[3] / "experiments" / "EXP-0150-gate-v3-widening" / "artifacts" / \
-    "worlds_v3_draft.json"
-DRAFT_REGISTRY_SHA256 = "88a08df0a9503c29dbe85c3c0ce7f8361601f4fafcc267af5895a28ab98868fc"
-# R10's draft (EXP-0153's pre-screen, screened by EXP-0154): ruling 2 checks T and V against both drafts' seeds
-DRAFT_REGISTRY_R10 = Path(__file__).resolve().parents[3] / "experiments" / "EXP-0153-gate-v3-prescreen-r10" / \
-    "artifacts" / "worlds_v3_draft.json"
-DRAFT_REGISTRY_R10_SHA256 = "289ede5c8b38cb7c0d0d79497bfc5237f20ed46307b9e9a0cd01dc7d71dad092"
-DRAFT_REGISTRIES = ((DRAFT_REGISTRY, DRAFT_REGISTRY_SHA256), (DRAFT_REGISTRY_R10, DRAFT_REGISTRY_R10_SHA256))
+# Ruling 2 (director, 2026-12-01): until gate v3 was frozen, T and V were also checked against every seed of its draft
+# registries. At the freeze (add-gate-v3 9.1) the frozen registry's seeds entered the newest tier
+# (`order_es_worlds.post_v29_reserved_seeds`, source `gate_v3_registry`) and that check was dropped.
 
 
 def stream(atlas: str, family: str) -> str:
@@ -198,37 +190,12 @@ def _check(e: WorldEntry, reserved: Mapping[int, str] | set[int], what: str) -> 
         raise ValueError(f"{what} {e.id}: seed {hit[0]} is reserved ({who}); refusing the draw")
 
 
-def draft_registries_seeds() -> dict[int, str]:
-    """Ruling 2 over every gate v3 draft so far (EXP-0150's and R10's EXP-0153 draft), each read by its pinned sha256:
-    the union of their world and episode seeds, mapped to the first world naming each."""
-    out: dict[int, str] = {}
-    for path, sha in DRAFT_REGISTRIES:
-        for seed, src in draft_registry_seeds(path, sha).items():
-            out.setdefault(seed, src)
-    return out
-
-
-def draft_registry_seeds(path: Path = DRAFT_REGISTRY, sha256: str = DRAFT_REGISTRY_SHA256) -> dict[int, str]:
-    """Ruling 2: every world and episode seed of one gate v3 draft registry, mapped to its world; the file is read by
-    its pinned sha256 (refused otherwise)."""
-    raw = Path(path).read_bytes()
-    if sha256_bytes(raw) != sha256:
-        raise ValueError(f"{path}: sha256 {sha256_bytes(raw)[:12]} is not the v3 draft's {sha256[:12]}")
-    out: dict[int, str] = {}
-    for e in json.loads(raw)["entries"]:
-        out.setdefault(int(e["world_seed"]), f"v3 draft registry world {e['id']}")
-        for x in e["episode_seeds"]:
-            out.setdefault(int(x), f"v3 draft registry episode of {e['id']}")
-    return out
-
-
 def _older_tiers() -> dict[int, str]:
-    """Every seed of the three tiers but `rb_validation`, and (ruling 2) of every gate v3 draft registry, mapped to its
-    source (V must be disjoint from them)."""
+    """Every seed of the three tiers but `rb_validation`, mapped to its source (V must be disjoint from them; the frozen
+    gate v3 registry's seeds are among them since add-gate-v3 9.1)."""
     from .order_es_worlds import every_reserved_seeds
 
-    return draft_registries_seeds() | {s: src for src, seeds in every_reserved_seeds().items()
-                                     if src != RESERVED_SOURCE for s in seeds}
+    return {s: src for src, seeds in every_reserved_seeds().items() if src != RESERVED_SOURCE for s in seeds}
 
 
 # --- T ---
@@ -238,10 +205,10 @@ def train_list(counts: Mapping[int, Mapping[str, tuple[int, int]]] = T_COUNTS,
                reserved: Mapping[int, str] | None = None) -> list[WorldEntry]:
     """T: per size, family and regime the first n draws in index order (in band for hard families), 2 `rb-train`
     episodes each. A draw meeting a reserved seed (`training_reserved_union`) refuses the list."""
-    if reserved is None:  # the three tiers (training_reserved_union) and, by ruling 2, the v3 draft registry
+    if reserved is None:  # the three tiers (training_reserved_union), the frozen gate v3 registry among them
         from .order_es_worlds import every_reserved_seeds
 
-        reserved = draft_registries_seeds() | {s: src for src, seeds in every_reserved_seeds().items() for s in seeds}
+        reserved = {s: src for src, seeds in every_reserved_seeds().items() for s in seeds}
     out = []
     for size in sorted(counts):
         for family, (n_calm, n_shocked) in counts[size].items():

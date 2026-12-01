@@ -538,7 +538,13 @@ v2 files record `screened_on` = the draft registry's hash, and a real report
 admits a v2+ set only when the three agree. The packaged v2 set is the gate CLI
 default since task 10.1. v1 stays packaged and is selected by passing its three
 paths. `--mode recompute` reads only the run's `spec.json`, so a v1 report
-(EXP-0045) still recomputes to MATCH.
+(EXP-0045) still recomputes to MATCH. Set v3 (add-gate-v3 9.1, the director's decision
+of 2026-12-01) is EXP-0157's re-derivation of the EXP-0154 screen: `worlds_v3.json` (hard
+`ws_loaded` / `ws_wide` gate worlds and `sparse_wide` guard worlds, world rules `spend_cutoff` +
+`by_part`), the pruned 36-member `roster_v3.json` and `side_effect_params_v3.json` (X / Y per
+family, monitored; Z 0.95, G 0.98 and the paired guards' margins 0.95, ADR-0072). It is packaged
+(`REGISTRY_V3`, `ROSTER_V3`, `PARAMS_V3`) and passed explicitly with `--registry / --roster /
+--params`; the defaults stay v2 (design D8).
 
 **Shocks in the gate** (`add-shocks-i-drift` D10, ADR-0055). Every row carries
 the episode's `shock_digest` and `shock_events`; the pairing check that already

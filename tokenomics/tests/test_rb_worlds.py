@@ -122,26 +122,21 @@ def test_a_real_selection_refuses_filters_and_a_missing_commit(tmp_path: Path) -
     assert json.loads((tmp_path / "y" / "select.exit").read_text())["exit_code"] == 2
 
 
-def test_t_and_v_avoid_the_v3_draft_registrys_seeds(tmp_path: Path) -> None:
-    """Ruling 2: until gate v3 is frozen, T and V are checked against every world and episode seed of its draft
-    registry; the draft is read by its pinned sha256."""
-    draft = rb.draft_registry_seeds()
-    assert len(draft) == 1332 and not draft.keys() & rb.valid_reserved_seeds()
-    assert not draft.keys() & {s for e in rb.train_list() for s in (e.world_seed, *e.episode_seeds)}
-    assert draft.keys() <= set(rb._older_tiers())
-    both = rb.draft_registries_seeds()  # EXP-0150's and R10's EXP-0153 draft, each by its sha256
-    r10 = rb.draft_registry_seeds(rb.DRAFT_REGISTRY_R10, rb.DRAFT_REGISTRY_R10_SHA256)
-    assert both.keys() == draft.keys() | r10.keys() and both.keys() <= set(rb._older_tiers())
-    assert not both.keys() & rb.valid_reserved_seeds()
-    assert not both.keys() & {s for e in rb.train_list() for s in (e.world_seed, *e.episode_seeds)}
+def test_t_and_v_avoid_the_frozen_v3_registrys_seeds(tmp_path: Path) -> None:
+    """Ruling 2 at the freeze (add-gate-v3 9.1): the frozen v3 registry's world and episode seeds are a source of the
+    newest tier (`gate_v3_registry`), so T and V are checked against them through the tiers; the draft check is gone."""
+    from tokenomics.eval.registry import REGISTRY_V3, registry_seeds
+    from tokenomics.train import order_es_worlds as oew
+
+    frozen = registry_seeds(REGISTRY_V3)
+    assert oew.post_v29_reserved_seeds()[oew.GATE_V3_SOURCE] == frozen and frozen <= oew.training_reserved_union()
+    assert not frozen & rb.valid_reserved_seeds()
+    assert not frozen & {s for e in rb.train_list() for s in (e.world_seed, *e.episode_seeds)}
+    assert frozen <= set(rb._older_tiers())
+    assert not hasattr(rb, "draft_registry_seeds") and not hasattr(rb, "DRAFT_REGISTRIES")
     first = rb.train_list({12: {"ws_loaded": (1, 0)}})[0]
-    fake = tmp_path / "draft.json"
-    fake.write_text(json.dumps({"entries": [{"id": "dev-x", "world_seed": first.world_seed, "episode_seeds": []}]}))
-    seeds = rb.draft_registry_seeds(fake, rb.sha256_bytes(fake.read_bytes()))
-    with pytest.raises(ValueError, match="v3 draft registry world dev-x"):
-        rb.train_list({12: {"ws_loaded": (1, 0)}}, reserved=seeds)
-    with pytest.raises(ValueError, match="is not the v3 draft"):
-        rb.draft_registry_seeds(fake)
+    with pytest.raises(ValueError, match="is reserved"):
+        rb.train_list({12: {"ws_loaded": (1, 0)}}, reserved={first.world_seed: "gate_v3_registry"})
 
 
 def test_mode_valid_writes_its_exit_marker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

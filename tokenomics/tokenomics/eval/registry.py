@@ -57,6 +57,16 @@ from .task_archive import REPRODUCERS
 
 REGISTRY_V1 = Path(__file__).parent / "registry" / "worlds_v1.json"
 REGISTRY_V2 = Path(__file__).parent / "registry" / "worlds_v2.json"
+# add-gate-v3 9.1: the frozen v3 set (EXP-0157, the director's decision of 2026-12-01), packaged; passed explicitly
+# (`--registry / --roster / --params`), never a default (design D8)
+REGISTRY_V3 = Path(__file__).parent / "registry" / "worlds_v3.json"
+
+
+def registry_seeds(path: str | Path) -> set[int]:
+    """Every world and episode seed of a registry file, every split and status (add-gate-v3 9.1: the frozen v3
+    registry's seeds are reserved for training)."""
+    reg = load_registry(path)
+    return {s for e in reg.entries for s in (e.world_seed, *e.episode_seeds)}
 # The default is the frozen v2 set since task 10.1 (add-shocks-i-drift D8); v1 stays selectable
 # by path. Both packaged files are screens: the drafts come from build_worlds_v1/v2.
 DEFAULT_REGISTRY = REGISTRY_V2

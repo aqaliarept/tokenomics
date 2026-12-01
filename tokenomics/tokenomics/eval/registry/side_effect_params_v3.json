@@ -1,0 +1,67 @@
+{
+  "content_hash": "735b09421a16bfacec7857fc77f917319a2ecd4ef6bc1ccc5656abce142e19ac",
+  "evidence": {
+    "excluded": [],
+    "registry_version": "9ffec6053fb29422e39be027bec217058fd24751f33f3bdb236d1782720f3d38",
+    "roster_version": "d58dec4bcdc78655742f19c9f950fa5222a3978647e88a213fdf9199b417d6cf"
+  },
+  "families": {
+    "sparse_wide": {
+      "evidence": {
+        "bests_digest": "749f65f89ea4dfd6a82f21ab14df1ccc548a7e4e08794723e3361f26acbfd55a",
+        "episodes": 128,
+        "fill_distinct": 118,
+        "fill_values": 896,
+        "rows_digest": "2c8ce56d3b0932f6d4e7928845ecdb4ebe710ffef047669d99bb3adecb1501e6",
+        "run_down_distinct": 96,
+        "run_down_values": 128,
+        "small_sample": false,
+        "x_is_minimum": false,
+        "y_is_minimum": false
+      },
+      "x": 0.7388389663664405,
+      "y": 0.9897435897435898
+    },
+    "ws_loaded": {
+      "evidence": {
+        "bests_digest": "849b5fbcff061a8826b08504ec18782c20e6749e4036238a2a7f67b2833380d9",
+        "episodes": 86,
+        "fill_distinct": 1403,
+        "fill_values": 1813,
+        "rows_digest": "8059f2b83e96bd429dc5a1d438ffb2426b3db77e9fe346935a92001681ff1df6",
+        "run_down_distinct": 66,
+        "run_down_values": 86,
+        "small_sample": false,
+        "x_is_minimum": false,
+        "y_is_minimum": false
+      },
+      "x": 0.6102491368175189,
+      "y": 0.525987525987526
+    },
+    "ws_wide": {
+      "evidence": {
+        "bests_digest": "057c27da3459588b6185f050aa88fdff625c05c8429c1b4b9595c09eabe44036",
+        "episodes": 42,
+        "fill_distinct": 1778,
+        "fill_values": 1960,
+        "rows_digest": "6c516b95b639c11c47c0bb01d411891b21f7d3814221b63f29527fd48a175fa2",
+        "run_down_distinct": 40,
+        "run_down_values": 42,
+        "small_sample": false,
+        "x_is_minimum": false,
+        "y_is_minimum": false
+      },
+      "x": 0.2808255063441045,
+      "y": 0.8023026315789474
+    }
+  },
+  "full_orders_margin": 0.95,
+  "method": "nearest-rank",
+  "name": "side-effect-params-v3",
+  "no_regression_margin": 0.98,
+  "q": 0.05,
+  "rule": "add-gate-v3 D4: X and Y per gate family (sparse_wide pooled over its admitted sizes), each by the D4 rule (`gate.CALIBRATION_RULE`) over that family's admitted final development episodes, with the pruned two-wave roster; excluded family x size episodes enter no family.",
+  "run_down_margin": 0.95,
+  "screened_on": "f91e15812100b9128a27b600d4666825a09dd1cce407a5ed037b149ff9a46183",
+  "worst_fill_margin": 0.95
+}

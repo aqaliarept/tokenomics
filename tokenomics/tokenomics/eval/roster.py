@@ -38,6 +38,7 @@ from .joint_stack import joint_stack_env
 
 ROSTER_V1 = Path(__file__).parent / "registry" / "roster_v1.json"
 ROSTER_V2 = Path(__file__).parent / "registry" / "roster_v2.json"
+ROSTER_V3 = Path(__file__).parent / "registry" / "roster_v3.json"  # add-gate-v3 9.1; never a default (design D8)
 DEFAULT_ROSTER = ROSTER_V2  # the frozen v2 roster since task 10.1 (add-shocks-i-drift D8)
 
 # Ordering baselines each draft roster crosses with every producing baseline. Explicit, so a
