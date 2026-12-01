@@ -292,3 +292,13 @@ def test_a_local_run_never_plays_a_file_whose_input_is_an_lfs_pointer(tree: Path
     assert list(held) == ["tokenomics/tests/test_exp.py"]
     assert S.main(["run", "--workers", "1"], r) == 4
     assert S.main(["check"], r) == 2  # still not green: digest-only, it was not played
+
+
+def test_each_ledger_entry_records_the_cpu_model_outside_the_digest(tree: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The director's ruling: the host's CPU model is a recorded fact on each entry, never part of the digest."""
+    green_all(tree)
+    r = repo(tree)
+    led = json.loads(r.ledger.read_text())["files"]
+    assert all(v["cpu"] for v in led.values())
+    monkeypatch.setattr(S, "cpu_model", lambda: "Another CPU")
+    assert affected(tree) == set()

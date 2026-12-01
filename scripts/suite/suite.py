@@ -495,6 +495,17 @@ def _count(tail: str, word: str) -> int:
     return int(m.group(1)) if m else 0
 
 
+def cpu_model() -> str:
+    """The host's CPU model, recorded on each ledger entry as a fact (the director's ruling: never in the digest)."""
+    try:
+        for ln in Path("/proc/cpuinfo").read_text().splitlines():
+            if ln.lower().startswith("model name"):
+                return ln.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return platform.processor() or "unknown"
+
+
 def greenable(r: dict, prev: dict | None) -> bool:
     """A played file may turn green when it passed (rc 0, or 5 = nothing collected), did not skip every test it
     collected, and skipped no more than at its last `full` run (review fix 3)."""
@@ -523,7 +534,7 @@ def record(repo: Repo, results: dict[str, dict], now: dict[str, tuple[str, set[s
             doc["files"][t] = {"full_skipped": last_full} if last_full is not None else {}
             doc["files"][t] |= {"digest": now[t][0], "commit": head, "dirty": dirty, "passed": r["passed"],
                                "skipped": r["skipped"], "deselected": r["deselected"], "seconds": r["seconds"],
-                               "arch": platform.machine(), "env": env,
+                               "arch": platform.machine(), "cpu": cpu_model(), "env": env,
                                "date": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     save_ledger(repo, doc)
     return refused
