@@ -239,7 +239,7 @@ Coordination with M4: every gate-v3 code commit changes M4's package source hash
 
   Also a README row and a HISTORY §15 paragraph. If c_P ≥ c_O or a tie: AskUserQuestion (M4's role is unchanged meanwhile).
 
-## 9. Package v3 (code). Gated: the user approves v3 after 7.1
+## 9. Package v3 (code). Gated: the director approves v3 after 7.1 and reports the decision to the user (the user's instruction of 2026-12-01)
 
 - [ ] 9.1 [code][local-exclusive] Copy the screen's `frozen/{worlds,roster,side_effect_params}_v3.json` to `/srv/research/tokenomics/tokenomics/tokenomics/eval/registry/` unchanged.
   - Add the constants `REGISTRY_V3`, `ROSTER_V3` and `PARAMS_V3`. **The defaults stay v2** (design D8).

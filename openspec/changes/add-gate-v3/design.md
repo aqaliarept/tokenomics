@@ -831,6 +831,13 @@ stop would pass 40 vCPU-h goes to the user first.
 Freezing or packaging any v3 registry, roster or side-effect parameter file (task 9.1) and every push. The pilot
 and the screen are baseline-only and decide nothing by themselves.
 
+### R7. Who decides the freeze (the user, 2026-12-01)
+
+"Фиксацию gate и продвижение чампиона тоже делай сам, мне достаточно отчета о принятых решениях." Freezing and
+packaging v3, and any later promotion on its verdict, are decided by the director on the screen's pre-registered
+checks and reported to the user with the reasons. A change of what the gate measures (the worlds' rules, families,
+sizes, acceptance clauses) stays the user's. This replaces R5 where R5 names the user for the freeze.
+
 ### R6. The v3 worlds also carry partial delivery (the user, 2026-11-30; ADR-0069)
 
 The user chose to screen the v3 worlds after partial delivery is built (change `add-partial-delivery`): "После
