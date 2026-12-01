@@ -831,6 +831,31 @@ stop would pass 40 vCPU-h goes to the user first.
 Freezing or packaging any v3 registry, roster or side-effect parameter file (task 9.1) and every push. The pilot
 and the screen are baseline-only and decide nothing by themselves.
 
+### R8. Orders delivered in full are a guard (the user, 2026-12-01; ADR-0069, amendment)
+
+Asked with the tool after EXP-0147's addendum 2 (blind splitting ties whole orders on units and delivers 67 to 68%
+of orders in full against 76% at 12 producers, 63% against 85% at 42), the user chose: **delivered units decide, and
+the share of orders delivered in full is a guard**, as deaths and starvation are.
+
+- **Rows.** `EpisodeRow` and `episodes.csv` carry `orders_placed`, `orders_full`, `orders_partial` and
+  `partial_units` (consumer orders of the played-cycle cohort) for every subject (task 14.4). Optional fields: a file
+  without them reads as before; v1 and v2 output stays byte-identical.
+- **Measure.** An episode's full-order share = `orders_full / orders_placed`. A world's share is its mean over the
+  world's episodes (and replicates).
+- **Clause `full_orders` (gating, v3 on).** Per size and regime, the cells of the units clause: for each world the
+  ratio of the candidate's full-order share to the share of the hindsight baseline (per world-episode the share of
+  the roster member whose units set that episode's hindsight baseline, averaged over the world's episodes); the
+  cell's ratio is aggregated as the units clause aggregates its ratios; the clause holds when the cell's ratio is
+  at least Z.
+- **The margin Z.** 0.95 unless the pilot shows it is inside the noise: if the full-order share of the roster's best
+  member, replicate against replicate on the pilot's worlds, falls below 0.95 of itself in more than a share q of the
+  worlds, Z is lowered to that q-quantile. Z is fixed by the director after the pilot and before the screen, recorded
+  in sizing.md and in the screen's parameters file, and is never changed after the screen's rows are seen.
+- **What it does not change.** The units clause, X and Y, the roster, the screen's jobs and costs. The clause is
+  computed from the rows.
+- **Reads outside the gate** (the M6 drivers' guards): a later pre-registration adds the same guard in their form, the
+  full-order share worse when the paired per-world difference to the reference is below its 3 SE noise floor.
+
 ### R7. Who decides the freeze (the user, 2026-12-01)
 
 "Фиксацию gate и продвижение чампиона тоже делай сам, мне достаточно отчета о принятых решениях." Freezing and

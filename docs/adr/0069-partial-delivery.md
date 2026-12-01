@@ -32,6 +32,15 @@ are in `/srv/research/tokenomics/openspec/changes/add-partial-delivery/notes/use
 6. **Order splitting is open again.** No splitting policy is adopted here; the change's read measures the existing
    splitting orderers under the rule, and a learned split belongs to the rebuild of the learned stack.
 
+## Amendment (the user, 2026-12-01): orders delivered in full are a guard
+EXP-0147's addendum 2: under this rule blind splitting ties whole orders on delivered units and delivers fewer
+orders in full (67 to 68% against 76% at 12 producers, 63% against 85% at 42; half as many orders with nothing
+delivered). Asked with the tool, the user chose: **delivered units decide, and the share of orders delivered in full
+is a guard**, like deaths and starvation. A stack that delivers noticeably fewer orders in full than its reference is
+not accepted, in the gate (add-gate-v3 design.md R8: clause `full_orders`, margin Z) and in reads (the paired 3 SE
+rule of the other guards). This replaces point 3's "reported beside them" for acceptance; the counts are still
+reported. How the training reward respects the guard is part of the rebuild proposal.
+
 ## Considered options
 - **Partial delivery inside a sub-order** (a producer delivers 5 of 8). It would pay at once without any split, but
   it ends the auction's atomic acceptance and changes reservations. Not chosen now; the user took by part first.
