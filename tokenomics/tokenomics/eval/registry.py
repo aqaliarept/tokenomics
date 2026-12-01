@@ -71,7 +71,10 @@ RESERVE = "reserve"
 REPLACED = "replaced"
 # add-gate-v3 D3 step 4: a family x size that failed development headroom, in both splits (v3+)
 EXCLUDED = "excluded"
-STATUSES = (GATE, RESERVE, REPLACED, EXCLUDED)
+# add-gate-v3 R9: a guard world (a v2 `sparse_wide` gate world of a v3 registry) is played and judged by no regression,
+# never by the units margins or the headroom check; its reserves stay `reserve`.
+GUARD = "guard"
+STATUSES = (GATE, RESERVE, REPLACED, EXCLUDED, GUARD)
 
 # Region families (add-gate-v3 D2): world-space draws, from registry v3 on.
 WS_LOADED = "ws_loaded"
@@ -111,6 +114,19 @@ CALM_SCHEDULE_LENGTH = 7
 REGION_CHOICES = {WS_LOADED: ("dense", "sparse_f4"), WS_WIDE: ("sparse_f14",)}
 REGION_POOL = 128
 RHO_BAND = (0.28, 3.1)
+# add-gate-v3 R9 (the user's "Трудные миры решают"; director's R9 rulings of 2026-12-01): the deciding worlds are
+# hard-family worlds kept by a pre-screen (`eval/prescreen.py`); the v2 `sparse_wide` worlds become guard worlds.
+R9_FAMILY_SIZES = {SPARSE_WIDE: GATE_SIZES, WS_LOADED: (12, 42), WS_WIDE: (42,)}  # ruling 1: ws_wide at 42 only
+R9_POOL = 512  # ruling 3: one candidate stream per (split, size, family), n = 512
+R9_RHO_MAX = 3.1  # ruling 2: no lower cut; the upper line stays
+R9_REGIME_INDICES = {CALM: (0, 256), SHOCKED: (256, 512)}  # each regime's half of its stream, in index order
+R9_RESERVES = 2  # ruling 9: 2 reserves per (split, family, size, regime)
+R9_EPISODES = {CALM: 3, SHOCKED: 10}
+# ruling 9: development gate counts per (size, regime), split evenly between the families drawn at that size
+R9_GATE_COUNTS = {DEVELOPMENT: {12: {CALM: 8, SHOCKED: 4}, 42: {CALM: 8, SHOCKED: 4}},
+                  SEALED: {12: {CALM: 16, SHOCKED: 8}, 42: {CALM: 16, SHOCKED: 8}}}
+R9_SELECTION_EPISODES = 3  # ruling 7 / R9 point 3: selection episode seeds, never registry episode seeds
+R9_SELECTION_SALT = "gate-v3-prescreen"
 # The fund mechanism of registry v3 (add-gate-v3 R1, ADR-0068): the rule of new world sets. Recorded at
 # registry level and applied to every job's rebuilt configuration; v1 / v2 record none.
 V3_FUND_MECHANISM = "spend_cutoff"
@@ -396,6 +412,9 @@ class Registry:
                             or e.region is not None):
                 raise ValueError(f"{e.id}: region families, `excluded` entries and region "
                                  f"records exist from registry v3 on (this is v{tag})")
+            if e.status == GUARD and (tag < 3 or e.family != SPARSE_WIDE):
+                raise ValueError(f"{e.id}: guard worlds are the v2 sparse_wide worlds of a v3+ registry "
+                                 f"(add-gate-v3 R9), not {e.family} in v{tag}")
             if tag >= 3 and e.family == DENSE:
                 raise ValueError(f"{e.id}: the legacy dense family is outside every gate "
                                  "registry from v3 on")
@@ -426,6 +445,10 @@ class Registry:
                 if s in episode_owner:
                     raise ValueError(f"episode seed {s} shared by {episode_owner[s]} and {e.id}")
                 episode_owner[s] = e.id
+        selections = {e.region["selection"] for e in self.entries
+                       if e.region is not None and "selection" in e.region}
+        if len(selections) > 1:
+            raise ValueError(f"R9 region worlds come from one locked selection, got {len(selections)}")
         self._check_reserves()
         self._check_regime_balance()
         self._check_shock_profiles()
@@ -450,9 +473,10 @@ class Registry:
         from .world_space import (CYCLIC, GENERATOR_VERSION, Levers, check_levers,
                                   check_shock_profile, gate_v3_stream)
 
-        want_size = FAMILY_SIZES[e.family][0]
-        if e.size != want_size:
-            raise ValueError(f"{e.id}: a {e.family} world has {want_size} producers, the entry "
+        r9 = isinstance(e.region, dict) and "candidate" in e.region  # R9: kept by the pre-screen
+        sizes = R9_FAMILY_SIZES[e.family] if r9 else FAMILY_SIZES[e.family][:1]
+        if e.size not in sizes:
+            raise ValueError(f"{e.id}: a {e.family} world has {' or '.join(map(str, sizes))} producers, the entry "
                              f"declares {e.size}")
         g = e.generator
         if not isinstance(g, dict) or set(g) != {"generator", "params"} \
@@ -490,12 +514,21 @@ class Registry:
                 raise ValueError(f"{e.id}: shock_profile must be a profile name")
             check_shock_profile(name, levers=levers, shock_window=w)
         region = e.region
-        if not isinstance(region, dict) or set(region) != {"pool", "record"}:
-            raise ValueError(f"{e.id}: a region entry records {{pool, record}}, got {region!r}")
+        keys = {"pool", "record", "candidate", "selection"} if r9 else {"pool", "record"}
+        if not isinstance(region, dict) or set(region) != keys:
+            raise ValueError(f"{e.id}: a region entry records {sorted(keys)}, got {region!r}")
         pool, rec = region["pool"], region["record"]
         if isinstance(pool, bool) or not isinstance(pool, int) or pool < 1:
             raise ValueError(f"{e.id}: region pool must be a positive int, got {pool!r}")
-        stream = gate_v3_stream(e.split)
+        if r9:
+            k = region["candidate"]
+            if isinstance(k, bool) or not isinstance(k, int) or k < 0:
+                raise ValueError(f"{e.id}: candidate index must be an int >= 0, got {k!r}")
+            if pool != R9_POOL or levers.choice != r9_choice(e.family, k):
+                raise ValueError(f"{e.id}: pool {pool} / choice {levers.choice!r} are not R9's ({R9_POOL}, "
+                                 f"{r9_choice(e.family, k)!r} for candidate {k})")
+            check_screened_on(region["selection"], f"{e.id} selection")
+        stream = gate_v3_stream(e.split, e.family if r9 else None)
         want = {"atlas": stream, "size": e.size, "seed": e.world_seed,
                 "generator_version": GENERATOR_VERSION, "levers": params["levers"],
                 "shock_window": w}
@@ -505,6 +538,9 @@ class Registry:
         index = rec.get("index")
         if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < pool:
             raise ValueError(f"{e.id}: record index {index!r} outside the pool of {pool}")
+        if r9 and not R9_REGIME_INDICES[e.regime][0] <= index < R9_REGIME_INDICES[e.regime][1]:
+            raise ValueError(f"{e.id}: a {e.regime} candidate draws from indices {R9_REGIME_INDICES[e.regime]}, "
+                             f"got {index}")
         drawn = _region_draw(stream, e.size, pool, levers.choice, levers.shocks,
                              levers.pattern)[index]
         if drawn.seed != e.world_seed or drawn.levers != levers:
@@ -517,7 +553,7 @@ class Registry:
             raise ValueError(f"{e.id}: world record names partial-delivery rule "
                              f"{rec.get('partial_delivery')!r}, the registry {e.partial_delivery!r}")
         rho = (rec.get("coordinates") or {}).get("rho")
-        lo, hi = RHO_BAND
+        lo, hi = (0.0, R9_RHO_MAX) if r9 else RHO_BAND
         if not isinstance(rho, (int, float)) or not lo < rho <= hi:
             raise ValueError(f"{e.id}: recorded rho {rho!r} outside ({lo}, {hi}]")
 
@@ -700,7 +736,7 @@ class Registry:
         v3 = self.version_tag >= 3
         if gate_families is None:
             gate_families = GATE_FAMILIES_V3 if v3 else GATE_FAMILIES
-        have = {(e.family, e.size) for e in self.gate_worlds(DEVELOPMENT)}
+        have = {(e.family, e.size) for e in self.played_worlds(DEVELOPMENT)}  # R9: guard worlds cover their family
         present = {e.family for e in self.entries}
         families = sorted(present | set(gate_families))
         where = f"registry v{self.version_tag}" if v3 else "M1"
@@ -712,7 +748,7 @@ class Registry:
         excluded = self.screening.excluded() if self.screening is not None else set()
         return problems + [f"no development gate worlds for {f}/{z}"
                            for f in families for z in sorted(sizes)
-                           if z in FAMILY_SIZES.get(f, GATE_SIZES)
+                           if z in (R9_FAMILY_SIZES if self.guard_worlds() else FAMILY_SIZES).get(f, GATE_SIZES)
                            and (f, z) not in have and (f, z) not in excluded]
 
     def admission_problems(self, split: str, sizes: Collection[int] = GATE_SIZES) -> list[str]:
@@ -738,8 +774,20 @@ class Registry:
         return problems
 
     def gate_worlds(self, split: str | None = None) -> tuple[WorldEntry, ...]:
+        """The deciding worlds (status `gate`)."""
         return tuple(e for e in self.entries
                      if e.status == GATE and (split is None or e.split == split))
+
+    def guard_worlds(self, split: str | None = None) -> tuple[WorldEntry, ...]:
+        """The guard worlds (status `guard`, add-gate-v3 R9); none before R9."""
+        return tuple(e for e in self.entries
+                     if e.status == GUARD and (split is None or e.split == split))
+
+    def played_worlds(self, split: str | None = None) -> tuple[WorldEntry, ...]:
+        """Every world a report or screen plays: gate and guard worlds (R9), in id order. Equal to `gate_worlds` on
+        a registry without guard worlds (v1, v2, the D2 draft of v3)."""
+        return tuple(e for e in self.entries
+                     if e.status in (GATE, GUARD) and (split is None or e.split == split))
 
     def entry(self, world_id: str) -> WorldEntry:
         for e in self.entries:
@@ -814,6 +862,25 @@ def save_registry(registry: Registry, path: str | Path) -> None:
 def episode_seed(world_id: str, j: int) -> int:
     """Episode seed j of a world (module docstring)."""
     return int(hashlib.sha256(f"episode|{world_id}|{j}".encode()).hexdigest()[:8], 16) % 2**31
+
+
+def r9_families(size: int) -> tuple[str, ...]:
+    """The hard families drawn at `size` (R9 ruling 1)."""
+    return tuple(f for f in REGION_FAMILIES if size in R9_FAMILY_SIZES[f])
+
+
+def r9_choice(family: str, candidate: int) -> str:
+    """A candidate's choice level (R9 ruling 6): `ws_loaded` alternates dense / sparse_f4 by candidate index (even =
+    dense); `ws_wide` is sparse_f14."""
+    choices = REGION_CHOICES[family]
+    return choices[candidate % len(choices)]
+
+
+def selection_seed(stream: str, size: int, index: int, j: int) -> int:
+    """Selection episode seed j of pool draw `index` (R9 point 3), a function of the draw only, so every draw's seeds
+    can be reserved before the pre-screen runs; disjoint from registry episode seeds (another hash prefix, tested)."""
+    key = f"{R9_SELECTION_SALT}|{stream}|{size}|{index}|{j}"
+    return int(hashlib.sha256(key.encode()).hexdigest()[:8], 16) % 2**31
 
 
 def _generator_ref(family: str, size: int, regime: str,
@@ -1066,8 +1133,58 @@ def draft_worlds_v3(pool: int = REGION_POOL) -> tuple[Registry, list[dict]]:
 
 
 def build_worlds_v3() -> Registry:
-    """Draft registry v3 (`draft_worlds_v3` without the acceptance rows)."""
+    """Draft registry v3 of design D2 (`draft_worlds_v3` without the acceptance rows): EXP-0148's pilot worlds.
+    Superseded by R9's draft from a pre-screen selection (`draft_worlds_v3_r9`); kept so the pilot reproduces."""
     return draft_worlds_v3()[0]
+
+
+def r9_region_entry(split: str, family: str, size: int, regime: str, candidate: int, index: int, world_id: str,
+                    status: str, reserve_position: int | None, selection: str) -> WorldEntry:
+    """One R9 region entry: pool draw `index` of `gate_v3_stream(split, family)` built with candidate `candidate`'s
+    choice and the regime's levers (calm: shocks off, cyclic; shocked: `shocks-i` with drift), its world record under
+    v3's rules, and its registry episode seeds (`episode_seed`, never the selection seeds)."""
+    from .shock_profiles import SHOCKS_I
+    from .world_space import CYCLIC, DRIFT, gate_v3_stream, world_record
+
+    shocks, pattern = (False, CYCLIC) if regime == CALM else (True, DRIFT)
+    stream = gate_v3_stream(split, family)
+    point = _region_draw(stream, size, R9_POOL, r9_choice(family, candidate), shocks, pattern)[index]
+    record = world_record(point)
+    from .routing_audit import config_digest
+
+    record["fund_mechanism"] = V3_FUND_MECHANISM
+    record["partial_delivery"] = V3_PARTIAL_DELIVERY
+    record["config_sha256"] = config_digest(with_world_rules(point.config(), V3_FUND_MECHANISM, V3_PARTIAL_DELIVERY))
+    params: dict = {"producers": size, "levers": point.levers.to_dict(), "shock_window": list(point.shock_window)}
+    if regime == SHOCKED:
+        params["shock_profile"] = SHOCKS_I
+    return WorldEntry(
+        id=world_id, split=split, family=family, size=size, regime=regime, world_seed=point.seed,
+        episode_seeds=tuple(episode_seed(world_id, j) for j in range(R9_EPISODES[regime])),
+        generator={"generator": WORLD_SPACE_GENERATOR, "params": params}, status=status,
+        reserve_position=reserve_position,
+        region={"pool": R9_POOL, "record": record, "candidate": candidate, "selection": selection})
+
+
+def draft_worlds_v3_r9(selection: Mapping, selection_sha256: str) -> Registry:
+    """Draft registry v3 under R9 (add-gate-v3 task 15.1): the v2 draft's `sparse_wide` gate worlds as guard worlds
+    (their reserves stay reserves) and, per (split, family, size, regime) of the locked selection, its gate worlds
+    (ids `…-00`, in draw order) and reserves (`…-r0`, `…-r1`). Every world plays under v3's rules; every region record
+    names the selection's hash. A short cell stays short (R9 point 3)."""
+    v2 = build_worlds_v2()
+    entries = [replace(e, status=GUARD) if e.status == GATE else e for e in v2.entries]
+    for cell in selection["cells"]:
+        split, family, size, regime = cell["split"], cell["family"], cell["size"], cell["regime"]
+        prefix = f"{split[:3]}-{family}-{size}-{regime}"
+        for i, c in enumerate(cell["gates"]):
+            entries.append(r9_region_entry(split, family, size, regime, c["candidate"], c["index"],
+                                           f"{prefix}-{i:02d}", GATE, None, selection_sha256))
+        for j, c in enumerate(cell["reserves"]):
+            entries.append(r9_region_entry(split, family, size, regime, c["candidate"], c["index"],
+                                           f"{prefix}-r{j}", RESERVE, j, selection_sha256))
+    return Registry(name="worlds-v3", seed_ranges=v2.seed_ranges, entries=tuple(entries),
+                    saturation_ceiling=v2.saturation_ceiling, shock_profiles=v2.shock_profiles,
+                    fund_mechanism=V3_FUND_MECHANISM, partial_delivery=V3_PARTIAL_DELIVERY)
 
 
 ACCEPTANCE_COLUMNS = ("split", "family", "size", "regime", "slot", "choice", "draw_index", "seed",
@@ -1186,7 +1303,7 @@ def plan_replacements(
     `bad` (add-gate-v3 D3 step 3) names worlds that need replacing whatever their mean: the
     region worlds whose per-episode argmax member died (bar-death). A bad reserve is skipped like
     a zero one. Empty by default, so v1 / v2 plans are unchanged."""
-    targets = [e for e in registry.gate_worlds() if e.split in splits]
+    targets = [e for e in registry.played_worlds() if e.split in splits]  # R9: guard worlds are replaced too
     missing = [e.id for e in targets if e.id not in means]
     if missing:
         raise ValueError(f"no baseline rows for gate worlds {missing}")
@@ -1251,11 +1368,12 @@ def screen_zero_baselines(
         raise ValueError(f"reserve {plan.pending[0]} was consulted but has no baseline rows")
     updated = {e.id: e for e in registry.entries}
     for rep in plan.replacements:
+        status = updated[rep.replaced].status  # R9: a guard world's reserve takes over as a guard world
         updated[rep.replaced] = replace(updated[rep.replaced], status=REPLACED)
         for sk in rep.skipped:
             updated[sk] = replace(updated[sk], status=REPLACED)
-        updated[rep.by] = replace(updated[rep.by], status=GATE)
-    kept = {e.id for e in registry.gate_worlds() if e.split in splits} | set(plan.consulted)
+        updated[rep.by] = replace(updated[rep.by], status=status)
+    kept = {e.id for e in registry.played_worlds() if e.split in splits} | set(plan.consulted)
     record = ScreeningRecord(
         roster_version=roster.version,
         baseline_means=tuple(sorted((w, m) for w, m in means.items() if w in kept)),

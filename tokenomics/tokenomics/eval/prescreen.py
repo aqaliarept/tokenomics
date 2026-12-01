@@ -1,0 +1,512 @@
+"""Gate v3 pre-screen (add-gate-v3 design.md R9 and the director's R9 rulings of 2026-12-01; task 15.1).
+
+The deciding (gate) worlds of registry v3 are hard-family worlds whose measured headroom a pre-screen confirms before
+any registry episode is played:
+
+- **Candidates.** Per (split, family, size, regime), the draws of one stream per (split, size, family)
+  (`world_space.gate_v3_stream(split, family)`, n = `R9_POOL`), calm from indices 0..255 and shocked from 256..511,
+  in index order. A draw whose tightness ρ (built with the candidate's choice and the regime's levers) is outside
+  (0, 3.1] is recorded and is never a candidate (ruling 2). `ws_loaded` alternates dense / sparse_f4 by candidate
+  index (ruling 6); `ws_wide` is sparse_f14 and exists at 42 only (ruling 1).
+- **Selection members.** `k5_rf5` × `makeable_split` (deterministic) and `k5_rf5` × `makeable_weighted_whole`
+  (R = 2), each with its recorded contract, on 3 selection episode seeds (`registry.selection_seed`, never a
+  registry episode seed), under v3's rules (`spend_cutoff`, `by_part`, TTL 2), through the gate's own job runner.
+- **Keep rule.** Both members survive (no death in any episode or replicate) and the better member's world fill
+  (the larger of the two means over the 3 episodes of fulfilled / ordered units, replicate means) is at least the
+  floor 0.50 and below the cell's line: 0.93 calm, 0.88 shocked (R9 point 3, ruling 2).
+- **Filling.** Kept candidates fill their cell in draw order: the gates first, then `R9_RESERVES` reserves. At most
+  4 × (gates + reserves) candidates are played per (split, family, size, regime) (ruling 4). At 42 each family takes
+  half a cell; a family's gate shortfall passes to the other family, which goes on within 4 × its enlarged count
+  (ruling 5). A cell that cannot be filled is reported and left short, never forced.
+- **Lock.** `selection.json` is written once, when every cell is decided, with `selection_lock.json` holding its
+  sha256; `--mode draft` builds the v3 draft from a selection only when the lock matches (R9 point 3).
+
+Candidates are played in waves (each unfilled cell plays its next `2 × still needed` candidates, within budget);
+the selection is a function of the rows only, never of the wave sizes, and a rerun on the same `--out-dir` resumes
+from the rows when every pin matches. Rows go to `episodes.csv` (gate row format, rules and order counts), failures to
+`contract_failures.csv`; any failure makes the run invalid (exit 2). Every candidate world seed and selection episode
+seed of every pool draw is reserved for training draws (`reserved_seeds`, the source `RESERVED_SOURCE` of
+`order_es_worlds.post_v29_reserved_seeds`).
+
+Usage (from tokenomics/):
+    python -m tokenomics.eval.prescreen --mode run --workers N --source-commit C --out-dir D
+    python -m tokenomics.eval.prescreen --mode draft --selection D/selection.json --out worlds_v3_draft.json
+Dry runs (`--dry-run`, never a selection to draft from) allow `--splits --sizes --families --regimes --horizon
+--scale` (gate counts divided by `--scale`, at least 1)."""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import sys
+import traceback
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from statistics import fmean
+from typing import Callable, Mapping, Sequence
+
+from .gate import CALM, REGIMES, SHOCKED, EpisodeRow
+from .registry import (
+    DEVELOPMENT,
+    GATE,
+    R9_GATE_COUNTS,
+    R9_POOL,
+    R9_REGIME_INDICES,
+    R9_RESERVES,
+    R9_RHO_MAX,
+    R9_SELECTION_EPISODES,
+    SEALED,
+    SPLITS,
+    V3_FUND_MECHANISM,
+    V3_PARTIAL_DELIVERY,
+    WORLD_SPACE_GENERATOR,
+    WorldEntry,
+    _region_draw,
+    _rho,
+    draft_worlds_v3_r9,
+    r9_choice,
+    r9_families,
+    selection_seed,
+)
+from .roster import Roster, RosterMember, contract_for, is_stochastic
+
+K5 = "entity_planner_buyahead_k5_rf5"
+MEMBERS = ((K5, "makeable_split"), (K5, "makeable_weighted_whole"))  # R9 point 3, the director: keep both
+REPLICATES = 2  # ruling 7
+LINES = {CALM: 0.93, SHOCKED: 0.88}  # R9 point 3
+FLOOR = 0.50  # ruling 2
+BUDGET_FACTOR = 4  # ruling 4
+MIN_BATCH = 4  # candidates a cell plays per wave at least (wall time only; the selection is the same)
+SIZES = (12, 42)
+FORMAT = "gate-v3-selection-v1"
+RESERVED_SOURCE = "gate_v3_prescreen"
+SELECTION_FILE, LOCK_FILE, CANDIDATES_FILE = "selection.json", "selection_lock.json", "candidates.csv"
+DRIVER = "tokenomics.eval.prescreen"
+KEEP, LINE, FLOOR_DROP, DEATH = "kept", "line", "floor", "death"
+
+
+def selection_roster() -> Roster:
+    return Roster(name="gate-v3-prescreen", replicates=REPLICATES, members=tuple(
+        RosterMember(p, o, contract_for(p, o), is_stochastic(p, o)) for p, o in MEMBERS))
+
+
+def _shock_levers(regime: str) -> tuple[bool, str]:
+    from .world_space import CYCLIC, DRIFT
+
+    return (False, CYCLIC) if regime == CALM else (True, DRIFT)
+
+
+def stream_of(split: str, family: str) -> str:
+    from .world_space import gate_v3_stream
+
+    return gate_v3_stream(split, family)
+
+
+@dataclass
+class Draw:
+    """One pool draw of a cell's regime half: a candidate (`candidate` set) or out of the ρ band."""
+
+    index: int
+    seed: int
+    choice: str
+    rho: float
+    candidate: int | None
+
+
+def draws(split: str, family: str, size: int, regime: str) -> list[Draw]:
+    """Every draw of the regime's half of the stream, in index order, with candidate indices (ruling 2, 6): the
+    choice of a draw is the next candidate's; an out-of-band draw keeps the candidate index for the next draw."""
+    stream = stream_of(split, family)
+    shocks, pattern = _shock_levers(regime)
+    lo, hi = R9_REGIME_INDICES[regime]
+    out, k = [], 0
+    for i in range(lo, hi):
+        choice = r9_choice(family, k)
+        point = _region_draw(stream, size, R9_POOL, choice, shocks, pattern)[i]
+        rho = _rho(point.config())
+        ok = 0 < rho <= R9_RHO_MAX
+        out.append(Draw(i, point.seed, choice, rho, k if ok else None))
+        k += ok
+    return out
+
+
+def candidate_id(split: str, family: str, size: int, regime: str, k: int) -> str:
+    return f"pre-{split[:3]}-{family}-{size}-{regime}-c{k:03d}"
+
+
+def candidate_entry(split: str, family: str, size: int, regime: str, d: Draw) -> WorldEntry:
+    """The candidate as a world the gate's job runner plays: the region generator ref (as `r9_region_entry`), the
+    selection episode seeds, v3's rules."""
+    from .shock_profiles import SHOCKS_I
+
+    shocks, pattern = _shock_levers(regime)
+    point = _region_draw(stream_of(split, family), size, R9_POOL, d.choice, shocks, pattern)[d.index]
+    params: dict = {"producers": size, "levers": point.levers.to_dict(), "shock_window": list(point.shock_window)}
+    if regime == SHOCKED:
+        params["shock_profile"] = SHOCKS_I
+    return WorldEntry(
+        id=candidate_id(split, family, size, regime, d.candidate),  # type: ignore[arg-type]
+        split=split, family=family, size=size, regime=regime, world_seed=point.seed,
+        episode_seeds=tuple(selection_seed(stream_of(split, family), size, d.index, j)
+                            for j in range(R9_SELECTION_EPISODES)),
+        generator={"generator": WORLD_SPACE_GENERATOR, "params": params}, status=GATE,
+        fund_mechanism=V3_FUND_MECHANISM, partial_delivery=V3_PARTIAL_DELIVERY)
+
+
+def reserved_seeds() -> set[int]:
+    """Every pool draw's world seed and its selection episode seeds, for every split, size and family R9 draws
+    (ruling 3): reserved for training whatever the pre-screen keeps."""
+    from .world_space import world_seed
+
+    out: set[int] = set()
+    for split in SPLITS:
+        for size in SIZES:
+            for family in r9_families(size):
+                stream = stream_of(split, family)
+                for i in range(R9_POOL):
+                    out.add(world_seed(stream, size, i))
+                    out.update(selection_seed(stream, size, i, j) for j in range(R9_SELECTION_EPISODES))
+    return out
+
+
+def judge(rows: Sequence[EpisodeRow], regime: str) -> dict:
+    """One candidate's decision from its rows (both members, every selection episode and replicate)."""
+    fills: dict[str, dict[int, list[float]]] = {}
+    dead = False
+    for r in rows:
+        dead |= r.dead
+        fills.setdefault(r.subject, {}).setdefault(r.episode, []).append(
+            (r.fulfilled_units or 0.0) / r.ordered_units if r.ordered_units else 0.0)
+    world = {m: fmean(fmean(v) for v in eps.values()) for m, eps in fills.items()}
+    best = max(world.values())
+    reason = DEATH if dead else FLOOR_DROP if best < FLOOR else LINE if best >= LINES[regime] else KEEP
+    return {"fills": world, "best_fill": best, "dead": dead, "decision": reason}
+
+
+@dataclass
+class FamilyCell:
+    split: str
+    family: str
+    size: int
+    regime: str
+    target: int  # gate worlds
+    draws: list[Draw]
+    decisions: dict[int, dict] = field(default_factory=dict)  # candidate -> judge()
+    budget_target: int = -1  # the largest gate target the family has held (a donor's budget never shrinks)
+
+    def __post_init__(self) -> None:
+        self.budget_target = max(self.budget_target, self.target)
+
+    @property
+    def candidates(self) -> list[Draw]:
+        return [d for d in self.draws if d.candidate is not None]
+
+    @property
+    def budget(self) -> int:
+        return BUDGET_FACTOR * (self.budget_target + R9_RESERVES)
+
+    def prefix(self) -> list[Draw]:
+        """The candidates decided in draw order up to the first undecided one."""
+        out = []
+        for d in self.candidates[:self.budget]:
+            if d.candidate not in self.decisions:
+                break
+            out.append(d)
+        return out
+
+    def kept(self) -> list[Draw]:
+        return [d for d in self.prefix() if self.decisions[d.candidate]["decision"] == KEEP]  # type: ignore[index]
+
+    def filled(self) -> bool:
+        return len(self.kept()) >= self.target + R9_RESERVES
+
+    def spent(self) -> bool:
+        p = self.prefix()
+        return len(p) >= min(self.budget, len(self.candidates))
+
+    def done(self) -> bool:
+        return self.filled() or self.spent()
+
+    def next_batch(self) -> list[Draw]:
+        """The next candidates to play: 2 × still needed (at least `MIN_BATCH`, so late waves keep a worker busy),
+        within budget, never one already decided. The selection does not depend on the batch size."""
+        if self.done():
+            return []
+        need = self.target + R9_RESERVES - len(self.kept())
+        start = len(self.prefix())
+        return [d for d in self.candidates[start:self.budget] if d.candidate not in self.decisions][
+            :max(2 * need, MIN_BATCH)]
+
+    def used(self) -> list[Draw]:
+        """The candidates the fill read: up to the one that filled the cell, else the whole decided budget."""
+        out, n = [], 0
+        for d in self.prefix():
+            out.append(d)
+            n += self.decisions[d.candidate]["decision"] == KEEP  # type: ignore[index]
+            if n >= self.target + R9_RESERVES:
+                break
+        return out
+
+
+def plan_cells(splits: Sequence[str], sizes: Sequence[int], families: Sequence[str] | None,
+               regimes: Sequence[str], scale: int) -> list[list[FamilyCell]]:
+    """Cells per (split, size, regime): one FamilyCell per family drawn there, each with half the gates (ruling 5)."""
+    out = []
+    for split in splits:
+        for size in sizes:
+            fams = [f for f in r9_families(size) if not families or f in families]
+            shocked = max(1, R9_GATE_COUNTS[split][size][SHOCKED] // scale)
+            scaled = {SHOCKED: shocked, CALM: max(2 * shocked, R9_GATE_COUNTS[split][size][CALM] // scale)}
+            for regime in regimes:  # a dry run's scale keeps calm at twice shocked (gate-harness "Regimes")
+                total = scaled[regime] if fams else 0
+                share = [total // len(fams) + (i < total % len(fams)) for i in range(len(fams))] if fams else []
+                out.append([FamilyCell(split, f, size, regime, s, draws(split, f, size, regime))
+                            for f, s in zip(fams, share)])
+    return out
+
+
+def rebalance(group: list[FamilyCell]) -> bool:
+    """Ruling 5: once a family is spent short of its gates, the shortfall passes to a family still able to fill.
+    True when a target changed."""
+    changed = False
+    for a in group:
+        if not a.done() or a.filled():
+            continue
+        short = a.target - min(a.target, len(a.kept()))
+        if short <= 0:
+            continue
+        for b in group:
+            if b is not a and not (b.spent() and not b.filled()) and short > 0:
+                b.target += short
+                b.budget_target = max(b.budget_target, b.target)
+                a.target -= short
+                short = 0
+                changed = True
+    return changed
+
+
+def selection_doc(groups: list[list[FamilyCell]], pins: Mapping) -> dict:
+    cells = []
+    for group in groups:
+        for c in group:
+            kept = c.kept()
+            gates, reserves = kept[:c.target], kept[c.target:c.target + R9_RESERVES]
+            used = c.used()
+            reasons = {r: sum(c.decisions[d.candidate]["decision"] == r for d in used)  # type: ignore[index]
+                       for r in (KEEP, LINE, FLOOR_DROP, DEATH)}
+            last = used[-1].index if used else None
+            cells.append({
+                "split": c.split, "family": c.family, "size": c.size, "regime": c.regime,
+                "target_gates": c.target, "budget": c.budget,
+                "gates": [{"candidate": d.candidate, "index": d.index, "seed": d.seed, "choice": d.choice,
+                           "rho": d.rho, **c.decisions[d.candidate]} for d in gates],  # type: ignore[index]
+                "reserves": [{"candidate": d.candidate, "index": d.index, "seed": d.seed, "choice": d.choice,
+                              "rho": d.rho, **c.decisions[d.candidate]} for d in reserves],  # type: ignore[index]
+                "short_gates": c.target - len(gates), "short_reserves": R9_RESERVES - len(reserves),
+                "candidates_used": len(used), "decided": reasons,
+                "out_of_band": sum(d.candidate is None for d in c.draws if last is not None and d.index <= last),
+                "choices_kept": {ch: sum(d.choice == ch for d in gates) for ch in sorted({d.choice for d in gates})},
+            })
+    return {"format": FORMAT, "pins": dict(pins), "cells": cells}
+
+
+def write_candidates(path: Path, groups: list[list[FamilyCell]]) -> None:
+    cols = ("split", "family", "size", "regime", "index", "seed", "choice", "rho", "candidate", "played",
+            "best_fill", "dead", "decision", *(f"fill_{o}" for _, o in MEMBERS))
+    with path.open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=cols, lineterminator="\n")
+        w.writeheader()
+        for group in groups:
+            for c in group:
+                for d in c.draws:
+                    dec = c.decisions.get(d.candidate) if d.candidate is not None else None
+                    w.writerow({"split": c.split, "family": c.family, "size": c.size, "regime": c.regime,
+                                "index": d.index, "seed": d.seed, "choice": d.choice, "rho": repr(d.rho),
+                                "candidate": "" if d.candidate is None else d.candidate,
+                                "played": dec is not None,
+                                "best_fill": "" if dec is None else repr(dec["best_fill"]),
+                                "dead": "" if dec is None else dec["dead"],
+                                "decision": ("out_of_band" if d.candidate is None else "" if dec is None
+                                             else dec["decision"]),
+                                **{f"fill_{o}": "" if dec is None else repr(dec["fills"].get(f"{p}/{o}", ""))
+                                   for p, o in MEMBERS}})
+
+
+def sha256_bytes(b: bytes) -> str:
+    return hashlib.sha256(b).hexdigest()
+
+
+def run(out: Path, *, workers: int, horizon: int = 100, source_commit: str | None = None, dry_run: bool = False,
+        splits: Sequence[str] = SPLITS, sizes: Sequence[int] = SIZES, families: Sequence[str] | None = None,
+        regimes: Sequence[str] = REGIMES, scale: int = 1,
+        run_job_fn: Callable[[dict], dict[str, str]] | None = None, log: Callable[[str], None] = print) -> int:
+    """The pre-screen. 0 = selection locked (short cells listed in it), 2 = invalid (contract failures)."""
+    from . import gate_cli as g
+    from .provenance import source_fingerprint
+
+    if not dry_run and (horizon != 100 or tuple(splits) != SPLITS or tuple(sizes) != SIZES or families
+                        or tuple(regimes) != REGIMES or scale != 1):
+        raise ValueError("a real pre-screen plays every split, size, family and regime at horizon 100; filters need "
+                         "--dry-run")
+    if not dry_run and (not source_commit or len(source_commit) != 40):
+        raise ValueError("a real pre-screen needs a 40-hex --source-commit")
+    run_job_fn = run_job_fn or g.run_job
+    roster = selection_roster()
+    source = source_fingerprint(source_commit or None)
+    pins = {"driver": DRIVER, "format": FORMAT, "horizon": horizon, "dry_run": dry_run, "splits": list(splits),
+            "sizes": list(sizes), "families": list(families or []), "regimes": list(regimes), "scale": scale,
+            "pool": R9_POOL, "lines": LINES, "floor": FLOOR, "budget_factor": BUDGET_FACTOR,
+            "reserves": R9_RESERVES, "replicates": REPLICATES, "members": [f"{p}/{o}" for p, o in MEMBERS],
+            "selection_episodes": R9_SELECTION_EPISODES, "rho_max": R9_RHO_MAX,
+            "fund_mechanism": V3_FUND_MECHANISM, "partial_delivery": V3_PARTIAL_DELIVERY,
+            "source": {"tree_sha256": source["tree_sha256"], "commit": source["commit"]}}
+    out.mkdir(parents=True, exist_ok=True)
+    spec_path = out / "spec.json"
+    old = json.loads(spec_path.read_text()) if spec_path.exists() else None
+    if old is not None and old.get("pins") != pins:
+        raise ValueError(f"{out} holds a pre-screen with other pins; refusing to resume")
+    if (out / "episodes.csv").exists() and old is None:
+        raise ValueError(f"{out}/episodes.csv exists without spec.json; refusing to resume")
+    lock = out / LOCK_FILE
+    spec = g._open_spec(out, old, workers, {"experiment": out.name, "driver": DRIVER, "mode": "prescreen",
+                                            "kind": "dry-run" if dry_run else "prescreen", "pins": pins,
+                                            "roster": roster.payload() | {"content_hash": roster.version},
+                                            "source": source})
+    g._write_spec(out, spec)
+    g.ensure_failures_file(out)
+    groups = plan_cells(splits, sizes, families, regimes, scale)
+    episodes = out / "episodes.csv"
+    init = (horizon, None, None)
+    wave = 0
+    while True:
+        rows = g.read_rows(episodes) if episodes.exists() and episodes.stat().st_size else []
+        by_cand: dict[str, list[EpisodeRow]] = {}
+        for r in rows:
+            by_cand.setdefault(r.world, []).append(r)
+        want = sum(roster.replicates_for(m) for m in roster.members)
+        changed = True
+        while changed:  # decide every candidate whose rows are complete, then pass shortfalls on (ruling 5)
+            for group in groups:
+                for c in group:
+                    for d in c.candidates:
+                        cid = candidate_id(c.split, c.family, c.size, c.regime, d.candidate)  # type: ignore[arg-type]
+                        rs = by_cand.get(cid, [])
+                        if d.candidate not in c.decisions and len(rs) == want * R9_SELECTION_EPISODES:
+                            c.decisions[d.candidate] = judge(rs, c.regime)  # type: ignore[index]
+            changed = any(rebalance(group) for group in groups if all(c.done() for c in group))
+        batch = [(c, d) for group in groups for c in group for d in c.next_batch()]
+        if not batch:
+            break
+        wave += 1
+        jobs = [j for c, d in batch for j in g.build_jobs([candidate_entry(c.split, c.family, c.size, c.regime, d)],
+                                                           roster, None)]
+        keys = {g.job_key(j["world"], j["episode"], j["subject"], j["replicate"]) for j in jobs}
+        log(f"[prescreen] wave {wave}: {len(batch)} candidates, {len(jobs)} jobs")
+        g._execute(out, spec, rows, jobs, keys, workers, init, run_job_fn, log)
+        failures = g.read_failures(out)
+        if failures:
+            spec["status"] = g.INVALID
+            spec["result"] = {"status": g.INVALID, "contract_failures": len(failures)}
+            g._write_spec(out, spec)
+            log(f"[prescreen] {len(failures)} contract failure(s): invalid")
+            return 2
+    doc = selection_doc(groups, pins)
+    text = (json.dumps(doc, indent=1, sort_keys=True) + "\n").encode()
+    digest = sha256_bytes(text)
+    if lock.exists():
+        locked = json.loads(lock.read_text())["selection_sha256"]
+        if locked != digest:
+            raise ValueError(f"{lock} locks selection {locked}, the rows give {digest}: refusing to overwrite")
+    else:
+        (out / SELECTION_FILE).write_bytes(text)
+        tmp = lock.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"format": FORMAT, "selection_sha256": digest, "dry_run": dry_run,
+                                   "locked_at": datetime.now(timezone.utc).isoformat()}, indent=1) + "\n")
+        tmp.replace(lock)
+    write_candidates(out / CANDIDATES_FILE, groups)
+    short = [f"{c['split']}/{c['family']}/{c['size']}/{c['regime']}: {c['short_gates']} gate(s), "
+             f"{c['short_reserves']} reserve(s) short" for c in doc["cells"]
+             if c["short_gates"] or c["short_reserves"]]
+    spec["status"] = "complete"
+    spec["result"] = {"selection_sha256": digest, "waves": wave, "short": short,
+                      "note": "dry run: not a selection to draft from" if dry_run else ""}
+    g._write_spec(out, spec)
+    log(f"[prescreen] selection {digest} locked; short cells: {short or 'none'}")
+    return 0
+
+
+def load_selection(path: Path) -> tuple[dict, str]:
+    """A selection and its hash, refused unless its lock file names the same hash, or if it is a dry run's."""
+    text = path.read_bytes()
+    digest = sha256_bytes(text)
+    lock = json.loads((path.parent / LOCK_FILE).read_text())
+    if lock.get("selection_sha256") != digest:
+        raise ValueError(f"{path}: sha256 {digest} is not the locked {lock.get('selection_sha256')}")
+    return json.loads(text), digest
+
+
+def write_draft(selection: Path, out: Path, *, allow_dry_run: bool = False) -> str:
+    doc, digest = load_selection(selection)
+    if doc["pins"]["dry_run"] and not allow_dry_run:
+        raise ValueError(f"{selection} is a dry run's selection; the v3 draft is built from a real one")
+    reg = draft_worlds_v3_r9(doc, digest)
+    out.write_text(reg.to_json())
+    return reg.version
+
+
+def _exit_marker(out: Path | None, mode: str, code: int, error: str = "") -> None:
+    if out is None:
+        return
+    out.mkdir(parents=True, exist_ok=True)
+    tmp = out / f"{mode}.exit.tmp"
+    tmp.write_text(json.dumps({"format": "gate-v3-prescreen-exit-v1", "exit_code": code, "error": error,
+                               "time": datetime.now(timezone.utc).isoformat()}) + "\n")
+    tmp.replace(out / f"{mode}.exit")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
+    ap.add_argument("--mode", choices=("run", "draft"), default="run")
+    ap.add_argument("--out-dir", help="run: the pre-screen directory")
+    ap.add_argument("--workers", type=int, default=1)
+    ap.add_argument("--horizon", type=int, default=100)
+    ap.add_argument("--source-commit")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--splits", default=",".join(SPLITS))
+    ap.add_argument("--sizes", default="12,42")
+    ap.add_argument("--families")
+    ap.add_argument("--regimes", default=",".join(REGIMES))
+    ap.add_argument("--scale", type=int, default=1, help="dry run: gate counts divided by this, at least 1")
+    ap.add_argument("--selection", help="draft: a locked selection.json")
+    ap.add_argument("--out", help="draft: the registry file to write")
+    ap.add_argument("--allow-dry-run-selection", action="store_true", help="draft: tests and dry runs only")
+    a = ap.parse_args(argv)
+    if a.mode == "draft":
+        if not a.selection or not a.out:
+            ap.error("--mode draft needs --selection and --out")
+        print(write_draft(Path(a.selection), Path(a.out), allow_dry_run=a.allow_dry_run_selection))
+        return 0
+    if not a.out_dir:
+        ap.error("--mode run needs --out-dir")
+    out = Path(a.out_dir)
+    try:
+        code = run(out, workers=a.workers, horizon=a.horizon, source_commit=a.source_commit, dry_run=a.dry_run,
+                   splits=a.splits.split(","), sizes=[int(x) for x in a.sizes.split(",")],
+                   families=a.families.split(",") if a.families else None, regimes=a.regimes.split(","),
+                   scale=a.scale)
+    except ValueError as exc:
+        print(f"[prescreen] refused: {exc}", file=sys.stderr)
+        _exit_marker(out, "run", 2, str(exc))
+        return 2
+    except Exception:  # noqa: BLE001 - the watchdog needs a marker
+        _exit_marker(out, "run", 1, traceback.format_exc()[-2000:])
+        raise
+    _exit_marker(out, "run", code)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -361,11 +361,12 @@ def sample_worlds(atlas: str, size: int, n: int,
 GATE_V3_SPLITS = ("development", "sealed")
 
 
-def gate_v3_stream(split: str) -> str:
-    """The stream name of gate v3's region draws for `split` (D2 "Seeds and ids")."""
+def gate_v3_stream(split: str, family: str | None = None) -> str:
+    """The stream name of gate v3's region draws for `split` (D2 "Seeds and ids"); with `family`, the stream of
+    that family's pre-screen candidates (add-gate-v3 R9 ruling 3: one stream per split, size and family)."""
     if split not in GATE_V3_SPLITS:
         raise ValueError(f"gate v3 splits are {GATE_V3_SPLITS}, got {split!r}")
-    return f"gate-v3-{split}"
+    return f"gate-v3-{split}" if family is None else f"gate-v3-{split}-{family}"
 
 
 def region_sample(stream: str, size: int, n: int, *, choice: str, shocks: bool, pattern: str,

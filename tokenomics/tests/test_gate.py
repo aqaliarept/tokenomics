@@ -693,3 +693,128 @@ def test_v3_starvation_skips_replicates_where_the_consumer_did_not_order() -> No
     assert (f.consumer, f.value) == ("c1", 0.125)  # as 0 it would be 0.0833...
     none = [{"fill": {"c0": 1.0, "c1": None}}, {"fill": {"c0": 1.0, "c1": None}}]
     assert _v3_report(_replicated("calm-1", none)).clause(STARVATION_CLAUSE).passed
+
+
+# --- the full-order clause (add-gate-v3 R8, task 14.5) ---
+
+Z_PARAMS = SideEffectParams(x=None, y=None, version="params-v3-z", name=V3_NAME, screened_on=ON,
+                            families=((SW, 0.5, 0.25), (WL, 0.3, 0.05)), full_orders_margin=0.95)
+
+
+def _counted(world: str, episode: int, subject: str, units: float, full: int, *, replicate: int = 0,
+             regime: str = CALM) -> EpisodeRow:
+    return _row(world, episode, subject, units, replicate=replicate, regime=regime, orders_placed=10,
+                orders_full=full, orders_partial=10 - full, partial_units=10 - full)
+
+
+def test_the_baseline_share_is_the_units_argmax_members() -> None:
+    """R8: per world-episode the hindsight baseline's share is that of the member whose units set the baseline
+    (A, 10 units, 6 of 10 in full), not the member with the best share (B, 8 units, 10 of 10). The candidate's 0.6
+    against A's 0.6 holds Z; on the next episode B sets the baseline and the candidate's 0.6 against 1.0 fails."""
+    rows = [_counted("calm-1", 1, A, 10, 6), _counted("calm-1", 1, B, 8, 10), _counted("calm-1", 1, CANDIDATE, 12, 6)]
+    rep = _v3_report(rows, Z_PARAMS)
+    w, = rep.worlds
+    assert (w.full_order_share, w.baseline_full_order_share, w.full_order_ratio) == (0.6, 0.6, 1.0)
+    assert not [f for f in rep.clause("full_orders").failures if f.regime == CALM]  # the shocked cell is empty here
+    rows += [_counted("calm-1", 2, A, 7, 6), _counted("calm-1", 2, B, 8, 10), _counted("calm-1", 2, CANDIDATE, 12, 6)]
+    w, = _v3_report(rows, Z_PARAMS).worlds
+    assert w.baseline_full_order_share == pytest.approx(0.8) and w.full_order_ratio == pytest.approx(0.75)
+
+
+def test_the_cell_ratio_is_the_equal_weight_mean_of_world_ratios() -> None:
+    """Two calm worlds with ratios 1.0 and 0.88: the cell holds 0.94 < 0.95 and the clause fails, naming the cell;
+    the regime line reports the ratio and the margin; the replicate mean is the candidate's share per episode."""
+    rows = [_counted("calm-1", 1, A, 10, 10), _counted("calm-1", 1, B, 8, 10),
+            _counted("calm-1", 1, CANDIDATE, 12, 10),
+            _counted("calm-w", 1, A, 10, 10), _counted("calm-w", 1, B, 8, 10),
+            _counted("calm-w", 1, CANDIDATE, 12, 9, replicate=0), _counted("calm-w", 1, CANDIDATE, 12, 8, replicate=1)]
+    # the candidate needs the same replicates everywhere: calm-1 gets a second replicate too
+    rows.append(_counted("calm-1", 1, CANDIDATE, 12, 10, replicate=1))
+    rep = _v3_report(rows, Z_PARAMS)
+    assert {w.world: w.full_order_ratio for w in rep.worlds} == {"calm-1": 1.0, "calm-w": pytest.approx(0.85)}
+    f, = [f for f in rep.clause("full_orders").failures if f.regime == CALM]
+    assert f.value == pytest.approx(0.925) and f.threshold == 0.95 and f.size == 12
+    calm = next(r for r in rep.regimes if r.regime == CALM)
+    assert calm.to_dict()["full_orders_ratio"] == pytest.approx(0.925) and calm.full_orders_passed is False
+    assert "full_orders" in rep.failing_clauses and rep.overall == REJECT
+
+
+def test_v1_v2_reports_carry_no_full_order_clause() -> None:
+    """Scalar (v1 / v2) parameters, and v3 parameters without a margin: no clause, no new report fields, even on rows
+    with counts."""
+    rows = [_counted("calm-1", 1, A, 10, 6), _counted("calm-1", 1, B, 8, 10), _counted("calm-1", 1, CANDIDATE, 12, 1)]
+    for params in (PARAMS, FAMILY_PARAMS):
+        rep = (compute_report(rows, ROSTER_AB, params, REG, SMALL) if params is PARAMS else _v3_report(rows, params))
+        d = rep.to_dict()
+        assert "full_orders" not in [c["clause"] for c in d["clauses"]]
+        assert not {"full_order_share", "full_order_ratio"} & set(d["worlds"][0])
+        assert not {"full_orders_ratio", "full_orders_margin"} & set(d["regimes"][0])
+
+
+def test_a_margin_needs_rows_with_order_counts_and_a_per_family_file() -> None:
+    rows = [_row("calm-1", 1, A, 10), _row("calm-1", 1, B, 8), _row("calm-1", 1, CANDIDATE, 12)]
+    with pytest.raises(ValueError, match="carry no order counts"):
+        _v3_report(rows, Z_PARAMS)
+    with pytest.raises(ValueError, match="per-family"):
+        SideEffectParams(x=0.5, y=0.25, version="v", full_orders_margin=0.95)
+    with pytest.raises(ValueError, match=r"in \(0, 1\]"):
+        SideEffectParams(x=None, y=None, version="v", name=V3_NAME, screened_on=ON, families=((SW, 0.5, 0.25),),
+                         full_orders_margin=1.5)
+
+
+def test_the_v3_params_file_carries_z() -> None:
+    from tokenomics.eval.gate import FULL_ORDERS_MARGIN, params_from_dict, side_effect_params_json_v3
+
+    fam = {"evidence": {"episodes": 1, "run_down_values": 1, "fill_values": 1, "rows_digest": "r", "bests_digest": "b",
+                        "run_down_distinct": 30, "fill_distinct": 30, "x_is_minimum": False, "y_is_minimum": False,
+                        "small_sample": False}, "x": 0.5, "y": 0.25}
+    text = side_effect_params_json_v3({SW: fam}, 0.05, name=V3_NAME, screened_on=ON)
+    assert json.loads(text)["full_orders_margin"] == FULL_ORDERS_MARGIN == 0.95
+    assert params_from_dict(json.loads(text)).full_orders_margin == 0.95
+    d = json.loads(text)
+    del d["full_orders_margin"]
+    with pytest.raises(ValueError, match="fields"):
+        params_from_dict(d)
+
+
+# --- guard worlds and the no-regression clause (add-gate-v3 R9, task 15.1) ---
+
+G_PARAMS = SideEffectParams(x=None, y=None, version="params-v3-g", name=V3_NAME, screened_on=ON,
+                            families=((SW, 0.5, 0.25), (WL, 0.3, 0.05)), full_orders_margin=0.95,
+                            no_regression_margin=0.98)
+
+
+def test_guard_worlds_are_judged_by_no_regression_not_by_the_margins() -> None:
+    """A guard world at ratio 0.99 (12 / 12.12) passes no regression at G = 0.98 but would fail the 1.05 margin and
+    the no-losing check: it enters neither; the gate world calm-w at 1.2 holds the calm margin alone."""
+    rows = [_counted("calm-1", 1, A, 12.12, 10), _counted("calm-1", 1, B, 8, 10), _counted("calm-1", 1, CANDIDATE, 12, 10),
+            _counted("calm-w", 1, A, 10, 10), _counted("calm-w", 1, B, 8, 10), _counted("calm-w", 1, CANDIDATE, 12, 10)]
+    rep = compute_report(rows, ROSTER_AB, G_PARAMS, REG, SMALL, world_family=WORLD_FAMILY, guard_worlds={"calm-1"})
+    calm = next(r for r in rep.regimes if r.regime == CALM)
+    assert calm.worlds == ("calm-w",) and calm.margin_passed and rep.clause(NO_LOSING_CLAUSE).passed
+    g, = rep.guards
+    assert g.worlds == ("calm-1",) and g.mean_ratio == pytest.approx(12 / 12.12) and g.passed
+    assert rep.clause("no_regression").passed
+    assert {w.world: w.to_dict().get("status") for w in rep.worlds} == {"calm-1": "guard", "calm-w": None}
+    rows[2] = _counted("calm-1", 1, CANDIDATE, 11.5, 10)  # 0.949 < 0.98
+    rep = compute_report(rows, ROSTER_AB, G_PARAMS, REG, SMALL, world_family=WORLD_FAMILY, guard_worlds={"calm-1"})
+    f, = rep.clause("no_regression").failures
+    assert (f.size, f.regime, f.threshold) == (12, CALM, 0.98) and "guard worlds" in f.detail
+
+
+def test_the_full_order_clause_holds_on_guard_worlds_too() -> None:
+    rows = [_counted("calm-1", 1, A, 10, 10), _counted("calm-1", 1, B, 8, 10), _counted("calm-1", 1, CANDIDATE, 10, 8),
+            _counted("calm-w", 1, A, 10, 10), _counted("calm-w", 1, B, 8, 10), _counted("calm-w", 1, CANDIDATE, 12, 10)]
+    rep = compute_report(rows, ROSTER_AB, G_PARAMS, REG, SMALL, world_family=WORLD_FAMILY, guard_worlds={"calm-1"})
+    fails = [f for f in rep.clause("full_orders").failures if f.regime == CALM]
+    assert [f.detail.startswith("guard worlds") for f in fails] == [True] and fails[0].value == pytest.approx(0.8)
+    assert rep.guards[0].full_orders_passed is False
+
+
+def test_guard_worlds_need_a_no_regression_margin() -> None:
+    rows = [_counted("calm-1", 1, A, 10, 10), _counted("calm-1", 1, B, 8, 10), _counted("calm-1", 1, CANDIDATE, 12, 10)]
+    with pytest.raises(ValueError, match="no no-regression margin"):
+        compute_report(rows, ROSTER_AB, Z_PARAMS, REG, SMALL, world_family=WORLD_FAMILY, guard_worlds={"calm-1"})
+    assert "guards" not in compute_report(rows, ROSTER_AB, Z_PARAMS, REG, SMALL, world_family=WORLD_FAMILY).to_dict()
+    with pytest.raises(ValueError, match="per-family"):
+        SideEffectParams(x=0.5, y=0.25, version="v", no_regression_margin=0.98)

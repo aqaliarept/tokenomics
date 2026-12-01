@@ -1,0 +1,205 @@
+"""Gate v3 pre-screen (add-gate-v3 design.md R9 and its rulings; task 15.1): candidates, the keep rule, filling in
+draw order with reserves, the budget, the 42-producer shortfall rule, the lock, the draft and the reserved seeds."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Callable
+
+import pytest
+
+from tokenomics.eval import prescreen as p
+from tokenomics.eval.gate import EpisodeRow, row_to_dict
+from tokenomics.eval.registry import (
+    GATE,
+    GUARD,
+    R9_POOL,
+    RESERVE,
+    SPARSE_WIDE,
+    WS_LOADED,
+    WS_WIDE,
+    load_registry,
+    selection_seed,
+)
+
+Fill = Callable[[str, int, str], tuple[float, bool]]  # (candidate id, candidate index, member) -> (fill, dead)
+
+
+def _stub(fill: Fill) -> Callable[[dict], dict[str, str]]:
+    def run(job: dict) -> dict[str, str]:
+        k = int(job["world"].rsplit("-c", 1)[1])
+        f, dead = fill(job["world"], k, job["subject"].split("/")[1])
+        row = row_to_dict(EpisodeRow(
+            world=job["world"], size=job["size"], regime=job["regime"], episode=job["episode"],
+            subject=job["subject"], replicate=job["replicate"], units=100 * f, dead=dead,
+            demand_digest=f"d-{job['world']}-{job['episode']}", r_start=1.0, r_end=0.9,
+            consumer_fill_rate={"c0": f}, ordered_units=100.0, fulfilled_units=100.0 * f))
+        return {**row, **{c: job[c] for c in ("fund_mechanism", "partial_delivery") if c in job}}
+    return run
+
+
+def _run(out: Path, fill: Fill, **kw: object) -> dict:
+    args = dict(workers=1, horizon=12, dry_run=True, splits=["development"], sizes=[12], regimes=["calm"], scale=8)
+    args.update(kw)
+    assert p.run(out, run_job_fn=_stub(fill), log=lambda s: None, **args) == 0  # type: ignore[arg-type]
+    return json.loads((out / p.SELECTION_FILE).read_text())
+
+
+BY_K = {0: (0.9, True), 1: (0.40, False), 2: (0.95, False), 3: (0.90, False), 4: (0.60, False), 5: (0.70, False)}
+
+
+def test_the_keep_rule_and_the_fill_order(tmp_path: Path) -> None:
+    """Candidate 0 dies, 1 is below the 0.50 floor, 2 is at or above the calm line 0.93; 3 onwards are kept, so 3, 4
+    are the cell's gates (2 at scale 8: calm stays twice shocked) and 5, 6 its reserves, in draw order. The better
+    member's fill decides."""
+    by_k = lambda k: BY_K.get(k, (0.8, False))  # noqa: E731
+    doc = _run(tmp_path / "a", lambda w, k, m: by_k(k) if m == "makeable_split" else (by_k(k)[0] - 0.2, False))
+    c, = doc["cells"]
+    assert [x["candidate"] for x in c["gates"]] == [3, 4] and [x["candidate"] for x in c["reserves"]] == [5, 6]
+    assert c["decided"] == {"kept": 4, "line": 1, "floor": 1, "death": 1} and c["candidates_used"] == 7
+    assert c["gates"][0]["best_fill"] == pytest.approx(0.9) and c["short_gates"] == c["short_reserves"] == 0
+    assert c["gates"][0]["choice"] == "sparse_f4"  # candidate 3 is odd: ws_loaded alternates by candidate index
+
+
+def test_the_selection_does_not_depend_on_the_wave_size(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fill = lambda w, k, m: BY_K.get(k, (0.8, False))  # noqa: E731
+    a = _run(tmp_path / "a", fill)
+    monkeypatch.setattr(p.FamilyCell, "next_batch", lambda self: [] if self.done() else [
+        d for d in self.candidates[len(self.prefix()):self.budget] if d.candidate not in self.decisions][:1])
+    b = _run(tmp_path / "b", fill)
+    assert a["cells"] == b["cells"]
+
+
+def test_a_cell_is_left_short_after_four_times_its_count(tmp_path: Path) -> None:
+    """Nothing passes the floor: the cell plays 4 × (2 gates + 2 reserves) = 16 candidates and stays short."""
+    played: set[str] = set()
+
+    def fill(w: str, k: int, m: str) -> tuple[float, bool]:
+        played.add(w)
+        return 0.3, False
+
+    c, = _run(tmp_path / "s", fill)["cells"]
+    assert len(played) == 16 and c["candidates_used"] == 16 and c["budget"] == 16
+    assert (c["short_gates"], c["short_reserves"]) == (2, 2) and c["decided"]["floor"] == 16
+
+
+def test_a_family_shortfall_at_42_passes_to_the_other_family(tmp_path: Path) -> None:
+    """Ruling 5: at 42 calm (scale 4: 2 gates, one per family) ws_wide keeps nothing; ws_loaded takes its gate and
+    plays on within 4 × (2 + 2) candidates."""
+    doc = _run(tmp_path / "f", lambda w, k, m: (0.3, False) if WS_WIDE in w else (0.8, False), sizes=[42], scale=4)
+    cells = {c["family"]: c for c in doc["cells"]}
+    assert cells[WS_WIDE]["target_gates"] == 0 and cells[WS_WIDE]["candidates_used"] == 12
+    assert cells[WS_LOADED]["target_gates"] == 2 and len(cells[WS_LOADED]["gates"]) == 2
+    assert len(cells[WS_LOADED]["reserves"]) == 2 and cells[WS_LOADED]["budget"] == 16
+
+
+def test_ws_wide_is_drawn_at_42_only_and_ws_loaded_at_both_sizes() -> None:
+    groups = p.plan_cells(["development"], [12, 42], None, ["calm", "shocked"], 1)
+    got = {(c.size, c.regime, c.family): c.target for g in groups for c in g}
+    assert got == {(12, "calm", WS_LOADED): 8, (12, "shocked", WS_LOADED): 4,
+                   (42, "calm", WS_LOADED): 4, (42, "calm", WS_WIDE): 4,
+                   (42, "shocked", WS_LOADED): 2, (42, "shocked", WS_WIDE): 2}
+
+
+def test_the_lock_a_resume_and_the_draft(tmp_path: Path) -> None:
+    """A rerun replays nothing and keeps the hash; the draft is built only from a locked, real selection; its region
+    worlds are the kept candidates with registry episode seeds, never the selection seeds; the v2 worlds are guards."""
+    out = tmp_path / "l"
+    fill = lambda w, k, m: BY_K.get(k, (0.8, False))  # noqa: E731
+    doc = _run(out, fill)
+    lock = json.loads((out / p.LOCK_FILE).read_text())["selection_sha256"]
+    rows = (out / "episodes.csv").read_text()
+    assert _run(out, fill) == doc and (out / "episodes.csv").read_text() == rows
+    with pytest.raises(ValueError, match="dry run's selection"):
+        p.write_draft(out / p.SELECTION_FILE, tmp_path / "d.json")
+    p.write_draft(out / p.SELECTION_FILE, tmp_path / "d.json", allow_dry_run=True)
+    reg = load_registry(tmp_path / "d.json")
+    region = [e for e in reg.entries if e.family == WS_LOADED]
+    assert [(e.id, e.status) for e in region] == [("dev-ws_loaded-12-calm-00", GATE),
+                                                    ("dev-ws_loaded-12-calm-01", GATE),
+                                                    ("dev-ws_loaded-12-calm-r0", RESERVE),
+                                                    ("dev-ws_loaded-12-calm-r1", RESERVE)]
+    assert {e.region["selection"] for e in region} == {lock} and region[0].region["candidate"] == 3
+    sel = {selection_seed(p.stream_of("development", WS_LOADED), 12, e.region["record"]["index"], j)
+           for e in region for j in range(3)}
+    assert not sel & {s for e in reg.entries for s in e.episode_seeds}
+    sw = [e for e in reg.entries if e.family == SPARSE_WIDE]
+    assert {e.status for e in sw} == {GUARD, RESERVE} and len(reg.guard_worlds()) == 72
+    assert reg.played_worlds("development")[0].status in (GATE, GUARD)
+    (out / p.SELECTION_FILE).write_text((out / p.SELECTION_FILE).read_text().replace('"candidate": 3', '"candidate": 7'))
+    with pytest.raises(ValueError, match="not the locked"):
+        p.write_draft(out / p.SELECTION_FILE, tmp_path / "e.json", allow_dry_run=True)
+
+
+def test_a_region_entry_out_of_r9_is_refused(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    from tokenomics.eval.registry import Registry
+
+    _run(tmp_path / "x", lambda w, k, m: BY_K.get(k, (0.8, False)))
+    p.write_draft(tmp_path / "x" / p.SELECTION_FILE, tmp_path / "d.json", allow_dry_run=True)
+    reg = load_registry(tmp_path / "d.json")
+    gate = next(e for e in reg.entries if e.status == GATE and e.family == WS_LOADED)
+    bad = replace(gate, region={**gate.region, "candidate": 4})  # candidate 4 is dense, the world is sparse_f4
+    with pytest.raises(ValueError, match="not R9's"):
+        Registry(name=reg.name, seed_ranges=reg.seed_ranges, entries=tuple(
+            bad if e.id == gate.id else e for e in reg.entries), saturation_ceiling=reg.saturation_ceiling,
+            shock_profiles=reg.shock_profiles, fund_mechanism=reg.fund_mechanism,
+            partial_delivery=reg.partial_delivery)
+    with pytest.raises(ValueError, match="guard worlds are the v2 sparse_wide"):
+        Registry(name=reg.name, seed_ranges=reg.seed_ranges, entries=tuple(
+            replace(e, status=GUARD) if e.id == gate.id else e for e in reg.entries),
+            saturation_ceiling=reg.saturation_ceiling, shock_profiles=reg.shock_profiles,
+            fund_mechanism=reg.fund_mechanism, partial_delivery=reg.partial_delivery)
+
+
+def test_every_candidate_and_selection_seed_is_reserved_for_training() -> None:
+    """Ruling 3: every pool draw's world seed and selection seeds sit in the newest reserved tier, so no training draw
+    takes them, and they collide with no other reserved source."""
+    from tokenomics.train.order_es_worlds import every_reserved_seeds, post_v29_reserved_seeds, training_reserved_union
+    from tokenomics.eval.world_space import world_seed
+
+    seeds = p.reserved_seeds()
+    assert post_v29_reserved_seeds()[p.RESERVED_SOURCE] == seeds and seeds <= training_reserved_union()
+    assert len(seeds) == 2 * 3 * R9_POOL * 4  # splits × (12 ws_loaded, 42 ws_loaded, 42 ws_wide) × pool × (1 + 3)
+    stream = p.stream_of("sealed", WS_WIDE)
+    assert world_seed(stream, 42, 511) in seeds and selection_seed(stream, 42, 511, 2) in seeds
+    others = set().union(*(v for k, v in every_reserved_seeds().items() if k != p.RESERVED_SOURCE))
+    assert not seeds & others
+
+
+def test_a_real_prescreen_refuses_filters_and_a_missing_commit(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="filters need --dry-run"):
+        p.run(tmp_path / "r", workers=1, horizon=12, source_commit="0" * 40)
+    with pytest.raises(ValueError, match="40-hex"):
+        p.run(tmp_path / "r", workers=1)
+
+
+def test_a_screen_of_the_r9_draft_checks_headroom_on_gate_families_only(tmp_path: Path) -> None:
+    """The pilot's one-wave dry-run screen on a draft from a selection plays guard and gate worlds; headroom.csv has
+    the gate family only, and the grid pins the guard worlds."""
+    from tokenomics.eval.gate_cli import run_screen
+    from tokenomics.eval.roster import build_pilot_roster_v3
+
+    _run(tmp_path / "x", lambda w, k, m: BY_K.get(k, (0.8, False)))
+    p.write_draft(tmp_path / "x" / p.SELECTION_FILE, tmp_path / "d.json", allow_dry_run=True)
+    reg = load_registry(tmp_path / "d.json")
+
+    def run(job: dict) -> dict[str, str]:
+        row = row_to_dict(EpisodeRow(
+            world=job["world"], size=job["size"], regime=job["regime"], episode=job["episode"],
+            subject=job["subject"], replicate=job["replicate"], units=50.0, dead=False,
+            demand_digest=f"d-{job['world']}-{job['episode']}", r_start=1.0, r_end=0.9,
+            consumer_fill_rate={"c0": 0.5}, ordered_units=100.0, fulfilled_units=50.0))
+        return {**row, **{c: job[c] for c in ("fund_mechanism", "partial_delivery") if c in job}}
+
+    out = tmp_path / "screen"
+    _, status = run_screen(out_dir=out, horizon=12, workers=1, registry=reg, roster=build_pilot_roster_v3(),
+                           dry_run=True, reserves="none", sizes=[12], regimes=["calm"], max_worlds=None,
+                           episodes_per_world=1, run_job_fn=run, log=lambda s: None)
+    heads = (out / "headroom.csv").read_text().splitlines()
+    assert status in (0, 3) and len(heads) == 2 and heads[1].startswith(f"{WS_LOADED},12,")
+    grid = json.loads((out / "spec.json").read_text())["pins"]["grid"]
+    assert {w for w, g in grid.items() if g.get("status") == GUARD} == {
+        e.id for e in reg.guard_worlds("development") if e.size == 12 and e.regime == "calm"}

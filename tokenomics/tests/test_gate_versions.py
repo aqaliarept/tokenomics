@@ -483,7 +483,11 @@ def _family_stub(roster: Roster):  # -> Callable[[Job], dict[str, str]]
             subject=job["subject"], replicate=job["replicate"],
             units=120.0 if cand else 100.0 - k, dead=False, demand_digest=f"d{job['episode']}",
             r_start=1.0, r_end=0.9, consumer_fill_rate={"c0": 0.9, "c1": 0.1 if cand else 0.8},
-            ordered_units=100, fulfilled_units=50))
+            ordered_units=100, fulfilled_units=50,
+            # as `gate_cli._run_job` under partial delivery (task 14.4): the candidate delivers 9 of 10 orders in
+            # full, every member all 10
+            **({"orders_placed": 10, "orders_full": 9 if cand else 10, "orders_partial": 1 if cand else 0,
+                "partial_units": 3 if cand else 0} if job.get("partial_delivery") else {})))
         # as `gate_cli._run_job`: a job of a registry with a fund rule writes it in its row
         return {**row, **{c: job[c] for c in ("fund_mechanism", "partial_delivery") if c in job}}
 
@@ -511,6 +515,11 @@ def test_v3_report_checks_each_world_against_its_family_and_recomputes(tmp_path:
     starving = {f.world for f in report.clause("starvation").failures}
     assert starving == {w for w, g in grid.items() if g["family"] == "sparse_wide"}
     assert {w.family for w in report.worlds} == {"sparse_wide", "ws_loaded", "ws_wide"}
+    # R8 (task 14.5): the candidate's full-order share 0.9 against the hindsight baseline's 1.0 fails Z = 0.95
+    fo = report.clause("full_orders")
+    assert not fo.passed and {(f.size, f.regime) for f in fo.failures if f.value is not None} == {
+        (12, "calm"), (42, "calm")}  # the shocked cells have no world here, as the margin clauses say too
+    assert all(w.full_order_ratio == pytest.approx(0.9) for w in report.worlds)
     r = recompute_details(out)
     assert r.ok and r.report.to_json() == (out / "verdict.json").read_text()
 

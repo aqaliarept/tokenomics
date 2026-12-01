@@ -522,13 +522,15 @@ def test_the_read_seeds_sit_in_the_post_v29_tier_and_the_training_union() -> Non
 
     own = m.fund_read_seeds()
     assert len(own) == 1472
-    assert oew.post_v29_reserved_seeds() == {m.RESERVED_SOURCE: own}
+    assert oew.post_v29_reserved_seeds()[m.RESERVED_SOURCE] == own  # later reads add their own sources here
+    assert set(oew.post_v29_reserved_seeds()) == {m.RESERVED_SOURCE, "gate_v3_prescreen"}
     assert set(oew.reserved_seeds()) == {"atlas_world", "atlas_screen_episode", "atlas_confirm_episode", "exp0050",
                                          "registry", ir.RESERVED_SOURCE}
     assert oew.later_reserved_seeds() == {tr.RESERVED_SOURCE: tr.ttl_read_seeds()}
     assert m.RESERVED_SOURCE not in oew.all_reserved_seeds() and not own <= oew.reserved_union()
-    assert oew.every_reserved_seeds() == {**oew.all_reserved_seeds(), m.RESERVED_SOURCE: own}
-    assert oew.training_reserved_union() == oew.reserved_union() | own
+    assert oew.every_reserved_seeds() == {**oew.all_reserved_seeds(), **oew.post_v29_reserved_seeds()}
+    assert oew.training_reserved_union() == oew.reserved_union().union(*oew.post_v29_reserved_seeds().values())
+    assert own <= oew.training_reserved_union()
     assert m.training_reservation_problems() == []
     assert f"order_es:{m.RESERVED_SOURCE}" not in m.reserved_seeds()  # this read's own set leaves its source out
 

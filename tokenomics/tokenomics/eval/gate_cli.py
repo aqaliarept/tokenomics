@@ -121,6 +121,7 @@ from .registry import (
     DEVELOPMENT,
     EXCLUDED,
     GATE,
+    GUARD,
     REGION_FAMILIES,
     REPLACED,
     RESERVE,
@@ -201,7 +202,7 @@ def parse_subject(subject: str) -> tuple[str, str] | None:
 def select_worlds(registry: Registry, split: str, *, sizes: Sequence[int] | None = None,
                   families: Sequence[str] | None = None, regimes: Sequence[str] | None = None,
                   max_worlds: int | None = None) -> list[WorldEntry]:
-    worlds = [e for e in registry.gate_worlds(split)
+    worlds = [e for e in registry.played_worlds(split)  # add-gate-v3 R9: gate and guard worlds
               if (not sizes or e.size in sizes) and (not families or e.family in families)
               and (not regimes or e.regime in regimes)]
     return worlds[:max_worlds] if max_worlds else worlds
@@ -546,11 +547,18 @@ def job_grid(worlds: Sequence[WorldEntry], episodes_per_world: int | None, *,
                                     else w.episode_seeds)}
         if families:
             g["family"] = w.family
+        if w.status == GUARD:  # add-gate-v3 R9: a guard world is judged by no regression (absent otherwise)
+            g["status"] = GUARD
         tp = twin_params(w) if twins else None
         if tp is not None:
             g["twin"] = {"window": tp.window, "tolerance": tp.tolerance}
         grid[w.id] = g
     return grid
+
+
+def grid_guards(grid: Mapping[str, Mapping]) -> set[str]:
+    """The guard worlds of a pinned grid (add-gate-v3 R9); empty before R9."""
+    return {w for w, g in grid.items() if g.get("status") == GUARD}
 
 
 def grid_families(grid: Mapping[str, Mapping]) -> dict[str, str]:
@@ -887,7 +895,7 @@ def run_report(
             _finish_invalid(out, spec, len(failures), len(missing), dry_run, log)
             return None, counts
         try:
-            report = compute_report(rows, roster, params, registry.version,
+            report = compute_report(rows, roster, params, registry.version, guard_worlds=grid_guards(grid),
                                     world_family=grid_families(grid) if params.per_family
                                     else None)
         except DigestMismatch as exc:  # the pure re-check; the live one should have caught it
@@ -1041,7 +1049,7 @@ def recompute_details(out_dir: str | Path) -> Recomputed:
     if params.version != pins["params_version"]:
         raise ValueError(f"embedded params hashes to {params.version}, spec pins "
                          f"{pins['params_version']}")
-    report = compute_report(rows, roster, params, pins["registry_version"],
+    report = compute_report(rows, roster, params, pins["registry_version"], guard_worlds=grid_guards(grid),
                             world_family=grid_families(grid) if params.per_family else None)
     recorded = (out / "verdict.json").read_text()
     table = resilience_table(rows, grid_resilience(grid))
@@ -1103,10 +1111,11 @@ def screen_outcome(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow], 
         raise ValueError(f"screened_on is recorded from tag v2 on, exactly (tag v{tag}, "
                          f"screened_on {screened_on!r})")
     screened = screen_zero_baselines(scope, roster, rows, splits=(DEVELOPMENT,))
-    final = {e.id: e for e in screened.gate_worlds(DEVELOPMENT)}
+    final = {e.id: e for e in screened.played_worlds(DEVELOPMENT)}
     final_rows = [r for r in rows if r.world in final]
     bests = episode_bests(final_rows, roster)
-    hr = tuple(headroom(bests, {w: e.family for w, e in final.items()},
+    guards = {e.family for e in scope.guard_worlds()}  # R9: the headroom check reads gate families only
+    hr = tuple(headroom(bests, {w: e.family for w, e in final.items() if e.family not in guards},
                         screened.saturation_ceiling))
     screened = record_headroom(screened, hr)
     if not all(h.passed for h in hr):
@@ -1440,7 +1449,7 @@ def bar_dead_worlds(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow]
 
 def _sub_registry(scope: Registry, keep: Callable[[WorldEntry], bool]) -> Registry | None:
     entries = tuple(e for e in scope.entries if keep(e))
-    if not any(e.status == GATE and e.split == DEVELOPMENT for e in entries):
+    if not any(e.status in (GATE, GUARD) and e.split == DEVELOPMENT for e in entries):
         return None
     return Registry(name=scope.name, seed_ranges=scope.seed_ranges, entries=entries,
                     saturation_ceiling=scope.saturation_ceiling,
@@ -1451,7 +1460,7 @@ def _sub_registry(scope: Registry, keep: Callable[[WorldEntry], bool]) -> Regist
 def _apply(scope: Registry, plan: ReplacementPlan) -> dict[str, WorldEntry]:
     """The development gate worlds after a replacement plan (statuses as `screen_zero_baselines`
     sets them)."""
-    final = {e.id: e for e in scope.gate_worlds(DEVELOPMENT)}
+    final = {e.id: e for e in scope.played_worlds(DEVELOPMENT)}
     for rep_ in plan.replacements:
         final.pop(rep_.replaced, None)
         final[rep_.by] = scope.entry(rep_.by)
@@ -1478,7 +1487,7 @@ def _wave(scope: Registry | None, roster: Roster, rows: Sequence[EpisodeRow],
     (zero-baseline, plus bar-death for region worlds) names the next reserve sub-wave."""
     if scope is None:
         return None
-    scheduled = list(scope.gate_worlds(DEVELOPMENT))
+    scheduled = list(scope.played_worlds(DEVELOPMENT))
     sub_waves: list[tuple[str, ...]] = []
     while True:
         pairs = [(e, roster) for e in scheduled]
@@ -1490,7 +1499,7 @@ def _wave(scope: Registry | None, roster: Roster, rows: Sequence[EpisodeRow],
         dead = bar_dead_worlds(scope, roster, mine)
         plan = plan_replacements(scope, means, (DEVELOPMENT,), bad=set(dead))
         if not plan.pending or reserves != "on-demand":
-            kept = {e.id for e in scope.gate_worlds(DEVELOPMENT)} | set(plan.consulted)
+            kept = {e.id for e in scope.played_worlds(DEVELOPMENT)} | set(plan.consulted)
             return WaveState(roster, tuple(scheduled), tuple(sub_waves), True, plan,
                              tuple(sorted((w, m) for w, m in means.items() if w in kept)),
                              tuple(sorted((w, ep, m) for w, (ep, m) in dead.items()
@@ -1537,7 +1546,8 @@ def _headroom(scope: Registry, wave: WaveState, rows: Sequence[EpisodeRow]
     final = _apply(scope, wave.plan)  # type: ignore[arg-type]
     mine = _rows_by(rows, final, set(wave.roster.member_ids))
     bests = episode_bests(mine, wave.roster)
-    return final, tuple(headroom(bests, {w: e.family for w, e in final.items()},
+    guards = {e.family for e in scope.guard_worlds()}  # R9: the headroom check reads gate families only
+    return final, tuple(headroom(bests, {w: e.family for w, e in final.items() if e.family not in guards},
                                  scope.saturation_ceiling))
 
 
@@ -2032,7 +2042,7 @@ def run_screen_v3(
         "roster_version": roster.version,
         "source": {"tree_sha256": source["tree_sha256"], "commit": source["commit"]},
         "candidate_replicates": 0,
-        "grid": job_grid(list(scope.gate_worlds(DEVELOPMENT)), epw),
+        "grid": job_grid(list(scope.played_worlds(DEVELOPMENT)), epw),
         "region_shocked_episodes": region_shocked_episodes,
         "reuse_rows": None if src is None else {
             "path": str(src.resolve()), "episodes_sha256": sha256_file(str(src / "episodes.csv"))},

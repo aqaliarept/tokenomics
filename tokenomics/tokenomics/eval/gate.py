@@ -76,6 +76,16 @@ CLAUSES = (
     STARVATION_CLAUSE,
 )
 MARGIN_CLAUSE = {CALM: CALM_CLAUSE, SHOCKED: SHOCKED_CLAUSE}
+# add-gate-v3 R8 (task 14.5): orders delivered in full are a guard. A clause of v3+ parameter sets only (the file's
+# `full_orders_margin`, Z); v1 / v2 reports carry no such clause. Z = 0.95, fixed by the director after EXP-0148.
+FULL_ORDERS_CLAUSE = "full_orders"
+FULL_ORDERS_MARGIN = 0.95
+# add-gate-v3 R9 (task 15.1): guard worlds (the v2 `sparse_wide` worlds of a v3 registry) are judged by no regression,
+# pooled per size and regime: the candidate's units are at least G times the hindsight baseline's. A clause of v3+
+# parameter sets that carry `no_regression_margin`; G = 0.98 until the director fixes it after task 15.2.
+NO_REGRESSION_CLAUSE = "no_regression"
+NO_REGRESSION_MARGIN = 0.98
+GUARD = "guard"  # the registry status of a guard world (`registry.GUARD`)
 
 ACCEPT = "accept"
 REJECT = "reject"
@@ -138,9 +148,27 @@ class SideEffectParams:
     # The registry draft hash a v2+ screen recorded (add-shocks-i-drift D8/D10); None on v1.
     screened_on: str | None = None
     families: tuple[tuple[str, float, float], ...] | None = None
+    # add-gate-v3 R8: the full-order margin Z (v3+ files carry it; None = no `full_orders` clause, v1 / v2)
+    full_orders_margin: float | None = None
+    # add-gate-v3 R9: the no-regression margin G on guard worlds (None = no `no_regression` clause)
+    no_regression_margin: float | None = None
 
     def __post_init__(self) -> None:
         tag = name_version_tag(self.name)
+        if self.full_orders_margin is not None:
+            if self.families is None:
+                raise ValueError("a full-order margin belongs to per-family (v3+) side-effect parameters")
+            z = _check_xy(self.full_orders_margin, "full_orders_margin")
+            if not 0 < z <= 1:
+                raise ValueError(f"full_orders_margin must be in (0, 1], got {z!r}")
+            object.__setattr__(self, "full_orders_margin", z)
+        if self.no_regression_margin is not None:
+            if self.families is None:
+                raise ValueError("a no-regression margin belongs to per-family (v3+) side-effect parameters")
+            g = _check_xy(self.no_regression_margin, "no_regression_margin")
+            if not 0 < g <= 1:
+                raise ValueError(f"no_regression_margin must be in (0, 1], got {g!r}")
+            object.__setattr__(self, "no_regression_margin", g)
         if self.families is None:
             for name in ("x", "y"):
                 object.__setattr__(self, name, _check_xy(getattr(self, name), name))
@@ -204,7 +232,8 @@ DEFAULT_PARAMS = PARAMS_V2
 
 PARAMS_FIELDS = {"name", "x", "y", "q", "rule", "method", "evidence"}
 # v3+ (add-gate-v3 D4): `families` = {family: {x, y, evidence}} replaces the scalar x / y.
-PARAMS_FIELDS_V3 = {"name", "families", "q", "rule", "method", "evidence"}
+PARAMS_FIELDS_V3 = {"name", "families", "q", "rule", "method", "evidence", "full_orders_margin",
+                    "no_regression_margin"}
 FAMILY_FIELDS = {"x", "y", "evidence"}
 FAMILY_EVIDENCE_FIELDS = {"episodes", "run_down_values", "fill_values", "rows_digest",
                           "bests_digest", "run_down_distinct", "fill_distinct", "x_is_minimum",
@@ -235,12 +264,15 @@ def side_effect_params_json(x: float, y: float, q: float, **kw: object) -> str:
 def side_effect_params_payload_v3(
     families: Mapping[str, Mapping[str, object]], q: float, *, name: str, rule: str = "",
     method: str = "", evidence: Mapping[str, object] | None = None, screened_on: str,
+    full_orders_margin: float = FULL_ORDERS_MARGIN, no_regression_margin: float = NO_REGRESSION_MARGIN,
 ) -> dict:
     """The v3+ file payload (no hash, add-gate-v3 D4): `families` = {family: {x, y, evidence}},
     each family's evidence holding its value and distinct-value counts, whether each quantile is
     the minimum, and `small_sample`."""
     return {"name": name, "q": float(q), "rule": rule, "method": method,
             "evidence": dict(evidence or {}), SCREENED_ON: screened_on,
+            "full_orders_margin": float(full_orders_margin),
+            "no_regression_margin": float(no_regression_margin),
             "families": {f: {"x": float(v["x"]), "y": float(v["y"]),  # type: ignore[arg-type]
                              "evidence": dict(v["evidence"])}  # type: ignore[call-overload]
                          for f, v in sorted(families.items())}}
@@ -296,7 +328,9 @@ def params_from_dict(d: Mapping[str, object]) -> SideEffectParams:
     if tag >= FAMILY_PARAMS_VERSION:
         return SideEffectParams(x=None, y=None, version=str(recorded), name=str(d["name"]),
                                 screened_on=d.get(SCREENED_ON),  # type: ignore[arg-type]
-                                families=_families_from_dict(str(d["name"]), d["families"]))
+                                families=_families_from_dict(str(d["name"]), d["families"]),
+                                full_orders_margin=d["full_orders_margin"],  # type: ignore[arg-type]
+                                no_regression_margin=d["no_regression_margin"])  # type: ignore[arg-type]
     return SideEffectParams(x=d["x"], y=d["y"], version=str(recorded),  # type: ignore[arg-type]
                             name=str(d["name"]), screened_on=d.get(SCREENED_ON))  # type: ignore[arg-type]
 
@@ -625,7 +659,8 @@ class ClauseVerdict:
         }
 
 
-V3_WORLD_FIELDS = ("family", "replicate_violations")
+V3_WORLD_FIELDS = ("family", "replicate_violations", "full_order_share", "baseline_full_order_share",
+                   "full_order_ratio", "status")
 
 
 @dataclass(frozen=True)
@@ -650,6 +685,13 @@ class WorldResult:
     # run-down or starvation per replicate (monitored, never gating).
     family: str | None = None
     replicate_violations: int | None = None
+    # add-gate-v3 R8, with a full-order margin only: the candidate's and the hindsight baseline's full-order shares
+    # (means over the world's episodes) and their ratio (None when the baseline's share is 0 or undefined).
+    full_order_share: float | None = None
+    baseline_full_order_share: float | None = None
+    full_order_ratio: float | None = None
+    # add-gate-v3 R9: "guard" on a guard world (judged by no regression, never by the units margins); None otherwise
+    status: str | None = None
 
     def to_dict(self) -> dict[str, object]:
         d = {f.name: getattr(self, f.name) for f in fields(self)
@@ -668,9 +710,40 @@ class RegimeResult:
     margin: float
     margin_passed: bool
     no_losing_passed: bool
+    # add-gate-v3 R8 (left out of `to_dict` when there is no full-order margin): the cell's mean of the worlds'
+    # full-order ratios, the margin Z and whether the cell holds it.
+    full_orders_ratio: float | None = None
+    full_orders_margin: float | None = None
+    full_orders_passed: bool | None = None
 
     def to_dict(self) -> dict[str, object]:
-        d = {f.name: getattr(self, f.name) for f in fields(self)}
+        d = {f.name: getattr(self, f.name) for f in fields(self)
+             if not (f.name in V3_REGIME_FIELDS and self.full_orders_margin is None)}
+        d["worlds"] = list(self.worlds)
+        return d
+
+
+V3_REGIME_FIELDS = ("full_orders_ratio", "full_orders_margin", "full_orders_passed")
+
+
+@dataclass(frozen=True)
+class GuardResult:
+    """One (size, regime) cell of guard worlds (add-gate-v3 R9): the equal-weight mean of their world ratios against
+    the no-regression margin G, and (with a full-order margin) the cell's full-order ratio against Z."""
+
+    size: int
+    regime: str
+    worlds: tuple[str, ...]
+    mean_ratio: float | None
+    margin: float
+    passed: bool
+    full_orders_ratio: float | None = None
+    full_orders_margin: float | None = None
+    full_orders_passed: bool | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        d = {f.name: getattr(self, f.name) for f in fields(self)
+             if not (f.name in V3_REGIME_FIELDS and self.full_orders_margin is None)}
         d["worlds"] = list(self.worlds)
         return d
 
@@ -696,8 +769,10 @@ class GateReport:
     families: tuple[tuple[str, float, float], ...] | None = None
     replicate_violations: tuple[Failure, ...] | None = None
     # Rows with order counts only (add-gate-v3 14.4, R8; left out of `to_dict` when None): per (size, regime,
-    # subject) the sums of `ORDER_COLUMNS` over the judged rows. Reported, never gating (R8's clause is not built).
+    # subject) the sums of `ORDER_COLUMNS` over the judged rows. Reported; the gating clause reads the shares (R8).
     orders: tuple[tuple[int, str, str, int, int, int, int], ...] | None = None
+    # add-gate-v3 R9 (left out of `to_dict` when None): the guard-world cells of the no-regression clause
+    guards: tuple[GuardResult, ...] | None = None
 
     def clause(self, name: str) -> ClauseVerdict:
         for c in self.clauses:
@@ -723,7 +798,7 @@ class GateReport:
             "replicate_violations": [v.to_dict() for v in self.replicate_violations or ()],
         }) | ({} if self.orders is None else {
             "orders": [dict(zip(("size", "regime", "subject", *ORDER_COLUMNS), o)) for o in self.orders],
-        })
+        }) | ({} if self.guards is None else {"guards": [g.to_dict() for g in self.guards]})
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), indent=2, sort_keys=True) + "\n"
@@ -894,6 +969,7 @@ def _replicated_failures(reps: Sequence[EpisodeRow], x: float,
 def compute_report(
     rows: Sequence[EpisodeRow], roster: Roster, params: SideEffectParams, registry_version: str,
     gate_sizes: Collection[int] = GATE_SIZES, world_family: Mapping[str, str] | None = None,
+    guard_worlds: Collection[str] = (),
 ) -> GateReport:
     """The gate report and verdict, a pure function of the rows and the frozen versions (D6).
     `gate_sizes` defaults to the acceptance sizes; only fixtures narrow it. Twin rows are
@@ -920,8 +996,20 @@ def compute_report(
         if missing:
             raise ValueError(f"side-effect parameters {params.name!r} ({params.version[:12]}) "
                              f"record no X / Y for families {missing} present in the report")
+    z = params.full_orders_margin
+    g_margin = params.no_regression_margin
+    guard_worlds = set(guard_worlds)
+    if guard_worlds & set(by_world) and g_margin is None:
+        raise ValueError(f"side-effect parameters {params.name!r} set no no-regression margin, but the report has "
+                         f"guard worlds {sorted(guard_worlds & set(by_world))[:3]} (add-gate-v3 R9)")
+    clause_names = (CLAUSES + ((FULL_ORDERS_CLAUSE,) if z is not None else ())
+                    + ((NO_REGRESSION_CLAUSE,) if g_margin is not None else ()))
+    if z is not None and not all(has_order_counts(r) for eps in by_world.values() for rs in eps.values()
+                                 for r in rs):
+        raise ValueError(f"side-effect parameters {params.name!r} set a full-order margin, but some rows carry no "
+                         "order counts (a world without partial delivery, or a file written before task 14.4)")
     worlds: list[WorldResult] = []
-    failures: dict[str, list[Failure]] = {c: [] for c in CLAUSES}
+    failures: dict[str, list[Failure]] = {c: [] for c in clause_names}
     rep_violations: list[Failure] = []
     for world in sorted(by_world):
         eps = by_world[world]
@@ -951,11 +1039,13 @@ def compute_report(
             ep_fail = [f for r in cand_rows for f in _episode_failures(r, x, y)]
         gating = baseline != 0
         ratio = world_ratio(cand_mean, baseline) if gating else None
+        shares = _full_order_shares(eps, episodes, roster) if z is not None else (None, None, None)
+        guard = world in guard_worlds
         if gating:
             for f in ep_fail:
                 failures[f.clause].append(f)
             rep_violations += monitored_fail
-            if ratio < NO_LOSING_FLOOR:  # type: ignore[operator]
+            if not guard and ratio < NO_LOSING_FLOOR:  # type: ignore[operator]  # R9: units margins on gate worlds
                 failures[NO_LOSING_CLAUSE].append(Failure(
                     NO_LOSING_CLAUSE, f"world ratio {ratio!r} < {NO_LOSING_FLOOR!r}", ratio,
                     NO_LOSING_FLOOR, size=size, regime=regime, world=world))
@@ -970,12 +1060,15 @@ def compute_report(
             family=family,
             replicate_violations=(len({(f.episode, f.replicate) for f in monitored_fail})
                                   if v3 else None),
+            full_order_share=shares[0], baseline_full_order_share=shares[1], full_order_ratio=shares[2],
+            status=GUARD if guard else None,
         ))
 
     regimes: list[RegimeResult] = []
     for size in sorted(gate_sizes):
         for regime in REGIMES:
-            group = [w for w in worlds if w.size == size and w.regime == regime and w.gating]
+            group = [w for w in worlds if w.size == size and w.regime == regime and w.gating
+                     and w.status != GUARD]
             margin = MARGINS[regime]
             mean = regime_ratio([w.ratio for w in group]) if group else None  # type: ignore[misc]
             margin_ok = mean is not None and mean >= margin
@@ -984,13 +1077,52 @@ def compute_report(
                           else "no gating worlds in this regime at this size")
                 failures[MARGIN_CLAUSE[regime]].append(Failure(
                     MARGIN_CLAUSE[regime], detail, mean, margin, size=size, regime=regime))
+            fo = None
+            if z is not None:  # R8: the cell's full-order ratio, aggregated as the units clause aggregates
+                fr = [w.full_order_ratio for w in group if w.full_order_ratio is not None]
+                fo = regime_ratio(fr) if fr else None
+                if fo is None or fo < z:
+                    failures[FULL_ORDERS_CLAUSE].append(Failure(
+                        FULL_ORDERS_CLAUSE, (f"mean full-order ratio {fo!r} < {z!r}" if fo is not None
+                                             else "no gating world with a full-order ratio"),
+                        fo, z, size=size, regime=regime))
             regimes.append(RegimeResult(
                 size=size, regime=regime, worlds=tuple(w.world for w in group), mean_ratio=mean,
                 margin=margin, margin_passed=margin_ok,
                 no_losing_passed=all(w.ratio >= NO_LOSING_FLOOR for w in group),  # type: ignore[operator]
+                full_orders_ratio=fo, full_orders_margin=z,
+                full_orders_passed=None if z is None else (fo is not None and fo >= z),
             ))
 
-    clauses = tuple(ClauseVerdict(c, not failures[c], tuple(failures[c])) for c in CLAUSES)
+    guards: list[GuardResult] | None = None
+    if g_margin is not None:  # R9: guard worlds, no regression pooled per size and regime (units clause aggregation)
+        guards = []
+        for size in sorted(gate_sizes):
+            for regime in REGIMES:
+                group = [w for w in worlds if w.size == size and w.regime == regime and w.gating
+                         and w.status == GUARD]
+                if not group:
+                    continue
+                mean = regime_ratio([w.ratio for w in group])  # type: ignore[misc]
+                if mean < g_margin:
+                    failures[NO_REGRESSION_CLAUSE].append(Failure(
+                        NO_REGRESSION_CLAUSE, f"guard worlds: mean ratio {mean!r} < {g_margin!r}", mean,
+                        g_margin, size=size, regime=regime))
+                fo = None
+                if z is not None:
+                    fr = [w.full_order_ratio for w in group if w.full_order_ratio is not None]
+                    fo = regime_ratio(fr) if fr else None
+                    if fo is None or fo < z:
+                        failures[FULL_ORDERS_CLAUSE].append(Failure(
+                            FULL_ORDERS_CLAUSE, (f"guard worlds: mean full-order ratio {fo!r} < {z!r}"
+                                                 if fo is not None else "guard worlds: no full-order ratio"),
+                            fo, z, size=size, regime=regime))
+                guards.append(GuardResult(
+                    size=size, regime=regime, worlds=tuple(w.world for w in group), mean_ratio=mean,
+                    margin=g_margin, passed=mean >= g_margin, full_orders_ratio=fo, full_orders_margin=z,
+                    full_orders_passed=None if z is None else (fo is not None and fo >= z)))
+
+    clauses = tuple(ClauseVerdict(c, not failures[c], tuple(failures[c])) for c in clause_names)
     failing = tuple(c.clause for c in clauses if not c.passed)
     return GateReport(
         roster_version=roster.version, registry_version=registry_version,
@@ -999,8 +1131,40 @@ def compute_report(
         non_gating_worlds=tuple(w.world for w in worlds if not w.gating),
         overall=REJECT if failing else ACCEPT, failing_clauses=failing,
         families=params.families, replicate_violations=tuple(rep_violations) if v3 else None,
-        orders=order_totals(judged),
+        orders=order_totals(judged), guards=None if guards is None else tuple(guards),
     )
+
+
+def _row_share(r: EpisodeRow) -> float | None:
+    """An episode's full-order share (R8): `orders_full / orders_placed`; None with no order placed."""
+    return r.orders_full / r.orders_placed if r.orders_placed else None  # type: ignore[operator]
+
+
+def _subject_share(rows: Sequence[EpisodeRow], subject: str) -> float | None:
+    """A subject's full-order share on one episode: the mean over its replicates (as `replicate_mean` for units),
+    skipping replicates without an order placed; None when none has one."""
+    v = [s for r in rows if r.subject == subject for s in (_row_share(r),) if s is not None]
+    return fmean(v) if v else None
+
+
+def _full_order_shares(eps: Mapping[int, Sequence[EpisodeRow]], episodes: Sequence[int],
+                       roster: Roster) -> tuple[float | None, float | None, float | None]:
+    """(candidate share, hindsight-baseline share, ratio) of one world (add-gate-v3 R8). The baseline's share on a
+    world-episode is the share of the member whose units set that episode's hindsight baseline (the max of the
+    members' replicate-mean units, ties to the smallest member id, as `episode_bests`); each share is the mean over
+    the world's episodes that have one. The ratio is None when the baseline's share is 0 or undefined."""
+    cand, base = [], []
+    for ep in episodes:
+        values = {mid: _subject_value(eps[ep], mid) for mid in roster.member_ids}
+        best = max(values.values())
+        member = min(mid for mid, v in values.items() if v == best)
+        c, b = _subject_share(eps[ep], CANDIDATE), _subject_share(eps[ep], member)
+        if c is not None:
+            cand.append(c)
+        if b is not None:
+            base.append(b)
+    cs, bs = (fmean(cand) if cand else None), (fmean(base) if base else None)
+    return cs, bs, (cs / bs if cs is not None and bs else None)
 
 
 def order_totals(rows: Sequence[EpisodeRow]) -> tuple[tuple[int, str, str, int, int, int, int], ...] | None:
@@ -1022,11 +1186,12 @@ def order_totals(rows: Sequence[EpisodeRow]) -> tuple[tuple[int, str, str, int, 
 def recompute_from_csv(
     text: str, roster: Roster, params: SideEffectParams, registry_version: str,
     gate_sizes: Collection[int] = GATE_SIZES, world_family: Mapping[str, str] | None = None,
+    guard_worlds: Collection[str] = (),
 ) -> GateReport:
     """`--mode recompute` core (D6): the report rebuilt from `episodes.csv` text alone (plus the
-    pinned world families under v3+ parameters)."""
+    pinned world families under v3+ parameters and the pinned guard worlds, R9)."""
     return compute_report(rows_from_csv(text), roster, params, registry_version, gate_sizes,
-                          world_family)
+                          world_family, guard_worlds)
 
 
 # --- resilience rows (add-shocks-i-drift D6, D10; gate-harness "Resilience rows in a report") ---
