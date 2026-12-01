@@ -195,7 +195,7 @@ episode: hand-written stack 4,258 under both rules; `even_split` 2,676 → 4,338
 above. Against the hand-written stack the reading pairs each splitting orderer with MWWk's replicate 0: +76 (noise
 floor 130) and +143 (167), which I reproduce exactly. Paired with the mean of MWWk's two replicates the same
 comparison gives +80 (129) and +147 (172): the same label, `split_matches_whole`, either way. (The first version of
-this addendum, and the chat report of 2026-12-01, quoted the second pair as if it were the reading's.)
+this addendum quoted the second pair as if it were the reading's.)
 
 - **What the splitting orderers trade.** Under the rule they deliver the same units with fewer orders in full (622
   to 636 and about 190 in part, against 721), less run-down (0.67 to 0.69 of episodes against 0.90), less consumer
