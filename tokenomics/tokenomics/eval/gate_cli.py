@@ -51,6 +51,7 @@ import csv
 import ctypes
 import glob
 import json
+import shutil
 import os
 import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -2007,28 +2008,30 @@ def _v3_wave_summary(plan: V3Plan) -> list[dict[str, object]]:
     return out
 
 
-def run_screen_v3(
-    *, out_dir: str | Path, horizon: int, workers: int, registry: Registry, roster: Roster,
-    q: float = 0.05, reserves: str = "on-demand", sizes: Sequence[int] | None = None,
-    families: Sequence[str] | None = None, regimes: Sequence[str] | None = None,
-    max_worlds: int | None = None, worlds_per_family: int | None = None,
-    episodes_per_world: int | None = None, source_commit: str = "", dry_run: bool = False,
-    region_shocked_episodes: int | None = None, reuse_rows: str | None = None,
-    shock_profile: str | None = None, wave2_extra: str | None = None,
-    run_job_fn: Callable[[Job], dict[str, str]] = run_job, log: Callable[[str], None] = print,
-) -> tuple[V3Outcome, int]:
-    """The two-wave v3 screen (`--member-waves v3`, design D3): run the waves `plan_v3` decides
-    from the rows, then `screen_outcome_v3`; write `screening.json` (both waves, exclusions,
-    attainability, routing, v2 / v3 X / Y, v2-roster bars), its tables and, when every size keeps
-    an admitted family, `frozen/{worlds,roster,side_effect_params}_v3.json` with `screened_on` =
-    the draft's hash. Exit 0 or `HEADROOM_FAILED` (a size with no admitted family). The run
-    always prunes (`never-argmax-two-wave-v1`): W2's members alone have rows on wave 2.
+@dataclass(frozen=True)
+class _V3Setup:
+    """What the two-wave screen derives from its arguments before it touches `out_dir` (shared by `--mode screen`
+    and `--mode rederive`, add-gate-v3 17.2): the version tag, the draft's hash, the scope, the pins."""
 
-    D3's reductions are flags pinned in `spec.json`: `region_shocked_episodes` (shocked region
-    worlds keep their first n episode seeds, in both splits, in the screened registry) and
-    `reuse_rows` (`_reuse_v2_rows`). A dry run may pass `shock_profile="shocks-i-smoke"` (every
-    shocked entry in its smoke form) and `worlds_per_family` (per family the first 2n calm and n
-    shocked gate worlds, so the scope keeps the gate's regime ratio). A resume replays `plan_v3` from the rows; rows outside its plan are refused."""
+    tag: int
+    screened_on: str
+    scope: Registry
+    epw: int | None
+    extra: tuple[str, ...]
+    pins: dict
+    src: Path | None
+    source: dict
+
+
+def _screen_v3_setup(
+    *, horizon: int, registry: Registry, roster: Roster, q: float, reserves: str, sizes: Sequence[int] | None,
+    families: Sequence[str] | None, regimes: Sequence[str] | None, max_worlds: int | None,
+    worlds_per_family: int | None, episodes_per_world: int | None, source_commit: str, dry_run: bool,
+    region_shocked_episodes: int | None, reuse_rows: str | None, shock_profile: str | None,
+    wave2_extra: str | None,
+) -> _V3Setup:
+    """`run_screen_v3`'s checks, scope and pins, moved here unchanged (17.2): every refusal runs before any file is
+    written."""
     from .shock_profiles import SHOCKS_I_SMOKE
 
     tag = registry.version_tag
@@ -2128,44 +2131,13 @@ def run_screen_v3(
             raise ValueError("--wave2-extra belongs to the screen by size (a registry with guard worlds)")
         extra, digest = load_extra(Path(wave2_extra), registry, roster, dry_run=dry_run)
         pins["wave2_extra"] = {"name": Path(wave2_extra).name, "sha256": digest, "members": list(extra)}  # 15.5 review 6
-    out = Path(out_dir)
-    spec_path, episodes = out / "spec.json", out / "episodes.csv"
-    old_spec = json.loads(spec_path.read_text()) if spec_path.exists() else None
-    if old_spec is None and episodes.exists() and episodes.stat().st_size:
-        raise ValueError(f"{episodes} exists without spec.json: orphan rows, refusing to resume")
-    if old_spec is not None and old_spec.get("pins") != pins:
-        raise ValueError(f"{out} holds a run with different pins; refusing to resume")
-    bad = rule_problems(episodes, rule_pin(registry)) if old_spec is not None else []
-    if bad:
-        raise ValueError(f"{episodes}: {len(bad)} row cell(s) not under the registry's world rules; "
-                         f"refusing to resume (first: {bad[0]})")
-    spec = _open_spec(out, old_spec, workers, {
-        "experiment": out.name, "driver": DRIVER, "mode": "screen",
-        "kind": "dry-run" if dry_run else "screen", "pins": pins,
-        "roster": roster.payload() | {"content_hash": roster.version}, "source": source,
-        "member_waves": [],
-    })
-    ensure_failures_file(out)  # header-only = no contract failure (tasks 6.1 / 7.1 read the file)
-    if src is not None and not (spec.get("reuse") or {}).get("status") == "match":
-        spec["reuse"] = _reuse_v2_rows(out, scope, roster, src, spec=spec, workers=workers,
-                                       horizon=horizon, run_job_fn=run_job_fn, log=log)
-        _write_spec(out, spec)
-    while True:
-        rows = read_rows(episodes) if episodes.exists() and episodes.stat().st_size else []
-        plan = plan_v3(scope, roster, rows, reserves=reserves, episodes_per_world=epw, extra=extra)
-        pairs = plan.jobs
-        jobs = [j for e, ros in pairs for j in build_jobs([e], ros, None, episodes_per_world=epw)]
-        expected = {job_key(j["world"], j["episode"], j["subject"], j["replicate"]) for j in jobs}
-        check_rows(rows, job_grid([e for e, _ in pairs], epw), expected, complete=False)
-        spec["member_waves"] = _v3_wave_summary(plan)
-        _write_spec(out, spec)
-        if plan.complete:
-            break
-        _execute(out, spec, rows, jobs, expected, workers, (horizon, None, None), run_job_fn,
-                 log)
-        _stop_if_failed(out, spec)
-    outcome = screen_outcome_v3(scope, roster, rows, q=q, tag=tag, screened_on=screened_on,
-                                dry_run=dry_run, reserves=reserves, episodes_per_world=epw, extra=extra)
+    return _V3Setup(tag, screened_on, scope, epw, extra, pins, src, source)
+
+
+def _write_screen_v3(out: Path, spec: dict, outcome: V3Outcome, *, roster: Roster, q: float, tag: int,
+                     screened_on: str, dry_run: bool, log: Callable[[str], None]) -> int:
+    """`run_screen_v3`'s writer, moved here unchanged (17.2): `screening.json`, its tables, `frozen/` when the
+    headroom passed, `spec.json`, the `RESULT.md` skeleton; returns the exit status."""
     p = outcome.plan
     report: dict[str, object] = {
         "member_waves": MEMBER_WAVES_V3, "acceptance_read": not dry_run,
@@ -2220,7 +2192,329 @@ def run_screen_v3(
     log(f"[gate] two-wave screen {'(dry run) ' if dry_run else ''}"
         f"{'passed' if outcome.passed else 'FAILED'}; excluded "
         f"{sorted(f'{f}/{z}' for f, z in p.excluded) or 'none'}")
-    return outcome, (0 if outcome.passed else HEADROOM_FAILED)
+    return 0 if outcome.passed else HEADROOM_FAILED
+
+
+def run_screen_v3(
+    *, out_dir: str | Path, horizon: int, workers: int, registry: Registry, roster: Roster,
+    q: float = 0.05, reserves: str = "on-demand", sizes: Sequence[int] | None = None,
+    families: Sequence[str] | None = None, regimes: Sequence[str] | None = None,
+    max_worlds: int | None = None, worlds_per_family: int | None = None,
+    episodes_per_world: int | None = None, source_commit: str = "", dry_run: bool = False,
+    region_shocked_episodes: int | None = None, reuse_rows: str | None = None,
+    shock_profile: str | None = None, wave2_extra: str | None = None,
+    run_job_fn: Callable[[Job], dict[str, str]] = run_job, log: Callable[[str], None] = print,
+) -> tuple[V3Outcome, int]:
+    """The two-wave v3 screen (`--member-waves v3`, design D3): run the waves `plan_v3` decides
+    from the rows, then `screen_outcome_v3`; write `screening.json` (both waves, exclusions,
+    attainability, routing, v2 / v3 X / Y, v2-roster bars), its tables and, when every size keeps
+    an admitted family, `frozen/{worlds,roster,side_effect_params}_v3.json` with `screened_on` =
+    the draft's hash. Exit 0 or `HEADROOM_FAILED` (a size with no admitted family). The run
+    always prunes (`never-argmax-two-wave-v1`): W2's members alone have rows on wave 2.
+
+    D3's reductions are flags pinned in `spec.json`: `region_shocked_episodes` (shocked region
+    worlds keep their first n episode seeds, in both splits, in the screened registry) and
+    `reuse_rows` (`_reuse_v2_rows`). A dry run may pass `shock_profile="shocks-i-smoke"` (every
+    shocked entry in its smoke form) and `worlds_per_family` (per family the first 2n calm and n
+    shocked gate worlds, so the scope keeps the gate's regime ratio). A resume replays `plan_v3` from the rows; rows outside its plan are refused."""
+    setup = _screen_v3_setup(
+        horizon=horizon, registry=registry, roster=roster, q=q, reserves=reserves, sizes=sizes, families=families,
+        regimes=regimes, max_worlds=max_worlds, worlds_per_family=worlds_per_family,
+        episodes_per_world=episodes_per_world, source_commit=source_commit, dry_run=dry_run,
+        region_shocked_episodes=region_shocked_episodes, reuse_rows=reuse_rows, shock_profile=shock_profile,
+        wave2_extra=wave2_extra)
+    tag, screened_on, scope, epw, extra, pins, src, source = (
+        setup.tag, setup.screened_on, setup.scope, setup.epw, setup.extra, setup.pins, setup.src, setup.source)
+    out = Path(out_dir)
+    spec_path, episodes = out / "spec.json", out / "episodes.csv"
+    old_spec = json.loads(spec_path.read_text()) if spec_path.exists() else None
+    if old_spec is None and episodes.exists() and episodes.stat().st_size:
+        raise ValueError(f"{episodes} exists without spec.json: orphan rows, refusing to resume")
+    if old_spec is not None and old_spec.get("pins") != pins:
+        raise ValueError(f"{out} holds a run with different pins; refusing to resume")
+    bad = rule_problems(episodes, rule_pin(registry)) if old_spec is not None else []
+    if bad:
+        raise ValueError(f"{episodes}: {len(bad)} row cell(s) not under the registry's world rules; "
+                         f"refusing to resume (first: {bad[0]})")
+    spec = _open_spec(out, old_spec, workers, {
+        "experiment": out.name, "driver": DRIVER, "mode": "screen",
+        "kind": "dry-run" if dry_run else "screen", "pins": pins,
+        "roster": roster.payload() | {"content_hash": roster.version}, "source": source,
+        "member_waves": [],
+    })
+    ensure_failures_file(out)  # header-only = no contract failure (tasks 6.1 / 7.1 read the file)
+    if src is not None and not (spec.get("reuse") or {}).get("status") == "match":
+        spec["reuse"] = _reuse_v2_rows(out, scope, roster, src, spec=spec, workers=workers,
+                                       horizon=horizon, run_job_fn=run_job_fn, log=log)
+        _write_spec(out, spec)
+    while True:
+        rows = read_rows(episodes) if episodes.exists() and episodes.stat().st_size else []
+        plan = plan_v3(scope, roster, rows, reserves=reserves, episodes_per_world=epw, extra=extra)
+        pairs = plan.jobs
+        jobs = [j for e, ros in pairs for j in build_jobs([e], ros, None, episodes_per_world=epw)]
+        expected = {job_key(j["world"], j["episode"], j["subject"], j["replicate"]) for j in jobs}
+        check_rows(rows, job_grid([e for e, _ in pairs], epw), expected, complete=False)
+        spec["member_waves"] = _v3_wave_summary(plan)
+        _write_spec(out, spec)
+        if plan.complete:
+            break
+        _execute(out, spec, rows, jobs, expected, workers, (horizon, None, None), run_job_fn,
+                 log)
+        _stop_if_failed(out, spec)
+    outcome = screen_outcome_v3(scope, roster, rows, q=q, tag=tag, screened_on=screened_on,
+                                dry_run=dry_run, reserves=reserves, episodes_per_world=epw, extra=extra)
+    return outcome, _write_screen_v3(out, spec, outcome, roster=roster, q=q, tag=tag, screened_on=screened_on,
+                                     dry_run=dry_run, log=log)
+
+
+# --- re-derivation of a screen from its recorded rows (add-gate-v3 17.2, design.md R11 ruling 3) ---
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+REDERIVE = "rederive"
+PAIRED_PARAM_KEYS = ("run_down_margin", "worst_fill_margin")  # the parameter keys a re-derivation may add (R11)
+STAND_IN_KEY = "paired_stand_in"  # the screening.json key a re-derivation may add (R11 ruling 4)
+REDERIVE_BYTE_EQUAL = ("headroom.csv", "attainability.csv", "routing.csv")
+# spec.json keys that are provenance of the run that wrote it, never compared (rederive vs its play record, recompute
+# vs the rederive): when, where, with what, and the play record / inputs block of a rederive
+SPEC_PROVENANCE = ("date", "started", "environment", "blas_threads", "workers", "resumes", "source", "experiment")
+
+
+def _repo_rel(p: str | Path) -> str:
+    q = Path(p).resolve()
+    try:
+        return str(q.relative_to(REPO_ROOT))
+    except ValueError:
+        return str(q)
+
+
+def _repo_path(rel: str) -> Path:
+    q = Path(rel)
+    return q if q.is_absolute() else REPO_ROOT / q
+
+
+def _strip_pins_source(pins: Mapping[str, object]) -> dict:
+    return {k: v for k, v in pins.items() if k != "source"}
+
+
+def rederive_problems(new: Path, old: Path, tag: int) -> list[str]:
+    """What a re-derivation in `new` changed against the play record's screen in `old` beyond the declared differences
+    (R11 ruling 3), each naming the file and, for JSON, the key. Declared: the parameter file may gain exactly
+    `run_down_margin` / `worst_fill_margin` (both 0.95) with its `content_hash` recomputed; `screening.json` may gain
+    `paired_stand_in` (and `paired_stand_in.csv` appear); `spec.json` differs in `mode`, `kind`, `play_record`,
+    `inputs`, `rederive_args`, the frozen parameter hash and provenance."""
+    from .gate import PAIRED_GUARD_MARGIN, content_hash
+
+    out: list[str] = []
+    names = [f"frozen/worlds_v{tag}.json", f"frozen/roster_v{tag}.json", *REDERIVE_BYTE_EQUAL]
+    for name in names:
+        a, b = new / name, old / name
+        if a.exists() != b.exists():
+            out.append(f"{name}: {'written' if a.exists() else 'missing'} here, "
+                       f"{'present' if b.exists() else 'absent'} in the play record")
+        elif a.exists() and a.read_bytes() != b.read_bytes():
+            out.append(f"{name}: bytes differ")
+    pname = f"frozen/side_effect_params_v{tag}.json"
+    if (new / pname).exists() != (old / pname).exists():
+        out.append(f"{pname}: present in one directory only")
+    elif (new / pname).exists():
+        pn, po = json.loads((new / pname).read_text()), json.loads((old / pname).read_text())
+        added = [k for k in PAIRED_PARAM_KEYS if k in pn and k not in po]
+        for k in sorted(set(pn) | set(po)):
+            if k == "content_hash" or k in added:
+                continue
+            if pn.get(k) != po.get(k):
+                out.append(f"{pname}: key {k!r} differs")
+        for k in added:
+            if pn[k] != PAIRED_GUARD_MARGIN:
+                out.append(f"{pname}: added key {k!r} is {pn[k]!r}, not {PAIRED_GUARD_MARGIN!r}")
+        if len(added) == 1:
+            out.append(f"{pname}: only {added[0]!r} added; the margins come together")
+        if not added and pn.get("content_hash") != po.get("content_hash"):
+            out.append(f"{pname}: key 'content_hash' differs with no margin added")
+        if pn.get("content_hash") != content_hash({k: v for k, v in pn.items() if k != "content_hash"}):
+            out.append(f"{pname}: content_hash is not the hash of the written file")
+    sn, so = (json.loads((d / "screening.json").read_text()) for d in (new, old))
+    for k in sorted(set(sn) | set(so)):
+        if k == STAND_IN_KEY and k not in so:
+            continue
+        if sn.get(k) != so.get(k):
+            out.append(f"screening.json: key {k!r} differs")
+    stray = sorted(str(p.relative_to(new)) for p in new.rglob("*") if p.is_file()
+                   and str(p.relative_to(new)) not in {*names, pname, "screening.json", "spec.json", "RESULT.md",
+                                                       "paired_stand_in.csv"})
+    out += [f"{x}: not a file the screen writes" for x in stray]
+    spn, spo = (json.loads((d / "spec.json").read_text()) for d in (new, old))
+    if _strip_pins_source(spn.get("pins", {})) != _strip_pins_source(spo.get("pins", {})):
+        keys = sorted(k for k in set(spn.get("pins", {})) | set(spo.get("pins", {}))
+                      if k != "source" and spn["pins"].get(k) != spo["pins"].get(k))
+        out.append(f"spec.json: pins differ ({', '.join(keys)})")
+    fn, fo = dict(spn.get("frozen") or {}), dict(spo.get("frozen") or {})
+    fn.pop(f"side_effect_params_v{tag}.json", None)
+    fo.pop(f"side_effect_params_v{tag}.json", None)
+    if fn != fo:
+        out.append("spec.json: key 'frozen' differs beyond the parameter hash")
+    rn = {k: v for k, v in (spn.get("result") or {}).items() if not (k == STAND_IN_KEY and k not in (spo.get("result") or {}))}
+    if rn != spo.get("result"):
+        out.append("spec.json: key 'result' differs")
+    for k in ("status", "screened_on", "roster", "member_waves", "driver"):
+        if spn.get(k) != spo.get(k):
+            out.append(f"spec.json: key {k!r} differs")
+    return out
+
+
+def run_rederive_v3(
+    *, from_dir: str | Path, out_dir: str | Path, registry_path: str | Path, roster_path: str | Path,
+    horizon: int = 100, q: float = 0.05, reserves: str = "on-demand", sizes: Sequence[int] | None = None,
+    families: Sequence[str] | None = None, regimes: Sequence[str] | None = None, max_worlds: int | None = None,
+    worlds_per_family: int | None = None, episodes_per_world: int | None = None,
+    region_shocked_episodes: int | None = None, reuse_rows: str | None = None, shock_profile: str | None = None,
+    wave2_extra: str | None = None, source_commit: str = "", dry_run: bool = False,
+    log: Callable[[str], None] = print,
+) -> tuple[int, list[str]]:
+    """`--mode rederive` (add-gate-v3 17.2, R11 ruling 3): the two-wave screen's outcome derived again, with this
+    code, from a finished screen's recorded rows (its play record), playing nothing. The same arguments as the screen
+    rebuild the same scope and pins (every pin but the source must equal the play record's); the rows must complete
+    the screen's plan with no contract failure; `screen_outcome_v3` and the screen's own writer produce the files in
+    a staging directory, which is compared with the play record's (`rederive_problems`). Any problem refuses: exit 2,
+    nothing moved into `out_dir`, no `frozen/`. Returns (exit status, problems)."""
+    from .contract import FAILURES_FILE
+    from .registry import load_registry
+    from .roster import load_roster
+
+    src_dir, out = Path(from_dir), Path(out_dir)
+    old_spec = json.loads((src_dir / "spec.json").read_text())
+    if old_spec.get("mode") != "screen" or old_spec.get("pins", {}).get("member_waves") != MEMBER_WAVES_V3:
+        return CONTRACT_INVALID, [f"{src_dir / 'spec.json'}: not a two-wave screen (mode {old_spec.get('mode')!r})"]
+    if bool(old_spec["pins"].get("dry_run")) != dry_run:
+        return CONTRACT_INVALID, [f"spec.json: pin 'dry_run' is {old_spec['pins'].get('dry_run')!r}; pass "
+                                  f"{'--dry-run' if old_spec['pins'].get('dry_run') else 'no --dry-run'}"]
+    registry, roster = load_registry(registry_path), load_roster(roster_path)
+    setup = _screen_v3_setup(
+        horizon=horizon, registry=registry, roster=roster, q=q, reserves=reserves, sizes=sizes, families=families,
+        regimes=regimes, max_worlds=max_worlds, worlds_per_family=worlds_per_family,
+        episodes_per_world=episodes_per_world, source_commit=source_commit, dry_run=dry_run,
+        region_shocked_episodes=region_shocked_episodes, reuse_rows=reuse_rows, shock_profile=shock_profile,
+        wave2_extra=wave2_extra)
+    if _strip_pins_source(setup.pins) != _strip_pins_source(old_spec["pins"]):
+        keys = sorted(k for k in set(setup.pins) | set(old_spec["pins"])
+                      if k != "source" and setup.pins.get(k) != old_spec["pins"].get(k))
+        return CONTRACT_INVALID, [f"spec.json: pins differ from the play record's ({', '.join(keys)})"]
+    failures = read_failures(src_dir)
+    if failures:
+        return CONTRACT_INVALID, [f"{FAILURES_FILE}: {len(failures)} contract failure row(s) in the play record"]
+    episodes = src_dir / "episodes.csv"
+    rows = read_rows(episodes)
+    plan = plan_v3(setup.scope, roster, rows, reserves=reserves, episodes_per_world=setup.epw, extra=setup.extra)
+    if not plan.complete:
+        return CONTRACT_INVALID, ["episodes.csv: the rows do not complete the screen's plan"]
+    jobs = [j for e, ros in plan.jobs for j in build_jobs([e], ros, None, episodes_per_world=setup.epw)]
+    expected = {job_key(j["world"], j["episode"], j["subject"], j["replicate"]) for j in jobs}
+    try:
+        check_rows(rows, job_grid([e for e, _ in plan.jobs], setup.epw), expected, complete=True)
+    except ValueError as exc:
+        return CONTRACT_INVALID, [f"episodes.csv: {exc}"]
+    bad = rule_problems(episodes, rule_pin(registry))
+    if bad:
+        return CONTRACT_INVALID, [f"episodes.csv: {len(bad)} row cell(s) not under the registry's world rules"]
+    outcome = screen_outcome_v3(setup.scope, roster, rows, q=q, tag=setup.tag, screened_on=setup.screened_on,
+                                dry_run=dry_run, reserves=reserves, episodes_per_world=setup.epw, extra=setup.extra)
+    stage_root = out.parent / f".{out.name}.rederive-stage"
+    stage = stage_root / out.name  # the same name as out_dir: the RESULT.md skeleton carries it
+    if stage_root.exists():
+        shutil.rmtree(stage_root)
+    stage.mkdir(parents=True)
+    args = {"from": _repo_rel(src_dir), "registry": _repo_rel(registry_path), "roster": _repo_rel(roster_path),
+            "horizon": horizon, "q": q, "reserves": reserves, "sizes": list(sizes) if sizes else None,
+            "families": list(families) if families else None, "regimes": list(regimes) if regimes else None,
+            "max_worlds": max_worlds, "worlds_per_family": worlds_per_family,
+            "episodes_per_world": episodes_per_world, "region_shocked_episodes": region_shocked_episodes,
+            "reuse_rows": _repo_rel(reuse_rows) if reuse_rows else None, "shock_profile": shock_profile,
+            "wave2_extra": _repo_rel(wave2_extra) if wave2_extra else None, "dry_run": dry_run}
+    spec = _open_spec(stage, None, 0, {
+        "experiment": out.name, "driver": DRIVER, "mode": REDERIVE, "kind": "dry-run" if dry_run else REDERIVE,
+        "pins": setup.pins, "roster": roster.payload() | {"content_hash": roster.version}, "source": setup.source,
+        "member_waves": _v3_wave_summary(plan),
+        "play_record": {"dir": _repo_rel(src_dir), "spec_sha256": sha256_file(str(src_dir / "spec.json")),
+                        "episodes_sha256": sha256_file(str(episodes)), "rows": len(rows),
+                        "source_commit": old_spec["pins"]["source"]["commit"]},
+        "inputs": {k: {"path": _repo_rel(v), "sha256": sha256_file(str(v))} for k, v in
+                   (("registry", registry_path), ("roster", roster_path), ("wave2_extra", wave2_extra)) if v},
+        "rederive_args": args,
+    })
+    status = _write_screen_v3(stage, spec, outcome, roster=roster, q=q, tag=setup.tag,
+                              screened_on=setup.screened_on, dry_run=dry_run, log=lambda s: None)
+    problems = rederive_problems(stage, src_dir, setup.tag)
+    if problems:
+        shutil.rmtree(stage_root)
+        return CONTRACT_INVALID, problems
+    out.mkdir(parents=True, exist_ok=True)
+    for f in sorted(p for p in stage.rglob("*") if p.is_file()):
+        rel = f.relative_to(stage)
+        if rel.name == "RESULT.md" and (out / rel).exists():
+            continue
+        (out / rel).parent.mkdir(parents=True, exist_ok=True)
+        f.replace(out / rel)
+    shutil.rmtree(stage_root)
+    log(f"[gate] rederived {src_dir} into {out}: status {spec['status']}, files equal to the play record's but "
+        "for the declared differences")
+    return status, []
+
+
+def recompute_rederive(out_dir: str | Path, log: Callable[[str], None] = print) -> tuple[bool, list[str]]:
+    """`--mode recompute` on a re-derived directory (17.2): the input and play-record hashes are checked, the
+    derivation is run again from the recorded arguments into a staging directory, and every written file must be
+    byte-equal (`spec.json` but its provenance). MATCH = (True, [])."""
+    out = Path(out_dir)
+    spec = json.loads((out / "spec.json").read_text())
+    pr, args = spec["play_record"], spec["rederive_args"]
+    problems = []
+    src_dir = _repo_path(pr["dir"])
+    for name, want in (("spec.json", pr["spec_sha256"]), ("episodes.csv", pr["episodes_sha256"])):
+        p = src_dir / name
+        if not p.exists() or sha256_file(str(p)) != want:
+            problems.append(f"play record {name}: sha256 differs from the recorded {want[:12]}")
+    for k, d in spec["inputs"].items():
+        p = _repo_path(d["path"])
+        if not p.exists() or sha256_file(str(p)) != d["sha256"]:
+            problems.append(f"input {k} ({d['path']}): sha256 differs from the recorded {d['sha256'][:12]}")
+    if problems:
+        return False, problems
+    again_root = out.parent / f".{out.name}.recompute"
+    again = again_root / out.name
+    if again_root.exists():
+        shutil.rmtree(again_root)
+    code, probs = run_rederive_v3(
+        from_dir=src_dir, out_dir=again, registry_path=_repo_path(args["registry"]),
+        roster_path=_repo_path(args["roster"]), horizon=args["horizon"], q=args["q"], reserves=args["reserves"],
+        sizes=args["sizes"], families=args["families"], regimes=args["regimes"], max_worlds=args["max_worlds"],
+        worlds_per_family=args["worlds_per_family"], episodes_per_world=args["episodes_per_world"],
+        region_shocked_episodes=args["region_shocked_episodes"],
+        reuse_rows=str(_repo_path(args["reuse_rows"])) if args["reuse_rows"] else None,
+        shock_profile=args["shock_profile"],
+        wave2_extra=str(_repo_path(args["wave2_extra"])) if args["wave2_extra"] else None,
+        source_commit=spec["source"].get("commit") or "", dry_run=args["dry_run"], log=lambda s: None)
+    if probs:
+        shutil.rmtree(again_root, ignore_errors=True)
+        return False, [f"rederive again: {p}" for p in probs]
+    files = lambda d: {str(p.relative_to(d)) for p in d.rglob("*") if p.is_file()}  # noqa: E731
+    mine, theirs = files(out) - {"RESULT.md"}, files(again) - {"RESULT.md"}
+    problems += [f"{x}: missing in the recorded directory" for x in sorted(theirs - mine)]
+    problems += [f"{x}: not written by the re-derivation" for x in sorted(mine - theirs)]
+    for name in sorted(mine & theirs):
+        if name == "spec.json":
+            a, b = (json.loads((d / name).read_text()) for d in (out, again))
+            for k in sorted(set(a) | set(b)):
+                if k in SPEC_PROVENANCE:
+                    continue
+                if k == "pins":
+                    if _strip_pins_source(a[k]) != _strip_pins_source(b.get(k, {})):
+                        problems.append("spec.json: key 'pins' differs")
+                elif a.get(k) != b.get(k):
+                    problems.append(f"spec.json: key {k!r} differs")
+        elif (out / name).read_bytes() != (again / name).read_bytes():
+            problems.append(f"{name}: bytes differ")
+    shutil.rmtree(again_root)
+    return not problems, problems
 
 
 # --- dense-scale probe (task 10.2) ---
@@ -2429,7 +2723,9 @@ def _csv_strs(s: str | None) -> list[str] | None:
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m tokenomics.eval.gate", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--mode", choices=("report", "recompute", "screen", "probe"), required=True)
+    ap.add_argument("--mode", choices=("report", "recompute", "screen", "probe", REDERIVE), required=True)
+    ap.add_argument("--from", dest="from_dir", help="rederive: the finished two-wave screen's directory (its play "
+                    "record: spec.json + episodes.csv), derived again with this code, playing nothing (17.2)")
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--subject", default=PORTABLE,
                     help="'portable' (needs --prod-ckpt, --orderer-ckpt) or "
@@ -2484,6 +2780,35 @@ def main(argv: Sequence[str] | None = None) -> int:
                          "no source commit; marked as not an acceptance read")
     args = ap.parse_args(argv)
 
+    if args.mode == "recompute" and (Path(args.out_dir) / "spec.json").exists() and json.loads(
+            (Path(args.out_dir) / "spec.json").read_text()).get("mode") == REDERIVE:
+        ok, problems = recompute_rederive(args.out_dir)
+        for p in problems:
+            print(f"[gate] recompute: {p}", file=sys.stderr)
+        print(f"[gate] rederive recompute {'MATCH' if ok else 'MISMATCH'} ({args.out_dir})")
+        return 0 if ok else CONTRACT_INVALID
+    if args.mode == REDERIVE:
+        if not args.from_dir:
+            ap.error("--mode rederive needs --from (and the screen's --registry / --roster drafts and arguments)")
+        source_commit = args.source_commit
+        if args.verify_source_commit:
+            from .provenance import resolve_verified_commit
+
+            source_commit = resolve_verified_commit()
+        try:
+            code, problems = run_rederive_v3(
+                from_dir=args.from_dir, out_dir=args.out_dir, registry_path=args.registry, roster_path=args.roster,
+                horizon=args.horizon, q=args.q, reserves=args.reserves, sizes=_csv_ints(args.sizes),
+                families=_csv_strs(args.families), regimes=_csv_strs(args.regimes), max_worlds=args.max_worlds,
+                worlds_per_family=args.worlds_per_family, episodes_per_world=args.episodes_per_world,
+                region_shocked_episodes=args.region_shocked_episodes, reuse_rows=args.reuse_rows,
+                shock_profile=args.shock_profile, wave2_extra=args.wave2_extra, source_commit=source_commit or "",
+                dry_run=args.dry_run)
+        except ValueError as exc:
+            code, problems = CONTRACT_INVALID, [str(exc)]
+        for p in problems:
+            print(f"[gate] rederive refused: {p}", file=sys.stderr)
+        return code
     if args.mode == "recompute":
         r = recompute_details(args.out_dir)
         if r.status == INVALID:
