@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -110,3 +111,30 @@ def test_the_imitation_pre_registration_matches_the_code() -> None:
     from tokenomics.train import rb_imitation as im
 
     assert im.prereg_problems() == []
+
+
+def test_the_size_rule_cuts_42_training_then_the_second_42_monitor_replicate() -> None:
+    """notes/1.2.md: cuts in order train@42 36 -> 24 -> 12, then the 42 monitor's second replicate; 12 never; below
+    the floor `run` is false."""
+    from tokenomics.train import rb_imitation as im
+
+    timing = {"record_s": {"12": 10.0, "42": 100.0}, "monitor_s": {"12": 10.0, "42": 100.0},
+              "fit_s_per_decision": 0.0, "longest_s": 100.0}
+    counts = {"record": {"12": 100, "42": 120, "42_worlds": 48}, "monitor": {"12": 100, "42": 600},
+              "decisions": {"12": 0, "42": 0}}
+    small = {"record": {"12": 10, "42": 12, "42_worlds": 6}, "monitor": {"12": 10, "42": 24},
+             "decisions": {"12": 0, "42": 0}}
+    roomy = im.size_plan(timing, small, 0.0, 8)
+    assert roomy["run"] and roomy["cuts"] == [] and roomy["monitor_reps_42"] == [0, 1]
+    tight = im.size_plan(timing, counts, 0.0, 8)
+    assert tight["cuts"][:3] == ["train@42:36", "train@42:24", "train@42:12"]
+    assert tight["cuts"][-1] == "monitor@42:replicate1" and tight["monitor_reps_42"] == [0]
+    assert tight["run"] is False and tight["prereg_sha256"] == im.PREREG_SHA256
+
+
+def test_a_resume_with_other_pins_is_refused(tmp_path) -> None:
+    from tokenomics.train import rb_imitation as im
+
+    (tmp_path / "run.json").write_text(json.dumps({"format": im.FORMAT, "pins": {"horizon": 100}}))
+    with pytest.raises(ValueError, match="other pins"):
+        im.run(tmp_path, [], [], horizon=12, workers=1, epochs=1, dry_run=True, log=lambda s: None)

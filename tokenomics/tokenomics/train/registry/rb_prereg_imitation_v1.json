@@ -5,7 +5,7 @@
   "policies": "1e83c9ccc6a08b064b0300d212f43dea7bed4f5c3936e2abcd5f0bc1af637fa6",
   "reading": "eb07f87317674fc5bef6e2ceeb100babe846bd65ad762966a6944f4e9147a26d",
   "recording": "8430fa78a8f9c791ebde206c33ed32cbf198e32963931cc65573e9b3269f7a6d",
-  "size_rule": "4ffcc938b483552e63dfa9f03965c9f4d140a0bb20110e42aac3315c63faa479"
+  "size_rule": "64763b37f0dedf950c4b56b3685e3f91d77d39d55a34e6e73db8d50c2863b6e6"
  },
  "def_suffix": "_def",
  "driver": "tokenomics.train.rb_imitation",

@@ -64,7 +64,7 @@ STAGE_SHARE = 15.0
 STOP_FACTOR = 1.5
 SETUP_S = 145
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_imitation_v1.json"
-PREREG_SHA256 = "336a14dac1bcfe54fbbca4f03f1bb6fd78ba70e5e8a23d6b8391c7edc2b29361"  # rb_prereg_imitation_v1.json
+PREREG_SHA256 = "35f8a2142faf81cb982aa8921faba6e6b5863dd7450b6733ecbce9e411723bd1"  # rb_prereg_imitation_v1.json
 
 
 # --- worlds and envs ---
@@ -460,7 +460,8 @@ def freeze() -> str:
 
 
 def jobs(train: Sequence[Any], valid: Sequence[Any], horizon: int, models: Mapping[str, str] | None = None,
-         train_per_size: Mapping[int, int] | None = None) -> dict[str, list[dict]]:
+         train_per_size: Mapping[int, int] | None = None,
+         monitor_reps_42: Sequence[int] = REPLICATES) -> dict[str, list[dict]]:
     rec, mon = [], []
     for stack in STACKS:
         n_by: dict[int, int] = {}
@@ -472,7 +473,7 @@ def jobs(train: Sequence[Any], valid: Sequence[Any], horizon: int, models: Mappi
                 rec.append(_job(e, ep, 0, horizon, stack, "teacher", None))
         for e in valid:
             for ep in e.episode_seeds:
-                for r in REPLICATES:
+                for r in (monitor_reps_42 if e.size == 42 else REPLICATES):
                     for arm in ("teacher", stack, stack + DEF):
                         mon.append(_job(e, ep, r, horizon, stack, arm, (models or {}).get(stack)))
     return {"record": rec, "monitor": mon}
@@ -487,15 +488,19 @@ def _job(e: Any, ep: int, r: int, horizon: int, stack: str, arm: str, models: st
 def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Mapping[str, int]], billed: float, workers: int,
               train_cut: Sequence[int] = (36, 24, 12)) -> dict[str, Any]:
     """Arithmetic only: CPU-s per size and phase (record / fit / monitor) at the timed seconds; wall = max(CPU-s /
-    workers, the longest job) + setup; runs if 1.5 x estimate fits stage 1's share less what is billed. The 42-producer
-    training share is cut first (36 -> 24 -> 12 worlds), 12 never."""
+    workers, the longest job) + setup; runs if 1.5 x estimate fits stage 1's share less what is billed. Cuts, in order
+    (notes/1.2.md): the 42-producer training share (36 -> 24 -> 12 worlds), then the 42 monitor's second replicate;
+    12 producers are never cut; below the floor (12 whole, 12 training worlds at 42, one 42 monitor replicate) the run
+    does not start (`run: false`)."""
+    mon42 = [1.0]
+
     def est(n42: int) -> tuple[float, float]:
         scale = n42 / max(1, counts["record"].get("42_worlds", n42))
         cpu = (timing["record_s"]["12"] * counts["record"].get("12", 0)
                + timing["record_s"]["42"] * counts["record"].get("42", 0) * scale
                + timing["fit_s_per_decision"] * (counts["decisions"]["12"] + counts["decisions"]["42"] * scale)
                + timing["monitor_s"]["12"] * counts["monitor"].get("12", 0)
-               + timing["monitor_s"]["42"] * counts["monitor"].get("42", 0))
+               + timing["monitor_s"]["42"] * counts["monitor"].get("42", 0) * mon42[0])
         wall = max(cpu / workers, timing["longest_s"]) + SETUP_S
         return cpu, wall * workers / 3600
     cuts, n42 = [], counts["record"].get("42_worlds", 0)
@@ -506,8 +511,13 @@ def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Mapping[str, int]]
         n42 = c
         cuts.append(f"train@42:{c}")
         cpu, e = est(n42)
-    return {"train_worlds_42": n42, "cuts": cuts, "cpu_s": cpu, "estimate_vcpu_h": e, "stop_vcpu_h": STOP_FACTOR * e,
-            "run": STOP_FACTOR * e <= STAGE_SHARE - billed, "workers": workers}
+    if STOP_FACTOR * e > STAGE_SHARE - billed and counts["monitor"].get("42", 0):
+        mon42[0] = 0.5
+        cuts.append("monitor@42:replicate1")
+        cpu, e = est(n42)
+    return {"train_worlds_42": n42, "monitor_reps_42": [0] if mon42[0] < 1 else list(REPLICATES), "cuts": cuts,
+            "cpu_s": cpu, "estimate_vcpu_h": e, "stop_vcpu_h": STOP_FACTOR * e,
+            "run": STOP_FACTOR * e <= STAGE_SHARE - billed, "workers": workers, "prereg_sha256": PREREG_SHA256}
 
 
 def _pool(fn: Any, js: list[dict], workers: int) -> list[Any]:
@@ -528,10 +538,23 @@ def _exit(out: Path | None, mode: str, code: int, error: str = "") -> None:
 
 
 def run(out: Path, train: Sequence[Any], valid: Sequence[Any], *, horizon: int, workers: int, epochs: int,
-        dry_run: bool, train_per_size: Mapping[int, int] | None = None, log: Any = print) -> int:
-    """Record -> fit (per stack) -> monitor -> reading. Each phase's output is saved; a rerun resumes from it."""
+        dry_run: bool, train_per_size: Mapping[int, int] | None = None, monitor_reps_42: Sequence[int] = REPLICATES,
+        pins: Mapping[str, Any] | None = None, log: Any = print) -> int:
+    """Record -> fit (per stack) -> monitor -> reading. Each phase's output is saved; a rerun on the same `--out-dir`
+    resumes from it only when every pin in `run.json` matches (inputs, sizes, source, host)."""
     out.mkdir(parents=True, exist_ok=True)
-    js = jobs(train, valid, horizon, train_per_size=train_per_size)
+    pins = json.loads(json.dumps(dict(pins or {}) | {"horizon": horizon, "epochs": epochs, "dry_run": dry_run,
+                                                     "train_per_size": {str(k): v for k, v in (train_per_size or {}).items()},
+                                                     "monitor_reps_42": list(monitor_reps_42)}))
+    rj = out / "run.json"
+    if rj.exists():
+        old = json.loads(rj.read_text())["pins"]
+        if old != pins:
+            diff = sorted(k for k in set(old) | set(pins) if old.get(k) != pins.get(k))
+            raise ValueError(f"{out} holds a run with other pins ({diff}); refusing to resume")
+    else:
+        rj.write_text(json.dumps({"format": FORMAT, "pins": pins}, indent=1, sort_keys=True) + "\n")
+    js = jobs(train, valid, horizon, train_per_size=train_per_size, monitor_reps_42=monitor_reps_42)
     models: dict[str, str] = {}
     fit_info: dict[str, Any] = {}
     for stack in STACKS:
@@ -562,8 +585,26 @@ def run(out: Path, train: Sequence[Any], valid: Sequence[Any], *, horizon: int, 
     doc = reading(rows, sorted({int(r["size"]) for r in rows})) | ({"note_dry": "dry run: not a reading"}
                                                                    if dry_run else {})
     (out / "reading.json").write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
+    result = out / "RESULT.md"
+    if not result.exists():
+        result.write_text(result_skeleton(doc, pins))
     log(json.dumps({s: v["reading"] for s, v in doc["stacks"].items()}))
     return 0
+
+
+def result_skeleton(doc: Mapping[str, Any], pins: Mapping[str, Any]) -> str:
+    """The RESULT.md skeleton: the reading per stack with its failing clauses, the place for the plain-language answer
+    (written by hand), never overwritten once present."""
+    lines = ["# Stage 1: imitation of the k5_rf5x stacks (rebuild-learned-stack task 1.3)", "",
+             "Not yet written: the plain-language answer goes here (what was asked, what was measured, what it means).",
+             "", "## Reading (`reading.json`)", ""]
+    for stack, v in doc["stacks"].items():
+        lines.append(f"- `{stack}`: **{v['reading']}**" + (f" (failing: {'; '.join(v['failing'])})" if v["failing"]
+                                                         else ""))
+    if "note_dry" in doc:
+        lines += ["", f"**{doc['note_dry']}**"]
+    lines += ["", "## Pins", "", "```", json.dumps(dict(pins), indent=1, sort_keys=True), "```", ""]
+    return "\n".join(lines)
 
 
 def _read(path: Path) -> list[dict]:
@@ -583,6 +624,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--valid-worlds", type=int, help="dry run: the first n V worlds")
     ap.add_argument("--epochs", type=int, default=FIT["epochs"])
     ap.add_argument("--billed-vcpu-h", type=float, default=0.0)
+    ap.add_argument("--sizes", help="run: the sizes.json of --mode size (required for a real run)")
     a = ap.parse_args(argv)
     if a.mode == "freeze":
         print(freeze())
@@ -597,6 +639,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             new = reading(rows, sorted({int(r["size"]) for r in rows})) | (
                 {"note_dry": old["note_dry"]} if "note_dry" in old else {})
             code = 0 if json.dumps(new, sort_keys=True) == json.dumps(old, sort_keys=True) else 2
+            fitj = out / "fit.json"
+            for stack, info in (json.loads(fitj.read_text()) if fitj.exists() else {}).items():
+                mp = out / f"models_{stack}.pt"
+                if not mp.exists() or hashlib.sha256(mp.read_bytes()).hexdigest() != info.get("models_sha256"):
+                    print(f"[rb_imitation] {mp.name}: not the fitted checkpoint fit.json records")
+                    code = 2
             print("MATCH" if code == 0 else "MISMATCH")
             _exit(out, a.mode, code)
             return code
@@ -620,8 +668,24 @@ def main(argv: Sequence[str] | None = None) -> int:
             per = {int(s): int(n) for n, s in (x.split(":") for x in a.train_worlds.split(","))}
             train = [e for e in train if e.size in per]
         if a.mode == "run":
+            reps42: Sequence[int] = REPLICATES
+            pins: dict[str, Any] = {"prereg_sha256": PREREG_SHA256, "source_commit": a.source_commit,
+                                    "valid_sha256": hashlib.sha256(Path(a.valid).read_bytes()).hexdigest(),
+                                    "host_arch": platform.machine()}
+            if not a.dry_run:
+                if not a.sizes:
+                    raise ValueError("a real run needs --sizes (the sizes.json of --mode size)")
+                sz = json.loads(Path(a.sizes).read_text())
+                again = size_plan(sz["timing"], sz["counts"], sz["billed_vcpu_h"], sz["workers"])
+                if not sz.get("run") or sz.get("prereg_sha256") != PREREG_SHA256 or \
+                        {k: again[k] for k in again} != {k: sz.get(k) for k in again}:
+                    raise ValueError(f"{a.sizes}: not a sizes.json that says run under this pre-registration, or the "
+                                     "size rule does not reproduce its plan")
+                per = {42: int(sz["train_worlds_42"])}
+                reps42 = sz["monitor_reps_42"]
+                pins["sizes_sha256"] = hashlib.sha256(Path(a.sizes).read_bytes()).hexdigest()
             code = run(out, train, valid, horizon=a.horizon, workers=a.workers, epochs=a.epochs, dry_run=a.dry_run,
-                       train_per_size=per)
+                       train_per_size=per, monitor_reps_42=reps42, pins=pins)
             _exit(out, a.mode, code)
             return code
         if a.mode == "timing":  # per size one T world (both stacks' teachers), one fit epoch, one V world-episode
@@ -664,7 +728,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             for s in ("12", "42"):  # decisions per record job: producers x cycles x 3 kinds (an upper count)
                 cnt["decisions"][s] = cnt["record"].get(s, 0) * int(s) * a.horizon * 3
             plan = size_plan(timing, cnt, a.billed_vcpu_h, a.workers)
-            (out / "sizes.json").write_text(json.dumps(plan | {"counts": cnt, "timing": timing}, indent=1,
+            (out / "sizes.json").write_text(json.dumps(plan | {"counts": cnt, "timing": timing,
+                                                               "billed_vcpu_h": a.billed_vcpu_h}, indent=1,
                                                        sort_keys=True) + "\n")
             print(json.dumps(plan))
             code = 0 if plan["run"] else 3
