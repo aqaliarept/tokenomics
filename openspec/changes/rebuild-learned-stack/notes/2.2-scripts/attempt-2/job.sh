@@ -29,7 +29,7 @@ stamp CHECK_END
 cd $W/tokenomics
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 SERVER_TYPE=$TYPE
 stamp PROOF_START
-../.venv/bin/python -u $W/openspec/changes/rebuild-learned-stack/notes/2.2-scripts/attempt-2/proof.py $A1 $N > $RDIR/proof.jsonl 2> $RDIR/proof.log || fin 5 proof
+../.venv/bin/python -u $W/openspec/changes/rebuild-learned-stack/notes/2.2-scripts/attempt-2/proof.py $EXP/artifacts $N > $RDIR/proof.jsonl 2> $RDIR/proof.log || fin 5 proof
 stamp PROOF_END
 
 # part NAME LIST — one read (timing, size, run, recompute) into $RDIR/NAME; sets RES to its outcome

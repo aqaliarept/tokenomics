@@ -2511,3 +2511,6 @@ _Added 2026-12-01 (rebuild-learned-stack 2.2, EXP-0156 attempt 1)._
   the 2-vCPU VM. With HiGHS pinned to 1 thread it took 33.1 s alone and 34.6 / 35.0 s two at once, with identical
   values.
 - **Neither:** look at memory (RSS against the box's RAM, swap) and at the job mix per worker.
+- **A re-solve from a saved trace that must equal a recorded value exactly** (EXP-0156 attempt 2): a trace round trip
+  reorders the LP; exact-equality proofs must replay in memory. The JSON round trip with sorted keys changed C_all by
+  2 × 10⁻¹² absolute on the same play. Re-solves from traces compare within a tolerance (`NEST_TOL`).

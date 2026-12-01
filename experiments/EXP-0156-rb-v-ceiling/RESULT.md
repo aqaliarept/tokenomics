@@ -137,6 +137,21 @@ superviser:
 The rerun times on one ccx23 and measures the load factor 4-wide. The extra load comes from copies of the 12-producer
 timing job only, so the factor is a lower-bound proxy for contention among the heavier 42-producer jobs.
 
+## Attempt 2 (2026-12-01): stopped at the proof
+
+Commit 62c78147, one ccx23 (server 178553181, AMD EPYC-Milan). The job's first gate is the proof: attempt 1's 11 kept
+chains (6 run rows, 5 timing rows) are re-solved and must be identical, since the CPU model is attempt 1's. **0 of 11
+were identical.** Every difference was 1.2 to 6.1 × 10⁻¹⁶ relative (a few units in the last place), and all 11 agreed
+within 1e-9. The job exited 5 before any timing or run; the worker's life was 0.79 vCPU-h.
+
+**Cause** (checked on the research VM). The proof re-solved from the saved traces. Playing `ws_loaded-12-calm-003` ×
+MWW and solving the chain in memory gives C_all 4215.099320550527, identical to attempt 1's row even on the VM's
+EPYC-Rome. Saving that play as a trace, loading it and solving again gives …529. The trace's JSON round trip
+(`sort_keys`) rebuilds the play's dicts in sorted order, which reorders the programs' rows and columns and moves the
+interior-point result by a few units in the last place. A proof by exact equality must replay in memory; the proof now
+plays each kept chain's episode again (as attempt 1's `play_job` did) and also checks units and digests. The recompute,
+which re-solves from traces, keeps its `NEST_TOL` tolerance.
+
 ## Files
 
 - `artifacts/`: `host.json`, `stamps`, `v.exit`, `job.exit`, `worker_check.log`, `v_select.log`, `v_valid.log`,
