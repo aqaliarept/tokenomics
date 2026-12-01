@@ -1015,7 +1015,10 @@ Asked with the tool after ruling 19's finding, the user chose: the rules stay, u
 and not guarded; the roster gets a hand-written member that expands its inventory limit, as a baseline only, and the
 hard worlds are selected again with it.
 
-**R10 rulings (director, 2026-12-01).** Items 3 and 4 are provisional until the diagnostic run of item 2 is read.
+**R10 rulings (director, 2026-12-01).** Items 1, 3 and 4 are provisional until the diagnostic run of item 2 is read:
+the run plays the forced arm under a diagnostic name (`diag_k5_exp`, registered only inside its driver), and the
+roster name `k5_rf5x` is registered after it. The random producer's comparison on the wide worlds is read from
+EXP-0151's rows (the same worlds and first episode), so the run needs no random arm.
 
 1. **The new producer `k5_rf5x`** (`entity_planner_buyahead_k5_rf5_ex`): `k5_rf5`'s action with the
    inventory-expansion toggle on in every cycle; nothing else changes. Registered beside the other extra producers,
