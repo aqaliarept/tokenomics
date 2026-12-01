@@ -208,3 +208,20 @@ Files:
 - `artifacts/timing/time42.json`;
 - `artifacts/suite/`, `suite_counts.txt`, `stamps`, `job.exit`, `artifacts/logs/`;
 - `analysis.py` → `analysis.json`.
+
+## Director's addendum (2026-12-01): own check from the rows, and rulings
+
+Recomputed from `artifacts/repilot/episodes.csv` (3,422 rows) without the analysis script.
+
+- **Attainability confirmed:** the perfect-fill ratio per cell (mean of world ratios) is 1.210 (12 calm), 1.642 (12
+  shocked), 1.171 (42 calm), 1.204 (42 shocked).
+- **12 shocked is the hardest and thinnest cell:** 3 gate worlds, no reserve, and the best member's median fill per
+  world-episode is 0.569 (the other cells 0.83 to 0.88).
+- **`full_orders` on the two strongest stacks reproduces:** `k5_rf5` × `makeable_split` 0.976 / 0.886 / 0.987 / 0.994
+  (lowest world 0.708 at 12 shocked); `k5_rf5` × MWW 1.024 / 1.101 / 0.998 / 1.062. Their own full-order shares at 12
+  shocked are 0.542 (split) and 0.652 (whole): on the hardest worlds the split that follows what producers can make
+  gives up 11 points of orders in full for the same units.
+- **Rulings (add-gate-v3 design.md, R9 rulings 14 to 17):** G = 0.98 fixed; `full_orders` stays as R8 defines it (a
+  stack that ties on units and delivers 11% fewer orders in full is what the guard is for, also when it is the
+  strongest hand-written stack by units); the thin cells are widened before the screen; the screen is planned in two
+  waves by size.

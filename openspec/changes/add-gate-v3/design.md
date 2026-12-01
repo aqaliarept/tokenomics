@@ -912,6 +912,22 @@ break them. This closes Open Questions 1 to 3 (region weight, region definition,
     decides. G is fixed from the noise of the equal-weight measure. This replaces "pooled" in point 5 and ruling 8.
 13. **`makeable_split` plays the pre-screen once** (it is deterministic; R = 2 of ruling 7 applies to MWW only).
 
+14. **G = 0.98, fixed on 2026-12-01 after EXP-0149** (replicate pairs on the guard cells: the deciding measure's minimum
+    is 0.988 and its 5th percentile 0.994 or above; the pooled measure behaves the same).
+15. **`full_orders` stays as R8 defines it.** On the re-pilot `k5_rf5` × `makeable_split`, the strongest hand-written
+    stack by units, fails the clause at 12 shocked (0.886; its own full-order share 0.542 against 0.652 for whole
+    orders) and passes the other cells. That is the trade the user ruled out: equal units with noticeably fewer orders
+    in full. No roster member has to pass the gate; the hindsight baseline stays the best units per world-episode.
+16. **Thin cells are widened before the screen** (ruling 11's mechanism: the same streams, in draw order, the lock
+    extended): development 12 shocked to its 4 gate worlds, and every cell with fewer than 2 reserves to 2, as far as
+    another four times the count of candidates allows. A cell still short is reported.
+17. **The screen 7.1 runs in two waves by size.** Wave 1: the whole draft roster on every 12-producer world, gate and
+    guard. Wave 2: the members wave 1 selects by the design's wave rule, with both `k5_rf5` selection members always
+    in, on every 42-producer world, gate and guard, every episode. No episode is cut. A timing probe on the widened
+    set prices it first; the stop is 1.5 times that estimate. **Tranche G1 is raised from 75 to 110 vCPU-h** (the
+    director's decision): the world set was redefined twice by the user's decisions of 2026-12-01 (the two world
+    rules, then hard worlds), and each needed its own pilot.
+
 ### R8. Orders delivered in full are a guard (the user, 2026-12-01; ADR-0069, amendment)
 
 Asked with the tool after EXP-0147's addendum 2 (blind splitting ties whole orders on units and delivers 67 to 68%
