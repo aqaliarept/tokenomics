@@ -52,7 +52,7 @@ STOP_FACTOR = 1.5
 SETUP_S = 145
 ATTAINABLE, INVESTMENT_NEEDED, OUT_OF_REACH = "attainable", "investment_needed", "out_of_reach"
 PREREG = Path(__file__).resolve().parents[1] / "train" / "registry" / "rb_prereg_ceiling_v1.json"
-PREREG_SHA256 = "747850199defef26ac245fe62384cc9c60f8009ae2859809a06edab5709efef5"  # rb_prereg_ceiling_v1.json
+PREREG_SHA256 = "a9091248820c6dfc97640a25e1cafe6890638a67f2e472697004b8f15dce8d16"  # rb_prereg_ceiling_v1.json
 
 
 # --- jobs ---
@@ -131,7 +131,8 @@ def play_job(job: dict) -> dict:
     problems = list(obs.problems) + c.problems
     if abs(play.delivered - units) > 1e-9:
         problems.append(f"observer R {play.delivered} != the episode's units {units}")
-    return {"world": job["world"], "size": job["size"], "regime": job["regime"], "family": job["family"],
+    name, digest = save_trace(Path(job["trace_dir"]), job["world"], job["subject"], obs)
+    return {"trace": name, "trace_sha256": digest, "world": job["world"], "size": job["size"], "regime": job["regime"], "family": job["family"],
             "episode": job["episode"], "member": job["subject"], "units": units, "dead": bool(st["dead"]),
             "cycles": play.cycles, "demand_digest": st.get("demand_digest"), "shock_digest": st.get("shock_digest"),
             "bounds": {b: r.value for b, r in c.bounds.items()},
@@ -139,6 +140,68 @@ def play_job(job: dict) -> dict:
             "sizes": {b: [r.variables, r.rows] for b, r in c.bounds.items()},
             "solve_seconds": {b: round(r.seconds, 3) for b, r in c.bounds.items()},
             "play_seconds": round(t1 - t0, 3), "problems": problems}
+
+
+TRACE_FORMAT = "rb-plan-ceiling-trace-v1"
+RECOMPUTE_SAMPLE = 2  # world-episodes per (size, regime) re-solved from their traces by `--mode recompute`
+RECOMPUTE_SALT = "rb-plan-ceiling-recompute-v1"
+
+
+def save_trace(directory: Path, world: str, member: str, obs: Any) -> tuple[str, str]:
+    """The play's trace, gzip'd (mtime 0, so equal plays give equal bytes) as EXP-0140 kept its: the world and the play
+    the programs read, plus the slack observer's own trace; returns (file name, sha256)."""
+    import gzip
+
+    directory.mkdir(parents=True, exist_ok=True)
+    doc = {"format": TRACE_FORMAT, "world": pc.world_doc(obs.world), "play": pc.play_doc(obs.play()),
+           "observer": obs.trace()}
+    raw = gzip.compress(json.dumps(doc, sort_keys=True, separators=(",", ":")).encode(), mtime=0)
+    name = f"{world}__{member.replace('/', '__')}.json.gz"
+    (directory / name).write_bytes(raw)
+    return name, hashlib.sha256(raw).hexdigest()
+
+
+def load_trace(path: Path) -> tuple[Any, Any]:
+    import gzip
+
+    doc = json.loads(gzip.decompress(Path(path).read_bytes()))
+    return pc.world_from(doc["world"]), pc.play_from(doc["play"])
+
+
+def recompute_sample(rows: Sequence[Mapping[str, Any]]) -> list[tuple[str, int]]:
+    """RECOMPUTE_SAMPLE world-episodes per (size, regime), in sha256(salt | world | episode) order."""
+    keys: dict[tuple[int, str], set[tuple[str, int]]] = {}
+    for r in rows:
+        keys.setdefault((int(r["size"]), r["regime"]), set()).add((r["world"], int(r["episode"])))
+    out = []
+    for _, ks in sorted(keys.items()):
+        out += sorted(ks, key=lambda k: hashlib.sha256(f"{RECOMPUTE_SALT}|{k[0]}|{k[1]}".encode()).hexdigest()
+                      )[:RECOMPUTE_SAMPLE]
+    return out
+
+
+def recompute_problems(out: Path, rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """Every row's trace by its sha256; the chain of the sampled world-episodes re-solved from their traces and equal to
+    the recorded bounds within NEST_TOL x max(1, R)."""
+    problems = []
+    for r in rows:
+        f = out / "traces" / r["trace"]
+        if not f.exists() or hashlib.sha256(f.read_bytes()).hexdigest() != r["trace_sha256"]:
+            problems.append(f"{r['trace']}: missing or not its recorded sha256")
+    if problems:
+        return problems
+    sample = set(recompute_sample(rows))
+    for r in rows:
+        if (r["world"], int(r["episode"])) not in sample:
+            continue
+        world, play = load_trace(out / "traces" / r["trace"])
+        c = pc.chain(world, play)
+        eps = pc.NEST_TOL * max(1.0, float(r["units"]))
+        for b, res in c.bounds.items():
+            if res.value is None or abs(res.value - float(r["bounds"][b])) > eps:
+                problems.append(f"{r['world']} {r['member']} {b}: re-solved {res.value} != recorded {r['bounds'][b]}")
+        problems += [f"{r['world']} {r['member']}: {p}" for p in c.problems]
+    return problems
 
 
 # --- reading ---
@@ -212,14 +275,17 @@ def reading(rows: Sequence[Mapping[str, Any]]) -> dict:
 
 
 def code_fingerprints() -> dict[str, str]:
+    from . import gate_cli as g
     from . import slack_trace as st
+    from .runner import run_episode
 
     def src(fns: Sequence[Any]) -> str:
         return hashlib.sha256("".join(inspect.getsource(f) for f in fns).encode()).hexdigest()
 
     return {"programs": hashlib.sha256(Path(pc.__file__).read_bytes()).hexdigest(),
             "observer_base": src([st.SlackObserver]),
-            "jobs": src([_entries, jobs, play_job]), "reading": src([_label, reading]),
+            "jobs": src([_entries, jobs, play_job, save_trace, g._policies, g._worker_init, run_episode]),
+            "reading": src([_label, reading]), "recompute": src([load_trace, recompute_sample, recompute_problems]),
             "size_rule": src([size_plan])}
 
 
@@ -289,7 +355,7 @@ def _exit(out: Path | None, mode: str, code: int, error: str = "") -> None:
 
 def _run_jobs(js: Sequence[dict], workers: int, horizon: int, rows_path: Path) -> list[dict]:
     done = {(r["world"], r["member"]) for r in _read_rows(rows_path)}
-    todo = [j for j in js if (j["world"], j["subject"]) not in done]
+    todo = [j | {"trace_dir": str(rows_path.parent / "traces")} for j in js if (j["world"], j["subject"]) not in done]
     todo.sort(key=lambda j: -j["size"])
     if workers <= 1:
         _init(horizon)
@@ -354,11 +420,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         rows_path = out / "rows.jsonl"
         if a.mode == "recompute":
             old = json.loads((out / "reading.json").read_text())
-            new = reading(_read_rows(rows_path))
+            rows = _read_rows(rows_path)
+            new = reading(rows)
             if json.loads((out / "spec.json").read_text()).get("dry_run"):
                 new["note_dry"] = "dry run: not a reading"
-            code = 0 if json.dumps(new, sort_keys=True) == json.dumps(old, sort_keys=True) else 2
-            print("MATCH" if code == 0 else "MISMATCH")
+            problems = recompute_problems(out, rows)  # trace hashes + a seeded sample re-solved (2.1 review)
+            same = json.dumps(new, sort_keys=True) == json.dumps(old, sort_keys=True)
+            code = 0 if same and not problems else 2
+            print("MATCH" if code == 0 else f"MISMATCH {problems[:3] if problems else 'reading differs'}")
             _exit(out, a.mode, code)
             return code
         valid = Path(a.valid)
@@ -370,7 +439,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             for j in jobs(_entries(valid, sizes)):
                 counts[str(j["size"])] = counts.get(str(j["size"]), 0) + 1
             plan = size_plan(timing, counts, a.billed_vcpu_h, a.workers)
-            (out / "sizes.json").write_text(json.dumps(plan | {"timing": timing}, indent=1, sort_keys=True) + "\n")
+            (out / "sizes.json").write_text(json.dumps(plan | {
+                "timing": timing, "counts": counts, "billed_vcpu_h": a.billed_vcpu_h,
+                "prereg_sha256": PREREG_SHA256}, indent=1, sort_keys=True) + "\n")
             print(json.dumps(plan))
             code = 0 if plan["run"] else 3
             _exit(out, a.mode, code)
@@ -394,6 +465,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         # run
         if not a.dry_run:
             plan = json.loads(Path(a.sizes_json).read_text())
+            again = size_plan(plan["timing"], plan["counts"], plan["billed_vcpu_h"], plan["workers"])
+            if plan.get("prereg_sha256") != PREREG_SHA256 or any(plan[k] != v for k, v in again.items()):
+                raise ValueError("sizes.json was not sized under this pre-registration, or the size rule does not "
+                                 "reproduce it")
             if not plan["run"]:
                 _exit(out, a.mode, 3, "sizes.json says run: false")
                 return 3

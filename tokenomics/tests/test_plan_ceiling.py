@@ -165,3 +165,29 @@ def test_the_ceiling_pre_registration_matches_the_code() -> None:
     from tokenomics.eval import plan_ceiling_read as r
 
     assert r.prereg_problems() == []
+
+
+def test_the_schedules_must_equal_the_realised_orders_on_the_played_cycles() -> None:
+    """The 2.1 review: after a death or a horizon cut C_all reads demand from the schedules; on the played cycles they
+    must equal the realised consumer orders (product, quantity, placement), else the chain is invalid."""
+    world = pc.World(3, 1, SHEETS, {"A": _spec({1}, 5)},
+                     [pc.ConsumerOrder("c@1", 1, 2, 1), pc.ConsumerOrder("c@2", 1, 2, 2), pc.ConsumerOrder("c@3", 1, 4, 3)],
+                     {}, set())
+    orders = {"o1": (pc.CONSUMER, 1, 2, 1, None), "o2": (pc.CONSUMER, 1, 2, 2, None)}
+    cut = _play(world, 2, 4.0, [pc.RoutedBid("o1", "A", 1, 2, 1, True, pc.CONSUMER),
+                                pc.RoutedBid("o2", "A", 1, 2, 2, True, pc.CONSUMER)], orders, {"A": [5, 5]})
+    c = pc.chain(world, cut)
+    assert c.problems == [] and c.death == 2
+    assert c.bounds[pc.C_ALL].value == pytest.approx(8)  # the third cycle's order from the schedule
+    wrong = _play(world, 2, 4.0, [], {"o1": (pc.CONSUMER, 1, 3, 1, None), "o2": (pc.CONSUMER, 1, 2, 2, None)},
+                  {"A": [5, 5]})
+    assert any("schedules" in p for p in pc.schedule_problems(world, wrong))
+
+
+def test_a_saved_trace_rebuilds_the_world_and_the_play() -> None:
+    world = pc.World(3, 2, SHEETS, {"A": _spec({1}, 2, deg=50, invest=RESTORE_ONLY), "B": _spec({9}, 1)},
+                     [pc.ConsumerOrder("o", 1, 10, 1)], {("A", "c", 2): 0.5}, {("B", 3)})
+    play = _play(world, 3, 1.0, [pc.RoutedBid("o", "A", 1, 10, 1, True, pc.CONSUMER)],
+                 {"o": (pc.CONSUMER, 1, 10, 1, None)}, {"A": [2, 1, 0], "B": [1, 1, 1]})
+    assert pc.world_from(pc.world_doc(world)) == world
+    assert pc.play_from(pc.play_doc(play)) == play

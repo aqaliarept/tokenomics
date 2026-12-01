@@ -513,11 +513,69 @@ class ChainResult:
     death: int | None  # the played cycles when the reference died before the horizon
 
 
+def schedule_problems(world: World, play: Play) -> list[str]:
+    """The review of 2.1: C_all takes the demand after a death from the schedules (`world_of`'s `(t - 1) % len`
+    indexing); on every played cycle the schedules' orders must equal the realised consumer orders as a multiset of
+    (product, quantity, placement), else the schedule reading is wrong and the chain is invalid."""
+    from collections import Counter
+
+    want = Counter((o.product, o.quantity, o.placement) for o in world.consumer_orders if o.placement <= play.cycles)
+    got = Counter((p, q, pl) for k, p, q, pl, _ in play.orders.values() if k == CONSUMER and pl <= play.cycles)
+    if want == got:
+        return []
+    diff = sorted((want - got) + (got - want))[:3]
+    return [f"the schedules' consumer orders differ from the realised ones on the played cycles (e.g. {diff})"]
+
+
+def world_doc(world: World) -> dict[str, Any]:
+    """A JSON form of the world (the saved trace's), read back by `world_from`."""
+    return {"horizon": world.horizon, "ttl": world.ttl,
+            "sheets": {str(x): [s.need, {str(i): n for i, n in s.inputs.items()}] for x, s in world.sheets.items()},
+            "producers": {m: {"produces": sorted(s.produces), "caps0": s.caps0, "max0": s.max0,
+                              "degradation": s.degradation, "invest": {k: list(v) for k, v in s.invest.items()},
+                              "limit0": s.limit0, "stock0": {str(x): n for x, n in s.stock0.items()}}
+                          for m, s in world.producers.items()},
+            "consumer_orders": [[o.order, o.product, o.quantity, o.placement] for o in world.consumer_orders],
+            "hits": [[m, t, c, v] for (m, t, c), v in sorted(world.hits.items())],
+            "outages": sorted([m, c] for m, c in world.outages)}
+
+
+def world_from(d: Mapping[str, Any]) -> World:
+    return World(int(d["horizon"]), int(d["ttl"]),
+                 {int(x): Sheet(dict(v[0]), {int(i): int(n) for i, n in v[1].items()}) for x, v in d["sheets"].items()},
+                 {m: ProducerSpec(frozenset(v["produces"]), dict(v["caps0"]), dict(v["max0"]), int(v["degradation"]),
+                                  {k: (int(a), int(b), c) for k, (a, b, c) in v["invest"].items()}, int(v["limit0"]),
+                                  {int(x): int(n) for x, n in v["stock0"].items()})
+                  for m, v in d["producers"].items()},
+                 [ConsumerOrder(o, int(p), int(q), int(pl)) for o, p, q, pl in d["consumer_orders"]],
+                 {(m, t, int(c)): float(v) for m, t, c, v in d["hits"]}, {(m, int(c)) for m, c in d["outages"]})
+
+
+def play_doc(play: Play) -> dict[str, Any]:
+    return {"cycles": play.cycles, "delivered": play.delivered,
+            "cap": [[m, t, c, v] for (m, t, c), v in sorted(play.cap.items())],
+            "invest_work": [[m, t, c, v] for (m, t, c), v in sorted(play.invest_work.items())],
+            "invest_made": [[m, x, c, v] for (m, x, c), v in sorted(play.invest_made.items())],
+            "limit": [[m, c, v] for (m, c), v in sorted(play.limit.items())],
+            "bids": [[b.order, b.producer, b.product, b.quantity, b.routed, b.accepted, b.kind] for b in play.bids],
+            "orders": {k: list(v) for k, v in sorted(play.orders.items())}}
+
+
+def play_from(d: Mapping[str, Any]) -> Play:
+    return Play(int(d["cycles"]), float(d["delivered"]), {(m, t, int(c)): int(v) for m, t, c, v in d["cap"]},
+                {(m, t, int(c)): int(v) for m, t, c, v in d["invest_work"]},
+                {(m, int(x), int(c)): int(v) for m, x, c, v in d["invest_made"]},
+                {(m, int(c)): int(v) for m, c, v in d["limit"]},
+                [RoutedBid(o, m, int(x), int(q), int(r), bool(a), k) for o, m, x, q, r, a, k in d["bids"]],
+                {k: (v[0], int(v[1]), int(v[2]), int(v[3]), v[4]) for k, v in d["orders"].items()})
+
+
 def chain(world: World, play: Play, others: Sequence[float] = (), tol: float = NEST_TOL) -> ChainResult:
     """Every program on one play; the validity rules of D8.2 / ruling 4: all optimal, R <= C_work <= C_accept <=
     C_route <= C_buy <= C_all within tol x max(1, R), C_all not below any played member's units (`others`)."""
     out = {b: solve(world, play, b) for b in BOUNDS}
     problems = [f"{b}: {r.status} ({r.message})" for b, r in out.items() if r.status != OPTIMAL]
+    problems += schedule_problems(world, play)
     if not problems:
         eps = tol * max(1.0, play.delivered)
         seq = [("R", play.delivered)] + [(b, out[b].value) for b in BOUNDS]
