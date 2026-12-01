@@ -2443,3 +2443,34 @@ the upgrade toggle on as the control.
 - **The stock sits at its limit in few producer-cycles** (3% on the standard worlds, EXP-0146 addendum 2): the
   entry does not apply to that world set.
 
+## 48. A gate's absolute side-effect lines are hollow for some worlds and out of reach for others
+
+_Added 2026-12-01 (add-gate-v3 R11; EXP-0154, the director's read of the screen's rows)._
+
+**Problem in plain English.**
+- A gate screen derives the run-down line X and the starvation line Y as low quantiles of the values of the
+  members that set the hindsight baseline, and a candidate may not cross them once.
+- When the worlds of one sample differ widely in how much the best hand-written member delivers, one line cannot
+  fit them: it is far below what the good worlds' members do and above what any member reaches on the hard ones.
+- A member with a very different side-effect profile that wins a few episodes within noise can move the line by
+  itself (EXP-0154: a `random`-producer member won 3 of 42 `ws_wide` episodes by 0.3 to 0.5% and set X at 0.281
+  where the planners sit at 0.65 to 0.78).
+- Where the hindsight baseline is saturated the quantile sits next to 1 and the line no longer means what it is
+  named for (Y 0.990 on the guard worlds).
+
+**Check.** From the screen's `episodes.csv`
+(`/srv/research/tokenomics/experiments/EXP-0154-gate-v3-screen/director/guards_0154.py`,
+`guard_options_0154.py`, stdlib only): per world-episode, does the member that sets the hindsight baseline pass
+both derived lines; how many played members pass both; which members sit at or below X (`x_members` in
+`screening.json`) and by how much they lead the runner-up against the replicate standard deviation; the same
+counts with one X / Y for the whole set.
+
+**Outcome branches.**
+- **No member passes both lines on a share of world-episodes, or a line is set by a member that leads within
+  noise** (seen: 64 of 256 world-episodes; X of `ws_wide` 0.281): the absolute lines are not frozen. Guards go
+  paired against the member that sets the baseline on the same world-episode (ADR-0072, R11). What the gate
+  measures is the user's decision.
+- **Every world-episode has passing members and the members behind the line lead clearly:** the lines are frozen
+  as derived.
+- **Only one family is affected and its worlds are alike:** look at that family's selection first (DIAGNOSTICS 47
+  for a hollow hindsight baseline).

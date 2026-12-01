@@ -1077,3 +1077,77 @@ hard worlds are selected again with it.
      at most 46 billed vCPU-h (stop 1.5 times it). **Tranche G1 is raised from 150 to 170** (96.42 used): the
      roster grew to 121 members and the best members at 42 producers are stochastic, played at R = 5.
 
+
+### R11. Run-down and starvation are paired guards (the user, 2026-12-01; ADR-0072)
+
+**Finding (EXP-0154, the screen 7.1; the director's read from the rows:**
+`/srv/research/tokenomics/experiments/EXP-0154-gate-v3-screen/director/read_0154.txt`, `guards_0154.txt`,
+`guard_options_0154.txt`**).** The screen is valid (44,032 rows, 256 world-episodes, no contract failure, recompute
+MATCH) and the headroom check passes in the three gate cells (median fill of the hindsight baseline 0.873 at
+`ws_loaded` 12, 0.920 at `ws_loaded` 42, 0.900 at `ws_wide` 42; saturation threshold 0.95). The side-effect
+parameters it derived by D4's rule cannot be frozen:
+
+- **X of `ws_wide` is 0.281** (v2: 0.7516). `random/makeable_weighted_whole` sets the hindsight baseline on 3
+  episodes of `dev-ws_wide-42-calm-00` / `-02`, ahead of `k5_rf5x/random` by 0.3 to 0.5% (the replicate standard
+  deviation is of that size), and ends them at 0.12 to 0.28 of its starting capacity ratio. The 5% quantile of 42
+  values is the third smallest. Without those episodes X is 0.65. Ruling R10.6 expected "a few hundredths below
+  0.7516"; that did not hold.
+- **Y of `sparse_wide` is 0.990** (v2: 0.7302). The hindsight baseline fills 99.8% there, so the 5% quantile of the
+  consumer fill rates sits at 0.99, and a candidate with one consumer at 98.5% in one episode would fail the
+  starvation clause, against a no-regression margin G of 0.98.
+- **Y of `ws_loaded` is 0.526 and Y of `ws_wide` 0.802**, each pooled over worlds whose hindsight baseline fills
+  63 to 94%. On `dev-ws_loaded-12-shocked-00` / `-03` the member that sets the baseline leaves its worst-served
+  consumer at 0.18 to 0.31.
+- **Together:** on 64 of the 256 world-episodes no played roster member passes both lines (20 of 40 at gate 12
+  shocked, 18 of 40 at gate 42 shocked, 26 of 128 on the guard worlds); the member that sets the baseline passes on
+  171. The strongest single stack (`k5_rf5x/random`) would fail starvation on 175 episodes.
+
+**Cause.** One absolute line per family with no failure allowed fits v2, whose worlds are alike and near saturation.
+A v3 family pools worlds that differ widely in how much the hindsight baseline delivers, so the line is hollow for
+some worlds and out of reach for others. One X and one Y for the whole set (the v1 / v2 rule: X 0.626, Y 0.722)
+removes the hollow X and the 0.99 line, and still leaves 34 world-episodes at `ws_loaded` 12 where no member passes.
+
+**Decision (the user, asked with the tool):** paired guards, in the form of the full-order clause (R8).
+
+**R11 rulings (director, 2026-12-01).**
+
+1. **Two clauses under parameter version 3: `run_down_ratio` and `worst_fill_ratio`.**
+   - **Reference:** per world-episode the member that sets the hindsight baseline (the largest replicate-mean
+     units, ties to the smallest member id; as `full_orders` and `episode_bests`).
+   - **Run-down statistic:** the replicate mean of r_end / r_start over replicates with r_start > 0 (D6's
+     statistic).
+   - **Worst-fill statistic:** the smallest, over the consumers that ordered in at least one replicate, of the
+     replicate-mean fill rate.
+   - **Episode ratio:** min(1, candidate / reference); 1 when the reference's statistic is 0 or undefined. A
+     candidate episode whose run-down is unmeasurable (r_start or r_end None in a replicate) fails `run_down_ratio`
+     by itself, named, as today. An episode in which no consumer of the candidate ordered is skipped by
+     `worst_fill_ratio`.
+   - **World ratio:** the mean over the world's episodes. **Cell** (size × regime; gate cells and guard cells
+     apart, as `full_orders`): the equal-weight mean over its gating worlds, at least the margin.
+   - **Margins:** `run_down_margin` 0.95 and `worst_fill_margin` 0.95, fixed, written into the v3 parameter file
+     beside Z and G; never derived from rows.
+   - **Why capped at 1** (the full-order clause is not, and stays as R8 froze it): a guard measures being worse.
+     A reference can be hollow on single episodes (a `random`-producer member at 0.12), and a surplus there must
+     not pay for a shortfall on another world of the cell.
+2. **X and Y stay derived and recorded per family, and under v3 parameters they no longer decide.** A v3 report
+   lists the episodes below X and the consumers below Y per world as monitored, beside the replicate violations.
+   The zero-death clause is unchanged. v1 / v2 parameter files, reports and recomputes are byte-identical (no margin
+   in the file: the absolute clauses decide as before). A real report refuses a v3 parameter file without both
+   margins, so EXP-0154's `frozen/side_effect_params_v3.json` as written is never packaged.
+3. **The frozen set is derived again from EXP-0154's rows; no episode is replayed.** A new EXP directory holds the
+   screening record and `frozen/`: the registry and the roster byte-equal to EXP-0154's, the parameter file =
+   EXP-0154's families (X, Y), Z and G plus the two margins. The record names EXP-0154's `spec.json` and
+   `episodes.csv` by SHA-256 and its source commit as the play record.
+4. **Reported with the screen, never deciding:** per cell both ratios of every member of the pruned roster played
+   as a stand-in candidate, with the reference members. Expected from the director's read: `k5_rf5x/random`
+   run-down 0.951 to 1.000 and worst fill 0.936 to 1.000 per cell; `random/makeable_weighted_whole` run-down 0.199
+   to 0.582.
+5. **`--mode recompute` covers both clauses** (MATCH needs them); a report's tables give per world both ratios,
+   the candidate's and the reference's statistics.
+6. **Unchanged:** the roster (the `random`-producer members stay; they set the units baseline on 3 episodes), the
+   hindsight baseline, the headroom check, the units margins 1.05 / 1.10, Z 0.95, G 0.98, the statuses, the
+   selection and its two short cells.
+7. **No play, no new tranche:** code, the re-derivation and the unconditional full suite before the freeze, inside
+   G1 (143.35 of 170 used after 16.3).
+8. **Then** the director checks the re-derived set against EXP-0154's files and his own read, decides the freeze
+   and the packaging (9.1) and reports to the user.

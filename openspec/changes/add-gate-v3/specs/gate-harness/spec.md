@@ -201,8 +201,9 @@ The run-down factor X and the starvation floor Y SHALL be computed by a recorded
 baseline-only runs on development worlds, then frozen in a versioned parameter file before
 any gate run reads them. From parameter version 3 on, X and Y SHALL be computed and recorded per
 gate family, each from that family's development episodes only, and every run-down and starvation
-check SHALL use the values of its world's family. Every gate report SHALL name the parameter
-version it used.
+check SHALL use the values of its world's family. Under parameter version 3 these checks SHALL be
+reported as monitored and SHALL NOT decide (see "Paired run-down and worst-fill guards"). Every gate
+report SHALL name the parameter version it used.
 
 #### Scenario: Parameters changed after a gate run
 - **WHEN** a candidate has been gated under parameter version 1
@@ -211,7 +212,7 @@ version it used.
 #### Scenario: Family values used
 - **WHEN** a v3 report checks starvation on a `ws_wide` world
 - **THEN** it uses the `ws_wide` value of Y recorded in parameter version 3, not the sparse-wide
-  value
+  value, and lists a consumer below it as monitored
 
 #### Scenario: Scalar versions read unchanged
 - **WHEN** a report or recompute reads parameter version 1 or 2
@@ -424,7 +425,7 @@ the replicate mean of units.
 - **THEN** the harness refuses before running any episode
 
 ### Requirement: Side effects of a replicated candidate
-From parameter version 3 on, a replicated candidate's run-down and starvation SHALL be judged on
+From parameter version 3 on, a replicated candidate's run-down and starvation SHALL be measured on
 the replicate means the calibration uses, with per-replicate violations reported as monitored, and
 a death in any replicate SHALL fail the zero-death clause. Reports on earlier parameter versions
 SHALL keep their per-replicate checks.
@@ -437,7 +438,47 @@ SHALL keep their per-replicate checks.
 #### Scenario: One replicate starves a consumer
 - **WHEN** one of five replicates leaves a consumer below Y while that consumer's mean fill rate
   over the five is above Y
-- **THEN** the starvation clause passes and the replicate's violation is listed as monitored
+- **THEN** no violation of Y is counted for the episode and the replicate's violation is listed as
+  monitored
+
+### Requirement: Paired run-down and worst-fill guards
+Under parameter version 3 the gate SHALL judge run-down and starvation against the roster member
+that sets each world-episode's hindsight baseline, not against an absolute line (add-gate-v3 R11,
+ADR-0072). The parameter file SHALL carry two fixed margins, `run_down_margin` and
+`worst_fill_margin`, and a real report SHALL refuse a version-3 parameter file without both.
+- The run-down statistic of a subject on a world-episode SHALL be the replicate mean of
+  r_end / r_start over replicates with r_start > 0. The worst-fill statistic SHALL be the smallest
+  replicate-mean fill rate among the consumers that ordered in at least one replicate.
+- The episode ratio SHALL be min(1, candidate / reference), and 1 when the reference's statistic is
+  0 or undefined. The world ratio SHALL be the mean over the world's episodes. The clause
+  `run_down_ratio` (and `worst_fill_ratio`) SHALL pass when, in every gate cell and every guard cell
+  (size × regime), the equal-weight mean of the world ratios is at least its margin.
+- A candidate episode whose run-down is unmeasurable SHALL fail `run_down_ratio`, named.
+- The checks against the family's X and Y SHALL be listed per world as monitored and SHALL NOT enter
+  the verdict. Reports and recomputes on parameter versions 1 and 2 SHALL be unchanged.
+- `--mode recompute` SHALL rebuild both clauses, and a report SHALL give per world both ratios with
+  the candidate's and the reference's statistics.
+
+#### Scenario: A candidate runs capacity down
+- **WHEN** a candidate ends every episode of a cell at 0.25 of its starting capacity ratio and the
+  members that set the hindsight baseline end at 0.70
+- **THEN** the cell's run-down ratio is about 0.36, below `run_down_margin`, and the verdict is
+  REJECT naming `run_down_ratio`, the size and the regime
+
+#### Scenario: A hollow reference on one episode
+- **WHEN** on one episode the member that sets the hindsight baseline ends at 0.12 and the
+  candidate at 0.70, and on another world of the cell the candidate ends at 0.35 against 0.70
+- **THEN** the first episode's ratio is 1, not 5.8, and it does not offset the second world's 0.5
+
+#### Scenario: A hard world's worst-served consumer
+- **WHEN** the member that sets the hindsight baseline leaves its worst-served consumer at a fill
+  rate of 0.18 on a world-episode and the candidate leaves its worst-served consumer at 0.20
+- **THEN** the episode's worst-fill ratio is 1, whatever the family's Y
+
+#### Scenario: Version-3 file without margins
+- **WHEN** a real report is given a version-3 parameter file that records X and Y per family and no
+  `run_down_margin`
+- **THEN** the report is refused, naming the file and the missing margin
 
 ### Requirement: Reported producer column
 A per-order report MAY add a reported column: the same orderer, seeds and draw keys with a

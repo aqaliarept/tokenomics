@@ -1,0 +1,37 @@
+(2) pooled over every admitted world: X 0.6258 (n 256)  Y 0.7216 (n 4669)
+    pooled over gate worlds only:      X 0.6053  Y 0.6804
+
+(1) as derived, per family: {'sparse_wide': (0.7388, 0.9897), 'ws_loaded': (0.6102, 0.526), 'ws_wide': (0.2808, 0.8023)}
+    the baseline-setting member passes both lines on 171/256 world-episodes
+    world-episodes on which NO played member passes both lines, per cell: gate-12-calm 0/24, gate-12-shocked 20/40, gate-42-calm 0/24, gate-42-shocked 18/40, guard-12-calm 0/24, guard-12-shocked 5/40, guard-42-calm 3/24, guard-42-shocked 18/40
+      stand-in k5_rf5_ex/makeable_split           episodes 256: run-down fails  21, starvation fails 136
+      stand-in k5_rf5_ex/random                   episodes 256: run-down fails  10, starvation fails 175
+      stand-in k5_rf5_ex/even_split               episodes 256: run-down fails  18, starvation fails 154
+      stand-in k5_rf5/makeable_split              episodes 256: run-down fails   6, starvation fails 147
+      stand-in k4/makeable_split                  episodes 256: run-down fails  50, starvation fails 163
+      stand-in random/makeable_weighted_whole     episodes 256: run-down fails 242, starvation fails 238
+
+(2) pooled, one X / one Y: (0.6258, 0.7216)
+    the baseline-setting member passes both lines on 212/256 world-episodes
+    world-episodes on which NO played member passes both lines, per cell: gate-12-calm 6/24, gate-12-shocked 28/40, gate-42-calm 0/24, gate-42-shocked 0/40, guard-12-calm 0/24, guard-12-shocked 0/40, guard-42-calm 0/24, guard-42-shocked 0/40
+      stand-in k5_rf5_ex/makeable_split           episodes 256: run-down fails  15, starvation fails  75
+      stand-in k5_rf5_ex/random                   episodes 256: run-down fails  18, starvation fails  36
+      stand-in k5_rf5_ex/even_split               episodes 256: run-down fails  24, starvation fails  74
+      stand-in k5_rf5/makeable_split              episodes 256: run-down fails   6, starvation fails  95
+      stand-in k4/makeable_split                  episodes 256: run-down fails  86, starvation fails 101
+      stand-in random/makeable_weighted_whole     episodes 256: run-down fails 256, starvation fails 122
+
+(3) paired against the member that sets the hindsight baseline (capped at 1; per world mean over episodes; cell = equal-weight mean over worlds):
+    stand-in                            ga-12-calm | ga-12-shoc | ga-42-calm | ga-42-shoc | gu-12-calm | gu-12-shoc | gu-42-calm | gu-42-shoc
+    k5_rf5_ex/makeable_split           run-down   0.975     | 0.986     | 0.994     | 0.955     | 0.992     | 0.964     | 0.971     | 0.980
+                                       worst fill 0.965     | 0.966     | 0.840     | 0.793     | 0.996     | 0.994     | 0.996     | 0.991
+    k5_rf5_ex/random                   run-down   0.951     | 0.979     | 0.985     | 1.000     | 0.996     | 0.986     | 0.996     | 0.991
+                                       worst fill 0.965     | 0.936     | 0.988     | 1.000     | 0.985     | 0.978     | 0.985     | 0.980
+    k5_rf5_ex/even_split               run-down   0.968     | 0.985     | 0.982     | 0.889     | 1.000     | 0.982     | 0.998     | 0.989
+                                       worst fill 0.985     | 0.949     | 0.861     | 0.772     | 0.994     | 0.992     | 0.995     | 0.991
+    k5_rf5/makeable_split              run-down   0.994     | 0.983     | 1.000     | 0.993     | 0.992     | 0.991     | 0.994     | 0.995
+                                       worst fill 0.817     | 0.716     | 0.717     | 0.609     | 0.998     | 0.996     | 0.997     | 0.992
+    k4/makeable_split                  run-down   0.849     | 0.863     | 0.861     | 0.741     | 0.992     | 0.990     | 0.996     | 0.994
+                                       worst fill 0.648     | 0.432     | 0.424     | 0.282     | 0.997     | 0.995     | 0.996     | 0.991
+    random/makeable_weighted_whole     run-down   0.199     | 0.246     | 0.290     | 0.219     | 0.336     | 0.352     | 0.526     | 0.582
+                                       worst fill 0.369     | 0.267     | 0.530     | 0.569     | 0.955     | 0.939     | 0.937     | 0.912
