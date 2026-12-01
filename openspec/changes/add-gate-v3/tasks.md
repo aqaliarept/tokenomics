@@ -316,19 +316,19 @@ superseded and tasks 5.3, 5.4 and 8.1 are parked (design.md R3): do not start th
   - Resources: the largest dedicated x86 type that creates; estimate from `notes/15.1.md`, stop 1.5 × it, reported to the director before launch if above 40 vCPU-h
 - [x] 15.3 [code][local] Design.md R9 rulings 14–17: G = 0.98 in the v3 parameters file; the widening as a pre-screen mode (`--mode widen`: thin cells continue their streams in draw order, at most another 4 × (gates + 2) candidates, every kept world stays, the lock extended with the first hash beside the new one, a cell still short reported); the two-wave screen by size on a registry with guard worlds (wave 1 = every 12-producer world, wave 2 = every 42-producer world with W2 ∪ both `k5_rf5` selection members); the extrapolation by size. Notes in `/srv/research/tokenomics/openspec/changes/add-gate-v3/notes/15.3.md`. Verify: `cd /srv/research/tokenomics/tokenomics && ../.venv/bin/python -m pytest -q tests/test_prescreen.py tests/test_gate_screen.py tests/test_roster.py tests/test_gate.py` passes, every pin check passes, horizon-12 dry runs of the widening and of the two-wave screen exit 0
   - Resources: ≤ 1 core, ≤ 1.5 GB
-- [ ] 15.4 [experiment][remote:ccx43] On one worker: the full suite, the widening of EXP-0149's selection, the draft from the widened selection, a timing probe of the two-wave plan on its development gate worlds (class members, the registry's delivery rule); pull, delete, the 7.1 estimate to the director. Verify: exit markers 0, no contract failure, the widened lock extends `acaa60c4…`, the worker destroyed
+- [x] 15.4 [experiment][remote:ccx43] On one worker: the full suite, the widening of EXP-0149's selection, the draft from the widened selection, a timing probe of the two-wave plan on its development gate worlds (class members, the registry's delivery rule); pull, delete, the 7.1 estimate to the director. Verify: exit markers 0, no contract failure, the widened lock extends `acaa60c4…`, the worker destroyed
   - Resources: guard 10 vCPU-h (launched without asking when expected under it, ruling 17's message)
+- [ ] 15.5 [code][local] + [experiment][remote] Design.md R9 ruling 18. Code: the screen takes a pinned list of extra wave-2 members (file and hash in `spec.json`; absent = ruling 17's set, byte-identical), the probe plays every draft roster member at replicate 0, a script derives the list by ruling 18's rule from the probe's rows. Run, on one worker with the full suite first: the membership probe on the first episode of each 42-producer development gate world; the list; the by-size estimate of 7.1 with it; the report of ruling 18 (per family the median best fill against the saturation ceiling; per world the best member with the `random` producer, with the `random` router, with neither). Then 7.1 on the same worker when ruling 18 allows it, else pull, delete and report. Verify: targeted tests and every pin check pass, exit markers 0, no contract failure, the list reproduces from the rows, the worker destroyed
+  - Resources: the largest dedicated x86 type that creates; probe guard 10 vCPU-h; 7.1 stop 1.5 × its estimate, estimate ≤ 40 compute vCPU-h, inside tranche G1 = 130
 
 ## Workflow follow-up
 
 - Each task goes through the cross-harness review (`supervise` / `review-orchestrator`) before it is ticked.
 - AskUserQuestion points:
   - design Open Questions 1–3 (with the pilot's numbers) after 6.1, before group 7;
-  - v3 approval after 7.1 (before 9.1);
   - a 5.4 "no launch";
   - an 8.1 c_P ≥ c_O or tie;
-  - the sealed packaging before 11.1;
   - the exit read's verdict after 12.2.
 - Moving the packaged defaults to v3 is a follow-up after M4 closes (design D8): it pins every driver that reads a default first, with tests, then needs the user's approval.
 - Sync the `gate-harness`, `development-audit` and `world-space` specs, and archive the change once 13.1 is written. Tasks 11.2–12.2 may close as "not run" if M4 does not reach `confirmed`.
-- Pushing `new-model`, packaging v3 (9.1 / 11.1) and champion promotion stay human gates.
+- Pushing `new-model`, freezing and packaging v3 (9.1 / 11.1, development then sealed) and champion promotion are the director's decisions, reported to the user with their reasons (design.md R7; CLAUDE.md "Approvals + blocking questions"). Adopting a world rule stays a human gate.

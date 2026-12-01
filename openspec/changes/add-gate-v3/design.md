@@ -927,6 +927,30 @@ break them. This closes Open Questions 1 to 3 (region weight, region definition,
     set prices it first; the stop is 1.5 times that estimate. **Tranche G1 is raised from 75 to 110 vCPU-h** (the
     director's decision): the world set was redefined twice by the user's decisions of 2026-12-01 (the two world
     rules, then hard worlds), and each needed its own pilot.
+18. **Wave 2's members are checked at 42 producers before the screen** (2026-12-01, after EXP-0150). Ruling 17
+    chose wave 2 from 12-producer evidence. EXP-0150's probe is its first test and it fails on one family: on the
+    seven `ws_wide` 42 development gate worlds `random/random` (one episode, replicate 0) has 0.935 to 1.000 of the
+    best probed member's units and leads on four (the director's own count from `timing_probe.jsonl`), while at 12
+    producers it has 0.26 to 0.73, so wave 1 can never select it. Only 19 of the 110 members were played at 42; which
+    part of `random/random` carries the result (the producer or the router) is not known, and a member such as
+    `k5_rf5` × `random` may stand above all of them. A hindsight baseline that misses its best member is too low, and
+    the units margins would be easier than registered.
+    - **Membership probe (task 15.5), before any 7.1 job:** every member of the draft roster, replicate 0, on the
+      first episode of each 42-producer development gate world (12 worlds; rows of EXP-0150's probe may be reused
+      when their pins are equal). Guard 10 vCPU-h.
+    - **The rule, fixed before its rows exist:** wave 2 = ruling 17's set ∪ every member whose units reach 0.93 of
+      the best member's on at least one of those worlds. If the by-size estimate of 7.1 with that set is above 40
+      compute vCPU-h, the line is 0.95; if it is still above 40, the director rules. The list, the rows it came from
+      and their hashes are pinned in the screen's `spec.json`.
+    - **Stop before the screen** when the probe shows a 42-producer gate family whose median best fill is at or
+      above the registry's saturation ceiling: the screen's headroom check would refuse it (exit 3) after the whole
+      spend. That goes to the director.
+    - **Reported with it, for the diagnosis:** per `ws_wide` 42 world the best member with the `random` producer,
+      the best with the `random` router, and the best with neither; the same for `ws_loaded` 42. Why a random stack
+      matches the planners on wide worlds is diagnosed from these rows before it is used anywhere (root-cause rule);
+      a registry entry in `docs/DIAGNOSTICS.md` follows.
+    - **7.1 launches without another ruling** when its estimate is at most 40 compute vCPU-h (stop 1.5 times it).
+      **Tranche G1 is raised from 110 to 130 vCPU-h** to hold the probe and that stop (54.47 used after 15.4).
 
 ### R8. Orders delivered in full are a guard (the user, 2026-12-01; ADR-0069, amendment)
 
