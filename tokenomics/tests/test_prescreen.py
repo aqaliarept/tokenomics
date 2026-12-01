@@ -399,3 +399,73 @@ def test_a_shocked_r9_entry_has_a_smoke_form(tmp_path: Path) -> None:
              entries=tuple(sm if x.id == e.id else x for x in reg.entries), saturation_ceiling=reg.saturation_ceiling,
              shock_profiles=reg.shock_profiles, fund_mechanism=reg.fund_mechanism,
              partial_delivery=reg.partial_delivery)
+
+
+W_FILL: Fill = lambda w, k, m: (0.8, False) if k == 3 or k >= 16 else (0.3, False)  # noqa: E731
+
+
+def test_a_widening_refuses_other_pins_or_a_kept_world_that_replays_differently(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """15.3 review 1: the widening rebuilds the locked pins from today's code (a changed fill floor is refused), and
+    every locked gate world and reserve must replay with the same seed, choice, rho and decision (a row edited under a
+    kept world is refused); the new selection records the widening's own source."""
+    out = tmp_path / "p"
+    _run(out, W_FILL)
+    monkeypatch.setattr(p, "FLOOR", 0.45)
+    with pytest.raises(ValueError, match="fill_floor"):
+        _widen(out, W_FILL)
+    monkeypatch.undo()
+    rows = out / "episodes.csv"
+    lines = rows.read_text().splitlines(keepends=True)
+    rows.write_text("".join(ln.replace(",80.0,", ",85.0,") if "-c003," in ln else ln for ln in lines))
+    with pytest.raises(ValueError, match="another seed, choice, rho or decision"):
+        _widen(out, W_FILL)
+    rows.write_text("".join(lines))
+    assert _widen(out, W_FILL) == 0
+    doc, _ = p.load_selection(out / p.SELECTION_FILE)
+    assert set(doc["widening_source"]) == {"tree_sha256", "commit"}
+
+
+def test_the_lock_chain_refuses_tampering_and_the_old_copy(tmp_path: Path) -> None:
+    """15.3 review 3: a tampered first file, a tampered extension, a draft from the old copy, a missing chain file and a
+    document whose `extends` differs from its lock's are each refused with a ValueError."""
+    out = tmp_path / "c"
+    _run(out, W_FILL)
+    old = json.loads((out / p.LOCK_FILE).read_text())["selection_sha256"]
+    assert _widen(out, W_FILL) == 0
+    first, ext = out / f"selection_{old[:12]}.json", out / p.SELECTION_FILE
+    good_first, good_ext = first.read_bytes(), ext.read_bytes()
+    first.write_bytes(good_first.replace(b'"budget": 16', b'"budget": 17'))
+    with pytest.raises(ValueError, match="not the extended selection"):
+        p.write_draft(ext, tmp_path / "d.json", allow_dry_run=True)
+    first.write_bytes(good_first)
+    ext.write_bytes(good_ext.replace(b'"budget": 32', b'"budget": 33'))
+    with pytest.raises(ValueError, match="is not the locked"):
+        p.write_draft(ext, tmp_path / "d.json", allow_dry_run=True)
+    ext.write_bytes(good_ext)
+    with pytest.raises(ValueError, match="is not the locked"):
+        p.write_draft(first, tmp_path / "d.json", allow_dry_run=True)
+    first.unlink()
+    with pytest.raises(ValueError, match="is missing"):
+        p.write_draft(ext, tmp_path / "d.json", allow_dry_run=True)
+    assert p.main(["--mode", "draft", "--selection", str(ext), "--out", str(tmp_path / "d.json"),
+                   "--allow-dry-run-selection"]) == 2  # a refusal, not a traceback
+    first.write_bytes(good_first)
+    doc = json.loads(good_ext)
+    doc["extends"] = "0" * 64
+    text = (json.dumps(doc, indent=1, sort_keys=True) + "\n").encode()
+    ext.write_bytes(text)
+    lock = json.loads((out / p.LOCK_FILE).read_text())
+    (out / p.LOCK_FILE).write_text(json.dumps(lock | {"selection_sha256": p.sha256_bytes(text)}))
+    with pytest.raises(ValueError, match="its lock"):
+        p.load_selection(ext)
+
+
+def test_a_short_42_cell_beside_a_sibling_with_spare_worlds_is_reported() -> None:
+    """15.3 review 2: reported for the director, never acted on."""
+    def cell(fam: str, short: int, reserves: int) -> dict:
+        return {"split": "development", "family": fam, "size": 42, "regime": "calm", "short_gates": short,
+                "reserves": [{}] * reserves}
+    assert p._sibling_spare({"cells": [cell(WS_LOADED, 1, 0), cell(WS_WIDE, 0, 2)]}) == [
+        "development/ws_loaded/42/calm short 1 gate(s); ws_wide keeps 2 reserve(s)"]
+    assert p._sibling_spare({"cells": [cell(WS_LOADED, 1, 0), cell(WS_WIDE, 0, 0)]}) == []

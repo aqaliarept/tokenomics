@@ -435,6 +435,45 @@ def _shortfalls(doc: dict) -> list[str]:
     return short
 
 
+def selection_pins(*, horizon: int, dry_run: bool, splits: Sequence[str], sizes: Sequence[int],
+                   families: Sequence[str] | None, regimes: Sequence[str], scale: int) -> dict:
+    """Every pin of a pre-screen but its source: what a widening rebuilds from today's code and must find equal to the
+    locked selection's (the 15.3 review), so it continues the same streams under the same rule."""
+    return {"driver": DRIVER, "format": FORMAT, "horizon": horizon, "dry_run": dry_run, "splits": list(splits),
+            "sizes": list(sizes), "families": list(families or []), "regimes": list(regimes), "scale": scale,
+            "pool": R9_POOL, "lines": LINES, "fill_floor": FLOOR, "budget_factor": BUDGET_FACTOR,
+            "reserves": R9_RESERVES, "replicates": REPLICATES, "members": [f"{p}/{o}" for p, o in MEMBERS],
+            "selection_episodes": R9_SELECTION_EPISODES, "rho_max": R9_RHO_MAX,
+            "fund_mechanism": V3_FUND_MECHANISM, "partial_delivery": V3_PARTIAL_DELIVERY}
+
+
+KEPT_FIELDS = ("index", "seed", "choice", "rho", "decision", "best_fill", "dead")  # a kept world, compared whole
+
+
+def _kept_worlds(doc: dict) -> dict[tuple, dict]:
+    return {(c["split"], c["family"], c["size"], c["regime"], x["candidate"]): {k: x.get(k) for k in KEPT_FIELDS}
+            for c in doc["cells"] for x in c["gates"] + c["reserves"]}
+
+
+def _gate_worlds(doc: dict) -> set[tuple]:
+    return {(c["split"], c["family"], c["size"], c["regime"], x["candidate"]) for c in doc["cells"] for x in c["gates"]}
+
+
+def _sibling_spare(doc: dict) -> list[str]:
+    """A 42-producer cell still short of gate worlds whose sibling family (same split and regime) keeps spare worlds:
+    reported for the director, never acted on (the widening does not re-plan a cell; 15.3 review)."""
+    by = {(c["split"], c["family"], c["size"], c["regime"]): c for c in doc["cells"]}
+    out = []
+    for (split, fam, size, regime), c in sorted(by.items()):
+        if size != max(SIZES) or not c["short_gates"]:
+            continue
+        for (s2, f2, z2, r2), o in sorted(by.items()):
+            if (s2, z2, r2) == (split, size, regime) and f2 != fam and o["reserves"]:
+                out.append(f"{split}/{fam}/{size}/{regime} short {c['short_gates']} gate(s); {f2} keeps "
+                           f"{len(o['reserves'])} reserve(s)")
+    return out
+
+
 def run(out: Path, *, workers: int, horizon: int = 100, source_commit: str | None = None, dry_run: bool = False,
         splits: Sequence[str] = SPLITS, sizes: Sequence[int] = SIZES, families: Sequence[str] | None = None,
         regimes: Sequence[str] = REGIMES, scale: int = 1,
@@ -452,13 +491,9 @@ def run(out: Path, *, workers: int, horizon: int = 100, source_commit: str | Non
     run_job_fn = run_job_fn or g.run_job
     roster = selection_roster()
     source = source_fingerprint(source_commit or None)
-    pins = {"driver": DRIVER, "format": FORMAT, "horizon": horizon, "dry_run": dry_run, "splits": list(splits),
-            "sizes": list(sizes), "families": list(families or []), "regimes": list(regimes), "scale": scale,
-            "pool": R9_POOL, "lines": LINES, "fill_floor": FLOOR, "budget_factor": BUDGET_FACTOR,
-            "reserves": R9_RESERVES, "replicates": REPLICATES, "members": [f"{p}/{o}" for p, o in MEMBERS],
-            "selection_episodes": R9_SELECTION_EPISODES, "rho_max": R9_RHO_MAX,
-            "fund_mechanism": V3_FUND_MECHANISM, "partial_delivery": V3_PARTIAL_DELIVERY,
-            "source": {"tree_sha256": source["tree_sha256"], "commit": source["commit"]}}
+    pins = selection_pins(horizon=horizon, dry_run=dry_run, splits=splits, sizes=sizes, families=families,
+                          regimes=regimes, scale=scale) | {
+        "source": {"tree_sha256": source["tree_sha256"], "commit": source["commit"]}}
     out.mkdir(parents=True, exist_ok=True)
     spec_path = out / "spec.json"
     old = json.loads(spec_path.read_text()) if spec_path.exists() else None
@@ -525,6 +560,14 @@ def widen(out: Path, *, workers: int, source_commit: str | None = None,
                          "widening per selection (ruling 16)")
     if not pins["dry_run"] and (not source_commit or len(source_commit) != 40):
         raise ValueError("a real widening needs a 40-hex --source-commit")
+    today = selection_pins(horizon=pins["horizon"], dry_run=pins["dry_run"], splits=pins["splits"],
+                           sizes=pins["sizes"], families=pins["families"] or None, regimes=pins["regimes"],
+                           scale=pins["scale"])
+    locked_pins = {k: v for k, v in old_doc["pins"].items() if k != "source"}
+    if today != locked_pins or {k: v for k, v in pins.items() if k != "source"} != locked_pins:
+        diff = sorted(k for k in set(today) | set(locked_pins) if today.get(k) != locked_pins.get(k))
+        raise ValueError(f"today's code rebuilds other pre-screen pins than the locked selection's ({diff or 'spec'}); "
+                         "a widening continues the locked streams under the locked rule only")
     run_job_fn = run_job_fn or g.run_job
     roster = selection_roster()
     groups = plan_cells(pins["splits"], pins["sizes"], pins["families"] or None, pins["regimes"], pins["scale"])
@@ -551,12 +594,22 @@ def widen(out: Path, *, workers: int, source_commit: str | None = None,
     waves = _play(out, spec, groups, roster, pins["horizon"], workers, run_job_fn, log, rebalancing=False)
     if waves < 0:
         return 2
-    doc = selection_doc(groups, pins) | {"extends": old_sha}
-    key = lambda c, x: (c["split"], c["family"], c["size"], c["regime"], x["candidate"])  # noqa: E731
-    before = {key(c, x) for c in old_doc["cells"] for x in c["gates"] + c["reserves"]}
-    after = {key(c, x) for c in doc["cells"] for x in c["gates"] + c["reserves"]}
-    if not before <= after:
-        raise ValueError(f"the widening would drop kept worlds {sorted(before - after)[:3]}; refusing (ruling 16)")
+    for group in groups:  # a thin cell whose stream gave nothing more stays as locked (no `widened_by`)
+        for c in group:
+            if c.extra and len(c.used()) <= locked[(c.split, c.family, c.size, c.regime)]["candidates_used"]:
+                c.extra, c.greedy = 0, False
+    doc = selection_doc(groups, pins) | {"extends": old_sha, "widening_source": {
+        "tree_sha256": source["tree_sha256"], "commit": source["commit"]}}
+    before, after = _kept_worlds(old_doc), _kept_worlds(doc)
+    dropped = sorted(k for k in before if k not in after)
+    if dropped:
+        raise ValueError(f"the widening would drop kept worlds {dropped[:3]}; refusing (ruling 16)")
+    moved = sorted(k for k in before if after[k] != before[k])
+    if moved:
+        raise ValueError(f"kept worlds {moved[:3]} replay with another seed, choice, rho or decision; the widening "
+                         "does not rebuild the selection it extends; refusing")
+    demoted = [f"{s}/{f}/{z}/{r} candidate {k}" for s, f, z, r, k in sorted(_gate_worlds(old_doc) - _gate_worlds(doc))]
+    sibling = _sibling_spare(doc)
     text = (json.dumps(doc, indent=1, sort_keys=True) + "\n").encode()
     digest = sha256_bytes(text)
     keep = out / f"selection_{old_sha[:12]}.json"
@@ -574,11 +627,16 @@ def widen(out: Path, *, workers: int, source_commit: str | None = None,
     write_candidates(out / CANDIDATES_FILE, groups)
     short = _shortfalls(doc)
     spec["status"] = "complete"
-    spec["widenings"][-1] |= {"selection_sha256": digest, "waves": waves, "short": short}
-    spec["result"] = {"selection_sha256": digest, "extends": old_sha, "short": short,
-                      "note": "dry run: not a selection to draft from" if pins["dry_run"] else ""}
+    report = {"short": short, "gate_to_reserve": demoted, "short_42_sibling_spare": sibling}
+    spec["widenings"][-1] |= {"selection_sha256": digest, "waves": waves} | report
+    spec["result"] = {"selection_sha256": digest, "extends": old_sha,
+                      "note": "dry run: not a selection to draft from" if pins["dry_run"] else ""} | report
     g._write_spec(out, spec)
     log(f"[prescreen] widened selection {digest} locked (extends {old_sha[:12]}); short: {short or 'none'}")
+    for line in demoted:
+        log(f"[prescreen] FOR THE DIRECTOR: gate world before the widening, a reserve after the ratio trim: {line}")
+    for line in sibling:
+        log(f"[prescreen] FOR THE DIRECTOR: 42-producer cell still short with a sibling's spare: {line}")
     return 0
 
 
@@ -592,10 +650,18 @@ def load_selection(path: Path) -> tuple[dict, str]:
     lock = json.loads(lock_path.read_text())
     if lock.get("selection_sha256") != digest:
         raise ValueError(f"{path}: sha256 {digest} is not the locked {lock.get('selection_sha256')}")
-    for prev in lock.get("extends", []):  # a widened lock names the selection it extends (ruling 16)
-        if sha256_bytes((path.parent / prev["file"]).read_bytes()) != prev["selection_sha256"]:
+    chain = lock.get("extends", [])
+    for prev in chain:  # a widened lock names the selection it extends (ruling 16)
+        f = path.parent / prev["file"]
+        if not f.exists():
+            raise ValueError(f"{f}: the selection this lock extends is missing; refusing")
+        if sha256_bytes(f.read_bytes()) != prev["selection_sha256"]:
             raise ValueError(f"{prev['file']}: not the extended selection {prev['selection_sha256'][:12]}")
-    return json.loads(text), digest
+    doc = json.loads(text)
+    if doc.get("extends") != (chain[0]["selection_sha256"] if chain else None):
+        raise ValueError(f"{path}: extends {doc.get('extends')!r}, its lock "
+                         f"{chain[0]['selection_sha256'] if chain else None!r}; refusing")
+    return doc, digest
 
 
 def write_draft(selection: Path, out: Path, *, allow_dry_run: bool = False) -> str:

@@ -161,8 +161,8 @@ def by_size(args: argparse.Namespace) -> int:
     """R9 ruling 17: the screen in two waves by size on a registry with guard worlds. Wave 1 = the whole draft roster
     on every 12-producer development world (gate and guard); wave 2 = W2 on every 42-producer one, every episode,
     reserves not counted. W2 is modelled as D3 did plus both k5_rf5 selection members (`roster.WAVE2_ALWAYS_R9`):
-    base = every entity_planner member + both k5_rf5 members + the two modelled wave-1 winners; upper = every planning
-    producer x every router + the same. Gate worlds are priced from `--timings` (a class probe of the registry's gate
+    base = (i) every entity_planner member + both k5_rf5 members + the two modelled wave-1 winners; k5all = (ii) base +
+    every k5_rf5 member (the director's 15.4 variant); upper = every planning producer x every router + the same. Gate worlds are priced from `--timings` (a class probe of the registry's gate
     worlds), guard worlds from `--guard-timings` (sparse_wide lines only)."""
     from tokenomics.eval.registry import DEVELOPMENT, SPARSE_WIDE, load_registry
     from tokenomics.eval.roster import (WAVE2_ALWAYS_R9, Roster, RosterMember, contract_for, is_stochastic,
@@ -180,6 +180,10 @@ def by_size(args: argparse.Namespace) -> int:
                   for p, o in (("stock_aware", "round_robin"), ("stock_aware", "random")))
     w2 = {"base": Roster(name="w2-base", replicates=draft.replicates, members=tuple(
               m for m in draft.members if m.producing == "entity_planner" or m.id in WAVE2_ALWAYS_R9) + extra),
+          # the director's variant (ii), 15.4: every k5_rf5 member (all 11 orderers) always in, on top of (i)
+          "k5all": Roster(name="w2-k5all", replicates=draft.replicates, members=tuple(
+              m for m in draft.members if m.producing in ("entity_planner", "entity_planner_buyahead_k5_rf5")
+              or m.id in WAVE2_ALWAYS_R9) + extra),
           "upper": Roster(name="w2-upper", replicates=draft.replicates, members=tuple(
               m for m in draft.members if m.producing in PLANNERS) + extra)}
     wave1 = [e for e in played if e.size == small]
@@ -190,6 +194,8 @@ def by_size(args: argparse.Namespace) -> int:
     for name, roster in w2.items():
         waves = [[(wave1, draft)], [(wave2, roster)]]
         res = {model: size_run(waves, t, model, None) for model in ("class", "upper")}
+        res["per_wave"] = {f"wave{i + 1}": {model: size_run([wv], t, model, None) for model in ("class", "upper")}
+                           for i, wv in enumerate(waves)}  # each wave priced alone (15.4 report)
         res["waves"] = [[{"worlds": len(w), "gate": sum(e.status == "gate" for e in w),
                           "guard": sum(e.status == "guard" for e in w), "roster": r.name, "members": len(r.members),
                           "runs_per_world_episode": sum(r.replicates_for(m) for m in r.members),
