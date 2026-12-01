@@ -250,6 +250,7 @@ Coordination with M4: every gate-v3 code commit changes M4's package source hash
     - `DEFAULT_REGISTRY` / `DEFAULT_ROSTER` / the default parameter file are still v2;
     - the import-time and real-run checks of `train/order_es_worlds.py`, `train/order_es.py` (its scalar X / Y disqualification guard), `eval/split_need.py`, `eval/teacher_audit.py`, `eval/decoder_check.py`, `eval/atlas.py` and `eval/routing_audit.py` are unchanged (they still load the v2 parameters and accept / refuse the same rosters), tested without editing those modules;
     - EXP-0045 / EXP-0047 recompute gives MATCH.
+  - Also at the freeze (rebuild-learned-stack design.md ruling 2): the frozen registry's world and episode seeds enter the newest reserved tier (`order_es_worlds.post_v29_reserved_seeds`) as a source of their own, and the rebuild's check against the v3 draft registry (`train/rb_worlds.draft_registry_seeds`) is dropped in the same commit.
 
   After 7.1 and the user's approval. Verify: Full suite green; Frozen hashes of v1 / v2 unchanged.
 
