@@ -4,6 +4,9 @@
   tasks: ≤ 1 core, ≤ 1.5 GB, targeted tests and horizon-12 dry runs only. Anything over ~2 min runs on a worker.
 - **Tranche RB = 150 vCPU-h** (the director's decision, 2026-12-01). Per stage, estimates before any timing
   (design.md D5): stage 1 15, stage 2 15, stage 3 50, stage 4 40, stage 5 15; 15 unassigned.
+- **Ceiling read (stage 2) as booked** (rulings 20, 21): attempt 1's worker 13.99 vCPU-h → stage 1 (selection) and
+  unassigned (the stopped read); attempt 2 (stopped at the proof) 0.79 → stage 2; attempt 3's timing worker (ccx23)
+  → unassigned; the runs on a ccx13 → stage 2, re-sized before each part with billed = 0.79 + the ccx13's life.
 - **Every run** has a timing step on real data first; its stop is 1.5 × that estimate, counted from the run's
   start, inside its stage's share. A stop above 40 vCPU-h, or a stage that needs more than its share, goes to the
   director before launch.

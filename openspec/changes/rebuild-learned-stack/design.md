@@ -334,3 +334,8 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       1 for the selection and to the unassigned 15 for the stopped read. The rerun has stage 2's 15 vCPU-h, stop
       1.5 times its timed estimate. `rb_prereg_ceiling_v1` is frozen again with the reason recorded; it has no
       reading.
+21. **Booking the ceiling read's timing worker** (director, 2026-12-01; EXP-0156 attempt 3). Attempt 3's ccx23 (the
+    proof, both parts' timing and load passes; its size rule picked a ccx13, so neither part ran there) is booked to
+    RB's unassigned reserve, not to stage 2. The runs move to a ccx13. Before each part the size rule runs again
+    there with billed so far = attempt 2's 0.79 vCPU-h + the ccx13's own life; nothing pinned changes (stage 2's 15,
+    stop 1.5 × estimate, the cut order; no other exception). The ccx13's guard is 15 − 0.79 from its creation.
