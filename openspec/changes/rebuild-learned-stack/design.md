@@ -259,3 +259,14 @@ proposed (CLAUDE.md, "Root cause before next strategy").
     returns. A buyer signalling urgency to a supplier through an order's tokens (the user's direction of
     2026-11-30) stays open for the stage where the accept turn learns from outcomes, or for a later change; it
     needs a setting the domain does not have (notes/1.2-fund-split.md) and an ADR.
+11. **notes/1.2.md is approved.** One producer network and one orderer network per stack, each fitted on its own
+    teacher's states.
+12. **The accept head imitates the default decision in stage 1** (the auction's accept bits and order); stage 4 is
+    where it changes. Beside each stack the monitor also plays the same networks with the default turn policies
+    (arms `rb_imit_split_def`, `rb_imit_whole_def`), reported, never deciding: it separates the accept head's
+    imitation error from the producer's and the orderer's when a stack is not `faithful`.
+13. **The orderer's new edge feature** (the order's unresolved quantity over the producer's makeable quantity) is
+    accepted: D2 names it, and both quantities are already in the ordering agent's view. It is computed from that
+    view only, never from the system; a test shows it.
+14. **V's selection** runs on the first worker that needs V (task 2.2 or 1.3) and is locked by hash; every later run
+    reads that lock.
