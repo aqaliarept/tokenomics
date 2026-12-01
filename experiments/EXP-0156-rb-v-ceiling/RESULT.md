@@ -57,17 +57,53 @@ under `k5_rf5x`. None died and none fell below the 0.50 fill floor. Once the sto
      saved under `artifacts/ceiling/traces/`.
    - None of their rows was written, because they waited behind the unfinished 42-producer jobs. `rows.jsonl` holds
      only the 6 rows of the two `ws_loaded` 42 worlds.
-3. **Not the cause: thread oversubscription** (checked on the research VM, 2026-12-01).
-   - The hypothesis was that HiGHS starts its own thread pool in each of the 32 worker processes and they thrash the
-     box (DIAGNOSTICS 9).
-   - The chain of `ws_loaded-12-calm-003` × `makeable_split`, re-solved from its trace, took 35.0 s alone. Two copies
-     run side by side took 35.4 s and 35.5 s.
-   - Every process peaked at 2 threads: the main thread and the measuring poller. `linprog(method="highs-ipm")` runs
-     single-threaded.
-   - The values equal the recorded timing row, except `C_all` in its last bit (…528 on the VM's EPYC-Rome against
-     …529 on the ccx53's EPYC-Milan).
-   - The 12-producer jobs were not slowed. `play_job` saves a trace only after the chain is solved, and those traces
-     were written 23–95 s into the run.
+3. **The 12-producer rows were lost to ordered `map`, not to slowness.** `play_job` saves a trace only after the
+   chain is solved, and all 32 traces at 12 producers were written 23–95 s into the run. (An earlier note to the
+   director, saying the 12-producer jobs were more than 25× slower than timed, was wrong.)
+
+**Two diagnostics settle the explanations** (research VM, one capped process at a time; scripts and outputs in
+`diagnostics/`):
+
+- **(a) Thread oversubscription: refuted.** The hypothesis was that HiGHS starts its own thread pool in each of the
+  32 worker processes and they thrash the box (DIAGNOSTICS 9). Test case: the chain of `ws_loaded-12-calm-003` ×
+  `makeable_split`, re-solved from its trace, with HiGHS's threads left free and with them pinned to 1 (scipy passes
+  `threads` to HiGHS verbatim).
+
+  | run | free threads | pinned to 1 |
+  |---|---|---|
+  | alone | 32.7 s | 33.1 s |
+  | two at once | 34.1 / 34.4 s | 34.6 / 35.0 s |
+
+  - Every process peaked at 2 threads (the main thread and the measuring poller) and 343–345 MB RSS:
+    `linprog(method="highs-ipm")` runs single-threaded.
+  - All six runs gave identical values. Those values equal the recorded timing row, except `C_all` in its last bit
+    (…528 on the VM's EPYC-Rome against …529 on the ccx53's EPYC-Milan).
+
+- **(b) LP size: the cause of the stop.** Every program of the chain was built without solving, for the
+  `makeable_split` member, on every 12-producer world the driver reads and on four of its six 42-producer worlds.
+  - At 42, the two `ws_loaded` worlds came from their traces. One `ws_wide` calm and one `ws_wide` shocked world
+    were played without a trace.
+  - Building one `ws_wide` 42 world takes 1.2 GB, so not all six 42-producer worlds were built on the VM.
+  - "nnz" is the number of non-zero entries in a program's constraint matrix (the programs are `C_work`,
+    `C_accept`, `C_route`, `C_buy` and `C_all`):
+
+  | world | family | nnz per program, thousands (work / accept / route / buy / all) | total nnz, millions | × the timed world |
+  |---|---|---|---|---|
+  | 12 calm-003 (timed) | ws_loaded | 125 / 156 / 190 / 143 / 966 | 1.58 | 1 |
+  | 12, 16 worlds | ws_loaded | min / median / max of the total | 1.22 / 1.58 / 1.97 | 0.77 / 1.00 / 1.25 |
+  | 42 calm-004 (timed) | ws_loaded | 379 / 606 / 669 / 670 / 9,201 | 11.52 | 1 |
+  | 42 calm-005 | ws_loaded | 924 / 946 / 881 / 448 / 3,318 | 6.52 | 0.57 |
+  | 42 calm-001 | ws_wide | 687 / 1,335 / 1,684 / 2,302 / 10,875 | 16.88 | 1.46 |
+  | 42 shocked-259 | ws_wide | 527 / 2,368 / 2,539 / 2,042 / 10,784 | 18.26 | 1.58 |
+
+  - At 12 producers the timed world is typical: the median ratio is 1.00.
+  - At 42, the `ws_wide` programs before `C_all` are 2–4× the timed world's. For example, `C_accept` is
+    1.3–2.4 M non-zeros against 0.6 M.
+  - Scaling the run's measured seconds for `ws_loaded-42-calm-004` × `makeable_split`, program by program, linearly
+    with nnz gives about 550 s for a `ws_wide` shocked job. That job ran 270 s under load, split as play 11 s, work
+    14, accept 28, route 31, buy 36 and all 151.
+  - 550 s already exceeds the 511 s stop before any superlinear interior-point cost. The `ws_wide` jobs ran out of
+    time because their programs are larger, and the timing never played a `ws_wide` world.
 
 4. **Found on the way, not a cause of the stop: 2.2 reads no `sparse_wide` world.**
    - `plan_ceiling_read._entries` drops every `sparse_wide` world, and all of V's standard draws are `sparse_wide`.
@@ -103,4 +139,5 @@ superviser:
 - `artifacts/v_select/`: `selection.json`, `selection_lock.json`, `valid_worlds.json`, `episodes.csv`, `spec.json`.
 - `artifacts/ceiling/`: `timing.json`, `timing_rows.jsonl`, `sizes.json`, `rows.jsonl` (6 rows), `spec.json`,
   `traces/` (38 traces), `*.exit`.
+- `diagnostics/`: `threads_check.py` + `threads_check.jsonl` (a), `lp_size.py` + `lp_size.jsonl` (b).
 - Notes: `openspec/changes/rebuild-learned-stack/notes/1.1.md` (V as run, ruling 19).

@@ -2502,8 +2502,12 @@ _Added 2026-12-01 (rebuild-learned-stack 2.2, EXP-0156 attempt 1)._
   jobs at 42 producers. Those ran more than 510 s each, against 196 s timed on a `ws_loaded` world. Write rows as
   jobs finish (`as_completed`, or the order key in the row); time one world per family and size under the run's
   parallel load; play the deciding size first.
+  To see why one family costs more, build each program of the job without solving and compare its size with the
+  timed world's (EXP-0156 `diagnostics/lp_size.py`). There, `ws_wide`'s programs before `C_all` were 2–4× the
+  `ws_loaded` timing world's in non-zeros, and scaling the measured seconds linearly by size already passed the stop.
 - **Thread counts above 1 plus the job's own, and two-at-once slower than alone:** pin the library's threads
-  (DIAGNOSTICS 9). Not this case: scipy's `linprog(method="highs-ipm")` ran single-threaded (peak 2 threads, the
-  main thread and the poller). One `ws_loaded` 12-producer chain took 35.0 s alone and 35.4 / 35.5 s two at once
-  on the 2-vCPU VM.
+  (DIAGNOSTICS 9). Not this case. scipy's `linprog(method="highs-ipm")` ran single-threaded (peak 2 threads: the
+  main thread and the poller). One `ws_loaded` 12-producer chain took 32.7 s alone and 34.1 / 34.4 s two at once on
+  the 2-vCPU VM. With HiGHS pinned to 1 thread it took 33.1 s alone and 34.6 / 35.0 s two at once, with identical
+  values.
 - **Neither:** look at memory (RSS against the box's RAM, swap) and at the job mix per worker.

@@ -1,0 +1,6 @@
+{"tag": "alone", "pinned": false, "seconds": 32.67, "peak_threads_incl_poller": 2, "rss_mb": 344, "bounds": {"C_work": 3680.0, "C_accept": 3793.75, "C_route": 3795.0, "C_buy": 3870.2499999999995, "C_all": 4215.099320550528}}
+{"tag": "alone", "pinned": true, "seconds": 33.13, "peak_threads_incl_poller": 2, "rss_mb": 344, "bounds": {"C_work": 3680.0, "C_accept": 3793.75, "C_route": 3795.0, "C_buy": 3870.2499999999995, "C_all": 4215.099320550528}}
+{"tag": "pairB", "pinned": false, "seconds": 34.09, "peak_threads_incl_poller": 2, "rss_mb": 345, "bounds": {"C_work": 3680.0, "C_accept": 3793.75, "C_route": 3795.0, "C_buy": 3870.2499999999995, "C_all": 4215.099320550528}}
+{"tag": "pairA", "pinned": false, "seconds": 34.43, "peak_threads_incl_poller": 2, "rss_mb": 344, "bounds": {"C_work": 3680.0, "C_accept": 3793.75, "C_route": 3795.0, "C_buy": 3870.2499999999995, "C_all": 4215.099320550528}}
+{"tag": "pairB", "pinned": true, "seconds": 34.63, "peak_threads_incl_poller": 2, "rss_mb": 343, "bounds": {"C_work": 3680.0, "C_accept": 3793.75, "C_route": 3795.0, "C_buy": 3870.2499999999995, "C_all": 4215.099320550528}}
+{"tag": "pairA", "pinned": true, "seconds": 35.01, "peak_threads_incl_poller": 2, "rss_mb": 345, "bounds": {"C_work": 3680.0, "C_accept": 3793.75, "C_route": 3795.0, "C_buy": 3870.2499999999995, "C_all": 4215.099320550528}}
