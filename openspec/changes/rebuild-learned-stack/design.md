@@ -173,7 +173,8 @@ stack: deaths, run-down, starvation, and the full-order share (worse when the pa
    ceiling for a policy. At 42 producers it is reported on a few episodes of each hard family if the timing allows.
 3. **Stage 3a, the teacher read.** The visible-demand planner plays as a stack (`rb_teacher`) through the agents'
    own actions: the routing and split of consumer and input orders, input quantities, accept bits and priorities
-   under producer turns; investment gates as `k5_rf5` sets them. Planning horizon = order lifetime + recipe depth.
+   under producer turns; investment gates as `k5_rf5` sets them. Planning horizon: the cycles in which an order
+   open now can still be delivered, t … t + TTL (ruling 7).
    `teacher_ahead` when its difference to R is above 3 SE at 12 and its deaths are not worse; `teacher_level`;
    `teacher_short`. **Only `teacher_ahead` licenses 3b.** Anything else is diagnosed against the ceiling's chain
    (which step the mechanism does not let the planner take) before another teacher is proposed.
@@ -221,3 +222,31 @@ proposed (CLAUDE.md, "Root cause before next strategy").
    weight per ask) under an ADR of the director's: ADR-0068 point 4, accepted by the user, already names the fund
    turn as the split of the budget over the agent's orders, and the user asked on 2026-11-30 for an agent that can
    price an order higher after a rejection. It is reported to the user when decided.
+4. **`C_accept` frees every routed sub-order** (notes/2.1.md, question 1), accepted or not in the reference's play:
+   the accept turn decides over the routed bids. A sub-order may be worked only from its routing cycle to the end of
+   its order's window. **A narrower bound `C_work` is solved and reported beside the chain, never deciding:** only the
+   sub-orders the reference accepted, free in how much and when. It must nest, R ≤ `C_work` ≤ `C_accept`.
+   `C_work` − R is what the reference accepted and then did not make although its realised inputs and capacity
+   allowed it: the quantity the acceptance term of D4 is aimed at. `C_accept` − `C_work` is what other accept bits
+   would add.
+5. **The relaxations of notes/2.1.md §4 are accepted, funding left out included.** Each can only raise a bound, so
+   `out_of_reach` stays conclusive and `attainable` is a permission, not a promise; the record says so. The size of
+   the funding relaxation is measured where it can be, in the teacher read (unfunded expiries, ruling 9).
+6. **After a death the chain is solved as notes/2.1.md §7 says** (the three bounds with investments as realised stop
+   at the death; `C_all` runs the whole horizon). Investments as realised include the death they led to, so the step
+   `C_buy` → `C_all` holds the survival. Such worlds stay in the reading and are marked; the reading without them is
+   reported beside it, and a different label there is flagged.
+7. **The planner's horizon is t … t + TTL** (notes/3.1.md, question 1), not TTL + recipe depth as D8.3 first said.
+   The program counts only orders open at t; none can be delivered after t + TTL, so later cycles cannot change the
+   value. A test shows the cycle-t actions equal for this horizon and a longer one; a counter-example comes back to
+   the director.
+8. **"Not yet" is expressed as route, then decline** (notes/3.1.md, question 2): the orderer must route every
+   unresolved unit, so the planned producer declines a bid it will work later and takes it when it is routed again.
+   A test shows that a declined bid's quantity and tokens return whole and the order's lifetime runs as it would
+   have. Declines by plan are counted per cycle, apart from other declines, in the teacher read and in DAgger's
+   labels.
+9. **No budget row in the planner to start** (notes/3.1.md, question 3). The teacher read reports the asks that
+   expire unfunded and the units planned on them. If those units pass 5% of the planned input units at 12 producers,
+   it returns to the director with the two options (a budget row in the program, or the opt-in split of ruling 3).
+   notes/3.1.md §4.7 answers ruling 3's first question: with every accept turn following the plan, the planner needs
+   no price to get a bid accepted; funding is the only place tokens can stop it.
