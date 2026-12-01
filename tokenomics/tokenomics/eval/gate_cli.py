@@ -2306,6 +2306,8 @@ def rederive_problems(new: Path, old: Path, tag: int) -> list[str]:
 
     out: list[str] = []
     names = [f"frozen/worlds_v{tag}.json", f"frozen/roster_v{tag}.json", *REDERIVE_BYTE_EQUAL]
+    if (old / "paired_stand_in.csv").exists():  # 17.2 review: a play record written with the table compares it too
+        names.append("paired_stand_in.csv")
     for name in names:
         a, b = new / name, old / name
         if a.exists() != b.exists():
@@ -2363,7 +2365,34 @@ def rederive_problems(new: Path, old: Path, tag: int) -> list[str]:
 
 
 def run_rederive_v3(
-    *, from_dir: str | Path, out_dir: str | Path, registry_path: str | Path, roster_path: str | Path,
+    *, from_dir: str | Path, out_dir: str | Path, **kw: object) -> tuple[int, list[str]]:
+    """`--mode rederive` (add-gate-v3 17.2, R11 ruling 3), guarded (17.2 review): `out_dir` may be neither the play
+    record nor inside it, and a non-empty `out_dir` must hold an earlier re-derivation's spec; any error reading the
+    play record or the inputs refuses (exit 2, the file named), and the staging directory is always removed. The
+    derivation itself is `_rederive_body`."""
+    src_dir, out = Path(from_dir).resolve(), Path(out_dir).resolve()
+    if out == src_dir or src_dir in out.parents:
+        return CONTRACT_INVALID, [f"--out-dir {out} is the play record {src_dir} or inside it"]
+    if out.exists() and any(out.iterdir()):
+        spec = out / "spec.json"
+        try:
+            mode = json.loads(spec.read_text()).get("mode") if spec.exists() else None
+        except (OSError, ValueError):
+            mode = None
+        if mode != REDERIVE:
+            return CONTRACT_INVALID, [f"--out-dir {out} is not empty and holds no re-derivation's spec.json"]
+    stage_root = out.parent / f".{out.name}.rederive-stage"
+    try:
+        return _rederive_body(src_dir=src_dir, out=out, stage_root=stage_root, **kw)
+    except (OSError, KeyError, ValueError) as exc:  # json errors are ValueErrors; a missing file names itself
+        return CONTRACT_INVALID, [f"{type(exc).__name__}: {exc}"]
+    finally:
+        if stage_root.exists():
+            shutil.rmtree(stage_root)
+
+
+def _rederive_body(
+    *, src_dir: Path, out: Path, stage_root: Path, registry_path: str | Path, roster_path: str | Path,
     horizon: int = 100, q: float = 0.05, reserves: str = "on-demand", sizes: Sequence[int] | None = None,
     families: Sequence[str] | None = None, regimes: Sequence[str] | None = None, max_worlds: int | None = None,
     worlds_per_family: int | None = None, episodes_per_world: int | None = None,
@@ -2381,7 +2410,6 @@ def run_rederive_v3(
     from .registry import load_registry
     from .roster import load_roster
 
-    src_dir, out = Path(from_dir), Path(out_dir)
     old_spec = json.loads((src_dir / "spec.json").read_text())
     if old_spec.get("mode") != "screen" or old_spec.get("pins", {}).get("member_waves") != MEMBER_WAVES_V3:
         return CONTRACT_INVALID, [f"{src_dir / 'spec.json'}: not a two-wave screen (mode {old_spec.get('mode')!r})"]
@@ -2399,6 +2427,8 @@ def run_rederive_v3(
         keys = sorted(k for k in set(setup.pins) | set(old_spec["pins"])
                       if k != "source" and setup.pins.get(k) != old_spec["pins"].get(k))
         return CONTRACT_INVALID, [f"spec.json: pins differ from the play record's ({', '.join(keys)})"]
+    if not (src_dir / FAILURES_FILE).exists():  # 17.2 review: a missing file is not zero failures
+        return CONTRACT_INVALID, [f"{FAILURES_FILE}: missing in the play record"]
     failures = read_failures(src_dir)
     if failures:
         return CONTRACT_INVALID, [f"{FAILURES_FILE}: {len(failures)} contract failure row(s) in the play record"]
@@ -2418,7 +2448,6 @@ def run_rederive_v3(
         return CONTRACT_INVALID, [f"episodes.csv: {len(bad)} row cell(s) not under the registry's world rules"]
     outcome = screen_outcome_v3(setup.scope, roster, rows, q=q, tag=setup.tag, screened_on=setup.screened_on,
                                 dry_run=dry_run, reserves=reserves, episodes_per_world=setup.epw, extra=setup.extra)
-    stage_root = out.parent / f".{out.name}.rederive-stage"
     stage = stage_root / out.name  # the same name as out_dir: the RESULT.md skeleton carries it
     if stage_root.exists():
         shutil.rmtree(stage_root)
@@ -2445,8 +2474,7 @@ def run_rederive_v3(
                               screened_on=setup.screened_on, dry_run=dry_run, log=lambda s: None)
     problems = rederive_problems(stage, src_dir, setup.tag)
     if problems:
-        shutil.rmtree(stage_root)
-        return CONTRACT_INVALID, problems
+        return CONTRACT_INVALID, problems  # the wrapper removes the staging directory
     out.mkdir(parents=True, exist_ok=True)
     for f in sorted(p for p in stage.rglob("*") if p.is_file()):
         rel = f.relative_to(stage)
@@ -2454,7 +2482,6 @@ def run_rederive_v3(
             continue
         (out / rel).parent.mkdir(parents=True, exist_ok=True)
         f.replace(out / rel)
-    shutil.rmtree(stage_root)
     log(f"[gate] rederived {src_dir} into {out}: status {spec['status']}, files equal to the play record's but "
         "for the declared differences")
     return status, []
@@ -2497,9 +2524,10 @@ def recompute_rederive(out_dir: str | Path, log: Callable[[str], None] = print) 
         shutil.rmtree(again_root, ignore_errors=True)
         return False, [f"rederive again: {p}" for p in probs]
     files = lambda d: {str(p.relative_to(d)) for p in d.rglob("*") if p.is_file()}  # noqa: E731
-    mine, theirs = files(out) - {"RESULT.md"}, files(again) - {"RESULT.md"}
+    # the files the re-derivation writes are compared; notes added beside them (RESULT.md, a director's check) are not
+    theirs = files(again) - {"RESULT.md"}
+    mine = files(out) & theirs
     problems += [f"{x}: missing in the recorded directory" for x in sorted(theirs - mine)]
-    problems += [f"{x}: not written by the re-derivation" for x in sorted(mine - theirs)]
     for name in sorted(mine & theirs):
         if name == "spec.json":
             a, b = (json.loads((d / name).read_text()) for d in (out, again))

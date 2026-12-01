@@ -172,6 +172,8 @@ def test_recompute_fails_on_a_tampered_play_record(screen: dict[str, Path], tmp_
 def test_recompute_fails_on_a_tampered_written_file(screen: dict[str, Path], tmp_path: Path) -> None:
     out = tmp_path / "r"
     assert _rederive(screen, screen["screen"], out) == (0, [])
+    (out / "notes.md").write_text("a note beside the record is not compared\n")
+    assert recompute_rederive(out, log=lambda s: None) == (True, [])
     (out / "headroom.csv").write_text((out / "headroom.csv").read_text() + "x\n")
     ok, problems = recompute_rederive(out, log=lambda s: None)
     assert not ok and problems == ["headroom.csv: bytes differ"]
@@ -185,3 +187,60 @@ def test_the_cli_rederives_and_recomputes(screen: dict[str, Path], tmp_path: Pat
     assert main(["--mode", "recompute", "--out-dir", str(out)]) == 0
     (out / "routing.csv").write_text("tampered\n")
     assert main(["--mode", "recompute", "--out-dir", str(out)]) == CONTRACT_INVALID
+
+
+# --- the 17.2 review's fixes ---
+
+
+def test_the_out_dir_may_not_be_the_play_record_or_inside_it(screen: dict[str, Path], tmp_path: Path) -> None:
+    src = tmp_path / "src"
+    shutil.copytree(screen["screen"], src)
+    before = _files(src)
+    for out in (src, src / "inner"):
+        code, problems = _rederive(screen, src, out)
+        assert code == CONTRACT_INVALID and "is the play record" in problems[0]
+    assert _files(src) == before
+
+
+def test_a_non_empty_out_dir_without_a_rederive_spec_refuses(screen: dict[str, Path], tmp_path: Path) -> None:
+    out = tmp_path / "busy"
+    out.mkdir()
+    (out / "notes.txt").write_text("x")
+    code, problems = _rederive(screen, screen["screen"], out)
+    assert code == CONTRACT_INVALID and "holds no re-derivation's spec.json" in problems[0]
+    assert _rederive(screen, screen["screen"], tmp_path / "r") == (0, [])
+    assert _rederive(screen, screen["screen"], tmp_path / "r") == (0, [])  # a re-derivation's own dir: rewritten
+
+
+def test_contract_failures_refuse_and_a_missing_file_is_not_zero(screen: dict[str, Path], tmp_path: Path) -> None:
+    src = tmp_path / "src"
+    shutil.copytree(screen["screen"], src)
+    with (src / "contract_failures.csv").open("a") as fh:
+        fh.write(",".join(["x"] * len((src / "contract_failures.csv").read_text().splitlines()[0].split(","))) + "\n")
+    code, problems = _rederive(screen, src, tmp_path / "a")
+    assert code == CONTRACT_INVALID and "contract failure row" in problems[0]
+    (src / "contract_failures.csv").unlink()
+    code, problems = _rederive(screen, src, tmp_path / "b")
+    assert code == CONTRACT_INVALID and problems == ["contract_failures.csv: missing in the play record"]
+
+
+def test_a_dry_run_pin_mismatch_refuses(screen: dict[str, Path], tmp_path: Path) -> None:
+    code, problems = _rederive(screen, screen["screen"], tmp_path / "a", dry_run=False)
+    assert code == CONTRACT_INVALID and problems[0].startswith("spec.json: pin 'dry_run'")
+
+
+def test_a_missing_play_record_file_refuses_naming_it(screen: dict[str, Path], tmp_path: Path) -> None:
+    src = tmp_path / "src"
+    shutil.copytree(screen["screen"], src)
+    (src / "screening.json").unlink()
+    code, problems = _rederive(screen, src, tmp_path / "a")
+    assert code == CONTRACT_INVALID and "screening.json" in problems[0] and "FileNotFoundError" in problems[0]
+    assert not (tmp_path / "a").exists() and not list(tmp_path.glob(".a.*"))
+
+
+def test_the_stand_in_csv_is_compared_when_the_play_record_has_it(screen: dict[str, Path], tmp_path: Path) -> None:
+    src = tmp_path / "src"
+    shutil.copytree(screen["screen"], src)
+    (src / "paired_stand_in.csv").write_text((src / "paired_stand_in.csv").read_text() + "x\n")
+    code, problems = _rederive(screen, src, tmp_path / "a")
+    assert code == CONTRACT_INVALID and "paired_stand_in.csv: bytes differ" in problems
