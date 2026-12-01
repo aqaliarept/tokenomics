@@ -22,7 +22,7 @@ EXP-0149 (the new rules and the gate's new worlds), ADR-0062 / 0067 / 0068 / 006
 |---|---|---|---|
 | restore / upgrade / expand | producer | learned gates (RL, F40) | kept, re-trained under the new rules |
 | how much input to buy, and when | producer | learned fraction, never improved by RL | the main target (DIAGNOSTICS 45) |
-| split of the budget over its orders | producer, fund turn | scores inert under the budget-first fund | learned split (ADR-0068 point 4) |
+| split of the budget over its orders | producer, fund turn | scores inert under the budget-first fund | not built in stages 1 to 3: the domain's spread by configured cost (ruling 10) |
 | which bids to accept, which to work first | producer, accept turn | v15 heads, imitation only | learned, with the penalty of D4 |
 | where an order goes, split or whole | ordering agent | whole orders only | learned routing and split |
 
@@ -250,3 +250,12 @@ proposed (CLAUDE.md, "Root cause before next strategy").
    it returns to the director with the two options (a budget row in the program, or the opt-in split of ruling 3).
    notes/3.1.md §4.7 answers ruling 3's first question: with every accept turn following the plan, the planner needs
    no price to get a bid accepted; funding is the only place tokens can stop it.
+10. **No learned split of the budget in stages 1 to 3** (notes/3.1.md, added section; notes/1.2-fund-split.md).
+    Under `spend_cutoff` with producer turns tokens can stop a plan only through an ask granted 0, and that is rare:
+    in EXP-0147's record 620 of 1,544,912 input asks (0.04%) and 168 of 629,830 investment asks (0.03%) of the
+    hand-written stack with whole orders, 0.24% / 0.51% with the even split. The planner accepts by plan, not by
+    price, so a larger grant buys nothing and a split head would have no label. The caveat stands: those are not V's
+    hard worlds and the planner places more asks, so ruling 9's 5% line in the teacher read decides whether it
+    returns. A buyer signalling urgency to a supplier through an order's tokens (the user's direction of
+    2026-11-30) stays open for the stage where the accept turn learns from outcomes, or for a later change; it
+    needs a setting the domain does not have (notes/1.2-fund-split.md) and an ADR.

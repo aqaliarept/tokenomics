@@ -32,8 +32,9 @@ The learned stack `f40_v15` was built for a world that no longer exists.
 
 A learned stack with no hand-written code at run time, rebuilt for the new rules:
 
-- **Producing agent:** investment gates, input buying, the split of its budget over its orders (fund turn), which
-  bids to accept and which accepted orders to work first (accept turn). It reads the market view (feature version
+- **Producing agent:** investment gates, input buying, which bids to accept and which accepted orders to work
+  first (accept turn). The split of its budget over its orders stays the domain's in this change (design.md
+  ruling 10). It reads the market view (feature version
   `v5`).
 - **Ordering agent:** where each order goes and whether it is split.
 - **Measured** on the gate's v3 set (hard worlds decide: units against the hindsight baseline, the full-order guard,
