@@ -1216,7 +1216,10 @@ def run_screen(
                          "frozen as a gate roster")
     if member_waves is not None and member_waves != MEMBER_WAVES_V3:
         raise ValueError(f"--member-waves takes {MEMBER_WAVES_V3!r}, got {member_waves!r}")
-    if (member_waves == MEMBER_WAVES_V3) != (registry.version_tag >= 3):
+    # D3 step 0 (task 6.1): the pre-screen pilot plays its roster in one wave on every development gate world of the
+    # v3 draft, a dry run only (the guard above); every other v3 screen is the two-wave one.
+    pilot = dry_run and roster.name == PILOT_V3_NAME and member_waves is None
+    if (member_waves == MEMBER_WAVES_V3) != (registry.version_tag >= 3) and not pilot:
         raise ValueError(f"registry {registry.name!r} (v{registry.version_tag}) "
                          + ("needs --member-waves v3 (design D3)" if registry.version_tag >= 3
                             else "is screened in one wave; --member-waves v3 is for v3+"))
@@ -1309,6 +1312,7 @@ def run_screen(
         "roster": roster.payload() | {"content_hash": roster.version}, "source": source,
         "waves": [],
     })
+    ensure_failures_file(out)  # header-only = no contract failure (tasks 6.1 / 7.1 read the file)
     while True:
         jobs = build_jobs(worlds, roster, None, episodes_per_world=episodes_per_world)
         _execute(out, spec, done, jobs, expected, workers, (horizon, None, None), run_job_fn,
@@ -2052,6 +2056,7 @@ def run_screen_v3(
         "roster": roster.payload() | {"content_hash": roster.version}, "source": source,
         "member_waves": [],
     })
+    ensure_failures_file(out)  # header-only = no contract failure (tasks 6.1 / 7.1 read the file)
     if src is not None and not (spec.get("reuse") or {}).get("status") == "match":
         spec["reuse"] = _reuse_v2_rows(out, scope, roster, src, spec=spec, workers=workers,
                                        horizon=horizon, run_job_fn=run_job_fn, log=log)

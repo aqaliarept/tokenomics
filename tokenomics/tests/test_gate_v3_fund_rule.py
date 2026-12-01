@@ -337,3 +337,31 @@ def test_recompute_catches_a_changed_order_count(tmp_path: Path) -> None:
     _count_rows(out / "episodes.csv", {0: {"orders_full": "9"}})  # 9 + 3 > 10
     with pytest.raises(ValueError, match="> placed"):
         g.recompute_details(out)
+
+
+def test_the_pilot_roster_screens_the_v3_draft_in_one_wave_as_a_dry_run_only(tmp_path: Path) -> None:
+    """D3 step 0 (task 6.1): the pilot roster plays one wave on the v3 draft in a dry run; a real screen with it is
+    refused, and any other roster on v3 still needs --member-waves v3. Rows carry the rules and the order counts."""
+    from tokenomics.eval.roster import build_pilot_roster_v3, build_roster_v3
+
+    reg, pilot = _v3(), build_pilot_roster_v3()
+    rows: list[dict] = []
+
+    def run(job: dict) -> dict:
+        row = g.run_job(job)
+        rows.append(row)
+        return row
+
+    g._worker_init(4, None, None)
+    out, status = g.run_screen(out_dir=tmp_path / "p", horizon=4, workers=1, registry=reg, roster=pilot,
+                               dry_run=True, reserves="none", sizes=[12], families=["ws_loaded"], max_worlds=1,
+                               episodes_per_world=1, run_job_fn=run, log=lambda s: None)
+    assert status in (0, 3) and len(rows) == 29 and (tmp_path / "p" / "headroom.csv").exists()
+    assert (tmp_path / "p" / "contract_failures.csv").read_text().count("\n") == 1  # header only
+    assert all(r[g.PARTIAL_COLUMN] == "by_part" and r["orders_placed"] != "" for r in rows)
+    with pytest.raises(ValueError, match="pilot roster: a dry run only"):
+        g.run_screen(out_dir=tmp_path / "q", horizon=100, workers=1, registry=reg, roster=pilot, dry_run=False,
+                     source_commit="0" * 40, log=lambda s: None)
+    with pytest.raises(ValueError, match="needs --member-waves v3"):
+        g.run_screen(out_dir=tmp_path / "r", horizon=4, workers=1, registry=reg, roster=build_roster_v3(),
+                     dry_run=True, reserves="none", log=lambda s: None)
