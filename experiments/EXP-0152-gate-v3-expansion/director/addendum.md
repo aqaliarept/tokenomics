@@ -29,3 +29,13 @@ producer's comparison uses EXP-0151's rows (`random` × `makeable_split`, replic
   42-producer worlds it has 0.38 to 0.92.
 
 Decisions taken from this: add-gate-v3 design.md, R10 rulings (final form).
+
+## Why the end capacity ratio falls (partly checked, 2026-12-01)
+
+From the same rows (`makeable_split` only), mean investment rejection rate, as is → forced: `sparse_wide` 12
+0.0017 → 0.0325, `sparse_wide` 42 0.0026 → 0.0340, `ws_loaded` 12 0.0017 → 0.0093, `ws_loaded` 42 0.0030 → 0.0061,
+`ws_wide` 42 0.0151 → 0.0376. On one standard world (`dev-sparse_wide-12-shocked-00`, first episode, local trace)
+completed investments rise from 147 to 925 while units stay 540 → 538 and the end capacity ratio falls 0.745 →
+0.699. So an expansion every cycle multiplies the investment orders about sixfold and more investment orders are
+rejected. **Not separated:** whether the rejected ones are restorations. The reading "expansions crowd out
+restoration" is supported, not diagnosed.
