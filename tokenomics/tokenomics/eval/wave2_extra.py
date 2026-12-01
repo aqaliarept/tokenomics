@@ -38,6 +38,9 @@ THRESHOLDS = (0.93, 0.95)  # ruling 18: 0.93, else 0.95 when the 7.1 estimate wi
 RULE = ("W2 = ruling 17's set + every draft roster member whose units reach `threshold` x the best member's units on "
         "at least one 42-producer development gate world (first episode, replicate 0; add-gate-v3 R9 ruling 18)")
 RANDOM = "random"
+# 15.5 review 4: what the saturation stop reads is an approximation of the screen's headroom check
+APPROXIMATION = ("the saturation stop reads the full-roster argmax member's fill on the first episode at replicate 0; "
+                 "the screen's headroom check reads the W2 argmax over replicate-mean units on every episode")
 
 
 def sha256_bytes(b: bytes) -> str:
@@ -102,12 +105,16 @@ def derive(rows: dict[tuple[str, str], dict], registry: Registry, roster: Roster
         raise ValueError(f"ruling 18's line is one of {THRESHOLDS}, got {threshold}")
     worlds = probe_worlds(registry)
     order = {m: i for i, m in enumerate(roster.member_ids)}
-    per_world, qualify = {}, set()
+    per_world, qualify, zero = {}, set(), []
     for e in worlds:
         cands = [(m, rows[(e.id, m)]) for m in roster.member_ids]
         best = _best(cands)
         assert best is not None
-        hit = sorted((m for m, r in cands if r["units"] >= threshold * best["units"]), key=order.__getitem__)
+        if best["units"] <= 0:  # 15.5 review 3: every member would reach 0.93 x 0; the world selects nobody
+            zero.append(e.id)
+            hit: list[str] = []
+        else:
+            hit = sorted((m for m, r in cands if r["units"] >= threshold * best["units"]), key=order.__getitem__)
         qualify |= set(hit)
         prod = {m: m.split("/")[0] for m, _ in cands}
         rout = {m: m.split("/")[1] for m, _ in cands}
@@ -130,7 +137,8 @@ def derive(rows: dict[tuple[str, str], dict], registry: Registry, roster: Roster
             "rows_used_sha256": sha256_bytes(json.dumps(used, separators=(",", ":")).encode()),
             "worlds": [e.id for e in worlds],
             "members": sorted(qualify, key=order.__getitem__),
-            "per_world": per_world, "headroom": headroom,
+            "per_world": per_world, "headroom": headroom, "zero_best_worlds": zero,
+            "approximation": APPROXIMATION,
             "saturated": sorted(f for f, h in headroom.items() if h["saturated"])}
 
 
@@ -153,6 +161,8 @@ def load_extra(path: Path, registry: Registry, roster: Roster, *, dry_run: bool 
     doc = json.loads(raw)
     if doc.get("format") != FORMAT:
         raise ValueError(f"{path}: not a {FORMAT} file")
+    if doc.get("threshold") not in THRESHOLDS:
+        raise ValueError(f"{path}: threshold {doc.get('threshold')!r} is not one of ruling 18's {THRESHOLDS}")
     if not dry_run and doc.get("horizon") != 100:
         raise ValueError(f"{path}: derived from horizon-{doc.get('horizon')} rows; a real screen needs horizon 100")
     if not dry_run and (doc["registry_version"] != registry.version or doc["roster_version"] != roster.version):

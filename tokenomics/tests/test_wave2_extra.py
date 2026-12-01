@@ -135,6 +135,7 @@ def test_the_screen_takes_the_pinned_list(tmp_path: Path) -> None:
     spec = json.loads((tmp_path / "a" / "spec.json").read_text())
     pin = spec["pins"]["wave2_extra"]
     assert pin["members"] == ["random/random"] and pin["sha256"] == w.sha256_bytes(listed.read_bytes())
+    assert pin["name"] == "list.json" and "path" not in pin
     w2 = spec["member_waves"][1]["members"]
     assert set(w2) == {"entity_planner/round_robin", "entity_planner/random", *WAVE2_ALWAYS_R9, "random/random"}
     assert {j["size"] for j in seen if j["subject"] == "random/random"} == {12, 42}
@@ -146,3 +147,22 @@ def test_the_screen_takes_the_pinned_list(tmp_path: Path) -> None:
     assert {j["size"] for j in seen if j["subject"] == "random/random"} == {12}
     with pytest.raises(ValueError, match="different pins"):  # the list is part of the pins
         run_screen(out_dir=tmp_path / "b", wave2_extra=str(listed), **kw)  # type: ignore[arg-type]
+
+
+def test_a_world_whose_best_delivers_nothing_selects_nobody(tmp_path: Path) -> None:
+    """15.5 review 3: on a world where every member delivers 0 units, 0.93 x 0 would admit every member; the world
+    is skipped and named; a list with a threshold outside ruling 18's is refused by the screen."""
+    reg, reg_path = _registry(tmp_path)
+    roster, roster_path = _roster(tmp_path)
+    rows = _rows(reg, roster, {"random/random": 100.0}, tmp_path / "rows.jsonl")
+    first = next(e.id for e in reg.gate_worlds(DEVELOPMENT) if e.size == 42)
+    lines = [json.loads(ln) for ln in rows.read_text().splitlines()]
+    rows.write_text("".join(json.dumps(r | ({"units": 0.0, "fulfilled_units": 0.0} if r["world"] == first else {}))
+                            + "\n" for r in lines))
+    doc = json.loads(w.build([rows], reg_path, roster_path, 0.93))
+    assert doc["zero_best_worlds"] == [first] and doc["per_world"][first]["reach"] == []
+    assert doc["members"] == ["random/random"] and "approximation" in doc
+    listed = tmp_path / "list.json"
+    listed.write_text(json.dumps(doc | {"threshold": 0.9}))
+    with pytest.raises(ValueError, match="threshold"):
+        w.load_extra(listed, reg, roster, dry_run=True)

@@ -2086,7 +2086,7 @@ def run_screen_v3(
         if not scope.guard_worlds():
             raise ValueError("--wave2-extra belongs to the screen by size (a registry with guard worlds)")
         extra, digest = load_extra(Path(wave2_extra), registry, roster, dry_run=dry_run)
-        pins["wave2_extra"] = {"path": str(Path(wave2_extra).resolve()), "sha256": digest, "members": list(extra)}
+        pins["wave2_extra"] = {"name": Path(wave2_extra).name, "sha256": digest, "members": list(extra)}  # 15.5 review 6
     out = Path(out_dir)
     spec_path, episodes = out / "spec.json", out / "episodes.csv"
     old_spec = json.loads(spec_path.read_text()) if spec_path.exists() else None

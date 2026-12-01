@@ -23,7 +23,7 @@ PRB=$W/openspec/changes/add-gate-v3/probes
 mkdir -p $RDIR/suite; rm -f $RDIR/job.exit
 N=$(nproc)
 stamp(){ echo "$1 $(date -u +%FT%TZ) $(date +%s)" >> $RDIR/stamps; }
-finish(){ python3 -c "import json,os,socket,time; d='$RDIR'; t=os.path.join(d,'job.exit.tmp'); json.dump({'exit_code': $1, 'step': '$2', 'host': socket.gethostname(), 'time': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}, open(t,'w')); os.replace(t, os.path.join(d,'job.exit'))"; exit 0; }
+finish(){ python3 -c "import json,os,socket,time; d='$RDIR'; t=os.path.join(d,'job.exit.tmp'); json.dump({'exit_code': $1, 'step': '$2', 'screen_rc': ${SRC:-None}, 'host': socket.gethostname(), 'time': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}, open(t,'w')); os.replace(t, os.path.join(d,'job.exit'))"; exit 0; }
 stamp SUITE_START
 bash /root/gv155/suite.sh $N
 cp /var/log/suite/* $RDIR/suite/
@@ -62,6 +62,8 @@ for T in 0.93 0.95; do
   if python3 -c "import sys; sys.exit(0 if $COMPUTE <= 40 else 1)"; then LIST=$RDIR/wave2_extra_$T.json; break; fi
 done
 [ -n "$LIST" ] || finish 11 estimate_over_40
+../.venv/bin/python -m tokenomics.eval.wave2_extra --check $LIST --rows $RDIR/membership_probe.jsonl --registry $REG \
+  --roster $ROS >> $RDIR/list.log 2>&1 || finish 6 list_check
 STOP_S=$(python3 -c "print(int(1.5 * $EST * 3600 / $N))")
 stamp "SCREEN_START list=$(basename $LIST) estimate=$EST stop_s=$STOP_S"
 SCREEN=(../.venv/bin/python -u -m tokenomics.eval.gate --mode screen --registry $REG --roster $ROS --member-waves v3 \
@@ -73,9 +75,10 @@ case $SRC in 0|3) ;; 124|137) finish 7 screen_stop;; *) finish 8 screen;; esac
 shas(){ (cd $RDIR/screen && find . -type f -not -name spec.json | LC_ALL=C sort | xargs -d '\n' sha256sum); }
 shas > $RDIR/screen.before.sha
 stamp RECOMPUTE_START
-"${SCREEN[@]}" > $RDIR/recompute.log 2>&1
+timeout 600 "${SCREEN[@]}" > $RDIR/recompute.log 2>&1
 RRC=$?
 shas > $RDIR/screen.after.sha
 cmp -s $RDIR/screen.before.sha $RDIR/screen.after.sha && [ $RRC = $SRC ] && echo MATCH > $RDIR/recompute.txt || echo "MISMATCH rc=$RRC" > $RDIR/recompute.txt
 stamp "RECOMPUTE_END rc=$RRC $(cat $RDIR/recompute.txt)"
+[ $SRC = 3 ] && finish 3 headroom_failed
 finish 0 done
