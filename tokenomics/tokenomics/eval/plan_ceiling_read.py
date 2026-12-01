@@ -8,7 +8,7 @@ is the largest units of the members; the chain of the member that sets R decides
 producers are reported (2 `ws_loaded` calm, 2 `ws_wide` calm, 2 `ws_wide` shocked worlds), cut in ruling 20's order
 when the estimate does not fit; 12 is never cut. The shocked regime at 12 comes from a panel of the gate's
 development `ws_loaded` shocked worlds (`--mode panel-list`, 3 episodes each), read by this driver into its own
-directory; `--mode combine` takes calm from V's read and shocked from the panel's.
+directory; `--mode reading` takes calm from V's read and shocked from the panel's.
 
 Reading per regime (pooled ratios sum C / sum R against the gate's margins 1.05 calm / 1.10 shocked):
 `attainable` (C_buy reaches the margin in both regimes), `investment_needed` (C_all does, C_buy does not),
@@ -25,7 +25,7 @@ its family and size and picks the dedicated type with the least billed vCPU-h.
 
 Pre-registration `PREREG` (a file beside this module's registry dir, frozen by `--mode freeze`): the constants and the
 code fingerprints below; a real run refuses a mismatch, a dry V list, a host that is not x86, a filter, and a missing
-40-hex source commit. Modes: `timing`, `size`, `run`, `recompute`, `freeze`, `panel-list`, `combine`; every mode but
+40-hex source commit. Modes: `timing`, `size`, `run`, `recompute`, `freeze`, `panel-list`, `reading`; every mode but
 `freeze` and `panel-list` writes `<mode>.exit` as its last act.
 """
 
@@ -697,13 +697,13 @@ def combined_reading(v_rows: Sequence[Mapping[str, Any]], panel_rows: Sequence[M
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
-    ap.add_argument("--mode", choices=("timing", "size", "run", "recompute", "freeze", "panel-list", "combine"),
+    ap.add_argument("--mode", choices=("timing", "size", "run", "recompute", "freeze", "panel-list", "reading"),
                     required=True)
     ap.add_argument("--valid", help="V's list (train.rb_worlds --mode valid) or the panel list (--mode panel-list)")
     ap.add_argument("--registry", help="panel-list: the frozen v3 registry")
     ap.add_argument("--out", help="panel-list: the list file to write")
-    ap.add_argument("--v-dir", help="combine: V's read directory")
-    ap.add_argument("--panel-dir", help="combine: the panel's read directory")
+    ap.add_argument("--v-dir", help="reading: V's read directory")
+    ap.add_argument("--panel-dir", help="reading: the panel's read directory")
     ap.add_argument("--out-dir")
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--load-workers", type=int, help="timing: processes in the load pass (default --workers; 0 skips)")
@@ -730,7 +730,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise ValueError("--out-dir is required")
         out.mkdir(parents=True, exist_ok=True)
         rows_path = out / "rows.jsonl"
-        if a.mode == "combine":
+        if a.mode == "reading":
             vd, pd = Path(a.v_dir), Path(a.panel_dir)
             for d in (vd, pd):
                 if json.loads((d / "reading.json").read_text()).get("status") != "valid":
