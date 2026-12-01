@@ -1,0 +1,582 @@
+{
+ "dry_run": false,
+ "episodes_per_world": 3,
+ "format": "rb-ceiling-panel-v1",
+ "registry": {
+  "name": "worlds-v3",
+  "sha256": "3c9e7c302524d71bff2887e75cf8d5fcf092ed7c59893f5ad12bb382ec4312fb",
+  "version": "9ffec6053fb29422e39be027bec217058fd24751f33f3bdb236d1782720f3d38"
+ },
+ "worlds": [
+  {
+   "episode_seeds": [
+    1974989228,
+    1140914463,
+    1211699923,
+    1716639508,
+    881374480,
+    157361929,
+    1867878385,
+    467678532,
+    1268031622,
+    70645195
+   ],
+   "family": "ws_loaded",
+   "fund_mechanism": "spend_cutoff",
+   "generator": {
+    "generator": "world_space",
+    "params": {
+     "levers": {
+      "capacity_scale": 1.87357596725072,
+      "choice": "dense",
+      "h_cap": 0.8742227009768965,
+      "h_cost": 1.5172220901113167,
+      "h_deg": 1.5387134126317812,
+      "hit_magnitude": 0.45,
+      "k_c": 6.121695429319495,
+      "m_q": 7.828626487585994,
+      "outage_duration": 3,
+      "pattern": "drift",
+      "pattern_params": {},
+      "shock_rate": 1.0,
+      "shocks": true
+     },
+     "producers": 12,
+     "shock_profile": "shocks-i",
+     "shock_window": [
+      21,
+      90
+     ]
+    }
+   },
+   "id": "dev-ws_loaded-12-shocked-00",
+   "partial_delivery": "by_part",
+   "regime": "shocked",
+   "region": {
+    "candidate": 0,
+    "pool": 512,
+    "record": {
+     "atlas": "gate-v3-development-ws_loaded",
+     "config_sha256": "8bd8853b2088f016bd368b1dacc4572898a279cd51b4d26f7af3ec22bb7dd65b",
+     "coordinates": {
+      "cv_capacity": 0.493400722031976,
+      "cv_cost": 0.36161806064598634,
+      "cv_degradation": 0.40182068082640976,
+      "demand_concentration": 0.2509688624959104,
+      "demand_volatility": 0.05048744014238451,
+      "rho": 1.7460707269155205,
+      "shock_events_per_producer": 0.25,
+      "shock_hit_magnitude": 0.44999999999999996,
+      "shock_outage_duration": 4.5,
+      "sigma": 0.39852459016393443
+     },
+     "declarers_per_product": {
+      "0": 4,
+      "1": 4,
+      "10": 4,
+      "11": 4,
+      "12": 4,
+      "13": 4,
+      "2": 4,
+      "20": 4,
+      "21": 4,
+      "22": 4,
+      "23": 4,
+      "3": 4
+     },
+     "fund_mechanism": "spend_cutoff",
+     "generator_version": "world-space-v1",
+     "index": 256,
+     "levers": {
+      "capacity_scale": 1.87357596725072,
+      "choice": "dense",
+      "h_cap": 0.8742227009768965,
+      "h_cost": 1.5172220901113167,
+      "h_deg": 1.5387134126317812,
+      "hit_magnitude": 0.45,
+      "k_c": 6.121695429319495,
+      "m_q": 7.828626487585994,
+      "outage_duration": 3,
+      "pattern": "drift",
+      "pattern_params": {},
+      "shock_rate": 1.0,
+      "shocks": true
+     },
+     "measure_horizon": 100,
+     "measure_seed": 1835369742,
+     "partial_delivery": "by_part",
+     "pool_width": null,
+     "seed": 1835369742,
+     "shock_window": [
+      21,
+      90
+     ],
+     "size": 12,
+     "world_id": "ws-gate-v3-development-ws_loaded-12-0256"
+    },
+    "selection": "1aa1f50f9415970441a7a99b50ef46b908d7eafeb8dbc5521a07a32cbd043074"
+   },
+   "reserve_position": null,
+   "size": 12,
+   "split": "development",
+   "status": "gate",
+   "world_seed": 1835369742
+  },
+  {
+   "episode_seeds": [
+    1472267852,
+    829894955,
+    1617870724,
+    512698394,
+    1550397178,
+    363941825,
+    1101879018,
+    1695335727,
+    402460722,
+    221187295
+   ],
+   "family": "ws_loaded",
+   "fund_mechanism": "spend_cutoff",
+   "generator": {
+    "generator": "world_space",
+    "params": {
+     "levers": {
+      "capacity_scale": 0.3568790051746819,
+      "choice": "sparse_f4",
+      "h_cap": 1.4616433254551089,
+      "h_cost": 1.9860700270198959,
+      "h_deg": 1.2327915956943387,
+      "hit_magnitude": 0.45,
+      "k_c": 5.3758709106018285,
+      "m_q": 4.948508049252519,
+      "outage_duration": 3,
+      "pattern": "drift",
+      "pattern_params": {},
+      "shock_rate": 1.0,
+      "shocks": true
+     },
+     "producers": 12,
+     "shock_profile": "shocks-i",
+     "shock_window": [
+      21,
+      90
+     ]
+    }
+   },
+   "id": "dev-ws_loaded-12-shocked-01",
+   "partial_delivery": "by_part",
+   "regime": "shocked",
+   "region": {
+    "candidate": 7,
+    "pool": 512,
+    "record": {
+     "atlas": "gate-v3-development-ws_loaded",
+     "config_sha256": "a44e86bb59404b99700e827aa30b863b8d660f35329e3f78746b520c74921122",
+     "coordinates": {
+      "cv_capacity": 0.22930789856026526,
+      "cv_cost": 0.3831820201199806,
+      "cv_degradation": 0.24240023328224855,
+      "demand_concentration": 0.27649845253266486,
+      "demand_volatility": 0.05546105778415177,
+      "rho": 2.7929687500000004,
+      "shock_events_per_producer": 0.25,
+      "shock_hit_magnitude": 0.44999999999999996,
+      "shock_outage_duration": 4.5,
+      "sigma": 0.7280030487804878
+     },
+     "declarers_per_product": {
+      "0": 4,
+      "1": 4,
+      "10": 4,
+      "11": 4,
+      "12": 4,
+      "13": 4,
+      "2": 4,
+      "20": 4,
+      "21": 4,
+      "22": 4,
+      "23": 4,
+      "3": 4
+     },
+     "fund_mechanism": "spend_cutoff",
+     "generator_version": "world-space-v1",
+     "index": 263,
+     "levers": {
+      "capacity_scale": 0.3568790051746819,
+      "choice": "sparse_f4",
+      "h_cap": 1.4616433254551089,
+      "h_cost": 1.9860700270198959,
+      "h_deg": 1.2327915956943387,
+      "hit_magnitude": 0.45,
+      "k_c": 5.3758709106018285,
+      "m_q": 4.948508049252519,
+      "outage_duration": 3,
+      "pattern": "drift",
+      "pattern_params": {},
+      "shock_rate": 1.0,
+      "shocks": true
+     },
+     "measure_horizon": 100,
+     "measure_seed": 1311670806,
+     "partial_delivery": "by_part",
+     "pool_width": null,
+     "seed": 1311670806,
+     "shock_window": [
+      21,
+      90
+     ],
+     "size": 12,
+     "world_id": "ws-gate-v3-development-ws_loaded-12-0263"
+    },
+    "selection": "1aa1f50f9415970441a7a99b50ef46b908d7eafeb8dbc5521a07a32cbd043074"
+   },
+   "reserve_position": null,
+   "size": 12,
+   "split": "development",
+   "status": "gate",
+   "world_seed": 1311670806
+  },
+  {
+   "episode_seeds": [
+    1869160593,
+    1905194965,
+    1074510354,
+    94014037,
+    1948920109,
+    315681335,
+    1273511118,
+    470230854,
+    1837409747,
+    214818315
+   ],
+   "family": "ws_loaded",
+   "fund_mechanism": "spend_cutoff",
+   "generator": {
+    "generator": "world_space",
+    "params": {
+     "levers": {
+      "capacity_scale": 0.2527556356558267,
+      "choice": "dense",
+      "h_cap": 1.299589217383487,
+      "h_cost": 1.240639325795552,
+      "h_deg": 1.0955185966572623,
+      "hit_magnitude": 0.45,
+      "k_c": 2.4281035101289747,
+      "m_q": 2.508291668653302,
+      "outage_duration": 3,
+      "pattern": "drift",
+      "pattern_params": {},
+      "shock_rate": 1.0,
+      "shocks": true
+     },
+     "producers": 12,
+     "shock_profile": "shocks-i",
+     "shock_window": [
+      21,
+      90
+     ]
+    }
+   },
+   "id": "dev-ws_loaded-12-shocked-02",
+   "partial_delivery": "by_part",
+   "regime": "shocked",
+   "region": {
+    "candidate": 8,
+    "pool": 512,
+    "record": {
+     "atlas": "gate-v3-development-ws_loaded",
+     "config_sha256": "e1d107d9575bb1d168e2d4cdaaee4563c5f72e52137691192abd9a524dcf7992",
+     "coordinates": {
+      "cv_capacity": 0.6849533329907963,
+      "cv_cost": 0.26235501517186843,
+      "cv_degradation": 0.25464958763168194,
+      "demand_concentration": 0.25437911691952,
+      "demand_volatility": 0.09645751811397367,
+      "rho": 1.9058641975308641,
+      "shock_events_per_producer": 0.25,
+      "shock_hit_magnitude": 0.44999999999999996,
+      "shock_outage_duration": 4.5,
+      "sigma": 0.9642553191489361
+     },
+     "declarers_per_product": {
+      "0": 4,
+      "1": 4,
+      "10": 4,
+      "11": 4,
+      "12": 4,
+      "13": 4,
+      "2": 4,
+      "20": 4,
+      "21": 4,
+      "22": 4,
+      "23": 4,
+      "3": 4
+     },
+     "fund_mechanism": "spend_cutoff",
+     "generator_version": "world-space-v1",
+     "index": 264,
+     "levers": {
+      "capacity_scale": 0.2527556356558267,
+      "choice": "dense",
+      "h_cap": 1.299589217383487,
+      "h_cost": 1.240639325795552,
+      "h_deg": 1.0955185966572623,
+      "hit_magnitude": 0.45,
+      "k_c": 2.4281035101289747,
+      "m_q": 2.508291668653302,
+      "outage_duration": 3,
+      "pattern": "drift",
+      "pattern_params": {},
+      "shock_rate": 1.0,
+      "shocks": true
+     },
+     "measure_horizon": 100,
+     "measure_seed": 1226846292,
+     "partial_delivery": "by_part",
+     "pool_width": null,
+     "seed": 1226846292,
+     "shock_window": [
+      21,
+      90
+     ],
+     "size": 12,
+     "world_id": "ws-gate-v3-development-ws_loaded-12-0264"
+    },
+    "selection": "1aa1f50f9415970441a7a99b50ef46b908d7eafeb8dbc5521a07a32cbd043074"
+   },
+   "reserve_position": null,
+   "size": 12,
+   "split": "development",
+   "status": "gate",
+   "world_seed": 1226846292
+  },
+  {
+   "episode_seeds": [
+    422331614,
+    256918537,
+    178714161,
+    1744754492,
+    1195578785,
+    805852876,
+    637680990,
+    212088118,
+    1194573583,
+    515132451
+   ],
+   "family": "ws_loaded",
+   "fund_mechanism": "spend_cutoff",
+   "generator": {
+    "generator": "world_space",
+    "params": {
+     "levers": {
+      "capacity_scale": 0.9707460655671343,
+      "choice": "sparse_f4",
+      "h_cap": 1.3028964612146556,
+      "h_cost": 1.2325049098861254,
+      "h_deg": 1.597745417655318,
+      "hit_magnitude": 0.45,
+      "k_c": 6.169992860510279,
+      "m_q": 6.877328999983018,
+      "outage_duration": 3,
+      "pattern": "drift",
+      "pattern_params": {},
+      "shock_rate": 1.0,
+      "shocks": true
+     },
+     "producers": 12,
+     "shock_profile": "shocks-i",
+     "shock_window": [
+      21,
+      90
+     ]
+    }
+   },
+   "id": "dev-ws_loaded-12-shocked-03",
+   "partial_delivery": "by_part",
+   "regime": "shocked",
+   "region": {
+    "candidate": 25,
+    "pool": 512,
+    "record": {
+     "atlas": "gate-v3-development-ws_loaded",
+     "config_sha256": "f0d13c1cc8f7b1b7f3ac7ff6d5371807acc85dcf5444f1db320893cb9b191960",
+     "coordinates": {
+      "cv_capacity": 0.5818120569975301,
+      "cv_cost": 0.2223890772616285,
+      "cv_degradation": 0.48246589799367556,
+      "demand_concentration": 0.28216654920977796,
+      "demand_volatility": 0.05998871569983379,
+      "rho": 2.820247933884297,
+      "shock_events_per_producer": 0.25,
+      "shock_hit_magnitude": 0.44999999999999996,
+      "shock_outage_duration": 4.5,
+      "sigma": 0.46960826724345106
+     },
+     "declarers_per_product": {
+      "0": 4,
+      "1": 4,
+      "10": 4,
+      "11": 4,
+      "12": 4,
+      "13": 4,
+      "2": 4,
+      "20": 4,
+      "21": 4,
+      "22": 4,
+      "23": 4,
+      "3": 4
+     },
+     "fund_mechanism": "spend_cutoff",
+     "generator_version": "world-space-v1",
+     "index": 282,
+     "levers": {
+      "capacity_scale": 0.9707460655671343,
+      "choice": "sparse_f4",
+      "h_cap": 1.3028964612146556,
+      "h_cost": 1.2325049098861254,
+      "h_deg": 1.597745417655318,
+      "hit_magnitude": 0.45,
+      "k_c": 6.169992860510279,
+      "m_q": 6.877328999983018,
+      "outage_duration": 3,
+      "pattern": "drift",
+      "pattern_params": {},
+      "shock_rate": 1.0,
+      "shocks": true
+     },
+     "measure_horizon": 100,
+     "measure_seed": 1089664844,
+     "partial_delivery": "by_part",
+     "pool_width": null,
+     "seed": 1089664844,
+     "shock_window": [
+      21,
+      90
+     ],
+     "size": 12,
+     "world_id": "ws-gate-v3-development-ws_loaded-12-0282"
+    },
+    "selection": "1aa1f50f9415970441a7a99b50ef46b908d7eafeb8dbc5521a07a32cbd043074"
+   },
+   "reserve_position": null,
+   "size": 12,
+   "split": "development",
+   "status": "gate",
+   "world_seed": 1089664844
+  },
+  {
+   "episode_seeds": [
+    652186053,
+    533770213,
+    1778699018,
+    2035808898,
+    1911842614,
+    1274370699,
+    761680546,
+    639038908,
+    167232829,
+    2054000783
+   ],
+   "family": "ws_loaded",
+   "fund_mechanism": "spend_cutoff",
+   "generator": {
+    "generator": "world_space",
+    "params": {
+     "levers": {
+      "capacity_scale": 0.5053279120672095,
+      "choice": "dense",
+      "h_cap": 1.2165430483860957,
+      "h_cost": 0.015983763565152336,
+      "h_deg": 0.3281345899157791,
+      "hit_magnitude": 0.45,
+      "k_c": 2.375590954472191,
+      "m_q": 5.498490854860547,
+      "outage_duration": 3,
+      "pattern": "drift",
+      "pattern_params": {},
+      "shock_rate": 1.0,
+      "shocks": true
+     },
+     "producers": 42,
+     "shock_profile": "shocks-i",
+     "shock_window": [
+      21,
+      90
+     ]
+    }
+   },
+   "id": "dev-ws_loaded-42-shocked-00",
+   "partial_delivery": "by_part",
+   "regime": "shocked",
+   "region": {
+    "candidate": 28,
+    "pool": 512,
+    "record": {
+     "atlas": "gate-v3-development-ws_loaded",
+     "config_sha256": "b65fa58ca909076f1e3e65dd153d8043976e0f00d3f078051c9b3f0452cf14e5",
+     "coordinates": {
+      "cv_capacity": 0.6514198994053765,
+      "cv_cost": 0.009702704897155181,
+      "cv_degradation": 0.10772750130356874,
+      "demand_concentration": 0.25397177316119757,
+      "demand_volatility": 0.06733079702664567,
+      "rho": 1.4172535211267607,
+      "shock_events_per_producer": 0.2619047619047619,
+      "shock_hit_magnitude": 0.44999999999999996,
+      "shock_outage_duration": 4.5,
+      "sigma": 0.651659405940594
+     },
+     "declarers_per_product": {
+      "0": 14,
+      "1": 14,
+      "10": 14,
+      "11": 14,
+      "12": 14,
+      "13": 14,
+      "2": 14,
+      "20": 14,
+      "21": 14,
+      "22": 14,
+      "23": 14,
+      "3": 14
+     },
+     "fund_mechanism": "spend_cutoff",
+     "generator_version": "world-space-v1",
+     "index": 284,
+     "levers": {
+      "capacity_scale": 0.5053279120672095,
+      "choice": "dense",
+      "h_cap": 1.2165430483860957,
+      "h_cost": 0.015983763565152336,
+      "h_deg": 0.3281345899157791,
+      "hit_magnitude": 0.45,
+      "k_c": 2.375590954472191,
+      "m_q": 5.498490854860547,
+      "outage_duration": 3,
+      "pattern": "drift",
+      "pattern_params": {},
+      "shock_rate": 1.0,
+      "shocks": true
+     },
+     "measure_horizon": 100,
+     "measure_seed": 44480396,
+     "partial_delivery": "by_part",
+     "pool_width": null,
+     "seed": 44480396,
+     "shock_window": [
+      21,
+      90
+     ],
+     "size": 42,
+     "world_id": "ws-gate-v3-development-ws_loaded-42-0284"
+    },
+    "selection": "1aa1f50f9415970441a7a99b50ef46b908d7eafeb8dbc5521a07a32cbd043074"
+   },
+   "reserve_position": null,
+   "size": 42,
+   "split": "development",
+   "status": "gate",
+   "world_seed": 44480396
+  }
+ ]
+}
