@@ -831,6 +831,43 @@ stop would pass 40 vCPU-h goes to the user first.
 Freezing or packaging any v3 registry, roster or side-effect parameter file (task 9.1) and every push. The pilot
 and the screen are baseline-only and decide nothing by themselves.
 
+### R9. Hard worlds decide; the v2 worlds become a no-regression check (the user, 2026-12-01)
+
+EXP-0148 (the pilot): under the v3 rules the best roster member fills 0.998 / 0.996 of the ordered units on the 24
+`sparse_wide` worlds, a perfect candidate would gain at most 0.5% there, and room is left only on `ws_loaded` 12
+(0.94) and `ws_wide` 42 (0.84). Asked with the tool, the user chose **"Трудные миры решают"**: the deciding set is
+built from worlds with measured headroom at both sizes; the standard worlds stay as a check that a candidate does not
+break them. This closes Open Questions 1 to 3 (region weight, region definition, margins).
+
+1. **Three statuses.** `gate` (a hard world with measured headroom; decides), `guard` (a `sparse_wide` world of v2;
+   no-regression), `reserve` (as today, per family).
+2. **Hard families at both sizes.** `ws_loaded` and `ws_wide` as defined above, each drawn at 12 and at 42 producers
+   where the family's choice levels exist at that size. The atlas-coordinate lower cut (Open Question 2) is replaced
+   by measured headroom (point 3).
+3. **Selection by a pre-screen, on its own seeds.** Candidates are drawn in a fixed order per family, size and
+   regime. Each plays `k5_rf5` with `makeable_split` and with `makeable_weighted_whole` (the two strongest members
+   of EXP-0148) on 3 selection episode seeds that are never registry episode seeds. A candidate is kept when both
+   members survive and the better one's fill is below the cell's line: **0.93 calm, 0.88 shocked** (so that the units
+   margins 1.05 and 1.10 stay attainable: 1 / 1.05 = 0.952 and 1 / 1.10 = 0.909, each less a buffer). Kept worlds
+   fill the cell in draw order; the next kept ones are its reserves. A cell that cannot be filled from four times its
+   count of candidates is reported and left short, never forced. The selection is locked (file and hash) before any
+   registry episode is played.
+4. **Counts (development).** Per size: 8 calm gate worlds × 3 episodes and 4 shocked × 10, v2's shape, split between
+   the two hard families as evenly as the kept worlds allow; 2 reserves per family, size and regime. Sealed: twice the
+   development counts. The implementer proposes the exact table and its cost in `notes/15.1.md` before drafting.
+5. **Clauses.**
+   - Gate worlds: the units clause with v2's margins (1.05 calm, 1.10 shocked), the side-effect clauses, the
+     full-order clause (R8, Z = 0.95).
+   - Guard worlds: **no regression**, pooled per size and regime: the candidate's units are at least G times the
+     hindsight baseline's; the side-effect clauses and the full-order clause apply there too. G = 0.98 unless the
+     re-pilot shows it inside the replicate noise; the director fixes it after the re-pilot and before the screen.
+   - The headroom check (median best fill below the saturation ceiling) applies to gate families only.
+6. **Order of work.** Task 15.1 (statuses, the pre-screen, the redrafted registry, the no-regression clause) →
+   task 15.2 on one worker (suite, pre-screen, re-pilot with EXP-0148's roster) → the director reads it, fixes G and
+   confirms the lines → 7.1 re-planned and re-sized on the new set. Stops and tranche are the director's decision
+   (CLAUDE.md, Approvals).
+7. **What stays.** The roster draft, R1 (both world rules on every v3 world), TTL 2, R8.
+
 ### R8. Orders delivered in full are a guard (the user, 2026-12-01; ADR-0069, amendment)
 
 Asked with the tool after EXP-0147's addendum 2 (blind splitting ties whole orders on units and delivers 67 to 68%

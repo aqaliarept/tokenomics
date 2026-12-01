@@ -306,7 +306,14 @@ superseded and tasks 5.3, 5.4 and 8.1 are parked (design.md R3): do not start th
 - [ ] 14.5 [code][local] **After the director has fixed Z (design.md R8), before 9.1:** the gating clause `full_orders` in `/srv/research/tokenomics/tokenomics/tokenomics/eval/gate.py` for v3 parameter sets, its margin in the parameters file, the report and recompute; v1 / v2 verdicts unchanged. Verify: `cd /srv/research/tokenomics/tokenomics && ../.venv/bin/python -m pytest -q tests/test_gate.py` passes
   - Resources: ≤ 1 core, ≤ 1.5 GB
 
-**6.1 and 7.1: released by the user's decisions of 2026-12-01 (standard screen, stop 47.3 vCPU-h); 7.1 waits for task 14.4, a full suite on it and the director's Z.**
+**6.1 done (EXP-0148). 7.1 is held: design.md R9 replaces its world set (the user's decision of 2026-12-01, "Трудные миры решают").**
+
+## 15. Hard worlds decide (revision of 2026-12-01, design.md R9)
+
+- [ ] 15.1 [code][local] Design.md R9: the statuses `gate` / `guard` / `reserve` in the registry; a pre-screen mode that draws candidates per family, size and regime, plays the two selection members on selection seeds and writes a locked selection (file and hash); the v3 draft rebuilt from a selection; the no-regression clause on guard worlds with its margin G in the parameters file; the headroom check on gate families only; v1 / v2 files and verdicts byte-identical. The count table and its cost in `/srv/research/tokenomics/openspec/changes/add-gate-v3/notes/15.1.md` before drafting; a horizon-12 dry run of the pre-screen and of a screen on its selection. Verify: `cd /srv/research/tokenomics/tokenomics && ../.venv/bin/python -m pytest -q tests/test_gate.py tests/test_gate_screen.py tests/test_registry_v3.py` passes and every pin check passes
+  - Resources: ≤ 1 core, ≤ 1.5 GB
+- [ ] 15.2 [experiment][remote:ccx53] On one worker: the full suite, the pre-screen (development and sealed candidates, roster members only), then the pilot again with EXP-0148's roster on the selected development worlds. Report per cell: candidates drawn and kept, the best member's fill, the perfect-fill ratio against the margins, the full-order shares and the clause at Z = 0.95, the replicate noise of units on guard worlds (for G), deaths, cost and the re-sized 7.1. Verify: exit markers 0, no contract failure, the selection's hash recorded, the worker destroyed
+  - Resources: the largest dedicated x86 type that creates; estimate from `notes/15.1.md`, stop 1.5 × it, reported to the director before launch if above 40 vCPU-h
 
 ## Workflow follow-up
 
