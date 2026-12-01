@@ -2474,3 +2474,36 @@ counts with one X / Y for the whole set.
   as derived.
 - **Only one family is affected and its worlds are alike:** look at that family's selection first (DIAGNOSTICS 47
   for a hollow hindsight baseline).
+
+## 49. A sized run hits its hard stop while most of its jobs are done, and few rows land
+
+_Added 2026-12-01 (rebuild-learned-stack 2.2, EXP-0156 attempt 1)._
+
+**Problem in plain English.**
+- A run is sized from a timing step that plays a few sample jobs. If the sample leaves out the kind of job that
+  costs most, the stop (1.5 × the estimate) is too short, and the run is killed while the expensive jobs are still
+  solving.
+- If the driver writes rows in submission order (`ProcessPoolExecutor.map`), every finished job queued behind an
+  unfinished one is lost when the run is killed, even when its own work (for example a saved trace) is complete.
+- From the outside the two look like one symptom, "jobs ran 25× slower than timed". So does a third cause:
+  oversubscribed threads (a library starting its own pool in every worker process, DIAGNOSTICS 9).
+
+**Check.**
+- Compare the timestamps of what each job writes when it ends (traces, per-job files) with the rows written.
+  Finished jobs with no row = ordered writing.
+- List which worlds or families the timing step played, against the run's job list by family and size. Then find
+  the jobs that never finished.
+- For thread oversubscription: one job alone and two at once, on the VM, recording the peak thread count per
+  process (`/proc/self/status` Threads) and the seconds.
+
+**Outcome branches.**
+- **Finished jobs without rows, and the unfinished jobs all belong to one family the timing never played** (seen
+  in EXP-0156): every job of the 12-producer size finished in 23–95 s, but its rows waited behind the `ws_wide`
+  jobs at 42 producers. Those ran more than 510 s each, against 196 s timed on a `ws_loaded` world. Write rows as
+  jobs finish (`as_completed`, or the order key in the row); time one world per family and size under the run's
+  parallel load; play the deciding size first.
+- **Thread counts above 1 plus the job's own, and two-at-once slower than alone:** pin the library's threads
+  (DIAGNOSTICS 9). Not this case: scipy's `linprog(method="highs-ipm")` ran single-threaded (peak 2 threads, the
+  main thread and the poller). One `ws_loaded` 12-producer chain took 35.0 s alone and 35.4 / 35.5 s two at once
+  on the 2-vCPU VM.
+- **Neither:** look at memory (RSS against the box's RAM, swap) and at the job mix per worker.
