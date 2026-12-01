@@ -146,9 +146,14 @@ def test_supply_observer_runs_with_buyahead(tmp_path: Path) -> None:
                             exp0057_episodes="e.csv", dry_run=True)
 
 
+# The buy-ahead planners among the extra producers: every entry but the wrappers built on one (`k5_rf5x`, ADR-0071,
+# add-gate-v3 R10 ruling 1: a planner's action with the expansion toggle forced on; it records no k of its own).
+BUYAHEAD_ENTRIES = {n: p for n, p in b.EXTRA_PRODUCING.items() if n != b.K5_RF5X}
+
+
 def test_registered_k_values() -> None:  # buy-ahead entries without the rf parts
     """Task 7.20: the registered buy-ahead producers and their k."""
-    assert {n: p.ahead_cycles for n, p in b.EXTRA_PRODUCING.items()
+    assert {n: p.ahead_cycles for n, p in BUYAHEAD_ENTRIES.items()
             if not hasattr(p, "rf_parts")} == {
         "entity_planner_buyahead": 1, "entity_planner_buyahead_k2": 2,
         "entity_planner_buyahead_k3": 3, "entity_planner_buyahead_k4": 4}
@@ -242,7 +247,7 @@ def test_rf_all_parts_off_is_k4_on_an_episode() -> None:
 
 
 def test_rf_registered_entries() -> None:
-    parts = {n: (p.ahead_cycles, p.rf_parts) for n, p in b.EXTRA_PRODUCING.items()
+    parts = {n: (p.ahead_cycles, p.rf_parts) for n, p in BUYAHEAD_ENTRIES.items()
              if hasattr(p, "rf_parts")}
     assert parts == {"entity_planner_buyahead_k4_rf": (4, (True, True, True)),
                      "entity_planner_buyahead_k4_rf1": (4, (True, False, False)),
