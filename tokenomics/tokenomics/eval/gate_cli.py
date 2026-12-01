@@ -154,6 +154,7 @@ from .roster import (
     RANDOM_POLICY,
     PILOT_V3_NAME,
     ROSTER_V2,
+    WAVE2_ALWAYS_R9,
     WAVE2_ALWAYS_R10,
     WAVE2_PRODUCING,
     DevRow,
@@ -1599,7 +1600,8 @@ def plan_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow], *,
     keep1, keep2 = _wave_split(scope)
     if extra and not scope.guard_worlds():
         raise ValueError("an extra wave-2 list belongs to the screen by size (a registry with guard worlds)")
-    base = tuple(m for m in WAVE2_ALWAYS_R10 if m in set(roster.member_ids))
+    r10_only = tuple(m for m in WAVE2_ALWAYS_R10 if m not in WAVE2_ALWAYS_R9)  # skipped when the roster lacks them
+    base = WAVE2_ALWAYS_R9 + tuple(m for m in r10_only if m in set(roster.member_ids))  # an R9 member is never skipped
     always = (base + tuple(m for m in extra if m not in base)) if scope.guard_worlds() else ()
     scope1 = _sub_registry(scope, keep1)
     scope2 = _sub_registry(scope, keep2)

@@ -648,7 +648,9 @@ def run(out: Path, *, workers: int, horizon: int = 100, source_commit: str | Non
     spec_path = out / "spec.json"
     old = json.loads(spec_path.read_text()) if spec_path.exists() else None
     if old is not None and old.get("pins") != pins:
-        raise ValueError(f"{out} holds a pre-screen with other pins; refusing to resume")
+        other = rule_of(old.get("pins") or {})
+        hint = f" (it was run under keep rule {other!r}; pass --rule {other} to resume it)" if other != rule else ""
+        raise ValueError(f"{out} holds a pre-screen with other pins{hint}; refusing to resume")
     if (out / "episodes.csv").exists() and old is None:
         raise ValueError(f"{out}/episodes.csv exists without spec.json; refusing to resume")
     lock = out / LOCK_FILE

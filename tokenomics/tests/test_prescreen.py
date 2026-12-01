@@ -694,3 +694,38 @@ def test_a_staged_drop_names_the_members_played_and_plays_no_more(tmp_path: Path
         [d for d in p.draws("development", "ws_loaded", 12, "calm") if d.candidate is not None]) - rep["read"]
     r9 = _run(tmp_path / "r9", lambda w, k, m: BY_K.get(k, (0.8, False)))
     assert "evaluation" not in json.loads((tmp_path / "r9" / p.LOCK_FILE).read_text()) and "keep_rule" not in r9["pins"]
+
+
+def test_a_roster_missing_a_k5_rf5_selection_member_is_still_refused(tmp_path: Path) -> None:
+    """dbd2cedd review 1: only the R10 additions are skipped when absent; a roster without a `WAVE2_ALWAYS_R9` member
+    is refused as before."""
+    from tokenomics.eval.gate_cli import run_screen
+    from tokenomics.eval.roster import Roster, RosterMember, contract_for, is_stochastic
+
+    _run(tmp_path / "x", lambda w, k, m: BY_K.get(k, (0.8, False)))
+    p.write_draft(tmp_path / "x" / p.SELECTION_FILE, tmp_path / "d.json", allow_dry_run=True)
+    reg = load_registry(tmp_path / "d.json")
+    pairs = (("entity_planner", "round_robin"), (p.K5, "makeable_split"))  # k5_rf5 x MWW missing
+    roster = Roster(name="roster-v3-test", replicates=2, members=tuple(
+        RosterMember(a, o, contract_for(a, o), is_stochastic(a, o)) for a, o in pairs))
+
+    def run(job: dict) -> dict[str, str]:
+        row = row_to_dict(EpisodeRow(
+            world=job["world"], size=job["size"], regime=job["regime"], episode=job["episode"],
+            subject=job["subject"], replicate=job["replicate"], units=50.0, dead=False,
+            demand_digest=f"d-{job['world']}-{job['episode']}", r_start=1.0, r_end=0.9,
+            consumer_fill_rate={"c0": 0.5}, ordered_units=200.0, fulfilled_units=50.0))
+        return {**row, **{c: job[c] for c in ("fund_mechanism", "partial_delivery") if c in job}}
+
+    with pytest.raises(ValueError, match="not in roster"):
+        run_screen(out_dir=tmp_path / "screen", horizon=12, workers=1, registry=reg, roster=roster, dry_run=True,
+                   member_waves="v3", worlds_per_family=1, episodes_per_world=1, run_job_fn=run, log=lambda s: None)
+
+
+def test_resuming_under_another_keep_rule_names_it(tmp_path: Path) -> None:
+    """dbd2cedd review 2: an r9 directory resumed without --rule r9 is refused naming the rule it was run under."""
+    out = tmp_path / "r9"
+    _run(out, lambda w, k, m: BY_K.get(k, (0.8, False)))
+    with pytest.raises(ValueError, match="keep rule 'r9'; pass --rule r9"):
+        p.run(out, workers=1, horizon=12, dry_run=True, splits=["development"], sizes=[12], regimes=["calm"], scale=8,
+              rule="r10", run_job_fn=_stub(lambda w, k, m: (0.8, False)), log=lambda s: None)
