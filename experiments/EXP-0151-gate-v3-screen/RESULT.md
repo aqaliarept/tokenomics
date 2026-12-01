@@ -59,6 +59,11 @@ episode each, not a reading.
 The user is being asked whether stock is free, guarded or costly. A measured version of the ablation is prepared as a
 diagnostic driver and waits for the director's launch.
 
+**Since then (2026-12-01):** the user answered that held stock is free: it is reported, never guarded
+(`/srv/research/tokenomics/docs/adr/0071-held-stock-is-free.md`; add-gate-v3 design.md R10). The measured ablation runs
+as add-gate-v3 task 16.1 (`/srv/research/tokenomics/experiments/EXP-0152-gate-v3-expansion/`). The probe above stays as
+it ran.
+
 <!-- DIRECTOR ADDENDUM: reserved for the director's addendum (the ablation, the user's answer on stock, the ruling on
 7.1). The implementer does not edit below this line. -->
 
