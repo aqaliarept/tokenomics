@@ -35,7 +35,7 @@ under `k5_rf5x`. None died and none fell below the 0.50 fill floor. Once the sto
 `ws_loaded` worlds are not hard. EXP-0153 saw the same thing in the gate's pre-screen: a keep rate of 0.03 in sealed
 `ws_loaded` 12 shocked. The director's ruling 19 (b672478e) keeps V as locked, without widening.
 
-### The ceiling read (phase B, stopped)
+### The ceiling read, attempt 1 (phase B, stopped)
 
 - Timing: 17:26:59 to 17:30:17. One world per size was timed. The estimate came to 3.03 vCPU-h, and the size step
   passed.
@@ -57,7 +57,19 @@ under `k5_rf5x`. None died and none fell below the 0.50 fill floor. Once the sto
      saved under `artifacts/ceiling/traces/`.
    - None of their rows was written, because they waited behind the unfinished 42-producer jobs. `rows.jsonl` holds
      only the 6 rows of the two `ws_loaded` 42 worlds.
-3. **Found on the way, not a cause of the stop: 2.2 reads no `sparse_wide` world.**
+3. **Not the cause: thread oversubscription** (checked on the research VM, 2026-12-01).
+   - The hypothesis was that HiGHS starts its own thread pool in each of the 32 worker processes and they thrash the
+     box (DIAGNOSTICS 9).
+   - The chain of `ws_loaded-12-calm-003` × `makeable_split`, re-solved from its trace, took 35.0 s alone. Two copies
+     run side by side took 35.4 s and 35.5 s.
+   - Every process peaked at 2 threads: the main thread and the measuring poller. `linprog(method="highs-ipm")` runs
+     single-threaded.
+   - The values equal the recorded timing row, except `C_all` in its last bit (…528 on the VM's EPYC-Rome against
+     …529 on the ccx53's EPYC-Milan).
+   - The 12-producer jobs were not slowed. `play_job` saves a trace only after the chain is solved, and those traces
+     were written 23–95 s into the run.
+
+4. **Found on the way, not a cause of the stop: 2.2 reads no `sparse_wide` world.**
    - `plan_ceiling_read._entries` drops every `sparse_wide` world, and all of V's standard draws are `sparse_wide`.
    - So at 12 producers 2.2 reads only the 16 `ws_loaded` calm worlds and has no shocked world at all.
    - Its only shocked worlds would be `ws_wide` 42 shocked (2 worlds), at a size that is reported, not deciding.
