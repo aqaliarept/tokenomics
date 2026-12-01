@@ -100,6 +100,8 @@ NEVER_ARGMAX_TWO_WAVE_TEXT = (
     "evidence."
 )
 WAVE2_PRODUCING = PILOT_PRODUCING  # every entity_planner member runs in wave 2 (D3 step 2)
+# add-gate-v3 R9 ruling 17: under the screen in two waves by size, both k5_rf5 selection members are always in W2
+WAVE2_ALWAYS_R9 = ("entity_planner_buyahead_k5_rf5/makeable_split", "entity_planner_buyahead_k5_rf5/makeable_weighted_whole")
 NEVER_ARGMAX_TEXT = (
     "Drop a member that is never the per-episode argmax on any development episode at any "
     "measured economy size. Every member attaining an episode's max value counts as its argmax "
@@ -561,18 +563,23 @@ def _check_wave_rows(rows: Collection[DevRow], members: set[str], what: str
     return by_ep
 
 
-def wave2_members(roster: Roster, wave1_rows: Collection[DevRow]) -> tuple[str, ...]:
+def wave2_members(roster: Roster, wave1_rows: Collection[DevRow],
+                  always: Collection[str] = ()) -> tuple[str, ...]:
     """W2 (add-gate-v3 D3 step 2): the members that are the per-episode argmax on at least one
-    wave-1 episode (every tied member counts), plus every `entity_planner` member, in roster
-    order. `wave1_rows` must already exclude excluded family x size episodes."""
+    wave-1 episode (every tied member counts), plus every `entity_planner` member, plus `always` (R9 ruling 17: both
+    `k5_rf5` selection members under the screen by size), in roster order. `wave1_rows` must already exclude excluded
+    family x size episodes."""
     _check_wave_rows(wave1_rows, set(roster.member_ids), "wave 1")
+    missing = sorted(set(always) - set(roster.member_ids))
+    if missing:
+        raise ValueError(f"wave-2 members {missing} are not in roster {roster.name!r}")
     winners = argmax_winners(wave1_rows)
     return tuple(m.id for m in roster.members
-                 if m.id in winners or m.producing == WAVE2_PRODUCING)
+                 if m.id in winners or m.producing == WAVE2_PRODUCING or m.id in set(always))
 
 
 def prune_two_wave(roster: Roster, wave1_rows: Collection[DevRow],
-                   wave2_rows: Collection[DevRow], w2: Collection[str]) -> Roster:
+                   wave2_rows: Collection[DevRow], w2: Collection[str], always: Collection[str] = ()) -> Roster:
     """`never-argmax-two-wave-v1` (add-gate-v3 D3 step 5; gate-harness "Roster pruning uses
     development evidence only" with its pre-registered member waves): keep a member iff it is in
     W2 and is the per-episode argmax on at least one episode of either wave, each episode's argmax
@@ -589,7 +596,7 @@ def prune_two_wave(roster: Roster, wave1_rows: Collection[DevRow],
     if not wave1_rows:
         raise ValueError("no wave-1 development rows to prune on")
     w2 = tuple(w2)
-    if w2 != wave2_members(roster, wave1_rows):
+    if w2 != wave2_members(roster, wave1_rows, always):
         raise ValueError(f"W2 {list(w2)} is not the planned wave-2 member set")
     ep1 = _check_wave_rows(wave1_rows, set(roster.member_ids), "wave 1")
     ep2 = _check_wave_rows(wave2_rows, set(w2), "wave 2") if wave2_rows else {}

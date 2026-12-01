@@ -34,6 +34,7 @@ seed of every pool draw is reserved for training draws (`reserved_seeds`, the so
 Usage (from tokenomics/):
     python -m tokenomics.eval.prescreen --mode run --workers N --source-commit C --out-dir D
     python -m tokenomics.eval.prescreen --mode draft --selection D/selection.json --out worlds_v3_draft.json
+    python -m tokenomics.eval.prescreen --mode widen --workers N --source-commit C --out-dir D   (R9 ruling 16)
 Dry runs (`--dry-run`, never a selection to draft from) allow `--splits --sizes --families --regimes --horizon
 --scale` (gate counts divided by `--scale`, at least 1)."""
 
@@ -199,6 +200,9 @@ class FamilyCell:
     draws: list[Draw]
     decisions: dict[int, dict] = field(default_factory=dict)  # candidate -> judge()
     budget_target: int = -1  # the largest gate target the family has held (a donor's budget never shrinks)
+    base_budget: int | None = None  # a widening (ruling 16): the locked selection's budget, frozen
+    extra: int = 0  # a widening: another 4 × (gates + reserves) candidates for a thin cell
+    greedy: bool = False  # a widening plays a thin cell's whole remaining budget in one wave (wall time only)
 
     def __post_init__(self) -> None:
         self.budget_target = max(self.budget_target, self.target)
@@ -209,7 +213,8 @@ class FamilyCell:
 
     @property
     def budget(self) -> int:
-        return BUDGET_FACTOR * (self.budget_target + R9_RESERVES)
+        base = BUDGET_FACTOR * (self.budget_target + R9_RESERVES) if self.base_budget is None else self.base_budget
+        return base + self.extra
 
     def prefix(self) -> list[Draw]:
         """The candidates decided in draw order up to the first undecided one."""
@@ -240,8 +245,8 @@ class FamilyCell:
             return []
         need = self.target + R9_RESERVES - len(self.kept())
         start = len(self.prefix())
-        return [d for d in self.candidates[start:self.budget] if d.candidate not in self.decisions][
-            :max(2 * need, MIN_BATCH)]
+        todo = [d for d in self.candidates[start:self.budget] if d.candidate not in self.decisions]
+        return todo if self.greedy else todo[:max(2 * need, MIN_BATCH)]
 
     def used(self) -> list[Draw]:
         """The candidates the fill read: up to the one that filled the cell, else the whole decided budget."""
@@ -313,7 +318,7 @@ def selection_doc(groups: list[list[FamilyCell]], pins: Mapping) -> dict:
                 "out_of_band": sum(d.candidate is None for d in c.draws if last is not None and d.index <= last),
                 "choices_kept": {ch: sum(d.choice == ch for d in gates) for ch in sorted({d.choice for d in gates})},
                 "trimmed": 0, "short": False,
-            })
+            } | ({"widened_by": c.extra} if c.extra else {}))
     short = trim_to_ratio(cells)
     return {"format": FORMAT, "pins": dict(pins), "cells": cells, "short": short}
 
@@ -376,6 +381,60 @@ def sha256_bytes(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
+def _play(out: Path, spec: dict, groups: list[list[FamilyCell]], roster: Roster, horizon: int, workers: int,
+          run_job_fn: Callable[[dict], dict[str, str]], log: Callable[[str], None], *, rebalancing: bool) -> int:
+    """Play the cells' candidates in waves until every cell is decided, from the rows on disk (a rerun resumes).
+    Returns the waves played, or -1 on a contract failure (the spec is marked invalid). A widening never rebalances:
+    its targets are the locked selection's (ruling 16)."""
+    from . import gate_cli as g
+
+    episodes = out / "episodes.csv"
+    init = (horizon, None, None)
+    wave = 0
+    while True:
+        rows = g.read_rows(episodes) if episodes.exists() and episodes.stat().st_size else []
+        by_cand: dict[str, list[EpisodeRow]] = {}
+        for r in rows:
+            by_cand.setdefault(r.world, []).append(r)
+        want = sum(roster.replicates_for(m) for m in roster.members)
+        changed = True
+        while changed:  # decide every candidate whose rows are complete, then pass shortfalls on (ruling 5)
+            for group in groups:
+                for c in group:
+                    for d in c.candidates:
+                        cid = candidate_id(c.split, c.family, c.size, c.regime, d.candidate)  # type: ignore[arg-type]
+                        rs = by_cand.get(cid, [])
+                        if d.candidate not in c.decisions and len(rs) == want * R9_SELECTION_EPISODES:
+                            c.decisions[d.candidate] = judge(rs, c.regime)  # type: ignore[index]
+            changed = rebalancing and any(rebalance(group) for group in groups if all(c.done() for c in group))
+        batch = [(c, d) for group in groups for c in group for d in c.next_batch()]
+        if not batch:
+            return wave
+        wave += 1
+        jobs = [j for c, d in batch for j in g.build_jobs([candidate_entry(c.split, c.family, c.size, c.regime, d)],
+                                                           roster, None)]
+        keys = {g.job_key(j["world"], j["episode"], j["subject"], j["replicate"]) for j in jobs}
+        log(f"[prescreen] wave {wave}: {len(batch)} candidates, {len(jobs)} jobs")
+        g._execute(out, spec, rows, jobs, keys, workers, init, run_job_fn, log)
+        failures = g.read_failures(out)
+        if failures:
+            spec["status"] = g.INVALID
+            spec["result"] = {"status": g.INVALID, "contract_failures": len(failures)}
+            g._write_spec(out, spec)
+            log(f"[prescreen] {len(failures)} contract failure(s): invalid")
+            return -1
+
+
+def _shortfalls(doc: dict) -> list[str]:
+    short = [f"{c['split']}/{c['family']}/{c['size']}/{c['regime']}: {c['short_gates']} gate(s), "
+             f"{c['short_reserves']} reserve(s) short" for c in doc["cells"]
+             if c["short_gates"] or c["short_reserves"]]
+    short += [f"{c['split']}/{c['size']}/calm SHORT (ruling 11): kept {c['kept']} of {c['count']}" for c in doc["short"]]
+    short += [f"{c['split']}/{c['family']}/{c['size']}/shocked: {c['trimmed']} gate(s) trimmed to reserves (ruling 11)"
+              for c in doc["cells"] if c["trimmed"]]
+    return short
+
+
 def run(out: Path, *, workers: int, horizon: int = 100, source_commit: str | None = None, dry_run: bool = False,
         splits: Sequence[str] = SPLITS, sizes: Sequence[int] = SIZES, families: Sequence[str] | None = None,
         regimes: Sequence[str] = REGIMES, scale: int = 1,
@@ -415,41 +474,9 @@ def run(out: Path, *, workers: int, horizon: int = 100, source_commit: str | Non
     g._write_spec(out, spec)
     g.ensure_failures_file(out)
     groups = plan_cells(splits, sizes, families, regimes, scale)
-    episodes = out / "episodes.csv"
-    init = (horizon, None, None)
-    wave = 0
-    while True:
-        rows = g.read_rows(episodes) if episodes.exists() and episodes.stat().st_size else []
-        by_cand: dict[str, list[EpisodeRow]] = {}
-        for r in rows:
-            by_cand.setdefault(r.world, []).append(r)
-        want = sum(roster.replicates_for(m) for m in roster.members)
-        changed = True
-        while changed:  # decide every candidate whose rows are complete, then pass shortfalls on (ruling 5)
-            for group in groups:
-                for c in group:
-                    for d in c.candidates:
-                        cid = candidate_id(c.split, c.family, c.size, c.regime, d.candidate)  # type: ignore[arg-type]
-                        rs = by_cand.get(cid, [])
-                        if d.candidate not in c.decisions and len(rs) == want * R9_SELECTION_EPISODES:
-                            c.decisions[d.candidate] = judge(rs, c.regime)  # type: ignore[index]
-            changed = any(rebalance(group) for group in groups if all(c.done() for c in group))
-        batch = [(c, d) for group in groups for c in group for d in c.next_batch()]
-        if not batch:
-            break
-        wave += 1
-        jobs = [j for c, d in batch for j in g.build_jobs([candidate_entry(c.split, c.family, c.size, c.regime, d)],
-                                                           roster, None)]
-        keys = {g.job_key(j["world"], j["episode"], j["subject"], j["replicate"]) for j in jobs}
-        log(f"[prescreen] wave {wave}: {len(batch)} candidates, {len(jobs)} jobs")
-        g._execute(out, spec, rows, jobs, keys, workers, init, run_job_fn, log)
-        failures = g.read_failures(out)
-        if failures:
-            spec["status"] = g.INVALID
-            spec["result"] = {"status": g.INVALID, "contract_failures": len(failures)}
-            g._write_spec(out, spec)
-            log(f"[prescreen] {len(failures)} contract failure(s): invalid")
-            return 2
+    wave = _play(out, spec, groups, roster, horizon, workers, run_job_fn, log, rebalancing=True)
+    if wave < 0:
+        return 2
     doc = selection_doc(groups, pins)
     text = (json.dumps(doc, indent=1, sort_keys=True) + "\n").encode()
     digest = sha256_bytes(text)
@@ -466,17 +493,92 @@ def run(out: Path, *, workers: int, horizon: int = 100, source_commit: str | Non
                                    "locked_at": datetime.now(timezone.utc).isoformat()}, indent=1) + "\n")
         tmp.replace(lock)
     write_candidates(out / CANDIDATES_FILE, groups)
-    short = [f"{c['split']}/{c['family']}/{c['size']}/{c['regime']}: {c['short_gates']} gate(s), "
-             f"{c['short_reserves']} reserve(s) short" for c in doc["cells"]
-             if c["short_gates"] or c["short_reserves"]]
-    short += [f"{c['split']}/{c['size']}/calm SHORT (ruling 11): kept {c['kept']} of {c['count']}" for c in doc["short"]]
-    short += [f"{c['split']}/{c['family']}/{c['size']}/shocked: {c['trimmed']} gate(s) trimmed to reserves (ruling 11)"
-              for c in doc["cells"] if c["trimmed"]]
+    short = _shortfalls(doc)
     spec["status"] = "complete"
     spec["result"] = {"selection_sha256": digest, "waves": wave, "short": short,
                       "note": "dry run: not a selection to draft from" if dry_run else ""}
     g._write_spec(out, spec)
     log(f"[prescreen] selection {digest} locked; short cells: {short or 'none'}")
+    return 0
+
+
+def widen(out: Path, *, workers: int, source_commit: str | None = None,
+          run_job_fn: Callable[[dict], dict[str, str]] | None = None, log: Callable[[str], None] = print) -> int:
+    """R9 ruling 16: widen the thin cells of a locked selection by ruling 11's mechanism. A cell is thin when it is
+    short of gate worlds or holds fewer than `R9_RESERVES` reserves; it continues its own candidate stream in draw
+    order with another 4 × (gates + reserves) candidates on top of its budget. Every cell's gate target is the locked
+    selection's (no rebalancing), so every world already kept stays kept (checked; a widening that would drop one is
+    refused). The lock is extended, not replaced: the first selection is kept as `selection_<sha12>.json` and the new
+    lock names its sha256 under `extends`. One widening per selection (a lock that already extends one is refused);
+    an interrupted widening resumes from the rows. A cell still short is reported, never forced. 0 = locked, 2 =
+    invalid or refused."""
+    from . import gate_cli as g
+    from .provenance import source_fingerprint
+
+    spec = json.loads((out / "spec.json").read_text())
+    pins = spec["pins"]
+    old_doc, old_sha = load_selection(out / SELECTION_FILE)
+    lock_path = out / LOCK_FILE
+    old_lock = json.loads(lock_path.read_text())
+    if old_lock.get("extends"):
+        raise ValueError(f"{lock_path} already extends {old_lock['extends'][0]['selection_sha256'][:12]}; one "
+                         "widening per selection (ruling 16)")
+    if not pins["dry_run"] and (not source_commit or len(source_commit) != 40):
+        raise ValueError("a real widening needs a 40-hex --source-commit")
+    run_job_fn = run_job_fn or g.run_job
+    roster = selection_roster()
+    groups = plan_cells(pins["splits"], pins["sizes"], pins["families"] or None, pins["regimes"], pins["scale"])
+    locked = {(c["split"], c["family"], c["size"], c["regime"]): c for c in old_doc["cells"]}
+    widened = []
+    for group in groups:
+        for c in group:
+            o = locked[(c.split, c.family, c.size, c.regime)]
+            c.target, c.base_budget = o["target_gates"], o["budget"]
+            c.budget_target = max(c.budget_target, c.target)
+            if o["short_gates"] or len(o["reserves"]) < R9_RESERVES:
+                c.extra = BUDGET_FACTOR * (c.target + R9_RESERVES)
+                c.greedy = True
+                widened.append(f"{c.split}/{c.family}/{c.size}/{c.regime} +{c.extra}")
+    source = source_fingerprint(source_commit or None)
+    spec.setdefault("widenings", [])
+    if not spec["widenings"] or spec["widenings"][-1].get("extends") != old_sha:
+        spec["widenings"].append({"extends": old_sha, "source": {"tree_sha256": source["tree_sha256"],
+                                                                 "commit": source["commit"]},
+                                  "cells": widened, "started": datetime.now(timezone.utc).isoformat()})
+    spec["status"] = "widening"
+    g._write_spec(out, spec)
+    log(f"[prescreen] widening {len(widened)} thin cell(s): {widened}")
+    waves = _play(out, spec, groups, roster, pins["horizon"], workers, run_job_fn, log, rebalancing=False)
+    if waves < 0:
+        return 2
+    doc = selection_doc(groups, pins) | {"extends": old_sha}
+    key = lambda c, x: (c["split"], c["family"], c["size"], c["regime"], x["candidate"])  # noqa: E731
+    before = {key(c, x) for c in old_doc["cells"] for x in c["gates"] + c["reserves"]}
+    after = {key(c, x) for c in doc["cells"] for x in c["gates"] + c["reserves"]}
+    if not before <= after:
+        raise ValueError(f"the widening would drop kept worlds {sorted(before - after)[:3]}; refusing (ruling 16)")
+    text = (json.dumps(doc, indent=1, sort_keys=True) + "\n").encode()
+    digest = sha256_bytes(text)
+    keep = out / f"selection_{old_sha[:12]}.json"
+    if not keep.exists():
+        keep.write_bytes((out / SELECTION_FILE).read_bytes())
+    sel_tmp = out / (SELECTION_FILE + ".tmp")
+    sel_tmp.write_bytes(text)
+    sel_tmp.replace(out / SELECTION_FILE)
+    tmp = lock_path.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"format": FORMAT, "selection_sha256": digest, "dry_run": pins["dry_run"],
+                               "extends": [{"selection_sha256": old_sha, "file": keep.name,
+                                            "locked_at": old_lock.get("locked_at")}],
+                               "locked_at": datetime.now(timezone.utc).isoformat()}, indent=1) + "\n")
+    tmp.replace(lock_path)
+    write_candidates(out / CANDIDATES_FILE, groups)
+    short = _shortfalls(doc)
+    spec["status"] = "complete"
+    spec["widenings"][-1] |= {"selection_sha256": digest, "waves": waves, "short": short}
+    spec["result"] = {"selection_sha256": digest, "extends": old_sha, "short": short,
+                      "note": "dry run: not a selection to draft from" if pins["dry_run"] else ""}
+    g._write_spec(out, spec)
+    log(f"[prescreen] widened selection {digest} locked (extends {old_sha[:12]}); short: {short or 'none'}")
     return 0
 
 
@@ -490,6 +592,9 @@ def load_selection(path: Path) -> tuple[dict, str]:
     lock = json.loads(lock_path.read_text())
     if lock.get("selection_sha256") != digest:
         raise ValueError(f"{path}: sha256 {digest} is not the locked {lock.get('selection_sha256')}")
+    for prev in lock.get("extends", []):  # a widened lock names the selection it extends (ruling 16)
+        if sha256_bytes((path.parent / prev["file"]).read_bytes()) != prev["selection_sha256"]:
+            raise ValueError(f"{prev['file']}: not the extended selection {prev['selection_sha256'][:12]}")
     return json.loads(text), digest
 
 
@@ -514,7 +619,7 @@ def _exit_marker(out: Path | None, mode: str, code: int, error: str = "") -> Non
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
-    ap.add_argument("--mode", choices=("run", "draft"), default="run")
+    ap.add_argument("--mode", choices=("run", "draft", "widen"), default="run")
     ap.add_argument("--out-dir", help="run: the pre-screen directory")
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--horizon", type=int, default=100)
@@ -541,6 +646,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not a.out_dir:
         ap.error("--mode run needs --out-dir")
     out = Path(a.out_dir)
+    if a.mode == "widen":
+        try:
+            code = widen(out, workers=a.workers, source_commit=a.source_commit)
+        except ValueError as exc:
+            print(f"[prescreen] refused: {exc}", file=sys.stderr)
+            _exit_marker(out, "widen", 2, str(exc))
+            return 2
+        except Exception:  # noqa: BLE001 - the watchdog needs a marker
+            _exit_marker(out, "widen", 1, traceback.format_exc()[-2000:])
+            raise
+        _exit_marker(out, "widen", code)
+        return code
     try:
         code = run(out, workers=a.workers, horizon=a.horizon, source_commit=a.source_commit, dry_run=a.dry_run,
                    splits=a.splits.split(","), sizes=[int(x) for x in a.sizes.split(",")],

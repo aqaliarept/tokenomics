@@ -283,3 +283,119 @@ def test_reuse_rows_is_refused_on_a_registry_with_guard_worlds(tmp_path: Path) -
                         if e.region is None))
     with pytest.raises(ValueError, match="has guard worlds"):
         _refuse_reuse_under_rules(bare)
+
+
+def _widen(out: Path, fill: Fill) -> int:
+    return p.widen(out, workers=1, run_job_fn=_stub(fill), log=lambda s: None)
+
+
+def test_a_widening_keeps_every_kept_world_and_extends_the_lock(tmp_path: Path) -> None:
+    """Ruling 16: at scale 8 the 12-producer calm cell wants 2 gates + 2 reserves within 16 candidates; only
+    candidate 3 passes there, so it is short. The widening plays another 4 × 4 = 16 from the same stream (candidates
+    16..), keeps candidate 3 as a gate, fills the cell, keeps the first selection beside the new one and extends the
+    lock; a second widening is refused."""
+    out = tmp_path / "w"
+    fill = lambda w, k, m: (0.8, False) if k == 3 or k >= 16 else (0.3, False)  # noqa: E731
+    first = _run(out, fill)
+    old = json.loads((out / p.LOCK_FILE).read_text())["selection_sha256"]
+    c, = first["cells"]
+    assert [x["candidate"] for x in c["gates"]] == [3] and c["reserves"] == [] and c["candidates_used"] == 16
+    assert _widen(out, fill) == 0
+    lock = json.loads((out / p.LOCK_FILE).read_text())
+    assert lock["extends"][0]["selection_sha256"] == old and (out / f"selection_{old[:12]}.json").exists()
+    doc, sha = p.load_selection(out / p.SELECTION_FILE)
+    c, = doc["cells"]
+    assert sha == lock["selection_sha256"] != old and doc["extends"] == old
+    assert [x["candidate"] for x in c["gates"]] == [3, 16] and [x["candidate"] for x in c["reserves"]] == [17, 18]
+    assert c["widened_by"] == 16 and c["short_gates"] == c["short_reserves"] == 0
+    spec = json.loads((out / "spec.json").read_text())
+    assert spec["widenings"][0]["extends"] == old and spec["result"]["short"] == []
+    with pytest.raises(ValueError, match="one widening per selection"):
+        _widen(out, fill)
+    p.write_draft(out / p.SELECTION_FILE, tmp_path / "d.json", allow_dry_run=True)  # the extended lock drafts
+
+
+def test_a_widened_cell_still_short_is_reported(tmp_path: Path) -> None:
+    out = tmp_path / "s"
+    fill = lambda w, k, m: (0.8, False) if k == 3 else (0.3, False)  # noqa: E731
+    _run(out, fill)
+    assert _widen(out, fill) == 0
+    doc, _ = p.load_selection(out / p.SELECTION_FILE)
+    c, = doc["cells"]
+    assert c["candidates_used"] == 32 and [x["candidate"] for x in c["gates"]] == [3]
+    assert (c["short_gates"], c["short_reserves"]) == (1, 2)
+    assert any("1 gate(s), 2 reserve(s) short" in s for s in json.loads((out / "spec.json").read_text())["result"]["short"])
+
+
+def test_wave_two_always_holds_both_k5_members() -> None:
+    """Ruling 17: W2 = the design's rule plus both k5_rf5 selection members, whatever wins in wave 1."""
+    from tokenomics.eval.roster import (WAVE2_ALWAYS_R9, DevRow, Roster, RosterMember, contract_for, is_stochastic,
+                                        wave2_members)
+
+    pairs = (("entity_planner", "round_robin"), ("stock_aware", "proportional"),
+             (p.K5, "makeable_split"), (p.K5, "makeable_weighted_whole"))
+    roster = Roster(name="t", replicates=2, members=tuple(
+        RosterMember(a, o, contract_for(a, o), is_stochastic(a, o)) for a, o in pairs))
+    rows = [DevRow("w", "development", 12, 1, m.id, 100.0 if m.producing == "stock_aware" else 10.0)
+            for m in roster.members]
+    assert wave2_members(roster, rows) == ("entity_planner/round_robin", "stock_aware/proportional")
+    assert set(wave2_members(roster, rows, WAVE2_ALWAYS_R9)) == {
+        "entity_planner/round_robin", "stock_aware/proportional", *WAVE2_ALWAYS_R9}
+
+
+def test_the_r9_screen_runs_in_two_waves_by_size(tmp_path: Path) -> None:
+    """Ruling 17: on a registry with guard worlds, wave 1 plays every 12-producer world (gate and guard) with the whole
+    roster, wave 2 every 42-producer world with W2, which holds both k5_rf5 members although they never win at 12."""
+    from tokenomics.eval.gate_cli import run_screen
+    from tokenomics.eval.roster import Roster, RosterMember, contract_for, is_stochastic
+
+    _run(tmp_path / "x", lambda w, k, m: BY_K.get(k, (0.8, False)))
+    p.write_draft(tmp_path / "x" / p.SELECTION_FILE, tmp_path / "d.json", allow_dry_run=True)
+    reg = load_registry(tmp_path / "d.json")
+    pairs = (("entity_planner", "round_robin"), ("entity_planner", "makeable_split"),
+             ("stock_aware", "proportional"), (p.K5, "makeable_split"), (p.K5, "makeable_weighted_whole"))
+    roster = Roster(name="roster-v3-test", replicates=2, members=tuple(
+        RosterMember(a, o, contract_for(a, o), is_stochastic(a, o)) for a, o in pairs))
+    seen: list[dict] = []
+
+    def run(job: dict) -> dict[str, str]:
+        seen.append(job)
+        u = 100.0 if job["subject"] == "entity_planner/round_robin" else 50.0
+        row = row_to_dict(EpisodeRow(
+            world=job["world"], size=job["size"], regime=job["regime"], episode=job["episode"],
+            subject=job["subject"], replicate=job["replicate"], units=u, dead=False,
+            demand_digest=f"d-{job['world']}-{job['episode']}", r_start=1.0, r_end=0.9,
+            consumer_fill_rate={"c0": 0.5}, ordered_units=200.0, fulfilled_units=u))
+        return {**row, **{c: job[c] for c in ("fund_mechanism", "partial_delivery") if c in job}}
+
+    out = tmp_path / "screen"
+    run_screen(out_dir=out, horizon=12, workers=1, registry=reg, roster=roster, dry_run=True, member_waves="v3",
+               worlds_per_family=1, episodes_per_world=1, run_job_fn=run, log=lambda s: None)
+    waves = json.loads((out / "spec.json").read_text())["member_waves"]
+    assert len(waves) == 2
+    w1, w2 = waves
+    played1, played2 = w1["gate_worlds"] + w1["guard_worlds"], w2["gate_worlds"] + w2.get("guard_worlds", [])
+    assert {reg.entry(w).size for w in played1} == {12} and {reg.entry(w).size for w in played2} == {42}
+    assert w1["gate_worlds"] and w1["guard_worlds"] and w2["guard_worlds"]
+    assert set(w2["members"]) == {"entity_planner/round_robin", "entity_planner/makeable_split",
+                                  f"{p.K5}/makeable_split", f"{p.K5}/makeable_weighted_whole"}
+    assert {j["size"] for j in seen if j["subject"] == "stock_aware/proportional"} == {12}
+
+
+def test_a_shocked_r9_entry_has_a_smoke_form(tmp_path: Path) -> None:
+    """A dry two-wave screen with `shocks-i-smoke` rebuilds every shocked region world as its smoke form; an R9 entry
+    keeps its candidate and selection there, so the registry built from it still validates as R9 (16.x dry run)."""
+    from tokenomics.eval.registry import Registry, smoke_variant
+
+    out = tmp_path / "s"
+    _run(out, lambda w, k, m: BY_K.get(k, (0.8, False)), regimes=["calm", "shocked"])
+    p.write_draft(out / p.SELECTION_FILE, tmp_path / "d.json", allow_dry_run=True)
+    reg = load_registry(tmp_path / "d.json")
+    e = next(e for e in reg.entries if e.family == WS_LOADED and e.regime == "shocked")
+    sm = smoke_variant(e)
+    assert {k: sm.region[k] for k in ("pool", "candidate", "selection")} == \
+        {k: e.region[k] for k in ("pool", "candidate", "selection")}
+    Registry(name=f"{reg.name}-dry-run", seed_ranges=reg.seed_ranges,
+             entries=tuple(sm if x.id == e.id else x for x in reg.entries), saturation_ceiling=reg.saturation_ceiling,
+             shock_profiles=reg.shock_profiles, fund_mechanism=reg.fund_mechanism,
+             partial_delivery=reg.partial_delivery)

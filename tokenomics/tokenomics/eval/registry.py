@@ -1234,7 +1234,7 @@ def smoke_variant(e: WorldEntry) -> WorldEntry:
     record = copy.deepcopy(e.region["record"]) | {
         "shock_window": list(SMOKE_START_WINDOW),
         "config_sha256": config_digest(with_world_rules(point.config(), e.fund_mechanism, e.partial_delivery))}
-    return replace(e, generator=g, region={"pool": e.region["pool"], "record": record})
+    return replace(e, generator=g, region=e.region | {"record": record})  # R9 keeps candidate + selection
 
 
 # --- zero-baseline screening (gate-harness "Zero-baseline screening") ---

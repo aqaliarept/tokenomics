@@ -152,6 +152,7 @@ from .roster import (
     RANDOM_POLICY,
     PILOT_V3_NAME,
     ROSTER_V2,
+    WAVE2_ALWAYS_R9,
     WAVE2_PRODUCING,
     DevRow,
     Roster,
@@ -1532,6 +1533,7 @@ class V3Plan:
     excluded: frozenset[tuple[str, int]]
     stop: str | None
     complete: bool
+    always: tuple[str, ...] = ()  # R9 ruling 17: members always in W2 (the screen by size)
 
     @property
     def jobs(self) -> list[tuple[WorldEntry, Roster]]:
@@ -1565,6 +1567,15 @@ def _size_problem(scope: Registry, excluded: Collection[tuple[str, int]],
     return None
 
 
+def _wave_split(scope: Registry) -> tuple[Callable[[WorldEntry], bool], Callable[[WorldEntry], bool]]:
+    """Which worlds each wave plays: D3 by family (`ws_wide` in wave 2) before R9; by size (12 in wave 1, 42 in
+    wave 2) on a registry with guard worlds (R9 ruling 17)."""
+    if scope.guard_worlds():
+        small = min(GATE_SIZES)
+        return (lambda e: e.size == small), (lambda e: e.size != small)
+    return (lambda e: e.family != WS_WIDE), (lambda e: e.family == WS_WIDE)
+
+
 def plan_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow], *,
             reserves: str = "on-demand", episodes_per_world: int | None = None) -> V3Plan:
     """D3 waves 1-2 decided from the rows alone, deterministically (a resume replays it):
@@ -1572,36 +1583,42 @@ def plan_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow], *,
     sub-waves; headroom per family x size of wave 1 (a failure is excluded; a size with no
     admitted family stops here, before wave 2); W2 = the wave-1 argmax members on admitted
     episodes plus every entity_planner member (`roster.wave2_members`); wave 2 = W2 on `ws_wide`
-    and its reserves; headroom of `ws_wide`; a size with no admitted family stops."""
-    scope1 = _sub_registry(scope, lambda e: e.family != WS_WIDE)
-    scope2 = _sub_registry(scope, lambda e: e.family == WS_WIDE)
+    and its reserves; headroom of `ws_wide`; a size with no admitted family stops.
+
+    R9 ruling 17 (a registry with guard worlds): the waves split by size instead. Wave 1 = every 12-producer world, gate
+    and guard; wave 2 = every 42-producer world, gate and guard, with W2 = the design's rule plus both `k5_rf5`
+    selection members (`WAVE2_ALWAYS_R9`). Headroom stays on gate families; guard families are never excluded."""
+    keep1, keep2 = _wave_split(scope)
+    always = WAVE2_ALWAYS_R9 if scope.guard_worlds() else ()
+    scope1 = _sub_registry(scope, keep1)
+    scope2 = _sub_registry(scope, keep2)
     if scope1 is None:
         raise ValueError("the two-wave screen needs wave-1 development gate worlds")
     wave1 = _wave(scope1, roster, rows, reserves, episodes_per_world)
     assert wave1 is not None
     if not wave1.complete:
-        return V3Plan(wave1, None, None, (), (), frozenset(), None, False)
+        return V3Plan(wave1, None, None, (), (), frozenset(), None, False, always)
     final1, hr1 = _headroom(scope1, wave1, rows)
     excluded = {(h.family, h.size) for h in hr1 if not h.passed}
-    pending = ({(WS_WIDE, e.size) for e in scope2.gate_worlds(DEVELOPMENT)}
+    pending = ({(e.family, e.size) for e in scope2.gate_worlds(DEVELOPMENT)}
                if scope2 is not None else set())
     stop = _size_problem(scope, excluded, pending)
     if stop is not None:
-        return V3Plan(wave1, None, None, hr1, (), frozenset(excluded), stop, True)
+        return V3Plan(wave1, None, None, hr1, (), frozenset(excluded), stop, True, always)
     admitted1 = [w for w, e in final1.items() if (e.family, e.size) not in excluded]
-    w2 = wave2_members(roster, _dev_rows(_rows_by(rows, admitted1, set(roster.member_ids))))
+    w2 = wave2_members(roster, _dev_rows(_rows_by(rows, admitted1, set(roster.member_ids))), always)
     if scope2 is None:
-        return V3Plan(wave1, None, w2, hr1, (), frozenset(excluded), None, True)
+        return V3Plan(wave1, None, w2, hr1, (), frozenset(excluded), None, True, always)
     w2_roster = Roster(name=f"{roster.name}-w2", replicates=roster.replicates,
                        members=tuple(m for m in roster.members if m.id in set(w2)))
     wave2 = _wave(scope2, w2_roster, rows, reserves, episodes_per_world)
     assert wave2 is not None
     if not wave2.complete:
-        return V3Plan(wave1, wave2, w2, hr1, (), frozenset(excluded), None, False)
+        return V3Plan(wave1, wave2, w2, hr1, (), frozenset(excluded), None, False, always)
     _, hr2 = _headroom(scope2, wave2, rows)
     excluded |= {(h.family, h.size) for h in hr2 if not h.passed}
     stop = _size_problem(scope, excluded)
-    return V3Plan(wave1, wave2, w2, hr1, hr2, frozenset(excluded), stop, True)
+    return V3Plan(wave1, wave2, w2, hr1, hr2, frozenset(excluded), stop, True, always)
 
 
 def attainability(scope: Registry, worlds: Mapping[str, tuple[WorldEntry, Roster]],
@@ -1804,9 +1821,9 @@ def screen_outcome_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow
     screened = record_exclusions(screened)
     screened = replace(screened, screened_on=screened_on)
     finals: dict[str, tuple[WorldEntry, Roster]] = {}
+    keep1, keep2 = _wave_split(scope)
     for w in waves:
-        sub = _sub_registry(scope, (lambda e: e.family != WS_WIDE) if w is plan.wave1
-                            else (lambda e: e.family == WS_WIDE))
+        sub = _sub_registry(scope, keep1 if w is plan.wave1 else keep2)
         finals.update({wid: (e, w.roster) for wid, e in _apply(sub, w.plan).items()})  # type: ignore[arg-type]
     admitted = {w: v for w, v in finals.items() if (v[0].family, v[0].size) not in plan.excluded}
     tables: dict[str, object] = {
@@ -1820,7 +1837,7 @@ def screen_outcome_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow
     w2_ids = [w for w, (e, ros) in admitted.items() if ros is not plan.wave1.roster]
     pruned = prune_two_wave(
         roster, _dev_rows(_rows_by(rows, w1_ids, set(roster.member_ids))),
-        _dev_rows(_rows_by(rows, w2_ids, set(plan.w2 or ()))), plan.w2 or ())
+        _dev_rows(_rows_by(rows, w2_ids, set(plan.w2 or ()))), plan.w2 or (), plan.always)
     suffix = "-dry-run" if dry_run else ""
     frozen = replace(freeze_roster(pruned), name=f"roster-v{tag}{suffix}",
                      screened_on=screened_on)
@@ -1936,9 +1953,10 @@ def _v3_wave_summary(plan: V3Plan) -> list[dict[str, object]]:
         if w is None:
             continue
         gate = [e.id for e in w.scheduled if e.status == GATE]
+        guard = [e.id for e in w.scheduled if e.status == GUARD]  # R9; the key is absent before R9
         out.append({"wave": n, "members": list(w.roster.member_ids),
                     "gate_worlds": gate, "reserve_sub_waves": [list(x) for x in w.sub_waves],
-                    "complete": w.complete})
+                    "complete": w.complete} | ({"guard_worlds": guard} if guard else {}))
     return out
 
 
@@ -1987,13 +2005,16 @@ def run_screen_v3(
                          max_worlds=max_worlds)
     if worlds_per_family is not None:  # per family: the first 2N calm and N shocked gate worlds,
         # the gate's 2 : 1 regime ratio, so the dry-run scope keeps "Regimes" (calm >= 2x shocked)
-        seen: dict[tuple[str, str], int] = {}
+        # (R9: per family and size, so the 42-producer guard worlds reach wave 2 of the screen by size)
+        by_size = bool(reg.guard_worlds())
+        seen: dict[tuple, int] = {}
         kept_gate = []
         for e in gate:
             cap = worlds_per_family * (2 if e.regime == "calm" else 1)
-            if seen.get((e.family, e.regime), 0) < cap:
+            k = (e.family, e.size, e.regime) if by_size else (e.family, e.regime)
+            if seen.get(k, 0) < cap:
                 kept_gate.append(e)
-                seen[(e.family, e.regime)] = seen.get((e.family, e.regime), 0) + 1
+                seen[k] = seen.get(k, 0) + 1
         gate = kept_gate
     groups = {e.group for e in gate}
     extra = [e for e in reg.entries

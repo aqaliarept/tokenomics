@@ -771,6 +771,8 @@ def test_the_v3_params_file_carries_z() -> None:
     text = side_effect_params_json_v3({SW: fam}, 0.05, name=V3_NAME, screened_on=ON)
     assert json.loads(text)["full_orders_margin"] == FULL_ORDERS_MARGIN == 0.95
     assert params_from_dict(json.loads(text)).full_orders_margin == 0.95
+    assert json.loads(text)["no_regression_margin"] == 0.98  # G, fixed after EXP-0149 (R9 ruling 14)
+    assert params_from_dict(json.loads(text)).no_regression_margin == 0.98
     d = json.loads(text)
     del d["full_orders_margin"]
     with pytest.raises(ValueError, match="fields"):

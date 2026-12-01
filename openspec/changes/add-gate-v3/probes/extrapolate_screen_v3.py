@@ -157,6 +157,49 @@ def size_run(waves: list, t: Mapping, model: str, red1: int | None, v2_42: int |
     return out
 
 
+def by_size(args: argparse.Namespace) -> int:
+    """R9 ruling 17: the screen in two waves by size on a registry with guard worlds. Wave 1 = the whole draft roster
+    on every 12-producer development world (gate and guard); wave 2 = W2 on every 42-producer one, every episode,
+    reserves not counted. W2 is modelled as D3 did plus both k5_rf5 selection members (`roster.WAVE2_ALWAYS_R9`):
+    base = every entity_planner member + both k5_rf5 members + the two modelled wave-1 winners; upper = every planning
+    producer x every router + the same. Gate worlds are priced from `--timings` (a class probe of the registry's gate
+    worlds), guard worlds from `--guard-timings` (sparse_wide lines only)."""
+    from tokenomics.eval.registry import DEVELOPMENT, SPARSE_WIDE, load_registry
+    from tokenomics.eval.roster import (WAVE2_ALWAYS_R9, Roster, RosterMember, contract_for, is_stochastic,
+                                        load_roster)
+
+    reg = load_registry(args.registry)
+    rule, partial = reg.fund_mechanism, reg.partial_delivery
+    t = dict(load_timings(Path(args.timings), rule, partial))
+    guard = load_timings(Path(args.guard_timings), rule, partial)
+    t.update({k: v for k, v in guard.items() if k[0].split("-")[1] == SPARSE_WIDE})
+    played = list(reg.played_worlds(DEVELOPMENT))
+    small = min(e.size for e in played)
+    draft = load_roster(DRAFTS / "roster_v3_draft.json")
+    extra = tuple(RosterMember(p, o, contract_for(p, o), is_stochastic(p, o))
+                  for p, o in (("stock_aware", "round_robin"), ("stock_aware", "random")))
+    w2 = {"base": Roster(name="w2-base", replicates=draft.replicates, members=tuple(
+              m for m in draft.members if m.producing == "entity_planner" or m.id in WAVE2_ALWAYS_R9) + extra),
+          "upper": Roster(name="w2-upper", replicates=draft.replicates, members=tuple(
+              m for m in draft.members if m.producing in PLANNERS) + extra)}
+    wave1 = [e for e in played if e.size == small]
+    wave2 = [e for e in played if e.size != small]
+    out: dict = {"plan": "by-size (R9 ruling 17)", "registry": reg.version, "rule": rule, "partial_delivery": partial,
+                 "timings": args.timings, "guard_timings": args.guard_timings, "setup_min": SETUP_MIN,
+                 "stop_factor": STOP_FACTOR, "runs": {}}
+    for name, roster in w2.items():
+        waves = [[(wave1, draft)], [(wave2, roster)]]
+        res = {model: size_run(waves, t, model, None) for model in ("class", "upper")}
+        res["waves"] = [[{"worlds": len(w), "gate": sum(e.status == "gate" for e in w),
+                          "guard": sum(e.status == "guard" for e in w), "roster": r.name, "members": len(r.members),
+                          "runs_per_world_episode": sum(r.replicates_for(m) for m in r.members),
+                          "world_episodes": sum(len(e.episode_seeds) for e in w)} for w, r in segments]
+                        for segments in waves]
+        out["runs"][f"by-size-w2{name}"] = res
+    print(json.dumps(out, indent=1, sort_keys=True))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     from tokenomics.eval.registry import DEVELOPMENT, load_registry
     from tokenomics.eval.roster import Roster, RosterMember, contract_for, is_stochastic, load_roster
@@ -166,7 +209,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--timings", help="default: the probe's file for the registry's rules")
     ap.add_argument("--delivery", choices=("registry", "all_or_nothing"), default="registry",
                     help="14.3: estimate under the registry's partial-delivery rule, or all-or-nothing")
+    ap.add_argument("--plan", choices=("d3", "by-size"), default="d3",
+                    help="by-size: R9 ruling 17 (wave 1 = every 12-producer world, wave 2 = every 42-producer one)")
+    ap.add_argument("--guard-timings", help="by-size: the guard (sparse_wide) worlds' class timings, e.g. the re-time's")
     args = ap.parse_args(argv)
+    if args.plan == "by-size":
+        return by_size(args)
     reg = load_registry(args.registry)
     rule = reg.fund_mechanism
     partial = reg.partial_delivery if args.delivery == "registry" else None

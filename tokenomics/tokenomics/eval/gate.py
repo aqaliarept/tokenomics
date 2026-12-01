@@ -81,10 +81,10 @@ MARGIN_CLAUSE = {CALM: CALM_CLAUSE, SHOCKED: SHOCKED_CLAUSE}
 FULL_ORDERS_CLAUSE = "full_orders"
 FULL_ORDERS_MARGIN = 0.95
 # add-gate-v3 R9 (task 15.1): guard worlds (the v2 `sparse_wide` worlds of a v3 registry) are judged by no regression,
-# pooled per size and regime: the candidate's units are at least G times the hindsight baseline's. A clause of v3+
-# parameter sets that carry `no_regression_margin`; G = 0.98 until the director fixes it after task 15.2.
+# per size and regime: the candidate's units are at least G times the hindsight baseline's. A clause of v3+ parameter
+# sets that carry `no_regression_margin`; G = 0.98, fixed after EXP-0149 (R9 ruling 14), written in every v3 file.
 NO_REGRESSION_CLAUSE = "no_regression"
-NO_REGRESSION_MARGIN = 0.98
+NO_REGRESSION_MARGIN = 0.98  # fixed by the director on 2026-12-01 after EXP-0149 (R9 ruling 14)
 # A guard cell decides on the equal-weight mean of its world ratios (as the units clause's `regime_ratio`); the
 # pooled ratio Σ candidate units / Σ hindsight-baseline units is reported beside it, never deciding (R9 ruling 12).
 NO_REGRESSION_AGGREGATIONS = ("world_mean", "pooled_units")
