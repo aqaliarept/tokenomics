@@ -898,6 +898,13 @@ break them. This closes Open Questions 1 to 3 (region weight, region definition,
     selection decides what every later gate read measures, and a second locking step for sealed would cost more than
     the 6 vCPU-h saved.
 
+11. **A short calm cell (ruling of 2026-12-01 on the 2 : 1 calm-to-shocked rule).** When the pre-screen keeps too few
+    calm worlds for the ratio at a split and size, the shocked gate worlds are trimmed to keep it; the trimmed worlds
+    become the first reserves of their cell. The ratio is not waived. A calm cell that keeps fewer than half its
+    count is still drafted with the ratio kept and is flagged `short`; the director then decides whether to widen
+    that cell's pool. A widening continues the same candidate stream in draw order, so every world already kept stays
+    kept and the lock is extended, not replaced.
+
 ### R8. Orders delivered in full are a guard (the user, 2026-12-01; ADR-0069, amendment)
 
 Asked with the tool after EXP-0147's addendum 2 (blind splitting ties whole orders on units and delivers 67 to 68%
