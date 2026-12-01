@@ -2011,3 +2011,23 @@ after the pilot).
   worlds' place in v3 go to the director (design Open Questions 1–3) before the screen (7.1), which also waits for Z.
 - **Cost.** One Hetzner ccx53: suite 3,776 passed; pilot 11.44 vCPU-h (estimate 12.58, stop 18.86); worker life 14.27.
 
+### Which worlds decide under v3? (pre-screen, EXP-0149)
+
+- **Question.** With the v2 worlds saturated (EXP-0148), the user chose "hard worlds decide" (R9): the v2 worlds become
+  guard worlds (no regression) and the deciding worlds are hard-family worlds kept by a pre-screen. Can the pre-screen
+  fill the cells, and do its worlds leave room?
+- **Setup.** Candidates from one stream per split, size and family (`ws_loaded` at 12 and 42, `ws_wide` at 42), played
+  by `k5_rf5` × `makeable_split` (R 1) and × MWW (R 2) on 3 selection seeds; kept when both survive and the better
+  fill is in [0.50, 0.93 calm / 0.88 shocked); then the pilot roster on the kept development worlds. Not an
+  acceptance read.
+- **Result.** 328 candidates played, 84 kept, the selection locked (`acaa60c4…`). The hand-written stacks fill most
+  candidates above the line; development 12-producer shocked keeps 3 of 4 gate worlds, `ws_loaded` 42 passes its
+  shortfall to `ws_wide`, nothing is trimmed. On the kept worlds every units margin is attainable (perfect-fill
+  1.17–1.64) and headroom is 0.81–0.89. The full-order clause fails every `entity_planner` member and `k5_rf5` ×
+  `makeable_split` on 12 shocked (0.886). Replicate noise on the guard worlds is ≤ 1.2% under both no-regression
+  measures, so G = 0.98 sits outside it.
+- **Consequence.** The director fixes G and re-plans 7.1 on the new set (one wave of the draft roster ≈ 123 compute
+  vCPU-h; two waves with a pilot-size W2 on the 42-producer gate worlds ≈ 41, ≈ 26 with the 42-producer guard worlds at
+  one episode).
+- **Cost.** One Hetzner ccx53: suite 3,802 passed; run 21.4 vCPU-h of a 37 stop; worker life 24.6.
+
