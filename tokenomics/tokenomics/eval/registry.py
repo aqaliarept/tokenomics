@@ -105,8 +105,8 @@ DEFAULT_SATURATION_CEILING = 0.95  # D10: headroom ceiling on the hindsight-base
 SPARSE_FANOUT = 2
 CALM_SCHEDULE_LENGTH = 7
 
-# Region draws (add-gate-v3 D2): the choice levels per family (ws_loaded alternates them by slot
-# index within each (split, regime) group, gate worlds first), the Latin-hypercube pool per
+# Region draws (add-gate-v3 D2): the choice levels per family (ws_loaded alternates them by region
+# slot index within each (split, regime) group, gate worlds first), the Latin-hypercube pool per
 # (split, size), the measured-rho acceptance band (lo, hi], and the counts per split.
 REGION_CHOICES = {WS_LOADED: ("dense", "sparse_f4"), WS_WIDE: ("sparse_f14",)}
 REGION_POOL = 128
@@ -971,13 +971,13 @@ def region_entries(split: str, family: str, pool: int = REGION_POOL,
                    partial_delivery: str | None = None) -> tuple[list[WorldEntry], list[dict]]:
     """One region family's entries in one split, and its acceptance rows (D2 "Acceptance filter").
 
-    Slots in a fixed order: regimes in `REGIMES` order, each gate worlds then
-    `RESERVES_PER_GROUP` reserves. `ws_loaded` alternates dense / sparse_f4 by slot index
-    within its (split, regime) group (even = dense); `ws_wide` is sparse_f14. Draws come from
-    `region_sample(gate_v3_stream(split), size, pool)` in index order, each index tried once by
-    the slot that reaches it; a slot takes the first draw whose world (built with the slot's
-    choice and regime) has rho in `RHO_BAND`. Rejections are kept with their rho. A pool too small
-    for every slot is refused, never shrunk. With `fund_mechanism` (registry v3, add-gate-v3 R1) and
+    Region slots (a world's position in its (split, regime) group; the acceptance rows' `slot` column) in a
+    fixed order: regimes in `REGIMES` order, each gate worlds then `RESERVES_PER_GROUP` reserves. `ws_loaded`
+    alternates dense / sparse_f4 by region slot index within its (split, regime) group (even = dense);
+    `ws_wide` is sparse_f14. Draws come from `region_sample(gate_v3_stream(split), size, pool)` in index
+    order, each index tried once by the region slot that reaches it; a region slot takes the first draw whose
+    world (built with the region slot's choice and regime) has rho in `RHO_BAND`. Rejections are kept with their rho. A pool too small
+    for every region slot is refused, never shrunk. With `fund_mechanism` (registry v3, add-gate-v3 R1) and
     `partial_delivery` (R6, ADR-0069) each world record also names the rules it records, and its
     `config_sha256` hashes the world under both (`world_space.config_from_record` applies them); the draws do not
     depend on either."""
@@ -1177,8 +1177,8 @@ def plan_replacements(
     Gate worlds of `splits` are visited in id order. Each one with a zero hindsight baseline
     takes reserves from its (split, family, size, regime) group in reserve-position order,
     skipping zero reserves, until a reserve has a non-zero mean. A reserve with no mean yet goes
-    to `pending` and leaves its slot unresolved. Later slots of the same group keep popping the
-    queue. That is exact: every unresolved slot will consume at least one more reserve, so the
+    to `pending` and leaves its gate world unresolved. Later gate worlds of the same group keep popping
+    the queue. That is exact: every unresolved gate world will consume at least one more reserve, so the
     next reserve in order is consulted whatever the pending one turns out to be. On-demand
     screening therefore runs exactly the reserves the eager screen consults. Raises when a group
     runs out of reserves even if every pending reserve proves usable.

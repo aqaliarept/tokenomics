@@ -59,7 +59,7 @@ are frozen and keep their words; section 2 maps them.
 | reserve | (a) a replacement gate world; (b) "reserved seeds" of finished reads | **reserve world**; **reserved seeds**. A producer's held capacity is a "reservation" |
 | record | (a) an experiment's directory; (b) the event record of a cycle; (c) a decision record (ADR) | "experiment record", "event record", "decision record" |
 | read, reading | a read is a run that measures; a reading is the label it gives | keep the two apart (section 4) |
-| slot | (a) a position in a stream agent's backlog (orderer features, draw key); (b) a request's position in a fund turn (`fund_slots`); (c) the market view's (role, product) key | (a) **backlog slot**; (b) **fund-turn slot**; (c) **order slot** |
+| slot | (a) a position in a stream agent's backlog (orderer features, draw key); (b) a request's position in a fund turn (`fund_slots`); (c) the market view's (role, product) key; (d) a region world's position in its (split, regime) group of the v3 draft | (a) **backlog slot**; (b) **fund-turn slot**; (c) **order slot**; (d) **region slot** |
 
 ## 3. Stacks, policies and arms
 
@@ -185,6 +185,7 @@ are frozen and keep their words; section 2 maps them.
 | **registry** | The versioned, hashed list of gate worlds (v2 packaged; v3 a draft). | реестр миров |
 | **development / sealed split** | The registry worlds used for screens and development reports; the worlds held back for one exit read. | открытая / запечатанная часть |
 | **gate world**, **reserve world** | A world the gate plays; a replacement used when no baseline delivers anything on a gate world. | мир ворот, запасной мир |
+| **region slot** | add-gate-v3 D2 (`registry.region_entries`): a region world's position in its (split, regime) group of registry v3, gate worlds first, then the reserves; the acceptance rows' `slot` column. It fixes the order in which the region slots take draws and, for `ws_loaded`, the choice level (even = dense, odd = sparse_f4). Not a backlog, fund-turn or order slot. | позиция мира региона |
 | **gate screen** | The roster alone on the development worlds: replaces dead worlds, checks headroom, prunes the roster, calibrates X and Y, writes the frozen files. | скрининг ворот |
 | **headroom check** | Per family and size, the median over worlds of the best member's fill rate must be below the saturation threshold 0.95. | проверка запаса |
 | **frozen**, `screened_on` | Written once with a content hash; the draft hash a frozen set shares. | заморожен |

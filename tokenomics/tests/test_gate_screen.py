@@ -860,6 +860,21 @@ def _draft_v3() -> Registry:
     return build_worlds_v3()
 
 
+@functools.lru_cache(maxsize=1)
+def _ruleless_v3() -> Registry:
+    """The v3 draft's worlds under no world rule: the reuse machinery (D3 reduction 2) is tested here, since a
+    registry that records a rule refuses `--reuse-rows` before any play."""
+    from tokenomics.eval.registry import REGION_FAMILIES, SPLITS, build_worlds_v2, region_entries
+
+    v2 = build_worlds_v2()
+    entries = list(v2.entries)
+    for split in SPLITS:
+        for family in REGION_FAMILIES:
+            entries += region_entries(split, family)[0]
+    return Registry(name="worlds-v3", seed_ranges=v2.seed_ranges, entries=tuple(entries),
+                    saturation_ceiling=v2.saturation_ceiling, shock_profiles=v2.shock_profiles)
+
+
 Stub = Callable[[dict], dict]
 
 
@@ -1199,7 +1214,7 @@ def test_v3_reuse_rows_after_an_exact_reproduction(tmp_path: Path) -> None:
 
     roster = build_roster_v3()
     stub = _stub(units=lambda j: 10.0 + len(j["subject"]) % 7 + j["replicate"])
-    v2ws = [_draft_v3().entry(w) for w in ("dev-sparse_wide-12-calm-00",
+    v2ws = [_ruleless_v3().entry(w) for w in ("dev-sparse_wide-12-calm-00",
                                            "dev-sparse_wide-12-calm-01",
                                            "dev-sparse_wide-12-shocked-00")]
     v2w = v2ws[2]
@@ -1214,7 +1229,7 @@ def test_v3_reuse_rows_after_an_exact_reproduction(tmp_path: Path) -> None:
         fh.write(rows_to_csv([row_from_dict(r) for r in rows]))
     seen: list[dict] = []
     out = tmp_path / "r"
-    _, status = run_screen(out_dir=out, horizon=100, workers=1, registry=_draft_v3(),
+    _, status = run_screen(out_dir=out, horizon=100, workers=1, registry=_ruleless_v3(),
                            roster=roster, dry_run=True, member_waves="v3", worlds_per_family=1,
                            families=["sparse_wide", "ws_wide"],
                            reuse_rows=str(src), run_job_fn=lambda j: seen.append(j) or stub(j),
@@ -1238,7 +1253,7 @@ def test_v3_reuse_rows_after_an_exact_reproduction(tmp_path: Path) -> None:
     with (bad / "episodes.csv").open("w") as fh:
         fh.write(rows_to_csv([row_from_dict(r) for r in rows]))
     with pytest.raises(ValueError, match="reproduction check failed"):
-        run_screen(out_dir=tmp_path / "r2", horizon=100, workers=1, registry=_draft_v3(),
+        run_screen(out_dir=tmp_path / "r2", horizon=100, workers=1, registry=_ruleless_v3(),
                    roster=roster, dry_run=True, member_waves="v3", worlds_per_family=1,
                    families=["sparse_wide", "ws_wide"],
                    reuse_rows=str(bad), run_job_fn=stub, log=lambda s: None)
@@ -1253,7 +1268,7 @@ def _reuse_source(tmp_path: Path, name: str, *, pins: dict | None = None,
     from tokenomics.eval.roster import build_roster_v2
 
     stub = _stub(units=lambda j: 10.0 + len(j["subject"]) % 7 + j["replicate"])
-    v2ws = [_draft_v3().entry(w) for w in ("dev-sparse_wide-12-calm-00",
+    v2ws = [_ruleless_v3().entry(w) for w in ("dev-sparse_wide-12-calm-00",
                                            "dev-sparse_wide-12-calm-01",
                                            "dev-sparse_wide-12-shocked-00")]
     rows = [stub(j) for j in build_jobs(v2ws, build_roster_v2(), None)]
@@ -1272,7 +1287,7 @@ def _reuse_source(tmp_path: Path, name: str, *, pins: dict | None = None,
 def _screen_with_reuse(tmp_path: Path, name: str, src: Path, stub: Stub) -> None:
     from tokenomics.eval.roster import build_roster_v3
 
-    run_screen(out_dir=tmp_path / name, horizon=100, workers=1, registry=_draft_v3(),
+    run_screen(out_dir=tmp_path / name, horizon=100, workers=1, registry=_ruleless_v3(),
                roster=build_roster_v3(), dry_run=True, member_waves="v3", worlds_per_family=1,
                families=["sparse_wide", "ws_wide"], reuse_rows=str(src), run_job_fn=stub,
                log=lambda s: None)
@@ -1302,6 +1317,22 @@ def test_v3_reuse_refused_on_a_source_that_is_not_exp0047s_kind(tmp_path: Path, 
     src, stub = _reuse_source(tmp_path, "src", pins=_source_pins(**pins))
     with pytest.raises(ValueError, match=rf"not a real horizon-100 screen.*{bad}"):
         _screen_with_reuse(tmp_path, "out", src, stub)
+
+
+def test_v3_reuse_refused_at_once_under_a_world_rule(tmp_path: Path) -> None:
+    """Review fix: EXP-0047's rows were played under no world rule, so a registry that records one (the v3
+    draft: spend_cutoff + by_part) refuses --reuse-rows before writing or playing anything."""
+    from tokenomics.eval.roster import build_roster_v3
+
+    src, stub = _reuse_source(tmp_path, "src")
+    seen: list[dict] = []
+    out = tmp_path / "out"
+    with pytest.raises(ValueError, match=r"--reuse-rows .* this registry records .*spend_cutoff.*by_part.* "
+                                         r"Refused before any play"):
+        run_screen(out_dir=out, horizon=100, workers=1, registry=_draft_v3(), roster=build_roster_v3(),
+                   dry_run=True, member_waves="v3", worlds_per_family=1, families=["sparse_wide", "ws_wide"],
+                   reuse_rows=str(src), run_job_fn=lambda j: seen.append(j) or stub(j), log=lambda s: None)
+    assert seen == [] and not out.exists()
 
 
 def test_v3_bar_death_in_a_later_replicate_of_a_stochastic_argmax() -> None:

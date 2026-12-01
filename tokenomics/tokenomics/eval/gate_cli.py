@@ -1837,14 +1837,27 @@ def _smoke_scope_entry(e: WorldEntry) -> WorldEntry:
     return replace(e, generator=g)
 
 
+def _refuse_reuse_under_rules(registry: Registry) -> None:
+    """D3 reduction 2 reuses EXP-0047's rows, played under no world rule; a registry that records one (v3:
+    `spend_cutoff` + `by_part`, add-gate-v3 R1 / R6) plays its v2 worlds differently, so the reproduction check
+    could only fail, after paying for its plays. Refused before anything is written or played."""
+    rules = rule_pin(registry)
+    if rules:
+        raise ValueError(f"--reuse-rows (D3 reduction 2) reuses EXP-0047's rows, played under no world rule; "
+                         f"this registry records {rules}, so they cannot be reused. Refused before any play")
+
+
 def _reuse_v2_rows(out: Path, scope: Registry, roster: Roster, src: Path, *, spec: dict,
                    workers: int, horizon: int, run_job_fn: Callable[[Job], dict[str, str]],
                    log: Callable[[str], None]) -> dict[str, object]:
     """D3 reduction 2: wave 1's v2-world rows of the v2-draft members come from EXP-0047, after
     a reproduction check: one world-episode per (size, regime), the first gate world by id and
     its first episode, run here for every v2-draft member and replicate, must equal EXP-0047's
-    rows exactly (every CSV field). Then every other such row is appended from EXP-0047."""
+    rows exactly (every CSV field). Then every other such row is appended from EXP-0047. Refused at once
+    when the registry records a world rule (`_refuse_reuse_under_rules`)."""
     from .registry import build_worlds_v2
+
+    _refuse_reuse_under_rules(scope)
     from .roster import build_roster_v2
 
     sspec = json.loads((src / "spec.json").read_text())
@@ -2000,6 +2013,8 @@ def run_screen_v3(
     else:
         scope, epw = reg, None
     src = Path(reuse_rows) if reuse_rows else None
+    if src is not None:
+        _refuse_reuse_under_rules(registry)
     if src is not None and (horizon != 100 or episodes_per_world is not None):
         raise ValueError("--reuse-rows needs horizon 100 and every episode (EXP-0047's rows)")
     source = source_fingerprint(source_commit or None)
