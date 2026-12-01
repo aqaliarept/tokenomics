@@ -112,8 +112,10 @@ hworker-list
   `scripts/suite/small_worker.sh run` (small x86 worker), then commit `tokenomics/tests/suite_ledger.json`.
 - A run's worker builds its venv from the shared lock (`scripts/env/install.sh`), installs git-lfs (`git lfs install
   --skip-smudge`), proves its tree byte-equal and runs `scripts/suite/worker_check.sh` instead of the full suite.
-- Tailscale keeps a deleted worker's name: a new worker with the same name comes up as `<name>-1`; match by prefix or
-  use a fresh name.
+- The suite's small worker (`scripts/suite/small_worker.sh`) is x86 plain ubuntu-24.04 (ccx23, else cpx32), never
+  the arm64 snapshot; its name and scratch dir are unique per call, its guard deletes by server ID.
+- Tailscale keeps a deleted worker's name: a new worker with the same name comes up as `<name>-1`; use a fresh name
+  (as `small_worker.sh` does) and skip `offline` lines.
 
 ## Rules
 

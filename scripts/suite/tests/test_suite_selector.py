@@ -302,3 +302,78 @@ def test_each_ledger_entry_records_the_cpu_model_outside_the_digest(tree: Path, 
     assert all(v["cpu"] for v in led.values())
     monkeypatch.setattr(S, "cpu_model", lambda: "Another CPU")
     assert affected(tree) == set()
+
+
+SUITE_DIR = Path(__file__).resolve().parents[1]
+
+
+def _sh(script: Path, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
+    import os
+    return subprocess.run(["bash", str(script), *args], capture_output=True, text=True,
+                          env={**os.environ, **(env or {})})
+
+
+def test_review_1_only_the_lfs_inputs_of_the_files_to_play(tree: Path) -> None:
+    """lfs-inputs: the LFS-tracked inputs of the affected files only (run) or of every file (full)."""
+    (tree / ".gitattributes").write_text("experiments/** filter=lfs diff=lfs merge=lfs -text\n")
+    _git(tree, "add", "-A")
+    green_all(tree)
+    edit(tree, "tokenomics/tokenomics/b.py", "import tokenomics.c\nX = 9\n")  # affects test_a only
+    r = repo(tree)
+    now = S.digests(r)
+    assert S.lfs_inputs(r, S.not_green(r, now), now) == set()  # test_a names no experiment file
+    assert S.lfs_inputs(r, sorted(now), now) == {"experiments/EXP-0001-x/artifacts/f.json",
+                                                 "experiments/EXP-0002-y/RESULT.md"}
+
+
+def test_review_2_names_are_unique_per_call_and_the_guard_deletes_by_id(tmp_path: Path) -> None:
+    a = _sh(SUITE_DIR / "small_worker.sh", "run", "--dry-names").stdout.split()
+    b = _sh(SUITE_DIR / "small_worker.sh", "run", "--dry-names").stdout.split()
+    c = _sh(SUITE_DIR / "small_worker.sh", "full", "--dry-names").stdout.split()
+    assert a[0] != b[0] and a[1] != b[1] and "-run-" in a[0] and "-full-" in c[0]
+    assert a[0].startswith("worker-sw-") and a[1].startswith("/var/tmp/sw-")
+    fake = tmp_path / "hcloud"
+    calls = tmp_path / "calls"
+    fake.write_text(f"#!/bin/bash\necho \"$@\" >> {calls}\n[ \"$2\" = describe ] && exit ${{GONE:-0}}\nexit 0\n")
+    fake.chmod(0o755)
+    log = tmp_path / "guard.log"
+    gone = _sh(SUITE_DIR / "worker/guard.sh", "4242", "0", "4", "3", str(log), env={"HCLOUD": str(fake), "GONE": "1"})
+    assert gone.returncode == 0 and "server 4242 gone" in log.read_text()
+    calls.unlink()
+    _sh(SUITE_DIR / "worker/guard.sh", "4243", "0", "4", "0.001", str(log), env={"HCLOUD": str(fake)})
+    assert calls.read_text().splitlines()[-1] == "server delete 4243"
+
+
+def test_review_5_worker_check_reads_the_filter_in_any_scope(tree: Path) -> None:
+    import sys
+    env = {"HOME": str(tree), "GIT_CONFIG_NOSYSTEM": "1", "SUITE_PYTHON": sys.executable}
+    no = _sh(SUITE_DIR / "worker_check.sh", str(tree), env=env)
+    assert no.returncode == 2 and "clean filter missing" in no.stderr
+    green_all(tree)
+    _git(tree, "config", "filter.lfs.clean", "git-lfs clean -- %f")  # repository scope
+    yes = _sh(SUITE_DIR / "worker_check.sh", str(tree), env=env)
+    assert yes.returncode == 0, yes.stderr
+
+
+def test_review_6_prelaunch_refuses_a_dirty_tree(tree: Path) -> None:
+    import sys
+    green_all(tree)
+    env = {"SUITE_ROOT": str(tree), "SUITE_PYTHON": sys.executable}
+    assert _sh(SUITE_DIR / "prelaunch.sh", env=env).returncode == 0
+    (tree / "experiments/EXP-0002-y/RESULT.md").write_text("changed\n")
+    d = _sh(SUITE_DIR / "prelaunch.sh", env=env)
+    assert d.returncode == 2 and "experiments/EXP-0002-y/RESULT.md" in d.stderr and "differs from HEAD" in d.stderr
+
+
+def test_the_ledger_merge_keeps_what_is_green_here(tree: Path) -> None:
+    """A ledger from elsewhere: its entry wins only where its digest is the present one (and is not older)."""
+    green_all(tree)
+    r = repo(tree)
+    now = S.digests(r)
+    mine = json.loads(r.ledger.read_text())
+    a, b = "tokenomics/tests/test_a.py", "tokenomics/tests/test_d.py"
+    other = {"files": {a: {**mine["files"][a], "digest": "stale", "date": "9999"},
+                       b: {**mine["files"][b], "passed": 7, "date": "9999"}}}
+    merged = S.merge_ledger(r, other, now)
+    assert merged["files"][a]["digest"] == now[a][0]  # kept: the other's digest is not the present one
+    assert merged["files"][b]["passed"] == 7  # taken: present digest, later date

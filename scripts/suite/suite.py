@@ -58,8 +58,8 @@ class Repo:
 
     @classmethod
     def default(cls) -> "Repo":
-        root = Path(__file__).resolve().parents[2]
-        py = root / ".venv" / "bin" / "python"
+        root = Path(os.environ.get("SUITE_ROOT") or Path(__file__).resolve().parents[2])
+        py = Path(os.environ.get("SUITE_PYTHON") or root / ".venv" / "bin" / "python")
         return cls(root, root / "tokenomics" / "tokenomics", root / "tokenomics" / "tests",
                    root / "tokenomics" / "tests" / "suite_ledger.json", str(py) if py.exists() else sys.executable)
 
@@ -434,6 +434,32 @@ def needs_content(repo: Repo, tests: list[str], now: dict[str, tuple[str, set[st
     return out
 
 
+def lfs_tracked(repo: Repo, paths: set[str]) -> set[str]:
+    """The paths among `paths` that git stores through the LFS filter (`.gitattributes`)."""
+    if not paths:
+        return set()
+    out = subprocess.run(["git", "-C", str(repo.root), "check-attr", "filter", "--stdin"], input="\n".join(sorted(paths)),
+                         capture_output=True, text=True, check=True).stdout
+    return {ln.split(": filter: ")[0] for ln in out.splitlines() if ln.endswith(": filter: lfs")}
+
+
+def lfs_inputs(repo: Repo, tests: list[str], now: dict[str, tuple[str, set[str]]]) -> set[str]:
+    """The LFS files that are inputs of `tests`: what a worker must hold as content to play them (1.3 review 1)."""
+    return lfs_tracked(repo, set().union(*(now[t][1] for t in tests)) if tests else set())
+
+
+def merge_ledger(repo: Repo, other: dict, now: dict[str, tuple[str, set[str]]]) -> dict:
+    """Merge a ledger written elsewhere into this one (1.3 review nit): per test file keep the entry whose digest is the
+    present one (when both are, the later date); an entry neither side holds green stays as it was here."""
+    mine = load_ledger(repo)
+    for t, e in other.get("files", {}).items():
+        cur = mine["files"].get(t)
+        d = now.get(t, ("", set()))[0]
+        if cur is None or (e.get("digest") == d and (cur.get("digest") != d or e.get("date", "") > cur.get("date", ""))):
+            mine["files"][t] = e
+    return mine
+
+
 def not_green(repo: Repo, now: dict[str, tuple[str, set[str]]]) -> list[str]:
     led = load_ledger(repo)["files"]
     return sorted(t for t, (d, _) in now.items() if led.get(t, {}).get("digest") != d)
@@ -534,7 +560,8 @@ def record(repo: Repo, results: dict[str, dict], now: dict[str, tuple[str, set[s
             doc["files"][t] = {"full_skipped": last_full} if last_full is not None else {}
             doc["files"][t] |= {"digest": now[t][0], "commit": head, "dirty": dirty, "passed": r["passed"],
                                "skipped": r["skipped"], "deselected": r["deselected"], "seconds": r["seconds"],
-                               "arch": platform.machine(), "cpu": cpu_model(), "env": env,
+                               "arch": platform.machine(), "cpu": cpu_model(),
+                               "server_type": os.environ.get("SUITE_SERVER_TYPE", "local"), "env": env,
                                "date": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     save_ledger(repo, doc)
     return refused
@@ -542,7 +569,9 @@ def record(repo: Repo, results: dict[str, dict], now: dict[str, tuple[str, set[s
 
 def main(argv: list[str] | None = None, repo: Repo | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
-    ap.add_argument("mode", choices=("affected", "run", "check", "full"))
+    ap.add_argument("mode", choices=("affected", "run", "check", "full", "lfs-inputs", "merge"))
+    ap.add_argument("--of", choices=("run", "full"), default="run", help="lfs-inputs: of the affected set or of all")
+    ap.add_argument("--ledger", help="merge: a ledger file written on another machine")
     ap.add_argument("--since", help="affected: compare the inputs with this revision instead of the ledger")
     ap.add_argument("--why", help="affected: name the changed inputs of this test file")
     ap.add_argument("--only-fast", type=float, help="run: only files whose recorded seconds are at most this")
@@ -562,6 +591,14 @@ def main(argv: list[str] | None = None, repo: Repo | None = None) -> int:
             print(f"{t}\t{led.get(t, {}).get('seconds', '?')}" + ("\tneeds_content" if t in held else ""))
         print(f"[suite] {len(sel)} of {len(now)} test files, "
               f"{sum(led.get(t, {}).get('seconds', 0.0) for t in sel):.0f} recorded CPU-s", file=sys.stderr)
+        return 0
+    if a.mode == "lfs-inputs":
+        tests = not_green(repo, now) if a.of == "run" else sorted(now)
+        print("\n".join(sorted(lfs_inputs(repo, tests, now))))
+        return 0
+    if a.mode == "merge":
+        save_ledger(repo, merge_ledger(repo, json.loads(Path(a.ledger).read_text()), now))
+        print(f"[suite] merged {a.ledger}", file=sys.stderr)
         return 0
     if a.mode == "check":
         sel = not_green(repo, now)

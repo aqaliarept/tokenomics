@@ -1,7 +1,8 @@
 #!/bin/bash
-# setup_worker.sh IP — the suite small worker (add-affected-test-selection D5): pinned tree, venv from the lock, git-lfs: the pinned tree
-# (git archive of the run commit with LFS content, /var/tmp/tb21/pin) and .git without LFS objects to
-# /srv/research/tokenomics on the worker; prove the tree byte-equal, install the extras, prove again.
+# setup_worker.sh IP — the suite's small worker (add-affected-test-selection design.md D5): the pinned tree ($SP/pin: git
+# archive of the commit, LFS content only for the inputs of the files to play, pointers for the rest) and .git without
+# LFS objects to /srv/research/tokenomics on the worker; prove the tree byte-equal, install from the shared lock (git-lfs's
+# clean filter configured), prove again.
 set -u
 IP=$1
 C=__RUN_COMMIT8__
@@ -19,8 +20,8 @@ $SSH $R "cd $W && git update-ref --no-deref HEAD __RUN_COMMIT__" </dev/null  # t
 MAN="cd $W && find . -type f -not -path './.git/*' -not -path './.venv/*' -not -path './runs/*' -not -path './tokenomics/tokenomics.egg-info/*' | LC_ALL=C sort | xargs -d '\n' sha256sum"
 $SSH $R "$MAN" </dev/null > $SP/manifest.worker.pre; cmp -s $SP/manifest $SP/manifest.worker.pre || { echo "manifest differs pre-install"; diff $SP/manifest $SP/manifest.worker.pre | head; exit 8; }
 echo "tree equal pre-install ($(wc -l < $SP/manifest) files)"
-$SSH $R "cd $W && git rev-parse HEAD && git rev-parse --short=8 HEAD | grep -qx $C && git cat-file -e da4ed46e && echo history-ok" </dev/null | tr '\n' ' '; echo
-$SSH $R "git lfs version && git config --global --get filter.lfs.clean" </dev/null || { echo "git-lfs missing"; exit 8; }
+$SSH $R "cd $W && git rev-parse --short=8 HEAD | grep -qx $C" </dev/null || { echo "HEAD is not $C"; exit 8; }
+$SSH $R "git lfs version && git -C $W config --get filter.lfs.clean" </dev/null || { echo "git-lfs missing"; exit 8; }
 $SSH $R "cd $W && export PATH=/usr/local/bin:\$PATH && rm -rf .venv && bash scripts/env/install.sh $W/.venv > /var/log/install.log 2>&1 && cd tokenomics && ../.venv/bin/python -c 'import duckdb; c=duckdb.connect(); c.execute(\"INSTALL httpfs\"); c.execute(\"INSTALL aws\"); print(\"duckdb\", duckdb.__version__, \"httpfs+aws installed\")'" </dev/null || { echo install failed; exit 9; }
 $SSH $R "$MAN" </dev/null > $SP/manifest.worker.post; cmp -s $SP/manifest $SP/manifest.worker.post || { echo "manifest differs post-install"; diff $SP/manifest $SP/manifest.worker.post | head; exit 8; }
 echo "tree equal post-install"
