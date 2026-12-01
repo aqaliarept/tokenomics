@@ -1,0 +1,69 @@
+{
+ "floor": "preregistered",
+ "groups": [
+  {
+   "counting_worlds": 0,
+   "group": "12 sparse_wide-calm",
+   "insufficient": 0,
+   "reading": "routing_flat",
+   "share": 0.0,
+   "worlds": 8
+  },
+  {
+   "counting_worlds": 0,
+   "group": "12 sparse_wide-shocked",
+   "insufficient": 0,
+   "reading": "routing_flat",
+   "share": 0.0,
+   "worlds": 4
+  },
+  {
+   "counting_worlds": 0,
+   "group": "12 ws_loaded-calm",
+   "insufficient": 0,
+   "reading": "routing_flat",
+   "share": 0.0,
+   "worlds": 4
+  },
+  {
+   "counting_worlds": 0,
+   "group": "12 ws_loaded-shocked",
+   "insufficient": 0,
+   "reading": "routing_flat",
+   "share": 0.0,
+   "worlds": 2
+  },
+  {
+   "counting_worlds": 0,
+   "group": "42 sparse_wide-calm",
+   "insufficient": 0,
+   "reading": "routing_flat",
+   "share": 0.0,
+   "worlds": 8
+  },
+  {
+   "counting_worlds": 0,
+   "group": "42 sparse_wide-shocked",
+   "insufficient": 0,
+   "reading": "routing_flat",
+   "share": 0.0,
+   "worlds": 4
+  },
+  {
+   "counting_worlds": 2,
+   "group": "42 ws_wide-calm",
+   "insufficient": 0,
+   "reading": "routing_matters",
+   "share": 0.5,
+   "worlds": 4
+  },
+  {
+   "counting_worlds": 1,
+   "group": "42 ws_wide-shocked",
+   "insufficient": 0,
+   "reading": "routing_matters",
+   "share": 0.5,
+   "worlds": 2
+  }
+ ]
+}

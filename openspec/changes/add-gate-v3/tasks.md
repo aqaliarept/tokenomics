@@ -182,7 +182,7 @@ Coordination with M4: every gate-v3 code commit changes M4's package source hash
 
 ## 6. Pre-screen pilot (experiment)
 
-- [ ] 6.1 [experiment][remote:cpu16] Stage Drafts' `worlds_v3_draft.json` and `roster_v3_pilot_ep.json` under `/srv/research/tokenomics/tokenomics/_pod_ckpts/`. Run `python -m tokenomics.eval.gate --mode screen --dry-run --registry /workspace/tokenomics/_pod_ckpts/worlds_v3_draft.json --roster /workspace/tokenomics/_pod_ckpts/roster_v3_pilot_ep.json --reserves none --workers 16 --source-commit {SOURCE_COMMIT} --out-dir /workspace/tokenomics/runs/pilot_v3` (every development gate world, no filters) into `/srv/research/tokenomics/experiments/EXP-NNNN-gate-v3-pilot/`. Then run `probes/attainability_v3.py` on its rows. After 5.1 and 5.2. Verify:
+- [x] 6.1 [experiment][remote:cpu16] Stage Drafts' `worlds_v3_draft.json` and `roster_v3_pilot_ep.json` under `/srv/research/tokenomics/tokenomics/_pod_ckpts/`. Run `python -m tokenomics.eval.gate --mode screen --dry-run --registry /workspace/tokenomics/_pod_ckpts/worlds_v3_draft.json --roster /workspace/tokenomics/_pod_ckpts/roster_v3_pilot_ep.json --reserves none --workers 16 --source-commit {SOURCE_COMMIT} --out-dir /workspace/tokenomics/runs/pilot_v3` (every development gate world, no filters) into `/srv/research/tokenomics/experiments/EXP-NNNN-gate-v3-pilot/`. Then run `probes/attainability_v3.py` on its rows. After 5.1 and 5.2. Verify:
   - `contract_failures.csv` is header-only;
   - the `entity_planner` rows of the v2 routers and of RR / ESR / RW on v2 worlds reproduce EXP-0047's / EXP-0048's rows exactly;
   - the attainability, headroom and routing tables are written, also when the dry-run screen exits 3 on a headroom failure (the rows are the result);

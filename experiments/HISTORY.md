@@ -1980,3 +1980,34 @@ Director's addendum (descriptive, not registered; RESULT.md end): at 42 the gain
   - the full suite passed in one pass (3,768);
   - the run took 7.36 of its 8.88 stop;
   - recompute MATCH on the worker; the dataset (1.0 GB) is outside git.
+
+## 17. Gate v3 (add-gate-v3)
+
+Gate v3 replaces the v2 worlds' rules with the rules of new world sets (budget-first fund `spend_cutoff`, ADR-0068;
+partial delivery `by_part`, ADR-0069; TTL 2), adds region worlds from the headroom atlas (`ws_loaded` at 12,
+`ws_wide` at 42) and a roster that holds the strongest known policies (`k5_rf5`, the buy-ahead producers). Since
+2026-12-01 the share of consumer orders delivered in full is a guard beside units (R8; margin Z set by the director
+after the pilot).
+
+### Does v3 leave headroom under its rules? (pilot, EXP-0148)
+
+- **Question.** Before the full screen: does the best member still leave room on each family, can a candidate reach
+  the units margins, do routers differ on the region worlds, and how often is an order delivered in full?
+- **Setup.** Dry run, not an acceptance read. Pilot roster `entity_planner` × 11 routers + `k5_rf5` × MWW /
+  `makeable_split`, every development gate world (36), every registered episode, horizon 100, 5,568 runs.
+- **Result.**
+  - The rules saturate the v2 (`sparse_wide`) worlds: best member's median fill 0.998 (12) and 0.996 (42), above the
+    0.95 headroom line (exit 3); `entity_planner` alone 0.988 / 0.984, so the rules, not the added members, cause it.
+    A perfect candidate would gain at most 0.5% over the hindsight baseline there, below every units margin.
+  - The region worlds keep headroom (`ws_loaded` 0.941, `ws_wide` 0.831) and attainable margins, except shocked
+    `ws_loaded` (1.064 < 1.10). Routing matters on `ws_wide` only.
+  - `k5_rf5` + `makeable_split` sets the per-episode hindsight baseline on most world-episodes; under `by_part` it
+    delivers more units than `k5_rf5` + MWW (+1% at 12, +6–12% at 42), with a full-order share within about a point.
+  - Full-order share: replicates of one policy differ by at most 1%; at Z = 0.95 both `k5_rf5` stacks pass every
+    size × regime, every top-5 `entity_planner` member fails (0.84–0.93; worst worlds 0.20–0.68).
+  - The v2-world rows differ from EXP-0047 / EXP-0048 (median +57 units) because of the rules alone: 52 jobs replayed
+    under no rule equal the records.
+- **Consequence.** The v2 worlds cannot discriminate a candidate under the new rules; the region weight and the v2
+  worlds' place in v3 go to the director (design Open Questions 1–3) before the screen (7.1), which also waits for Z.
+- **Cost.** One Hetzner ccx53: suite 3,776 passed; pilot 11.44 vCPU-h (estimate 12.58, stop 18.86); worker life 14.27.
+

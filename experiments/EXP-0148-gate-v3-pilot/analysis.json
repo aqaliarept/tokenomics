@@ -1,0 +1,1188 @@
+{
+ "clause": {
+  "12 calm": {
+   "bar_members": {
+    "EP/blend_0.5": 6,
+    "EP/even_split_rotating": 3,
+    "k5_rf5/makeable_split": 24,
+    "k5_rf5/makeable_weighted_whole": 3
+   },
+   "bar_share": 0.9775978835978836,
+   "top5": {
+    "EP/blend_0.5": {
+     "fails_at_z": true,
+     "min_world_ratio": 0.4345718901453958,
+     "ratio": 0.9026527560863165,
+     "units": 1341.4166666666667
+    },
+    "EP/makeable_split": {
+     "fails_at_z": true,
+     "min_world_ratio": 0.5175013462574044,
+     "ratio": 0.925185057431647,
+     "units": 1300.1666666666667
+    },
+    "EP/proportional": {
+     "fails_at_z": true,
+     "min_world_ratio": 0.44911147011308555,
+     "ratio": 0.8791968329045567,
+     "units": 1296.8333333333333
+    },
+    "k5_rf5/makeable_split": {
+     "fails_at_z": false,
+     "min_world_ratio": 0.9674051734137571,
+     "ratio": 0.9970059866733686,
+     "units": 1588.4166666666667
+    },
+    "k5_rf5/makeable_weighted_whole": {
+     "fails_at_z": false,
+     "min_world_ratio": 0.9839255499153976,
+     "ratio": 0.9963262940477327,
+     "units": 1570.961111111111
+    }
+   },
+   "worlds": 12
+  },
+  "12 shocked": {
+   "bar_members": {
+    "k5_rf5/makeable_split": 55,
+    "k5_rf5/makeable_weighted_whole": 5
+   },
+   "bar_share": 0.9731841666666666,
+   "top5": {
+    "EP/blend_0.5": {
+     "fails_at_z": true,
+     "min_world_ratio": 0.41665747866546116,
+     "ratio": 0.8356703143050978,
+     "units": 1450.3999999999999
+    },
+    "EP/even_split_rotating": {
+     "fails_at_z": true,
+     "min_world_ratio": 0.385565282586165,
+     "ratio": 0.8523943886077766,
+     "units": 1457.7333333333333
+    },
+    "EP/makeable_split": {
+     "fails_at_z": true,
+     "min_world_ratio": 0.5879953251449865,
+     "ratio": 0.8926038738701898,
+     "units": 1452.7833333333335
+    },
+    "k5_rf5/makeable_split": {
+     "fails_at_z": false,
+     "min_world_ratio": 0.9649606386028358,
+     "ratio": 0.994160106433806,
+     "units": 1785.5166666666667
+    },
+    "k5_rf5/makeable_weighted_whole": {
+     "fails_at_z": false,
+     "min_world_ratio": 0.9868050992246024,
+     "ratio": 0.9961512625303902,
+     "units": 1767.8733333333332
+    }
+   },
+   "worlds": 6
+  },
+  "42 calm": {
+   "bar_members": {
+    "EP/makeable_split": 6,
+    "EP/random": 3,
+    "k5_rf5/makeable_split": 27
+   },
+   "bar_share": 0.9172118678167065,
+   "top5": {
+    "EP/makeable_split": {
+     "fails_at_z": true,
+     "min_world_ratio": 0.1988472622478386,
+     "ratio": 0.8557073856726148,
+     "units": 4203.416666666667
+    },
+    "EP/makeable_weighted_whole": {
+     "fails_at_z": true,
+     "min_world_ratio": 0.49461316781201503,
+     "ratio": 0.8918859260743668,
+     "units": 4381.044444444445
+    },
+    "EP/round_robin": {
+     "fails_at_z": true,
+     "min_world_ratio": 0.43294169807138105,
+     "ratio": 0.8659586899762998,
+     "units": 4165.583333333333
+    },
+    "k5_rf5/makeable_split": {
+     "fails_at_z": false,
+     "min_world_ratio": 0.8829389788293898,
+     "ratio": 0.9902449149024491,
+     "units": 9047.583333333334
+    },
+    "k5_rf5/makeable_weighted_whole": {
+     "fails_at_z": false,
+     "min_world_ratio": 0.9953163017031629,
+     "ratio": 1.0085542708456492,
+     "units": 8092.972222222223
+    }
+   },
+   "worlds": 12
+  },
+  "42 shocked": {
+   "bar_members": {
+    "EP/makeable_split": 3,
+    "k5_rf5/makeable_split": 57
+   },
+   "bar_share": 0.946611404933439,
+   "top5": {
+    "EP/makeable_split": {
+     "fails_at_z": true,
+     "min_world_ratio": 0.4538770355000225,
+     "ratio": 0.8852770238600983,
+     "units": 4425.466666666666
+    },
+    "EP/makeable_weighted_whole": {
+     "fails_at_z": true,
+     "min_world_ratio": 0.6825386801389326,
+     "ratio": 0.9045393736123027,
+     "units": 4630.17
+    },
+    "EP/round_robin": {
+     "fails_at_z": true,
+     "min_world_ratio": 0.5869908430691506,
+     "ratio": 0.8750144503799987,
+     "units": 4291.933333333333
+    },
+    "k5_rf5/makeable_split": {
+     "fails_at_z": false,
+     "min_world_ratio": 0.9992622857791397,
+     "ratio": 0.9998770476298566,
+     "units": 6299.733333333334
+    },
+    "k5_rf5/makeable_weighted_whole": {
+     "fails_at_z": false,
+     "min_world_ratio": 0.970242230141188,
+     "ratio": 0.9901353520481582,
+     "units": 5929.32
+    }
+   },
+   "worlds": 6
+  }
+ },
+ "k5_split_vs_whole": {
+  "12 calm": {
+   "makeable_split": {
+    "share": 0.9747182539682541,
+    "units": 1588.4166666666667
+   },
+   "makeable_weighted_whole": {
+    "share": 0.9737869047619047,
+    "units": 1570.961111111111
+   }
+  },
+  "12 shocked": {
+   "makeable_split": {
+    "share": 0.9678875000000001,
+    "units": 1785.5166666666667
+   },
+   "makeable_weighted_whole": {
+    "share": 0.9692824999999999,
+    "units": 1767.8733333333332
+   }
+  },
+  "42 calm": {
+   "makeable_split": {
+    "share": 0.908508164113003,
+    "units": 9047.583333333334
+   },
+   "makeable_weighted_whole": {
+    "share": 0.921735153076551,
+    "units": 8092.972222222223
+   }
+  },
+  "42 shocked": {
+   "makeable_split": {
+    "share": 0.9464942878163217,
+    "units": 6299.733333333334
+   },
+   "makeable_weighted_whole": {
+    "share": 0.9380945237996086,
+    "units": 5929.32
+   }
+  }
+ },
+ "noise": {
+  "12 calm": {
+   "members": {
+    "EP/makeable_weighted_whole": {
+     "median": 1.0000000090094252,
+     "min": 0.9957792513732585,
+     "p5": 0.9957792513732585,
+     "replicate_shares": [
+      0.8948925264550264,
+      0.8911154100529101,
+      0.8919834656084656,
+      0.8917314814814814,
+      0.8918511904761904
+     ]
+    },
+    "EP/random": {
+     "median": 1.0000003870124508,
+     "min": 0.9933999004062336,
+     "p5": 0.9933999004062336,
+     "replicate_shares": [
+      0.8618726851851851,
+      0.8586299603174603,
+      0.8626312830687831,
+      0.8569378306878307,
+      0.8609203042328043
+     ]
+    },
+    "EP/random_whole": {
+     "median": 1.0000000060609942,
+     "min": 0.9955096951329397,
+     "p5": 0.9955096951329397,
+     "replicate_shares": [
+      0.8604150132275133,
+      0.8619642857142856,
+      0.8620591931216931,
+      0.8626607142857142,
+      0.8642959656084656
+     ]
+    },
+    "k5_rf5/makeable_weighted_whole": {
+     "median": 1.0000000001327594,
+     "min": 0.9993118921133737,
+     "p5": 0.9993118921133737,
+     "replicate_shares": [
+      0.9735849867724867,
+      0.9741266534391535,
+      0.9734563492063492,
+      0.9741107804232804,
+      0.973655753968254
+     ]
+    }
+   },
+   "pooled": {
+    "median": 1.0000000001327594,
+    "min": 0.9933999004062336,
+    "p5": 0.9953741670101247,
+    "ratios": 80
+   }
+  },
+  "12 shocked": {
+   "members": {
+    "EP/makeable_weighted_whole": {
+     "median": 1.0000000069605952,
+     "min": 0.9985454380898047,
+     "p5": 0.9985454380898047,
+     "replicate_shares": [
+      0.8581152777777777,
+      0.8590027777777777,
+      0.8592638888888889,
+      0.8591291666666666,
+      0.8593652777777777
+     ]
+    },
+    "EP/random": {
+     "median": 1.000000336498481,
+     "min": 0.990379800437572,
+     "p5": 0.990379800437572,
+     "replicate_shares": [
+      0.8265305555555557,
+      0.8258527777777779,
+      0.8227597222222222,
+      0.8185791666666667,
+      0.8215972222222222
+     ]
+    },
+    "EP/random_whole": {
+     "median": 1.0000000001690845,
+     "min": 0.9974737319853229,
+     "p5": 0.9974737319853229,
+     "replicate_shares": [
+      0.8302624999999999,
+      0.8306125,
+      0.8323652777777778,
+      0.8307861111111111,
+      0.8308013888888889
+     ]
+    },
+    "k5_rf5/makeable_weighted_whole": {
+     "median": 1.0000000054773157,
+     "min": 0.9986468607168631,
+     "p5": 0.9986468607168631,
+     "replicate_shares": [
+      0.9699666666666666,
+      0.9686541666666667,
+      0.9687555555555556,
+      0.9692652777777778,
+      0.9697708333333334
+     ]
+    }
+   },
+   "pooled": {
+    "median": 1.0000000001690845,
+    "min": 0.990379800437572,
+    "p5": 0.9948470772635691,
+    "ratios": 80
+   }
+  },
+  "42 calm": {
+   "members": {
+    "EP/makeable_weighted_whole": {
+     "median": 1.0000000011654895,
+     "min": 0.9980341793775805,
+     "p5": 0.9980341793775805,
+     "replicate_shares": [
+      0.8375471862031002,
+      0.8369634721650852,
+      0.8386120329937534,
+      0.837506750221804,
+      0.8381909075323054
+     ]
+    },
+    "EP/random": {
+     "median": 1.0000000216719116,
+     "min": 0.9964335686393253,
+     "p5": 0.9964335686393253,
+     "replicate_shares": [
+      0.7739232856302749,
+      0.776693309005137,
+      0.776531624663345,
+      0.7754986777029788,
+      0.7760055342313407
+     ]
+    },
+    "EP/random_whole": {
+     "median": 1.0000000340483317,
+     "min": 0.9945757365720832,
+     "p5": 0.9945757365720832,
+     "replicate_shares": [
+      0.8069048828188613,
+      0.8025280181731794,
+      0.8057559773151172,
+      0.8054224214439268,
+      0.8052122711665722
+     ]
+    },
+    "k5_rf5/makeable_weighted_whole": {
+     "median": 1.0000000138155203,
+     "min": 0.9984920566770946,
+     "p5": 0.9984920566770946,
+     "replicate_shares": [
+      0.9224894775029183,
+      0.9215075426634566,
+      0.9222259525619741,
+      0.9210984156548673,
+      0.9213543769995383
+     ]
+    }
+   },
+   "pooled": {
+    "median": 1.0000000011654895,
+    "min": 0.9945757365720832,
+    "p5": 0.9964335686393253,
+    "ratios": 80
+   }
+  },
+  "42 shocked": {
+   "members": {
+    "EP/makeable_weighted_whole": {
+     "median": 1.000000084651524,
+     "min": 0.9965256528451859,
+     "p5": 0.9965256528451859,
+     "replicate_shares": [
+      0.8639346534516026,
+      0.8646570954621802,
+      0.8663542456169574,
+      0.863344230208637,
+      0.8650129443773512
+     ]
+    },
+    "EP/random": {
+     "median": 1.0000000708222663,
+     "min": 0.9966899592482459,
+     "p5": 0.9966899592482459,
+     "replicate_shares": [
+      0.7848262191313039,
+      0.7855563375393885,
+      0.7836783825427894,
+      0.7829561140493344,
+      0.784530899929205
+     ]
+    },
+    "EP/random_whole": {
+     "median": 1.0000000079915952,
+     "min": 0.9990445097346053,
+     "p5": 0.9990445097346053,
+     "replicate_shares": [
+      0.829153840280959,
+      0.8287833395799497,
+      0.8284663237968323,
+      0.8286039922819582,
+      0.829258672385791
+     ]
+    },
+    "k5_rf5/makeable_weighted_whole": {
+     "median": 1.0000000000002576,
+     "min": 0.9994347520669575,
+     "p5": 0.9994347520669575,
+     "replicate_shares": [
+      0.9377456169574813,
+      0.9380423381779314,
+      0.9382753022668276,
+      0.9381333860825386,
+      0.9382759755132636
+     ]
+    }
+   },
+   "pooled": {
+    "median": 1.0000000000002576,
+    "min": 0.9965256528451859,
+    "p5": 0.997609394887601,
+    "ratios": 80
+   }
+  }
+ },
+ "norules": {
+  "differ": 0,
+  "equal": 52,
+  "horizon": 100,
+  "missing_reference": 0,
+  "rows": 52,
+  "rule_columns_in_rows": [],
+  "worlds": [
+   "dev-sparse_wide-12-calm-00",
+   "dev-sparse_wide-12-shocked-00",
+   "dev-sparse_wide-42-calm-00",
+   "dev-sparse_wide-42-shocked-00"
+  ]
+ },
+ "rows": 5568,
+ "share_tables": {
+  "by_cell": {
+   "12 calm": {
+    "members": {
+     "entity_planner/blend_0.5": {
+      "share": 0.887468253968254,
+      "units": 1341.4166666666667
+     },
+     "entity_planner/even_split": {
+      "share": 0.846296626984127,
+      "units": 1237.0
+     },
+     "entity_planner/even_split_rotating": {
+      "share": 0.8782688492063492,
+      "units": 1280.0
+     },
+     "entity_planner/makeable_split": {
+      "share": 0.9085724206349206,
+      "units": 1300.1666666666667
+     },
+     "entity_planner/makeable_weighted_whole": {
+      "share": 0.8923148148148149,
+      "units": 1209.9055555555556
+     },
+     "entity_planner/obs_price": {
+      "share": 0.7863214285714286,
+      "units": 1092.25
+     },
+     "entity_planner/proportional": {
+      "share": 0.8644355158730158,
+      "units": 1296.8333333333333
+     },
+     "entity_planner/random": {
+      "share": 0.8601984126984127,
+      "units": 1159.7555555555555
+     },
+     "entity_planner/random_whole": {
+      "share": 0.8622790343915344,
+      "units": 1164.127777777778
+     },
+     "entity_planner/round_robin": {
+      "share": 0.8825138888888889,
+      "units": 1177.1666666666667
+     },
+     "entity_planner/shock_reactive": {
+      "share": 0.8734285714285713,
+      "units": 1295.0
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_split": {
+      "share": 0.9747182539682541,
+      "units": 1588.4166666666667
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_weighted_whole": {
+      "share": 0.9737869047619047,
+      "units": 1570.961111111111
+     }
+    },
+    "worlds": 12
+   },
+   "12 shocked": {
+    "members": {
+     "entity_planner/blend_0.5": {
+      "share": 0.8198375000000001,
+      "units": 1450.3999999999999
+     },
+     "entity_planner/even_split": {
+      "share": 0.8116208333333333,
+      "units": 1422.75
+     },
+     "entity_planner/even_split_rotating": {
+      "share": 0.8361444444444445,
+      "units": 1457.7333333333333
+     },
+     "entity_planner/makeable_split": {
+      "share": 0.872786111111111,
+      "units": 1452.7833333333335
+     },
+     "entity_planner/makeable_weighted_whole": {
+      "share": 0.8589752777777778,
+      "units": 1315.77
+     },
+     "entity_planner/obs_price": {
+      "share": 0.7232251984126984,
+      "units": 1273.1333333333334
+     },
+     "entity_planner/proportional": {
+      "share": 0.8172833333333333,
+      "units": 1447.0333333333335
+     },
+     "entity_planner/random": {
+      "share": 0.8230638888888889,
+      "units": 1269.72
+     },
+     "entity_planner/random_whole": {
+      "share": 0.8309655555555556,
+      "units": 1265.6633333333332
+     },
+     "entity_planner/round_robin": {
+      "share": 0.8761986111111111,
+      "units": 1316.5166666666667
+     },
+     "entity_planner/shock_reactive": {
+      "share": 0.831486111111111,
+      "units": 1417.6000000000001
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_split": {
+      "share": 0.9678875000000001,
+      "units": 1785.5166666666667
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_weighted_whole": {
+      "share": 0.9692824999999999,
+      "units": 1767.8733333333332
+     }
+    },
+    "worlds": 6
+   },
+   "42 calm": {
+    "members": {
+     "entity_planner/blend_0.5": {
+      "share": 0.7509770877916039,
+      "units": 4032.0833333333335
+     },
+     "entity_planner/even_split": {
+      "share": 0.6923479931544447,
+      "units": 3577.0833333333335
+     },
+     "entity_planner/even_split_rotating": {
+      "share": 0.6640589416395868,
+      "units": 3150.5833333333335
+     },
+     "entity_planner/makeable_split": {
+      "share": 0.8180829724781337,
+      "units": 4203.416666666667
+     },
+     "entity_planner/makeable_weighted_whole": {
+      "share": 0.8377640698232095,
+      "units": 4381.044444444445
+     },
+     "entity_planner/obs_price": {
+      "share": 0.6706202395757389,
+      "units": 2940.5833333333335
+     },
+     "entity_planner/proportional": {
+      "share": 0.7298952529194466,
+      "units": 3894.0
+     },
+     "entity_planner/random": {
+      "share": 0.7757304862466153,
+      "units": 3600.305555555555
+     },
+     "entity_planner/random_whole": {
+      "share": 0.8051647141835314,
+      "units": 4085.194444444444
+     },
+     "entity_planner/round_robin": {
+      "share": 0.8167481269497398,
+      "units": 4165.583333333333
+     },
+     "entity_planner/shock_reactive": {
+      "share": 0.7579309053502601,
+      "units": 3980.8333333333335
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_split": {
+      "share": 0.908508164113003,
+      "units": 9047.583333333334
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_weighted_whole": {
+      "share": 0.921735153076551,
+      "units": 8092.972222222223
+     }
+    },
+    "worlds": 12
+   },
+   "42 shocked": {
+    "members": {
+     "entity_planner/blend_0.5": {
+      "share": 0.8061642096642095,
+      "units": 4011.133333333333
+     },
+     "entity_planner/even_split": {
+      "share": 0.7267297158483599,
+      "units": 3046.4500000000003
+     },
+     "entity_planner/even_split_rotating": {
+      "share": 0.7586285623065284,
+      "units": 3742.25
+     },
+     "entity_planner/makeable_split": {
+      "share": 0.854662772942434,
+      "units": 4425.466666666666
+     },
+     "entity_planner/makeable_weighted_whole": {
+      "share": 0.8646606338233457,
+      "units": 4630.17
+     },
+     "entity_planner/obs_price": {
+      "share": 0.7178888007478333,
+      "units": 3132.366666666667
+     },
+     "entity_planner/proportional": {
+      "share": 0.7615666444564749,
+      "units": 3876.616666666667
+     },
+     "entity_planner/random": {
+      "share": 0.7843095906384042,
+      "units": 3675.91
+     },
+     "entity_planner/random_whole": {
+      "share": 0.8288532336650981,
+      "units": 4207.176666666667
+     },
+     "entity_planner/round_robin": {
+      "share": 0.8395201835117089,
+      "units": 4291.933333333333
+     },
+     "entity_planner/shock_reactive": {
+      "share": 0.8020815946917642,
+      "units": 3984.3333333333335
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_split": {
+      "share": 0.9464942878163217,
+      "units": 6299.733333333334
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_weighted_whole": {
+      "share": 0.9380945237996086,
+      "units": 5929.32
+     }
+    },
+    "worlds": 6
+   }
+  },
+  "by_family": {
+   "sparse_wide 12 calm": {
+    "members": {
+     "entity_planner/blend_0.5": {
+      "share": 0.9775,
+      "units": 566.625
+     },
+     "entity_planner/even_split": {
+      "share": 0.9683333333333333,
+      "units": 562.875
+     },
+     "entity_planner/even_split_rotating": {
+      "share": 0.98,
+      "units": 569.125
+     },
+     "entity_planner/makeable_split": {
+      "share": 0.9741666666666667,
+      "units": 564.25
+     },
+     "entity_planner/makeable_weighted_whole": {
+      "share": 0.954388888888889,
+      "units": 543.7833333333333
+     },
+     "entity_planner/obs_price": {
+      "share": 0.9229166666666666,
+      "units": 535.625
+     },
+     "entity_planner/proportional": {
+      "share": 0.9595833333333333,
+      "units": 556.875
+     },
+     "entity_planner/random": {
+      "share": 0.9320277777777778,
+      "units": 531.4416666666666
+     },
+     "entity_planner/random_whole": {
+      "share": 0.9296388888888889,
+      "units": 526.4916666666667
+     },
+     "entity_planner/round_robin": {
+      "share": 0.95875,
+      "units": 547.875
+     },
+     "entity_planner/shock_reactive": {
+      "share": 0.9566666666666667,
+      "units": 549.125
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_split": {
+      "share": 0.9970833333333333,
+      "units": 578.625
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_weighted_whole": {
+      "share": 0.9925277777777778,
+      "units": 574.5583333333334
+     }
+    },
+    "worlds": 8
+   },
+   "sparse_wide 12 shocked": {
+    "members": {
+     "entity_planner/blend_0.5": {
+      "share": 0.94925,
+      "units": 535.65
+     },
+     "entity_planner/even_split": {
+      "share": 0.93875,
+      "units": 530.6
+     },
+     "entity_planner/even_split_rotating": {
+      "share": 0.9549166666666666,
+      "units": 541.4
+     },
+     "entity_planner/makeable_split": {
+      "share": 0.9511666666666666,
+      "units": 530.2
+     },
+     "entity_planner/makeable_weighted_whole": {
+      "share": 0.9276666666666666,
+      "units": 508.875
+     },
+     "entity_planner/obs_price": {
+      "share": 0.8621190476190476,
+      "units": 465.6
+     },
+     "entity_planner/proportional": {
+      "share": 0.9385,
+      "units": 530.7
+     },
+     "entity_planner/random": {
+      "share": 0.9038333333333333,
+      "units": 494.135
+     },
+     "entity_planner/random_whole": {
+      "share": 0.9036833333333334,
+      "units": 491.665
+     },
+     "entity_planner/round_robin": {
+      "share": 0.9649166666666666,
+      "units": 536.35
+     },
+     "entity_planner/shock_reactive": {
+      "share": 0.9386666666666666,
+      "units": 527.525
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_split": {
+      "share": 0.99525,
+      "units": 559.975
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_weighted_whole": {
+      "share": 0.98995,
+      "units": 554.9
+     }
+    },
+    "worlds": 4
+   },
+   "sparse_wide 42 calm": {
+    "members": {
+     "entity_planner/blend_0.5": {
+      "share": 0.9743181818181819,
+      "units": 1897.0
+     },
+     "entity_planner/even_split": {
+      "share": 0.9690909090909091,
+      "units": 1886.75
+     },
+     "entity_planner/even_split_rotating": {
+      "share": 0.9861363636363636,
+      "units": 1921.125
+     },
+     "entity_planner/makeable_split": {
+      "share": 0.9855681818181818,
+      "units": 1913.875
+     },
+     "entity_planner/makeable_weighted_whole": {
+      "share": 0.9626287878787878,
+      "units": 1848.225
+     },
+     "entity_planner/obs_price": {
+      "share": 0.9681818181818181,
+      "units": 1879.125
+     },
+     "entity_planner/proportional": {
+      "share": 0.9453409090909091,
+      "units": 1849.25
+     },
+     "entity_planner/random": {
+      "share": 0.9430000000000001,
+      "units": 1806.3083333333334
+     },
+     "entity_planner/random_whole": {
+      "share": 0.9395378787878788,
+      "units": 1792.1
+     },
+     "entity_planner/round_robin": {
+      "share": 0.9513636363636363,
+      "units": 1830.875
+     },
+     "entity_planner/shock_reactive": {
+      "share": 0.9713636363636363,
+      "units": 1884.125
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_split": {
+      "share": 0.9960227272727273,
+      "units": 1938.0
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_weighted_whole": {
+      "share": 0.9922348484848484,
+      "units": 1925.3166666666666
+     }
+    },
+    "worlds": 8
+   },
+   "sparse_wide 42 shocked": {
+    "members": {
+     "entity_planner/blend_0.5": {
+      "share": 0.9433409090909091,
+      "units": 1818.925
+     },
+     "entity_planner/even_split": {
+      "share": 0.9420909090909091,
+      "units": 1816.175
+     },
+     "entity_planner/even_split_rotating": {
+      "share": 0.9655454545454545,
+      "units": 1859.925
+     },
+     "entity_planner/makeable_split": {
+      "share": 0.959,
+      "units": 1825.7
+     },
+     "entity_planner/makeable_weighted_whole": {
+      "share": 0.9341590909090909,
+      "units": 1751.595
+     },
+     "entity_planner/obs_price": {
+      "share": 0.9302378048780487,
+      "units": 1772.45
+     },
+     "entity_planner/proportional": {
+      "share": 0.8767954545454545,
+      "units": 1708.6
+     },
+     "entity_planner/random": {
+      "share": 0.9139409090909091,
+      "units": 1706.87
+     },
+     "entity_planner/random_whole": {
+      "share": 0.9139227272727273,
+      "units": 1700.55
+     },
+     "entity_planner/round_robin": {
+      "share": 0.9263181818181818,
+      "units": 1738.525
+     },
+     "entity_planner/shock_reactive": {
+      "share": 0.9368863636363636,
+      "units": 1800.25
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_split": {
+      "share": 0.993909090909091,
+      "units": 1907.7
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_weighted_whole": {
+      "share": 0.9896636363636364,
+      "units": 1893.03
+     }
+    },
+    "worlds": 4
+   },
+   "ws_loaded 12 calm": {
+    "members": {
+     "entity_planner/blend_0.5": {
+      "share": 0.7074047619047619,
+      "units": 2891.0
+     },
+     "entity_planner/even_split": {
+      "share": 0.6022232142857143,
+      "units": 2585.25
+     },
+     "entity_planner/even_split_rotating": {
+      "share": 0.6748065476190476,
+      "units": 2701.75
+     },
+     "entity_planner/makeable_split": {
+      "share": 0.7773839285714286,
+      "units": 2772.0
+     },
+     "entity_planner/makeable_weighted_whole": {
+      "share": 0.7681666666666667,
+      "units": 2542.15
+     },
+     "entity_planner/obs_price": {
+      "share": 0.5131309523809524,
+      "units": 2205.5
+     },
+     "entity_planner/proportional": {
+      "share": 0.6741398809523809,
+      "units": 2776.75
+     },
+     "entity_planner/random": {
+      "share": 0.7165396825396826,
+      "units": 2416.383333333333
+     },
+     "entity_planner/random_whole": {
+      "share": 0.7275593253968254,
+      "units": 2439.4
+     },
+     "entity_planner/round_robin": {
+      "share": 0.7300416666666667,
+      "units": 2435.75
+     },
+     "entity_planner/shock_reactive": {
+      "share": 0.7069523809523809,
+      "units": 2786.75
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_split": {
+      "share": 0.9299880952380952,
+      "units": 3608.0
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_weighted_whole": {
+      "share": 0.9363051587301586,
+      "units": 3563.7666666666664
+     }
+    },
+    "worlds": 4
+   },
+   "ws_loaded 12 shocked": {
+    "members": {
+     "entity_planner/blend_0.5": {
+      "share": 0.5610125,
+      "units": 3279.8999999999996
+     },
+     "entity_planner/even_split": {
+      "share": 0.5573625,
+      "units": 3207.05
+     },
+     "entity_planner/even_split_rotating": {
+      "share": 0.5986,
+      "units": 3290.4
+     },
+     "entity_planner/makeable_split": {
+      "share": 0.7160249999999999,
+      "units": 3297.95
+     },
+     "entity_planner/makeable_weighted_whole": {
+      "share": 0.7215925000000001,
+      "units": 2929.56
+     },
+     "entity_planner/obs_price": {
+      "share": 0.4454375,
+      "units": 2888.2
+     },
+     "entity_planner/proportional": {
+      "share": 0.57485,
+      "units": 3279.7
+     },
+     "entity_planner/random": {
+      "share": 0.661525,
+      "units": 2820.8899999999994
+     },
+     "entity_planner/random_whole": {
+      "share": 0.68553,
+      "units": 2813.66
+     },
+     "entity_planner/round_robin": {
+      "share": 0.6987625,
+      "units": 2876.85
+     },
+     "entity_planner/shock_reactive": {
+      "share": 0.617125,
+      "units": 3197.75
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_split": {
+      "share": 0.9131625000000001,
+      "units": 4236.6
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_weighted_whole": {
+      "share": 0.9279475,
+      "units": 4193.82
+     }
+    },
+    "worlds": 2
+   },
+   "ws_wide 42 calm": {
+    "members": {
+     "entity_planner/blend_0.5": {
+      "share": 0.30429489973844814,
+      "units": 8302.25
+     },
+     "entity_planner/even_split": {
+      "share": 0.13886216128151613,
+      "units": 6957.75
+     },
+     "entity_planner/even_split_rotating": {
+      "share": 0.01990409764603313,
+      "units": 5609.5
+     },
+     "entity_planner/makeable_split": {
+      "share": 0.4831125537980377,
+      "units": 8782.5
+     },
+     "entity_planner/makeable_weighted_whole": {
+      "share": 0.5880346337120531,
+      "units": 9446.683333333334
+     },
+     "entity_planner/obs_price": {
+      "share": 0.07549708236358062,
+      "units": 5063.5
+     },
+     "entity_planner/proportional": {
+      "share": 0.29900394057652124,
+      "units": 7983.5
+     },
+     "entity_planner/random": {
+      "share": 0.4411914587398459,
+      "units": 7188.299999999999
+     },
+     "entity_planner/random_whole": {
+      "share": 0.5364183849748365,
+      "units": 8671.383333333333
+     },
+     "entity_planner/round_robin": {
+      "share": 0.5475171081219469,
+      "units": 8835.0
+     },
+     "entity_planner/shock_reactive": {
+      "share": 0.3310654433235078,
+      "units": 8174.25
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_split": {
+      "share": 0.733479037793554,
+      "units": 23266.75
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_weighted_whole": {
+      "share": 0.7807357622599558,
+      "units": 20428.283333333333
+     }
+    },
+    "worlds": 4
+   },
+   "ws_wide 42 shocked": {
+    "members": {
+     "entity_planner/blend_0.5": {
+      "share": 0.5318108108108107,
+      "units": 8395.55
+     },
+     "entity_planner/even_split": {
+      "share": 0.2960073293632616,
+      "units": 5507.0
+     },
+     "entity_planner/even_split_rotating": {
+      "share": 0.3447947778286762,
+      "units": 7506.9
+     },
+     "entity_planner/makeable_split": {
+      "share": 0.6459883188273019,
+      "units": 9625.0
+     },
+     "entity_planner/makeable_weighted_whole": {
+      "share": 0.7256637196518552,
+      "units": 10387.32
+     },
+     "entity_planner/obs_price": {
+      "share": 0.29319079248740265,
+      "units": 5852.200000000001
+     },
+     "entity_planner/proportional": {
+      "share": 0.5311090242785158,
+      "units": 8212.65
+     },
+     "entity_planner/random": {
+      "share": 0.5250469537333944,
+      "units": 7613.99
+     },
+     "entity_planner/random_whole": {
+      "share": 0.6587142464498397,
+      "units": 9220.43
+     },
+     "entity_planner/round_robin": {
+      "share": 0.6659241868987632,
+      "units": 9398.75
+     },
+     "entity_planner/shock_reactive": {
+      "share": 0.5324720568025653,
+      "units": 8352.5
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_split": {
+      "share": 0.8516646816307833,
+      "units": 15083.8
+     },
+     "entity_planner_buyahead_k5_rf5/makeable_weighted_whole": {
+      "share": 0.834956298671553,
+      "units": 14001.900000000001
+     }
+    },
+    "worlds": 2
+   }
+  }
+ },
+ "v2_vs_recorded": {
+  "by_cell": {
+   "12 calm": {
+    "median_diff": 15.0,
+    "median_rel": 0.02926898914905768,
+    "rows": 408
+   },
+   "12 shocked": {
+    "median_diff": 28.5,
+    "median_rel": 0.059223265499981734,
+    "rows": 680
+   },
+   "42 calm": {
+    "median_diff": 95.0,
+    "median_rel": 0.054570024570024564,
+    "rows": 408
+   },
+   "42 shocked": {
+    "median_diff": 87.0,
+    "median_rel": 0.0539439793194684,
+    "rows": 680
+   }
+  },
+  "differ": 2176,
+  "median_units_diff": 57.0,
+  "pilot_v2_rows": 3712,
+  "subjects_compared": [
+   "entity_planner/blend_0.5",
+   "entity_planner/even_split",
+   "entity_planner/even_split_rotating",
+   "entity_planner/obs_price",
+   "entity_planner/proportional",
+   "entity_planner/random",
+   "entity_planner/random_whole",
+   "entity_planner/round_robin",
+   "entity_planner/shock_reactive"
+  ],
+  "with_a_reference": 2176
+ },
+ "z": 0.95
+}

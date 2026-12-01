@@ -1,0 +1,146 @@
+{
+ "headroom": {
+  "sparse_wide/12": {
+   "max_fill": 1.0,
+   "median_fill": 0.9983565256127813,
+   "worlds": 12
+  },
+  "sparse_wide/42": {
+   "max_fill": 1.0,
+   "median_fill": 0.996063139215325,
+   "worlds": 12
+  },
+  "ws_loaded/12": {
+   "max_fill": 0.988,
+   "median_fill": 0.941239289762304,
+   "worlds": 6
+  },
+  "ws_wide/42": {
+   "max_fill": 0.9545323477805109,
+   "median_fill": 0.8312574589740251,
+   "worlds": 6
+  }
+ },
+ "perfect_fill": {
+  "by_family": [
+   {
+    "family": "sparse_wide",
+    "margin": 1.05,
+    "measured": 8,
+    "perfect_fill_ratio": 1.001570999117971,
+    "regime": "calm",
+    "size": 12,
+    "unattainable": true,
+    "worlds": 8
+   },
+   {
+    "family": "sparse_wide",
+    "margin": 1.1,
+    "measured": 4,
+    "perfect_fill_ratio": 1.003581436437703,
+    "regime": "shocked",
+    "size": 12,
+    "unattainable": true,
+    "worlds": 4
+   },
+   {
+    "family": "sparse_wide",
+    "margin": 1.05,
+    "measured": 8,
+    "perfect_fill_ratio": 1.0030707246303066,
+    "regime": "calm",
+    "size": 42,
+    "unattainable": true,
+    "worlds": 8
+   },
+   {
+    "family": "sparse_wide",
+    "margin": 1.1,
+    "measured": 4,
+    "perfect_fill_ratio": 1.0047794438041386,
+    "regime": "shocked",
+    "size": 42,
+    "unattainable": true,
+    "worlds": 4
+   },
+   {
+    "family": "ws_loaded",
+    "margin": 1.05,
+    "measured": 4,
+    "perfect_fill_ratio": 1.061497672156288,
+    "regime": "calm",
+    "size": 12,
+    "unattainable": false,
+    "worlds": 4
+   },
+   {
+    "family": "ws_loaded",
+    "margin": 1.1,
+    "measured": 2,
+    "perfect_fill_ratio": 1.0638396242136872,
+    "regime": "shocked",
+    "size": 12,
+    "unattainable": true,
+    "worlds": 2
+   },
+   {
+    "family": "ws_wide",
+    "margin": 1.05,
+    "measured": 4,
+    "perfect_fill_ratio": 1.2349236493959412,
+    "regime": "calm",
+    "size": 42,
+    "unattainable": false,
+    "worlds": 4
+   },
+   {
+    "family": "ws_wide",
+    "margin": 1.1,
+    "measured": 2,
+    "perfect_fill_ratio": 1.1605487154496277,
+    "regime": "shocked",
+    "size": 42,
+    "unattainable": false,
+    "worlds": 2
+   }
+  ],
+  "by_size_regime": [
+   {
+    "margin": 1.05,
+    "measured": 12,
+    "perfect_fill_ratio": 1.02154655679741,
+    "regime": "calm",
+    "size": 12,
+    "unattainable": true,
+    "worlds": 12
+   },
+   {
+    "margin": 1.1,
+    "measured": 6,
+    "perfect_fill_ratio": 1.0236674990296977,
+    "regime": "shocked",
+    "size": 12,
+    "unattainable": true,
+    "worlds": 6
+   },
+   {
+    "margin": 1.05,
+    "measured": 12,
+    "perfect_fill_ratio": 1.080355032885518,
+    "regime": "calm",
+    "size": 42,
+    "unattainable": false,
+    "worlds": 12
+   },
+   {
+    "margin": 1.1,
+    "measured": 6,
+    "perfect_fill_ratio": 1.056702534352635,
+    "regime": "shocked",
+    "size": 42,
+    "unattainable": true,
+    "worlds": 6
+   }
+  ]
+ }
+}
