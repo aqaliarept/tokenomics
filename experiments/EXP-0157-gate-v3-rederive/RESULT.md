@@ -76,6 +76,10 @@ both gate and guard.
 - A stand-in is compared with the best member per episode, so it is not a candidate. These numbers show the spread
   the margins sit in; they are not a verdict.
 
+**Recompute at the fix commit.** The 17.2 review's fixes (15420446) change only refusal paths and what recompute
+compares: it now checks only the files the re-derivation writes, not notes added beside them such as
+`director_check.py` / `.txt`. `--mode recompute` on this directory at that code gives **MATCH** (2026-12-01).
+
 ## Cautions
 
 - **EXP-0154 reproduces only at its own commit (15414054).** At HEAD the screen's writer adds the two margins and the
