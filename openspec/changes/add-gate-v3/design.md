@@ -868,6 +868,36 @@ break them. This closes Open Questions 1 to 3 (region weight, region definition,
    (CLAUDE.md, Approvals).
 7. **What stays.** The roster draft, R1 (both world rules on every v3 world), TTL 2, R8.
 
+### R9 rulings (director, 2026-12-01, on `notes/15.1.md`)
+
+1. **`ws_wide` exists at 42 only** (`sparse_f14` is not a 12-producer choice level). Every 12-producer gate world is
+   `ws_loaded`, whose levels alternate `dense` / `sparse_f4`. Accepted.
+2. **Tightness.** No lower cut; the upper line ρ ≤ 3.1 stays (above it nothing fills). A draw outside the band is
+   recorded and is never a candidate. **A floor is added to the selection:** a candidate is kept only when the better
+   member's fill is at least 0.50 as well as below the cell's line, because a world where the best hand-written stack
+   delivers less than half is failure for everyone, not headroom. Candidates dropped by the floor are counted in the
+   report.
+3. **One candidate stream per split, size and family, n = 512.** EXP-0148's region worlds do not carry over (a pilot;
+   nothing was locked). Every candidate's world seed, kept or not, and every selection episode seed is registered as
+   a reserved source in the newest reserved tier, so that no training draw can take it.
+4. **"Four times its count"** counts the cell's gate worlds plus its 2 reserves.
+5. **At 42** each hard family takes half a cell; a family's shortfall passes to the other within four times the
+   enlarged count; a cell is short only when both are spent.
+6. **`ws_loaded`'s choice levels** alternate by candidate index; the balance among kept worlds is reported, not forced.
+7. **Selection members** `k5_rf5` × `makeable_split` and `k5_rf5` × `makeable_weighted_whole` with **R = 2**; "survive"
+   = no death in any episode or replicate of either; the fill compared with the line is the larger of the two
+   world-mean fills over the 3 selection episodes.
+8. **Guard worlds** are v2's `sparse_wide` gate entries; their reserves stay reserves. G = 0.98 pooled per size and
+   regime until the director fixes it. The units margins and the headroom check apply to gate worlds only.
+9. **Counts accepted:** development 12 `ws_loaded` 8 calm × 3 + 4 shocked × 10; 42 `ws_loaded` 4 × 3 + 2 × 10 and
+   `ws_wide` 4 × 3 + 2 × 10; sealed twice that; 2 reserves per split, family, size and regime.
+10. **Task 15.2's spend (the director's decision, above the 40 vCPU-h line):** sealed candidates are pre-screened in
+    the same run, so the whole selection is locked once. Estimate about 33 vCPU-h, **stop 50**. `ws_loaded` 42 is
+    timed first on the same worker; if its seconds raise the estimate by more than 20%, the run stops before the
+    pre-screen and comes back to the director. The re-pilot reuses EXP-0148's guard-world rows. Why approved: the
+    selection decides what every later gate read measures, and a second locking step for sealed would cost more than
+    the 6 vCPU-h saved.
+
 ### R8. Orders delivered in full are a guard (the user, 2026-12-01; ADR-0069, amendment)
 
 Asked with the tool after EXP-0147's addendum 2 (blind splitting ties whole orders on units and delivers 67 to 68%
