@@ -79,9 +79,29 @@ class Repo:
     def dirty(self) -> set[str]:
         """Tracked files that differ on disk from the index, and untracked files (hashed from disk)."""
         if self._dirty is None:
-            out = self.git("status", "--porcelain", "-z", "--untracked-files=all")
-            self._dirty = {e[3:] for e in out.split("\0") if len(e) > 3}
+            fields = self.git("status", "--porcelain", "-z", "--untracked-files=all").split("\0")
+            self._dirty = set()
+            i = 0
+            while i < len(fields):
+                e = fields[i]
+                i += 1
+                if len(e) > 3:
+                    self._dirty.add(e[3:])
+                    if e[0] in "RC" or e[1] in "RC":  # a rename / copy entry: the next field is its source path
+                        if i < len(fields) and fields[i]:
+                            self._dirty.add(fields[i])
+                        i += 1
         return self._dirty
+
+    def files(self) -> set[str]:
+        return set(self.tracked()) | {p for p in self.dirty() if (self.root / p).is_file()}
+
+    def dirs(self) -> set[str]:
+        out: set[str] = set()
+        for f in self.files():
+            parts = f.split("/")[:-1]
+            out.update("/".join(parts[:k]) for k in range(1, len(parts) + 1))
+        return out
 
     def rel(self, p: Path) -> str:
         return p.resolve().relative_to(self.root.resolve()).as_posix()
@@ -152,6 +172,8 @@ def imports_of(path: Path, me: str | None, mods: dict[str, Path]) -> set[str]:
 
 
 def closure(start: set[str], graph: dict[str, set[str]]) -> set[str]:
+    """Modules imported transitively; importing a module runs every parent package's `__init__` first, so each
+    parent package (and what it imports) is in the closure too."""
     seen: set[str] = set()
     todo = list(start)
     while todo:
@@ -159,6 +181,11 @@ def closure(start: set[str], graph: dict[str, set[str]]) -> set[str]:
         if m not in seen:
             seen.add(m)
             todo.extend(graph.get(m, ()))
+            parent = m.rpartition(".")[0]
+            while parent:
+                if parent in graph:
+                    todo.append(parent)
+                parent = parent.rpartition(".")[0]
     return seen
 
 
@@ -186,30 +213,109 @@ def data_inputs(repo: Repo, mods: dict[str, Path]) -> dict[str, set[str]]:
     return out
 
 
+NEVER_WHOLE = ("tokenomics", "tokenomics/tokenomics", "tokenomics/tests")  # imports and D2.3 cover these
+
+
+def _path_chains(tree: ast.AST) -> list[str]:
+    """`a / "x" / "y"` chains: their string pieces joined with "/" (outermost chains only)."""
+    inner = {id(n.left) for n in ast.walk(tree) if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Div)}
+    out = []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Div) and id(n) not in inner:
+            parts, cur = [], n
+            while isinstance(cur, ast.BinOp) and isinstance(cur.op, ast.Div):
+                if isinstance(cur.right, ast.Constant) and isinstance(cur.right.value, str):
+                    parts.append(cur.right.value)
+                cur = cur.left
+            if isinstance(cur, ast.Constant) and isinstance(cur.value, str):
+                parts.append(cur.value)
+            if parts:
+                out.append("/".join(reversed(parts)))
+    return out
+
+
 def repo_inputs(repo: Repo, path: Path) -> set[str]:
-    """Tracked repository files outside the package that `path` names by a path literal: a file, or every file under
-    a named directory; also the name of a directory one level under `experiments/` or `openspec/changes/`."""
+    """Repository files `path` names (D2.4, review fix 5): any string, or `Path(...) / "x" / "y"` chain, equal (after
+    `./` / `../` pieces) to a tracked file or directory, or ending in one: the file, or every file under the
+    directory; also an experiment / change directory named by its bare name. The package's own roots are left to the
+    import graph."""
     try:
-        strings = _strings(ast.parse(path.read_text()))
+        tree = ast.parse(path.read_text())
     except (SyntaxError, UnicodeDecodeError):
         return set()
-    files = list(repo.tracked()) + [p for p in repo.dirty() if p not in repo.tracked()]
+    files, dirs = repo.files(), repo.dirs() - set(NEVER_WHOLE)
     tops = {f.split("/")[1] for f in files if f.startswith("experiments/") and f.count("/") >= 2}
     tops |= {f.split("/")[2] for f in files if f.startswith("openspec/changes/") and f.count("/") >= 3}
     out: set[str] = set()
-    for s in strings:
-        for m in re.finditer(r"((?:experiments|openspec|scripts)/[^\s'\"]*)", s):
-            lit = m.group(1).rstrip("/")
-            out.update(f for f in files if f == lit or f.startswith(lit + "/"))
+    for s in _strings(tree) + _path_chains(tree):
+        parts = [x for x in s.strip().split("/") if x not in ("", ".", "..")]
+        for k in range(len(parts)):  # the literal or any tail of it that is a tracked path
+            cand = "/".join(parts[k:])
+            if cand in files:
+                out.add(cand)
+                break
+            if cand in dirs and "/" in cand:  # a top-level directory alone ("experiments") is a chain's piece
+                out.update(f for f in files if f.startswith(cand + "/"))
+                break
         if s in tops:
             out.update(f for f in files if f.startswith(f"experiments/{s}/") or f.startswith(f"openspec/changes/{s}/"))
     return out
 
 
+def tests_data_inputs(repo: Repo) -> dict[str, set[str]]:
+    """Review fix 1, D2.3 applied to the tests directory: a data file under it is an input of every test file that
+    names its base name; one nobody names, of every test file under its directory."""
+    tests_rel = repo.rel(repo.tests)
+    data = sorted(p for p in repo.files() if p.startswith(tests_rel + "/") and not p.endswith(".py")
+                  and Path(p).name != repo.ledger.name)
+    tfiles = {repo.rel(t): t.read_text(errors="ignore") for t in test_files(repo)}
+    out: dict[str, set[str]] = {t: set() for t in tfiles}
+    for d in data:
+        named = [t for t, text in tfiles.items() if Path(d).name in text]
+        if not named:
+            ddir = str(Path(d).parent)
+            named = [t for t in tfiles if t.startswith(ddir + "/")]
+        for t in named:
+            out[t].add(d)
+    return out
+
+
+_ENV_PROBE = ("import importlib.metadata as m, sys; names = sys.argv[1].split(','); pd = m.packages_distributions(); "
+              "print(f'python {sys.version_info.major}.{sys.version_info.minor}'); "
+              "ds = sorted({d for n in names for d in pd.get(n, [])}); "
+              "print(';'.join(f'{d.lower()}=={m.version(d)}' for d in ds))")
+_ENV_CACHE: dict[str, str] = {}
+
+
+def third_party_imports(repo: Repo) -> list[str]:
+    """Top-level names the package and the tests import that are not the package itself or the standard library."""
+    names: set[str] = set()
+    for p in list(repo.pkg.rglob("*.py")) + list(repo.tests.rglob("*.py")):
+        try:
+            tree = ast.parse(p.read_text())
+        except (SyntaxError, UnicodeDecodeError):
+            continue
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Import):
+                names.update(a.name.split(".")[0] for a in n.names)
+            elif isinstance(n, ast.ImportFrom) and not n.level and n.module:
+                names.add(n.module.split(".")[0])
+    return sorted(names - set(sys.stdlib_module_names) - {repo.pkg.name, "__future__"})
+
+
+def env_probe(python: str, names: list[str]) -> str:
+    """The interpreter the suite runs with: its Python minor version and the version of every distribution the
+    package and the tests import (review fixes 3 and 6: a skipped import makes a file pass vacuously)."""
+    key = python + "|" + ",".join(names)
+    if key not in _ENV_CACHE:
+        p = subprocess.run([python, "-c", _ENV_PROBE, ",".join(names)], capture_output=True, text=True, check=True)
+        _ENV_CACHE[key] = p.stdout.strip().replace("\n", "; ")
+    return _ENV_CACHE[key]
+
+
 def env_string(repo: Repo) -> str:
-    v = sys.version_info
     blobs = [f"{f}={current_blob(repo, f)}" for f in ENV_FILES if (repo.root / f).exists()]
-    return f"python {v.major}.{v.minor}; arch {platform.machine()}; " + "; ".join(blobs)
+    return f"{env_probe(repo.python, third_party_imports(repo))}; arch {platform.machine()}; " + "; ".join(blobs)
 
 
 # --- inputs and digests ---
@@ -221,12 +327,14 @@ class Graph:
     graph: dict[str, set[str]]
     data: dict[str, set[str]]
     repo_named: dict[str, set[str]]
+    test_data: dict[str, set[str]]
 
 
 def build_graph(repo: Repo) -> Graph:
     mods = package_modules(repo)
     graph = {m: imports_of(p, m, mods) for m, p in mods.items()}
-    return Graph(mods, graph, data_inputs(repo, mods), {m: repo_inputs(repo, p) for m, p in mods.items()})
+    return Graph(mods, graph, data_inputs(repo, mods), {m: repo_inputs(repo, p) for m, p in mods.items()},
+                 tests_data_inputs(repo))
 
 
 def test_files(repo: Repo) -> list[Path]:
@@ -250,6 +358,7 @@ def inputs(repo: Repo, g: Graph, test: Path) -> set[str]:
         out.update(g.data[m])
         out.update(g.repo_named[m])
     out.update(repo_inputs(repo, test))
+    out.update(g.test_data.get(repo.rel(test), ()))
     return out
 
 
@@ -349,19 +458,38 @@ def _count(tail: str, word: str) -> int:
     return int(m.group(1)) if m else 0
 
 
-def record(repo: Repo, results: dict[str, dict], now: dict[str, tuple[str, set[str]]]) -> None:
-    """Write the ledger entries of the files that passed (rc 0, or 5 = nothing collected)."""
+def greenable(r: dict, prev: dict | None) -> bool:
+    """A played file may turn green when it passed (rc 0, or 5 = nothing collected), did not skip every test it
+    collected, and skipped no more than at its last `full` run (review fix 3)."""
+    if r["rc"] not in (0, 5):
+        return False
+    if r["skipped"] and not r["passed"]:
+        return False
+    full = (prev or {}).get("full_skipped")
+    return full is None or r["skipped"] <= full
+
+
+def record(repo: Repo, results: dict[str, dict], now: dict[str, tuple[str, set[str]]], full: bool = False) -> list[str]:
+    """Write the ledger entries of the files that may turn green; returns the files that passed but may not."""
     doc = load_ledger(repo)
     head = repo.git("rev-parse", "HEAD").strip()
     dirty = bool(repo.dirty())
     env = env_string(repo)
+    refused = []
     for t, r in results.items():
+        prev = doc["files"].get(t)
+        if r["rc"] in (0, 5) and not greenable(r, None if full else prev):
+            refused.append(t)
+            continue
         if r["rc"] in (0, 5):
-            doc["files"][t] = {"digest": now[t][0], "commit": head, "dirty": dirty, "passed": r["passed"],
+            last_full = r["skipped"] if full else (prev or {}).get("full_skipped")
+            doc["files"][t] = {"full_skipped": last_full} if last_full is not None else {}
+            doc["files"][t] |= {"digest": now[t][0], "commit": head, "dirty": dirty, "passed": r["passed"],
                                "skipped": r["skipped"], "deselected": r["deselected"], "seconds": r["seconds"],
                                "arch": platform.machine(), "env": env,
                                "date": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     save_ledger(repo, doc)
+    return refused
 
 
 def main(argv: list[str] | None = None, repo: Repo | None = None) -> int:
@@ -370,7 +498,7 @@ def main(argv: list[str] | None = None, repo: Repo | None = None) -> int:
     ap.add_argument("--since", help="affected: compare the inputs with this revision instead of the ledger")
     ap.add_argument("--why", help="affected: name the changed inputs of this test file")
     ap.add_argument("--only-fast", type=float, help="run: only files whose recorded seconds are at most this")
-    ap.add_argument("--workers", type=int, default=os.cpu_count() or 1)
+    ap.add_argument("--workers", type=int, default=1, help="side-by-side pytest processes (1 on the VM, D5)")
     a = ap.parse_args(argv)
     repo = repo or Repo.default()
     now = digests(repo)
@@ -399,13 +527,16 @@ def main(argv: list[str] | None = None, repo: Repo | None = None) -> int:
         if a.only_fast is not None:
             sel = [t for t in sel if led.get(t, {}).get("seconds", float("inf")) <= a.only_fast]
         res = play(repo, sel, a.workers)
-        record(repo, res, now)
-        bad = [t for t, r in res.items() if r["rc"] not in (0, 5)]
-        print(f"[suite] played {len(res)}, failed {len(bad)}: {bad}", file=sys.stderr)
+        refused = record(repo, res, now)
+        bad = [t for t, r in res.items() if r["rc"] not in (0, 5)] + refused
+        print(f"[suite] played {len(res)}, failed {len(bad)} (incl. not greened: skipped all or more than at the "
+              f"last full run {refused}): {bad}", file=sys.stderr)
         return 0 if not bad else 1
     green_before = set(now) - set(not_green(repo, now))
     res = play(repo, sorted(now), a.workers)
-    record(repo, res, now)
+    refused = record(repo, res, now, full=True)
+    if refused:
+        print(f"[suite] full: not greened (every collected test skipped): {refused}", file=sys.stderr)
     bad = [t for t, r in res.items() if r["rc"] not in (0, 5)]
     misses = sorted(set(bad) & green_before)
     print(f"[suite] full: played {len(res)}, failed {len(bad)}: {bad}", file=sys.stderr)

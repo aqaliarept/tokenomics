@@ -24,6 +24,7 @@ FILES = {
     "tokenomics/tokenomics/table.json": "{}\n",
     "tokenomics/tokenomics/sub/__init__.py": "",
     "tokenomics/tokenomics/sub/d.py": "Y = 2\n",
+    "tokenomics/tokenomics/uses.py": "import json\nimport pytest\n",
     "tokenomics/tokenomics/sub/unnamed.sql": "select 1;\n",
     "tokenomics/tokenomics/e.py": "import importlib\nM = importlib.import_module('tokenomics.sub.d')\n",
     "tokenomics/tests/conftest.py": "",
@@ -33,6 +34,17 @@ FILES = {
     "tokenomics/tests/test_cli.py": "CMD = ['python', '-m', 'tokenomics.sub.d']\n",
     "tokenomics/tests/test_exp.py": "P = 'experiments/EXP-0001-x/artifacts/f.json'\n",
     "tokenomics/tests/test_dir.py": "from pathlib import Path\nP = Path('..') / 'experiments' / 'EXP-0002-y'\n",
+    "tokenomics/tokenomics/sub2/__init__.py": "from . import heavy\n",
+    "tokenomics/tokenomics/sub2/heavy.py": "H = 1\n",
+    "tokenomics/tokenomics/sub2/leaf.py": "L = 1\n",
+    "tokenomics/tests/test_leaf.py": "from tokenomics.sub2 import leaf\n",
+    "tokenomics/tests/test_golden.py": "G = 'golden.json'\n",
+    "tokenomics/tests/data/golden.json": "{}\n",
+    "tokenomics/tests/fixtures/loose.json": "{}\n",
+    "tokenomics/tests/fixtures/test_fx.py": "X = 1\n",
+    "tokenomics/tests/test_glossary.py": "from pathlib import Path\nG = Path(__file__).parents[2] / 'GLOSSARY.md'\nD = Path('x') / 'docs' / 'adr'\n",
+    "GLOSSARY.md": "g\n",
+    "docs/adr/0001.md": "a\n",
     "experiments/EXP-0001-x/artifacts/f.json": "1\n",
     "experiments/EXP-0002-y/RESULT.md": "r\n",
 }
@@ -129,10 +141,10 @@ def test_an_uncommitted_edit_and_a_new_file_count(tree: Path) -> None:
 def test_the_environment_and_a_conftest(tree: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     green_all(tree)
     monkeypatch.setattr(S.platform, "machine", lambda: "aarch64-other")
-    assert affected(tree) == {Path(t).stem for t in FILES if "/tests/test_" in t}
+    assert affected(tree) == {Path(t).stem for t in FILES if "/tests/" in t and Path(t).name.startswith("test_")}
     monkeypatch.undo()
     edit(tree, "tokenomics/tests/conftest.py", "X = 1\n")
-    assert affected(tree) == {Path(t).stem for t in FILES if "/tests/test_" in t}
+    assert affected(tree) == {Path(t).stem for t in FILES if "/tests/" in t and Path(t).name.startswith("test_")}
 
 
 def test_since_and_why(tree: Path) -> None:
@@ -168,3 +180,68 @@ def test_run_plays_only_the_affected_files_and_writes_the_ledger(tree: Path) -> 
             os.environ["PYTHONPATH"] = old
     led = json.loads(r.ledger.read_text())["files"]
     assert affected(tree) == {"test_d"} and led["tokenomics/tests/test_a.py"]["passed"] == 2
+
+
+def test_review_1_test_owned_data_files(tree: Path) -> None:
+    """A data file under the tests directory: named -> the naming test file; unnamed -> every test file under its
+    directory."""
+    green_all(tree)
+    edit(tree, "tokenomics/tests/data/golden.json", '{"a": 1}\n')
+    assert affected(tree) == {"test_golden"}
+    green_all(tree)
+    edit(tree, "tokenomics/tests/fixtures/loose.json", '{"b": 2}\n')
+    assert affected(tree) == {"test_fx"}
+
+
+def test_review_2_a_parent_packages_init_and_its_imports(tree: Path) -> None:
+    """Importing tokenomics.sub2.leaf runs sub2/__init__.py, which imports heavy: an edit of heavy reaches test_leaf."""
+    green_all(tree)
+    edit(tree, "tokenomics/tokenomics/sub2/heavy.py", "H = 2\n")
+    assert affected(tree) == {"test_leaf"}
+
+
+def test_review_3_versions_and_vacuous_passes(tree: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Installed versions are inputs; a file that skipped all it collected, or more than at its last full run, is
+    never greened."""
+    green_all(tree)
+    r0 = repo(tree)
+    monkeypatch.setitem(S._ENV_CACHE, r0.python + "|" + ",".join(S.third_party_imports(r0)), "python 3.12; numpy==9.9")
+    assert affected(tree) == {Path(t).stem for t in FILES if "/tests/" in t and Path(t).name.startswith("test_")}
+    monkeypatch.undo()
+    assert not S.greenable({"rc": 0, "passed": 0, "skipped": 3}, None)
+    assert S.greenable({"rc": 0, "passed": 2, "skipped": 1}, {"full_skipped": 1})
+    assert not S.greenable({"rc": 0, "passed": 2, "skipped": 2}, {"full_skipped": 1})
+    r = repo(tree)
+    now = S.digests(r)
+    t = "tokenomics/tests/test_a.py"
+    assert S.record(r, {t: {"rc": 0, "passed": 0, "skipped": 4, "deselected": 0, "seconds": 1.0}}, now) == [t]
+
+
+def test_review_4_run_defaults_to_one_worker() -> None:
+    import argparse  # noqa: F401
+    src = (Path(__file__).resolve().parents[1] / "suite.py").read_text()
+    assert '"--workers", type=int, default=1' in src
+
+
+def test_review_5_any_tracked_path_and_path_chains(tree: Path) -> None:
+    """A string naming GLOSSARY.md (through a Path chain), and a chain naming docs/adr (every file under it)."""
+    green_all(tree)
+    edit(tree, "GLOSSARY.md", "h\n")
+    assert affected(tree) == {"test_glossary"}
+    green_all(tree)
+    edit(tree, "docs/adr/0001.md", "b\n")
+    assert affected(tree) == {"test_glossary"}
+
+
+def test_review_7_a_rename_entry_is_parsed(tree: Path) -> None:
+    green_all(tree)
+    _git(tree, "mv", "experiments/EXP-0002-y/RESULT.md", "experiments/EXP-0002-y/RESULT2.md")
+    r = repo(tree)
+    assert {"experiments/EXP-0002-y/RESULT2.md", "experiments/EXP-0002-y/RESULT.md"} <= r.dirty()
+    assert all(not p.startswith(("R ", " R")) for p in r.dirty())
+
+
+def test_the_environment_names_the_imported_distributions(tree: Path) -> None:
+    r = repo(tree)
+    assert S.third_party_imports(r) == ["pytest"]
+    assert "pytest==" in S.env_string(r)
