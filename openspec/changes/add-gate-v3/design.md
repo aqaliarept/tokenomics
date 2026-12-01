@@ -952,7 +952,7 @@ break them. This closes Open Questions 1 to 3 (region weight, region definition,
     - **7.1 launches without another ruling** when its estimate is at most 40 compute vCPU-h (stop 1.5 times it).
       **Tranche G1 is raised from 110 to 130 vCPU-h** to hold the probe and that stop (54.47 used after 15.4).
 19. **The screen 7.1 is held** (2026-12-01, after EXP-0151's membership probe and the director's ablation; DIAGNOSTICS
-    47). The probe: on 6 of the 7 `ws_wide` 42 worlds the best member has the `random` producer; ruling 18's lists
+    47). The probe: on all 7 `ws_wide` 42 worlds the best member has the `random` producer; ruling 18's lists
     price the screen at 46 to 56 compute vCPU-h. The ablation names the cause: the planners do not expand their
     inventory limit. `k5_rf5` with the expansion toggle forced on delivers 24% more on a wide world (40 cycles) and
     40 to 45% more on two loaded 12-producer worlds (100 cycles), with held stock 3 to 4 times higher. No roster

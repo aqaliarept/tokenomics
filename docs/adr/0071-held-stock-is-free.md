@@ -4,7 +4,7 @@ Status: **accepted by the user on 2026-12-01** (asked with the tool: "Запас
 carried out in `add-gate-v3` (design.md R10) and `rebuild-learned-stack` (design.md, rulings 15 to 17).
 
 ## Context
-- EXP-0151's membership probe: on 6 of the 7 wide 42-producer gate worlds the best roster member has the `random`
+- EXP-0151's membership probe: on all 7 wide 42-producer gate worlds the best roster member has the `random`
   producer. The director's ablation (`/srv/research/tokenomics/experiments/EXP-0151-gate-v3-screen/director/ablation.md`, DIAGNOSTICS 47)
   names the cause: the hand-written planners hold their input stock at the inventory limit and almost never expand
   it. `k5_rf5` with the inventory-expansion toggle forced on delivers 24% more units on a wide world (40 cycles)
