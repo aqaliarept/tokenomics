@@ -38,6 +38,7 @@ baseline at 42 producers is mostly `k5_rf5x` with the random router.**
 - Wave 1 played all 121 members.
 - W2 came out at **39 members**: the wave-1 winners plus ruling 9's always-in members. The estimate had modelled 17 (11
   `k5_rf5x` + 2 `k5_rf5` + 2 list extras + 2 modelled winners); wave 1 had more winners than modelled.
+  W2 (39): `entity_planner/blend_0.5`, `entity_planner/even_split`, `entity_planner/even_split_rotating`, `entity_planner/makeable_split`, `entity_planner/proportional`, `entity_planner/shock_reactive`, `entity_planner_buyahead_k4/blend_0.5`, `entity_planner_buyahead_k4/even_split`, `entity_planner_buyahead_k4/even_split_rotating`, `entity_planner_buyahead_k4/makeable_split`, `entity_planner_buyahead_k4/obs_price`, `entity_planner_buyahead_k4/proportional`, `entity_planner_buyahead_k4/round_robin`, `entity_planner_buyahead_k4/shock_reactive`, `entity_planner_buyahead_k5_rf5/blend_0.5`, `entity_planner_buyahead_k5_rf5/even_split`, `entity_planner_buyahead_k5_rf5/even_split_rotating`, `entity_planner_buyahead_k5_rf5/makeable_split`, `entity_planner_buyahead_k5_rf5/makeable_weighted_whole`, `entity_planner_buyahead_k5_rf5/obs_price`, `entity_planner_buyahead_k5_rf5/proportional`, `entity_planner_buyahead_k5_rf5/round_robin`, `entity_planner_buyahead_k5_rf5/shock_reactive`, `entity_planner_buyahead_k5_rf5_ex/blend_0.5`, `entity_planner_buyahead_k5_rf5_ex/even_split`, `entity_planner_buyahead_k5_rf5_ex/even_split_rotating`, `entity_planner_buyahead_k5_rf5_ex/makeable_split`, `entity_planner_buyahead_k5_rf5_ex/makeable_weighted_whole`, `entity_planner_buyahead_k5_rf5_ex/obs_price`, `entity_planner_buyahead_k5_rf5_ex/proportional`, `entity_planner_buyahead_k5_rf5_ex/random`, `entity_planner_buyahead_k5_rf5_ex/random_whole`, `entity_planner_buyahead_k5_rf5_ex/round_robin`, `entity_planner_buyahead_k5_rf5_ex/shock_reactive`, `obs_stock_aware/even_split`, `obs_stock_aware/even_split_rotating`, `random/makeable_weighted_whole`, `stock_aware/even_split`, `stock_aware/even_split_rotating`.
 - 82 members were not carried to wave 2.
 - Pruning keeps **36 members**: every member that set the hindsight baseline on at least one episode.
   - All of them are planning producers (`entity_planner`, `k4`, `k5_rf5`, `k5_rf5x`), except `stock_aware` and
@@ -46,11 +47,14 @@ baseline at 42 producers is mostly `k5_rf5x` with the random router.**
 
 **X and Y per family** (q = 0.05, nearest rank, over the best members' episodes; v2's lines X 0.7516 / Y 0.7302):
 
-| family | X (run-down) | Y (starvation) | episodes |
-|---|---|---|---|
-| sparse_wide (guard) | 0.739 | 0.990 | 128 |
-| ws_loaded | 0.610 | 0.526 | 86 |
-| ws_wide | **0.281** | 0.802 | 42 |
+| family | X v3 (v2) | X's rank | Y v3 (v2) | Y's rank |
+|---|---|---|---|---|
+| sparse_wide (guard) | 0.739 (0.752) | 7th of 128 episodes | 0.990 (0.730) | 45th of 896 consumer fills |
+| ws_loaded | 0.610 (0.752) | 5th of 86 | 0.526 (0.730) | 91st of 1,813 |
+| ws_wide | **0.281** (0.752) | 3rd of 42 | 0.802 (0.730) | 98th of 1,960 |
+
+Each value is the best member's replicate mean: 5 replicates for a stochastic member (a `random` producer or router),
+1 for a deterministic one.
 
 **What sets X** (the lowest run-down values among the best members, sorted; `analysis.json` has 12 per family):
 - **`ws_wide`.** With 42 episodes, the 5% quantile is the 3rd lowest. The three lowest are all `random` ×
@@ -70,6 +74,16 @@ baseline at 42 producers is mostly `k5_rf5x` with the random router.**
   `dev-ws_loaded-12-shocked-02`.
 - **`sparse_wide`.** The lowest are `k4` and `k5_rf5x` members on `dev-sparse_wide-12-shocked-00` (0.699 to 0.726);
   X = 0.739 is `k5_rf5` × `round_robin` there.
+
+**What sets Y** (per-consumer fill rates of the best members, replicate means; the 5% quantile; the lowest values
+with member, world, episode, consumer; `analysis.json` has 12 per family):
+- **sparse_wide** (Y = 0.990): lowest 0.974 `k4/even_split_rotating` sparse_wide-42-shocked-02 ep 1547671687 consumer c0 (R 1); 0.980 `k4/even_split` sparse_wide-42-shocked-00 ep 81752346 consumer c3 (R 1); 0.980 `k4/makeable_split` sparse_wide-12-shocked-00 ep 1648273883 consumer c1 (R 1); 0.981 `k4/even_split_rotating` sparse_wide-42-shocked-02 ep 376871033 consumer c6 (R 1); 0.982 `k5_rf5_ex/makeable_split` sparse_wide-42-calm-00 ep 106209185 consumer c5 (R 1).
+- **ws_loaded** (Y = 0.526): lowest 0.176 `k5_rf5_ex/makeable_split` ws_loaded-12-shocked-03 ep 256918537 consumer c10 (R 1); 0.219 `k5_rf5_ex/makeable_split` ws_loaded-12-shocked-03 ep 1744754492 consumer c7 (R 1); 0.225 `k5_rf5_ex/makeable_split` ws_loaded-12-shocked-03 ep 1195578785 consumer c7 (R 1); 0.232 `k5_rf5_ex/makeable_split` ws_loaded-12-shocked-03 ep 256918537 consumer c7 (R 1); 0.239 `k5_rf5_ex/makeable_split` ws_loaded-12-shocked-03 ep 1194573583 consumer c7 (R 1).
+- **ws_wide** (Y = 0.802): lowest 0.724 `k5_rf5_ex/random` ws_wide-42-shocked-00 ep 1164840428 consumer c14 (R 5); 0.726 `k5_rf5_ex/random` ws_wide-42-shocked-00 ep 150260205 consumer c8 (R 5); 0.726 `k5_rf5_ex/random` ws_wide-42-shocked-01 ep 115817349 consumer c13 (R 5); 0.736 `k5_rf5_ex/random` ws_wide-42-shocked-01 ep 1502014544 consumer c46 (R 5); 0.736 `k5_rf5_ex/random` ws_wide-42-shocked-00 ep 1676377134 consumer c24 (R 5).
+
+In `ws_loaded` the lowest consumer fills (0.18 to 0.25) are all `k5_rf5x` × `makeable_split` on
+`dev-ws_loaded-12-shocked-03`; Y = 0.526 is the 91st of 1,813. In `ws_wide` the lowest are `k5_rf5x` × `random` on
+the shocked worlds.
 
 **Who sets the hindsight baseline, and how often a random policy does** (per cell, episodes counted once):
 
@@ -118,7 +132,8 @@ Held stock is reported, never guarded (ADR-0071). On the 42-producer gate worlds
 - **List `--check`:** MATCH (sha256 `386bc1c4…`).
 - **Screen:** 82 min wall (stop 112 min), `job.exit` 0; recompute on the finished directory byte-identical (MATCH).
 - **Contract failures:** none (the file holds its header only).
-- **Worker life:** 46.93 vCPU-h (estimate 42.0 billed with setup; stop 63, guard 64). The watchdog pulled, the sha256
+- **Worker life:** 46.93 vCPU-h, one attempt (estimate 42.0 billed with setup on ccx53; stop 63, guard 64): 12% above
+  the estimate, mostly because W2 held 39 members instead of the 17 the estimate modelled. The watchdog pulled, the sha256
   lists are equal (199 files), the worker was deleted, and `hcloud` shows only the research VM.
 - **Tranche G1:** 96.42 + 46.93 = 143.35 of 170.
 - **The estimate's comparison, corrected:** the 0.99 list's ruling-9 variant was 39.1 compute / 42.0 billed. The

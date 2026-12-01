@@ -40,8 +40,26 @@ def main() -> None:
     for f, vals in sorted(fam.items()):
         vals.sort()
         x = quantile_nearest_rank([v[0] for v in vals], q)
-        out["x_behind"][f] = {"x": x, "n": len(vals), "lowest": [
-            {"run_down": round(v, 4), "member": m, "world": w, "episode": ep} for v, m, w, ep in vals[:12]]}
+        out["x_behind"][f] = {"x": x, "n": len(vals), "rank": max(1, -(-int(round(q * len(vals) * 1e9)) // 10 ** 9)),
+                              "lowest": [{"run_down": round(v, 4), "member": m, "world": w, "episode": ep,
+                                          "replicates": len(by_rep[(w, ep, m)])} for v, m, w, ep in vals[:12]]}
+    # Y: per-consumer fill of the best member (replicate mean per consumer), as episode_bests reduces it
+    yfam: dict[str, list] = defaultdict(list)
+    for b in bests:
+        reps = by_rep[(b.world, b.episode, b.member)]
+        cons = sorted({c for r in reps for c, _ in r.consumer_fill_rate})
+        for c in cons:
+            vals = [dict(r.consumer_fill_rate)[c] for r in reps if dict(r.consumer_fill_rate).get(c) is not None]
+            if vals:
+                yfam[played[b.world].family].append((fmean(vals), b.member, b.world, b.episode, c, len(reps)))
+    out["y_behind"] = {}
+    for f, vals in sorted(yfam.items()):
+        vals.sort()
+        y = quantile_nearest_rank([v[0] for v in vals], q)
+        out["y_behind"][f] = {"y": y, "n": len(vals), "lowest": [
+            {"fill": round(v, 4), "member": m, "world": w, "episode": ep, "consumer": c, "replicates": n}
+            for v, m, w, ep, c, n in vals[:12]]}
+    out["w2"] = sorted(json.loads((D / "screening.json").read_text())["w2"])
     cells: dict[tuple, list] = defaultdict(list)
     for b in bests:
         e = played[b.world]

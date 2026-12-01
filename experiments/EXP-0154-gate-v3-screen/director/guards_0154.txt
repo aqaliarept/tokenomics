@@ -1,0 +1,41 @@
+X / Y per family: {'sparse_wide': (0.7388389663664405, 0.9897435897435898), 'ws_loaded': (0.6102491368175189, 0.525987525987526), 'ws_wide': (0.2808255063441045, 0.8023026315789474)}
+('gate', 'ws_loaded', 12, 'calm'): episodes 24
+   baseline member: passes both 18/24; run-down fails 0; starvation fails 6 (consumer values below Y 12/276); min consumer fill median 0.865 lowest 0.509
+   members passing both lines: median 22.5 of 121; episodes where none passes 0; best passing member / baseline: median 1.000 min 0.968
+   per world (baseline member passes both; lowest consumer fill; worst best-passing ratio): 00: ok 3/3 minfill 0.92 bestpass 1.00 | 01: ok 0/3 minfill 0.51 bestpass 0.97 | 02: ok 3/3 minfill 0.85 bestpass 1.00 | 03: ok 3/3 minfill 0.94 bestpass 1.00 | 04: ok 3/3 minfill 0.77 bestpass 1.00 | 05: ok 3/3 minfill 0.89 bestpass 1.00 | 06: ok 0/3 minfill 0.51 bestpass 1.00 | 07: ok 3/3 minfill 0.88 bestpass 1.00
+('gate', 'ws_loaded', 12, 'shocked'): episodes 40
+   baseline member: passes both 16/40; run-down fails 4; starvation fails 20 (consumer values below Y 78/600); min consumer fill median 0.523 lowest 0.176
+   members passing both lines: median 0.5 of 121; episodes where none passes 20; best passing member / baseline: median 0.486 min 0.000
+   per world (baseline member passes both; lowest consumer fill; worst best-passing ratio): 00: ok 0/10 minfill 0.31 bestpass 0.00 | 01: ok 9/10 minfill 0.57 bestpass 0.99 | 02: ok 7/10 minfill 0.78 bestpass 0.97 | 03: ok 0/10 minfill 0.18 bestpass 0.00
+('gate', 'ws_loaded', 42, 'calm'): episodes 12
+   baseline member: passes both 12/12; run-down fails 0; starvation fails 0 (consumer values below Y 0/687); min consumer fill median 0.822 lowest 0.767
+   members passing both lines: median 15.0 of 39; episodes where none passes 0; best passing member / baseline: median 1.000 min 1.000
+   per world (baseline member passes both; lowest consumer fill; worst best-passing ratio): 00: ok 3/3 minfill 0.85 bestpass 1.00 | 01: ok 3/3 minfill 0.79 bestpass 1.00 | 02: ok 3/3 minfill 0.89 bestpass 1.00 | 03: ok 3/3 minfill 0.77 bestpass 1.00
+('gate', 'ws_loaded', 42, 'shocked'): episodes 10
+   baseline member: passes both 10/10; run-down fails 0; starvation fails 0 (consumer values below Y 0/250); min consumer fill median 0.871 lowest 0.823
+   members passing both lines: median 16.0 of 39; episodes where none passes 0; best passing member / baseline: median 1.000 min 1.000
+   per world (baseline member passes both; lowest consumer fill; worst best-passing ratio): 00: ok 10/10 minfill 0.82 bestpass 1.00
+('gate', 'ws_wide', 42, 'calm'): episodes 12
+   baseline member: passes both 10/12; run-down fails 2; starvation fails 0 (consumer values below Y 0/510); min consumer fill median 0.873 lowest 0.811
+   members passing both lines: median 4.5 of 39; episodes where none passes 0; best passing member / baseline: median 1.000 min 0.997
+   per world (baseline member passes both; lowest consumer fill; worst best-passing ratio): 00: ok 2/3 minfill 0.87 bestpass 1.00 | 01: ok 3/3 minfill 0.90 bestpass 1.00 | 02: ok 2/3 minfill 0.85 bestpass 1.00 | 03: ok 3/3 minfill 0.81 bestpass 1.00
+('gate', 'ws_wide', 42, 'shocked'): episodes 30
+   baseline member: passes both 12/30; run-down fails 0; starvation fails 18 (consumer values below Y 97/1450); min consumer fill median 0.781 lowest 0.724
+   members passing both lines: median 0.0 of 39; episodes where none passes 18; best passing member / baseline: median 0.000 min 0.000
+   per world (baseline member passes both; lowest consumer fill; worst best-passing ratio): 00: ok 0/10 minfill 0.72 bestpass 0.00 | 01: ok 2/10 minfill 0.73 bestpass 0.00 | 02: ok 10/10 minfill 0.80 bestpass 1.00
+('guard', 'sparse_wide', 12, 'calm'): episodes 24
+   baseline member: passes both 24/24; run-down fails 0; starvation fails 0 (consumer values below Y 0/72); min consumer fill median 1.000 lowest 0.993
+   members passing both lines: median 19.0 of 121; episodes where none passes 0; best passing member / baseline: median 1.000 min 1.000
+   per world (baseline member passes both; lowest consumer fill; worst best-passing ratio): 00: ok 3/3 minfill 1.00 bestpass 1.00 | 01: ok 3/3 minfill 1.00 bestpass 1.00 | 02: ok 3/3 minfill 1.00 bestpass 1.00 | 03: ok 3/3 minfill 1.00 bestpass 1.00 | 04: ok 3/3 minfill 1.00 bestpass 1.00 | 05: ok 3/3 minfill 0.99 bestpass 1.00 | 06: ok 3/3 minfill 1.00 bestpass 1.00 | 07: ok 3/3 minfill 1.00 bestpass 1.00
+('guard', 'sparse_wide', 12, 'shocked'): episodes 40
+   baseline member: passes both 34/40; run-down fails 5; starvation fails 3 (consumer values below Y 3/120); min consumer fill median 1.000 lowest 0.980
+   members passing both lines: median 11.0 of 121; episodes where none passes 5; best passing member / baseline: median 1.000 min 0.000
+   per world (baseline member passes both; lowest consumer fill; worst best-passing ratio): 00: ok 5/10 minfill 0.98 bestpass 0.00 | 01: ok 10/10 minfill 0.99 bestpass 1.00 | 02: ok 9/10 minfill 0.99 bestpass 0.00 | 03: ok 10/10 minfill 0.99 bestpass 1.00
+('guard', 'sparse_wide', 42, 'calm'): episodes 24
+   baseline member: passes both 18/24; run-down fails 0; starvation fails 6 (consumer values below Y 9/264); min consumer fill median 0.991 lowest 0.981
+   members passing both lines: median 3.5 of 39; episodes where none passes 3; best passing member / baseline: median 1.000 min 0.000
+   per world (baseline member passes both; lowest consumer fill; worst best-passing ratio): 00: ok 0/3 minfill 0.98 bestpass 1.00 | 01: ok 3/3 minfill 0.99 bestpass 1.00 | 02: ok 3/3 minfill 1.00 bestpass 1.00 | 03: ok 3/3 minfill 0.99 bestpass 1.00 | 04: ok 3/3 minfill 0.99 bestpass 1.00 | 05: ok 3/3 minfill 0.99 bestpass 1.00 | 06: ok 3/3 minfill 0.99 bestpass 1.00 | 07: ok 0/3 minfill 0.99 bestpass 0.00
+('guard', 'sparse_wide', 42, 'shocked'): episodes 40
+   baseline member: passes both 17/40; run-down fails 1; starvation fails 23 (consumer values below Y 32/440); min consumer fill median 0.989 lowest 0.974
+   members passing both lines: median 1.0 of 39; episodes where none passes 18; best passing member / baseline: median 0.999 min 0.000
+   per world (baseline member passes both; lowest consumer fill; worst best-passing ratio): 00: ok 4/10 minfill 0.98 bestpass 0.00 | 01: ok 4/10 minfill 0.99 bestpass 0.00 | 02: ok 3/10 minfill 0.97 bestpass 0.00 | 03: ok 6/10 minfill 0.99 bestpass 0.00
