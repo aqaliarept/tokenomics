@@ -236,6 +236,9 @@ are frozen and keep their words; section 2 maps them.
 | **averaged lowest accepted price** (`accepted_low_avg`) | Per product, at economy and supplier level: an average (α 0.3) of each round's lowest accepted price, updated only in a cycle with an accepted bid; the first round sets it (add-producer-market-observations ruling 12). |
 | **highest displaced price** (`displaced_price`) | Per product, at economy and supplier level: the highest price displaced on price in the last cycle with such a bid, any buyer, with its age (ruling 12). |
 | `entry_age`, `entry_unknown` | Beside the **entry price** (Domain Language): the cycles since a supplier last accepted any bid, its cut-off's age; and the number of a product's suppliers without a cut-off yet, left out of the lowest entry price. |
+| hindsight plan ceiling | rebuild-learned-stack D3: the units a perfect-information program with free decisions delivers on one episode (what to buy, accept, route and split, under capacity, lead time, lifetime, budget and stock limits). An upper reference; not the perfect-fill ratio (all ordered units) and not the clairvoyant bound (a search on the true future). Russian: потолок плана задним числом |
+| visible-demand planner | rebuild-learned-stack D3: the same program solved each cycle on what is known in that cycle (open orders and states, no future demand); a teacher for imitation, never run in the deployed stack. Russian: планировщик по видимому спросу |
+| acceptance term, accept-then-fail penalty | rebuild-learned-stack D4: a training reward local to the accepting producer: plus the units of an accepted bid delivered within the order's lifetime, minus c times the units of an accepted bid that fails. Russian: штраф за принятый и невыполненный заказ |
 
 ## 9. Runs and infrastructure
 
