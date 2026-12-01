@@ -186,6 +186,11 @@ def by_size(args: argparse.Namespace) -> int:
               or m.id in WAVE2_ALWAYS_R9) + extra),
           "upper": Roster(name="w2-upper", replicates=draft.replicates, members=tuple(
               m for m in draft.members if m.producing in PLANNERS) + extra)}
+    if args.wave2_extra:  # R9 ruling 18: W2 = (i) + the pinned list; the modelled winners stay
+        listed = set(json.loads(Path(args.wave2_extra).read_text())["members"])
+        w2["extra"] = Roster(name="w2-extra", replicates=draft.replicates, members=tuple(
+            m for m in draft.members if m.producing == "entity_planner" or m.id in WAVE2_ALWAYS_R9
+            or m.id in listed) + tuple(x for x in extra if x.id not in listed))
     wave1 = [e for e in played if e.size == small]
     wave2 = [e for e in played if e.size != small]
     out: dict = {"plan": "by-size (R9 ruling 17)", "registry": reg.version, "rule": rule, "partial_delivery": partial,
@@ -218,6 +223,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--plan", choices=("d3", "by-size"), default="d3",
                     help="by-size: R9 ruling 17 (wave 1 = every 12-producer world, wave 2 = every 42-producer one)")
     ap.add_argument("--guard-timings", help="by-size: the guard (sparse_wide) worlds' class timings, e.g. the re-time's")
+    ap.add_argument("--wave2-extra", help="by-size: a list file of eval/wave2_extra.py; adds variant `extra` = (i) + "
+                                          "its members (R9 ruling 18)")
     args = ap.parse_args(argv)
     if args.plan == "by-size":
         return by_size(args)

@@ -116,6 +116,10 @@ def _line(e, pair: str, job: dict, episode: int, horizon: int, dt: float, row: d
         "contract": job["contract"], "horizon": horizon, "episode": episode,
         "replicate": 0, "seconds": round(dt, 4),
         "units": None if failed else float(row["units"]),
+        # 15.5 (R9 ruling 18): the fill of the headroom check (fulfilled / ordered units)
+        "ordered_units": None if failed or row.get("ordered_units") in (None, "") else float(row["ordered_units"]),
+        "fulfilled_units": (None if failed or row.get("fulfilled_units") in (None, "")
+                            else float(row["fulfilled_units"])),
         "dead": None if failed else row["dead"] == "true",
         "failure": row if failed else None,
         # 14.2: the rule the job ran under (the row's own column; None = today's rule)
@@ -138,7 +142,10 @@ def main(argv: list[str] | None = None) -> int:
                                      "gate world of the registry")
     ap.add_argument("--members", default=",".join(DEFAULT_MEMBERS),
                     help="comma-separated producing/ordering pairs, run in order; 'classes' = "
-                         "CLASS_MEMBERS")
+                         "CLASS_MEMBERS; 'roster' = every member of --roster (15.5, R9 ruling 18)")
+    ap.add_argument("--roster", default=str(HERE.parent / "drafts" / "roster_v3_draft.json"),
+                    help="--members roster: the roster whose members are played (default the draft)")
+    ap.add_argument("--sizes", help="--worlds gate: keep these producer counts only (15.5: 42)")
     ap.add_argument("--horizon", type=int, default=100)
     ap.add_argument("--episode-index", type=int, default=0)
     ap.add_argument("--registry", default=str(DRAFT))
@@ -169,7 +176,16 @@ def main(argv: list[str] | None = None) -> int:
         worlds = list(reg.gate_worlds(DEVELOPMENT))
     else:
         worlds = [reg.entry(w) for w in (args.worlds or args.world).split(",")]
-    pairs = list(CLASS_MEMBERS) if args.members == "classes" else args.members.split(",")
+    if args.sizes:
+        worlds = [e for e in worlds if e.size in {int(x) for x in args.sizes.split(",")}]
+    if args.members == "classes":
+        pairs = list(CLASS_MEMBERS)
+    elif args.members == "roster":
+        from tokenomics.eval.roster import load_roster
+
+        pairs = list(load_roster(args.roster).member_ids)
+    else:
+        pairs = args.members.split(",")
     work = []  # (entry, pair, episode, job)
     for e in worlds:
         episode = e.episode_seeds[args.episode_index]

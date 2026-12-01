@@ -1199,6 +1199,7 @@ def run_screen(
     region_shocked_episodes: int | None = None,
     reuse_rows: str | None = None,
     shock_profile: str | None = None,
+    wave2_extra: str | None = None,
 ) -> tuple[ScreenOutcome, int]:
     """Run (or resume) the roster on the development gate worlds and the reserves they need, then
     `screen_outcome`; write the screening report and, if headroom passes, `frozen/`. Returns the
@@ -1240,11 +1241,12 @@ def run_screen(
             max_worlds=max_worlds, worlds_per_family=worlds_per_family,
             episodes_per_world=episodes_per_world, source_commit=source_commit,
             dry_run=dry_run, region_shocked_episodes=region_shocked_episodes,
-            reuse_rows=reuse_rows, shock_profile=shock_profile, run_job_fn=run_job_fn, log=log)
+            reuse_rows=reuse_rows, shock_profile=shock_profile, wave2_extra=wave2_extra,
+            run_job_fn=run_job_fn, log=log)
     if any(v is not None for v in (worlds_per_family, region_shocked_episodes, reuse_rows,
-                                   shock_profile)):
+                                   shock_profile, wave2_extra)):
         raise ValueError("--worlds-per-family / --region-shocked-episodes / --reuse-rows / "
-                         "--shock-profile belong to the two-wave screen (--member-waves v3)")
+                         "--shock-profile / --wave2-extra belong to the two-wave screen (--member-waves v3)")
     # Output generation from the input registry's name (D10 "Versioned screen outputs").
     tag = registry.version_tag
     screened_on = registry.version if tag >= 2 else None
@@ -1577,7 +1579,8 @@ def _wave_split(scope: Registry) -> tuple[Callable[[WorldEntry], bool], Callable
 
 
 def plan_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow], *,
-            reserves: str = "on-demand", episodes_per_world: int | None = None) -> V3Plan:
+            reserves: str = "on-demand", episodes_per_world: int | None = None,
+            extra: Sequence[str] = ()) -> V3Plan:
     """D3 waves 1-2 decided from the rows alone, deterministically (a resume replays it):
     wave 1 = every member on the development gate worlds except `ws_wide`, then its reserve
     sub-waves; headroom per family x size of wave 1 (a failure is excluded; a size with no
@@ -1587,9 +1590,12 @@ def plan_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow], *,
 
     R9 ruling 17 (a registry with guard worlds): the waves split by size instead. Wave 1 = every 12-producer world, gate
     and guard; wave 2 = every 42-producer world, gate and guard, with W2 = the design's rule plus both `k5_rf5`
-    selection members (`WAVE2_ALWAYS_R9`). Headroom stays on gate families; guard families are never excluded."""
+    selection members (`WAVE2_ALWAYS_R9`). Headroom stays on gate families; guard families are never excluded.
+    R9 ruling 18: `extra` (the pinned list of `eval/wave2_extra.py`) joins them; empty = ruling 17's set."""
     keep1, keep2 = _wave_split(scope)
-    always = WAVE2_ALWAYS_R9 if scope.guard_worlds() else ()
+    if extra and not scope.guard_worlds():
+        raise ValueError("an extra wave-2 list belongs to the screen by size (a registry with guard worlds)")
+    always = (WAVE2_ALWAYS_R9 + tuple(m for m in extra if m not in WAVE2_ALWAYS_R9)) if scope.guard_worlds() else ()
     scope1 = _sub_registry(scope, keep1)
     scope2 = _sub_registry(scope, keep2)
     if scope1 is None:
@@ -1790,13 +1796,13 @@ class V3Outcome:
 
 def screen_outcome_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow], *, q: float,
                       tag: int, screened_on: str, dry_run: bool, reserves: str = "on-demand",
-                      episodes_per_world: int | None = None) -> V3Outcome:
+                      episodes_per_world: int | None = None, extra: Sequence[str] = ()) -> V3Outcome:
     """The two-wave screen's outcome, a pure function of the rows (D3 steps 3-7): the screened
     registry (both waves' replacements and bar deaths, headroom of every family x size,
     exclusions in both splits), and, unless a size lost every family, the two-wave pruned
     roster and per-family X / Y (D4) over the admitted final worlds. Excluded worlds' rows enter
     no W2 winner set, no pruning evidence and no X / Y; they are reported."""
-    plan = plan_v3(scope, roster, rows, reserves=reserves, episodes_per_world=episodes_per_world)
+    plan = plan_v3(scope, roster, rows, reserves=reserves, episodes_per_world=episodes_per_world, extra=extra)
     if not plan.complete:
         raise ValueError("the two-wave screen's rows are incomplete")
     waves = [plan.wave1] + ([plan.wave2] if plan.wave2 is not None and plan.wave2.plan else [])
@@ -1967,7 +1973,7 @@ def run_screen_v3(
     max_worlds: int | None = None, worlds_per_family: int | None = None,
     episodes_per_world: int | None = None, source_commit: str = "", dry_run: bool = False,
     region_shocked_episodes: int | None = None, reuse_rows: str | None = None,
-    shock_profile: str | None = None,
+    shock_profile: str | None = None, wave2_extra: str | None = None,
     run_job_fn: Callable[[Job], dict[str, str]] = run_job, log: Callable[[str], None] = print,
 ) -> tuple[V3Outcome, int]:
     """The two-wave v3 screen (`--member-waves v3`, design D3): run the waves `plan_v3` decides
@@ -2073,6 +2079,14 @@ def run_screen_v3(
         "shock_profile": shock_profile, "worlds_per_family": worlds_per_family,
         **rule_pin(registry),
     }
+    extra: tuple[str, ...] = ()
+    if wave2_extra is not None:  # R9 ruling 18: pinned only when given, so ruling 17's screens keep their pins
+        from .wave2_extra import load_extra
+
+        if not scope.guard_worlds():
+            raise ValueError("--wave2-extra belongs to the screen by size (a registry with guard worlds)")
+        extra, digest = load_extra(Path(wave2_extra), registry, roster, dry_run=dry_run)
+        pins["wave2_extra"] = {"path": str(Path(wave2_extra).resolve()), "sha256": digest, "members": list(extra)}
     out = Path(out_dir)
     spec_path, episodes = out / "spec.json", out / "episodes.csv"
     old_spec = json.loads(spec_path.read_text()) if spec_path.exists() else None
@@ -2097,7 +2111,7 @@ def run_screen_v3(
         _write_spec(out, spec)
     while True:
         rows = read_rows(episodes) if episodes.exists() and episodes.stat().st_size else []
-        plan = plan_v3(scope, roster, rows, reserves=reserves, episodes_per_world=epw)
+        plan = plan_v3(scope, roster, rows, reserves=reserves, episodes_per_world=epw, extra=extra)
         pairs = plan.jobs
         jobs = [j for e, ros in pairs for j in build_jobs([e], ros, None, episodes_per_world=epw)]
         expected = {job_key(j["world"], j["episode"], j["subject"], j["replicate"]) for j in jobs}
@@ -2110,7 +2124,7 @@ def run_screen_v3(
                  log)
         _stop_if_failed(out, spec)
     outcome = screen_outcome_v3(scope, roster, rows, q=q, tag=tag, screened_on=screened_on,
-                                dry_run=dry_run, reserves=reserves, episodes_per_world=epw)
+                                dry_run=dry_run, reserves=reserves, episodes_per_world=epw, extra=extra)
     p = outcome.plan
     report: dict[str, object] = {
         "member_waves": MEMBER_WAVES_V3, "acceptance_read": not dry_run,
@@ -2420,6 +2434,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--reuse-rows", help="two-wave screen: D3 reduction 2, reuse the v2-draft "
                                          "members' v2-world rows of this EXP-0047 dir")
     ap.add_argument("--shock-profile", help="two-wave screen dry run: shocks-i-smoke")
+    ap.add_argument("--wave2-extra", help="two-wave screen by size: a pinned list of extra wave-2 members "
+                                          "(eval/wave2_extra.py; R9 ruling 18)")
     ap.add_argument("--dry-run", action="store_true",
                     help="smoke run: allows filters, an unfrozen roster, an unscreened registry and "
                          "no source commit; marked as not an acceptance read")
@@ -2497,7 +2513,7 @@ def _run_mode(args: argparse.Namespace, roster: Roster, source_commit: str, prob
             dry_run=args.dry_run, member_waves=args.member_waves,
             worlds_per_family=args.worlds_per_family,
             region_shocked_episodes=args.region_shocked_episodes, reuse_rows=args.reuse_rows,
-            shock_profile=args.shock_profile)
+            shock_profile=args.shock_profile, wave2_extra=args.wave2_extra)
         return status
     params_payload = json.loads(Path(args.params).read_text())
     params = load_side_effect_params(args.params)
