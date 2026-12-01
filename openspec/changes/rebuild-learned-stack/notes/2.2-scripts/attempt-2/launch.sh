@@ -16,7 +16,7 @@ git lfs ls-files -n "$C" > "$SP/lfs_files"; miss=0
 while read -r f; do oid=$(git show "$C:$f" | awk '/^oid sha256:/ {sub("sha256:","",$2); print $2}'); o=$(git rev-parse --git-common-dir)/lfs/objects/${oid:0:2}/${oid:2:2}/$oid
   if [ -n "$oid" ] && [ -f "$o" ]; then cp "$o" "$SP/pin/$f"; else miss=$((miss+1)); fi; done < "$SP/lfs_files"
 echo "LFS objects not on this machine (left as pointers): $miss"
-for f in experiments/EXP-0156-rb-v-ceiling/artifacts/v_select/valid_worlds.json experiments/EXP-0156-rb-v-ceiling/artifacts/ceiling/rows.jsonl; do
+for f in experiments/EXP-0156-rb-v-ceiling/artifacts/v_select/valid_worlds.json experiments/EXP-0156-rb-v-ceiling/artifacts/ceiling/rows.jsonl experiments/EXP-0156-rb-v-ceiling/panel/panel_list.json tokenomics/tokenomics/eval/registry/worlds_v3.json; do
   head -c 40 "$SP/pin/$f" | grep -q "git-lfs" && { echo "REFUSED: $f is a pointer"; rm -rf "$SP"; exit 3; }; done
 (cd "$SP/pin" && find . -type f -not -path './tokenomics/tokenomics.egg-info/*' | LC_ALL=C sort | xargs -d '\n' sha256sum) > "$SP/manifest"
 D=$ROOT/openspec/changes/rebuild-learned-stack/notes/2.2-scripts
