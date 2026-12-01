@@ -129,6 +129,11 @@ def test_t_and_v_avoid_the_v3_draft_registrys_seeds(tmp_path: Path) -> None:
     assert len(draft) == 1332 and not draft.keys() & rb.valid_reserved_seeds()
     assert not draft.keys() & {s for e in rb.train_list() for s in (e.world_seed, *e.episode_seeds)}
     assert draft.keys() <= set(rb._older_tiers())
+    both = rb.draft_registries_seeds()  # EXP-0150's and R10's EXP-0153 draft, each by its sha256
+    r10 = rb.draft_registry_seeds(rb.DRAFT_REGISTRY_R10, rb.DRAFT_REGISTRY_R10_SHA256)
+    assert both.keys() == draft.keys() | r10.keys() and both.keys() <= set(rb._older_tiers())
+    assert not both.keys() & rb.valid_reserved_seeds()
+    assert not both.keys() & {s for e in rb.train_list() for s in (e.world_seed, *e.episode_seeds)}
     first = rb.train_list({12: {"ws_loaded": (1, 0)}})[0]
     fake = tmp_path / "draft.json"
     fake.write_text(json.dumps({"entries": [{"id": "dev-x", "world_seed": first.world_seed, "episode_seeds": []}]}))

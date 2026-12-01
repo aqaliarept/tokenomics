@@ -86,6 +86,11 @@ SELECTION_FILE, LOCK_FILE = "selection.json", "selection_lock.json"
 DRAFT_REGISTRY = Path(__file__).resolve().parents[3] / "experiments" / "EXP-0150-gate-v3-widening" / "artifacts" / \
     "worlds_v3_draft.json"
 DRAFT_REGISTRY_SHA256 = "88a08df0a9503c29dbe85c3c0ce7f8361601f4fafcc267af5895a28ab98868fc"
+# R10's draft (EXP-0153's pre-screen, screened by EXP-0154): ruling 2 checks T and V against both drafts' seeds
+DRAFT_REGISTRY_R10 = Path(__file__).resolve().parents[3] / "experiments" / "EXP-0153-gate-v3-prescreen-r10" / \
+    "artifacts" / "worlds_v3_draft.json"
+DRAFT_REGISTRY_R10_SHA256 = "289ede5c8b38cb7c0d0d79497bfc5237f20ed46307b9e9a0cd01dc7d71dad092"
+DRAFT_REGISTRIES = ((DRAFT_REGISTRY, DRAFT_REGISTRY_SHA256), (DRAFT_REGISTRY_R10, DRAFT_REGISTRY_R10_SHA256))
 
 
 def stream(atlas: str, family: str) -> str:
@@ -193,8 +198,18 @@ def _check(e: WorldEntry, reserved: Mapping[int, str] | set[int], what: str) -> 
         raise ValueError(f"{what} {e.id}: seed {hit[0]} is reserved ({who}); refusing the draw")
 
 
+def draft_registries_seeds() -> dict[int, str]:
+    """Ruling 2 over every gate v3 draft so far (EXP-0150's and R10's EXP-0153 draft), each read by its pinned sha256:
+    the union of their world and episode seeds, mapped to the first world naming each."""
+    out: dict[int, str] = {}
+    for path, sha in DRAFT_REGISTRIES:
+        for seed, src in draft_registry_seeds(path, sha).items():
+            out.setdefault(seed, src)
+    return out
+
+
 def draft_registry_seeds(path: Path = DRAFT_REGISTRY, sha256: str = DRAFT_REGISTRY_SHA256) -> dict[int, str]:
-    """Ruling 2: every world and episode seed of gate v3's draft registry, mapped to its world; the file is read by
+    """Ruling 2: every world and episode seed of one gate v3 draft registry, mapped to its world; the file is read by
     its pinned sha256 (refused otherwise)."""
     raw = Path(path).read_bytes()
     if sha256_bytes(raw) != sha256:
@@ -208,11 +223,11 @@ def draft_registry_seeds(path: Path = DRAFT_REGISTRY, sha256: str = DRAFT_REGIST
 
 
 def _older_tiers() -> dict[int, str]:
-    """Every seed of the three tiers but `rb_validation`, and (ruling 2) of gate v3's draft registry, mapped to its
+    """Every seed of the three tiers but `rb_validation`, and (ruling 2) of every gate v3 draft registry, mapped to its
     source (V must be disjoint from them)."""
     from .order_es_worlds import every_reserved_seeds
 
-    return draft_registry_seeds() | {s: src for src, seeds in every_reserved_seeds().items()
+    return draft_registries_seeds() | {s: src for src, seeds in every_reserved_seeds().items()
                                      if src != RESERVED_SOURCE for s in seeds}
 
 
@@ -226,7 +241,7 @@ def train_list(counts: Mapping[int, Mapping[str, tuple[int, int]]] = T_COUNTS,
     if reserved is None:  # the three tiers (training_reserved_union) and, by ruling 2, the v3 draft registry
         from .order_es_worlds import every_reserved_seeds
 
-        reserved = draft_registry_seeds() | {s: src for src, seeds in every_reserved_seeds().items() for s in seeds}
+        reserved = draft_registries_seeds() | {s: src for src, seeds in every_reserved_seeds().items() for s in seeds}
     out = []
     for size in sorted(counts):
         for family, (n_calm, n_shocked) in counts[size].items():
