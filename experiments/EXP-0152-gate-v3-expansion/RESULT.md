@@ -52,19 +52,34 @@ It answers four questions:
 - **The price is stock.** Held units per cycle (best router of each arm) rise 1.1 to 4.3 times on 23 of the 24 gate
   worlds, as the director's ablation found; on `ws_loaded-12-shocked-00` they fall (0.8×). Under ADR-0071 stock is reported, not guarded.
 
-**2. It harms nothing on the guard worlds and kills no one; run-down rises on the wide worlds.**
+**2. No deaths, guard units unchanged; the run-down share rises in many cells, cause not diagnosed.**
 - **Deaths:** zero in every one of the 768 episodes.
-- **Guard worlds** (`sparse_wide`): within ±0.5% of the planner as it is, with the same fill (0.99–1.00) and the same
-  held stock.
-- **Run-down** (an episode whose capacity ends below X = 0.7516 of where it started) rises on the wide worlds:
-  - 42 `ws_wide` calm, `makeable_split`: the run-down share of its 10 episodes goes 0.20 → 1.00;
-  - with MWW: 0.40 → 0.82.
+- **Guard worlds** (`sparse_wide`): units within ±0.5% of the planner as it is, with the same fill (0.99–1.00) and
+  the same held stock.
+- **Run-down:** an episode is run down when its capacity ends below X = 0.7516 of where it started (the v2 line).
+  The table gives the share of run-down episodes per cell, as is → expanding:
 
-  The expanding planner spends fund on expansions that the planner as it is spends on restoration. It ends the episode
-  with less capacity while delivering more units.
+| cell | `makeable_split` | MWW |
+|---|---|---|
+| 12 `sparse_wide` calm | 0.50 → 0.50 | 0.00 → 0.00 |
+| 12 `sparse_wide` shocked | 0.50 → 0.75 | 0.35 → 0.30 |
+| 12 `ws_loaded` calm | 0.75 → 1.00 | 0.93 → 0.95 |
+| 12 `ws_loaded` shocked | 0.75 → 0.75 | 0.80 → 0.82 |
+| 42 `sparse_wide` calm | 0.00 → 0.50 | 0.00 → 0.00 |
+| 42 `sparse_wide` shocked | 0.00 → 0.25 | 0.25 → 0.20 |
+| 42 `ws_loaded` calm | 1.00 → 1.00 | 1.00 → 1.00 |
+| 42 `ws_loaded` shocked | 0.50 → 0.75 | 1.00 → 1.00 |
+| 42 `ws_wide` calm | 0.20 → 1.00 | 0.40 → 0.82 |
+| 42 `ws_wide` shocked | 0.75 → 1.00 | 1.00 → 1.00 |
 
-  Smaller rises appear on the guard worlds with `makeable_split` (`sparse_wide` 42 calm 0.00 → 0.50, shocked 0.00 →
-  0.25; 12 shocked 0.50 → 0.75). Those cells hold 4 episodes each.
+  - **With `makeable_split` the share rises in 7 of 10 cells:**
+    - gate: 12 `ws_loaded` calm, 42 `ws_loaded` shocked, 42 `ws_wide` calm (0.20 → 1.00) and 42 `ws_wide` shocked;
+    - guard: 12 `sparse_wide` shocked, and 42 `sparse_wide` calm and shocked.
+  - **With MWW it rises clearly only on 42 `ws_wide` calm** (0.40 → 0.82); 12 `ws_loaded` moves by 0.02.
+  - Many cells are already at or near 1.00 with the planner as it is.
+  - **Cause not diagnosed.** One candidate is that expansions take investment-fund tokens restoration would otherwise
+    get. That is a hypothesis, not a finding: this run records no per-cycle fund split.
+  - Guard cells hold 4 episodes each; gate cells 4 to 16.
 - **Starvation** (a consumer filled below Y = 0.7302) falls or stays in every cell but one: 12 `ws_loaded` shocked
   with `makeable_split`, 0.50 → 0.75.
 - X and Y are the **v2** side-effect lines (`side-effect-params-v2`, through `order_es_validate.row_flags`), not
@@ -99,6 +114,46 @@ It answers four questions:
 - **Cross-check:** `k5_rf5` × `makeable_split` here equals EXP-0151's probe rows on all 7 worlds' first episodes, unit
   for unit (same x86 path).
 
+## Per world
+
+Best router of each arm by units. Fill, full-order share and held stock belong to that router. The keep band is
+judged with the expanding producer: the best fill of its two routers, both alive.
+
+| world | status | units as is → expanding (best router) | gain | fill | full-order share | held units / cycle | run-down share (ms; MWW) | keep band as is → expanding |
+|---|---|---|---|---|---|---|---|---|
+| `sparse_wide-12-calm-00` | guard | 599 → 597 | -0.3% | 1.000 → 0.997 | 1.000 → 0.997 | 90 → 90 | 0.00 → 0.00; 0.00 → 0.00 | guard |
+| `sparse_wide-12-calm-01` | guard | 511 → 511 | +0.0% | 0.996 → 0.996 | 0.997 → 0.993 | 79 → 79 | 1.00 → 1.00; 0.00 → 0.00 | guard |
+| `sparse_wide-12-shocked-00` | guard | 553 → 550 | -0.5% | 0.993 → 0.988 | 0.990 → 0.987 | 111 → 114 | 1.00 → 1.00; 0.70 → 0.40 | guard |
+| `sparse_wide-12-shocked-01` | guard | 608 → 608 | +0.0% | 0.997 → 0.997 | 0.993 → 0.993 | 117 → 118 | 0.00 → 0.50; 0.00 → 0.20 | guard |
+| `sparse_wide-42-calm-00` | guard | 2,104 → 2,107 | +0.1% | 0.995 → 0.997 | 0.995 → 0.995 | 308 → 309 | 0.00 → 0.00; 0.00 → 0.00 | guard |
+| `sparse_wide-42-calm-01` | guard | 1,823 → 1,822 | -0.1% | 0.997 → 0.996 | 0.996 → 0.995 | 275 → 274 | 0.00 → 1.00; 0.00 → 0.00 | guard |
+| `sparse_wide-42-shocked-00` | guard | 1,788 → 1,788 | +0.0% | 0.996 → 0.996 | 0.994 → 0.994 | 348 → 351 | 0.00 → 0.50; 0.50 → 0.40 | guard |
+| `sparse_wide-42-shocked-01` | guard | 1,984 → 1,984 | +0.0% | 0.999 → 0.999 | 0.999 → 0.998 | 382 → 385 | 0.00 → 0.00; 0.00 → 0.00 | guard |
+| `ws_loaded-12-calm-00` | gate | 3,073 → 3,183 | +3.6% | 0.892 → 0.924 | 0.833 → 0.923 | 291 → 463 | 1.00 → 1.00; 1.00 → 1.00 | inside → inside (0.924) |
+| `ws_loaded-12-calm-01` | gate | 3,176 → 3,273 | +3.1% | 0.915 → 0.943 | 0.899 → 0.943 | 282 → 472 | 1.00 → 1.00; 1.00 → 1.00 | inside → above (0.943) |
+| `ws_loaded-12-calm-02` | gate | 9,656 → 13,554 | +40.4% | 0.569 → 0.799 | 0.532 → 0.818 | 249 → 1,063 | 1.00 → 1.00; 1.00 → 1.00 | inside → inside (0.799) |
+| `ws_loaded-12-calm-03` | gate | 4,700 → 4,826 | +2.7% | 0.855 → 0.877 | 0.833 → 0.867 | 258 → 600 | 1.00 → 1.00; 1.00 → 1.00 | inside → inside (0.877) |
+| `ws_loaded-12-calm-04` | gate | 2,578 → 2,681 | +4.0% | 0.926 → 0.963 | 0.920 → 0.962 | 321 → 428 | 1.00 → 1.00; 1.00 → 1.00 | inside → above (0.963) |
+| `ws_loaded-12-calm-05` | gate | 3,818 → 3,899 | +2.1% | 0.922 → 0.942 | 0.905 → 0.939 | 327 → 524 | 1.00 → 1.00; 1.00 → 1.00 | inside → above (0.942) |
+| `ws_loaded-12-calm-06` | gate | 7,746 → 8,581 | +10.8% | 0.861 → 0.954 | 0.816 → 0.948 | 218 → 832 | 0.00 → 1.00; 1.00 → 1.00 | inside → above (0.954) |
+| `ws_loaded-12-calm-07` | gate | 9,219 → 10,919 | +18.4% | 0.805 → 0.953 | 0.843 → 0.945 | 440 → 874 | 0.00 → 1.00; 0.40 → 0.60 | inside → above (0.953) |
+| `ws_loaded-12-shocked-00` | gate | 12,219 → 16,133 | +32.0% | 0.521 → 0.689 | 0.584 → 0.643 | 461 → 385 | 0.00 → 0.00; 0.20 → 0.30 | inside → inside (0.689) |
+| `ws_loaded-12-shocked-01` | gate | 7,877 → 10,908 | +38.5% | 0.573 → 0.794 | 0.457 → 0.726 | 339 → 712 | 1.00 → 1.00; 1.00 → 1.00 | inside → inside (0.794) |
+| `ws_loaded-12-shocked-02` | gate | 2,705 → 2,518 | -6.9% | 0.811 → 0.755 | 0.796 → 0.741 | 313 → 343 | 1.00 → 1.00; 1.00 → 1.00 | inside → inside (0.755) |
+| `ws_loaded-12-shocked-03` | gate | 5,087 → 5,594 | +10.0% | 0.847 → 0.931 | 0.792 → 0.911 | 354 → 808 | 1.00 → 1.00; 1.00 → 1.00 | inside → above (0.931) |
+| `ws_loaded-42-calm-00` | gate | 12,700 → 13,514 | +6.4% | 0.918 → 0.977 | 0.927 → 0.963 | 3,200 → 3,409 | 1.00 → 1.00; 1.00 → 1.00 | inside → above (0.977) |
+| `ws_loaded-42-calm-01` | gate | 16,818 → 17,440 | +3.7% | 0.904 → 0.938 | 0.877 → 0.929 | 946 → 2,213 | 1.00 → 1.00; 1.00 → 1.00 | inside → above (0.938) |
+| `ws_loaded-42-calm-02` | gate | 24,063 → 26,532 | +10.3% | 0.798 → 0.880 | 0.753 → 0.871 | 712 → 2,451 | 1.00 → 1.00; 1.00 → 1.00 | inside → inside (0.880) |
+| `ws_loaded-42-shocked-00` | gate | 17,290 → 17,702 | +2.4% | 0.884 → 0.905 | 0.819 → 0.866 | 1,397 → 3,771 | 0.00 → 0.50; 1.00 → 1.00 | above → above (0.905) |
+| `ws_loaded-42-shocked-01` | gate | 23,740 → 25,654 | +8.1% | 0.850 → 0.919 | 0.746 → 0.864 | 1,001 → 4,336 | 1.00 → 1.00; 1.00 → 1.00 | inside → above (0.919) |
+| `ws_wide-42-calm-00` | gate | 12,702 → 13,345 | +5.1% | 0.922 → 0.969 | 0.915 → 0.968 | 2,651 → 4,023 | 0.00 → 1.00; 0.00 → 0.20 | inside → above (0.969) |
+| `ws_wide-42-calm-01` | gate | 6,726 → 6,895 | +2.5% | 0.880 → 0.902 | 0.894 → 0.912 | 2,490 → 3,027 | 1.00 → 1.00; 1.00 → 1.00 | inside → inside (0.902) |
+| `ws_wide-42-calm-02` | gate | 24,621 → 28,810 | +17.0% | 0.797 → 0.933 | 0.800 → 0.922 | 2,632 → 8,082 | 0.00 → 1.00; 0.00 → 1.00 | inside → above (0.933) |
+| `ws_wide-42-calm-03` | gate | 11,631 → 13,131 | +12.9% | 0.833 → 0.940 | 0.812 → 0.930 | 2,022 → 5,275 | 0.00 → 1.00; 0.80 → 1.00 | inside → above (0.940) |
+| `ws_wide-42-calm-04` | gate | 15,813 → 18,777 | +18.7% | 0.806 → 0.957 | 0.782 → 0.949 | 2,632 → 5,762 | 0.00 → 1.00; 0.20 → 0.90 | inside → above (0.957) |
+| `ws_wide-42-shocked-00` | gate | 13,116 → 14,874 | +13.4% | 0.780 → 0.884 | 0.739 → 0.861 | 2,383 → 5,205 | 1.00 → 1.00; 1.00 → 1.00 | inside → above (0.884) |
+| `ws_wide-42-shocked-01` | gate | 14,933 → 16,845 | +12.8% | 0.802 → 0.904 | 0.762 → 0.881 | 2,496 → 5,390 | 0.50 → 1.00; 1.00 → 1.00 | inside → above (0.904) |
+
 ## What changes
 
 - **The lever is real and large on the gate's hard worlds:** +4% to +27% units per cell, up to +40% on one world, with
@@ -106,8 +161,9 @@ It answers four questions:
   reaches, which is the R10 premise. 16.2 registers this producer as `k5_rf5x` after the director reads this run.
 - **The present gate selection would mostly fail the revised keep rule.** 16 of 24 worlds would sit above the line, so
   16.2's revised pre-screen (with widening) has to find the hard worlds again.
-- **Run-down is the side effect to watch.** On wide worlds the expanding planner ends with less capacity in most
-  episodes. This is reported for the director; the gate's clauses do not guard it here.
+- **Run-down is the side effect to watch.** With `makeable_split` its share rises in 7 of 10 cells (on wide 42-producer
+  worlds to all episodes). Its cause is not diagnosed. It is reported for the director; the gate's clauses do not guard
+  it here.
 
 ## Cautions
 
