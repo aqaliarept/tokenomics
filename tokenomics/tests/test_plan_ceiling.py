@@ -1,0 +1,128 @@
+"""The hindsight plan ceiling (rebuild-learned-stack D8.2, rulings 4-6; notes/2.1.md): hand-checked tiny worlds where
+each bound is known, a reference that is optimal gives a chain of equal values, and on a played episode the chain nests
+with C_all not below either reference member."""
+
+from __future__ import annotations
+
+import pytest
+
+pytest.importorskip("scipy")
+
+from tokenomics.eval import plan_ceiling as pc  # noqa: E402
+
+RESTORE_ONLY = {pc.RESTORE: (9, 2, "c"), pc.UPGRADE: (9, 0, "c")}
+
+
+def _spec(produces: set[int], cap: int, *, mx: int | None = None, deg: int = 0, invest: dict | None = None,
+          limit: int = 0) -> pc.ProducerSpec:
+    return pc.ProducerSpec(frozenset(produces), {"c": cap}, {"c": cap if mx is None else mx}, deg,
+                           invest or {pc.RESTORE: (99, 0, "c"), pc.UPGRADE: (99, 0, "c")}, limit, {})
+
+
+def _play(world: pc.World, cycles: int, delivered: float, bids: list[pc.RoutedBid], orders: dict,
+          caps: dict[str, list[int]]) -> pc.Play:
+    cap = {(m, "c", t): v for m, vs in caps.items() for t, v in enumerate(vs, 1)}
+    return pc.Play(cycles, delivered, cap, {}, {}, {}, bids, orders)
+
+
+SHEETS = {1: pc.Sheet({"c": 1}, {}), 2: pc.Sheet({"c": 1}, {3: 1}), 3: pc.Sheet({"c": 1}, {}),
+          9: pc.Sheet({"c": 1}, {}), 99: pc.Sheet({"c": 1}, {})}
+
+
+def test_each_bound_on_a_hand_checked_world() -> None:
+    """A makes product 1 (2 / cycle), B makes it too (1 / cycle); TTL 1, 2 cycles. Order o1: 3 units at t = 1, routed
+    to A at 1 and accepted, never made (R = 0); order o2: 2 units at t = 2, routed to A at 2 and declined.
+    C_work: o1's bid at t 1-2 -> 3. C_accept: o2's bid too, A's 4 units over two cycles -> 4. C_route: any declarer:
+    o1 3 (A t1 2 + B t1 1), o2 2 (A t2) -> 5."""
+    world = pc.World(2, 1, SHEETS, {"A": _spec({1}, 2), "B": _spec({1}, 1)},
+                     [pc.ConsumerOrder("o1", 1, 3, 1), pc.ConsumerOrder("o2", 1, 2, 2)], {}, set())
+    bids = [pc.RoutedBid("o1", "A", 1, 3, 1, True, pc.CONSUMER), pc.RoutedBid("o2", "A", 1, 2, 2, False, pc.CONSUMER)]
+    orders = {"o1": (pc.CONSUMER, 1, 3, 1, None), "o2": (pc.CONSUMER, 1, 2, 2, None)}
+    play = _play(world, 2, 0.0, bids, orders, {"A": [2, 2], "B": [1, 1]})
+    got = {b: pc.solve(world, play, b).value for b in pc.BOUNDS}
+    assert got[pc.C_WORK] == pytest.approx(3) and got[pc.C_ACCEPT] == pytest.approx(4)
+    assert got[pc.C_ROUTE] == pytest.approx(5) and got[pc.C_BUY] == pytest.approx(5)
+
+
+def test_input_buying_and_its_lead_time() -> None:
+    """F assembles product 2 from one unit of input 3 (made by S); an order for 2 units at t = 1, TTL 2, 3 cycles, no
+    input ever bought: C_accept = C_route = 0; C_buy: S makes at t 1-2, F assembles at t 2-3 -> 2."""
+    world = pc.World(3, 2, SHEETS, {"F": _spec({2}, 1), "S": _spec({3}, 1)}, [pc.ConsumerOrder("o", 2, 2, 1)],
+                     {}, set())
+    play = _play(world, 3, 0.0, [pc.RoutedBid("o", "F", 2, 2, 1, True, pc.CONSUMER)],
+                 {"o": (pc.CONSUMER, 2, 2, 1, None)}, {"F": [1, 1, 1], "S": [1, 1, 1]})
+    got = {b: pc.solve(world, play, b).value for b in pc.BOUNDS}
+    assert got[pc.C_ACCEPT] == pytest.approx(0) and got[pc.C_ROUTE] == pytest.approx(0)
+    assert got[pc.C_BUY] == pytest.approx(2)
+
+
+def test_investments_free_in_c_all_with_relaxed_degradation() -> None:
+    """A makes product 1, capacity 2 = max, degradation 50%: the realised path 2, 1, 0 gives C_buy = 3. In C_all a
+    restoration (+2, product 9 from B, 1 / cycle) completes at t = 1 and t = 2, so A works 2 every cycle -> 6."""
+    world = pc.World(3, 2, SHEETS, {"A": _spec({1}, 2, deg=50, invest=RESTORE_ONLY), "B": _spec({9}, 1)},
+                     [pc.ConsumerOrder("o", 1, 10, 1)], {}, set())
+    play = _play(world, 3, 0.0, [], {"o": (pc.CONSUMER, 1, 10, 1, None)}, {"A": [2, 1, 0], "B": [1, 1, 1]})
+    assert pc.solve(world, play, pc.C_BUY).value == pytest.approx(3)
+    assert pc.solve(world, play, pc.C_ALL).value == pytest.approx(6)
+
+
+def test_an_optimal_reference_gives_an_equal_chain() -> None:
+    """One producer with room for everything; the reference makes the whole order: every bound equals R."""
+    world = pc.World(2, 1, SHEETS, {"A": _spec({1}, 5)}, [pc.ConsumerOrder("o", 1, 3, 1)], {}, set())
+    play = _play(world, 2, 3.0, [pc.RoutedBid("o", "A", 1, 3, 1, True, pc.CONSUMER)],
+                 {"o": (pc.CONSUMER, 1, 3, 1, None)}, {"A": [5, 5]})
+    c = pc.chain(world, play)
+    assert c.problems == [] and all(r.value == pytest.approx(3) for r in c.bounds.values())
+
+
+def test_a_capacity_hit_and_an_outage_bound_c_all() -> None:
+    """A capacity hit of 0.5 at t = 2 leaves at most (1 - 0.5) x 4 + 1 = 3; an outage at t = 3 makes nothing."""
+    world = pc.World(3, 2, SHEETS, {"A": _spec({1}, 4)}, [pc.ConsumerOrder("o", 1, 20, 1)],
+                     {("A", "c", 2): 0.5}, {("A", 3)})
+    play = _play(world, 3, 0.0, [], {"o": (pc.CONSUMER, 1, 20, 1, None)}, {"A": [4, 2, 2]})
+    assert pc.solve(world, play, pc.C_ALL).value == pytest.approx(4 + 3)
+
+
+def test_the_chain_nests_on_a_played_episode() -> None:
+    """Both reference members on one V candidate world at horizon 12: R = the row's units, the chain nests, C_all is not
+    below either member, the observer's capacity identities hold."""
+    from tokenomics.env import TokenomicsAECEnv
+    from tokenomics.eval import gate_cli as g
+    from tokenomics.eval import prescreen as p
+    from tokenomics.eval.joint_stack import joint_stack_env
+    from tokenomics.eval.registry import with_world_rules
+    from tokenomics.eval.runner import run_episode
+    from tokenomics.eval.task_archive import REPRODUCERS
+    from tokenomics.train import rb_worlds as rb
+
+    horizon = 12
+    d = next(x for x in rb.draws(rb.VALID_ATLAS, "ws_loaded", 12, "calm") if x.candidate is not None)
+    e = rb.entry(rb.VALID_ATLAS, "ws_loaded", 12, "calm", d)
+    g._worker_init(horizon, None, None)
+    plays = []
+    for job in g.build_jobs([e], p.selection_roster(), None):
+        if job["replicate"] != 0 or job["episode"] != e.episode_seeds[0]:
+            continue
+        gen = job["generator"]
+        cfg = with_world_rules(REPRODUCERS[gen["generator"]](job["world_seed"], **gen.get("params", {})),
+                               job.get("fund_mechanism"), job.get("partial_delivery"))
+        env = (joint_stack_env(cfg, horizon) if job["contract"] == g.JOINT_STACK
+               else TokenomicsAECEnv(config=cfg, horizon=horizon))
+        obs = pc.PlanObserver()
+        obs.attach(env)
+        prod, order = g._policies(job)
+        run_episode(env, prod, order, seed=job["episode"], action_seed=job["action_seed"])
+        assert obs.problems == []
+        plays.append((obs, float(env.episode_stats["consumer_fulfilled_units"] if not isinstance(
+            env.episode_stats["consumer_fulfilled_units"], dict)
+            else sum(env.episode_stats["consumer_fulfilled_units"].values()))))
+    assert len(plays) == 2
+    units = [u for _, u in plays]
+    for obs, u in plays:
+        play = obs.play()
+        assert play.delivered == pytest.approx(u)
+        c = pc.chain(obs.world, play, units)
+        assert c.problems == [] and c.death is None
+        vals = [play.delivered] + [c.bounds[b].value for b in pc.BOUNDS]
+        assert all(a <= b + 1e-6 * max(1, u) for a, b in zip(vals, vals[1:]))
+        assert c.bounds[pc.C_ALL].value >= max(units) - 1e-6
