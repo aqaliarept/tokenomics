@@ -6,8 +6,9 @@ horizon 100):
 - **T, the training list** (`rb-train-v1-<family>`): the gate's families at its sizes, not filtered (easy and hard
   draws both train). Every draw is checked against `order_es_worlds.training_reserved_union()`; a world or episode
   seed in it refuses the draw, so T never touches a gate, atlas, M4 / M6 or V seed.
-- **V, the validation list** (`rb-valid-v1-<family>`): hard-family draws kept by the pre-screen's rule (by import:
-  `prescreen.selection_roster`, its selection episodes, `prescreen.judge`), standard-family draws as drawn. Every V
+- **V, the validation list** (`rb-valid-v1-<family>`): hard-family draws kept by the pre-screen's revised keep rule
+  `r10` (ruling 16; by import: `prescreen.selection_jobs`, its selection episodes, `prescreen.judge`), standard-family
+  draws as drawn. Every V
   pool draw, kept or not, is reserved as source `rb_validation` in the newest tier
   (`order_es_worlds.post_v29_reserved_seeds`); V is refused if it meets a seed of the older tiers.
 
@@ -76,6 +77,7 @@ V_TARGETS: dict[int, dict[str, tuple[int, int]]] = {
     12: {"ws_loaded": (16, 8), STANDARD: (6, 2)},
     42: {"ws_loaded": (4, 2), "ws_wide": (4, 2), STANDARD: (3, 1)}}
 V_BUDGET_FACTOR = 8  # candidates per kept world a hard V cell may play at most
+KEEP_RULE = "r10"  # ruling 16: V's keep rule is the pre-screen's revised one (add-gate-v3 R10 ruling 3)
 MIN_BATCH = 4
 SELECTION_FILE, LOCK_FILE = "selection.json", "selection_lock.json"
 # Ruling 2 (director, 2026-12-01): until gate v3 is frozen its draft registry's seeds stand in no reserved tier, so T
@@ -325,10 +327,9 @@ def _play(out: Path, spec: dict, cells: list[VCell], horizon: int, workers: int,
     """Play the hard cells' candidates in waves until every cell is decided, from the rows on disk (a rerun resumes).
     The waves, the members and the keep rule are the pre-screen's (`prescreen.judge`); -1 on a contract failure."""
     from ..eval import gate_cli as g
-    from ..eval.prescreen import judge, selection_roster
+    from ..eval.prescreen import judge, selection_jobs, selection_runs
 
-    roster = selection_roster()
-    want = sum(roster.replicates_for(m) for m in roster.members) * R9_SELECTION_EPISODES
+    want = selection_runs(KEEP_RULE) * R9_SELECTION_EPISODES
     episodes = out / "episodes.csv"
     wave = 0
     while True:
@@ -340,13 +341,13 @@ def _play(out: Path, spec: dict, cells: list[VCell], horizon: int, workers: int,
             for d in c.candidates:
                 rs = by.get(_cid(c, d), [])
                 if d.candidate not in c.decisions and len(rs) == want:
-                    c.decisions[d.candidate] = judge(rs, c.regime)  # type: ignore[index]
+                    c.decisions[d.candidate] = judge(rs, c.regime, KEEP_RULE)  # type: ignore[index]
         batch = [(c, d) for c in cells for d in c.next_batch()]
         if not batch:
             return wave
         wave += 1
         jobs = [j for c, d in batch
-                for j in g.build_jobs([entry(VALID_ATLAS, c.family, c.size, c.regime, d, selection=True)], roster, None)]
+                for j in selection_jobs(entry(VALID_ATLAS, c.family, c.size, c.regime, d, selection=True), KEEP_RULE)]
         keys = {g.job_key(j["world"], j["episode"], j["subject"], j["replicate"]) for j in jobs}
         log(f"[rb_worlds] wave {wave}: {len(batch)} candidates, {len(jobs)} jobs")
         g._execute(out, spec, rows, jobs, keys, workers, (horizon, None, None), run_job_fn, log)
@@ -383,12 +384,14 @@ def selection_doc(cells: list[VCell], targets: Mapping[int, Mapping[str, tuple[i
 
 
 def select_pins(*, horizon: int, dry_run: bool, sizes: Sequence[int], scale: int) -> dict:
-    from ..eval.prescreen import FLOOR, LINES, MEMBERS, REPLICATES
+    from ..eval.prescreen import FLOOR, LINES, RULES
 
     return {"driver": DRIVER, "format": FORMAT, "atlas": VALID_ATLAS, "horizon": horizon, "dry_run": dry_run,
             "sizes": list(sizes), "scale": scale, "targets": {str(k): v for k, v in scaled_targets(sizes, scale).items()},
             "budget_factor": V_BUDGET_FACTOR, "pool": POOL, "lines": LINES, "fill_floor": FLOOR,
-            "members": [f"{p}/{o}" for p, o in MEMBERS], "replicates": REPLICATES,
+            "keep_rule": KEEP_RULE, "members": list(RULES[KEEP_RULE].member_ids),
+            "replicates": {f"{p}/{o}": n for p, o, n in RULES[KEEP_RULE].members},
+            "survivors": list(RULES[KEEP_RULE].survivors),
             "selection_episodes": R9_SELECTION_EPISODES, "rho_max": R9_RHO_MAX,
             "fund_mechanism": V3_FUND_MECHANISM, "partial_delivery": V3_PARTIAL_DELIVERY}
 
@@ -420,12 +423,12 @@ def select(out: Path, *, workers: int, horizon: int = HORIZON, source_commit: st
         raise ValueError(f"{out} holds a selection with other pins; refusing to resume")
     if (out / "episodes.csv").exists() and old is None:
         raise ValueError(f"{out}/episodes.csv exists without spec.json; refusing to resume")
-    from ..eval.prescreen import selection_roster
+    from ..eval.prescreen import selection_rosters
 
-    roster = selection_roster()
     spec = g._open_spec(out, old, workers, {"experiment": out.name, "driver": DRIVER, "mode": "select",
                                             "kind": "dry-run" if dry_run else "select", "pins": pins,
-                                            "roster": roster.payload() | {"content_hash": roster.version},
+                                            "rosters": [r.payload() | {"content_hash": r.version}
+                                                        for r in selection_rosters(KEEP_RULE)],
                                             "source": source})
     g._write_spec(out, spec)
     g.ensure_failures_file(out)

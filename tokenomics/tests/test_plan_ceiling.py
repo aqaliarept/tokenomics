@@ -191,3 +191,20 @@ def test_a_saved_trace_rebuilds_the_world_and_the_play() -> None:
                  {"o": (pc.CONSUMER, 1, 10, 1, None)}, {"A": [2, 1, 0], "B": [1, 1, 1]})
     assert pc.world_from(pc.world_doc(world)) == world
     assert pc.play_from(pc.play_doc(play)) == play
+
+
+def test_the_reference_members_are_k5_rf5x_and_the_random_producer_at_42() -> None:
+    """Ruling 18: `k5_rf5x` x makeable_split and x MWW at 12; at 42 also `random` x makeable_split; replicate 0, the
+    first V episode."""
+    from tokenomics.eval import plan_ceiling_read as r
+    from tokenomics.train import rb_worlds as rb
+
+    k5x = "entity_planner_buyahead_k5_rf5_ex"
+    assert r.MEMBERS == (f"{k5x}/makeable_split", f"{k5x}/makeable_weighted_whole")
+    for size, fam in ((12, "ws_loaded"), (42, "ws_wide")):
+        d = next(x for x in rb.draws(rb.VALID_ATLAS, fam, size, "calm") if x.candidate is not None)
+        e = rb.entry(rb.VALID_ATLAS, fam, size, "calm", d)
+        js = r.jobs([e])
+        assert {j["subject"] for j in js} == set(r.members_for(size)) and len(js) == len(r.members_for(size))
+        assert {(j["replicate"], j["episode"]) for j in js} == {(0, e.episode_seeds[0])}
+    assert r.members_for(42) == r.MEMBERS + ("random/makeable_split",)

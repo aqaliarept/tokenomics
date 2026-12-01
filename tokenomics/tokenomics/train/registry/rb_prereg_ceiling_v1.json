@@ -7,10 +7,10 @@
   "C_all"
  ],
  "code_fingerprints": {
-  "jobs": "a461c567b9ddaaec140bbfff78c42b69bed2a66a8d692d2f19b3fc5bb7bc900a",
+  "jobs": "bd64b12e67d45518f304551596fd68903aeb4d379fffff3a84dd74e86b83a36b",
   "observer_base": "405fe9a3c6e761cc80b646e335200cfb1eed448fbea43d16d5b9353413d555f1",
   "programs": "86b037781e461bbcef194bf28619b76e996932d8f5655ea816a1a2541138f2bd",
-  "reading": "5551199c9780c15bef1c9a51c99ed94c0ad5e57b0ec24ca8edde1bfcd07a54b0",
+  "reading": "450bb1c519dd4929772b0a3a7ed5e74a472c2987159088bca0d5dd1039c30808",
   "recompute": "66cca733732978f17564291dadb77d2cff23cb6a4564536078c1ce7188b0dd9e",
   "size_rule": "dd7e8f00cc592c2e4d0a23b23ea859310ec98a348e6ff330a5ddb5e344010539"
  },
@@ -32,10 +32,17 @@
   "calm": 1.05,
   "shocked": 1.1
  },
- "members": [
-  "entity_planner_buyahead_k5_rf5/makeable_split",
-  "entity_planner_buyahead_k5_rf5/makeable_weighted_whole"
- ],
+ "members": {
+  "12": [
+   "entity_planner_buyahead_k5_rf5_ex/makeable_split",
+   "entity_planner_buyahead_k5_rf5_ex/makeable_weighted_whole"
+  ],
+  "42": [
+   "entity_planner_buyahead_k5_rf5_ex/makeable_split",
+   "entity_planner_buyahead_k5_rf5_ex/makeable_weighted_whole",
+   "random/makeable_split"
+  ]
+ },
  "nest_tol": 1e-06,
  "size_decides": 12,
  "solver": "highs-ipm",

@@ -1,9 +1,9 @@
 """The hindsight plan ceiling read (rebuild-learned-stack task 2.1 / 2.2; design.md D8.2, rulings 4-6).
 
-On V's hard worlds at 12 producers (first V episode per world), both reference members (`k5_rf5` x `makeable_split`
-and x MWWk, replicate 0) are played with `plan_ceiling.PlanObserver` attached, and the chain of five programs is solved
-on each play. R per world-episode is the larger units of the two; the chain of the member that sets R decides, the
-other member's is reported. At 42 producers a few V worlds per hard family are read when the timing allows
+On V's hard worlds at 12 producers (first V episode per world), the reference members (ruling 18: `k5_rf5x` x
+`makeable_split` and x MWW; at 42 producers also `random` x `makeable_split`; replicate 0) are played with
+`plan_ceiling.PlanObserver` attached, and the chain of five programs is solved on each play. R per world-episode is
+the largest units of them; the chain of the member that sets R decides, the others' are reported. At 42 producers a few V worlds per hard family are read when the timing allows
 (`--sizes 12,42`), reported only.
 
 Reading per regime (pooled ratios sum C / sum R against the gate's margins 1.05 calm / 1.10 shocked):
@@ -42,7 +42,13 @@ from . import plan_ceiling as pc
 
 DRIVER = "tokenomics.eval.plan_ceiling_read"
 FORMAT = "rb-plan-ceiling-v1"
-MEMBERS = ("entity_planner_buyahead_k5_rf5/makeable_split", "entity_planner_buyahead_k5_rf5/makeable_weighted_whole")
+MEMBERS = ("entity_planner_buyahead_k5_rf5_ex/makeable_split",
+           "entity_planner_buyahead_k5_rf5_ex/makeable_weighted_whole")  # ruling 18: `k5_rf5x` (ADR-0071)
+MEMBERS_42 = MEMBERS + ("random/makeable_split",)  # ruling 18: at 42 producers also the random producer
+
+
+def members_for(size: int) -> tuple[str, ...]:
+    return MEMBERS_42 if size == 42 else MEMBERS
 MARGINS = {"calm": 1.05, "shocked": 1.10}
 HORIZON = 100
 SIZE_DECIDES = 12
@@ -52,7 +58,7 @@ STOP_FACTOR = 1.5
 SETUP_S = 145
 ATTAINABLE, INVESTMENT_NEEDED, OUT_OF_REACH = "attainable", "investment_needed", "out_of_reach"
 PREREG = Path(__file__).resolve().parents[1] / "train" / "registry" / "rb_prereg_ceiling_v1.json"
-PREREG_SHA256 = "a9091248820c6dfc97640a25e1cafe6890638a67f2e472697004b8f15dce8d16"  # rb_prereg_ceiling_v1.json
+PREREG_SHA256 = "913160616b2f6a0a78628f9205d493bd7ac4661207dd8a843828ec432d4c74bd"  # rb_prereg_ceiling_v1.json
 
 
 # --- jobs ---
@@ -85,10 +91,11 @@ def jobs(entries: Sequence[Any]) -> list[dict]:
     from .gate_cli import build_jobs
     from .roster import Roster, RosterMember, contract_for, is_stochastic
 
-    roster = Roster(name="rb-ceiling", replicates=2, members=tuple(
-        RosterMember(*m.split("/"), contract_for(*m.split("/")), is_stochastic(*m.split("/"))) for m in MEMBERS))
     out = []
     for e in entries:
+        roster = Roster(name="rb-ceiling", replicates=2, members=tuple(
+            RosterMember(*m.split("/"), contract_for(*m.split("/")), is_stochastic(*m.split("/")))
+            for m in members_for(e.size)))
         for j in build_jobs([e], roster, None):
             if j["replicate"] == 0 and j["episode"] == e.episode_seeds[0]:
                 out.append(j | {"family": e.family})
@@ -224,7 +231,7 @@ def reading(rows: Sequence[Mapping[str, Any]]) -> dict:
         by_we.setdefault((r["world"], r["episode"]), []).append(r)
     decided = []
     for (w, ep), rs in sorted(by_we.items()):
-        if len(rs) != len(MEMBERS):
+        if len(rs) != len(members_for(int(rs[0]["size"]))):
             invalid.append(f"{w}/{ep}: {len(rs)} member rows")
             continue
         if len({(r["demand_digest"], r["shock_digest"]) for r in rs}) != 1:
@@ -290,7 +297,7 @@ def code_fingerprints() -> dict[str, str]:
 
 
 def document() -> dict:
-    return {"format": "rb-prereg-ceiling-v1", "driver": DRIVER, "members": list(MEMBERS), "margins": MARGINS,
+    return {"format": "rb-prereg-ceiling-v1", "driver": DRIVER, "members": {"12": list(MEMBERS), "42": list(MEMBERS_42)}, "margins": MARGINS,
             "horizon": HORIZON, "size_decides": SIZE_DECIDES, "worlds_at_42": WORLDS_AT_42,
             "stage_share_vcpu_h": STAGE_SHARE, "stop_factor": STOP_FACTOR, "nest_tol": pc.NEST_TOL,
             "solver": pc.SOLVER, "bounds": list(pc.BOUNDS), "deciding_chain": list(pc.CHAIN),
