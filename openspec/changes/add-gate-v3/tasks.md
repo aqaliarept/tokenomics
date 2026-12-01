@@ -322,6 +322,13 @@ superseded and tasks 5.3, 5.4 and 8.1 are parked (design.md R3): do not start th
 - [ ] 15.5 [code][local] + [experiment][remote] Design.md R9 ruling 18. Code: the screen takes a pinned list of extra wave-2 members (file and hash in `spec.json`; absent = ruling 17's set, byte-identical), the probe plays every draft roster member at replicate 0, a script derives the list by ruling 18's rule from the probe's rows. Run, on one worker with the full suite first: the membership probe on the first episode of each 42-producer development gate world; the list; the by-size estimate of 7.1 with it; the report of ruling 18 (per family the median best fill against the saturation ceiling; per world the best member with the `random` producer, with the `random` router, with neither). Then 7.1 on the same worker when ruling 18 allows it, else pull, delete and report. Verify: targeted tests and every pin check pass, exit markers 0, no contract failure, the list reproduces from the rows, the worker destroyed
   - Resources: the largest dedicated x86 type that creates; probe guard 10 vCPU-h; 7.1 stop 1.5 × its estimate, estimate ≤ 40 compute vCPU-h, inside tranche G1 = 130
 
+## 16. Stock is free (revision of 2026-12-01, design.md R10; ADR-0071)
+
+- [ ] 16.1 [code][local] + [experiment][remote] R10 rulings 1 and 2: the producer `k5_rf5x` registered as an extra producer with tests (its action equals `k5_rf5`'s but for the expansion toggle; every existing producer and roster file byte-identical); the diagnostic run of ruling 2 on one worker after the full suite, into `/srv/research/tokenomics/experiments/EXP-NNNN-gate-v3-expansion/` with a plain-language RESULT.md. Verify: targeted tests and every pin check pass, exit markers 0, no contract failure, the worker destroyed
+  - Resources: the largest dedicated x86 type that creates; guard 8 vCPU-h
+- [ ] 16.2 [code][local] + [experiment][remote] R10 rulings 3 and 4, after the director has read 16.1: the pre-screen's revised keep rule and its new lock, the 121-member draft roster, wave 2's always-in set; then the revised pre-screen (widening if a cell is thin), the draft, the membership probe at 42 and the 7.1 estimate to the director. Verify: as 15.2 / 15.4
+  - Resources: sized from 16.1's timings; stops above 40 vCPU-h to the director
+
 ## Workflow follow-up
 
 - Each task goes through the cross-harness review (`supervise` / `review-orchestrator`) before it is ticked.

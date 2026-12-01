@@ -270,3 +270,15 @@ proposed (CLAUDE.md, "Root cause before next strategy").
     view only, never from the system; a test shows it.
 14. **V's selection** runs on the first worker that needs V (task 2.2 or 1.3) and is locked by hash; every later run
     reads that lock.
+15. **Stock is free (the user, 2026-12-01; ADR-0071).** DIAGNOSTICS 47: on the hard worlds the hand-written planner
+    is held back by its inventory limit, and expanding the limit every cycle is worth 24 to 45% more units. The
+    strongest hand-written producer is therefore `k5_rf5x` (`k5_rf5` with the inventory expansion on), not
+    `k5_rf5`. Wherever this design names `k5_rf5` as a teacher, a reference member or the source of the planner's
+    gates (D7, D8.1, D8.3), read `k5_rf5x`, **once add-gate-v3 16.1 has confirmed it on every gate world**; until
+    then nothing that fixes a teacher or a reference is coded or run.
+16. **V's keep rule is the revised one** (add-gate-v3 R10 ruling 3). V is selected after that rule is coded; the
+    ceiling read (2.2) and the imitation (1.3) wait for it. Task 2.1's code does not depend on it.
+17. **No holding penalty in the rebuild's training reward** (D4's team terms lose it): the gate does not guard held
+    stock, and a reward that punishes what the measure rewards would train against the goal. Held stock is
+    reported in every reading of this change.
+

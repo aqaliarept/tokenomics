@@ -299,7 +299,7 @@ A named category of capacity (e.g., "capacity-1"). Different types are not inter
 _Avoid_: Resource type, skill
 
 **Inventory:**
-Stock of products a producing agent holds between cycles — inputs bought for future assembly and finished products awaiting delivery. Inventory enables pipelined production (assemble from stock while replenishing) and breaks circular recipe dependencies. Following the Theory of Constraints, carrying inventory is a liability: overproducing ahead of demand is discouraged — penalised as a negative training reward in the env layer (not via tokens, which carry no value). Total inventory is bounded by a limit on the number of product units held; that limit can be expanded by investment.
+Stock of products a producing agent holds between cycles — inputs bought for future assembly and finished products awaiting delivery. Inventory enables pipelined production (assemble from stock while replenishing) and breaks circular recipe dependencies. Following the Theory of Constraints, carrying inventory is a liability: overproducing ahead of demand is discouraged — penalised as a negative training reward in the env layer (not via tokens, which carry no value). Total inventory is bounded by a limit on the number of product units held; that limit can be expanded by investment. The gate reports held stock and does not guard it (ADR-0071): where the limit binds, expanding it is a legitimate lever, and a rebuilt stack's reward carries no holding penalty.
 _Avoid_: Stock, warehouse
 
 **Process Sheet:**

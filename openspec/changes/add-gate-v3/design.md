@@ -1008,3 +1008,32 @@ The user chose to screen the v3 worlds after partial delivery is built (change `
 - The roster draft is checked against that read's D6 branch: the strongest hand-written stack under the rule is a
   member.
 - The order lifetime of the v3 worlds is TTL 2 (the user, 2026-11-30, after EXP-0146).
+
+### R10. Stock is free; the roster holds an expanding member (the user, 2026-12-01; ADR-0071)
+
+Asked with the tool after ruling 19's finding, the user chose: the rules stay, units decide, held stock is reported
+and not guarded; the roster gets a hand-written member that expands its inventory limit, as a baseline only, and the
+hard worlds are selected again with it.
+
+**R10 rulings (director, 2026-12-01).** Items 3 and 4 are provisional until the diagnostic run of item 2 is read.
+
+1. **The new producer `k5_rf5x`** (`entity_planner_buyahead_k5_rf5_ex`): `k5_rf5`'s action with the
+   inventory-expansion toggle on in every cycle; nothing else changes. Registered beside the other extra producers,
+   crossed with the eleven routers in the v3 draft roster (121 members). No second variant is written or tuned; a
+   stronger simple rule found later goes into the next roster version.
+2. **A diagnostic run first (task 16.1):** every development gate world of the present draft at 12 and 42 and four
+   guard worlds per size, the first two episodes; `k5_rf5` and `k5_rf5x`, each with `makeable_split` and MWW
+   (R = 2), and `random` × `makeable_split` (R = 2). Reported per world and per cell: units, fill, the full-order
+   share, deaths, run-down, held units per cycle, and which member leads. It answers: how much the expansion is
+   worth on every world, whether it harms anywhere (guard worlds, deaths, run-down), whether the present gate worlds
+   stay inside the keep rule's band, and whether the random producer still leads on the wide worlds. Not a reading.
+3. **The selection is revised.** The keep rule is judged with `k5_rf5x` × `makeable_split`, `k5_rf5x` × MWW (R = 2)
+   and `random` × `makeable_split` (R = 2): a candidate is kept when both `k5_rf5x` members survive and the best fill
+   of the three is inside the band (0.50 to 0.93 calm, 0.88 shocked). Same streams, pools, counts and reserves; a
+   new lock that does not extend `52bcced7…` (the earlier selection stays as a record); widening as ruling 16.
+4. **Then, in order:** the v3 draft from the revised selection; the membership probe at 42 with ruling 18's rule on
+   the 121-member roster; the screen in two waves, with the `k5_rf5x` selection members always in wave 2.
+5. **Unchanged:** the statuses, the margins, Z = 0.95, G = 0.98. Held stock is shown per subject in the report's
+   tables and never decides.
+6. **Tranche G1** stays at 130 (61.68 used) until item 2 gives timings; the director then sizes the rest.
+
