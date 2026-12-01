@@ -858,8 +858,8 @@ break them. This closes Open Questions 1 to 3 (region weight, region definition,
 5. **Clauses.**
    - Gate worlds: the units clause with v2's margins (1.05 calm, 1.10 shocked), the side-effect clauses, the
      full-order clause (R8, Z = 0.95).
-   - Guard worlds: **no regression**, pooled per size and regime: the candidate's units are at least G times the
-     hindsight baseline's; the side-effect clauses and the full-order clause apply there too. G = 0.98 unless the
+   - Guard worlds: **no regression**, per size and regime: the equal-weight mean over the cell's guard worlds of
+     the candidate's units over the hindsight baseline's is at least G (ruling 12); the side-effect clauses and the full-order clause apply there too. G = 0.98 unless the
      re-pilot shows it inside the replicate noise; the director fixes it after the re-pilot and before the screen.
    - The headroom check (median best fill below the saturation ceiling) applies to gate families only.
 6. **Order of work.** Task 15.1 (statuses, the pre-screen, the redrafted registry, the no-regression clause) →
@@ -904,6 +904,13 @@ break them. This closes Open Questions 1 to 3 (region weight, region definition,
     count is still drafted with the ratio kept and is flagged `short`; the director then decides whether to widen
     that cell's pool. A widening continues the same candidate stream in draw order, so every world already kept stays
     kept and the lock is extended, not replaced.
+
+12. **`no_regression` aggregates as the other ratio clauses do (ruling of 2026-12-01).** The equal-weight mean over
+    the cell's guard worlds of candidate units over the hindsight baseline's units, as the units clause and
+    `full_orders` aggregate. One rule for the three ratio clauses; each standard world counts the same, so breaking a
+    small world shows. The pooled ratio (Σ candidate units / Σ baseline units) is reported beside it and never
+    decides. G is fixed from the noise of the equal-weight measure. This replaces "pooled" in point 5 and ruling 8.
+13. **`makeable_split` plays the pre-screen once** (it is deterministic; R = 2 of ruling 7 applies to MWW only).
 
 ### R8. Orders delivered in full are a guard (the user, 2026-12-01; ADR-0069, amendment)
 
