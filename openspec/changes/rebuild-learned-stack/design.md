@@ -303,3 +303,34 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       2.2 lands the director decides whether the ceiling chain is also solved on them as a reported panel (apart
       from V's reading; never a sealed world). The same question for the monitors of stages 3 and 4 is settled
       with stage 3's pre-registration.
+20. **The ceiling read (2.2) after its first attempt** (2026-12-01; EXP-0156 phase B stopped at its own stop, not a
+    reading). Diagnosed from the pulled rows and traces: (i) the timing measured one world per size, a `ws_loaded`
+    world at 42, while the `ws_wide` jobs at 42 take more than three times as long; (ii) the rows were written in
+    submission order with the 42-producer jobs first, so the 32 finished 12-producer jobs left no row; (iii) under
+    32-way load a job ran about 1.5 times its timed seconds. Not thread oversubscription. Rulings:
+    - **Rows are written as jobs complete, and the 12-producer jobs run first.**
+    - **Timing:** one job per hard family × size (the member that sets R), run under the load of the real run,
+      recording CPU seconds, wall seconds, threads, peak memory and the program's rows, columns and non-zeros. A
+      timing job that is a job of the plan is kept as its row (the chain is deterministic; the recompute checks
+      it). The size rule prices each job by its family and size, takes wall = max(longest job, CPU seconds /
+      workers) with the measured load factor, and the worker type is the dedicated one with the least billed
+      vCPU-h for that job list, not the largest.
+    - **42 producers stays, reported:** only the member that sets R; `ws_loaded` calm 2 worlds, `ws_wide` calm 2 and
+      shocked 2. Cut order when the estimate does not fit: `ws_wide` to one world per regime, `ws_wide` whole, 42
+      whole. The 12-producer part is never cut.
+    - **The standard worlds stay out of the ceiling read** (stage 2 reads hard worlds, as D8 says): the hindsight
+      baseline fills 99.8% there, so the ceiling has nothing to say.
+    - **The shocked regime at 12 producers comes from a panel of the gate's development worlds.** V has no hard
+      shocked 12-producer world (ruling 19), and stage 2's reading needs both regimes. The panel is every
+      development gate world of `ws_loaded` shocked in the frozen v3 registry (4 at 12 producers; the one at 42 is
+      reported), its first 3 registry episode seeds, the same members and chain, read by the same driver from a
+      separate list into its own directory. Stage 2's reading takes the calm ratios from V and the shocked ratios
+      from the panel, names both sources, and says that the shocked regime rests on 4 worlds. No sealed world is
+      read. A hindsight program tunes no policy, so this use of the development split costs the gate nothing.
+      The panel waits for the v3 registry's freeze (add-gate-v3 17.3); the V part does not.
+    - **Ruling 19's first bullet holds for the monitors that play all of V** (stages 1, 3, 4). For the ceiling read
+      it is replaced by the panel above.
+    - **Budget:** the first attempt's worker (13.99 vCPU-h: V's selection and the stopped read) is booked to stage
+      1 for the selection and to the unassigned 15 for the stopped read. The rerun has stage 2's 15 vCPU-h, stop
+      1.5 times its timed estimate. `rb_prereg_ceiling_v1` is frozen again with the reason recorded; it has no
+      reading.
