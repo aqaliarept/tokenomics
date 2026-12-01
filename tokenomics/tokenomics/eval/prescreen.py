@@ -18,6 +18,9 @@ any registry episode is played:
   4 × (gates + reserves) candidates are played per (split, family, size, regime) (ruling 4). At 42 each family takes
   half a cell; a family's gate shortfall passes to the other family, which goes on within 4 × its enlarged count
   (ruling 5). A cell that cannot be filled is reported and left short, never forced.
+- **Ratio (ruling 11).** When too few calm worlds are kept for calm ≥ 2 × shocked at a split and size, shocked gate
+  worlds are trimmed until it holds (`trim_to_ratio`); a trimmed world becomes the first reserve of its cell. A calm
+  cell keeping fewer than half its count is flagged `short` (in `selection.json` and the run's report).
 - **Lock.** `selection.json` is written once, when every cell is decided, with `selection_lock.json` holding its
   sha256; `--mode draft` builds the v3 draft from a selection only when the lock matches (R9 point 3).
 
@@ -309,8 +312,41 @@ def selection_doc(groups: list[list[FamilyCell]], pins: Mapping) -> dict:
                 "candidates_used": len(used), "decided": reasons,
                 "out_of_band": sum(d.candidate is None for d in c.draws if last is not None and d.index <= last),
                 "choices_kept": {ch: sum(d.choice == ch for d in gates) for ch in sorted({d.choice for d in gates})},
+                "trimmed": 0, "short": False,
             })
-    return {"format": FORMAT, "pins": dict(pins), "cells": cells}
+    short = trim_to_ratio(cells)
+    return {"format": FORMAT, "pins": dict(pins), "cells": cells, "short": short}
+
+
+def trim_to_ratio(cells: list[dict]) -> list[dict]:
+    """R9 ruling 11, per (split, size): when the kept calm gate worlds are fewer than twice the kept shocked ones
+    (gate-harness "Regimes"), shocked gate worlds are trimmed until the ratio holds, never waived. A trimmed world
+    becomes the first reserve of its cell, ahead of the cell's other reserves, in draw order. The latest kept
+    shocked gate goes first, from the family holding the most shocked gates (ties: the first family in
+    `REGION_FAMILIES` order). A calm (split, size) cell that keeps fewer than half its count is flagged `short` on its
+    family cells and listed in the returned short cells (split, size, regime, kept, count). Nothing here assumes
+    the candidate stream is finished: a widening appends kept worlds in draw order and the trim is recomputed."""
+    from .registry import REGION_FAMILIES
+
+    short = []
+    by: dict[tuple[str, int], dict[str, list[dict]]] = {}
+    for c in cells:
+        by.setdefault((c["split"], c["size"]), {}).setdefault(c["regime"], []).append(c)
+    for (split, size), regimes in sorted(by.items()):
+        calm, shocked = regimes.get(CALM, []), regimes.get(SHOCKED, [])
+        n_calm = sum(len(c["gates"]) for c in calm)
+        count = sum(c["target_gates"] for c in calm)
+        while 2 * sum(len(c["gates"]) for c in shocked) > n_calm:
+            c = max(shocked, key=lambda c: (len(c["gates"]), -REGION_FAMILIES.index(c["family"])))
+            c["reserves"].insert(c["trimmed"], c["gates"].pop())
+            c["trimmed"] += 1
+        for c in shocked:  # the trimmed worlds in draw order, ahead of the cell's other reserves
+            c["reserves"][:c["trimmed"]] = sorted(c["reserves"][:c["trimmed"]], key=lambda x: x["index"])
+        if calm and 2 * n_calm < count:
+            short.append({"split": split, "size": size, "regime": CALM, "kept": n_calm, "count": count})
+            for c in calm:
+                c["short"] = True
+    return short
 
 
 def write_candidates(path: Path, groups: list[list[FamilyCell]]) -> None:
@@ -430,6 +466,9 @@ def run(out: Path, *, workers: int, horizon: int = 100, source_commit: str | Non
     short = [f"{c['split']}/{c['family']}/{c['size']}/{c['regime']}: {c['short_gates']} gate(s), "
              f"{c['short_reserves']} reserve(s) short" for c in doc["cells"]
              if c["short_gates"] or c["short_reserves"]]
+    short += [f"{c['split']}/{c['size']}/calm SHORT (ruling 11): kept {c['kept']} of {c['count']}" for c in doc["short"]]
+    short += [f"{c['split']}/{c['family']}/{c['size']}/shocked: {c['trimmed']} gate(s) trimmed to reserves (ruling 11)"
+              for c in doc["cells"] if c["trimmed"]]
     spec["status"] = "complete"
     spec["result"] = {"selection_sha256": digest, "waves": wave, "short": short,
                       "note": "dry run: not a selection to draft from" if dry_run else ""}

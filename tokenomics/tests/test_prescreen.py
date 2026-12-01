@@ -203,3 +203,42 @@ def test_a_screen_of_the_r9_draft_checks_headroom_on_gate_families_only(tmp_path
     grid = json.loads((out / "spec.json").read_text())["pins"]["grid"]
     assert {w for w, g in grid.items() if g.get("status") == GUARD} == {
         e.id for e in reg.guard_worlds("development") if e.size == 12 and e.regime == "calm"}
+
+
+def _calm_keep(n: int) -> Fill:
+    """Calm candidates: only the first `n` pass (later ones fail the floor); shocked candidates all pass."""
+    return lambda w, k, m: (0.8, False) if "shocked" in w or k < n else (0.3, False)
+
+
+def test_a_short_calm_cell_trims_the_shocked_gates_and_the_draft_builds(tmp_path: Path) -> None:
+    """Ruling 11: at scale 8 the development 12-producer cells want 2 calm and 1 shocked gate worlds. With no calm
+    world kept, the shocked gate is trimmed to the first reserve of its cell (ahead of its 2 reserves, in draw order),
+    the calm cell is flagged short (kept 0 of 2), and the draft builds with the ratio kept."""
+    out = tmp_path / "t"
+    doc = _run(out, _calm_keep(0), regimes=["calm", "shocked"])
+    cells = {c["regime"]: c for c in doc["cells"]}
+    calm, shocked = cells["calm"], cells["shocked"]
+    assert calm["gates"] == [] and calm["short"] and doc["short"] == [
+        {"split": "development", "size": 12, "regime": "calm", "kept": 0, "count": 2}]
+    assert shocked["gates"] == [] and shocked["trimmed"] == 1 and len(shocked["reserves"]) == 3
+    assert [r["candidate"] for r in shocked["reserves"]] == [0, 1, 2] and shocked["short_gates"] == 0
+    assert any("SHORT" in s for s in json.loads((out / "spec.json").read_text())["result"]["short"])
+    p.write_draft(out / p.SELECTION_FILE, tmp_path / "d.json", allow_dry_run=True)
+    reg = load_registry(tmp_path / "d.json")
+    dev12 = [e for e in reg.entries if e.family == WS_LOADED]
+    assert not [e for e in dev12 if e.status == GATE]
+    assert [e.id for e in dev12 if e.regime == "shocked"] == [
+        "dev-ws_loaded-12-shocked-r0", "dev-ws_loaded-12-shocked-r1", "dev-ws_loaded-12-shocked-r2"]
+
+
+def test_one_calm_world_keeps_the_ratio_without_a_short_flag(tmp_path: Path) -> None:
+    """One calm world kept of 2 (half its count): not short; 2 × 1 shocked > 1 calm, so the shocked gate is trimmed."""
+    doc = _run(tmp_path / "h", _calm_keep(1), regimes=["calm", "shocked"])
+    cells = {c["regime"]: c for c in doc["cells"]}
+    assert len(cells["calm"]["gates"]) == 1 and not cells["calm"]["short"] and doc["short"] == []
+    assert cells["shocked"]["trimmed"] == 1 and cells["shocked"]["gates"] == []
+
+
+def test_a_full_selection_trims_nothing(tmp_path: Path) -> None:
+    doc = _run(tmp_path / "f", lambda w, k, m: (0.8, False), regimes=["calm", "shocked"])
+    assert all(c["trimmed"] == 0 and not c["short"] for c in doc["cells"]) and doc["short"] == []
