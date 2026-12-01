@@ -34,7 +34,7 @@ import hashlib
 import io
 import json
 import math
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from statistics import fmean, median
 from typing import Collection, Iterable, Mapping, Sequence
@@ -364,6 +364,14 @@ class EpisodeRow:
     # `shock_digest` hashes) and the per-played-cycle `consumer_fulfilled_units_trace`.
     shock_schedule: str | None = None
     fulfilled_trace: tuple[int, ...] | None = None
+    # Consumer orders of the played-cycle cohort (add-gate-v3 14.4, design R8; env `PARTIAL_STATS`, written by the env
+    # under partial delivery only, ADR-0069): placed, resolved delivered in full, resolved partly delivered, and the
+    # units of those parts. All four or none: None on rows of worlds without the rule and of CSVs that predate them,
+    # whose columns are then left out (`ORDER_COLUMNS`), so v1 / v2 files stay byte-identical.
+    orders_placed: int | None = None
+    orders_full: int | None = None
+    orders_partial: int | None = None
+    partial_units: int | None = None
 
     def __post_init__(self) -> None:
         if self.regime not in REGIMES:
@@ -393,6 +401,13 @@ class EpisodeRow:
             if any(isinstance(v, bool) or not isinstance(v, int) or v < 0 for v in trace):
                 raise ValueError(f"{where}: fulfilled trace must hold ints >= 0")
             object.__setattr__(self, "fulfilled_trace", trace)
+        counts = [getattr(self, c) for c in ORDER_COLUMNS]
+        if any(v is not None for v in counts):
+            if any(isinstance(v, bool) or not isinstance(v, int) or v < 0 for v in counts):
+                raise ValueError(f"{where}: order counts must all be ints >= 0, got {counts!r}")
+            if self.orders_full + self.orders_partial > self.orders_placed:  # type: ignore[operator]
+                raise ValueError(f"{where}: orders in full {self.orders_full} + partly delivered "
+                                 f"{self.orders_partial} > placed {self.orders_placed}")
         for name in ("r_start", "r_end", *MONITORED, "ordered_units", "fulfilled_units"):
             object.__setattr__(self, name, _opt_float(getattr(self, name), f"{where} {name}"))
         rates = self.consumer_fill_rate
@@ -439,9 +454,13 @@ def row_from_stats(
     )
 
 
-# CSV columns, in file order (the `episodes.csv` header of task 8.1).
-CSV_COLUMNS = tuple(f.name for f in fields(EpisodeRow))
-_INT_COLUMNS = ("size", "episode", "replicate", "shock_events")
+# The order counts (add-gate-v3 14.4), written after `CSV_COLUMNS` only when a row carries them; their env keys.
+ORDER_COLUMNS = ("orders_placed", "orders_full", "orders_partial", "partial_units")
+ORDER_STATS = dict(zip(ORDER_COLUMNS, ("consumer_orders_placed", "consumer_orders_full", "consumer_orders_partial",
+                                       "consumer_partial_units")))
+# CSV columns, in file order (the `episodes.csv` header of task 8.1), without the optional order counts.
+CSV_COLUMNS = tuple(f.name for f in fields(EpisodeRow) if f.name not in ORDER_COLUMNS)
+_INT_COLUMNS = ("size", "episode", "replicate", "shock_events", *ORDER_COLUMNS)
 _STR_COLUMNS = ("world", "regime", "subject", "demand_digest", "shock_digest")
 # Columns added by add-shocks-i-drift 5.2. A CSV written before them (a v1 report such as
 # EXP-0045) lacks all four and reads as rows without shocks; a CSV with only some is refused.
@@ -464,9 +483,23 @@ def _cell(name: str, v: object) -> str:
     return str(v)
 
 
+def with_order_counts(row: EpisodeRow, stats: Mapping[str, object]) -> EpisodeRow:
+    """The row with the episode's consumer order counts (add-gate-v3 14.4, R8) when the env wrote them (under
+    partial delivery only); the row unchanged otherwise. Kept apart from `row_from_stats`, which other drivers'
+    job paths share."""
+    if not any(k in stats for k in ORDER_STATS.values()):
+        return row
+    return replace(row, **{c: stats[k] for c, k in ORDER_STATS.items()})  # type: ignore[arg-type]
+
+
+def has_order_counts(row: EpisodeRow) -> bool:
+    return row.orders_placed is not None
+
+
 def row_to_dict(row: EpisodeRow) -> dict[str, str]:
-    """A row as CSV-ready strings, keyed by `CSV_COLUMNS`."""
-    return {name: _cell(name, getattr(row, name)) for name in CSV_COLUMNS}
+    """A row as CSV-ready strings, keyed by `CSV_COLUMNS`, then `ORDER_COLUMNS` when the row carries them."""
+    names = CSV_COLUMNS + (ORDER_COLUMNS if has_order_counts(row) else ())
+    return {name: _cell(name, getattr(row, name)) for name in names}
 
 
 def row_from_dict(d: Mapping[str, str]) -> EpisodeRow:
@@ -477,7 +510,11 @@ def row_from_dict(d: Mapping[str, str]) -> EpisodeRow:
     if missing and not legacy:
         raise ValueError(f"episode row lacks columns {missing}")
     kw: dict[str, object] = {}
-    for name in CSV_COLUMNS:
+    present = [c for c in ORDER_COLUMNS if c in d]
+    if present and len(present) != len(ORDER_COLUMNS):
+        raise ValueError(f"episode row holds order columns {present}, not all of {list(ORDER_COLUMNS)}")
+    counted = bool(present) and any(d[c] != "" for c in ORDER_COLUMNS)
+    for name in CSV_COLUMNS + (ORDER_COLUMNS if counted else ()):
         if legacy and name in SHOCK_COLUMNS:
             continue
         s = d[name]
@@ -501,8 +538,10 @@ def row_from_dict(d: Mapping[str, str]) -> EpisodeRow:
 
 
 def rows_to_csv(rows: Iterable[EpisodeRow]) -> str:
+    rows = list(rows)
     buf = io.StringIO()
-    w = csv.DictWriter(buf, fieldnames=CSV_COLUMNS, lineterminator="\n")
+    names = CSV_COLUMNS + (ORDER_COLUMNS if any(has_order_counts(r) for r in rows) else ())
+    w = csv.DictWriter(buf, fieldnames=names, lineterminator="\n")
     w.writeheader()
     for r in rows:
         w.writerow(row_to_dict(r))
@@ -656,6 +695,9 @@ class GateReport:
     # Y) applied, and the per-replicate run-down / starvation violations (monitored, never gating).
     families: tuple[tuple[str, float, float], ...] | None = None
     replicate_violations: tuple[Failure, ...] | None = None
+    # Rows with order counts only (add-gate-v3 14.4, R8; left out of `to_dict` when None): per (size, regime,
+    # subject) the sums of `ORDER_COLUMNS` over the judged rows. Reported, never gating (R8's clause is not built).
+    orders: tuple[tuple[int, str, str, int, int, int, int], ...] | None = None
 
     def clause(self, name: str) -> ClauseVerdict:
         for c in self.clauses:
@@ -679,6 +721,8 @@ class GateReport:
         } | ({} if self.families is None else {
             "families": {f: {"x": x, "y": y} for f, x, y in self.families},
             "replicate_violations": [v.to_dict() for v in self.replicate_violations or ()],
+        }) | ({} if self.orders is None else {
+            "orders": [dict(zip(("size", "regime", "subject", *ORDER_COLUMNS), o)) for o in self.orders],
         })
 
     def to_json(self) -> str:
@@ -955,7 +999,24 @@ def compute_report(
         non_gating_worlds=tuple(w.world for w in worlds if not w.gating),
         overall=REJECT if failing else ACCEPT, failing_clauses=failing,
         families=params.families, replicate_violations=tuple(rep_violations) if v3 else None,
+        orders=order_totals(judged),
     )
+
+
+def order_totals(rows: Sequence[EpisodeRow]) -> tuple[tuple[int, str, str, int, int, int, int], ...] | None:
+    """Per (size, regime, subject) the summed order counts (add-gate-v3 14.4), or None when no row carries them.
+    Rows must all carry them or none (a mixed set is refused: some rows lost their counts)."""
+    counted = [has_order_counts(r) for r in rows]
+    if not any(counted):
+        return None
+    if not all(counted):
+        raise ValueError(f"{counted.count(False)} of {len(rows)} rows lack the order counts the others carry")
+    acc: dict[tuple[int, str, str], list[int]] = {}
+    for r in rows:
+        a = acc.setdefault((r.size, r.regime, r.subject), [0, 0, 0, 0])
+        for i, c in enumerate(ORDER_COLUMNS):
+            a[i] += getattr(r, c)
+    return tuple((*k, *v) for k, v in sorted(acc.items()))  # type: ignore[misc]
 
 
 def recompute_from_csv(

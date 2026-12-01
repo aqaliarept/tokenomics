@@ -59,9 +59,11 @@ ROSTER_V3_ORDERING = ROSTER_V2_ORDERING + PROMOTED_V3
 # so the v1 / v2 drafts (which cross `PRODUCING_BASELINES` only) and every frozen file stay
 # byte-identical.
 V3_EXTRA_PRODUCING = ("entity_planner_buyahead_k4", "entity_planner_buyahead_k5_rf5")
-# The pre-screen pilot's roster (add-gate-v3 D3 step 0): `entity_planner` alone, the only
-# producer that has ever set the per-episode best. A dry-run screen input, never a gate roster.
+# The pre-screen pilot's roster (add-gate-v3 D3 step 0): `entity_planner`, the only producer that has ever set the
+# per-episode best, plus (add-gate-v3 R8, director 2026-12-01) the hand-written stack's producer `k5_rf5` with
+# MWW and `makeable_split`, the pairs R8's full-order margin is set on. A dry-run screen input, never a gate roster.
 PILOT_PRODUCING = "entity_planner"
+PILOT_K5_ORDERING = ("makeable_weighted_whole", "makeable_split")
 PILOT_V3_NAME = "roster-v3-pilot-ep (pilot, not a gate roster)"
 
 # Env contracts (D5). JOINT_STACK = `joint_stack_env`, the ordering mechanics the candidate runs
@@ -425,10 +427,11 @@ def build_roster_v3(replicates: int = DEFAULT_REPLICATES) -> Roster:
 
 def build_pilot_roster_v3(replicates: int = DEFAULT_REPLICATES) -> Roster:
     """The pre-screen pilot's roster (add-gate-v3 D3 step 0): `entity_planner` × the 11 v3
-    ordering baselines (23 runs per world-episode), unfrozen. Its name says it is a pilot, not
-    a gate roster: its rows never prune or calibrate anything."""
+    ordering baselines, plus `entity_planner_buyahead_k5_rf5` × `PILOT_K5_ORDERING` (R8), each with its recorded
+    contract, unfrozen. Its name says it is a pilot, not a gate roster: its rows never prune or calibrate anything."""
     return Roster(name=PILOT_V3_NAME, replicates=replicates,
-                  members=_cross(ROSTER_V3_ORDERING, producing=(PILOT_PRODUCING,)))
+                  members=_cross(ROSTER_V3_ORDERING, producing=(PILOT_PRODUCING,))
+                  + _cross(PILOT_K5_ORDERING, producing=(V3_EXTRA_PRODUCING[1],)))
 
 
 def member_policies(m: RosterMember) -> tuple[Policy, Policy]:

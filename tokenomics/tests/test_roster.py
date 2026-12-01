@@ -42,6 +42,7 @@ from tokenomics.eval.roster import (
     build_roster_v3,
     V3_EXTRA_PRODUCING,
     contract_for,
+    is_stochastic,
     freeze_roster,
     load_roster,
     member_env,
@@ -320,11 +321,15 @@ def test_stochastic_flag_refused_when_wrong() -> None:
         Roster("roster-v3", 5, (replace(m, random=False),))
 
 
-def test_pilot_roster_is_entity_planner_times_every_ordering_baseline() -> None:
+def test_pilot_roster_is_entity_planner_times_every_ordering_baseline_plus_the_k5_pairs() -> None:
+    """D3 step 0, and R8 (2026-12-01): `k5_rf5` with MWW (stochastic, R = 5) and `makeable_split`."""
     p = build_pilot_roster_v3()
+    k5 = "entity_planner_buyahead_k5_rf5"
     assert {(m.producing, m.ordering) for m in p.members} == {
-        ("entity_planner", o) for o in ROSTER_V3_ORDERING}
-    assert sum(p.replicates_for(m) for m in p.members) == 23  # D3 step 0
+        ("entity_planner", o) for o in ROSTER_V3_ORDERING} | {(k5, "makeable_weighted_whole"), (k5, "makeable_split")}
+    for m in (m for m in p.members if m.producing == k5):
+        assert (m.contract, m.random) == (contract_for(m.producing, m.ordering), is_stochastic(m.producing, m.ordering))
+    assert sum(p.replicates_for(m) for m in p.members) == 23 + 5 + 1
     assert p.name == PILOT_V3_NAME and "pilot, not a gate roster" in p.name
     assert p.version_tag == 3 and not p.frozen and p.pruning is None
 

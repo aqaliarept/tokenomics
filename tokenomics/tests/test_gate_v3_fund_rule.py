@@ -256,3 +256,84 @@ def test_buy_ahead_members_play_in_a_dry_run_v3_screen(tmp_path: Path) -> None:
     assert {r["subject"] for r in rows} >= {f"{p}/round_robin" for p in V3_EXTRA_PRODUCING}
     assert {r[g.FUND_COLUMN] for r in rows} == {"spend_cutoff"}
     assert {r[g.PARTIAL_COLUMN] for r in rows} == {"by_part"}  # 14.3: every screen row under both rules
+
+
+# --- add-gate-v3 14.4 (design R8): consumer order counts in the gate rows ---
+
+
+def test_a_v3_row_carries_the_four_order_counts() -> None:
+    """Under by_part the env writes the cohort's order counts; the gate keeps them on every subject's row."""
+    e = _v3_calm_region_12()
+    roster = load_roster(DRAFTS / "roster_v3_draft.json")
+    jobs = [j for j in g.build_jobs([e], roster, None, episodes_per_world=1)
+            if j["subject"] in ("entity_planner/round_robin", "entity_planner/makeable_split")]
+    g._worker_init(12, None, None)
+    for job in jobs:
+        row = g.run_job(job)
+        assert not is_failure(row) and list(row)[-6:-2] == list(g.ORDER_COLUMNS)
+        n = {c: int(row[c]) for c in g.ORDER_COLUMNS}
+        assert n["orders_placed"] > 0 and n["orders_full"] + n["orders_partial"] <= n["orders_placed"]
+        assert g.row_to_dict(g.row_from_dict(row)) == {k: v for k, v in row.items() if k not in g.RULE_COLUMNS}
+
+
+def test_a_world_without_partial_delivery_writes_no_order_counts() -> None:
+    """The env computes them under by_part only: a v2 job (no rule) and a v3 world played all-or-nothing give rows
+    without the columns, which read back as None."""
+    reg = load_registry()
+    e = next(x for x in reg.entries if x.id == V2_WORLD)
+    job = next(j for j in g.build_jobs([e], load_roster(), None, episodes_per_world=1))
+    g._worker_init(12, None, None)
+    row = g.run_job(job)
+    assert not set(g.ORDER_COLUMNS) & set(row) and list(row) == list(g.CSV_COLUMNS)
+    assert g.row_from_dict(row).orders_placed is None
+    v3 = next(j for j in g.build_jobs([_v3_calm_region_12()], load_roster(DRAFTS / "roster_v3_draft.json"), None,
+                                      episodes_per_world=1) if j["subject"] == "entity_planner/round_robin")
+    v3.pop(g.PARTIAL_COLUMN)
+    assert not set(g.ORDER_COLUMNS) & set(g.run_job(v3))
+
+
+def test_order_counts_are_all_or_none_and_consistent() -> None:
+    from tokenomics.eval.gate import EpisodeRow, rows_from_csv, rows_to_csv
+
+    base = dict(world="w", size=12, regime="calm", episode=1, subject="m", replicate=0, units=3.0, dead=False,
+                demand_digest="d", r_start=1.0, r_end=1.0, consumer_fill_rate={})
+    r = EpisodeRow(**base, orders_placed=5, orders_full=3, orders_partial=2, partial_units=4)
+    assert rows_from_csv(rows_to_csv([r])) == [r]
+    with pytest.raises(ValueError, match="> placed"):
+        EpisodeRow(**base, orders_placed=4, orders_full=3, orders_partial=2, partial_units=4)
+    with pytest.raises(ValueError, match="must all be ints"):
+        EpisodeRow(**base, orders_placed=5, orders_full=None, orders_partial=2, partial_units=4)
+    plain = EpisodeRow(**base)
+    assert rows_to_csv([plain]).splitlines()[0] == ",".join(g.CSV_COLUMNS)  # v1 / v2 header unchanged
+
+
+def _count_rows(path: Path, edit: dict[int, dict[str, str]] | None = None) -> None:
+    """Give every row order counts (as a by_part run writes them); `edit` changes a row's counts."""
+    with path.open(newline="") as f:
+        rows = list(csv.DictReader(f))
+    with path.open("w", newline="") as f:
+        cols = [c for c in rows[0] if c not in g.ORDER_COLUMNS]
+        w = csv.DictWriter(f, fieldnames=[*g.CSV_COLUMNS, *g.ORDER_COLUMNS, *(c for c in cols if c in g.RULE_COLUMNS)],
+                           lineterminator="\n")
+        w.writeheader()
+        for i, r in enumerate(rows):
+            w.writerow({**r, "orders_placed": "10", "orders_full": "6", "orders_partial": "3", "partial_units": "7",
+                        **(edit or {}).get(i, {})})
+
+
+def test_recompute_catches_a_changed_order_count(tmp_path: Path) -> None:
+    """The report carries the order totals per (size, regime, subject) when the rows have counts, so a changed
+    count makes recompute MISMATCH; an inconsistent one refuses the rows."""
+    out = tmp_path / "rep"
+    _v2_dry_report(out)
+    assert "orders" not in json.loads((out / "verdict.json").read_text())  # v1 / v2 verdicts unchanged
+    _count_rows(out / "episodes.csv")
+    r = g.recompute_details(out)
+    assert r.status == "valid" and not r.ok  # the recorded verdict has no order totals
+    (out / "verdict.json").write_text(r.report.to_json())
+    assert g.recompute_details(out).ok and json.loads(r.report.to_json())["orders"][0]["orders_full"] == 6
+    _count_rows(out / "episodes.csv", {0: {"orders_full": "5"}})
+    assert not g.recompute_details(out).ok
+    _count_rows(out / "episodes.csv", {0: {"orders_full": "9"}})  # 9 + 3 > 10
+    with pytest.raises(ValueError, match="> placed"):
+        g.recompute_details(out)

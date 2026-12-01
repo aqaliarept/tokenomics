@@ -68,6 +68,7 @@ from .gate import (
     MARGINS,
     PARAMS_V2,
     CSV_COLUMNS,
+    ORDER_COLUMNS,
     DEFAULT_PARAMS,
     EMPTY_SHOCK_DIGEST,
     TWIN,
@@ -89,6 +90,7 @@ from .gate import (
     resilience_to_csv,
     row_from_dict,
     row_from_stats,
+    with_order_counts,
     row_to_dict,
     side_effect_params_json,
     side_effect_params_json_v3,
@@ -392,6 +394,7 @@ def _run_job(job: Job) -> dict[str, str]:
     row = row_from_stats(job["world"], job["size"], job["regime"], job["episode"],
                          job["subject"], job["replicate"], env.episode_stats,
                          shock_schedule=schedule)
+    row = with_order_counts(row, env.episode_stats)  # add-gate-v3 14.4: under partial delivery only
     rules = [c for c in RULE_COLUMNS if c in job]
     if not rules:
         return row_to_dict(row)  # v1 / v2: today's rules, today's row
@@ -413,7 +416,7 @@ def _run_job(job: Job) -> dict[str, str]:
 def _append_row(path: Path, row: Mapping[str, str]) -> None:
     new = not path.exists() or path.stat().st_size == 0
     with path.open("a", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=CSV_COLUMNS + tuple(c for c in RULE_COLUMNS if c in row),
+        w = csv.DictWriter(fh, fieldnames=CSV_COLUMNS + tuple(c for c in (*ORDER_COLUMNS, *RULE_COLUMNS) if c in row),
                            lineterminator="\n")
         if new:
             w.writeheader()

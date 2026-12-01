@@ -505,3 +505,19 @@ worlds; base / upper W2 as in 14.2; D3 reduction 2 unavailable under the rules),
 (**3,770 passed, 4 skipped, 1 deselected, 0 failed** on `50112957`), probe `by_part` 1.30, probe all-or-nothing 1.40,
 marker → delete 0.25. The watchdog pulled (sha256 lists equal, 180 files) and deleted the worker; `hcloud server list`
 shows only the research VM.
+
+### Pilot re-estimated with the R8 members (task 6.1, after 14.4, 2026-12-01)
+
+The pilot roster draft gains `k5_rf5` (`entity_planner_buyahead_k5_rf5`) with `makeable_weighted_whole` (stochastic,
+R = 5) and with `makeable_split` (deterministic), each with its recorded contract (`joint_stack`): 13 members, 29 runs
+per world-episode (was 23), `roster_v3_pilot_ep.json` `b2bf8863…`. Priced from the re-time's `by_part` seconds (both
+`k5_rf5` classes were timed on every development gate world): `probes/extrapolate_pilot_v3_r8_by_part.json`.
+
+| shape | jobs | compute | driver wall | estimate | **stop** | billed with setup |
+|---|---:|---:|---:|---:|---:|---:|
+| **ccx53 (32)** | 5,568 | 11.85 | 23.6 min | 12.58 | **18.86** | 14.71 |
+| ccx43 (16) | 5,568 | 11.85 | 45.8 min | 12.21 | 18.31 | 13.27 |
+| ccx33 (8) | 5,568 | 11.85 | 90.2 min | 12.02 | 18.03 | 12.56 |
+
+Upper model (every job at its world's slowest class), ccx53: estimate 14.76, stop 22.13. The class model is the
+planning basis (as 14.2 and the re-time): the stop 18.86 is within the director's 20. The order counts add no play.
