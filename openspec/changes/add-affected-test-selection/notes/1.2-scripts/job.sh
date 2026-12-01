@@ -13,7 +13,7 @@ finish(){ python3 -c "import json,os,socket,time; d='$RDIR'; t=os.path.join(d,'j
 cd $W
 git status --porcelain | head -20 > $RDIR/git_status.txt
 stamp FULL_START
-SUITE_BASETEMP=/var/tmp/suite-pt OMP_NUM_THREADS=1 .venv/bin/python scripts/suite/suite.py full --workers $N > $RDIR/full.log 2>&1
+SUITE_LOGDIR=$RDIR/suite SUITE_BASETEMP=/var/tmp/suite-pt OMP_NUM_THREADS=1 .venv/bin/python scripts/suite/suite.py full --workers $N > $RDIR/full.log 2>&1
 FRC=$?
 stamp "FULL_END rc=$FRC"
 cp tokenomics/tests/suite_ledger.json $RDIR/ 2>/dev/null

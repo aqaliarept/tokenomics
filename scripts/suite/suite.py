@@ -449,6 +449,10 @@ def play(repo: Repo, tests: list[str], workers: int, log: Callable[[str], None] 
         p = subprocess.run([repo.python, "-m", "pytest", "-q", "-p", "no:cacheprovider",
                             f"--basetemp={base / Path(t).stem}", str(repo.root / t)], cwd=cwd,
                            capture_output=True, text=True, env=os.environ | {"OMP_NUM_THREADS": "1"})
+        logdir = os.environ.get("SUITE_LOGDIR")
+        if logdir:  # every file's whole pytest output, as the worker suite keeps it
+            Path(logdir).mkdir(parents=True, exist_ok=True)
+            (Path(logdir) / f"{Path(t).stem}.log").write_text(p.stdout + p.stderr)
         tail = (p.stdout.strip().splitlines() or [""])[-1]
         n = {k: int(v) for k, v in zip(("passed", "failed", "skipped", "deselected"),
                                        [_count(tail, w) for w in ("passed", "failed", "skipped", "deselected")])}
