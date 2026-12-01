@@ -61,3 +61,52 @@ def test_the_orderer_scores_each_edge_with_its_size_against_makeable() -> None:
                 seen += 1
         env.step(env.action_space(agent).sample() * 0)
     assert seen
+
+
+def test_the_edge_feature_reads_the_ordering_agents_view_only() -> None:
+    """Ruling 13: `orderer_edges` takes the ordering agent's own view (its backlog and producer rows), nothing of the
+    system: a bare view stand-in gives the same edges."""
+    import inspect
+    from types import SimpleNamespace
+
+    assert list(inspect.signature(rn.orderer_edges).parameters) == ["view", "slots", "feats"]
+    view = SimpleNamespace(backlog=[SimpleNamespace(order_id="o1", unresolved_quantity=6)],
+                           producer_products={"p1": SimpleNamespace(makeable_qty_now=3),
+                                              "p2": SimpleNamespace(makeable_qty_now=0)})
+    feats = {"elig": [[0, 1]], "pids": ["p1", "p2"]}
+    edges = rn.orderer_edges(view, [(0, "o1", 6, [0, 1])], feats)
+    assert edges[0].shape == (2, rn.EDGE_DIM)
+    assert edges[0][:, 0].tolist() == pytest.approx([float(g.slog1p(__import__("numpy").array([2.0]))[0]),
+                                                     float(g.slog1p(__import__("numpy").array([6.0]))[0])])
+
+
+def test_the_reading_is_faithful_unless_units_or_a_guard_fall() -> None:
+    from tokenomics.train import rb_imitation as im
+
+    def row(stack: str, arm: str, world: str, ep: int, rep: int, units: float, full: int = 9, dead: bool = False
+            ) -> dict:
+        return {"stack": stack, "arm": arm, "world": world, "size": "12", "episode": str(ep), "replicate": str(rep),
+                "units": str(units), "dead": "true" if dead else "false", "r_start": "1.0", "r_end": "1.0",
+                "consumer_fill_rate": '{"c0": 1.0}', "orders_placed": "10", "orders_full": str(full),
+                "holding_units_per_cycle": "1.0"}
+
+    rows = []
+    for stack in im.STACKS:
+        for w in range(4):
+            for ep in (1, 2):
+                rows.append(row(stack, "teacher", f"w{w}", ep, 0, 100 + w))
+                rows.append(row(stack, stack, f"w{w}", ep, 0, 100 + w + (0.1 if ep == 1 else -0.1)))
+                rows.append(row(stack, stack + im.DEF, f"w{w}", ep, 0, 80 + w + ep))
+    doc = im.reading(rows, [12])
+    assert {s: v["reading"] for s, v in doc["stacks"].items()} == {s: im.FAITHFUL for s in im.STACKS}
+    split = "rb_imit_split"
+    bad = [r if not (r["stack"] == split and r["arm"] == split) else {**r, "orders_full": "5"} for r in rows]
+    d2 = im.reading(bad, [12])["stacks"][split]
+    assert d2["reading"] == im.NOT_FAITHFUL and "full_order_share" in d2["failing"][0]
+    assert doc["stacks"][split]["sizes"]["12"][split + im.DEF]["deciding"] is False
+
+
+def test_the_imitation_pre_registration_matches_the_code() -> None:
+    from tokenomics.train import rb_imitation as im
+
+    assert im.prereg_problems() == []

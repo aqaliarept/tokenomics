@@ -1,0 +1,53 @@
+{
+ "code_fingerprints": {
+  "fit": "71d5b726438cfcd20ad9ed7cee10dcd81491f8e0fce690fc6a9ff8cc46fb68fa",
+  "networks": "01a22ce38cbc35d1e093a9cb71cb589f7f2bcaac4e993895b549bda1dd22e216",
+  "policies": "1e83c9ccc6a08b064b0300d212f43dea7bed4f5c3936e2abcd5f0bc1af637fa6",
+  "reading": "eb07f87317674fc5bef6e2ceeb100babe846bd65ad762966a6944f4e9147a26d",
+  "recording": "8430fa78a8f9c791ebde206c33ed32cbf198e32963931cc65573e9b3269f7a6d",
+  "size_rule": "4ffcc938b483552e63dfa9f03965c9f4d140a0bb20110e42aac3315c63faa479"
+ },
+ "def_suffix": "_def",
+ "driver": "tokenomics.train.rb_imitation",
+ "features": "v5",
+ "fit": {
+  "batch": 64,
+  "clip": 1.0,
+  "epochs": 20,
+  "lr": 0.003,
+  "norm_decisions": 50000,
+  "seed": 0
+ },
+ "floor_se": 3.0,
+ "format": "rb-prereg-imitation-v1",
+ "horizon": 100,
+ "replicates": [
+  0,
+  1
+ ],
+ "rules": [
+  "spend_cutoff",
+  "by_part",
+  "ttl 2",
+  "producer_turns",
+  "market_view"
+ ],
+ "sizes": [
+  12,
+  42
+ ],
+ "stacks": {
+  "rb_imit_split": [
+   "makeable_split",
+   "split"
+  ],
+  "rb_imit_whole": [
+   "mww_keyed",
+   "whole"
+  ]
+ },
+ "stage_share_vcpu_h": 15.0,
+ "stop_factor": 1.5,
+ "teacher_producer": "entity_planner_buyahead_k5_rf5_ex",
+ "x86": true
+}
