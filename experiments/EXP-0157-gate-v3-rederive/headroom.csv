@@ -1,0 +1,4 @@
+family,size,worlds,median_fill,ceiling,passed
+ws_loaded,12,12,0.8731261568775242,0.95,True
+ws_loaded,42,5,0.9200106615892514,0.95,True
+ws_wide,42,7,0.9000780500209876,0.95,True

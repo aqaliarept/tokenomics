@@ -146,3 +146,9 @@ Held stock is reported, never guarded (ADR-0071). On the 42-producer gate worlds
   `RESULT.md`, and `frozen/` (candidate output, not frozen).
 - `inputs/`: the 0.99 list and its estimate. `analysis.py` / `analysis.json`: the tables above.
 - `artifacts/suite/`, `suite_counts.txt`, `stamps`, `screen.log`, `recompute.log`, `recompute.txt`, `job.exit`.
+
+## Follow-up (2026-12-01)
+
+The derived X / Y were not frozen. Under R11 (ADR-0072) the set was derived again from this screen's rows, with the
+paired guards' margins added and nothing replayed: EXP-0157 (`--mode rederive`). EXP-0154's own files reproduce only at
+its commit 15414054; at HEAD the screen's writer adds the margins and the stand-in table.

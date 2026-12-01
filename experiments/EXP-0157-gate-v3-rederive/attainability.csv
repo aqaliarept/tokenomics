@@ -1,0 +1,15 @@
+cell,family,excluded,size,regime,worlds,measured,perfect_fill_ratio,margin,unattainable
+size_regime,,,12,calm,16,16,1.0671080043468595,1.05,False
+size_regime,,,12,shocked,8,8,1.187723244526765,1.1,False
+size_regime,,,42,calm,16,16,1.0496753345847465,1.05,True
+size_regime,,,42,shocked,8,8,1.0672800266897158,1.1,True
+family,sparse_wide,False,12,calm,8,8,1.000720501837908,1.05,True
+family,sparse_wide,False,12,shocked,4,4,1.0016611608857597,1.1,True
+family,sparse_wide,False,42,calm,8,8,1.002097448834143,1.05,True
+family,sparse_wide,False,42,shocked,4,4,1.0023847621767674,1.1,True
+family,ws_loaded,False,12,calm,8,8,1.133495506855811,1.05,False
+family,ws_loaded,False,12,shocked,4,4,1.37378532816777,1.1,False
+family,ws_loaded,False,42,calm,4,4,1.0991653175884586,1.05,False
+family,ws_loaded,False,42,shocked,1,1,1.0869050684682502,1.1,True
+family,ws_wide,False,42,calm,4,4,1.0953411230822414,1.05,False
+family,ws_wide,False,42,shocked,3,3,1.1472653654474687,1.1,False
