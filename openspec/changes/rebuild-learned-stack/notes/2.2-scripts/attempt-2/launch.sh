@@ -37,7 +37,7 @@ bash scripts/setup_worker.sh $IP > setup.log 2>&1 || { echo "setup failed ($SP/s
 rm -rf "$SP/pin"
 ssh -n $SSHO root@$IP "mkdir -p /root/rb22b" && scp -q $SSHO scripts/job.sh root@$IP:/root/rb22b/
 ssh -n $SSHO root@$IP "setsid -f bash /root/rb22b/job.sh $TYPE $(cat created) > /var/log/job.log 2>&1 < /dev/null"
-setsid -f bash scripts/watchdog.sh "$ID" "$IP" /srv/research/tokenomics/runs/rb22b $ROOT/experiments/EXP-0156-rb-v-ceiling/artifacts/attempt-2 job.exit "$(cat created)" $V 14.8 "$SP/watchdog.log" > /dev/null 2>&1 < /dev/null
+setsid -f bash scripts/watchdog.sh "$ID" "$IP" /srv/research/tokenomics/runs/rb22b $ROOT/experiments/EXP-0156-rb-v-ceiling/artifacts/attempt-3 job.exit "$(cat created)" $V 14.8 "$SP/watchdog.log" > /dev/null 2>&1 < /dev/null
 trap - EXIT
 sleep 3; echo "launched $NAME server $ID $TYPE $IP created $(date -u -d @$(cat created) +%T)"
 ps -eo pid,args | awk -v id=$ID '$3 ~ /(guard|watchdog).sh$/ && $4==id {print $3, "pid", $1}'
