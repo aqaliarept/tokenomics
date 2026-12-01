@@ -126,3 +126,42 @@ def test_the_chain_nests_on_a_played_episode() -> None:
         vals = [play.delivered] + [c.bounds[b].value for b in pc.BOUNDS]
         assert all(a <= b + 1e-6 * max(1, u) for a, b in zip(vals, vals[1:]))
         assert c.bounds[pc.C_ALL].value >= max(units) - 1e-6
+
+
+def _row(world: str, member: str, regime: str, units: float, bounds: dict[str, float], dead: bool = False,
+         problems: list[str] | None = None) -> dict:
+    return {"world": world, "size": 12, "regime": regime, "family": "ws_loaded", "episode": 1, "member": member,
+            "units": units, "dead": dead, "cycles": 100, "demand_digest": "d", "shock_digest": "s",
+            "bounds": bounds, "problems": problems or []}
+
+
+def _b(a: float, r: float, buy: float, all_: float) -> dict[str, float]:
+    return {pc.C_WORK: a, pc.C_ACCEPT: a, pc.C_ROUTE: r, pc.C_BUY: buy, pc.C_ALL: all_}
+
+
+def test_the_reading_labels_deaths_and_validity() -> None:
+    """Pooled ratios per regime against 1.05 / 1.10: attainable on C_buy, investment_needed on C_all only,
+    out_of_reach below on C_all; the member setting R decides; deaths are marked and read without beside; a problem or
+    a digest difference makes the read invalid."""
+    from tokenomics.eval import plan_ceiling_read as r
+
+    m1, m2 = r.MEMBERS
+    rows = [_row("w1", m1, "calm", 100, _b(100, 100, 106, 106)), _row("w1", m2, "calm", 90, _b(90, 90, 90, 90)),
+            _row("w2", m1, "shocked", 100, _b(100, 100, 111, 112)), _row("w2", m2, "shocked", 50, _b(50, 50, 50, 60))]
+    assert r.reading(rows)["reading"] == r.ATTAINABLE
+    rows[2] = _row("w2", m1, "shocked", 100, _b(100, 100, 105, 112))
+    assert r.reading(rows)["reading"] == r.INVESTMENT_NEEDED
+    rows[2] = _row("w2", m1, "shocked", 100, _b(100, 100, 105, 108), dead=True)
+    doc = r.reading(rows)
+    assert doc["reading"] == r.OUT_OF_REACH and doc["sizes"]["12"]["deaths"] == ["w2"]
+    assert doc["sizes"]["12"]["without_deaths"]["reading"] == r.ATTAINABLE
+    assert doc["sizes"]["12"]["without_deaths"]["differs"] is True
+    bad = [*rows[:3], {**rows[3], "shock_digest": "x"}]
+    assert r.reading(bad)["status"] == "invalid"
+    assert r.reading([*rows[:3], {**rows[3], "problems": ["C_buy: unsolved"]}])["status"] == "invalid"
+
+
+def test_the_ceiling_pre_registration_matches_the_code() -> None:
+    from tokenomics.eval import plan_ceiling_read as r
+
+    assert r.prereg_problems() == []

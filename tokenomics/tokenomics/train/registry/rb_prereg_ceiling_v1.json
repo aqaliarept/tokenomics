@@ -1,0 +1,45 @@
+{
+ "bounds": [
+  "C_work",
+  "C_accept",
+  "C_route",
+  "C_buy",
+  "C_all"
+ ],
+ "code_fingerprints": {
+  "jobs": "ea433bb4287d55d6a9ac51d7646c826ca2b8544819fe7bf102dee7448c952381",
+  "observer_base": "405fe9a3c6e761cc80b646e335200cfb1eed448fbea43d16d5b9353413d555f1",
+  "programs": "d61e8e11bad13878610e09597cd3c3afb985280e3bae3ceda23ad3a38acb1348",
+  "reading": "5551199c9780c15bef1c9a51c99ed94c0ad5e57b0ec24ca8edde1bfcd07a54b0",
+  "size_rule": "dd7e8f00cc592c2e4d0a23b23ea859310ec98a348e6ff330a5ddb5e344010539"
+ },
+ "deciding_chain": [
+  "C_accept",
+  "C_route",
+  "C_buy",
+  "C_all"
+ ],
+ "driver": "tokenomics.eval.plan_ceiling_read",
+ "format": "rb-prereg-ceiling-v1",
+ "horizon": 100,
+ "labels": [
+  "attainable",
+  "investment_needed",
+  "out_of_reach"
+ ],
+ "margins": {
+  "calm": 1.05,
+  "shocked": 1.1
+ },
+ "members": [
+  "entity_planner_buyahead_k5_rf5/makeable_split",
+  "entity_planner_buyahead_k5_rf5/makeable_weighted_whole"
+ ],
+ "nest_tol": 1e-06,
+ "size_decides": 12,
+ "solver": "highs-ipm",
+ "stage_share_vcpu_h": 15.0,
+ "stop_factor": 1.5,
+ "worlds_at_42": 2,
+ "x86": true
+}
