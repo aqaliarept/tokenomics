@@ -68,7 +68,7 @@ STOP_FACTOR = 1.5
 SETUP_S = 145
 ATTAINABLE, INVESTMENT_NEEDED, OUT_OF_REACH = "attainable", "investment_needed", "out_of_reach"
 PREREG = Path(__file__).resolve().parents[1] / "train" / "registry" / "rb_prereg_ceiling_v1.json"
-PREREG_SHA256 = "e71cddd8a8c6dd50e049ac9a1c8b26f66725eeef9f315b876ebe675f084391d6"  # rb_prereg_ceiling_v1.json
+PREREG_SHA256 = "ba96281d91be99ee8cbc7a7718b3a359403159ccf7426bf6bbd152257a395c5b"  # rb_prereg_ceiling_v1.json
 
 
 # --- jobs ---
@@ -415,7 +415,7 @@ def document() -> dict:
             "stage_share_vcpu_h": STAGE_SHARE, "stop_factor": STOP_FACTOR, "nest_tol": pc.NEST_TOL,
             "solver": pc.SOLVER, "bounds": list(pc.BOUNDS), "deciding_chain": list(pc.CHAIN),
             "labels": [ATTAINABLE, INVESTMENT_NEEDED, OUT_OF_REACH], "x86": True,
-            "ccx_types": CCX_TYPES, "cut_order": list(CUT_ORDER), "setup_s": SETUP_S, "panel_episodes": PANEL_EPISODES,
+            "ccx_types": CCX_TYPES, "ccx_ram_gb": CCX_RAM_GB, "ram_margin": RAM_MARGIN, "cut_order": list(CUT_ORDER), "setup_s": SETUP_S, "panel_episodes": PANEL_EPISODES,
             "panel": {"split": "development", "status": "gate", "family": "ws_loaded", "regime": "shocked"},
             "refrozen": REFROZEN, "code_fingerprints": code_fingerprints()}
 
@@ -443,6 +443,8 @@ def freeze() -> str:
 
 
 CCX_TYPES = {"ccx13": 2, "ccx23": 4, "ccx33": 8, "ccx43": 16, "ccx53": 32, "ccx63": 48}  # dedicated x86 types, vCPU
+CCX_RAM_GB = {"ccx13": 8, "ccx23": 16, "ccx33": 32, "ccx43": 64, "ccx53": 128, "ccx63": 192}
+RAM_MARGIN = 0.8  # the superviser (2026-12-01): parallel jobs' peak memory within 80% of the type's RAM
 CUT_ORDER = ("42:ws_wide:one_per_regime", "42:ws_wide", "42")  # ruling 20; the 12-producer part is never cut
 
 
@@ -471,22 +473,32 @@ def size_plan(timing: Mapping[str, Any], counts: Mapping[str, int], billed: floa
     timed job's wall seconds alone), wall = max(longest job, sum of prices / workers) x the measured load factor +
     setup, billed = wall x vCPU / 3600 on each dedicated type, the type with the least billed vCPU-h chosen; runs if
     1.5 x estimate fits stage 2's share less what it has billed, else the cuts in order until it does; 12 is never
-    cut."""
+    cut. Memory bound (the superviser, 2026-12-01): on each type the workers are capped so that that many of the
+    largest planned job's peak memory (`timing["jobs"][size/family]["peak_rss_mb"]`) fit RAM_MARGIN of its RAM; a type
+    that fits no worker is skipped. The whole type is billed either way."""
     factor = float(timing["load_factor"])
     price = timing["price_s"]
+    rss = {k: float(m["peak_rss_mb"]) for k, m in timing["jobs"].items()}
 
-    def best(cs: Mapping[str, int]) -> tuple[str, float, float]:
+    def best(cs: Mapping[str, int]) -> tuple[str, float, float, int]:
+        fams = ["/".join(k.split("/")[:2]) for k, n in cs.items() if n]
         ps = [price["/".join(k.split("/")[:2])] for k, n in cs.items() for _ in range(n)]
+        peak = max((rss[f] for f in fams), default=0.0)
         out = []
         for t, v in CCX_TYPES.items():
-            wall = max(max(ps, default=0.0), sum(ps) / v) * factor + SETUP_S
-            out.append((wall * v / 3600, t, wall))
-        e, t, wall = min(out)
-        return t, e, wall
+            w = min(v, int(CCX_RAM_GB[t] * 1024 * RAM_MARGIN // peak)) if peak else v
+            if w < 1:
+                continue
+            wall = max(max(ps, default=0.0), sum(ps) / w) * factor + SETUP_S
+            out.append((wall * v / 3600, t, wall, w))
+        if not out:
+            raise ValueError(f"no dedicated type holds one job of {peak:.0f} MB")
+        e, t, wall, w = min(out)
+        return t, e, wall, w
 
     cuts: list[str] = []
     cs = dict(counts)
-    t, e, wall = best(cs)
+    t, e, wall, w = best(cs)
     for c in CUT_ORDER:
         if STOP_FACTOR * e <= STAGE_SHARE - billed:
             break
@@ -494,9 +506,9 @@ def size_plan(timing: Mapping[str, Any], counts: Mapping[str, int], billed: floa
             break
         cuts.append(c)
         cs = cut_counts(counts, cuts, per_world)
-        t, e, wall = best(cs)
+        t, e, wall, w = best(cs)
     run = STOP_FACTOR * e <= STAGE_SHARE - billed and any(k.startswith(f"{SIZE_DECIDES}/") for k in cs)
-    return {"counts": dict(sorted(cs.items())), "cuts": cuts, "type": t, "workers": CCX_TYPES[t],
+    return {"counts": dict(sorted(cs.items())), "cuts": cuts, "type": t, "vcpu": CCX_TYPES[t], "workers": w,
             "wall_s": round(wall, 1), "estimate_vcpu_h": e, "stop_vcpu_h": STOP_FACTOR * e,
             "stop_s": round(STOP_FACTOR * wall), "run": run}
 

@@ -225,8 +225,10 @@ def test_the_run_order_puts_12_first_and_ws_wide_first_at_42() -> None:
     assert [j["world"] for j in r.run_order(js)] == ["c", "d", "b", "a"]
 
 
-def _timing(**price: float) -> dict:
-    return {"load_factor": 1.5, "price_s": {"12/ws_loaded": 40.0, "42/ws_loaded": 700.0, "42/ws_wide": 1600.0, **price}}
+def _timing(rss: float = 1200.0, **price: float) -> dict:
+    return {"load_factor": 1.5, "price_s": {"12/ws_loaded": 40.0, "42/ws_loaded": 700.0, "42/ws_wide": 1600.0, **price},
+            "jobs": {k: {"peak_rss_mb": 300.0 if k.startswith("12/") else rss}
+                     for k in ("12/ws_loaded", "42/ws_loaded", "42/ws_wide")}}
 
 
 def test_the_size_rule_prices_by_family_and_picks_the_cheapest_type() -> None:
@@ -240,7 +242,25 @@ def test_the_size_rule_prices_by_family_and_picks_the_cheapest_type() -> None:
     want = {t: (max(1600, total / v) * 1.5 + r.SETUP_S) * v / 3600 for t, v in r.CCX_TYPES.items()}
     t = min(want, key=want.get)
     assert plan["type"] == t and plan["estimate_vcpu_h"] == pytest.approx(want[t]) and plan["cuts"] == []
-    assert plan["run"] and plan["workers"] == r.CCX_TYPES[t]
+    assert plan["run"] and plan["workers"] == r.CCX_TYPES[t] == plan["vcpu"]  # 1.2 GB jobs fit every type
+
+
+def test_the_memory_bound_caps_the_workers_or_skips_a_type() -> None:
+    """The superviser's memory bound: on each type at most RAM_MARGIN x RAM / (the largest planned job's peak memory)
+    workers; the whole type is billed; a type that holds no job is skipped."""
+    from tokenomics.eval import plan_ceiling_read as r
+
+    counts = {"12/ws_loaded/calm": 16, "42/ws_wide/calm": 2}
+    plan = r.size_plan(_timing(rss=5000.0), counts, 0.0)  # 5 GB jobs: ccx13 (8 GB) holds 1, ccx23 2, ccx33 5
+    caps = {t: min(v, int(r.CCX_RAM_GB[t] * 1024 * r.RAM_MARGIN // 5000)) for t, v in r.CCX_TYPES.items()}
+    assert caps["ccx13"] == 1 and caps["ccx23"] == 2 and plan["workers"] == caps[plan["type"]]
+    ps = [40.0] * 16 + [1600.0] * 2
+    want = {t: (max(1600.0, sum(ps) / caps[t]) * 1.5 + r.SETUP_S) * v / 3600 for t, v in r.CCX_TYPES.items()}
+    assert plan["type"] == min(want, key=want.get) and plan["estimate_vcpu_h"] == pytest.approx(min(want.values()))
+    small = r.size_plan(_timing(rss=7000.0), counts, 0.0)
+    assert small["type"] != "ccx13"  # 7 GB > 0.8 x 8 GB: ccx13 holds none and is skipped
+    with pytest.raises(ValueError, match="no dedicated type"):
+        r.size_plan(_timing(rss=10 ** 6), counts, 0.0)
 
 
 def test_the_cuts_follow_ruling_20_and_never_touch_12() -> None:

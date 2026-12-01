@@ -6,6 +6,14 @@
   "C_buy",
   "C_all"
  ],
+ "ccx_ram_gb": {
+  "ccx13": 8,
+  "ccx23": 16,
+  "ccx33": 32,
+  "ccx43": 64,
+  "ccx53": 128,
+  "ccx63": 192
+ },
  "ccx_types": {
   "ccx13": 2,
   "ccx23": 4,
@@ -21,7 +29,7 @@
   "programs": "86b037781e461bbcef194bf28619b76e996932d8f5655ea816a1a2541138f2bd",
   "reading": "b9d796475d341ae5434025e637b70ae9201d6dd68e473272ebfb337bc9128e1c",
   "recompute": "c176f544b06a33da319fe1cae4a9a418fd8f4b1da292ee849897e69b1113c61c",
-  "size_rule": "d1d4e1ee76f6704ad6ff4e87e8dab38f8177dee135eb0de7e6ed1e7eaff9aced",
+  "size_rule": "c05d30caea7ef950778b1850cc2168c3878f64b10be945e67d9ffac9dcfd41a7",
   "timing": "a0421d90ec17d1544988d9da96dd22cffee00410ba7a67934d52fffeb615fe77"
  },
  "cut_order": [
@@ -66,6 +74,7 @@
   "status": "gate"
  },
  "panel_episodes": 3,
+ "ram_margin": 0.8,
  "refrozen": {
   "previous_sha256": "913160616b2f6a0a78628f9205d493bd7ac4661207dd8a843828ec432d4c74bd",
   "reason": "rebuild-learned-stack ruling 20 after EXP-0156 attempt 1 (stopped at its own stop; no reading)"

@@ -1,11 +1,11 @@
 #!/bin/bash
-# launch.sh — rebuild 2.2 attempt 2 (ruling 20) on one ccx33: the tree pinned at HEAD with every LFS object this machine
+# launch.sh — rebuild 2.2 attempt 2 (ruling 20) on one ccx23 (the superviser: the load factor at 4-wide): the tree pinned at HEAD with every LFS object this machine
 # holds (EXP-0156's traces and V's list among them), the venv from the shared lock, job.sh detached; a guard deletes the
 # server by ID at stage 2's 15 vCPU-h, the watchdog pulls into EXP-0156 artifacts/attempt-2 and deletes it on job.exit.
 # scripts/suite/prelaunch.sh must pass first (a clean tree, the ledger complete at HEAD). The token is read inside.
 set -eu
 ROOT=/srv/research/tokenomics
-TYPE=ccx33
+TYPE=ccx23
 bash $ROOT/scripts/suite/prelaunch.sh
 C=$(git -C $ROOT rev-parse HEAD)
 export SP=/var/tmp/rb22b-${C:0:8}
@@ -26,7 +26,7 @@ export HCLOUD_TOKEN="$(cat ~/hcloud.env)"
 date +%s > created
 hcloud server create --name $NAME --type $TYPE --image ubuntu-24.04 --location hel1 --firewall worker-no-public --ssh-key research-worker --user-data-from-file ci.yaml > create.log 2>&1 || { rm -f ci.yaml; echo "no $TYPE created (create.log)"; exit 9; }
 rm -f ci.yaml
-ID=$(hcloud server describe "$NAME" -o format='{{.ID}}'); V=8
+ID=$(hcloud server describe "$NAME" -o format='{{.ID}}'); V=4
 echo "$ID $TYPE $V $NAME" > server
 trap 'hcloud server delete "$ID" >/dev/null 2>&1; echo "server $ID deleted on early exit"' EXIT
 setsid nohup bash scripts/guard.sh "$ID" "$(cat created)" $V 15 "$SP/guard.log" > /dev/null 2>&1 < /dev/null &
