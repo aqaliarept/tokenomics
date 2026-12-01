@@ -135,8 +135,8 @@ one is proposed (the root-cause rule).
   both train. Every draw passes `training_reserved_union()`.
 - **Validation list V:** streams of their own (`rb-valid-v1`). Hard-family draws kept by the pre-screen's rule (both
   selection members survive, the better fill in [0.50, 0.93 calm / 0.88 shocked)) and standard-family draws as drawn.
-  Targets: at 12 producers 24 hard worlds (16 calm, 8 shocked) and 8 standard; at 42 producers 12 hard (6
-  `ws_loaded`, 6 `ws_wide`; 8 calm, 4 shocked) and 4 standard; 2 episodes per world. V's seeds enter the newest
+  Targets: at 12 producers 24 hard worlds (16 calm, 8 shocked) and 8 standard (6 calm, 2 shocked); at 42 producers
+  12 hard (6 `ws_loaded`, 6 `ws_wide`; 8 calm, 4 shocked) and 4 standard (3 calm, 1 shocked); 2 episodes per world. V's seeds enter the newest
   reserved tier (source `rb_validation`), so no training draw can touch them.
 - **Every stage check reads V.** The gate's worlds, development and sealed, are never trained on and are read only
   in stage 5. V is read by several checks; the final verdict is therefore the gate's and the fresh worlds', never V's.
@@ -204,3 +204,20 @@ proposed (CLAUDE.md, "Root cause before next strategy").
   turn's split under the budget-first fund) is an ADR and goes to the director before coding; if it changes a world
   rule it goes to the user.
 - Real runs on a Hetzner x86 worker, one architecture for every compared row.
+
+## Rulings (director, 2026-12-01)
+
+1. **The standard worlds of V** are split 6 calm / 2 shocked at 12 producers and 3 / 1 at 42 (D7, written in).
+2. **The gate's episode seeds.** T's and V's draws are checked against every seed of the v3 draft registry (world
+   and episode seeds; gate, guard and reserve worlds; development and sealed) until gate v3 is frozen. At the freeze
+   (add-gate-v3 9.1) the frozen registry's seeds enter the newest reserved tier as a source of their own, and the
+   check on the draft is dropped. Found by the superviser: 540 of the draft's 1,332 episode seeds stand in no tier.
+3. **The fund turn's split is not built in stage 1.** Under `spend_cutoff` the domain spreads each budget by the
+   asks' configured funding targets and no policy can change it (`domain/budget_first.py`); the fund turn's scores
+   are inert. Stage 1's stacks play that default, as their teachers do, and carry no fund head. Whether a policy
+   sets the split is decided on `notes/3.1.md`: it must say whether the planner needs to set an order's tokens to
+   get its plan carried out, and what the split would be labelled with. If it is built, it is an opt-in setting
+   (unset = today's weights, byte-identical; the budget is still spent whole, never exceeded; one non-negative
+   weight per ask) under an ADR of the director's: ADR-0068 point 4, accepted by the user, already names the fund
+   turn as the split of the budget over the agent's orders, and the user asked on 2026-11-30 for an agent that can
+   price an order higher after a rejection. It is reported to the user when decided.
