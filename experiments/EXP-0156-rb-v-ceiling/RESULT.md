@@ -1,0 +1,94 @@
+# EXP-0156 — V's selection and the stopped hindsight plan ceiling read (rebuild-learned-stack 1.1 V, 2.2)
+
+2026-12-01. One Hetzner ccx53 worker (server 178536221, AMD EPYC-Milan, x86_64), run commit 05b54601. Worker life
+13.99 vCPU-h: about 7.1 for V's selection (phase A) and 6.9 for 2.2 (phase B), split by wall clock.
+
+## Question
+
+The rebuild needs a validation list **V** of hard worlds. They are selected under the r10 keep rule with the
+hand-written stack that expands its stock limit (`k5_rf5x`). Task 2.2 then reads the **hindsight plan ceiling** on V:
+an upper bound, from five relaxed programs, on how many consumer units any policy could deliver on each world. That
+bound shows whether the gate's units margins (1.05 calm, 1.10 shocked) are reachable at all.
+
+## Answer
+
+**V is locked: 38 worlds, and two of its cells are empty. The ceiling read gave no reading: it hit its hard stop.**
+
+### V (phase A, valid)
+
+The selection ran in 569 s against a stop of 1,095 s and exited 0. Lock `43c436f2…`, committed in c2ad609e before
+anything read V.
+
+| family | size | regime | target | kept | candidates played / budget |
+|---|---|---|---|---|---|
+| ws_loaded | 12 | calm | 16 | 16 | 104 / 128 |
+| ws_loaded | 12 | shocked | 8 | **0** | 64 / 64 |
+| ws_loaded | 42 | calm | 4 | 4 | 13 / 32 |
+| ws_loaded | 42 | shocked | 2 | **0** | 16 / 16 |
+| ws_wide | 42 | calm | 4 | 4 | 10 / 32 |
+| ws_wide | 42 | shocked | 2 | 2 | 16 / 16 |
+
+V also holds 12 standard draws, all `sparse_wide`: 6 calm and 2 shocked at 12 producers, 3 calm and 1 shocked at 42.
+
+**Why the two shocked `ws_loaded` cells are empty.** All 80 candidates in them reached the shocked fill line 0.88
+under `k5_rf5x`. None died and none fell below the 0.50 fill floor. Once the stock limit can be expanded, shocked
+`ws_loaded` worlds are not hard. EXP-0153 saw the same thing in the gate's pre-screen: a keep rate of 0.03 in sealed
+`ws_loaded` 12 shocked. The director's ruling 19 (b672478e) keeps V as locked, without widening.
+
+### The ceiling read (phase B, stopped)
+
+- Timing: 17:26:59 to 17:30:17. One world per size was timed. The estimate came to 3.03 vCPU-h, and the size step
+  passed.
+- The run started at 17:30:17 with a stop of 511 s = 1.5 × (longest timed job 196 s + 145 s setup).
+- It was killed at 17:38:48 (rc 124, `job.exit` 7). No `reading.json` and no recompute exist.
+
+**Cause, diagnosed from the pulled traces and rows:**
+
+1. **The timing sample did not represent the 42-producer worlds.**
+   - Timing played one world per size, the first kept. At 42 that was `ws_loaded` 42 calm-004.
+   - The run's 42-producer set was 2 `ws_loaded` calm, 2 `ws_wide` calm and 2 `ws_wide` shocked worlds, each with 3
+     members. Only the two `ws_loaded` worlds finished, by 17:34:50.
+   - All 12 `ws_wide` jobs were still running at the stop, so each took more than 510 s, against 196 s timed.
+   - The same job also slows when many run at once: `ws_loaded-42-calm-004` × `makeable_split` took 176 s in timing
+     (5 jobs side by side) and 270 s in the run (32 side by side).
+2. **Finished jobs were not written as rows.**
+   - The driver queues the 42-producer jobs first and writes rows in submission order (`ProcessPoolExecutor.map`).
+   - All 32 jobs at 12 producers, the size that decides, finished between 17:30:40 and 17:31:52. Their traces are
+     saved under `artifacts/ceiling/traces/`.
+   - None of their rows was written, because they waited behind the unfinished 42-producer jobs. `rows.jsonl` holds
+     only the 6 rows of the two `ws_loaded` 42 worlds.
+3. **Found on the way, not a cause of the stop: 2.2 reads no `sparse_wide` world.**
+   - `plan_ceiling_read._entries` drops every `sparse_wide` world, and all of V's standard draws are `sparse_wide`.
+   - So at 12 producers 2.2 reads only the 16 `ws_loaded` calm worlds and has no shocked world at all.
+   - Its only shocked worlds would be `ws_wide` 42 shocked (2 worlds), at a size that is reported, not deciding.
+
+**Measured cost per world-episode** (play plus the whole chain, summed over the members, CPU-s):
+
+| size | world | cost |
+|---|---|---|
+| 12 | `ws_loaded` calm-003, timing, 2 members | 36 |
+| 42 | `ws_loaded` calm-004, 3 members | 509 in timing, 721 under 32-way load |
+| 42 | `ws_loaded` calm-005, 3 members | 468 |
+| 42 | `ws_wide` calm and shocked, 3 members | more than 1,530 (unfinished) |
+
+The `C_all` program dominates: 45–151 s per job at 42 producers, 9 s at 12.
+
+## What changes
+
+Nothing is relaunched without the director's word. Every fix touches code the ceiling read's pre-registration
+(`rb_prereg_ceiling_v1`) pins (`jobs`, `size_rule`), so a refreeze comes first. The options are reported to the
+superviser:
+
+- (a) write rows as jobs finish, and play the 12-producer jobs first;
+- (b) time one world per hard family and size, under full parallel load;
+- (c) decide whether 42 producers are read at all;
+- (d) decide whether `sparse_wide` worlds enter the ceiling read.
+
+## Files
+
+- `artifacts/`: `host.json`, `stamps`, `v.exit`, `job.exit`, `worker_check.log`, `v_select.log`, `v_valid.log`,
+  `c_*.log`.
+- `artifacts/v_select/`: `selection.json`, `selection_lock.json`, `valid_worlds.json`, `episodes.csv`, `spec.json`.
+- `artifacts/ceiling/`: `timing.json`, `timing_rows.jsonl`, `sizes.json`, `rows.jsonl` (6 rows), `spec.json`,
+  `traces/` (38 traces), `*.exit`.
+- Notes: `openspec/changes/rebuild-learned-stack/notes/1.1.md` (V as run, ruling 19).
