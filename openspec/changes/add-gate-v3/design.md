@@ -1058,4 +1058,22 @@ hard worlds are selected again with it.
    holds the members played and says so. Expected: first pass about 16 billed vCPU-h, about 30 to 35 with the
    widening and the probe. Cells that end short after the widening are reported with their keep rates; what to do
    about a thin size (more of the stream, or fewer deciding worlds) is decided on those numbers, not before.
+9. **After the revised pre-screen (EXP-0153; 2026-12-01).** 92 worlds kept, keep rates 3 to 39% per cell; the
+   development set has its counts (12 producers: 8 calm, 4 shocked; 42 producers: 8 calm, 4 shocked).
+   - **Two cells stay short and are accepted so:** sealed `ws_loaded` 12 shocked has 4 of 8 gate worlds and no
+     reserve (keep rate 0.033; the 109 unread candidates would add three or four); development `ws_loaded` 42
+     shocked has 1 gate world and lacks one reserve, its shortfall already taken by `ws_wide`. No second widening:
+     the sealed cell then has what the development cell has (4 worlds), and changing the selection after the screen
+     would change the draft every frozen file is tied to. Both are named in the freeze report.
+   - **Wave 2 (replaces the always-in part of rulings 17 and 4).** The membership probe on the 121-member roster:
+     a `k5_rf5x` member leads or is within 1.1% of the leader on all twelve 42-producer worlds (with the `random`
+     router on 8); the best `entity_planner` member has 0.22 to 0.93 of the leader and is never within the 0.95
+     line; 22 of the 28 members of the 0.95 list qualify through one world (`ws_loaded`-42-calm-00) where three
+     producer families stand within 1.1%. So wave 2 = wave 1's argmax winners ∪ **every `k5_rf5x` member** ∪ both
+     `k5_rf5` selection members ∪ the probe's list at the line **0.99**. `entity_planner` members are in wave 2 only
+     if they win in wave 1 or are on that list. The 0.95 list (66 billed vCPU-h) is not taken: what it adds beyond
+     this set can lower the hindsight baseline by about 1% on one world.
+   - **Launch and tranche.** The screen 7.1 launches without another ruling when its estimate with this wave 2 is
+     at most 46 billed vCPU-h (stop 1.5 times it). **Tranche G1 is raised from 150 to 170** (96.42 used): the
+     roster grew to 121 members and the best members at 42 producers are stochastic, played at R = 5.
 
