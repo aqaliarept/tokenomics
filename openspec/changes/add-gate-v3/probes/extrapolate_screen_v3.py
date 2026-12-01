@@ -41,7 +41,8 @@ PARENT = 60.0  # s of parent work per run (pins, registry replay, outputs)
 SHAPES = {"ccx53": 32, "ccx43": 16, "ccx33": 8}  # Hetzner dedicated x86, workers = vCPU
 SETUP_MIN = 4.0  # worker life outside the driver: create, install, staging, pull, delete
 STOP_FACTOR = 1.5  # stop = 1.5 x estimate, counted from job start (sizing.md revision)
-PLANNERS = ("entity_planner", "entity_planner_buyahead_k4", "entity_planner_buyahead_k5_rf5")
+PLANNERS = ("entity_planner", "entity_planner_buyahead_k4", "entity_planner_buyahead_k5_rf5",
+            "entity_planner_buyahead_k5_rf5_ex")  # + k5_rf5x (add-gate-v3 R10 ruling 1)
 WHOLE = {"round_robin", "random_whole", "makeable_weighted_whole"}
 V2_42_EPISODES = (1, 3)  # 14.3, the director's variant: every 42-producer v2 world at its first n episodes
 
@@ -160,12 +161,13 @@ def size_run(waves: list, t: Mapping, model: str, red1: int | None, v2_42: int |
 def by_size(args: argparse.Namespace) -> int:
     """R9 ruling 17: the screen in two waves by size on a registry with guard worlds. Wave 1 = the whole draft roster
     on every 12-producer development world (gate and guard); wave 2 = W2 on every 42-producer one, every episode,
-    reserves not counted. W2 is modelled as D3 did plus both k5_rf5 selection members (`roster.WAVE2_ALWAYS_R9`):
+    reserves not counted. W2 is modelled as D3 did plus both k5_rf5 and (R10 ruling 4) both k5_rf5x selection members when the draft has
+    them (`roster.WAVE2_ALWAYS_R10`, as `gate_cli.plan_v3`):
     base = (i) every entity_planner member + both k5_rf5 members + the two modelled wave-1 winners; k5all = (ii) base +
     every k5_rf5 member (the director's 15.4 variant); upper = every planning producer x every router + the same. Gate worlds are priced from `--timings` (a class probe of the registry's gate
     worlds), guard worlds from `--guard-timings` (sparse_wide lines only)."""
     from tokenomics.eval.registry import DEVELOPMENT, SPARSE_WIDE, load_registry
-    from tokenomics.eval.roster import (WAVE2_ALWAYS_R9, Roster, RosterMember, contract_for, is_stochastic,
+    from tokenomics.eval.roster import (WAVE2_ALWAYS_R10, Roster, RosterMember, contract_for, is_stochastic,
                                         load_roster)
 
     reg = load_registry(args.registry)
@@ -176,20 +178,21 @@ def by_size(args: argparse.Namespace) -> int:
     played = list(reg.played_worlds(DEVELOPMENT))
     small = min(e.size for e in played)
     draft = load_roster(DRAFTS / "roster_v3_draft.json")
+    always = tuple(m for m in WAVE2_ALWAYS_R10 if m in set(draft.member_ids))  # R10 ruling 4, as gate_cli.plan_v3
     extra = tuple(RosterMember(p, o, contract_for(p, o), is_stochastic(p, o))
                   for p, o in (("stock_aware", "round_robin"), ("stock_aware", "random")))
     w2 = {"base": Roster(name="w2-base", replicates=draft.replicates, members=tuple(
-              m for m in draft.members if m.producing == "entity_planner" or m.id in WAVE2_ALWAYS_R9) + extra),
+              m for m in draft.members if m.producing == "entity_planner" or m.id in always) + extra),
           # the director's variant (ii), 15.4: every k5_rf5 member (all 11 orderers) always in, on top of (i)
           "k5all": Roster(name="w2-k5all", replicates=draft.replicates, members=tuple(
               m for m in draft.members if m.producing in ("entity_planner", "entity_planner_buyahead_k5_rf5")
-              or m.id in WAVE2_ALWAYS_R9) + extra),
+              or m.id in always) + extra),
           "upper": Roster(name="w2-upper", replicates=draft.replicates, members=tuple(
               m for m in draft.members if m.producing in PLANNERS) + extra)}
     if args.wave2_extra:  # R9 ruling 18: W2 = (i) + the pinned list; the modelled winners stay
         listed = set(json.loads(Path(args.wave2_extra).read_text())["members"])
         w2["extra"] = Roster(name="w2-extra", replicates=draft.replicates, members=tuple(
-            m for m in draft.members if m.producing == "entity_planner" or m.id in WAVE2_ALWAYS_R9
+            m for m in draft.members if m.producing == "entity_planner" or m.id in always
             or m.id in listed) + tuple(x for x in extra if x.id not in listed))
     wave1 = [e for e in played if e.size == small]
     wave2 = [e for e in played if e.size != small]

@@ -1,0 +1,29 @@
+#!/bin/bash
+# Detached worker watchdog (add-gate-v3 7.1 re-time, as 14.2; from add-ttl-under-budget-first 2.1, without a dataset or recompute).
+# watchdog.sh NAME IP REMOTE_DIR LOCAL_DIR MARKER CREATED_EPOCH VCPU STOP_LIFE_VCPUH LOG
+# Every 60 s; pull REMOTE_DIR/ -> LOCAL_DIR/ every 240 s. When REMOTE_DIR/MARKER exists, or the worker's life
+# (now - CREATED) x VCPU / 3600 passes STOP_LIFE: pull twice, compare sha256 lists, hcloud server delete.
+# The token is read inside the script and never printed.
+set -u
+NAME=$1 IP=$2 RDIR=$3 LDIR=$4 MARKER=$5 CREATED=$6 VCPU=$7 STOPLIFE=$8 LOG=$9
+export HCLOUD_TOKEN="$(cat ~/hcloud.env)"
+SSHO=(-i $HOME/.ssh/hcloud_worker_ed25519 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=15 -o ServerAliveInterval=15)
+log(){ echo "$(date -u +%FT%TZ) [$NAME] $*" >> "$LOG"; }
+rs(){ timeout 600 ssh -n "${SSHO[@]}" root@$IP "$@"; }
+pull(){ mkdir -p "$LDIR"; timeout 1800 rsync -a --stats -e "ssh ${SSHO[*]}" "root@$IP:$RDIR/" "$LDIR/" 2>&1 | awk '/Number of regular files transferred/{print $NF}'; }
+vh(){ echo "scale=3; ($(date +%s) - $1) * $VCPU / 3600" | bc; }
+final(){ local a b; a=$(pull); b=$(pull); log "final pulls ($1): transferred $a then $b"
+  rs "cd $RDIR && find . -type f | LC_ALL=C sort | xargs -r sha256sum" > "$LOG.remote.sha" 2>/dev/null
+  (cd "$LDIR" && find . -type f | LC_ALL=C sort | xargs -r sha256sum) > "$LOG.local.sha"
+  if cmp -s "$LOG.remote.sha" "$LOG.local.sha"; then log "sha256 lists equal ($(wc -l < "$LOG.local.sha") files)"; else log "SHA256 LISTS DIFFER"; fi
+  hcloud server delete "$NAME" >> "$LOG" 2>&1 && log "DELETED worker: life $(vh $CREATED) vCPU-h" || log "DELETE FAILED"
+  hcloud server list -o noheader -o columns=name >> "$LOG" 2>&1; }
+log "start: pid=$$ rdir=$RDIR marker=$MARKER vcpu=$VCPU stop_life=$STOPLIFE"
+last=0
+while true; do
+  now=$(date +%s)
+  if [ "$(echo "$(vh $CREATED) >= $STOPLIFE" | bc)" = 1 ]; then log "STOP reached (life $(vh $CREATED) vCPU-h)"; final stop; exit 0; fi
+  if rs "test -f $RDIR/$MARKER"; then log "marker seen: $(rs "cat $RDIR/$MARKER"), life $(vh $CREATED) vCPU-h"; final marker; exit 0; fi
+  if [ $((now - last)) -ge 240 ]; then n=$(pull); log "periodic pull: $n files, life $(vh $CREATED) vCPU-h"; last=$now; fi
+  sleep 60
+done

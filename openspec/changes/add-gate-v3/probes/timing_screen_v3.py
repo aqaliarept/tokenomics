@@ -48,7 +48,8 @@ DEFAULT_MEMBERS = ("entity_planner/round_robin", "entity_planner/proportional",
 # 14.2: one timed member per pricing class of the 110-member draft (extrapolate_screen_v3
 # `class_member`): the three planning producers x {two whole, two splitting routers}, every other
 # producer x its class router.
-PLANNERS = ("entity_planner", "entity_planner_buyahead_k4", "entity_planner_buyahead_k5_rf5")
+PLANNERS = ("entity_planner", "entity_planner_buyahead_k4", "entity_planner_buyahead_k5_rf5",
+            "entity_planner_buyahead_k5_rf5_ex")  # + k5_rf5x (add-gate-v3 R10 ruling 1)
 CLASS_MEMBERS = tuple(f"{p}/{o}" for p in PLANNERS for o in (
     "round_robin", "makeable_weighted_whole", "proportional", "makeable_split")) + (
     "noop/even_split", "random/random", "stock_aware/proportional",
