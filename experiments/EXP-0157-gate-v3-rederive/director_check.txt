@@ -1,0 +1,31 @@
+worlds_v3.json: byte-equal True  sha256 3c9e7c302524d71b
+roster_v3.json: byte-equal True  sha256 ecff1c5e8ea5cda6
+parameter keys that differ: ['content_hash', 'run_down_margin', 'worst_fill_margin']
+  new values: {'content_hash': '735b09421a16bfacec7857fc77f917319a2ecd4ef6bc1ccc5656abce142e19ac', 'run_down_margin': 0.95, 'worst_fill_margin': 0.95}
+  differences beyond the two margins and the content hash / version: []
+  families: {'sparse_wide': (0.7388, 0.9897), 'ws_loaded': (0.6102, 0.526), 'ws_wide': (0.2808, 0.8023)}  Z 0.95  G 0.98  q 0.05  screened_on f91e15812100
+screening.json keys that differ: ['paired_stand_in']
+headroom.csv: byte-equal True
+attainability.csv: byte-equal True
+routing.csv: byte-equal True
+
+frozen registry: worlds-v3 entries 193 screened_on f91e15812100 fund spend_cutoff partial by_part ceiling 0.95
+  development gate     24: ws_loaded-12-calm 8, ws_loaded-12-shocked 4, ws_loaded-42-calm 4, ws_loaded-42-shocked 1, ws_wide-42-calm 4, ws_wide-42-shocked 3
+  development guard    24: sparse_wide-12-calm 8, sparse_wide-12-shocked 4, sparse_wide-42-calm 8, sparse_wide-42-shocked 4
+  development reserve  27: sparse_wide-12-calm 4, sparse_wide-12-shocked 4, sparse_wide-42-calm 4, sparse_wide-42-shocked 4, ws_loaded-12-calm 2, ws_loaded-12-shocked 2, ws_loaded-42-calm 2, ws_loaded-42-shocked 1, ws_wide-42-calm 2, ws_wide-42-shocked 2
+  sealed      gate     44: ws_loaded-12-calm 16, ws_loaded-12-shocked 4, ws_loaded-42-calm 8, ws_loaded-42-shocked 2, ws_wide-42-calm 8, ws_wide-42-shocked 6
+  sealed      guard    48: sparse_wide-12-calm 16, sparse_wide-12-shocked 8, sparse_wide-42-calm 16, sparse_wide-42-shocked 8
+  sealed      reserve  26: sparse_wide-12-calm 4, sparse_wide-12-shocked 4, sparse_wide-42-calm 4, sparse_wide-42-shocked 4, ws_loaded-12-calm 2, ws_loaded-42-calm 2, ws_loaded-42-shocked 2, ws_wide-42-calm 2, ws_wide-42-shocked 2
+frozen roster: roster-v3 members 36 frozen True screened_on f91e15812100
+  producers: {'entity_planner': 6, 'entity_planner_buyahead_k4': 8, 'entity_planner_buyahead_k5_rf5': 8, 'entity_planner_buyahead_k5_rf5_ex': 9, 'obs_stock_aware': 2, 'random': 1, 'stock_aware': 2}
+
+stand-in table: 288 rows, 8 cells, members 36
+  members with all 8 cells: 36; passing both margins in every cell: []
+  k5_rf5_ex/random             lowest ratio 0.936 at ('gate', '12', 'shocked')  run-down min 0.951  worst-fill min 0.936
+  k5_rf5_ex/shock_reactive     lowest ratio 0.916 at ('gate', '42', 'calm')  run-down min 0.952  worst-fill min 0.916
+  k5_rf5_ex/blend_0.5          lowest ratio 0.834 at ('gate', '42', 'shocked')  run-down min 0.958  worst-fill min 0.834
+  k5_rf5_ex/round_robin        lowest ratio 0.793 at ('gate', '12', 'shocked')  run-down min 0.946  worst-fill min 0.793
+  k5_rf5_ex/makeable_split     lowest ratio 0.793 at ('gate', '42', 'shocked')  run-down min 0.955  worst-fill min 0.793
+  random/makeable_weighted_whole run-down 0.199..0.582 (fails everywhere: True)
+
+CHECK OK
