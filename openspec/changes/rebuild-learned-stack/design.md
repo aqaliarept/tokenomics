@@ -281,4 +281,10 @@ proposed (CLAUDE.md, "Root cause before next strategy").
 17. **No holding penalty in the rebuild's training reward** (D4's team terms lose it): the gate does not guard held
     stock, and a reward that punishes what the measure rewards would train against the goal. Held stock is
     reported in every reading of this change.
+18. **`k5_rf5x` is confirmed (EXP-0152; add-gate-v3 R10 ruling 2), so ruling 15 takes effect.** Teachers of stage 1:
+    `k5_rf5x` × `makeable_split` and `k5_rf5x` × MWWk. Reference members: `k5_rf5x` × `makeable_split` and
+    `k5_rf5x` × `makeable_weighted_whole`, and on 42-producer worlds also `random` × `makeable_split` (it still
+    has 0.96 to 1.04 of `k5_rf5x`'s units on the wide worlds). The planner's gates are `k5_rf5x`'s. The arms keep
+    their names. Coding order: add-gate-v3 16.2's code first (the producer's registration and the revised keep
+    rule, which V imports), then 1.2's remaining code.
 
