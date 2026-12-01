@@ -280,42 +280,35 @@ def tests_data_inputs(repo: Repo) -> dict[str, set[str]]:
     return out
 
 
-_ENV_PROBE = ("import importlib.metadata as m, sys; names = sys.argv[1].split(','); pd = m.packages_distributions(); "
-              "print(f'python {sys.version_info.major}.{sys.version_info.minor}'); "
-              "ds = sorted({d for n in names for d in pd.get(n, [])}); "
-              "print(';'.join(f'{d.lower()}=={m.version(d)}' for d in ds))")
-_ENV_CACHE: dict[str, str] = {}
+LOCK = "tokenomics/requirements.lock"  # the one lock the VM and the workers install from (scripts/env/install.sh)
+_PY_CACHE: dict[str, str] = {}
 
 
-def third_party_imports(repo: Repo) -> list[str]:
-    """Top-level names the package and the tests import that are not the package itself or the standard library."""
-    names: set[str] = set()
-    for p in list(repo.pkg.rglob("*.py")) + list(repo.tests.rglob("*.py")):
-        try:
-            tree = ast.parse(p.read_text())
-        except (SyntaxError, UnicodeDecodeError):
-            continue
-        for n in ast.walk(tree):
-            if isinstance(n, ast.Import):
-                names.update(a.name.split(".")[0] for a in n.names)
-            elif isinstance(n, ast.ImportFrom) and not n.level and n.module:
-                names.add(n.module.split(".")[0])
-    return sorted(names - set(sys.stdlib_module_names) - {repo.pkg.name, "__future__"})
+def python_minor(python: str) -> str:
+    """The Python minor version of the interpreter the suite runs with (review fix 6)."""
+    if python not in _PY_CACHE:
+        p = subprocess.run([python, "-c", "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')"],
+                           capture_output=True, text=True, check=True)
+        _PY_CACHE[python] = p.stdout.strip()
+    return _PY_CACHE[python]
 
 
-def env_probe(python: str, names: list[str]) -> str:
-    """The interpreter the suite runs with: its Python minor version and the version of every distribution the
-    package and the tests import (review fixes 3 and 6: a skipped import makes a file pass vacuously)."""
-    key = python + "|" + ",".join(names)
-    if key not in _ENV_CACHE:
-        p = subprocess.run([python, "-c", _ENV_PROBE, ",".join(names)], capture_output=True, text=True, check=True)
-        _ENV_CACHE[key] = p.stdout.strip().replace("\n", "; ")
-    return _ENV_CACHE[key]
+def lock_pins(repo: Repo) -> list[str]:
+    """`name==version` of every pin in the lock: the project's dependency closure as the lock resolves it (the
+    director's ruling on the venv: not what happens to be installed, so an extra tool on a machine changes nothing)."""
+    f = repo.root / LOCK
+    if not f.exists():
+        return []
+    return sorted(ln.split("#")[0].strip() for ln in f.read_text().splitlines()
+                  if "==" in ln.split("#")[0] and not ln.lstrip().startswith("#"))
 
 
 def env_string(repo: Repo) -> str:
-    blobs = [f"{f}={current_blob(repo, f)}" for f in ENV_FILES if (repo.root / f).exists()]
-    return f"{env_probe(repo.python, third_party_imports(repo))}; arch {platform.machine()}; " + "; ".join(blobs)
+    """Python minor, architecture and the lock's pins (or, without a lock, the dependency files' blob ids)."""
+    pins = lock_pins(repo)
+    deps = ";".join(pins) if pins else "; ".join(f"{f}={current_blob(repo, f)}" for f in ENV_FILES
+                                                  if (repo.root / f).exists())
+    return f"python {python_minor(repo.python)}; arch {platform.machine()}; {deps}"
 
 
 # --- inputs and digests ---
@@ -359,6 +352,7 @@ def inputs(repo: Repo, g: Graph, test: Path) -> set[str]:
         out.update(g.repo_named[m])
     out.update(repo_inputs(repo, test))
     out.update(g.test_data.get(repo.rel(test), ()))
+    out.update(f for f in (LOCK, *ENV_FILES) if (repo.root / f).exists())  # so `--since` sees a lock change too
     return out
 
 

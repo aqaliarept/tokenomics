@@ -1,0 +1,2 @@
+# torch from the CPU index, as every worker installs it (the VM and the workers share one lock)
+torch==2.15.0+cpu

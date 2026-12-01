@@ -204,8 +204,7 @@ def test_review_3_versions_and_vacuous_passes(tree: Path, monkeypatch: pytest.Mo
     """Installed versions are inputs; a file that skipped all it collected, or more than at its last full run, is
     never greened."""
     green_all(tree)
-    r0 = repo(tree)
-    monkeypatch.setitem(S._ENV_CACHE, r0.python + "|" + ",".join(S.third_party_imports(r0)), "python 3.12; numpy==9.9")
+    monkeypatch.setitem(S._PY_CACHE, repo(tree).python, "3.99")
     assert affected(tree) == {Path(t).stem for t in FILES if "/tests/" in t and Path(t).name.startswith("test_")}
     monkeypatch.undo()
     assert not S.greenable({"rc": 0, "passed": 0, "skipped": 3}, None)
@@ -241,7 +240,18 @@ def test_review_7_a_rename_entry_is_parsed(tree: Path) -> None:
     assert all(not p.startswith(("R ", " R")) for p in r.dirty())
 
 
-def test_the_environment_names_the_imported_distributions(tree: Path) -> None:
+def test_the_environment_is_the_lock_not_what_is_installed(tree: Path) -> None:
+    """The director's venv ruling: the environment holds the lock's pins (plus Python minor and arch); a pin change
+    turns every file red, a package installed beside the lock changes nothing."""
+    (tree / "tokenomics/requirements.lock").write_text("numpy==2.5.5  # via x\ntorch==2.15.0+cpu\n")
+    _git(tree, "add", "-A")
+    green_all(tree)
     r = repo(tree)
-    assert S.third_party_imports(r) == ["pytest"]
-    assert "pytest==" in S.env_string(r)
+    assert "numpy==2.5.5;torch==2.15.0+cpu" in S.env_string(r)
+    assert affected(tree) == set()  # whatever else this interpreter has installed
+    base = subprocess.run(["git", "-C", str(tree), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    edit(tree, "tokenomics/requirements.lock", "numpy==2.5.6  # via x\ntorch==2.15.0+cpu\n")
+    every = {Path(t).stem for t in FILES if "/tests/" in t and Path(t).name.startswith("test_")}
+    assert affected(tree) == every
+    r = repo(tree)
+    assert {Path(t).stem for t in S.affected_since(r, base, S.digests(r))} == every  # --since sees the lock too
