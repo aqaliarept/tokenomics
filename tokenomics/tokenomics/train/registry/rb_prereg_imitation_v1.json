@@ -3,9 +3,9 @@
   "fit": "71d5b726438cfcd20ad9ed7cee10dcd81491f8e0fce690fc6a9ff8cc46fb68fa",
   "networks": "01a22ce38cbc35d1e093a9cb71cb589f7f2bcaac4e993895b549bda1dd22e216",
   "policies": "1e83c9ccc6a08b064b0300d212f43dea7bed4f5c3936e2abcd5f0bc1af637fa6",
-  "reading": "eb07f87317674fc5bef6e2ceeb100babe846bd65ad762966a6944f4e9147a26d",
+  "reading": "39eea840950c2bfb02bbcaf8cb2d37030831151ce79dfe41ca4c2b91aebfdbdf",
   "recording": "8430fa78a8f9c791ebde206c33ed32cbf198e32963931cc65573e9b3269f7a6d",
-  "size_rule": "64763b37f0dedf950c4b56b3685e3f91d77d39d55a34e6e73db8d50c2863b6e6"
+  "size_rule": "97c0d4dc88df28d21c0322c8e82349487e28c90a3c8920e924b4cec9083f61c3"
  },
  "def_suffix": "_def",
  "driver": "tokenomics.train.rb_imitation",

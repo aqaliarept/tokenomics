@@ -64,7 +64,7 @@ STAGE_SHARE = 15.0
 STOP_FACTOR = 1.5
 SETUP_S = 145
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_imitation_v1.json"
-PREREG_SHA256 = "35f8a2142faf81cb982aa8921faba6e6b5863dd7450b6733ecbce9e411723bd1"  # rb_prereg_imitation_v1.json
+PREREG_SHA256 = "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d"  # rb_prereg_imitation_v1.json
 
 
 # --- worlds and envs ---
@@ -386,7 +386,11 @@ def reading(rows: Sequence[Mapping[str, Any]], sizes: Sequence[int] = SIZES) -> 
     arms reported the same way, never deciding."""
     from .m6_fund_rule import guard_check, paired_units
 
-    out: dict[str, Any] = {"format": FORMAT, "stacks": {}}
+    from . import order_es_worlds as ow
+
+    out: dict[str, Any] = {"format": FORMAT, "stacks": {}, "lines": {
+        "run_down_x": ow.X_RUNDOWN, "starvation_y": ow.Y_STARVATION, "side_effect_params": ow.SIDE_EFFECT_PARAMS.name,
+        "note": "the run-down and starvation guards read v2's X / Y (`m6_fund_rule.guard_check`)"}}
     for stack in STACKS:
         res: dict[str, Any] = {"sizes": {}}
         failing = []
@@ -405,9 +409,12 @@ def reading(rows: Sequence[Mapping[str, Any]], sizes: Sequence[int] = SIZES) -> 
                 full_worse = full["se"] is not None and full["mean"] is not None and full["mean"] < -FLOOR_SE * full["se"]
                 below = units["se"] is not None and units["mean"] is not None and units["mean"] < -FLOOR_SE * units["se"]
                 worse = list(gc["worse"]) + (["full_order_share"] if full_worse else [])
+                held = paired_units(teacher, arm_rows, lambda r: float(r.get("holding_units_per_cycle") or 0.0))
                 cell[arm] = {"units": {k: v for k, v in units.items() if k != "diffs"}, "full_order_share":
                              {k: v for k, v in full.items() if k != "diffs"}, "guards_worse": worse,
-                             "units_below_3se": below, "deciding": arm == stack}
+                             "units_below_3se": below, "deciding": arm == stack,
+                             # ruling 17: held stock is reported in every reading, never deciding
+                             "held_stock": {k: v for k, v in held.items() if k != "diffs"} | {"deciding": False}}
                 if arm == stack and (below or worse):
                     failing.append(f"{size}: " + ", ".join((["units below -3 SE"] if below else []) + worse))
             res["sizes"][str(size)] = cell
@@ -495,14 +502,18 @@ def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Mapping[str, int]]
     mon42 = [1.0]
 
     def est(n42: int) -> tuple[float, float]:
+        """`run` records a stack on the pool, fits it in the parent while the pool idles, then the next stack; then
+        the monitor on the pool: wall = record / W + fit (serial, both stacks) + monitor / W + setup."""
         scale = n42 / max(1, counts["record"].get("42_worlds", n42))
-        cpu = (timing["record_s"]["12"] * counts["record"].get("12", 0)
-               + timing["record_s"]["42"] * counts["record"].get("42", 0) * scale
-               + timing["fit_s_per_decision"] * (counts["decisions"]["12"] + counts["decisions"]["42"] * scale)
-               + timing["monitor_s"]["12"] * counts["monitor"].get("12", 0)
+        rec = (timing["record_s"]["12"] * counts["record"].get("12", 0)
+               + timing["record_s"]["42"] * counts["record"].get("42", 0) * scale)
+        fit_s = timing["fit_s_per_decision"] * (counts["decisions"]["12"] + counts["decisions"]["42"] * scale)
+        mon = (timing["monitor_s"]["12"] * counts["monitor"].get("12", 0)
                + timing["monitor_s"]["42"] * counts["monitor"].get("42", 0) * mon42[0])
-        wall = max(cpu / workers, timing["longest_s"]) + SETUP_S
-        return cpu, wall * workers / 3600
+        per_stack = len(STACKS)
+        wall = (sum(max(rec / per_stack / workers, timing["longest_s"]) for _ in range(per_stack)) + fit_s
+                + max(mon / workers, timing["longest_s"]) + SETUP_S)
+        return rec + fit_s + mon, wall * workers / 3600
     cuts, n42 = [], counts["record"].get("42_worlds", 0)
     cpu, e = est(n42)
     for c in train_cut:
@@ -556,25 +567,35 @@ def run(out: Path, train: Sequence[Any], valid: Sequence[Any], *, horizon: int, 
         rj.write_text(json.dumps({"format": FORMAT, "pins": pins}, indent=1, sort_keys=True) + "\n")
     js = jobs(train, valid, horizon, train_per_size=train_per_size, monitor_reps_42=monitor_reps_42)
     models: dict[str, str] = {}
-    fit_info: dict[str, Any] = {}
+    fitj = out / "fit.json"
     for stack in STACKS:
         mpath = out / f"models_{stack}.pt"
         if not mpath.exists():
             spath = out / "local" / f"samples_{stack}.pkl"
             spath.parent.mkdir(parents=True, exist_ok=True)
+            recorded = json.loads(rj.read_text()).get("samples", {})
             if spath.exists():
-                samples = pickle.loads(spath.read_bytes())
+                raw = spath.read_bytes()
+                if hashlib.sha256(raw).hexdigest() != recorded.get(stack):
+                    raise ValueError(f"{spath}: not the samples run.json records for {stack}; refusing to resume")
+                samples = pickle.loads(raw)
             else:
                 recs = _pool(record_job, [j for j in js["record"] if j["stack"] == stack], workers)
                 samples = {k: [s for r in recs for s in r[k]] for k in ("producer", "orderer", "accept")}
-                spath.write_bytes(pickle.dumps(samples))
+                raw = pickle.dumps(samples)
+                spath.write_bytes(raw)
+                doc_rj = json.loads(rj.read_text())
+                doc_rj.setdefault("samples", {})[stack] = hashlib.sha256(raw).hexdigest()
+                rj.write_text(json.dumps(doc_rj, indent=1, sort_keys=True) + "\n")
             log(f"[rb_imitation] {stack}: {len(samples['producer'])} producer, {len(samples['orderer'])} orderer, "
                 f"{len(samples['accept'])} accept decisions")
             pm, om, info = fit(samples, epochs=epochs)
+            fit_info = json.loads(fitj.read_text()) if fitj.exists() else {}
             fit_info[stack] = info | {"decisions": {k: len(v) for k, v in samples.items()},
+                                      "samples_sha256": hashlib.sha256(raw).hexdigest(),
                                       "models_sha256": save_models(mpath, pm, om)}
+            fitj.write_text(json.dumps(fit_info, indent=1, sort_keys=True) + "\n")  # merged as each stack finishes
         models[stack] = str(mpath)
-    (out / "fit.json").write_text(json.dumps(fit_info, indent=1, sort_keys=True) + "\n") if fit_info else None
     rows_path = out / "monitor_rows.jsonl"
     done = {r["job_id"] for r in _read(rows_path)}
     todo = [j | {"models": models[j["stack"]]} for j in js["monitor"] if j["job_id"] not in done]
@@ -601,6 +622,11 @@ def result_skeleton(doc: Mapping[str, Any], pins: Mapping[str, Any]) -> str:
     for stack, v in doc["stacks"].items():
         lines.append(f"- `{stack}`: **{v['reading']}**" + (f" (failing: {'; '.join(v['failing'])})" if v["failing"]
                                                          else ""))
+        for size, cell in v["sizes"].items():
+            h = cell.get(stack, {}).get("held_stock")
+            if h:
+                lines.append(f"  - {size} producers: held stock per cycle against the teacher {h.get('mean')} "
+                             f"(SE {h.get('se')}; reported, never deciding)")
     if "note_dry" in doc:
         lines += ["", f"**{doc['note_dry']}**"]
     lines += ["", "## Pins", "", "```", json.dumps(dict(pins), indent=1, sort_keys=True), "```", ""]

@@ -138,3 +138,50 @@ def test_a_resume_with_other_pins_is_refused(tmp_path) -> None:
     (tmp_path / "run.json").write_text(json.dumps({"format": im.FORMAT, "pins": {"horizon": 100}}))
     with pytest.raises(ValueError, match="other pins"):
         im.run(tmp_path, [], [], horizon=12, workers=1, epochs=1, dry_run=True, log=lambda s: None)
+
+
+def test_the_size_rule_prices_the_fits_serially() -> None:
+    """Review fix 1: `run` fits each stack in the parent while the pool idles, so the wall holds the whole fit time and
+    the billed estimate grows with the workers that wait for it."""
+    from tokenomics.train import rb_imitation as im
+
+    timing = {"record_s": {"12": 1.0, "42": 1.0}, "monitor_s": {"12": 1.0, "42": 1.0},
+              "fit_s_per_decision": 1.0, "longest_s": 1.0}
+    counts = {"record": {"12": 8, "42": 0, "42_worlds": 0}, "monitor": {"12": 8, "42": 0},
+              "decisions": {"12": 3600, "42": 0}}
+    a, b = im.size_plan(timing, counts, 0.0, 8), im.size_plan(timing, counts, 0.0, 16)
+    assert a["cpu_s"] == pytest.approx(8 + 3600 + 8)
+    assert a["estimate_vcpu_h"] > 8 * 3600 / 3600 and b["estimate_vcpu_h"] > 2 * a["estimate_vcpu_h"] * 0.95
+
+
+def test_the_reading_reports_held_stock_and_names_the_lines() -> None:
+    """Ruling 17: held stock per arm and size against the teacher, never deciding; reading.json names v2's X / Y."""
+    from tokenomics.train import rb_imitation as im
+
+    rows = []
+    for stack in im.STACKS:
+        for w in range(3):
+            for arm, held in (("teacher", 10.0), (stack, 14.0 + w), (stack + im.DEF, 10.0)):
+                rows.append({"stack": stack, "arm": arm, "world": f"w{w}", "size": "12", "episode": "1",
+                             "replicate": "0", "units": "100", "dead": "false", "r_start": "1.0", "r_end": "1.0",
+                             "consumer_fill_rate": '{"c0": 1.0}', "orders_placed": "10", "orders_full": "9",
+                             "holding_units_per_cycle": str(held)})
+    doc = im.reading(rows, [12])
+    h = doc["stacks"]["rb_imit_split"]["sizes"]["12"]["rb_imit_split"]["held_stock"]
+    assert h["mean"] == pytest.approx(5.0) and h["deciding"] is False
+    assert doc["stacks"]["rb_imit_split"]["reading"] == im.FAITHFUL
+    assert set(doc["lines"]) >= {"run_down_x", "starvation_y", "side_effect_params"}
+    assert "held stock" in im.result_skeleton(doc, {})
+
+
+def test_a_resume_with_other_samples_is_refused(tmp_path) -> None:
+    """Review fix 3: a samples pickle that is not the one run.json records is refused."""
+    from tokenomics.train import rb_imitation as im
+
+    pins = {"horizon": 12, "epochs": 1, "dry_run": True, "train_per_size": {}, "monitor_reps_42": [0, 1]}
+    (tmp_path / "run.json").write_text(json.dumps({"format": im.FORMAT, "pins": pins,
+                                                   "samples": {"rb_imit_split": "0" * 64}}))
+    (tmp_path / "local").mkdir(exist_ok=True)
+    (tmp_path / "local" / "samples_rb_imit_split.pkl").write_bytes(b"other")
+    with pytest.raises(ValueError, match="not the samples run.json records"):
+        im.run(tmp_path, [], [], horizon=12, workers=1, epochs=1, dry_run=True, log=lambda s: None)
