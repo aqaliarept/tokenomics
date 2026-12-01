@@ -951,6 +951,15 @@ break them. This closes Open Questions 1 to 3 (region weight, region definition,
       a registry entry in `docs/DIAGNOSTICS.md` follows.
     - **7.1 launches without another ruling** when its estimate is at most 40 compute vCPU-h (stop 1.5 times it).
       **Tranche G1 is raised from 110 to 130 vCPU-h** to hold the probe and that stop (54.47 used after 15.4).
+19. **The screen 7.1 is held** (2026-12-01, after EXP-0151's membership probe and the director's ablation; DIAGNOSTICS
+    47). The probe: on 6 of the 7 `ws_wide` 42 worlds the best member has the `random` producer; ruling 18's lists
+    price the screen at 46 to 56 compute vCPU-h. The ablation names the cause: the planners do not expand their
+    inventory limit. `k5_rf5` with the expansion toggle forced on delivers 24% more on a wide world (40 cycles) and
+    40 to 45% more on two loaded 12-producer worlds (100 cycles), with held stock 3 to 4 times higher. No roster
+    member expands as a rule, so the drafted hindsight baseline is far too low on the deciding worlds and the
+    pre-screen's keep rule judged hardness with members that miss the lever. A screen on this roster would freeze a
+    hollow baseline. Whether stock is free, guarded or costly belongs to the emulation and to what the gate
+    measures: asked of the user. The W2 ruling, the roster and the selection follow the answer. G1: 61.68 of 130.
 
 ### R8. Orders delivered in full are a guard (the user, 2026-12-01; ADR-0069, amendment)
 

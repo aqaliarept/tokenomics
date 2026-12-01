@@ -2414,3 +2414,32 @@ fill rates (`consumer_fulfilled_units` / `consumer_ordered_units` against the li
   (v28 is not retired for it).
 - **They differ without a partial resolution:** another cause; check that the system was given the rule
   (`domain.partial_delivery.apply`) and that whole orders still complete in one part.
+
+## 47. A hard world is hard only because no hand-written producer expands its inventory limit
+
+_Added 2026-12-01 (add-gate-v3, R9 ruling 19; EXP-0151, the director's ablation)._
+
+**Problem in plain English.**
+- A world looks hard (the best hand-written stack fills 50 to 90% of the ordered units) and a blind or random member
+  comes close to the planners or passes them.
+- On the gate's hard families under `spend_cutoff` + `by_part` the planner `k5_rf5` holds its input stock at its
+  inventory limit and almost never expands the limit. Its buy-ahead buffer is then too small for the load, inputs
+  are missing when an order arrives, and the three-step chain misses the order's lifetime.
+- The random producer expands the limit about every other cycle. On the wide worlds (14 producers per product) that
+  alone puts it ahead of every planner (EXP-0151: 0.978 of the best member on average against 0.883).
+
+**Check.** Play the world with the planner as it is and with its inventory-expansion toggle forced on every cycle
+(`experiments/EXP-0151-gate-v3-screen/director/inventory_ablation.py`; arms in the process only), same episode and
+router. Compare units, fill, the full-order share, held units per cycle and the end stock against the limit; force
+the upgrade toggle on as the control.
+
+**Outcome branches.**
+- **Units rise clearly with the expansion forced on, not with the upgrade** (seen: +24% on a wide 42-producer world
+  in 40 cycles, +40 to 45% on two loaded 12-producer worlds in 100; held stock 3 to 4 times higher): the world's
+  hardness is the inventory limit. A hindsight baseline without an expanding member is too low there; a reading on
+  such worlds says how well a stack manages stock, not how well it coordinates. Whether stock is free, guarded or
+  costly is the user's decision (the emulation and what the gate measures).
+- **No rise:** the limit does not bind; look at DIAGNOSTICS 45 (input timing, price priority) and 41 / 42.
+- **The stock sits at its limit in few producer-cycles** (3% on the standard worlds, EXP-0146 addendum 2): the
+  entry does not apply to that world set.
+
