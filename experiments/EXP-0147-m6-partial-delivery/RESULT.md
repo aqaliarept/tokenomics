@@ -209,3 +209,41 @@ this addendum quoted the second pair as if it were the reading's.)
   holds `k5_rf5` with `makeable_weighted_whole`, the unkeyed form of the hand-written stack's orderer.
 - **D6's branch `whole_stays` stands:** the rule stays; the hand-written stack keeps whole orders; a split that pays
   is left to the learned orderer of the rebuild.
+
+## Director's addendum 2 (2026-12-01): orders delivered in full under the new rules
+
+**Question (the user's).** Splitting was dropped earlier because it gave a lower share of orders delivered in full.
+How much of that returns under the budget-first fund with partial delivery?
+
+**Measured** from this run's event record (`director/full_orders.py`, `order_resolved` of every consumer order,
+replicate 0, 96 episodes per cell at 12 producers and 48 at 42). Shares of consumer orders.
+
+| 12 producers | in full | in part | nothing | units delivered |
+|---|---:|---:|---:|---:|
+| hand-written stack (whole orders), either rule | 76.2% | 0 | 23.8% | 66.3% |
+| `even_split`, all or nothing | 53.2% | (28.0% had a part made, lost) | 18.8% | 58.2% |
+| `even_split`, `by_part` | 66.9% | 20.8% | 12.2% | 68.5% |
+| `proportional`, all or nothing | 56.9% | (26.6%) | 16.5% | 61.5% |
+| `proportional`, `by_part` | 68.1% | 20.3% | 11.6% | 69.5% |
+
+| 42 producers | in full | in part | nothing | units delivered |
+|---|---:|---:|---:|---:|
+| hand-written stack (whole orders) | 85.3% | 0 | 14.7% | 72.5% |
+| `even_split`, `by_part` | 63.1% | 27.0% | 9.9% | 65.3% |
+
+**What it means.**
+- **The loss of full orders is back, smaller.** Under the new rules a blind splitting orderer delivers 67 to 68% of
+  orders in full against 76% for whole orders: 8 to 9 points fewer (under all-or-nothing it was 19 to 23 points
+  fewer). At 42 producers it is 22 points fewer, and units fall too.
+- **What it buys at 12 producers:** half as many orders with nothing delivered (12% against 24%) and 2 to 3 points
+  more units. A partly delivered order receives about half of its quantity.
+- **By order size, whole orders win the full-order count at every size above 2 units** (3 to 5 units: 86% against
+  79 to 80%; 6 to 8: 75% against 64 to 65%; 9 to 11: 63% against 47 to 52%; 12 and more: 50% against 37 to 39%). For
+  the largest orders splitting moves about 20 points from "nothing" to "in part" and gives slightly more of their
+  units (48 to 50% against 45%).
+- **These two orderers split every order blindly** over the eligible producers. They do not show what a split used
+  only when no producer can take the order whole would do; no such policy exists, and `makeable_split` is first
+  played under the rule by the gate's screen.
+
+So units and orders in full disagree on splitting. Which of them decides, or how they are combined, is a question of
+the problem statement and goes to the user.
