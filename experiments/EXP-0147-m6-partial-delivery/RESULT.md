@@ -186,3 +186,24 @@ Files:
 - `artifacts/watchdog.log` and its sha256 lists.
 
 The driver's `RESULT.md` skeleton was replaced by this file.
+
+## Director's addendum (2026-12-01): own check from the rows
+
+Recomputed from `artifacts/run/episode_rows.jsonl` (968 rows) without the driver; every number equals the tables
+above. At 12 producers, units per episode: hand-written stack 4,258 under both rules; `even_split` 2,676 → 4,338
+(the rule is worth +1,662, noise floor 705, 48 of 48 worlds; against the hand-written stack +80, noise floor 129);
+`proportional` 2,963 → 4,404 (+1,441, noise floor 650, 48 of 48; against the hand-written stack +147, noise floor
+172).
+
+- **What the splitting orderers trade.** Under the rule they deliver the same units with fewer orders in full (622
+  to 636 and about 190 in part, against 721), less run-down (0.67 to 0.69 of episodes against 0.90), less consumer
+  starvation (0.35 to 0.42 against 0.46) and a third less held stock (273 to 279 units per cycle against 407).
+- **The deaths are three shocked worlds.** `ws-m6-ttl-v1-12-0009` (also the only death of EXP-0146) and `-0005` die
+  under both rules; `-0054` dies under `by_part` only (`even_split`). The hand-written stack has none.
+- **42 producers leans the other way.** `even_split` under the rule is 16% below the hand-written stack (−6,163,
+  inside its noise floor of 8,987; 8 of 24 worlds ahead). `proportional` was cut at 42 by the size rule.
+- **Not measured here:** `makeable_split`, the existing orderer that splits by what each producer can make, is in
+  the gate's roster draft with `k5_rf5` and will be played under the rule by the gate's screen. The roster draft
+  holds `k5_rf5` with `makeable_weighted_whole`, the unkeyed form of the hand-written stack's orderer.
+- **D6's branch `whole_stays` stands:** the rule stays; the hand-written stack keeps whole orders; a split that pays
+  is left to the learned orderer of the rebuild.
