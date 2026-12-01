@@ -288,3 +288,18 @@ proposed (CLAUDE.md, "Root cause before next strategy").
     their names. Coding order: add-gate-v3 16.2's code first (the producer's registration and the revised keep
     rule, which V imports), then 1.2's remaining code.
 
+19. **V stays as locked; its two shocked `ws_loaded` cells are empty** (2026-12-01; EXP-0156 phase A, lock
+    `43c436f2…`, commit c2ad609e). V holds 38 worlds: 26 hard (`ws_loaded` 12 calm 16, `ws_loaded` 42 calm 4,
+    `ws_wide` 42 calm 4, `ws_wide` 42 shocked 2) and 12 standard. All 80 shocked `ws_loaded` candidates (64 at 12,
+    16 at 42: the whole budget of 8 × the target) were dropped for one reason: under `k5_rf5x` the best fill reaches
+    the shocked line 0.88. None died and none fell below 0.50. The gate's pre-screen saw the same scarcity
+    (EXP-0153: keep rate 0.03 at 12). **No widening:** another 80 candidates would be expected to give about two
+    worlds at 12 and none at 42, too few for a cell's reading, and the lock would change after 2.2 has read V.
+    - Every reading on V names the two empty cells. What it says about shocked worlds rests on `ws_wide` 42
+      (2 worlds) and the standard shocked worlds (2 at 12, 1 at 42), and the reading says so.
+    - T is not filtered and keeps its shocked `ws_loaded` draws (16 at 12, 4 at 42): the stacks train on such
+      worlds, most of them not hard.
+    - The hard shocked `ws_loaded` worlds that exist are the gate's development worlds (4 at 12, 1 at 42). After
+      2.2 lands the director decides whether the ceiling chain is also solved on them as a reported panel (apart
+      from V's reading; never a sealed world). The same question for the monitors of stages 3 and 4 is settled
+      with stage 3's pre-registration.
