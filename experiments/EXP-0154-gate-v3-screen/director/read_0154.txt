@@ -1,0 +1,129 @@
+status complete  q 0.05  ceiling 0.95  commit 15414054
+rows 44032  world-episodes 256
+world-episodes with more than one demand/shock digest: 0 []
+contract_failures rows: 0
+member/replicate set problems (my replicate rule): 0
+
+worlds played by cell (members per world):
+  ('gate', 'ws_loaded', 12, 'calm'): 8 worlds, members [121]
+  ('gate', 'ws_loaded', 12, 'shocked'): 4 worlds, members [121]
+  ('gate', 'ws_loaded', 42, 'calm'): 4 worlds, members [39]
+  ('gate', 'ws_loaded', 42, 'shocked'): 1 worlds, members [39]
+  ('gate', 'ws_wide', 42, 'calm'): 4 worlds, members [39]
+  ('gate', 'ws_wide', 42, 'shocked'): 3 worlds, members [39]
+  ('guard', 'sparse_wide', 12, 'calm'): 8 worlds, members [121]
+  ('guard', 'sparse_wide', 12, 'shocked'): 4 worlds, members [121]
+  ('guard', 'sparse_wide', 42, 'calm'): 8 worlds, members [39]
+  ('guard', 'sparse_wide', 42, 'shocked'): 4 worlds, members [39]
+
+headroom (gate families; median over worlds of the baseline member's mean fill):
+  ws_loaded 12: worlds 12  median 0.8731  min 0.6309 max 0.9402  PASS
+  ws_loaded 42: worlds 5  median 0.9200  min 0.8740 max 0.9398  PASS
+  ws_wide 42: worlds 7  median 0.9001  min 0.8500 max 0.9249  PASS
+  per cell (family, size, regime), gate and guard:
+    ('gate', 'ws_loaded', 12, 'calm'): n 8  median fill 0.9094  range 0.7812..0.9402
+    ('gate', 'ws_loaded', 12, 'shocked'): n 4  median fill 0.7326  range 0.6309..0.8606
+    ('gate', 'ws_loaded', 42, 'calm'): n 4  median fill 0.9141  range 0.8740..0.9398
+    ('gate', 'ws_loaded', 42, 'shocked'): n 1  median fill 0.9200  range 0.9200..0.9200
+    ('gate', 'ws_wide', 42, 'calm'): n 4  median fill 0.9179  range 0.8919..0.9249
+    ('gate', 'ws_wide', 42, 'shocked'): n 3  median fill 0.8663  range 0.8500..0.9001
+    ('guard', 'sparse_wide', 12, 'calm'): n 8  median fill 1.0000  range 0.9957..1.0000
+    ('guard', 'sparse_wide', 12, 'shocked'): n 4  median fill 0.9985  range 0.9975..0.9989
+    ('guard', 'sparse_wide', 42, 'calm'): n 8  median fill 0.9979  range 0.9964..1.0000
+    ('guard', 'sparse_wide', 42, 'shocked'): n 4  median fill 0.9975  range 0.9971..0.9984
+
+X / Y per family (nearest-rank q-quantile over the baseline members' values):
+  sparse_wide: X 0.7388 (n 128, distinct 96, min 0.6990)  Y 0.9897 (n 896, distinct 118, min 0.9736)
+  ws_loaded: X 0.6102 (n 86, distinct 66, min 0.5726)  Y 0.5260 (n 1813, distinct 1403, min 0.1764)
+  ws_wide: X 0.2808 (n 42, distinct 40, min 0.1230)  Y 0.8023 (n 1960, distinct 1778, min 0.7236)
+  members whose run-down sits at or below X, per cell:
+    ('sparse_wide', 12, 'shocked'): {'entity_planner_buyahead_k4/even_split_rotating': 2, 'entity_planner_buyahead_k5_rf5_ex/shock_reactive': 1, 'entity_planner_buyahead_k4/even_split': 1, 'entity_planner_buyahead_k5_rf5/round_robin': 1, 'entity_planner_buyahead_k4/makeable_split': 1}
+    ('sparse_wide', 42, 'shocked'): {'entity_planner_buyahead_k5_rf5_ex/obs_price': 1}
+    ('ws_loaded', 12, 'shocked'): {'entity_planner_buyahead_k5_rf5_ex/makeable_split': 1, 'entity_planner_buyahead_k5_rf5_ex/random': 2, 'entity_planner_buyahead_k5_rf5/even_split': 2}
+    ('ws_wide', 42, 'calm'): {'random/makeable_weighted_whole': 3}
+
+baseline members per cell (count of world-episodes), full-order share, held stock, run-down:
+  ('gate', 'ws_loaded', 12, 'calm'): episodes 24
+    producers {'entity_planner_buyahead_k5_rf5_ex': 15, 'entity_planner_buyahead_k4': 6, 'entity_planner_buyahead_k5_rf5': 3}
+    routers   {'even_split': 6, 'makeable_split': 12, 'blend_0.5': 3, 'even_split_rotating': 3}
+    fill mean 0.8863  full-order share mean 0.8642 min 0.7271  held/cycle mean 565.9 max 1062.8  run-down mean 0.7215 min 0.6417  dead replicates 0
+    lead over the runner-up member: median 0.0042 min 0.0013
+  ('gate', 'ws_loaded', 12, 'shocked'): episodes 40
+    producers {'entity_planner_buyahead_k5_rf5_ex': 34, 'entity_planner_buyahead_k5_rf5': 6}
+    routers   {'makeable_split': 25, 'proportional': 2, 'even_split': 7, 'blend_0.5': 2, 'random': 4}
+    fill mean 0.7392  full-order share mean 0.7018 min 0.5861  held/cycle mean 570.0 max 825.9  run-down mean 0.7003 min 0.5726  dead replicates 0
+    lead over the runner-up member: median 0.0061 min 0.0003
+  ('gate', 'ws_loaded', 42, 'calm'): episodes 12
+    producers {'entity_planner_buyahead_k4': 3, 'entity_planner_buyahead_k5_rf5_ex': 9}
+    routers   {'makeable_split': 3, 'even_split': 3, 'random': 6}
+    fill mean 0.9105  full-order share mean 0.8959 min 0.8556  held/cycle mean 3038.2 max 4898.7  run-down mean 0.7012 min 0.6328  dead replicates 0
+    lead over the runner-up member: median 0.0155 min 0.0022
+  ('gate', 'ws_loaded', 42, 'shocked'): episodes 10
+    producers {'entity_planner_buyahead_k5_rf5_ex': 10}
+    routers   {'random': 10}
+    fill mean 0.9200  full-order share mean 0.8992 min 0.8914  held/cycle mean 4569.2 max 4675.0  run-down mean 0.6734 min 0.6575  dead replicates 0
+    lead over the runner-up member: median 0.0385 min 0.0327
+  ('gate', 'ws_wide', 42, 'calm'): episodes 12
+    producers {'entity_planner_buyahead_k5_rf5_ex': 9, 'random': 3}
+    routers   {'random': 6, 'makeable_weighted_whole': 3, 'makeable_split': 3}
+    fill mean 0.9131  full-order share mean 0.9018 min 0.8588  held/cycle mean 8395.6 max 13892.6  run-down mean 0.5950 min 0.1230  dead replicates 0
+    lead over the runner-up member: median 0.0019 min 0.0006
+  ('gate', 'ws_wide', 42, 'shocked'): episodes 30
+    producers {'entity_planner_buyahead_k5_rf5_ex': 30}
+    routers   {'random': 30}
+    fill mean 0.8721  full-order share mean 0.8467 min 0.8069  held/cycle mean 7811.4 max 9690.8  run-down mean 0.6739 min 0.6392  dead replicates 0
+    lead over the runner-up member: median 0.0356 min 0.0212
+  ('guard', 'sparse_wide', 12, 'calm'): episodes 24
+    producers {'entity_planner_buyahead_k4': 12, 'entity_planner_buyahead_k5_rf5_ex': 3, 'entity_planner': 6, 'entity_planner_buyahead_k5_rf5': 3}
+    routers   {'blend_0.5': 9, 'even_split': 6, 'makeable_split': 6, 'even_split_rotating': 3}
+    fill mean 0.9993  full-order share mean 0.9987 min 0.9933  held/cycle mean 68.9 max 101.6  run-down mean 0.8147 min 0.7662  dead replicates 0
+    lead over the runner-up member: median 0.0000 min 0.0000
+  ('guard', 'sparse_wide', 12, 'shocked'): episodes 40
+    producers {'entity_planner_buyahead_k4': 35, 'entity_planner_buyahead_k5_rf5_ex': 1, 'entity_planner_buyahead_k5_rf5': 4}
+    routers   {'even_split_rotating': 4, 'makeable_split': 9, 'shock_reactive': 3, 'even_split': 7, 'blend_0.5': 14, 'round_robin': 2, 'obs_price': 1}
+    fill mean 0.9983  full-order share mean 0.9978 min 0.9867  held/cycle mean 90.3 max 129.1  run-down mean 0.8110 min 0.6990  dead replicates 0
+    lead over the runner-up member: median 0.0000 min 0.0000
+  ('guard', 'sparse_wide', 42, 'calm'): episodes 24
+    producers {'entity_planner_buyahead_k5_rf5_ex': 9, 'entity_planner_buyahead_k4': 9, 'entity_planner': 6}
+    routers   {'makeable_split': 12, 'even_split': 9, 'blend_0.5': 3}
+    fill mean 0.9979  full-order share mean 0.9968 min 0.9936  held/cycle mean 229.5 max 309.3  run-down mean 0.8054 min 0.7736  dead replicates 0
+    lead over the runner-up member: median 0.0000 min 0.0000
+  ('guard', 'sparse_wide', 42, 'shocked'): episodes 40
+    producers {'entity_planner_buyahead_k5_rf5_ex': 9, 'entity_planner_buyahead_k5_rf5': 16, 'entity_planner_buyahead_k4': 15}
+    routers   {'even_split_rotating': 13, 'shock_reactive': 4, 'even_split': 9, 'makeable_split': 3, 'obs_price': 3, 'blend_0.5': 8}
+    fill mean 0.9976  full-order share mean 0.9967 min 0.9927  held/cycle mean 341.5 max 400.3  run-down mean 0.7929 min 0.7347  dead replicates 0
+    lead over the runner-up member: median 0.0002 min 0.0000
+
+how often, by status:
+  gate: episodes 128  k5_rf5x producer 107  random producer 3  `random` router 56  any stochastic router 59
+  guard: episodes 128  k5_rf5x producer 22  random producer 0  `random` router 0  any stochastic router 0
+
+per world: baseline units / best non-k5_rf5x member's units (mean over episodes):
+  ('gate', 'ws_loaded', 12, 'calm'): 00: x/other 1.004 rand/x 0.711 | 01: x/other 1.376 rand/x 0.251 | 02: x/other 1.036 rand/x 0.558 | 03: x/other 0.985 rand/x 0.851 | 04: x/other 1.133 rand/x 0.340 | 05: x/other 0.981 rand/x 0.853 | 06: x/other 1.190 rand/x 0.215 | 07: x/other 0.978 rand/x 0.574
+  ('gate', 'ws_loaded', 12, 'shocked'): 00: x/other 1.215 rand/x 0.243 | 01: x/other 1.305 rand/x 0.259 | 02: x/other 0.995 rand/x 0.820 | 03: x/other 1.251 rand/x 0.248
+  ('gate', 'ws_loaded', 42, 'calm'): 00: x/other 0.989 rand/x 0.661 | 01: x/other 1.112 rand/x 0.327 | 02: x/other 1.026 rand/x 0.723 | 03: x/other 1.187 rand/x 0.331
+  ('gate', 'ws_loaded', 42, 'shocked'): 00: x/other 1.095 rand/x 0.537
+  ('gate', 'ws_wide', 42, 'calm'): 00: x/other 1.000 rand/x 1.000 | 01: x/other 1.119 rand/x 0.815 | 02: x/other 0.998 rand/x 1.002 | 03: x/other 1.238 rand/x 0.437
+  ('gate', 'ws_wide', 42, 'shocked'): 00: x/other 1.173 rand/x 0.853 | 01: x/other 1.192 rand/x 0.839 | 02: x/other 1.182 rand/x 0.780
+
+X variants per family (run-down of the member that sets each episode's line):
+  sparse_wide as_rule: n 128 k 7 X 0.7388  lowest: 0.699 k4/makeable_split@sparse_wide-12-shocked-00, 0.710 k5_rf5_ex/shock_reactive@sparse_wide-12-shocked-00, 0.718 k4/even_split_rotating@sparse_wide-12-shocked-00, 0.725 k4/even_split@sparse_wide-12-shocked-00, 0.726 k4/even_split_rotating@sparse_wide-12-shocked-00
+  sparse_wide drop_random_producer_episodes: n 128 k 7 X 0.7388  lowest: 0.699 k4/makeable_split@sparse_wide-12-shocked-00, 0.710 k5_rf5_ex/shock_reactive@sparse_wide-12-shocked-00, 0.718 k4/even_split_rotating@sparse_wide-12-shocked-00, 0.725 k4/even_split@sparse_wide-12-shocked-00, 0.726 k4/even_split_rotating@sparse_wide-12-shocked-00
+  sparse_wide best_non_random_producer: n 128 k 7 X 0.7388  lowest: 0.699 k4/makeable_split@sparse_wide-12-shocked-00, 0.710 k5_rf5_ex/shock_reactive@sparse_wide-12-shocked-00, 0.718 k4/even_split_rotating@sparse_wide-12-shocked-00, 0.725 k4/even_split@sparse_wide-12-shocked-00, 0.726 k4/even_split_rotating@sparse_wide-12-shocked-00
+  ws_loaded as_rule: n 86 k 5 X 0.6102  lowest: 0.573 k5_rf5/even_split@ws_loaded-12-shocked-02, 0.599 k5_rf5/even_split@ws_loaded-12-shocked-02, 0.604 k5_rf5_ex/random@ws_loaded-12-shocked-02, 0.605 k5_rf5_ex/makeable_split@ws_loaded-12-shocked-01, 0.610 k5_rf5_ex/random@ws_loaded-12-shocked-02
+  ws_loaded drop_random_producer_episodes: n 86 k 5 X 0.6102  lowest: 0.573 k5_rf5/even_split@ws_loaded-12-shocked-02, 0.599 k5_rf5/even_split@ws_loaded-12-shocked-02, 0.604 k5_rf5_ex/random@ws_loaded-12-shocked-02, 0.605 k5_rf5_ex/makeable_split@ws_loaded-12-shocked-01, 0.610 k5_rf5_ex/random@ws_loaded-12-shocked-02
+  ws_loaded best_non_random_producer: n 86 k 5 X 0.6102  lowest: 0.573 k5_rf5/even_split@ws_loaded-12-shocked-02, 0.599 k5_rf5/even_split@ws_loaded-12-shocked-02, 0.604 k5_rf5_ex/random@ws_loaded-12-shocked-02, 0.605 k5_rf5_ex/makeable_split@ws_loaded-12-shocked-01, 0.610 k5_rf5_ex/random@ws_loaded-12-shocked-02
+  ws_wide as_rule: n 42 k 3 X 0.2808  lowest: 0.123 random/makeable_weighted_whole@ws_wide-42-calm-00, 0.278 random/makeable_weighted_whole@ws_wide-42-calm-02, 0.281 random/makeable_weighted_whole@ws_wide-42-calm-02, 0.639 k5_rf5_ex/random@ws_wide-42-shocked-02, 0.648 k5_rf5_ex/random@ws_wide-42-shocked-02
+  ws_wide drop_random_producer_episodes: n 39 k 2 X 0.6476  lowest: 0.639 k5_rf5_ex/random@ws_wide-42-shocked-02, 0.648 k5_rf5_ex/random@ws_wide-42-shocked-02, 0.654 k5_rf5_ex/random@ws_wide-42-shocked-02, 0.655 k5_rf5_ex/random@ws_wide-42-shocked-00, 0.657 k5_rf5_ex/random@ws_wide-42-shocked-01
+  ws_wide best_non_random_producer: n 42 k 3 X 0.6544  lowest: 0.639 k5_rf5_ex/random@ws_wide-42-shocked-02, 0.648 k5_rf5_ex/random@ws_wide-42-shocked-02, 0.654 k5_rf5_ex/random@ws_wide-42-shocked-02, 0.655 k5_rf5_ex/random@ws_wide-42-shocked-00, 0.657 k5_rf5_ex/random@ws_wide-42-shocked-01
+
+episodes whose baseline is set by a `random` producer (units mean, replicate sd, runner-up):
+  dev-ws_wide-42-calm-00 885851155: random/makeable_weighted_whole 7045 (sd 31, n 5)  vs entity_planner_buyahead_k5_rf5_ex/random 7022 (sd 5, n 5)  lead +0.0032
+  dev-ws_wide-42-calm-02 176030208: random/makeable_weighted_whole 11519 (sd 33, n 5)  vs entity_planner_buyahead_k5_rf5_ex/random 11458 (sd 19, n 5)  lead +0.0054
+  dev-ws_wide-42-calm-02 1877294463: random/makeable_weighted_whole 11511 (sd 39, n 5)  vs entity_planner_buyahead_k5_rf5_ex/random 11476 (sd 40, n 5)  lead +0.0030
+
+screening.json keys: ['acceptance_read', 'attainability', 'bar_deaths', 'exclusions', 'families', 'headroom', 'member_waves', 'not_carried', 'note', 'pruned', 'q', 'registry_version', 'replacements', 'roster_version', 'routing', 'screened_on', 'stop', 'v2_bars', 'w2', 'waves', 'x_members', 'xy_compare']
+  headroom: [{"ceiling": 0.95, "family": "ws_loaded", "median_fill": 0.8731261568775242, "passed": true, "size": 12, "worlds": 12}, {"ceiling": 0.95, "family": "ws_loaded", "median_fill": 0.9200106615892514, "passed": true, "size": 42, "worlds": 5}, {"ceiling": 0.95, "family": "ws_wide", "median_fill": 0.9000780500209876, "passed": true, "size": 42, "worlds": 7}]
+  families: {"sparse_wide": {"evidence": {"bests_digest": "749f65f89ea4dfd6a82f21ab14df1ccc548a7e4e08794723e3361f26acbfd55a", "episodes": 128, "fill_distinct": 118, "fill_values": 896, "rows_digest": "2c8ce56d3b0932f6d4e7928845ecdb4ebe710ffef047669d99bb3adecb1501e6", "run_down_distinct": 96, "run_down_values": 128, "small_sample": false, "x_is_minimum": false, "y_is_minimum": false}, "x": 0.7388389663664405, "y": 0.9897435897435898}, "ws_loaded": {"evidence": {"bests_digest": "849b5fbcff061a8826b08504ec18782c20e6749e4036238a2a7f67b2833380d9", "episodes": 86, "fill_distinct": 1403, "fill_values": 1813, "rows_digest": "8059f2b83e96bd429dc5a1d438ffb2426b3db77e9fe346935a92001681ff1df6", "run_down_distinct": 66, "run_down_values": 86, "small_sample": false, "x_is_minimum": false, "y_is_minimum": false}, "x": 0.6102491368175189, "y": 0.525987525987526}, "ws_wide": {"evidence": {"bests_digest": "057c27da3459588b6185f050aa88fdff625c05c8429c1b4b9595c09eabe44036", "episodes": 42, "fill_distinct": 1778, "fill_values": 1960, "rows_digest": "6c516b95b639c11c47c0bb01d411891b21f7d3814221b63f29527fd48a175fa2", "run_down_distinct": 40, "run_down_values": 42, "small_sample": false, "x_is_minimum": false, "y_is_minimum": false}, "x": 0.2808255063441045, "y": 0.8023026315789474}}
+  x_members: [{"argmax": {"entity_planner/blend_0.5": 3, "entity_planner/even_split_rotating": 3, "entity_planner_buyahead_k4/blend_0.5": 6, "entity_planner_buyahead_k4/makeable_split": 6, "entity_planner_buyahead_k5_rf5/even_split": 3, "entity_planner_buyahead_k5_rf5_ex/even_split": 3}, "at_or_below_x": {}, "episodes": 24, "family": "sparse_wide", "regime": "calm", "size": 12, "x": 0.7388389663664405}, {"argmax": {"entity_planner_buyahead_k4/blend_0.5": 13, "entity_planner_buyahead_k4/even_split": 7, "entity_planner_buyahead_k4/even_split_rotating": 4, "entity_planner_buyahead_k4/makeable_split": 7, "entity_planner_buyahead_k4/obs_price": 1, "entity_planner_buyahead_k4/round_robin": 1, "entity_planner_buyahead_k4/shock_reactive": 2, "entity_planner_buyahead_k5_rf5/blend_0.5": 1, "entity_planner_buyahead_k5_rf5/makeable_split": 2, "entity_planner_buyahead_k5_rf5/round_robin": 1, "entity_planner_buyahead_k5_rf5_ex/shock_reactive": 1}, "at_or_below_x": {"entity_planner_buyahead_k4/even_split": 1, "entity_planner_buyahead_k4/even_split_rotating": 2, "entity_planner_buyahead_k4/makeable_split": 1, "entity_planner_buyahead_k5_rf5/round_robin": 1, "entity_planner_buyahead_k5_rf5_ex/shock_reactive": 1}, "episodes": 40, "family": "sparse_wide", "regime": "shocked", "size": 12, "x": 0.7388389663664405}, {"argmax": {"entity_planner/makeable_split": 6, "entity_planner_buyahead_k4/even_split": 9, "entity_planner_buyahead_k5_rf5_ex/blend_0.5": 3, "entity_planner_buyahead_k5_rf5_ex/makeable_split": 6},
+  pruned: ["always_both/blend_0.5", "always_both/even_split", "always_both/even_split_rotating", "always_both/makeable_split", "always_both/makeable_weighted_whole", "always_both/obs_price", "always_both/proportional", "always_both/random", "always_both/random_whole", "always_both/round_robin", "always_both/shock_reactive", "always_restore/blend_0.5", "always_restore/even_split", "always_restore/even_split_rotating", "always_restore/makeable_split", "always_restore/makeable_weighted_whole", "always_restore/obs_price", "always_restore/proportional", "always_restore/random", "always_restore/random_whole", "always_restore/round_robin", "always_restore/shock_reactive", "entity_planner/makeable_weighted_whole", "entity_planner/obs_price", "entity_planner/random", "entity_planner/random_whole", "entity_planner/round_robin", "entity_planner_buyahead_k4/makeable_weighted_whole", "entity_planner_buyahead_k4/random", "entity_planner_buyahead_k4/random_whole", "entity_planner_buyahead_k5_rf5/makeable_weighted_whole", "entity_planner_buyahead_k5_rf5/random", "entity_planner_buyahead_k5_rf5/random_whole", "entity_planner_buyahead_k5_rf5_ex/makeable_weighted_whole", "entity_planner_buyahead_k5_rf5_ex/random_whole", "noop/blend_0.5", "noop/even_split", "noop/even_split_rotating", "noop/makeable_split", "noop/makeable_weighted_whole", "noop/obs_price", "noop/proportional", "noop/random", "noop/random_whole", "noop/round_robin", "noop/shock_reactive", "obs_stock_aware/blend_0.5", "obs_stock_aware/makea
