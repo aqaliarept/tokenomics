@@ -16,3 +16,5 @@ content or pin changes. After add-gate-v3 16.2's relaunch; never ahead of a runn
 ## Workflow follow-up
 
 - The director reports the measured saving after a week of use (billed vCPU-h on suites per launch, failures found before a worker) and decides whether line-level selection is worth adding.
+- Recorded, not fixed (the superviser, 2026-12-01): a test input that names an experiment folder by its bare name pulls in the whole folder. For example, `train/m6_e5.py` names EXP-0130, which is 1.17 GB, and the pin for the first `small_worker.sh run` held 6.5 GB for 47 test files. Naming the specific files a module reads, instead of the folder, would shrink the LFS subset a small worker carries.
+- Ruling (the superviser, 2026-12-01): ledger entries with `"dirty": true` are allowed, through edit → `suite.py run` → commit with its ledger. `prelaunch.sh` still requires a clean tree.
