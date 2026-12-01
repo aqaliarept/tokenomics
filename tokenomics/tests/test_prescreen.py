@@ -641,3 +641,56 @@ def test_the_screen_names_the_members_behind_x_per_cell() -> None:
          "argmax": {K5X_MS: 2, f"{p.K5}/makeable_split": 1}, "at_or_below_x": {K5X_MS: 2}},
         {"family": "ws_loaded", "size": 42, "regime": "shocked", "x": 0.72, "episodes": 1,
          "argmax": {K5X_MWW: 1}, "at_or_below_x": {K5X_MWW: 1}}]
+
+
+def test_staged_and_full_keep_the_same_set(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """R10 ruling 8: reading the members in stages keeps exactly the full rule's set (gates and reserves, in draw
+    order) on fills with deaths, line hits by each member and floor drops; only the labels and fills of dropped
+    candidates may differ, and they name the members played."""
+    import random as rnd
+    from dataclasses import replace as dc_replace
+
+    gen = rnd.Random(7)
+    table = {(k, m): (gen.choice([0.3, 0.6, 0.8, 0.9, 0.95]), gen.random() < 0.08)
+             for k in range(80) for m in (K5X_MS, K5X_MWW, RND_MS)}
+    fill = lambda k, m: table[(k, m)]  # noqa: E731
+    staged, sjobs = _run10(tmp_path / "s", fill)
+    monkeypatch.setitem(p.RULES, "r10", dc_replace(p.R10, staged=False))
+    full, fjobs = _run10(tmp_path / "f", fill)
+    for a, b in zip(staged["cells"], full["cells"]):
+        assert [x["candidate"] for x in a["gates"]] == [x["candidate"] for x in b["gates"]]
+        assert [x["candidate"] for x in a["reserves"]] == [x["candidate"] for x in b["reserves"]]
+    assert len(sjobs) < len(fjobs)
+    assert staged["pins"]["evaluation"] == "staged" and "evaluation" not in full["pins"]
+
+
+def test_a_staged_drop_names_the_members_played_and_plays_no_more(tmp_path: Path) -> None:
+    """Candidate 0: k5_rf5x x makeable_split reaches the line -> dropped after one member (3 jobs). Candidate 1: the
+    MWW member dies -> dropped after two (9 jobs). Candidate 2 plays all three. The lock and the spec say staged; the
+    spec reports per cell the keep rate and the unread rest of the stream."""
+    def fill(k: int, m: str) -> tuple[float, bool]:
+        if k == 0:
+            return (0.95, False) if m == K5X_MS else (0.5, False)
+        if k == 1:
+            return 0.8, m == K5X_MWW
+        return 0.8, False
+
+    out = tmp_path / "d"
+    doc, jobs = _run10(out, fill)
+    per = {}
+    for j in jobs:
+        per.setdefault(int(j["world"].rsplit("-c", 1)[1]), set()).add(j["subject"])
+    assert per[0] == {K5X_MS} and per[1] == {K5X_MS, K5X_MWW} and per[2] == {K5X_MS, K5X_MWW, RND_MS}
+    rows = {int(r["candidate"]): r for r in __import__("csv").DictReader((out / p.CANDIDATES_FILE).open())
+            if r["played"] == "True"}
+    assert rows[0]["decision"] == "line" and rows[1]["decision"] == "death" and rows[2]["decision"] == "kept"
+    c, = doc["cells"]
+    assert c["gates"][0]["members_played"] == [K5X_MS, K5X_MWW, RND_MS] and c["gates"][0]["staged_stop"] is False
+    assert json.loads((out / p.LOCK_FILE).read_text())["evaluation"] == "staged"
+    rep, = json.loads((out / "spec.json").read_text())["result"]["cells"]
+    assert rep["read"] >= c["candidates_used"] and rep["read"] == len(rows)  # a wave may read past the fill
+    assert rep["kept"] == sum(r["decision"] == "kept" for r in rows.values()) and rep["staged_stops"] == 2
+    assert rep["keep_rate"] == pytest.approx(rep["kept"] / rep["read"]) and rep["unread"] == len(
+        [d for d in p.draws("development", "ws_loaded", 12, "calm") if d.candidate is not None]) - rep["read"]
+    r9 = _run(tmp_path / "r9", lambda w, k, m: BY_K.get(k, (0.8, False)))
+    assert "evaluation" not in json.loads((tmp_path / "r9" / p.LOCK_FILE).read_text()) and "keep_rule" not in r9["pins"]

@@ -16,6 +16,11 @@ any registry episode is played:
   - `r10` (the default; add-gate-v3 R10 ruling 3, ADR-0071): `k5_rf5x` × `makeable_split` (R 1), `k5_rf5x` ×
     `makeable_weighted_whole` (R 2), `random` × `makeable_split` (R 1); survivors = both `k5_rf5x` members (the random
     member's death does not disqualify); at most 8 × (gates + reserves) candidates per cell in the first pass.
+    **Read in stages** (R10 ruling 8): the members are played in that order and a candidate is dropped as soon as the
+    rule is decided: a survivor dies (`death`) or a played member's fill is at or above the line (`line`; the best
+    fill of the three can then only be at or above it). The 0.50 fill floor is tested only after all three. The kept
+    set is the full rule's by construction; a dropped candidate's record holds the members played
+    (`members_played`, `staged_stop`).
   - `r9` (EXP-0149 / EXP-0150 as run, reproducible): `k5_rf5` × `makeable_split` and × MWW (R = 2), both survivors,
     4 × (gates + reserves) (R9 point 3, rulings 2 and 4).
 - **Filling.** Kept candidates fill their cell in draw order: the gates first, then `R9_RESERVES` reserves. At most
@@ -108,6 +113,7 @@ class KeepRule:
     members: tuple[tuple[str, str, int], ...]
     survivors: tuple[str, ...]
     budget_factor: int
+    staged: bool = False  # R10 ruling 8: members played in order, a candidate dropped once the rule is decided
 
     @property
     def member_ids(self) -> tuple[str, ...]:
@@ -115,7 +121,8 @@ class KeepRule:
 
 
 R9 = KeepRule("r9", ((K5, MS, 1), (K5, MWW, REPLICATES)), (f"{K5}/{MS}", f"{K5}/{MWW}"), BUDGET_FACTOR)
-R10 = KeepRule("r10", ((K5X, MS, 1), (K5X, MWW, 2), ("random", MS, 1)), (f"{K5X}/{MS}", f"{K5X}/{MWW}"), 8)
+R10 = KeepRule("r10", ((K5X, MS, 1), (K5X, MWW, 2), ("random", MS, 1)), (f"{K5X}/{MS}", f"{K5X}/{MWW}"), 8,
+               staged=True)
 RULES = {r.name: r for r in (R9, R10)}
 DEFAULT_RULE = R10.name
 
@@ -141,11 +148,47 @@ def selection_rosters(rule: str) -> tuple[Roster, ...]:
     return tuple(out)
 
 
-def selection_jobs(entry: WorldEntry, rule: str) -> list[dict]:
-    """Every selection job of a candidate under the rule (each member at its own R)."""
+def selection_jobs(entry: WorldEntry, rule: str, stage: int | None = None) -> list[dict]:
+    """Every selection job of a candidate under the rule (each member at its own R); with `stage`, only the jobs of
+    the rule's `stage`-th member (ruling 8)."""
     from . import gate_cli as g
 
-    return [j for ros in selection_rosters(rule) for j in g.build_jobs([entry], ros, None)]
+    js = [j for ros in selection_rosters(rule) for j in g.build_jobs([entry], ros, None)]
+    if stage is None:
+        return js
+    want = RULES[rule].member_ids[stage]
+    return [j for j in js if j["subject"] == want]
+
+
+def member_rows_complete(rows: Sequence[EpisodeRow], rule: str) -> list[str]:
+    """The rule's members, in order, whose rows are complete (every selection episode and replicate), up to the first
+    incomplete one."""
+    have: dict[str, set[tuple[int, int]]] = {}
+    for r in rows:
+        have.setdefault(r.subject, set()).add((r.episode, r.replicate))
+    out = []
+    for p, o, n in RULES[rule].members:
+        m = f"{p}/{o}"
+        if len(have.get(m, ())) != n * R9_SELECTION_EPISODES:
+            break
+        out.append(m)
+    return out
+
+
+def staged_decision(rows: Sequence[EpisodeRow], regime: str, rule: str) -> tuple[dict | None, int]:
+    """Ruling 8: (the decision, or None while undecided; the stage to play next). After each complete member in order,
+    a survivor's death or a played fill at or above the line decides; the floor is tested only after the last
+    member, by `judge` on every row. A decided record names the members played and whether it stopped early."""
+    r = RULES[rule]
+    done = member_rows_complete(rows, rule)
+    if len(done) == len(r.members):
+        return judge(rows, regime, rule) | {"members_played": list(done), "staged_stop": False}, len(done)
+    if done:
+        played = [x for x in rows if x.subject in set(done)]
+        d = judge(played, regime, rule)
+        if d["decision"] in (DEATH, LINE):
+            return d | {"members_played": list(done), "staged_stop": True}, len(done)
+    return None, len(done)
 
 
 def selection_runs(rule: str) -> int:
@@ -461,6 +504,8 @@ def _play(out: Path, spec: dict, groups: list[list[FamilyCell]], rule: str, hori
         for r in rows:
             by_cand.setdefault(r.world, []).append(r)
         want = selection_runs(rule)
+        staged = RULES[rule].staged
+        stage_of: dict[str, int] = {}
         changed = True
         while changed:  # decide every candidate whose rows are complete, then pass shortfalls on (ruling 5)
             for group in groups:
@@ -468,15 +513,23 @@ def _play(out: Path, spec: dict, groups: list[list[FamilyCell]], rule: str, hori
                     for d in c.candidates:
                         cid = candidate_id(c.split, c.family, c.size, c.regime, d.candidate)  # type: ignore[arg-type]
                         rs = by_cand.get(cid, [])
-                        if d.candidate not in c.decisions and len(rs) == want * R9_SELECTION_EPISODES:
+                        if d.candidate in c.decisions:
+                            continue
+                        if staged:
+                            dec, stage_of[cid] = staged_decision(rs, c.regime, rule)
+                            if dec is not None:
+                                c.decisions[d.candidate] = dec  # type: ignore[index]
+                        elif len(rs) == want * R9_SELECTION_EPISODES:
                             c.decisions[d.candidate] = judge(rs, c.regime, rule)  # type: ignore[index]
             changed = rebalancing and any(rebalance(group) for group in groups if all(c.done() for c in group))
         batch = [(c, d) for group in groups for c in group for d in c.next_batch()]
         if not batch:
             return wave
         wave += 1
-        jobs = [j for c, d in batch
-                for j in selection_jobs(candidate_entry(c.split, c.family, c.size, c.regime, d), rule)]
+        jobs = []
+        for c, d in batch:
+            e = candidate_entry(c.split, c.family, c.size, c.regime, d)
+            jobs += selection_jobs(e, rule, stage_of.get(e.id, 0)) if staged else selection_jobs(e, rule)
         keys = {g.job_key(j["world"], j["episode"], j["subject"], j["replicate"]) for j in jobs}
         log(f"[prescreen] wave {wave}: {len(batch)} candidates, {len(jobs)} jobs")
         g._execute(out, spec, rows, jobs, keys, workers, init, run_job_fn, log)
@@ -487,6 +540,23 @@ def _play(out: Path, spec: dict, groups: list[list[FamilyCell]], rule: str, hori
             g._write_spec(out, spec)
             log(f"[prescreen] {len(failures)} contract failure(s): invalid")
             return -1
+
+
+def cell_report(groups: list[list[FamilyCell]]) -> list[dict]:
+    """Per cell (R10 ruling 8): the candidates read (decided), kept, the keep rate, the candidates of the stream still
+    unread, and how many were dropped after fewer than all members (staged). In the run's spec, never in the selection."""
+    out = []
+    for group in groups:
+        for c in group:
+            read = [d for d in c.candidates if d.candidate in c.decisions]
+            kept = sum(c.decisions[d.candidate]["decision"] == KEEP for d in read)  # type: ignore[index]
+            out.append({"split": c.split, "family": c.family, "size": c.size, "regime": c.regime, "target": c.target,
+                        "budget": c.budget, "read": len(read), "kept": kept,
+                        "keep_rate": kept / len(read) if read else None,
+                        "unread": len(c.candidates) - len(read),
+                        "staged_stops": sum(bool(c.decisions[d.candidate].get("staged_stop"))  # type: ignore[index]
+                                            for d in read)})
+    return out
 
 
 def _shortfalls(doc: dict) -> list[str]:
@@ -516,7 +586,7 @@ def selection_pins(*, horizon: int, dry_run: bool, splits: Sequence[str], sizes:
     r = RULES[rule]
     return pins | {"keep_rule": r.name, "budget_factor": r.budget_factor, "members": list(r.member_ids),
                    "replicates": {f"{p}/{o}": n for p, o, n in r.members}, "survivors": list(r.survivors),
-                   "widen_factor": WIDEN_FACTOR}
+                   "widen_factor": WIDEN_FACTOR} | ({"evaluation": "staged"} if r.staged else {})
 
 
 def rule_of(pins: Mapping) -> str:
@@ -606,12 +676,13 @@ def run(out: Path, *, workers: int, horizon: int = 100, source_commit: str | Non
         sel_tmp.replace(out / SELECTION_FILE)
         tmp = lock.with_suffix(".tmp")
         tmp.write_text(json.dumps({"format": FORMAT, "selection_sha256": digest, "dry_run": dry_run,
+                                   **({"evaluation": "staged"} if RULES[rule].staged else {}),
                                    "locked_at": datetime.now(timezone.utc).isoformat()}, indent=1) + "\n")
         tmp.replace(lock)
     write_candidates(out / CANDIDATES_FILE, groups, rule)
     short = _shortfalls(doc)
     spec["status"] = "complete"
-    spec["result"] = {"selection_sha256": digest, "waves": wave, "short": short,
+    spec["result"] = {"selection_sha256": digest, "waves": wave, "short": short, "cells": cell_report(groups),
                       "note": "dry run: not a selection to draft from" if dry_run else ""}
     g._write_spec(out, spec)
     log(f"[prescreen] selection {digest} locked; short cells: {short or 'none'}")
@@ -704,6 +775,7 @@ def widen(out: Path, *, workers: int, source_commit: str | None = None,
     sel_tmp.replace(out / SELECTION_FILE)
     tmp = lock_path.with_suffix(".tmp")
     tmp.write_text(json.dumps({"format": FORMAT, "selection_sha256": digest, "dry_run": pins["dry_run"],
+                               **({"evaluation": "staged"} if RULES[rule].staged else {}),
                                "extends": [{"selection_sha256": old_sha, "file": keep.name,
                                             "locked_at": old_lock.get("locked_at")}],
                                "locked_at": datetime.now(timezone.utc).isoformat()}, indent=1) + "\n")
@@ -711,7 +783,8 @@ def widen(out: Path, *, workers: int, source_commit: str | None = None,
     write_candidates(out / CANDIDATES_FILE, groups, rule)
     short = _shortfalls(doc)
     spec["status"] = "complete"
-    report = {"short": short, "gate_to_reserve": demoted, "short_42_sibling_spare": sibling}
+    report = {"short": short, "gate_to_reserve": demoted, "short_42_sibling_spare": sibling,
+              "cells": cell_report(groups)}
     spec["widenings"][-1] |= {"selection_sha256": digest, "waves": waves} | report
     spec["result"] = {"selection_sha256": digest, "extends": old_sha,
                       "note": "dry run: not a selection to draft from" if pins["dry_run"] else ""} | report
