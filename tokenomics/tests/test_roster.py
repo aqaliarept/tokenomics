@@ -284,20 +284,21 @@ FROZEN_HASHES = {  # tests/test_frozen_v2.py FROZEN_V1 / FROZEN_V2
 }
 
 
-def test_roster_v3_draft_is_110_members_38_stochastic() -> None:
+def test_roster_v3_draft_is_121_members_41_stochastic() -> None:
     """Scenario "Roster v3 draft" (add-gate-v3 R2): every producing baseline, plus the buy-ahead
     producer at k* = 4 (task 1.3) and `entity_planner_buyahead_k5_rf5` (the hand-written stack's
     producer in M6's reads), × every v2 ordering baseline and each promoted router, no trained
-    stack; 38 stochastic members (11 with the `random` producer, 9 producers × 3 stochastic
-    routers), so 262 runs per world-episode at R = 5."""
+    stack; R10 ruling 1 adds `k5_rf5x`: 41 stochastic members (11 with the `random` producer, 10 producers × 3
+    stochastic routers), so 285 runs per world-episode at R = 5."""
     r = build_roster_v3()
     assert ROSTER_V3_ORDERING == ROSTER_V2_ORDERING + PROMOTED_V3
     assert set(ROSTER_V3_ORDERING) == set(ORDERING_BASELINES)
-    assert V3_EXTRA_PRODUCING == ("entity_planner_buyahead_k4", "entity_planner_buyahead_k5_rf5")
+    assert V3_EXTRA_PRODUCING == ("entity_planner_buyahead_k4", "entity_planner_buyahead_k5_rf5",
+                                  "entity_planner_buyahead_k5_rf5_ex")
     assert {(m.producing, m.ordering) for m in r.members} == {
         (p, o) for p in (*PRODUCING_BASELINES, *V3_EXTRA_PRODUCING) for o in ROSTER_V3_ORDERING}
-    assert len(r.members) == 110 and sum(m.random for m in r.members) == 38
-    assert sum(r.replicates_for(m) for m in r.members) == 262
+    assert len(r.members) == 121 and sum(m.random for m in r.members) == 41
+    assert sum(r.replicates_for(m) for m in r.members) == 285
     for prod in V3_EXTRA_PRODUCING:
         extra = [m for m in r.members if m.producing == prod]
         assert len(extra) == 11
@@ -368,7 +369,7 @@ def test_stochastic_members_get_replicate_seeds() -> None:
     roster = build_roster_v3()
     world = load_registry(REGISTRY_V2).gate_worlds(DEVELOPMENT)[0]
     jobs = build_jobs([world], roster, None, episodes_per_world=1)
-    assert len(jobs) == 262  # 216 + the two buy-ahead producers (task 1.3, R2): 2 x (8 + 3 x 5)
+    assert len(jobs) == 285  # 216 + the three extra producers (task 1.3, R2, R10): 3 x (8 + 3 x 5)
     ep = world.episode_seeds[0]
     seeds: dict[str, list] = {}
     for j in jobs:

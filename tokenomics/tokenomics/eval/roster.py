@@ -58,7 +58,8 @@ ROSTER_V3_ORDERING = ROSTER_V2_ORDERING + PROMOTED_V3
 # the producer of the hand-written stack in M6's reads. They live in `baselines.EXTRA_PRODUCING`,
 # so the v1 / v2 drafts (which cross `PRODUCING_BASELINES` only) and every frozen file stay
 # byte-identical.
-V3_EXTRA_PRODUCING = ("entity_planner_buyahead_k4", "entity_planner_buyahead_k5_rf5")
+V3_EXTRA_PRODUCING = ("entity_planner_buyahead_k4", "entity_planner_buyahead_k5_rf5",
+                      "entity_planner_buyahead_k5_rf5_ex")  # + `k5_rf5x` (ADR-0071; add-gate-v3 R10 ruling 1)
 # The pre-screen pilot's roster (add-gate-v3 D3 step 0): `entity_planner`, the only producer that has ever set the
 # per-episode best, plus (add-gate-v3 R8, director 2026-12-01) the hand-written stack's producer `k5_rf5` with
 # MWW and `makeable_split`, the pairs R8's full-order margin is set on. A dry-run screen input, never a gate roster.
@@ -102,6 +103,9 @@ NEVER_ARGMAX_TWO_WAVE_TEXT = (
 WAVE2_PRODUCING = PILOT_PRODUCING  # every entity_planner member runs in wave 2 (D3 step 2)
 # add-gate-v3 R9 ruling 17: under the screen in two waves by size, both k5_rf5 selection members are always in W2
 WAVE2_ALWAYS_R9 = ("entity_planner_buyahead_k5_rf5/makeable_split", "entity_planner_buyahead_k5_rf5/makeable_weighted_whole")
+# add-gate-v3 R10 ruling 4: both `k5_rf5x` selection members join them (a member the screened roster lacks is skipped)
+WAVE2_ALWAYS_R10 = WAVE2_ALWAYS_R9 + ("entity_planner_buyahead_k5_rf5_ex/makeable_split",
+                                      "entity_planner_buyahead_k5_rf5_ex/makeable_weighted_whole")
 NEVER_ARGMAX_TEXT = (
     "Drop a member that is never the per-episode argmax on any development episode at any "
     "measured economy size. Every member attaining an episode's max value counts as its argmax "
@@ -416,10 +420,10 @@ def build_roster_v2(replicates: int = DEFAULT_REPLICATES) -> Roster:
 
 
 def build_roster_v3(replicates: int = DEFAULT_REPLICATES) -> Roster:
-    """Draft roster v3 (add-gate-v3 D1, R2): every producing baseline (8) plus `V3_EXTRA_PRODUCING`
-    (task 1.3: `entity_planner_buyahead_k4`; R2: `entity_planner_buyahead_k5_rf5`) × the v2 ordering
-    baselines and the five promoted routers (11) = 110 members, 38 stochastic (262 runs per
-    world-episode at R = 5), unfrozen and unpruned. `obs_stock_aware` × a promoted router runs LEGACY
+    """Draft roster v3 (add-gate-v3 D1, R2, R10): every producing baseline (8) plus `V3_EXTRA_PRODUCING`
+    (task 1.3: `entity_planner_buyahead_k4`; R2: `entity_planner_buyahead_k5_rf5`; R10 ruling 1: `k5_rf5x`) × the v2
+    ordering baselines and the five promoted routers (11) = 121 members, 41 stochastic (285 runs per world-episode at
+    R = 5), unfrozen and unpruned. `obs_stock_aware` × a promoted router runs LEGACY
     (`contract_for`); the routers read `env.system` and emit the raw action both contracts
     decode. The two-wave v3 development screen (D3) prunes and freezes it."""
     return Roster(name="roster-v3", replicates=replicates,

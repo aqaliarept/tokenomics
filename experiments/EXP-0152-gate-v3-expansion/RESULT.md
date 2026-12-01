@@ -5,6 +5,9 @@ add-gate-v3 task 16.1, design.md R10 ruling 2; ADR-0071 (held stock is free). Co
 summary additions of c27fcd22). Two Hetzner x86 workers, 2026-12-01 12:55–13:14Z. **A diagnostic, not a reading and
 not an acceptance read.**
 
+**The director's read:** `/srv/research/tokenomics/experiments/EXP-0152-gate-v3-expansion/director/addendum.md` (and
+`director/read_0152.txt`). The decisions taken from it are add-gate-v3 design.md R10 rulings 1–7 (final form).
+
 ## Question
 
 EXP-0151 found the random producer leading on every wide 42-producer world. The director's local ablation traced the

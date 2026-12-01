@@ -40,7 +40,9 @@ def _stub(fill: Fill) -> Callable[[dict], dict[str, str]]:
 
 
 def _run(out: Path, fill: Fill, **kw: object) -> dict:
-    args = dict(workers=1, horizon=12, dry_run=True, splits=["development"], sizes=[12], regimes=["calm"], scale=8)
+    """A dry pre-screen under the `r9` rule unless `rule` says otherwise (the tests above R10's are r9's)."""
+    args = dict(workers=1, horizon=12, dry_run=True, splits=["development"], sizes=[12], regimes=["calm"], scale=8,
+                rule="r9")
     args.update(kw)
     assert p.run(out, run_job_fn=_stub(fill), log=lambda s: None, **args) == 0  # type: ignore[arg-type]
     return json.loads((out / p.SELECTION_FILE).read_text())
@@ -469,3 +471,173 @@ def test_a_short_42_cell_beside_a_sibling_with_spare_worlds_is_reported() -> Non
     assert p._sibling_spare({"cells": [cell(WS_LOADED, 1, 0), cell(WS_WIDE, 0, 2)]}) == [
         "development/ws_loaded/42/calm short 1 gate(s); ws_wide keeps 2 reserve(s)"]
     assert p._sibling_spare({"cells": [cell(WS_LOADED, 1, 0), cell(WS_WIDE, 0, 0)]}) == []
+
+
+# --- R10 (add-gate-v3 R10 rulings 3-4, ADR-0071): the revised keep rule; r9 stays reproducible ---
+
+MFill = Callable[[int, str], tuple[float, bool]]  # (candidate index, member id) -> (fill, dead)
+
+
+def _run10(out: Path, fill: MFill, **kw: object) -> tuple[dict, list[dict]]:
+    jobs: list[dict] = []
+
+    def run(job: dict) -> dict[str, str]:
+        jobs.append(job)
+        return _stub(lambda w, k, m: fill(k, job["subject"]))(job)
+
+    args = dict(workers=1, horizon=12, dry_run=True, splits=["development"], sizes=[12], regimes=["calm"], scale=8,
+                rule="r10")
+    args.update(kw)
+    assert p.run(out, run_job_fn=run, log=lambda s: None, **args) == 0  # type: ignore[arg-type]
+    return json.loads((out / p.SELECTION_FILE).read_text()), jobs
+
+
+K5X_MS, K5X_MWW, RND_MS = (f"{p.K5X}/makeable_split", f"{p.K5X}/makeable_weighted_whole", "random/makeable_split")
+
+
+def test_r10_members_play_their_own_replicates() -> None:
+    """R10 ruling 3: k5_rf5x x makeable_split R 1, k5_rf5x x MWW R 2, random x makeable_split R 1: 4 rows per selection
+    episode, 12 per candidate; the default rule is r10; r9 keeps its single roster at R = 2."""
+    from tokenomics.eval.registry import WS_LOADED
+
+    assert p.DEFAULT_RULE == "r10" and p.selection_runs("r10") == 4 and p.selection_runs("r9") == 3
+    d = next(x for x in p.draws("development", WS_LOADED, 12, "calm") if x.candidate is not None)
+    jobs = p.selection_jobs(p.candidate_entry("development", WS_LOADED, 12, "calm", d), "r10")
+    reps = {}
+    for j in jobs:
+        reps.setdefault(j["subject"], set()).add(j["replicate"])
+    assert reps == {K5X_MS: {0}, K5X_MWW: {0, 1}, RND_MS: {0}} and len(jobs) == 12
+    r9 = p.selection_jobs(p.candidate_entry("development", WS_LOADED, 12, "calm", d), "r9")
+    assert {j["subject"] for j in r9} == {f"{p.K5}/makeable_split", f"{p.K5}/makeable_weighted_whole"}
+    assert len(r9) == 9 and p.selection_roster().replicates == 2
+
+
+def test_r10_keep_rule_the_random_members_death_does_not_disqualify(tmp_path: Path) -> None:
+    """Candidate 0: a k5_rf5x member dies -> death. Candidate 1: only the random member dies, the k5_rf5x members
+    fill 0.8 -> kept. Candidate 2: the k5_rf5x members fill 0.40 (below 0.50), random 0.70 -> kept on the best fill
+    of the three. Candidate 3: random reaches the calm line 0.93 -> line."""
+    def fill(k: int, m: str) -> tuple[float, bool]:
+        if k == 0:
+            return 0.8, m == K5X_MWW
+        if k == 1:
+            return (0.8, False) if m != RND_MS else (0.2, True)
+        if k == 2:
+            return (0.70, False) if m == RND_MS else (0.40, False)
+        if k == 3:
+            return (0.95, False) if m == RND_MS else (0.8, False)
+        return 0.8, False
+
+    doc, jobs = _run10(tmp_path / "r", fill)
+    c, = doc["cells"]
+    assert [x["candidate"] for x in c["gates"]] == [1, 2] and [x["candidate"] for x in c["reserves"]] == [4, 5]
+    assert c["decided"] == {"kept": 4, "line": 1, "fill_floor": 0, "death": 1}
+    assert c["gates"][1]["best_fill"] == pytest.approx(0.70) and c["gates"][0]["dead"] is False
+    assert doc["pins"]["keep_rule"] == "r10" and doc["pins"]["survivors"] == [K5X_MS, K5X_MWW]
+    assert doc["pins"]["replicates"] == {K5X_MS: 1, K5X_MWW: 2, RND_MS: 1} and doc["pins"]["budget_factor"] == 8
+    header = (tmp_path / "r" / p.CANDIDATES_FILE).read_text().splitlines()[0]
+    assert header.endswith(f"fill_{K5X_MS},fill_{K5X_MWW},fill_{RND_MS}")
+
+
+def test_r10_reads_eight_times_the_count_then_one_widening_of_four(tmp_path: Path) -> None:
+    """Nothing passes: the first pass plays 8 x (2 gates + 2 reserves) = 32 candidates; the widening adds 4 x 4 = 16
+    (ruling 16) under the locked r10 rule and extends the lock."""
+    out = tmp_path / "e"
+    played: set[str] = set()
+
+    def fill(k: int, m: str) -> tuple[float, bool]:
+        return 0.3, False
+
+    def stub(job: dict) -> dict[str, str]:
+        played.add(job["world"])
+        return _stub(lambda w, k, m: (0.3, False))(job)
+
+    c, = _run10(out, fill)[0]["cells"]
+    assert c["budget"] == 32 and c["candidates_used"] == 32
+    assert p.widen(out, workers=1, run_job_fn=stub, log=lambda s: None) == 0
+    doc, _ = p.load_selection(out / p.SELECTION_FILE)
+    c, = doc["cells"]
+    assert c["candidates_used"] == 48 and c["widened_by"] == 16 and len(played) == 16
+    assert doc["pins"]["keep_rule"] == "r10"
+
+
+def test_r10_locks_another_selection_than_r9_on_the_same_rows(tmp_path: Path) -> None:
+    fill = lambda w, k, m: BY_K.get(k, (0.8, False))  # noqa: E731
+    a = _run(tmp_path / "a", fill)
+    b, _ = _run10(tmp_path / "b", lambda k, m: BY_K.get(k, (0.8, False)))
+    la = json.loads((tmp_path / "a" / p.LOCK_FILE).read_text())["selection_sha256"]
+    lb = json.loads((tmp_path / "b" / p.LOCK_FILE).read_text())["selection_sha256"]
+    assert la != lb and "keep_rule" not in a["pins"] and b["pins"]["keep_rule"] == "r10"
+
+
+def test_r9_pins_are_exp0149_and_exp0150s_as_run() -> None:
+    """The old mode stays reproducible: today's r9 pins equal the locked EXP-0149 selection's and EXP-0150's widened
+    one's (source aside), so a widening or a rerun under r9 continues them unchanged."""
+    root = Path(__file__).resolve().parents[2] / "experiments"
+    files = [root / "EXP-0149-gate-v3-prescreen" / "artifacts" / "prescreen" / "selection.json",
+             root / "EXP-0150-gate-v3-widening" / "artifacts" / "prescreen" / "selection.json"]
+    if not all(f.exists() for f in files) or files[0].read_bytes().startswith(b"version https://git-lfs"):
+        pytest.skip("EXP-0149 / EXP-0150 selections not present")
+    today = json.loads(json.dumps(p.selection_pins(horizon=100, dry_run=False, splits=list(p.SPLITS),
+                                                   sizes=list(p.SIZES), families=None, regimes=list(p.REGIMES),
+                                                   scale=1)))
+    for f in files:
+        doc, _ = p.load_selection(f)
+        assert {k: v for k, v in doc["pins"].items() if k != "source"} == today, f
+        assert p.rule_of(doc["pins"]) == "r9"
+
+
+def test_wave_two_always_adds_both_k5x_members_when_the_roster_has_them(tmp_path: Path) -> None:
+    """R10 ruling 4: with k5_rf5x in the roster, W2 holds both k5_rf5 and both k5_rf5x selection members although
+    none wins at 12; the roster without them (the test above) keeps ruling 17's set. The 121-member draft has all
+    four."""
+    from tokenomics.eval.gate_cli import run_screen
+    from tokenomics.eval.roster import (WAVE2_ALWAYS_R9, WAVE2_ALWAYS_R10, Roster, RosterMember, build_roster_v3,
+                                        contract_for, is_stochastic)
+
+    assert WAVE2_ALWAYS_R10 == WAVE2_ALWAYS_R9 + (K5X_MS, K5X_MWW)
+    assert set(WAVE2_ALWAYS_R10) <= set(build_roster_v3().member_ids)
+    _run(tmp_path / "x", lambda w, k, m: BY_K.get(k, (0.8, False)))
+    p.write_draft(tmp_path / "x" / p.SELECTION_FILE, tmp_path / "d.json", allow_dry_run=True)
+    reg = load_registry(tmp_path / "d.json")
+    pairs = (("entity_planner", "round_robin"), ("stock_aware", "proportional"), (p.K5, "makeable_split"),
+             (p.K5, "makeable_weighted_whole"), (p.K5X, "makeable_split"), (p.K5X, "makeable_weighted_whole"))
+    roster = Roster(name="roster-v3-test", replicates=2, members=tuple(
+        RosterMember(a, o, contract_for(a, o), is_stochastic(a, o)) for a, o in pairs))
+
+    def run(job: dict) -> dict[str, str]:
+        u = 100.0 if job["subject"] == "entity_planner/round_robin" else 50.0
+        row = row_to_dict(EpisodeRow(
+            world=job["world"], size=job["size"], regime=job["regime"], episode=job["episode"],
+            subject=job["subject"], replicate=job["replicate"], units=u, dead=False,
+            demand_digest=f"d-{job['world']}-{job['episode']}", r_start=1.0, r_end=0.9,
+            consumer_fill_rate={"c0": 0.5}, ordered_units=200.0, fulfilled_units=u))
+        return {**row, **{c: job[c] for c in ("fund_mechanism", "partial_delivery") if c in job}}
+
+    out = tmp_path / "screen"
+    run_screen(out_dir=out, horizon=12, workers=1, registry=reg, roster=roster, dry_run=True, member_waves="v3",
+               worlds_per_family=1, episodes_per_world=1, run_job_fn=run, log=lambda s: None)
+    w1, w2 = json.loads((out / "spec.json").read_text())["member_waves"]
+    assert set(w2["members"]) == {"entity_planner/round_robin", *WAVE2_ALWAYS_R10}
+
+
+def test_the_screen_names_the_members_behind_x_per_cell() -> None:
+    """R10 ruling 6: per family x size x regime, the episodes each member sets the hindsight baseline on and those
+    whose run-down is at or below the family's X."""
+    from types import SimpleNamespace
+
+    from tokenomics.eval.gate import EpisodeBest
+    from tokenomics.eval.gate_cli import x_members
+
+    e = lambda f, z, r: SimpleNamespace(family=f, size=z, regime=r)  # noqa: E731
+    entries = {"a": e("ws_loaded", 12, "calm"), "b": e("ws_loaded", 12, "calm"), "c": e("ws_loaded", 42, "shocked")}
+    b = lambda w, ep, m, rd: EpisodeBest(world=w, size=entries[w].size, episode=ep, member=m, units=1.0,  # noqa: E731
+                                         run_down=rd, fill_rates=(0.9,), fill=0.9)
+    bests = [b("a", 1, K5X_MS, 0.70), b("a", 2, f"{p.K5}/makeable_split", 0.80), b("b", 1, K5X_MS, 0.72),
+             b("c", 1, K5X_MWW, 0.60)]
+    cals = [SimpleNamespace(family="ws_loaded", calibration=SimpleNamespace(x=0.72))]
+    out = x_members(bests, entries, cals)  # type: ignore[arg-type]
+    assert out == [
+        {"family": "ws_loaded", "size": 12, "regime": "calm", "x": 0.72, "episodes": 3,
+         "argmax": {K5X_MS: 2, f"{p.K5}/makeable_split": 1}, "at_or_below_x": {K5X_MS: 2}},
+        {"family": "ws_loaded", "size": 42, "regime": "shocked", "x": 0.72, "episodes": 1,
+         "argmax": {K5X_MWW: 1}, "at_or_below_x": {K5X_MWW: 1}}]

@@ -690,6 +690,25 @@ EXTRA_PRODUCING: dict[str, Policy] = {
         k, blocked_first=False, keep_room=False, upgrade_cap="exact") for k in (3, 5, 6)},
 }
 
+K5_RF5X = "entity_planner_buyahead_k5_rf5_ex"  # `k5_rf5x` (ADR-0071; add-gate-v3 R10 ruling 1)
+
+
+def producing_expanding(base: Policy) -> Policy:
+    """`base`'s action with the inventory-expansion toggle (the third of the three gates) at +B in every cycle;
+    nothing else changes (ADR-0071: held stock is free; add-gate-v3 R10 ruling 1). EXP-0152's forced arm
+    (`expansion_diagnostic.forced_expansion`) under its roster name, the same float32 action. The env's decode still
+    refuses the toggle while an expansion runs. A baseline only: never tuned, no second variant."""
+
+    def policy(env: TokenomicsAECEnv, agent: str) -> np.ndarray:
+        a = np.array(base(env, agent), dtype=np.float32, copy=True)
+        a[env.spec_.num_inputs + 2] = ACTION_LOGIT_BOUND
+        return a
+
+    return policy
+
+
+EXTRA_PRODUCING[K5_RF5X] = producing_expanding(EXTRA_PRODUCING["entity_planner_buyahead_k5_rf5"])
+
 
 def producing_policy(name: str) -> Policy:
     """A producing policy by name: PRODUCING_BASELINES first, then EXTRA_PRODUCING."""

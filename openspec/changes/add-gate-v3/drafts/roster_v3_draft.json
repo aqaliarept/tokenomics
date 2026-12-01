@@ -1,5 +1,5 @@
 {
-  "content_hash": "f811dfbeb2e0016133419ddfd7b240311cf5a4f74f9070f0c9eedf12fd0c61d5",
+  "content_hash": "142f6375aca54534fda14425c14ce1a308e3a67e48f28876dbe0611216278435",
   "frozen": false,
   "members": [
     {
@@ -330,6 +330,72 @@
       "contract": "joint_stack",
       "ordering": "shock_reactive",
       "producing": "entity_planner_buyahead_k5_rf5",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "blend_0.5",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split_rotating",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "makeable_split",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "makeable_weighted_whole",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": true
+    },
+    {
+      "contract": "legacy",
+      "ordering": "obs_price",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "proportional",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "random",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": true
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "random_whole",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": true
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "round_robin",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "shock_reactive",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
       "random": false
     },
     {

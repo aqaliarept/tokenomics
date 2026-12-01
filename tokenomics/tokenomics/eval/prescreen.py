@@ -8,14 +8,18 @@ any registry episode is played:
   in index order. A draw whose tightness ρ (built with the candidate's choice and the regime's levers) is outside
   (0, 3.1] is recorded and is never a candidate (ruling 2). `ws_loaded` alternates dense / sparse_f4 by candidate
   index (ruling 6); `ws_wide` is sparse_f14 and exists at 42 only (ruling 1).
-- **Selection members.** `k5_rf5` × `makeable_split` (deterministic) and `k5_rf5` × `makeable_weighted_whole`
-  (R = 2), each with its recorded contract, on 3 selection episode seeds (`registry.selection_seed`, never a
-  registry episode seed), under v3's rules (`spend_cutoff`, `by_part`, TTL 2), through the gate's own job runner.
-- **Keep rule.** Both members survive (no death in any episode or replicate) and the better member's world fill
-  (the larger of the two means over the 3 episodes of fulfilled / ordered units, replicate means) is at least the
-  0.50 fill floor and below the cell's line: 0.93 calm, 0.88 shocked (R9 point 3, ruling 2).
+- **Selection members and keep rule (`--rule`, a pin).** Each member with its recorded contract, on 3 selection
+  episode seeds (`registry.selection_seed`, never a registry episode seed), under v3's rules (`spend_cutoff`,
+  `by_part`, TTL 2), through the gate's own job runner. A candidate is kept when its survivors live (no death in any
+  episode or replicate) and the best member's world fill (per member the mean over the 3 episodes of fulfilled /
+  ordered units, replicate means) is at least the 0.50 fill floor and below the cell's line: 0.93 calm, 0.88 shocked.
+  - `r10` (the default; add-gate-v3 R10 ruling 3, ADR-0071): `k5_rf5x` × `makeable_split` (R 1), `k5_rf5x` ×
+    `makeable_weighted_whole` (R 2), `random` × `makeable_split` (R 1); survivors = both `k5_rf5x` members (the random
+    member's death does not disqualify); at most 8 × (gates + reserves) candidates per cell in the first pass.
+  - `r9` (EXP-0149 / EXP-0150 as run, reproducible): `k5_rf5` × `makeable_split` and × MWW (R = 2), both survivors,
+    4 × (gates + reserves) (R9 point 3, rulings 2 and 4).
 - **Filling.** Kept candidates fill their cell in draw order: the gates first, then `R9_RESERVES` reserves. At most
-  4 × (gates + reserves) candidates are played per (split, family, size, regime) (ruling 4). At 42 each family takes
+  the rule's factor × (gates + reserves) candidates are played per (split, family, size, regime) (ruling 4; R10). At 42 each family takes
   half a cell; a family's gate shortfall passes to the other family, which goes on within 4 × its enlarged count
   (ruling 5). A cell that cannot be filled is reported and left short, never forced.
 - **Ratio (ruling 11).** When too few calm worlds are kept for calm ≥ 2 × shocked at a split and size, shocked gate
@@ -78,11 +82,14 @@ from .registry import (
 from .roster import Roster, RosterMember, contract_for, is_stochastic
 
 K5 = "entity_planner_buyahead_k5_rf5"
-MEMBERS = ((K5, "makeable_split"), (K5, "makeable_weighted_whole"))  # R9 point 3, the director: keep both
-REPLICATES = 2  # ruling 7
+K5X = "entity_planner_buyahead_k5_rf5_ex"  # `k5_rf5x` (= baselines.K5_RF5X; ADR-0071)
+MS, MWW = "makeable_split", "makeable_weighted_whole"
+MEMBERS = ((K5, MS), (K5, MWW))  # R9 point 3, the director: keep both (the `r9` rule)
+REPLICATES = 2  # ruling 7 (the `r9` rule)
 LINES = {CALM: 0.93, SHOCKED: 0.88}  # R9 point 3
 FLOOR = 0.50  # ruling 2: the 0.50 fill floor
-BUDGET_FACTOR = 4  # ruling 4
+BUDGET_FACTOR = 4  # ruling 4 (the `r9` rule)
+WIDEN_FACTOR = 4  # ruling 16: a widening adds another 4 × (gates + reserves) to a thin cell, under either rule
 MIN_BATCH = 4  # candidates a cell plays per wave at least (wall time only; the selection is the same)
 SIZES = (12, 42)
 FORMAT = "gate-v3-selection-v1"
@@ -92,9 +99,58 @@ DRIVER = "tokenomics.eval.prescreen"
 KEEP, LINE, FLOOR_DROP, DEATH = "kept", "line", "fill_floor", "death"  # decision labels (fill_floor: below 0.50)
 
 
-def selection_roster() -> Roster:
-    return Roster(name="gate-v3-prescreen", replicates=REPLICATES, members=tuple(
-        RosterMember(p, o, contract_for(p, o), is_stochastic(p, o)) for p, o in MEMBERS))
+@dataclass(frozen=True)
+class KeepRule:
+    """The pre-screen's selection members (producing, ordering, replicates), the members whose death disqualifies a
+    candidate, and the first-pass candidate budget factor."""
+
+    name: str
+    members: tuple[tuple[str, str, int], ...]
+    survivors: tuple[str, ...]
+    budget_factor: int
+
+    @property
+    def member_ids(self) -> tuple[str, ...]:
+        return tuple(f"{p}/{o}" for p, o, _ in self.members)
+
+
+R9 = KeepRule("r9", ((K5, MS, 1), (K5, MWW, REPLICATES)), (f"{K5}/{MS}", f"{K5}/{MWW}"), BUDGET_FACTOR)
+R10 = KeepRule("r10", ((K5X, MS, 1), (K5X, MWW, 2), ("random", MS, 1)), (f"{K5X}/{MS}", f"{K5X}/{MWW}"), 8)
+RULES = {r.name: r for r in (R9, R10)}
+DEFAULT_RULE = R10.name
+
+
+def selection_roster(rule: str = R9.name) -> Roster:
+    """The rule's members as one roster at the largest replicate count (its payload and hash; `r9` plays it as is).
+    A rule whose members differ in R plays through `selection_rosters`."""
+    r = RULES[rule]
+    return Roster(name="gate-v3-prescreen", replicates=max(n for *_, n in r.members), members=tuple(
+        RosterMember(p, o, contract_for(p, o), is_stochastic(p, o)) for p, o, _ in r.members))
+
+
+def selection_rosters(rule: str) -> tuple[Roster, ...]:
+    """The rule's members grouped by replicate count, one roster each, so every member plays its own R (R10: the
+    random member at R 1 beside MWW at R 2). `r9` is the single roster of `selection_roster`."""
+    if rule == R9.name:
+        return (selection_roster(R9.name),)
+    r = RULES[rule]
+    out = []
+    for n in sorted({n for *_, n in r.members}):
+        out.append(Roster(name=f"gate-v3-prescreen-{rule}-r{n}", replicates=n, members=tuple(
+            RosterMember(p, o, contract_for(p, o), is_stochastic(p, o)) for p, o, k in r.members if k == n)))
+    return tuple(out)
+
+
+def selection_jobs(entry: WorldEntry, rule: str) -> list[dict]:
+    """Every selection job of a candidate under the rule (each member at its own R)."""
+    from . import gate_cli as g
+
+    return [j for ros in selection_rosters(rule) for j in g.build_jobs([entry], ros, None)]
+
+
+def selection_runs(rule: str) -> int:
+    """Rows per selection episode under the rule."""
+    return sum(ros.replicates_for(m) for ros in selection_rosters(rule) for m in ros.members)
 
 
 def _shock_levers(regime: str) -> tuple[bool, str]:
@@ -176,12 +232,14 @@ def reserved_seeds() -> set[int]:
     return out
 
 
-def judge(rows: Sequence[EpisodeRow], regime: str) -> dict:
-    """One candidate's decision from its rows (both members, every selection episode and replicate)."""
+def judge(rows: Sequence[EpisodeRow], regime: str, rule: str = R9.name) -> dict:
+    """One candidate's decision from its rows (every member, selection episode and replicate). Only the rule's
+    survivors' deaths disqualify (R10: the random member's does not); the best fill is over every member."""
     fills: dict[str, dict[int, list[float]]] = {}
+    survivors = set(RULES[rule].survivors)
     dead = False
     for r in rows:
-        dead |= r.dead
+        dead |= r.dead and r.subject in survivors
         fills.setdefault(r.subject, {}).setdefault(r.episode, []).append(
             (r.fulfilled_units or 0.0) / r.ordered_units if r.ordered_units else 0.0)
     world = {m: fmean(fmean(v) for v in eps.values()) for m, eps in fills.items()}
@@ -201,6 +259,7 @@ class FamilyCell:
     decisions: dict[int, dict] = field(default_factory=dict)  # candidate -> judge()
     budget_target: int = -1  # the largest gate target the family has held (a donor's budget never shrinks)
     base_budget: int | None = None  # a widening (ruling 16): the locked selection's budget, frozen
+    budget_factor: int = BUDGET_FACTOR  # the rule's first-pass factor (r9 4, r10 8)
     extra: int = 0  # a widening: another 4 × (gates + reserves) candidates for a thin cell
     greedy: bool = False  # a widening plays a thin cell's whole remaining budget in one wave (wall time only)
 
@@ -213,7 +272,8 @@ class FamilyCell:
 
     @property
     def budget(self) -> int:
-        base = BUDGET_FACTOR * (self.budget_target + R9_RESERVES) if self.base_budget is None else self.base_budget
+        base = (self.budget_factor * (self.budget_target + R9_RESERVES) if self.base_budget is None
+                else self.base_budget)
         return base + self.extra
 
     def prefix(self) -> list[Draw]:
@@ -260,7 +320,7 @@ class FamilyCell:
 
 
 def plan_cells(splits: Sequence[str], sizes: Sequence[int], families: Sequence[str] | None,
-               regimes: Sequence[str], scale: int) -> list[list[FamilyCell]]:
+               regimes: Sequence[str], scale: int, budget_factor: int = BUDGET_FACTOR) -> list[list[FamilyCell]]:
     """Cells per (split, size, regime): one FamilyCell per family drawn there, each with half the gates (ruling 5)."""
     out = []
     for split in splits:
@@ -271,8 +331,8 @@ def plan_cells(splits: Sequence[str], sizes: Sequence[int], families: Sequence[s
             for regime in regimes:  # a dry run's scale keeps calm at twice shocked (gate-harness "Regimes")
                 total = scaled[regime] if fams else 0
                 share = [total // len(fams) + (i < total % len(fams)) for i in range(len(fams))] if fams else []
-                out.append([FamilyCell(split, f, size, regime, s, draws(split, f, size, regime))
-                            for f, s in zip(fams, share)])
+                out.append([FamilyCell(split, f, size, regime, s, draws(split, f, size, regime),
+                                       budget_factor=budget_factor) for f, s in zip(fams, share)])
     return out
 
 
@@ -355,9 +415,13 @@ def trim_to_ratio(cells: list[dict]) -> list[dict]:
     return short
 
 
-def write_candidates(path: Path, groups: list[list[FamilyCell]]) -> None:
+def write_candidates(path: Path, groups: list[list[FamilyCell]], rule: str = R9.name) -> None:
+    """`r9`'s columns name the router (`fill_<router>`, as EXP-0149 / EXP-0150 wrote them); another rule's name the
+    member (`fill_<producing>/<router>`), since two of its members share a router."""
+    ids = [f"{p}/{o}" for p, o, _ in RULES[rule].members]
+    names = [f"fill_{o}" for _, o in MEMBERS] if rule == R9.name else [f"fill_{m}" for m in ids]
     cols = ("split", "family", "size", "regime", "index", "seed", "choice", "rho", "candidate", "played",
-            "best_fill", "dead", "decision", *(f"fill_{o}" for _, o in MEMBERS))
+            "best_fill", "dead", "decision", *names)
     with path.open("w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=cols, lineterminator="\n")
         w.writeheader()
@@ -373,15 +437,15 @@ def write_candidates(path: Path, groups: list[list[FamilyCell]]) -> None:
                                 "dead": "" if dec is None else dec["dead"],
                                 "decision": ("out_of_band" if d.candidate is None else "" if dec is None
                                              else dec["decision"]),
-                                **{f"fill_{o}": "" if dec is None else repr(dec["fills"].get(f"{p}/{o}", ""))
-                                   for p, o in MEMBERS}})
+                                **{n: "" if dec is None else repr(dec["fills"].get(m, ""))
+                                   for n, m in zip(names, ids)}})
 
 
 def sha256_bytes(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
-def _play(out: Path, spec: dict, groups: list[list[FamilyCell]], roster: Roster, horizon: int, workers: int,
+def _play(out: Path, spec: dict, groups: list[list[FamilyCell]], rule: str, horizon: int, workers: int,
           run_job_fn: Callable[[dict], dict[str, str]], log: Callable[[str], None], *, rebalancing: bool) -> int:
     """Play the cells' candidates in waves until every cell is decided, from the rows on disk (a rerun resumes).
     Returns the waves played, or -1 on a contract failure (the spec is marked invalid). A widening never rebalances:
@@ -396,7 +460,7 @@ def _play(out: Path, spec: dict, groups: list[list[FamilyCell]], roster: Roster,
         by_cand: dict[str, list[EpisodeRow]] = {}
         for r in rows:
             by_cand.setdefault(r.world, []).append(r)
-        want = sum(roster.replicates_for(m) for m in roster.members)
+        want = selection_runs(rule)
         changed = True
         while changed:  # decide every candidate whose rows are complete, then pass shortfalls on (ruling 5)
             for group in groups:
@@ -405,14 +469,14 @@ def _play(out: Path, spec: dict, groups: list[list[FamilyCell]], roster: Roster,
                         cid = candidate_id(c.split, c.family, c.size, c.regime, d.candidate)  # type: ignore[arg-type]
                         rs = by_cand.get(cid, [])
                         if d.candidate not in c.decisions and len(rs) == want * R9_SELECTION_EPISODES:
-                            c.decisions[d.candidate] = judge(rs, c.regime)  # type: ignore[index]
+                            c.decisions[d.candidate] = judge(rs, c.regime, rule)  # type: ignore[index]
             changed = rebalancing and any(rebalance(group) for group in groups if all(c.done() for c in group))
         batch = [(c, d) for group in groups for c in group for d in c.next_batch()]
         if not batch:
             return wave
         wave += 1
-        jobs = [j for c, d in batch for j in g.build_jobs([candidate_entry(c.split, c.family, c.size, c.regime, d)],
-                                                           roster, None)]
+        jobs = [j for c, d in batch
+                for j in selection_jobs(candidate_entry(c.split, c.family, c.size, c.regime, d), rule)]
         keys = {g.job_key(j["world"], j["episode"], j["subject"], j["replicate"]) for j in jobs}
         log(f"[prescreen] wave {wave}: {len(batch)} candidates, {len(jobs)} jobs")
         g._execute(out, spec, rows, jobs, keys, workers, init, run_job_fn, log)
@@ -436,15 +500,28 @@ def _shortfalls(doc: dict) -> list[str]:
 
 
 def selection_pins(*, horizon: int, dry_run: bool, splits: Sequence[str], sizes: Sequence[int],
-                   families: Sequence[str] | None, regimes: Sequence[str], scale: int) -> dict:
+                   families: Sequence[str] | None, regimes: Sequence[str], scale: int, rule: str = R9.name) -> dict:
     """Every pin of a pre-screen but its source: what a widening rebuilds from today's code and must find equal to the
-    locked selection's (the 15.3 review), so it continues the same streams under the same rule."""
-    return {"driver": DRIVER, "format": FORMAT, "horizon": horizon, "dry_run": dry_run, "splits": list(splits),
+    locked selection's (the 15.3 review), so it continues the same streams under the same rule. `r9`'s pins are
+    EXP-0149 / EXP-0150's exactly (no `keep_rule` key); another rule adds its name, members with their R, survivors
+    and factor, so its selection and lock differ from every `r9` one."""
+    pins = {"driver": DRIVER, "format": FORMAT, "horizon": horizon, "dry_run": dry_run, "splits": list(splits),
             "sizes": list(sizes), "families": list(families or []), "regimes": list(regimes), "scale": scale,
             "pool": R9_POOL, "lines": LINES, "fill_floor": FLOOR, "budget_factor": BUDGET_FACTOR,
             "reserves": R9_RESERVES, "replicates": REPLICATES, "members": [f"{p}/{o}" for p, o in MEMBERS],
             "selection_episodes": R9_SELECTION_EPISODES, "rho_max": R9_RHO_MAX,
             "fund_mechanism": V3_FUND_MECHANISM, "partial_delivery": V3_PARTIAL_DELIVERY}
+    if rule == R9.name:
+        return pins
+    r = RULES[rule]
+    return pins | {"keep_rule": r.name, "budget_factor": r.budget_factor, "members": list(r.member_ids),
+                   "replicates": {f"{p}/{o}": n for p, o, n in r.members}, "survivors": list(r.survivors),
+                   "widen_factor": WIDEN_FACTOR}
+
+
+def rule_of(pins: Mapping) -> str:
+    """The keep rule a selection's pins name (`r9` when they name none: EXP-0149 / EXP-0150)."""
+    return pins.get("keep_rule", R9.name)
 
 
 KEPT_FIELDS = ("index", "seed", "choice", "rho", "decision", "best_fill", "dead")  # a kept world, compared whole
@@ -476,9 +553,10 @@ def _sibling_spare(doc: dict) -> list[str]:
 
 def run(out: Path, *, workers: int, horizon: int = 100, source_commit: str | None = None, dry_run: bool = False,
         splits: Sequence[str] = SPLITS, sizes: Sequence[int] = SIZES, families: Sequence[str] | None = None,
-        regimes: Sequence[str] = REGIMES, scale: int = 1,
+        regimes: Sequence[str] = REGIMES, scale: int = 1, rule: str = DEFAULT_RULE,
         run_job_fn: Callable[[dict], dict[str, str]] | None = None, log: Callable[[str], None] = print) -> int:
-    """The pre-screen. 0 = selection locked (short cells listed in it), 2 = invalid (contract failures)."""
+    """The pre-screen under `rule`. 0 = selection locked (short cells listed in it), 2 = invalid (contract
+    failures)."""
     from . import gate_cli as g
     from .provenance import source_fingerprint
 
@@ -488,11 +566,13 @@ def run(out: Path, *, workers: int, horizon: int = 100, source_commit: str | Non
                          "--dry-run")
     if not dry_run and (not source_commit or len(source_commit) != 40):
         raise ValueError("a real pre-screen needs a 40-hex --source-commit")
+    if rule not in RULES:
+        raise ValueError(f"unknown keep rule {rule!r}; one of {sorted(RULES)}")
     run_job_fn = run_job_fn or g.run_job
-    roster = selection_roster()
+    rosters = selection_rosters(rule)
     source = source_fingerprint(source_commit or None)
     pins = selection_pins(horizon=horizon, dry_run=dry_run, splits=splits, sizes=sizes, families=families,
-                          regimes=regimes, scale=scale) | {
+                          regimes=regimes, scale=scale, rule=rule) | {
         "source": {"tree_sha256": source["tree_sha256"], "commit": source["commit"]}}
     out.mkdir(parents=True, exist_ok=True)
     spec_path = out / "spec.json"
@@ -502,14 +582,15 @@ def run(out: Path, *, workers: int, horizon: int = 100, source_commit: str | Non
     if (out / "episodes.csv").exists() and old is None:
         raise ValueError(f"{out}/episodes.csv exists without spec.json; refusing to resume")
     lock = out / LOCK_FILE
+    roster_doc = ({"roster": rosters[0].payload() | {"content_hash": rosters[0].version}} if rule == R9.name else
+                  {"rosters": [r.payload() | {"content_hash": r.version} for r in rosters]})
     spec = g._open_spec(out, old, workers, {"experiment": out.name, "driver": DRIVER, "mode": "prescreen",
                                             "kind": "dry-run" if dry_run else "prescreen", "pins": pins,
-                                            "roster": roster.payload() | {"content_hash": roster.version},
-                                            "source": source})
+                                            **roster_doc, "source": source})
     g._write_spec(out, spec)
     g.ensure_failures_file(out)
-    groups = plan_cells(splits, sizes, families, regimes, scale)
-    wave = _play(out, spec, groups, roster, horizon, workers, run_job_fn, log, rebalancing=True)
+    groups = plan_cells(splits, sizes, families, regimes, scale, RULES[rule].budget_factor)
+    wave = _play(out, spec, groups, rule, horizon, workers, run_job_fn, log, rebalancing=True)
     if wave < 0:
         return 2
     doc = selection_doc(groups, pins)
@@ -527,7 +608,7 @@ def run(out: Path, *, workers: int, horizon: int = 100, source_commit: str | Non
         tmp.write_text(json.dumps({"format": FORMAT, "selection_sha256": digest, "dry_run": dry_run,
                                    "locked_at": datetime.now(timezone.utc).isoformat()}, indent=1) + "\n")
         tmp.replace(lock)
-    write_candidates(out / CANDIDATES_FILE, groups)
+    write_candidates(out / CANDIDATES_FILE, groups, rule)
     short = _shortfalls(doc)
     spec["status"] = "complete"
     spec["result"] = {"selection_sha256": digest, "waves": wave, "short": short,
@@ -560,17 +641,20 @@ def widen(out: Path, *, workers: int, source_commit: str | None = None,
                          "widening per selection (ruling 16)")
     if not pins["dry_run"] and (not source_commit or len(source_commit) != 40):
         raise ValueError("a real widening needs a 40-hex --source-commit")
-    today = selection_pins(horizon=pins["horizon"], dry_run=pins["dry_run"], splits=pins["splits"],
-                           sizes=pins["sizes"], families=pins["families"] or None, regimes=pins["regimes"],
-                           scale=pins["scale"])
+    rule = rule_of(old_doc["pins"])
+    if rule not in RULES:
+        raise ValueError(f"the locked selection names keep rule {rule!r}, which today's code does not know; refusing")
+    today = json.loads(json.dumps(selection_pins(
+        horizon=pins["horizon"], dry_run=pins["dry_run"], splits=pins["splits"], sizes=pins["sizes"],
+        families=pins["families"] or None, regimes=pins["regimes"], scale=pins["scale"], rule=rule)))
     locked_pins = {k: v for k, v in old_doc["pins"].items() if k != "source"}
     if today != locked_pins or {k: v for k, v in pins.items() if k != "source"} != locked_pins:
         diff = sorted(k for k in set(today) | set(locked_pins) if today.get(k) != locked_pins.get(k))
         raise ValueError(f"today's code rebuilds other pre-screen pins than the locked selection's ({diff or 'spec'}); "
                          "a widening continues the locked streams under the locked rule only")
     run_job_fn = run_job_fn or g.run_job
-    roster = selection_roster()
-    groups = plan_cells(pins["splits"], pins["sizes"], pins["families"] or None, pins["regimes"], pins["scale"])
+    groups = plan_cells(pins["splits"], pins["sizes"], pins["families"] or None, pins["regimes"], pins["scale"],
+                        RULES[rule].budget_factor)
     locked = {(c["split"], c["family"], c["size"], c["regime"]): c for c in old_doc["cells"]}
     widened = []
     for group in groups:
@@ -579,7 +663,7 @@ def widen(out: Path, *, workers: int, source_commit: str | None = None,
             c.target, c.base_budget = o["target_gates"], o["budget"]
             c.budget_target = max(c.budget_target, c.target)
             if o["short_gates"] or len(o["reserves"]) < R9_RESERVES:
-                c.extra = BUDGET_FACTOR * (c.target + R9_RESERVES)
+                c.extra = WIDEN_FACTOR * (c.target + R9_RESERVES)
                 c.greedy = True
                 widened.append(f"{c.split}/{c.family}/{c.size}/{c.regime} +{c.extra}")
     source = source_fingerprint(source_commit or None)
@@ -591,7 +675,7 @@ def widen(out: Path, *, workers: int, source_commit: str | None = None,
     spec["status"] = "widening"
     g._write_spec(out, spec)
     log(f"[prescreen] widening {len(widened)} thin cell(s): {widened}")
-    waves = _play(out, spec, groups, roster, pins["horizon"], workers, run_job_fn, log, rebalancing=False)
+    waves = _play(out, spec, groups, rule, pins["horizon"], workers, run_job_fn, log, rebalancing=False)
     if waves < 0:
         return 2
     for group in groups:  # a thin cell whose stream gave nothing more stays as locked (no `widened_by`)
@@ -624,7 +708,7 @@ def widen(out: Path, *, workers: int, source_commit: str | None = None,
                                             "locked_at": old_lock.get("locked_at")}],
                                "locked_at": datetime.now(timezone.utc).isoformat()}, indent=1) + "\n")
     tmp.replace(lock_path)
-    write_candidates(out / CANDIDATES_FILE, groups)
+    write_candidates(out / CANDIDATES_FILE, groups, rule)
     short = _shortfalls(doc)
     spec["status"] = "complete"
     report = {"short": short, "gate_to_reserve": demoted, "short_42_sibling_spare": sibling}
@@ -696,6 +780,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--families")
     ap.add_argument("--regimes", default=",".join(REGIMES))
     ap.add_argument("--scale", type=int, default=1, help="dry run: gate counts divided by this, at least 1")
+    ap.add_argument("--rule", choices=sorted(RULES), default=DEFAULT_RULE,
+                    help="run: the keep rule (r10 = R10 ruling 3, the default; r9 = EXP-0149 / EXP-0150 as run)")
     ap.add_argument("--selection", help="draft: a locked selection.json")
     ap.add_argument("--out", help="draft: the registry file to write")
     ap.add_argument("--allow-dry-run-selection", action="store_true", help="draft: tests and dry runs only")
@@ -728,7 +814,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         code = run(out, workers=a.workers, horizon=a.horizon, source_commit=a.source_commit, dry_run=a.dry_run,
                    splits=a.splits.split(","), sizes=[int(x) for x in a.sizes.split(",")],
                    families=a.families.split(",") if a.families else None, regimes=a.regimes.split(","),
-                   scale=a.scale)
+                   scale=a.scale, rule=a.rule)
     except ValueError as exc:
         print(f"[prescreen] refused: {exc}", file=sys.stderr)
         _exit_marker(out, "run", 2, str(exc))

@@ -73,7 +73,9 @@ from .gate import (
     EMPTY_SHOCK_DIGEST,
     TWIN,
     DigestMismatch,
+    EpisodeBest,
     EpisodeRow,
+    FamilyCalibration,
     GateReport,
     Calibration,
     Headroom,
@@ -152,7 +154,7 @@ from .roster import (
     RANDOM_POLICY,
     PILOT_V3_NAME,
     ROSTER_V2,
-    WAVE2_ALWAYS_R9,
+    WAVE2_ALWAYS_R10,
     WAVE2_PRODUCING,
     DevRow,
     Roster,
@@ -1590,12 +1592,15 @@ def plan_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow], *,
 
     R9 ruling 17 (a registry with guard worlds): the waves split by size instead. Wave 1 = every 12-producer world, gate
     and guard; wave 2 = every 42-producer world, gate and guard, with W2 = the design's rule plus both `k5_rf5`
-    selection members (`WAVE2_ALWAYS_R9`). Headroom stays on gate families; guard families are never excluded.
+    selection members (`WAVE2_ALWAYS_R9`), and (R10 ruling 4) both `k5_rf5x` selection members when the roster has
+    them (`WAVE2_ALWAYS_R10`; a 110-member draft gives ruling 17's set). Headroom stays on gate families; guard
+    families are never excluded.
     R9 ruling 18: `extra` (the pinned list of `eval/wave2_extra.py`) joins them; empty = ruling 17's set."""
     keep1, keep2 = _wave_split(scope)
     if extra and not scope.guard_worlds():
         raise ValueError("an extra wave-2 list belongs to the screen by size (a registry with guard worlds)")
-    always = (WAVE2_ALWAYS_R9 + tuple(m for m in extra if m not in WAVE2_ALWAYS_R9)) if scope.guard_worlds() else ()
+    base = tuple(m for m in WAVE2_ALWAYS_R10 if m in set(roster.member_ids))
+    always = (base + tuple(m for m in extra if m not in base)) if scope.guard_worlds() else ()
     scope1 = _sub_registry(scope, keep1)
     scope2 = _sub_registry(scope, keep2)
     if scope1 is None:
@@ -1857,10 +1862,30 @@ def screen_outcome_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow
                   "excluded": sorted(f"{f}/{z}" for f, z in plan.excluded)},
         screened_on=screened_on)
     v2 = load_side_effect_params(PARAMS_V2)
+    tables["x_members"] = x_members(episode_bests(cal_rows, frozen), {w: e for w, (e, _) in admitted.items()}, cals)
     tables["xy_compare"] = [{"family": c.family, "x_v3": c.calibration.x,
                              "y_v3": c.calibration.y, "x_v2": v2.x, "y_v2": v2.y,
                              "small_sample": c.small_sample} for c in cals]
     return V3Outcome(plan, screened, True, frozen, cals, params, tables)
+
+
+def x_members(bests: Sequence[EpisodeBest], entries: Mapping[str, WorldEntry],
+              cals: Sequence[FamilyCalibration]) -> list[dict[str, object]]:
+    """add-gate-v3 R10 ruling 6: per family × size × regime, the members behind X: how many episodes each member sets
+    the hindsight baseline on (the episodes whose run-down enters X's sample) and the members whose run-down is at or
+    below the family's X (the episodes that set the quantile). Reported, never deciding."""
+    x = {c.family: c.calibration.x for c in cals}
+    cells: dict[tuple[str, int, str], dict[str, dict[str, int]]] = {}
+    for b in bests:
+        e = entries[b.world]
+        c = cells.setdefault((e.family, e.size, e.regime), {"argmax": {}, "at_or_below_x": {}})
+        c["argmax"][b.member] = c["argmax"].get(b.member, 0) + 1
+        if b.run_down is not None and e.family in x and b.run_down <= x[e.family]:
+            c["at_or_below_x"][b.member] = c["at_or_below_x"].get(b.member, 0) + 1
+    return [{"family": f, "size": z, "regime": r, "x": x.get(f), "episodes": sum(v["argmax"].values()),
+             "argmax": dict(sorted(v["argmax"].items(), key=lambda kv: (-kv[1], kv[0]))),
+             "at_or_below_x": dict(sorted(v["at_or_below_x"].items(), key=lambda kv: (-kv[1], kv[0])))}
+            for (f, z, r), v in sorted(cells.items())]
 
 
 def _smoke_scope_entry(e: WorldEntry) -> WorldEntry:
