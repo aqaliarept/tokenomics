@@ -1048,3 +1048,14 @@ hard worlds are selected again with it.
 7. **Tranche G1 is raised from 130 to 150 vCPU-h** (68.0 used after 16.1): the world set is selected a third time
    because the first two selections judged hardness with planners that never expand their inventory limit
    (DIAGNOSTICS 47). Expected: the revised pre-screen up to 20, the membership probe 8, the screen 40 to 50.
+8. **The revised keep rule is evaluated in stages** (2026-12-01, on the superviser's estimate: as written the first
+   pass costs about 43 billed vCPU-h, 65 to 70 with widening and the probe, because 12 jobs are played on every
+   candidate and few are kept). The members are played in the order `k5_rf5x` × `makeable_split`, `k5_rf5x` × MWW,
+   `random` × `makeable_split`, and a candidate is dropped as soon as the rule is decided: a `k5_rf5x` member dies,
+   or a member's fill is at or above the band's upper line (the best fill of the three can then only be at or
+   above it). The lower line is tested only after all three. **The kept set is the full rule's, by construction;**
+   a test shows it on the dry candidates. Streams and draw order are unchanged; for a dropped candidate the record
+   holds the members played and says so. Expected: first pass about 16 billed vCPU-h, about 30 to 35 with the
+   widening and the probe. Cells that end short after the widening are reported with their keep rates; what to do
+   about a thin size (more of the stream, or fewer deciding worlds) is decided on those numbers, not before.
+
