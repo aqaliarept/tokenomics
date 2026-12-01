@@ -1122,6 +1122,7 @@ removes the hollow X and the 0.99 line, and still leaves 34 world-episodes at `w
      candidate episode whose run-down is unmeasurable (r_start or r_end None in a replicate) fails `run_down_ratio`
      by itself, named, as today. An episode in which no consumer of the candidate ordered is skipped by
      `worst_fill_ratio`.
+     **Director's ruling 2026-12-01:** A candidate episode with no replicate at r_start > 0 has no run-down ratio and counts 1 (r_start is the same for every subject of a world-episode, so this arises only with an undefined reference).
    - **World ratio:** the mean over the world's episodes. **Cell** (size × regime; gate cells and guard cells
      apart, as `full_orders`): the equal-weight mean over its gating worlds, at least the margin.
    - **Margins:** `run_down_margin` 0.95 and `worst_fill_margin` 0.95, fixed, written into the v3 parameter file

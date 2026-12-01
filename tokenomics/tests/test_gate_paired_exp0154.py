@@ -14,9 +14,10 @@ from tokenomics.eval.gate_cli import read_rows
 from tokenomics.eval.registry import load_registry
 from tokenomics.eval.roster import load_roster
 
-EXP_0154 = Path(__file__).resolve().parents[2] / "experiments" / "EXP-0154-gate-v3-screen"
-SCREEN = EXP_0154 / "artifacts" / "screen"
-DIRECTOR = EXP_0154 / "director" / "guard_options_0154.txt"
+REPO = Path(__file__).resolve().parents[2]
+# one literal per path, so the suite selector takes these files as the inputs, not the whole EXP folder (17.1 review)
+SCREEN = REPO / "experiments/EXP-0154-gate-v3-screen/artifacts/screen"
+DIRECTOR = REPO / "experiments/EXP-0154-gate-v3-screen/director/guard_options_0154.txt"
 K = "entity_planner_buyahead_"
 CELLS = [(st, size, regime) for st in ("gate", "guard") for size in (12, 42) for regime in ("calm", "shocked")]
 

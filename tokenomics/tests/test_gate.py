@@ -1045,3 +1045,14 @@ def test_the_stand_in_table_gives_every_member_both_ratios_per_cell() -> None:
     got = {(d["status"], d["member"]): (d["run_down_ratio"], d["worlds"], d["references"]) for d in table}
     assert got[("gate", A)] == (1.0, 1, f"{A}:1") and got[("gate", B)] == (0.5, 1, f"{A}:1")
     assert got[("guard", B)][0] == 1.0  # B's default 0.8 / 0.8 = 1.0 against A's 1.0
+
+
+def test_no_replicate_at_r_start_above_zero_counts_one() -> None:
+    """Director's ruling 2026-12-01 (R11 ruling 1): a candidate episode with no replicate at r_start > 0 has no
+    run-down ratio and counts 1 (r_start is shared by every subject of a world-episode, so the reference is undefined
+    too); it is measurable, so nothing fails."""
+    rows = _paired_episode("calm-1", 1, [{"r_start": 0.0, "r_end": 0.0}], ref={"r_start": 0.0, "r_end": 0.0})
+    rep = _paired_report(rows)
+    w, = rep.worlds
+    assert w.run_down_ratio == 1.0 and w.candidate_run_down is None and w.reference_run_down is None
+    assert not [f for f in rep.clause("run_down_ratio").failures if f.regime == CALM]

@@ -717,6 +717,9 @@ class WorldResult:
     ratio: float | None
     gating: bool
     deaths: int
+    # Under the paired guards (R11) the absolute lines no longer decide: `run_down_failures` counts only the episodes
+    # whose run-down is unmeasurable (each a `run_down_ratio` failure) and `starvation_failures` is 0; the X / Y
+    # violations are in `episodes_below_x` / `consumers_below_y` and the report's `xy_monitored`.
     run_down_failures: int
     starvation_failures: int
     monitored: tuple[tuple[str, float | None], ...]

@@ -454,6 +454,7 @@ ADR-0072). The parameter file SHALL carry two fixed margins, `run_down_margin` a
   `run_down_ratio` (and `worst_fill_ratio`) SHALL pass when, in every gate cell and every guard cell
   (size × regime), the equal-weight mean of the world ratios is at least its margin.
 - A candidate episode whose run-down is unmeasurable SHALL fail `run_down_ratio`, named.
+- A candidate episode with no replicate at r_start > 0 SHALL have no run-down ratio and SHALL count 1 (r_start is the same for every subject of a world-episode, so this arises only with an undefined reference) (director's ruling 2026-12-01).
 - The checks against the family's X and Y SHALL be listed per world as monitored and SHALL NOT enter
   the verdict. Reports and recomputes on parameter versions 1 and 2 SHALL be unchanged.
 - `--mode recompute` SHALL rebuild both clauses, and a report SHALL give per world both ratios with
