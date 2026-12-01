@@ -106,6 +106,16 @@ WAVE2_ALWAYS_R9 = ("entity_planner_buyahead_k5_rf5/makeable_split", "entity_plan
 # add-gate-v3 R10 ruling 4: both `k5_rf5x` selection members join them (a member the screened roster lacks is skipped)
 WAVE2_ALWAYS_R10 = WAVE2_ALWAYS_R9 + ("entity_planner_buyahead_k5_rf5_ex/makeable_split",
                                       "entity_planner_buyahead_k5_rf5_ex/makeable_weighted_whole")
+# add-gate-v3 R10 ruling 9 (after EXP-0153): on a roster holding `k5_rf5x`, W2's always-in part is every `k5_rf5x`
+# member (all routers) and both `k5_rf5` selection members; `entity_planner` members are no longer always in
+WAVE2_K5X_PRODUCER = "entity_planner_buyahead_k5_rf5_ex"
+NEVER_ARGMAX_TWO_WAVE_R9_RULE = "never-argmax-two-wave-v2"
+NEVER_ARGMAX_TWO_WAVE_R9_TEXT = (
+    "As never-argmax-two-wave-v1, except that W2 = the members that are the per-episode argmax on at least one admitted "
+    "wave-1 episode, plus every entity_planner_buyahead_k5_rf5_ex member, both entity_planner_buyahead_k5_rf5 selection "
+    "members and the pinned wave-2 list (add-gate-v3 R10 ruling 9); entity_planner members are in W2 only through wave 1 "
+    "or the list."
+)
 NEVER_ARGMAX_TEXT = (
     "Drop a member that is never the per-episode argmax on any development episode at any "
     "measured economy size. Every member attaining an episode's max value counts as its argmax "
@@ -568,7 +578,7 @@ def _check_wave_rows(rows: Collection[DevRow], members: set[str], what: str
 
 
 def wave2_members(roster: Roster, wave1_rows: Collection[DevRow],
-                  always: Collection[str] = ()) -> tuple[str, ...]:
+                  always: Collection[str] = (), planner_always: bool = True) -> tuple[str, ...]:
     """W2 (add-gate-v3 D3 step 2): the members that are the per-episode argmax on at least one
     wave-1 episode (every tied member counts), plus every `entity_planner` member, plus `always` (R9 ruling 17: both
     `k5_rf5` selection members under the screen by size), in roster order. `wave1_rows` must already exclude excluded
@@ -579,11 +589,12 @@ def wave2_members(roster: Roster, wave1_rows: Collection[DevRow],
         raise ValueError(f"wave-2 members {missing} are not in roster {roster.name!r}")
     winners = argmax_winners(wave1_rows)
     return tuple(m.id for m in roster.members
-                 if m.id in winners or m.producing == WAVE2_PRODUCING or m.id in set(always))
+                 if m.id in winners or (planner_always and m.producing == WAVE2_PRODUCING) or m.id in set(always))
 
 
 def prune_two_wave(roster: Roster, wave1_rows: Collection[DevRow],
-                   wave2_rows: Collection[DevRow], w2: Collection[str], always: Collection[str] = ()) -> Roster:
+                   wave2_rows: Collection[DevRow], w2: Collection[str], always: Collection[str] = (),
+                   planner_always: bool = True) -> Roster:
     """`never-argmax-two-wave-v1` (add-gate-v3 D3 step 5; gate-harness "Roster pruning uses
     development evidence only" with its pre-registered member waves): keep a member iff it is in
     W2 and is the per-episode argmax on at least one episode of either wave, each episode's argmax
@@ -600,7 +611,7 @@ def prune_two_wave(roster: Roster, wave1_rows: Collection[DevRow],
     if not wave1_rows:
         raise ValueError("no wave-1 development rows to prune on")
     w2 = tuple(w2)
-    if w2 != wave2_members(roster, wave1_rows, always):
+    if w2 != wave2_members(roster, wave1_rows, always, planner_always):
         raise ValueError(f"W2 {list(w2)} is not the planned wave-2 member set")
     ep1 = _check_wave_rows(wave1_rows, set(roster.member_ids), "wave 1")
     ep2 = _check_wave_rows(wave2_rows, set(w2), "wave 2") if wave2_rows else {}
@@ -614,8 +625,8 @@ def prune_two_wave(roster: Roster, wave1_rows: Collection[DevRow],
         return (k.size, k.world, k.episode)
 
     record = PruningRecord(
-        rule=NEVER_ARGMAX_TWO_WAVE_RULE,
-        rule_text=NEVER_ARGMAX_TWO_WAVE_TEXT,
+        rule=NEVER_ARGMAX_TWO_WAVE_RULE if planner_always else NEVER_ARGMAX_TWO_WAVE_R9_RULE,
+        rule_text=NEVER_ARGMAX_TWO_WAVE_TEXT if planner_always else NEVER_ARGMAX_TWO_WAVE_R9_TEXT,
         parent_version=roster.version,
         episodes=tuple(sorted([*ep1, *ep2], key=order)),
         rows_digest=rows_digest([*wave1_rows, *wave2_rows]),

@@ -586,10 +586,10 @@ def test_r9_pins_are_exp0149_and_exp0150s_as_run() -> None:
         assert p.rule_of(doc["pins"]) == "r9"
 
 
-def test_wave_two_always_adds_both_k5x_members_when_the_roster_has_them(tmp_path: Path) -> None:
-    """R10 ruling 4: with k5_rf5x in the roster, W2 holds both k5_rf5 and both k5_rf5x selection members although
-    none wins at 12; the roster without them (the test above) keeps ruling 17's set. The 121-member draft has all
-    four."""
+def test_wave_two_under_ruling_9_on_a_roster_with_k5x(tmp_path: Path) -> None:
+    """R10 ruling 9: with k5_rf5x in the roster, W2 = the wave-1 winners, every k5_rf5x member and both k5_rf5
+    selection members; entity_planner members only through wave 1 (or the list). The roster without k5_rf5x (the test
+    above) keeps ruling 17's set. The 121-member draft has all of them."""
     from tokenomics.eval.gate_cli import run_screen
     from tokenomics.eval.roster import (WAVE2_ALWAYS_R9, WAVE2_ALWAYS_R10, Roster, RosterMember, build_roster_v3,
                                         contract_for, is_stochastic)
@@ -599,8 +599,9 @@ def test_wave_two_always_adds_both_k5x_members_when_the_roster_has_them(tmp_path
     _run(tmp_path / "x", lambda w, k, m: BY_K.get(k, (0.8, False)))
     p.write_draft(tmp_path / "x" / p.SELECTION_FILE, tmp_path / "d.json", allow_dry_run=True)
     reg = load_registry(tmp_path / "d.json")
-    pairs = (("entity_planner", "round_robin"), ("stock_aware", "proportional"), (p.K5, "makeable_split"),
-             (p.K5, "makeable_weighted_whole"), (p.K5X, "makeable_split"), (p.K5X, "makeable_weighted_whole"))
+    pairs = (("entity_planner", "round_robin"), ("entity_planner", "makeable_split"), ("stock_aware", "proportional"),
+             (p.K5, "makeable_split"), (p.K5, "makeable_weighted_whole"), (p.K5X, "makeable_split"),
+             (p.K5X, "makeable_weighted_whole"), (p.K5X, "round_robin"))
     roster = Roster(name="roster-v3-test", replicates=2, members=tuple(
         RosterMember(a, o, contract_for(a, o), is_stochastic(a, o)) for a, o in pairs))
 
@@ -617,7 +618,10 @@ def test_wave_two_always_adds_both_k5x_members_when_the_roster_has_them(tmp_path
     run_screen(out_dir=out, horizon=12, workers=1, registry=reg, roster=roster, dry_run=True, member_waves="v3",
                worlds_per_family=1, episodes_per_world=1, run_job_fn=run, log=lambda s: None)
     w1, w2 = json.loads((out / "spec.json").read_text())["member_waves"]
-    assert set(w2["members"]) == {"entity_planner/round_robin", *WAVE2_ALWAYS_R10}
+    # R10 ruling 9: every k5_rf5x member + both k5_rf5 members + the wave-1 winner; entity_planner/makeable_split
+    # (no winner) is no longer always in
+    assert set(w2["members"]) == {"entity_planner/round_robin", *WAVE2_ALWAYS_R9, f"{p.K5X}/makeable_split",
+                                  f"{p.K5X}/makeable_weighted_whole", f"{p.K5X}/round_robin"}
 
 
 def test_the_screen_names_the_members_behind_x_per_cell() -> None:
@@ -729,3 +733,21 @@ def test_resuming_under_another_keep_rule_names_it(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="keep rule 'r9'; pass --rule r9"):
         p.run(out, workers=1, horizon=12, dry_run=True, splits=["development"], sizes=[12], regimes=["calm"], scale=8,
               rule="r10", run_job_fn=_stub(lambda w, k, m: (0.8, False)), log=lambda s: None)
+
+
+def test_wave2_members_without_the_planner_rule() -> None:
+    from tokenomics.eval.roster import DevRow, Roster, RosterMember, contract_for, is_stochastic, wave2_members
+
+    pairs = (("entity_planner", "round_robin"), ("stock_aware", "proportional"), (p.K5X, "makeable_split"))
+    roster = Roster(name="t", replicates=2, members=tuple(
+        RosterMember(a, o, contract_for(a, o), is_stochastic(a, o)) for a, o in pairs))
+    rows = [DevRow("w", "development", 12, 1, m.id, 100.0 if m.producing == "stock_aware" else 10.0)
+            for m in roster.members]
+    assert wave2_members(roster, rows, (K5X_MS,), planner_always=False) == (K5X_MS, "stock_aware/proportional")
+    assert "entity_planner/round_robin" in wave2_members(roster, rows, (K5X_MS,))
+
+
+def test_the_list_tool_takes_the_line_0_99() -> None:
+    from tokenomics.eval import wave2_extra as w
+
+    assert 0.99 in w.THRESHOLDS

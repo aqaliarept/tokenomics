@@ -34,7 +34,7 @@ from .roster import Roster, load_roster
 
 FORMAT = "gate-v3-wave2-extra-v1"
 SIZE = 42
-THRESHOLDS = (0.93, 0.95)  # ruling 18: 0.93, else 0.95 when the 7.1 estimate with 0.93 is above 40 compute vCPU-h
+THRESHOLDS = (0.93, 0.95, 0.99)  # ruling 18: 0.93, else 0.95 (estimate above 40); R10 ruling 9: 0.99
 RULE = ("W2 = ruling 17's set + every draft roster member whose units reach `threshold` x the best member's units on "
         "at least one 42-producer development gate world (first episode, replicate 0; add-gate-v3 R9 ruling 18)")
 RANDOM = "random"
@@ -102,7 +102,7 @@ def derive(rows: dict[tuple[str, str], dict], registry: Registry, roster: Roster
            row_files: Sequence[tuple[str, str]], horizon: int = 100) -> dict:
     """The list document; a pure function of its inputs (`row_files` = (name, sha256) of the row files)."""
     if threshold not in THRESHOLDS:
-        raise ValueError(f"ruling 18's line is one of {THRESHOLDS}, got {threshold}")
+        raise ValueError(f"ruling 18 / R10 ruling 9's line is one of {THRESHOLDS}, got {threshold}")
     worlds = probe_worlds(registry)
     order = {m: i for i, m in enumerate(roster.member_ids)}
     per_world, qualify, zero = {}, set(), []
@@ -162,7 +162,7 @@ def load_extra(path: Path, registry: Registry, roster: Roster, *, dry_run: bool 
     if doc.get("format") != FORMAT:
         raise ValueError(f"{path}: not a {FORMAT} file")
     if doc.get("threshold") not in THRESHOLDS:
-        raise ValueError(f"{path}: threshold {doc.get('threshold')!r} is not one of ruling 18's {THRESHOLDS}")
+        raise ValueError(f"{path}: threshold {doc.get('threshold')!r} is not one of ruling 18 / R10 ruling 9's {THRESHOLDS}")
     if not dry_run and doc.get("horizon") != 100:
         raise ValueError(f"{path}: derived from horizon-{doc.get('horizon')} rows; a real screen needs horizon 100")
     if not dry_run and (doc["registry_version"] != registry.version or doc["roster_version"] != roster.version):

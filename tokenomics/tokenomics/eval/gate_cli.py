@@ -156,6 +156,7 @@ from .roster import (
     ROSTER_V2,
     WAVE2_ALWAYS_R9,
     WAVE2_ALWAYS_R10,
+    WAVE2_K5X_PRODUCER,
     WAVE2_PRODUCING,
     DevRow,
     Roster,
@@ -1539,6 +1540,7 @@ class V3Plan:
     stop: str | None
     complete: bool
     always: tuple[str, ...] = ()  # R9 ruling 17: members always in W2 (the screen by size)
+    planner_always: bool = True  # every entity_planner member in W2 (D3); False under R10 ruling 9
 
     @property
     def jobs(self) -> list[tuple[WorldEntry, Roster]]:
@@ -1600,8 +1602,13 @@ def plan_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow], *,
     keep1, keep2 = _wave_split(scope)
     if extra and not scope.guard_worlds():
         raise ValueError("an extra wave-2 list belongs to the screen by size (a registry with guard worlds)")
-    r10_only = tuple(m for m in WAVE2_ALWAYS_R10 if m not in WAVE2_ALWAYS_R9)  # skipped when the roster lacks them
-    base = WAVE2_ALWAYS_R9 + tuple(m for m in r10_only if m in set(roster.member_ids))  # an R9 member is never skipped
+    k5x = tuple(m.id for m in roster.members if m.producing == WAVE2_K5X_PRODUCER)
+    planner_always = not (scope.guard_worlds() and k5x)  # R10 ruling 9 on a roster holding k5_rf5x
+    if planner_always:  # ruling 17 (+ ruling 4's k5_rf5x pair when present); an R9 member is never skipped
+        r10_only = tuple(m for m in WAVE2_ALWAYS_R10 if m not in WAVE2_ALWAYS_R9)
+        base = WAVE2_ALWAYS_R9 + tuple(m for m in r10_only if m in set(roster.member_ids))
+    else:  # ruling 9: both k5_rf5 selection members + every k5_rf5x member; entity_planner not always in
+        base = WAVE2_ALWAYS_R9 + tuple(m for m in k5x if m not in WAVE2_ALWAYS_R9)
     always = (base + tuple(m for m in extra if m not in base)) if scope.guard_worlds() else ()
     scope1 = _sub_registry(scope, keep1)
     scope2 = _sub_registry(scope, keep2)
@@ -1610,28 +1617,28 @@ def plan_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow], *,
     wave1 = _wave(scope1, roster, rows, reserves, episodes_per_world)
     assert wave1 is not None
     if not wave1.complete:
-        return V3Plan(wave1, None, None, (), (), frozenset(), None, False, always)
+        return V3Plan(wave1, None, None, (), (), frozenset(), None, False, always, planner_always)
     final1, hr1 = _headroom(scope1, wave1, rows)
     excluded = {(h.family, h.size) for h in hr1 if not h.passed}
     pending = ({(e.family, e.size) for e in scope2.gate_worlds(DEVELOPMENT)}
                if scope2 is not None else set())
     stop = _size_problem(scope, excluded, pending)
     if stop is not None:
-        return V3Plan(wave1, None, None, hr1, (), frozenset(excluded), stop, True, always)
+        return V3Plan(wave1, None, None, hr1, (), frozenset(excluded), stop, True, always, planner_always)
     admitted1 = [w for w, e in final1.items() if (e.family, e.size) not in excluded]
-    w2 = wave2_members(roster, _dev_rows(_rows_by(rows, admitted1, set(roster.member_ids))), always)
+    w2 = wave2_members(roster, _dev_rows(_rows_by(rows, admitted1, set(roster.member_ids))), always, planner_always)
     if scope2 is None:
-        return V3Plan(wave1, None, w2, hr1, (), frozenset(excluded), None, True, always)
+        return V3Plan(wave1, None, w2, hr1, (), frozenset(excluded), None, True, always, planner_always)
     w2_roster = Roster(name=f"{roster.name}-w2", replicates=roster.replicates,
                        members=tuple(m for m in roster.members if m.id in set(w2)))
     wave2 = _wave(scope2, w2_roster, rows, reserves, episodes_per_world)
     assert wave2 is not None
     if not wave2.complete:
-        return V3Plan(wave1, wave2, w2, hr1, (), frozenset(excluded), None, False, always)
+        return V3Plan(wave1, wave2, w2, hr1, (), frozenset(excluded), None, False, always, planner_always)
     _, hr2 = _headroom(scope2, wave2, rows)
     excluded |= {(h.family, h.size) for h in hr2 if not h.passed}
     stop = _size_problem(scope, excluded)
-    return V3Plan(wave1, wave2, w2, hr1, hr2, frozenset(excluded), stop, True, always)
+    return V3Plan(wave1, wave2, w2, hr1, hr2, frozenset(excluded), stop, True, always, planner_always)
 
 
 def attainability(scope: Registry, worlds: Mapping[str, tuple[WorldEntry, Roster]],
@@ -1850,7 +1857,7 @@ def screen_outcome_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow
     w2_ids = [w for w, (e, ros) in admitted.items() if ros is not plan.wave1.roster]
     pruned = prune_two_wave(
         roster, _dev_rows(_rows_by(rows, w1_ids, set(roster.member_ids))),
-        _dev_rows(_rows_by(rows, w2_ids, set(plan.w2 or ()))), plan.w2 or (), plan.always)
+        _dev_rows(_rows_by(rows, w2_ids, set(plan.w2 or ()))), plan.w2 or (), plan.always, plan.planner_always)
     suffix = "-dry-run" if dry_run else ""
     frozen = replace(freeze_roster(pruned), name=f"roster-v{tag}{suffix}",
                      screened_on=screened_on)

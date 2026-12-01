@@ -1,0 +1,1692 @@
+{
+ "guard_timings": "../experiments/EXP-0153-gate-v3-prescreen-r10/artifacts/guard_timings.jsonl",
+ "partial_delivery": "by_part",
+ "plan": "by-size (R9 ruling 17)",
+ "registry": "f91e15812100b9128a27b600d4666825a09dd1cce407a5ed037b149ff9a46183",
+ "rule": "spend_cutoff",
+ "runs": {
+  "by-size-w2base": {
+   "class": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 7.511359944444443,
+     "ws_loaded": 14.706662416666994,
+     "ws_wide": 16.098013972221946
+    },
+    "compute_vcpu_h": 38.31603633333333,
+    "jobs": 41728,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 39.024733333333266,
+      "busy": 0.9989042635099805,
+      "driver_wall_min": 288.6854999999995,
+      "estimate_vcpu_h": 38.49139999999993,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 57.73709999999989,
+      "stop_wall_min": 433.0282499999992,
+      "vcpu": 8,
+      "wave_walls_min": [
+       108.859751666666,
+       178.82574833333348
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 39.76438755555565,
+      "busy": 0.9970071627953813,
+      "driver_wall_min": 145.11645333333368,
+      "estimate_vcpu_h": 38.69772088888898,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 58.04658133333347,
+      "stop_wall_min": 217.67468000000054,
+      "vcpu": 16,
+      "wave_walls_min": [
+       54.47366000000023,
+       89.64279333333347
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 41.224628444444434,
+      "busy": 0.9937256682332242,
+      "driver_wall_min": 73.29617833333332,
+      "estimate_vcpu_h": 39.0912951111111,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 58.636942666666656,
+      "stop_wall_min": 109.94426749999998,
+      "vcpu": 32,
+      "wave_walls_min": [
+       27.27526666666667,
+       45.02091166666665
+      ]
+     }
+    }
+   },
+   "per_wave": {
+    "wave1": {
+     "class": {
+      "by_family_vcpu_h": {
+       "sparse_wide": 3.8316119166667155,
+       "ws_loaded": 10.673557305555883
+      },
+      "compute_vcpu_h": 14.505169222222221,
+      "jobs": 36480,
+      "shapes": {
+       "ccx33": {
+        "billed_with_setup_vcpu_h": 15.181300222222134,
+        "busy": 0.9993479454168085,
+        "driver_wall_min": 109.859751666666,
+        "estimate_vcpu_h": 14.647966888888801,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 21.9719503333332,
+        "stop_wall_min": 164.789627499999,
+        "vcpu": 8,
+        "wave_walls_min": [
+         108.859751666666
+        ]
+       },
+       "ccx43": {
+        "billed_with_setup_vcpu_h": 15.859642666666728,
+        "busy": 0.9985447018491708,
+        "driver_wall_min": 55.47366000000023,
+        "estimate_vcpu_h": 14.792976000000062,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 22.189464000000093,
+        "stop_wall_min": 83.21049000000035,
+        "vcpu": 16,
+        "wave_walls_min": [
+         54.47366000000023
+        ]
+       },
+       "ccx53": {
+        "billed_with_setup_vcpu_h": 17.213475555555558,
+        "busy": 0.9971375394435494,
+        "driver_wall_min": 28.27526666666667,
+        "estimate_vcpu_h": 15.080142222222225,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 22.62021333333334,
+        "stop_wall_min": 42.41290000000001,
+        "vcpu": 32,
+        "wave_walls_min": [
+         27.27526666666667
+        ]
+       }
+      }
+     },
+     "upper": {
+      "by_family_vcpu_h": {
+       "sparse_wide": 5.08422583333353,
+       "ws_loaded": 15.634712083329688
+      },
+      "compute_vcpu_h": 20.71893791666667,
+      "jobs": 36480,
+      "shapes": {
+       "ccx33": {
+        "billed_with_setup_vcpu_h": 21.395219111110862,
+        "busy": 0.9995361698409333,
+        "driver_wall_min": 156.46414333333146,
+        "estimate_vcpu_h": 20.86188577777753,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 31.292828666666296,
+        "stop_wall_min": 234.6962149999972,
+        "vcpu": 8,
+        "wave_walls_min": [
+         155.46414333333146
+        ]
+       },
+       "ccx43": {
+        "billed_with_setup_vcpu_h": 22.076062666666726,
+        "busy": 0.9988530238097214,
+        "driver_wall_min": 78.78523500000023,
+        "estimate_vcpu_h": 21.00939600000006,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 31.51409400000009,
+        "stop_wall_min": 118.17785250000034,
+        "vcpu": 16,
+        "wave_walls_min": [
+         77.78523500000023
+        ]
+       },
+       "ccx53": {
+        "billed_with_setup_vcpu_h": 23.429072888889124,
+        "busy": 0.9979063936477043,
+        "driver_wall_min": 39.9295116666671,
+        "estimate_vcpu_h": 21.29573955555579,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 31.943609333333686,
+        "stop_wall_min": 59.89426750000066,
+        "vcpu": 32,
+        "wave_walls_min": [
+         38.9295116666671
+        ]
+       }
+      }
+     }
+    },
+    "wave2": {
+     "class": {
+      "by_family_vcpu_h": {
+       "sparse_wide": 3.6797480277777277,
+       "ws_loaded": 4.03310511111111,
+       "ws_wide": 16.098013972221946
+      },
+      "compute_vcpu_h": 23.81086711111111,
+      "jobs": 5248,
+      "shapes": {
+       "ccx33": {
+        "billed_with_setup_vcpu_h": 24.510099777777796,
+        "busy": 0.9986341731977832,
+        "driver_wall_min": 179.82574833333348,
+        "estimate_vcpu_h": 23.97676644444446,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 35.96514966666669,
+        "stop_wall_min": 269.7386225000002,
+        "vcpu": 8,
+        "wave_walls_min": [
+         178.82574833333348
+        ]
+       },
+       "ccx43": {
+        "billed_with_setup_vcpu_h": 25.23807822222226,
+        "busy": 0.9960728391700406,
+        "driver_wall_min": 90.64279333333347,
+        "estimate_vcpu_h": 24.171411555555594,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 36.25711733333339,
+        "stop_wall_min": 135.9641900000002,
+        "vcpu": 16,
+        "wave_walls_min": [
+         89.64279333333347
+        ]
+       },
+       "ccx53": {
+        "billed_with_setup_vcpu_h": 26.677819555555548,
+        "busy": 0.9916586355222263,
+        "driver_wall_min": 46.02091166666665,
+        "estimate_vcpu_h": 24.544486222222215,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 36.81672933333332,
+        "stop_wall_min": 69.03136749999997,
+        "vcpu": 32,
+        "wave_walls_min": [
+         45.02091166666665
+        ]
+       }
+      }
+     },
+     "upper": {
+      "by_family_vcpu_h": {
+       "sparse_wide": 3.8977481388888067,
+       "ws_loaded": 4.705434472222247,
+       "ws_wide": 20.689629555555175
+      },
+      "compute_vcpu_h": 29.292812166666668,
+      "jobs": 5248,
+      "shapes": {
+       "ccx33": {
+        "billed_with_setup_vcpu_h": 30.026888222222134,
+        "busy": 0.9977040572135585,
+        "driver_wall_min": 221.201661666666,
+        "estimate_vcpu_h": 29.493554888888802,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 44.2403323333332,
+        "stop_wall_min": 331.802492499999,
+        "vcpu": 8,
+        "wave_walls_min": [
+         220.201661666666
+        ]
+       },
+       "ccx43": {
+        "billed_with_setup_vcpu_h": 30.735176000000045,
+        "busy": 0.9962917120115178,
+        "driver_wall_min": 111.25691000000016,
+        "estimate_vcpu_h": 29.66850933333338,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 44.50276400000007,
+        "stop_wall_min": 166.88536500000023,
+        "vcpu": 16,
+        "wave_walls_min": [
+         110.25691000000016
+        ]
+       },
+       "ccx53": {
+        "billed_with_setup_vcpu_h": 32.212166222222265,
+        "busy": 0.9914475167896961,
+        "driver_wall_min": 56.39781166666674,
+        "estimate_vcpu_h": 30.07883288888893,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 45.118249333333395,
+        "stop_wall_min": 84.59671750000011,
+        "vcpu": 32,
+        "wave_walls_min": [
+         55.39781166666674
+        ]
+       }
+      }
+     }
+    }
+   },
+   "upper": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 8.981973972222336,
+     "ws_loaded": 20.340146555551936,
+     "ws_wide": 20.689629555555175
+    },
+    "compute_vcpu_h": 50.01175008333333,
+    "jobs": 41728,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 50.75544066666634,
+      "busy": 0.9984622519076563,
+      "driver_wall_min": 376.66580499999753,
+      "estimate_vcpu_h": 50.222107333333,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 75.3331609999995,
+      "stop_wall_min": 564.9987074999964,
+      "vcpu": 8,
+      "wave_walls_min": [
+       155.46414333333146,
+       220.201661666666
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 51.47790533333344,
+      "busy": 0.9973512204537957,
+      "driver_wall_min": 189.0421450000004,
+      "estimate_vcpu_h": 50.411238666666776,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 75.61685800000016,
+      "stop_wall_min": 283.56321750000063,
+      "vcpu": 16,
+      "wave_walls_min": [
+       77.78523500000023,
+       110.25691000000016
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 52.97457244444472,
+      "busy": 0.9941131380870254,
+      "driver_wall_min": 95.32732333333385,
+      "estimate_vcpu_h": 50.841239111111385,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 76.26185866666708,
+      "stop_wall_min": 142.9909850000008,
+      "vcpu": 32,
+      "wave_walls_min": [
+       38.9295116666671,
+       55.39781166666674
+      ]
+     }
+    }
+   },
+   "waves": [
+    [
+     {
+      "gate": 12,
+      "guard": 12,
+      "members": 121,
+      "roster": "roster-v3",
+      "runs_per_world_episode": 285,
+      "world_episodes": 128,
+      "worlds": 24
+     }
+    ],
+    [
+     {
+      "gate": 12,
+      "guard": 12,
+      "members": 17,
+      "roster": "w2-base",
+      "runs_per_world_episode": 41,
+      "world_episodes": 128,
+      "worlds": 24
+     }
+    ]
+   ]
+  },
+  "by-size-w2extra": {
+   "class": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 8.659936611111203,
+     "ws_loaded": 16.282261000000332,
+     "ws_wide": 23.1414608888887
+    },
+    "compute_vcpu_h": 48.083658500000006,
+    "jobs": 43648,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 48.825841555555485,
+      "busy": 0.9984319418041724,
+      "driver_wall_min": 362.19381166666614,
+      "estimate_vcpu_h": 48.29250822222215,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 72.43876233333323,
+      "stop_wall_min": 543.2907174999992,
+      "vcpu": 8,
+      "wave_walls_min": [
+       108.859751666666,
+       252.33406000000014
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 49.54652711111121,
+      "busy": 0.9973132815391795,
+      "driver_wall_min": 181.79947666666703,
+      "estimate_vcpu_h": 48.47986044444454,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 72.71979066666681,
+      "stop_wall_min": 272.69921500000055,
+      "vcpu": 16,
+      "wave_walls_min": [
+       54.47366000000023,
+       126.3258166666668
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 50.94704355555555,
+      "busy": 0.9959255001397027,
+      "driver_wall_min": 91.52570666666665,
+      "estimate_vcpu_h": 48.81371022222222,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 73.22056533333333,
+      "stop_wall_min": 137.28856,
+      "vcpu": 32,
+      "wave_walls_min": [
+       27.27526666666667,
+       63.25043999999999
+      ]
+     }
+    }
+   },
+   "per_wave": {
+    "wave1": {
+     "class": {
+      "by_family_vcpu_h": {
+       "sparse_wide": 3.8316119166667155,
+       "ws_loaded": 10.673557305555883
+      },
+      "compute_vcpu_h": 14.505169222222221,
+      "jobs": 36480,
+      "shapes": {
+       "ccx33": {
+        "billed_with_setup_vcpu_h": 15.181300222222134,
+        "busy": 0.9993479454168085,
+        "driver_wall_min": 109.859751666666,
+        "estimate_vcpu_h": 14.647966888888801,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 21.9719503333332,
+        "stop_wall_min": 164.789627499999,
+        "vcpu": 8,
+        "wave_walls_min": [
+         108.859751666666
+        ]
+       },
+       "ccx43": {
+        "billed_with_setup_vcpu_h": 15.859642666666728,
+        "busy": 0.9985447018491708,
+        "driver_wall_min": 55.47366000000023,
+        "estimate_vcpu_h": 14.792976000000062,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 22.189464000000093,
+        "stop_wall_min": 83.21049000000035,
+        "vcpu": 16,
+        "wave_walls_min": [
+         54.47366000000023
+        ]
+       },
+       "ccx53": {
+        "billed_with_setup_vcpu_h": 17.213475555555558,
+        "busy": 0.9971375394435494,
+        "driver_wall_min": 28.27526666666667,
+        "estimate_vcpu_h": 15.080142222222225,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 22.62021333333334,
+        "stop_wall_min": 42.41290000000001,
+        "vcpu": 32,
+        "wave_walls_min": [
+         27.27526666666667
+        ]
+       }
+      }
+     },
+     "upper": {
+      "by_family_vcpu_h": {
+       "sparse_wide": 5.08422583333353,
+       "ws_loaded": 15.634712083329688
+      },
+      "compute_vcpu_h": 20.71893791666667,
+      "jobs": 36480,
+      "shapes": {
+       "ccx33": {
+        "billed_with_setup_vcpu_h": 21.395219111110862,
+        "busy": 0.9995361698409333,
+        "driver_wall_min": 156.46414333333146,
+        "estimate_vcpu_h": 20.86188577777753,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 31.292828666666296,
+        "stop_wall_min": 234.6962149999972,
+        "vcpu": 8,
+        "wave_walls_min": [
+         155.46414333333146
+        ]
+       },
+       "ccx43": {
+        "billed_with_setup_vcpu_h": 22.076062666666726,
+        "busy": 0.9988530238097214,
+        "driver_wall_min": 78.78523500000023,
+        "estimate_vcpu_h": 21.00939600000006,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 31.51409400000009,
+        "stop_wall_min": 118.17785250000034,
+        "vcpu": 16,
+        "wave_walls_min": [
+         77.78523500000023
+        ]
+       },
+       "ccx53": {
+        "billed_with_setup_vcpu_h": 23.429072888889124,
+        "busy": 0.9979063936477043,
+        "driver_wall_min": 39.9295116666671,
+        "estimate_vcpu_h": 21.29573955555579,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 31.943609333333686,
+        "stop_wall_min": 59.89426750000066,
+        "vcpu": 32,
+        "wave_walls_min": [
+         38.9295116666671
+        ]
+       }
+      }
+     }
+    },
+    "wave2": {
+     "class": {
+      "by_family_vcpu_h": {
+       "sparse_wide": 4.828324694444488,
+       "ws_loaded": 5.608703694444447,
+       "ws_wide": 23.1414608888887
+      },
+      "compute_vcpu_h": 33.57848927777778,
+      "jobs": 7168,
+      "shapes": {
+       "ccx33": {
+        "billed_with_setup_vcpu_h": 34.311208000000015,
+        "busy": 0.9980367675427297,
+        "driver_wall_min": 253.33406000000014,
+        "estimate_vcpu_h": 33.77787466666668,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 50.66681200000002,
+        "stop_wall_min": 380.00109000000026,
+        "vcpu": 8,
+        "wave_walls_min": [
+         252.33406000000014
+        ]
+       },
+       "ccx43": {
+        "billed_with_setup_vcpu_h": 35.020217777777816,
+        "busy": 0.9967822739189354,
+        "driver_wall_min": 127.3258166666668,
+        "estimate_vcpu_h": 33.953551111111146,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 50.930326666666716,
+        "stop_wall_min": 190.98872500000022,
+        "vcpu": 16,
+        "wave_walls_min": [
+         126.3258166666668
+        ]
+       },
+       "ccx53": {
+        "billed_with_setup_vcpu_h": 36.40023466666666,
+        "busy": 0.9954028366574739,
+        "driver_wall_min": 64.25043999999998,
+        "estimate_vcpu_h": 34.26690133333333,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 51.400352,
+        "stop_wall_min": 96.37565999999998,
+        "vcpu": 32,
+        "wave_walls_min": [
+         63.25043999999999
+        ]
+       }
+      }
+     },
+     "upper": {
+      "by_family_vcpu_h": {
+       "sparse_wide": 5.323753555555687,
+       "ws_loaded": 6.4269348888889395,
+       "ws_wide": 28.25900622222153
+      },
+      "compute_vcpu_h": 40.00969466666667,
+      "jobs": 7168,
+      "shapes": {
+       "ccx33": {
+        "billed_with_setup_vcpu_h": 40.68413911111116,
+        "busy": 0.9998056404539636,
+        "driver_wall_min": 301.1310433333337,
+        "estimate_vcpu_h": 40.150805777777826,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 60.226208666666736,
+        "stop_wall_min": 451.69656500000053,
+        "vcpu": 8,
+        "wave_walls_min": [
+         300.1310433333337
+        ]
+       },
+       "ccx43": {
+        "billed_with_setup_vcpu_h": 41.39767733333331,
+        "busy": 0.9986359608600277,
+        "driver_wall_min": 151.24128999999994,
+        "estimate_vcpu_h": 40.33101066666665,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 60.49651599999997,
+        "stop_wall_min": 226.8619349999999,
+        "vcpu": 16,
+        "wave_walls_min": [
+         150.24128999999994
+        ]
+       },
+       "ccx53": {
+        "billed_with_setup_vcpu_h": 42.788092444444516,
+        "busy": 0.9972151759578528,
+        "driver_wall_min": 76.22767333333347,
+        "estimate_vcpu_h": 40.65475911111118,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 60.98213866666677,
+        "stop_wall_min": 114.3415100000002,
+        "vcpu": 32,
+        "wave_walls_min": [
+         75.22767333333347
+        ]
+       }
+      }
+     }
+    }
+   },
+   "upper": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 10.407979388889217,
+     "ws_loaded": 22.06164697221863,
+     "ws_wide": 28.25900622222153
+    },
+    "compute_vcpu_h": 60.72863258333334,
+    "jobs": 43648,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 61.412691555555355,
+      "busy": 0.999713688169931,
+      "driver_wall_min": 456.5951866666652,
+      "estimate_vcpu_h": 60.879358222222024,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 91.31903733333303,
+      "stop_wall_min": 684.8927799999979,
+      "vcpu": 8,
+      "wave_walls_min": [
+       155.46414333333146,
+       300.1310433333337
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 62.140406666666706,
+      "busy": 0.9987100061604668,
+      "driver_wall_min": 229.02652500000016,
+      "estimate_vcpu_h": 61.07374000000004,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 91.61061000000007,
+      "stop_wall_min": 343.5397875000002,
+      "vcpu": 16,
+      "wave_walls_min": [
+       77.78523500000023,
+       150.24128999999994
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 63.550498666666975,
+      "busy": 0.997450892764651,
+      "driver_wall_min": 115.15718500000057,
+      "estimate_vcpu_h": 61.417165333333635,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 92.12574800000046,
+      "stop_wall_min": 172.73577750000086,
+      "vcpu": 32,
+      "wave_walls_min": [
+       38.9295116666671,
+       75.22767333333347
+      ]
+     }
+    }
+   },
+   "waves": [
+    [
+     {
+      "gate": 12,
+      "guard": 12,
+      "members": 121,
+      "roster": "roster-v3",
+      "runs_per_world_episode": 285,
+      "world_episodes": 128,
+      "worlds": 24
+     }
+    ],
+    [
+     {
+      "gate": 12,
+      "guard": 12,
+      "members": 24,
+      "roster": "w2-extra",
+      "runs_per_world_episode": 56,
+      "world_episodes": 128,
+      "worlds": 24
+     }
+    ]
+   ]
+  },
+  "by-size-w2k5all": {
+   "class": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 9.054695916666748,
+     "ws_loaded": 16.38144138888922,
+     "ws_wide": 22.75889649999966
+    },
+    "compute_vcpu_h": 48.19503380555555,
+    "jobs": 43904,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 48.91489644444437,
+      "busy": 0.9988974523528186,
+      "driver_wall_min": 362.8617233333328,
+      "estimate_vcpu_h": 48.38156311111104,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 72.57234466666657,
+      "stop_wall_min": 544.2925849999992,
+      "vcpu": 8,
+      "wave_walls_min": [
+       108.859751666666,
+       253.00197166666678
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 49.64035644444457,
+      "busy": 0.9976817179295422,
+      "driver_wall_min": 182.15133666666713,
+      "estimate_vcpu_h": 48.5736897777779,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 72.86053466666685,
+      "stop_wall_min": 273.2270050000007,
+      "vcpu": 16,
+      "wave_walls_min": [
+       54.47366000000023,
+       126.6776766666669
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 51.10065333333333,
+      "busy": 0.9950664217927044,
+      "driver_wall_min": 91.81372499999999,
+      "estimate_vcpu_h": 48.967319999999994,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 73.45097999999999,
+      "stop_wall_min": 137.7205875,
+      "vcpu": 32,
+      "wave_walls_min": [
+       27.27526666666667,
+       63.53845833333332
+      ]
+     }
+    }
+   },
+   "per_wave": {
+    "wave1": {
+     "class": {
+      "by_family_vcpu_h": {
+       "sparse_wide": 3.8316119166667155,
+       "ws_loaded": 10.673557305555883
+      },
+      "compute_vcpu_h": 14.505169222222221,
+      "jobs": 36480,
+      "shapes": {
+       "ccx33": {
+        "billed_with_setup_vcpu_h": 15.181300222222134,
+        "busy": 0.9993479454168085,
+        "driver_wall_min": 109.859751666666,
+        "estimate_vcpu_h": 14.647966888888801,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 21.9719503333332,
+        "stop_wall_min": 164.789627499999,
+        "vcpu": 8,
+        "wave_walls_min": [
+         108.859751666666
+        ]
+       },
+       "ccx43": {
+        "billed_with_setup_vcpu_h": 15.859642666666728,
+        "busy": 0.9985447018491708,
+        "driver_wall_min": 55.47366000000023,
+        "estimate_vcpu_h": 14.792976000000062,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 22.189464000000093,
+        "stop_wall_min": 83.21049000000035,
+        "vcpu": 16,
+        "wave_walls_min": [
+         54.47366000000023
+        ]
+       },
+       "ccx53": {
+        "billed_with_setup_vcpu_h": 17.213475555555558,
+        "busy": 0.9971375394435494,
+        "driver_wall_min": 28.27526666666667,
+        "estimate_vcpu_h": 15.080142222222225,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 22.62021333333334,
+        "stop_wall_min": 42.41290000000001,
+        "vcpu": 32,
+        "wave_walls_min": [
+         27.27526666666667
+        ]
+       }
+      }
+     },
+     "upper": {
+      "by_family_vcpu_h": {
+       "sparse_wide": 5.08422583333353,
+       "ws_loaded": 15.634712083329688
+      },
+      "compute_vcpu_h": 20.71893791666667,
+      "jobs": 36480,
+      "shapes": {
+       "ccx33": {
+        "billed_with_setup_vcpu_h": 21.395219111110862,
+        "busy": 0.9995361698409333,
+        "driver_wall_min": 156.46414333333146,
+        "estimate_vcpu_h": 20.86188577777753,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 31.292828666666296,
+        "stop_wall_min": 234.6962149999972,
+        "vcpu": 8,
+        "wave_walls_min": [
+         155.46414333333146
+        ]
+       },
+       "ccx43": {
+        "billed_with_setup_vcpu_h": 22.076062666666726,
+        "busy": 0.9988530238097214,
+        "driver_wall_min": 78.78523500000023,
+        "estimate_vcpu_h": 21.00939600000006,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 31.51409400000009,
+        "stop_wall_min": 118.17785250000034,
+        "vcpu": 16,
+        "wave_walls_min": [
+         77.78523500000023
+        ]
+       },
+       "ccx53": {
+        "billed_with_setup_vcpu_h": 23.429072888889124,
+        "busy": 0.9979063936477043,
+        "driver_wall_min": 39.9295116666671,
+        "estimate_vcpu_h": 21.29573955555579,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 31.943609333333686,
+        "stop_wall_min": 59.89426750000066,
+        "vcpu": 32,
+        "wave_walls_min": [
+         38.9295116666671
+        ]
+       }
+      }
+     }
+    },
+    "wave2": {
+     "class": {
+      "by_family_vcpu_h": {
+       "sparse_wide": 5.223084000000033,
+       "ws_loaded": 5.707884083333334,
+       "ws_wide": 22.75889649999966
+      },
+      "compute_vcpu_h": 33.68986458333333,
+      "jobs": 7424,
+      "shapes": {
+       "ccx33": {
+        "billed_with_setup_vcpu_h": 34.4002628888889,
+        "busy": 0.9987036176457197,
+        "driver_wall_min": 254.00197166666678,
+        "estimate_vcpu_h": 33.86692955555557,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 50.80039433333336,
+        "stop_wall_min": 381.00295750000015,
+        "vcpu": 8,
+        "wave_walls_min": [
+         253.00197166666678
+        ]
+       },
+       "ccx43": {
+        "billed_with_setup_vcpu_h": 35.11404711111117,
+        "busy": 0.9973106194545756,
+        "driver_wall_min": 127.6776766666669,
+        "estimate_vcpu_h": 34.04738044444451,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 51.071070666666756,
+        "stop_wall_min": 191.51651500000034,
+        "vcpu": 16,
+        "wave_walls_min": [
+         126.6776766666669
+        ]
+       },
+       "ccx53": {
+        "billed_with_setup_vcpu_h": 36.55384444444444,
+        "busy": 0.9941773494464969,
+        "driver_wall_min": 64.53845833333331,
+        "estimate_vcpu_h": 34.420511111111104,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 51.63076666666666,
+        "stop_wall_min": 96.80768749999997,
+        "vcpu": 32,
+        "wave_walls_min": [
+         63.53845833333332
+        ]
+       }
+      }
+     },
+     "upper": {
+      "by_family_vcpu_h": {
+       "sparse_wide": 5.513887611111266,
+       "ws_loaded": 6.656468277777826,
+       "ws_wide": 29.268256444443672
+      },
+      "compute_vcpu_h": 41.43861233333333,
+      "jobs": 7424,
+      "shapes": {
+       "ccx33": {
+        "billed_with_setup_vcpu_h": 42.15218222222228,
+        "busy": 0.99886940727157,
+        "driver_wall_min": 312.14136666666707,
+        "estimate_vcpu_h": 41.61884888888895,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 62.42827333333342,
+        "stop_wall_min": 468.21205000000066,
+        "vcpu": 8,
+        "wave_walls_min": [
+         311.14136666666707
+        ]
+       },
+       "ccx43": {
+        "billed_with_setup_vcpu_h": 42.88382977777776,
+        "busy": 0.9973072737828611,
+        "driver_wall_min": 156.8143616666666,
+        "estimate_vcpu_h": 41.81716311111109,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 62.72574466666664,
+        "stop_wall_min": 235.2215424999999,
+        "vcpu": 16,
+        "wave_walls_min": [
+         155.8143616666666
+        ]
+       },
+       "ccx53": {
+        "billed_with_setup_vcpu_h": 44.325768000000075,
+        "busy": 0.9947073030155922,
+        "driver_wall_min": 79.11081500000014,
+        "estimate_vcpu_h": 42.19243466666674,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 63.28865200000011,
+        "stop_wall_min": 118.66622250000022,
+        "vcpu": 32,
+        "wave_walls_min": [
+         78.11081500000014
+        ]
+       }
+      }
+     }
+    }
+   },
+   "upper": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 10.598113444444795,
+     "ws_loaded": 22.291180361107514,
+     "ws_wide": 29.268256444443672
+    },
+    "compute_vcpu_h": 62.15755025,
+    "jobs": 43904,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 62.88073466666648,
+      "busy": 0.9990915599667939,
+      "driver_wall_min": 467.60550999999856,
+      "estimate_vcpu_h": 62.34740133333314,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 93.5211019999997,
+      "stop_wall_min": 701.4082649999979,
+      "vcpu": 8,
+      "wave_walls_min": [
+       155.46414333333146,
+       311.14136666666707
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 63.62655911111115,
+      "busy": 0.9978219858406142,
+      "driver_wall_min": 234.59959666666683,
+      "estimate_vcpu_h": 62.559892444444486,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 93.83983866666674,
+      "stop_wall_min": 351.89939500000025,
+      "vcpu": 16,
+      "wave_walls_min": [
+       77.78523500000023,
+       155.8143616666666
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 65.08817422222253,
+      "busy": 0.9957713724661178,
+      "driver_wall_min": 118.04032666666724,
+      "estimate_vcpu_h": 62.954840888889194,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 94.4322613333338,
+      "stop_wall_min": 177.06049000000087,
+      "vcpu": 32,
+      "wave_walls_min": [
+       38.9295116666671,
+       78.11081500000014
+      ]
+     }
+    }
+   },
+   "waves": [
+    [
+     {
+      "gate": 12,
+      "guard": 12,
+      "members": 121,
+      "roster": "roster-v3",
+      "runs_per_world_episode": 285,
+      "world_episodes": 128,
+      "worlds": 24
+     }
+    ],
+    [
+     {
+      "gate": 12,
+      "guard": 12,
+      "members": 26,
+      "roster": "w2-k5all",
+      "runs_per_world_episode": 58,
+      "world_episodes": 128,
+      "worlds": 24
+     }
+    ]
+   ]
+  },
+  "by-size-w2r9": {
+   "class": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 7.178374972222299,
+     "ws_loaded": 14.700535500000333,
+     "ws_wide": 17.21322794444426
+    },
+    "compute_vcpu_h": 39.092138416666664,
+    "jobs": 41728,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 39.82944333333322,
+      "busy": 0.998196291069933,
+      "driver_wall_min": 294.72082499999914,
+      "estimate_vcpu_h": 39.296109999999885,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 58.94416499999983,
+      "stop_wall_min": 442.0812374999987,
+      "vcpu": 8,
+      "wave_walls_min": [
+       108.859751666666,
+       184.86107333333314
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 40.53019955555564,
+      "busy": 0.9973281587114159,
+      "driver_wall_min": 147.98824833333364,
+      "estimate_vcpu_h": 39.46353288888897,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 59.19529933333345,
+      "stop_wall_min": 221.98237250000048,
+      "vcpu": 16,
+      "wave_walls_min": [
+       54.47366000000023,
+       92.5145883333334
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 41.972960888888906,
+      "busy": 0.9945516154653292,
+      "driver_wall_min": 74.6993016666667,
+      "estimate_vcpu_h": 39.83962755555557,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 59.759441333333356,
+      "stop_wall_min": 112.04895250000004,
+      "vcpu": 32,
+      "wave_walls_min": [
+       27.27526666666667,
+       46.424035000000025
+      ]
+     }
+    }
+   },
+   "per_wave": {
+    "wave1": {
+     "class": {
+      "by_family_vcpu_h": {
+       "sparse_wide": 3.8316119166667155,
+       "ws_loaded": 10.673557305555883
+      },
+      "compute_vcpu_h": 14.505169222222221,
+      "jobs": 36480,
+      "shapes": {
+       "ccx33": {
+        "billed_with_setup_vcpu_h": 15.181300222222134,
+        "busy": 0.9993479454168085,
+        "driver_wall_min": 109.859751666666,
+        "estimate_vcpu_h": 14.647966888888801,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 21.9719503333332,
+        "stop_wall_min": 164.789627499999,
+        "vcpu": 8,
+        "wave_walls_min": [
+         108.859751666666
+        ]
+       },
+       "ccx43": {
+        "billed_with_setup_vcpu_h": 15.859642666666728,
+        "busy": 0.9985447018491708,
+        "driver_wall_min": 55.47366000000023,
+        "estimate_vcpu_h": 14.792976000000062,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 22.189464000000093,
+        "stop_wall_min": 83.21049000000035,
+        "vcpu": 16,
+        "wave_walls_min": [
+         54.47366000000023
+        ]
+       },
+       "ccx53": {
+        "billed_with_setup_vcpu_h": 17.213475555555558,
+        "busy": 0.9971375394435494,
+        "driver_wall_min": 28.27526666666667,
+        "estimate_vcpu_h": 15.080142222222225,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 22.62021333333334,
+        "stop_wall_min": 42.41290000000001,
+        "vcpu": 32,
+        "wave_walls_min": [
+         27.27526666666667
+        ]
+       }
+      }
+     },
+     "upper": {
+      "by_family_vcpu_h": {
+       "sparse_wide": 5.08422583333353,
+       "ws_loaded": 15.634712083329688
+      },
+      "compute_vcpu_h": 20.71893791666667,
+      "jobs": 36480,
+      "shapes": {
+       "ccx33": {
+        "billed_with_setup_vcpu_h": 21.395219111110862,
+        "busy": 0.9995361698409333,
+        "driver_wall_min": 156.46414333333146,
+        "estimate_vcpu_h": 20.86188577777753,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 31.292828666666296,
+        "stop_wall_min": 234.6962149999972,
+        "vcpu": 8,
+        "wave_walls_min": [
+         155.46414333333146
+        ]
+       },
+       "ccx43": {
+        "billed_with_setup_vcpu_h": 22.076062666666726,
+        "busy": 0.9988530238097214,
+        "driver_wall_min": 78.78523500000023,
+        "estimate_vcpu_h": 21.00939600000006,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 31.51409400000009,
+        "stop_wall_min": 118.17785250000034,
+        "vcpu": 16,
+        "wave_walls_min": [
+         77.78523500000023
+        ]
+       },
+       "ccx53": {
+        "billed_with_setup_vcpu_h": 23.429072888889124,
+        "busy": 0.9979063936477043,
+        "driver_wall_min": 39.9295116666671,
+        "estimate_vcpu_h": 21.29573955555579,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 31.943609333333686,
+        "stop_wall_min": 59.89426750000066,
+        "vcpu": 32,
+        "wave_walls_min": [
+         38.9295116666671
+        ]
+       }
+      }
+     }
+    },
+    "wave2": {
+     "class": {
+      "by_family_vcpu_h": {
+       "sparse_wide": 3.346763055555584,
+       "ws_loaded": 4.02697819444445,
+       "ws_wide": 17.21322794444426
+      },
+      "compute_vcpu_h": 24.586969194444443,
+      "jobs": 5248,
+      "shapes": {
+       "ccx33": {
+        "billed_with_setup_vcpu_h": 25.314809777777754,
+        "busy": 0.9975181125656859,
+        "driver_wall_min": 185.86107333333314,
+        "estimate_vcpu_h": 24.78147644444442,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 37.172214666666626,
+        "stop_wall_min": 278.7916099999997,
+        "vcpu": 8,
+        "wave_walls_min": [
+         184.86107333333314
+        ]
+       },
+       "ccx43": {
+        "billed_with_setup_vcpu_h": 26.003890222222243,
+        "busy": 0.9966118440365604,
+        "driver_wall_min": 93.5145883333334,
+        "estimate_vcpu_h": 24.937223555555576,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 37.405835333333364,
+        "stop_wall_min": 140.27188250000012,
+        "vcpu": 16,
+        "wave_walls_min": [
+         92.5145883333334
+        ]
+       },
+       "ccx53": {
+        "billed_with_setup_vcpu_h": 27.426152000000013,
+        "busy": 0.993032321287525,
+        "driver_wall_min": 47.424035000000025,
+        "estimate_vcpu_h": 25.29281866666668,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 37.93922800000002,
+        "stop_wall_min": 71.13605250000003,
+        "vcpu": 32,
+        "wave_walls_min": [
+         46.424035000000025
+        ]
+       }
+      }
+     },
+     "upper": {
+      "by_family_vcpu_h": {
+       "sparse_wide": 3.8977481388888067,
+       "ws_loaded": 4.705434472222247,
+       "ws_wide": 20.689629555555175
+      },
+      "compute_vcpu_h": 29.292812166666668,
+      "jobs": 5248,
+      "shapes": {
+       "ccx33": {
+        "billed_with_setup_vcpu_h": 30.026888222222134,
+        "busy": 0.9977040572135585,
+        "driver_wall_min": 221.201661666666,
+        "estimate_vcpu_h": 29.493554888888802,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 44.2403323333332,
+        "stop_wall_min": 331.802492499999,
+        "vcpu": 8,
+        "wave_walls_min": [
+         220.201661666666
+        ]
+       },
+       "ccx43": {
+        "billed_with_setup_vcpu_h": 30.735176000000045,
+        "busy": 0.9962917120115178,
+        "driver_wall_min": 111.25691000000016,
+        "estimate_vcpu_h": 29.66850933333338,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 44.50276400000007,
+        "stop_wall_min": 166.88536500000023,
+        "vcpu": 16,
+        "wave_walls_min": [
+         110.25691000000016
+        ]
+       },
+       "ccx53": {
+        "billed_with_setup_vcpu_h": 32.212166222222265,
+        "busy": 0.9914475167896961,
+        "driver_wall_min": 56.39781166666674,
+        "estimate_vcpu_h": 30.07883288888893,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 45.118249333333395,
+        "stop_wall_min": 84.59671750000011,
+        "vcpu": 32,
+        "wave_walls_min": [
+         55.39781166666674
+        ]
+       }
+      }
+     }
+    }
+   },
+   "upper": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 8.981973972222336,
+     "ws_loaded": 20.340146555551936,
+     "ws_wide": 20.689629555555175
+    },
+    "compute_vcpu_h": 50.01175008333333,
+    "jobs": 41728,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 50.75544066666634,
+      "busy": 0.9984622519076563,
+      "driver_wall_min": 376.66580499999753,
+      "estimate_vcpu_h": 50.222107333333,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 75.3331609999995,
+      "stop_wall_min": 564.9987074999964,
+      "vcpu": 8,
+      "wave_walls_min": [
+       155.46414333333146,
+       220.201661666666
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 51.47790533333344,
+      "busy": 0.9973512204537957,
+      "driver_wall_min": 189.0421450000004,
+      "estimate_vcpu_h": 50.411238666666776,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 75.61685800000016,
+      "stop_wall_min": 283.56321750000063,
+      "vcpu": 16,
+      "wave_walls_min": [
+       77.78523500000023,
+       110.25691000000016
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 52.97457244444472,
+      "busy": 0.9941131380870254,
+      "driver_wall_min": 95.32732333333385,
+      "estimate_vcpu_h": 50.841239111111385,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 76.26185866666708,
+      "stop_wall_min": 142.9909850000008,
+      "vcpu": 32,
+      "wave_walls_min": [
+       38.9295116666671,
+       55.39781166666674
+      ]
+     }
+    }
+   },
+   "waves": [
+    [
+     {
+      "gate": 12,
+      "guard": 12,
+      "members": 121,
+      "roster": "roster-v3",
+      "runs_per_world_episode": 285,
+      "world_episodes": 128,
+      "worlds": 24
+     }
+    ],
+    [
+     {
+      "gate": 12,
+      "guard": 12,
+      "members": 17,
+      "roster": "w2-r9",
+      "runs_per_world_episode": 41,
+      "world_episodes": 128,
+      "worlds": 24
+     }
+    ]
+   ]
+  },
+  "by-size-w2upper": {
+   "class": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 12.545569638888932,
+     "ws_loaded": 20.42464552777811,
+     "ws_wide": 39.18318322222179
+    },
+    "compute_vcpu_h": 72.15339838888889,
+    "jobs": 49024,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 72.86942111111111,
+      "busy": 0.9993164242010529,
+      "driver_wall_min": 542.5206583333332,
+      "estimate_vcpu_h": 72.33608777777776,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 108.50413166666664,
+      "stop_wall_min": 813.7809874999998,
+      "vcpu": 8,
+      "wave_walls_min": [
+       108.859751666666,
+       432.6609066666672
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 73.6082533333334,
+      "busy": 0.9983186199153016,
+      "driver_wall_min": 272.03095000000025,
+      "estimate_vcpu_h": 72.54158666666673,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 108.8123800000001,
+      "stop_wall_min": 408.04642500000034,
+      "vcpu": 16,
+      "wave_walls_min": [
+       54.47366000000023,
+       216.55729000000002
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 75.01466666666671,
+      "busy": 0.9973102005430535,
+      "driver_wall_min": 136.6525000000001,
+      "estimate_vcpu_h": 72.88133333333337,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 109.32200000000006,
+      "stop_wall_min": 204.97875000000013,
+      "vcpu": 32,
+      "wave_walls_min": [
+       27.27526666666667,
+       108.37723333333342
+      ]
+     }
+    }
+   },
+   "per_wave": {
+    "wave1": {
+     "class": {
+      "by_family_vcpu_h": {
+       "sparse_wide": 3.8316119166667155,
+       "ws_loaded": 10.673557305555883
+      },
+      "compute_vcpu_h": 14.505169222222221,
+      "jobs": 36480,
+      "shapes": {
+       "ccx33": {
+        "billed_with_setup_vcpu_h": 15.181300222222134,
+        "busy": 0.9993479454168085,
+        "driver_wall_min": 109.859751666666,
+        "estimate_vcpu_h": 14.647966888888801,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 21.9719503333332,
+        "stop_wall_min": 164.789627499999,
+        "vcpu": 8,
+        "wave_walls_min": [
+         108.859751666666
+        ]
+       },
+       "ccx43": {
+        "billed_with_setup_vcpu_h": 15.859642666666728,
+        "busy": 0.9985447018491708,
+        "driver_wall_min": 55.47366000000023,
+        "estimate_vcpu_h": 14.792976000000062,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 22.189464000000093,
+        "stop_wall_min": 83.21049000000035,
+        "vcpu": 16,
+        "wave_walls_min": [
+         54.47366000000023
+        ]
+       },
+       "ccx53": {
+        "billed_with_setup_vcpu_h": 17.213475555555558,
+        "busy": 0.9971375394435494,
+        "driver_wall_min": 28.27526666666667,
+        "estimate_vcpu_h": 15.080142222222225,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 22.62021333333334,
+        "stop_wall_min": 42.41290000000001,
+        "vcpu": 32,
+        "wave_walls_min": [
+         27.27526666666667
+        ]
+       }
+      }
+     },
+     "upper": {
+      "by_family_vcpu_h": {
+       "sparse_wide": 5.08422583333353,
+       "ws_loaded": 15.634712083329688
+      },
+      "compute_vcpu_h": 20.71893791666667,
+      "jobs": 36480,
+      "shapes": {
+       "ccx33": {
+        "billed_with_setup_vcpu_h": 21.395219111110862,
+        "busy": 0.9995361698409333,
+        "driver_wall_min": 156.46414333333146,
+        "estimate_vcpu_h": 20.86188577777753,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 31.292828666666296,
+        "stop_wall_min": 234.6962149999972,
+        "vcpu": 8,
+        "wave_walls_min": [
+         155.46414333333146
+        ]
+       },
+       "ccx43": {
+        "billed_with_setup_vcpu_h": 22.076062666666726,
+        "busy": 0.9988530238097214,
+        "driver_wall_min": 78.78523500000023,
+        "estimate_vcpu_h": 21.00939600000006,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 31.51409400000009,
+        "stop_wall_min": 118.17785250000034,
+        "vcpu": 16,
+        "wave_walls_min": [
+         77.78523500000023
+        ]
+       },
+       "ccx53": {
+        "billed_with_setup_vcpu_h": 23.429072888889124,
+        "busy": 0.9979063936477043,
+        "driver_wall_min": 39.9295116666671,
+        "estimate_vcpu_h": 21.29573955555579,
+        "longest_job_s": 4.2814,
+        "stop_vcpu_h": 31.943609333333686,
+        "stop_wall_min": 59.89426750000066,
+        "vcpu": 32,
+        "wave_walls_min": [
+         38.9295116666671
+        ]
+       }
+      }
+     }
+    },
+    "wave2": {
+     "class": {
+      "by_family_vcpu_h": {
+       "sparse_wide": 8.713957722222215,
+       "ws_loaded": 9.751088222222226,
+       "ws_wide": 39.18318322222179
+      },
+      "compute_vcpu_h": 57.64822916666667,
+      "jobs": 12544,
+      "shapes": {
+       "ccx33": {
+        "billed_with_setup_vcpu_h": 58.354787555555625,
+        "busy": 0.9993084932979681,
+        "driver_wall_min": 433.6609066666672,
+        "estimate_vcpu_h": 57.82145422222229,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 86.73218133333344,
+        "stop_wall_min": 650.4913600000008,
+        "vcpu": 8,
+        "wave_walls_min": [
+         432.6609066666672
+        ]
+       },
+       "ccx43": {
+        "billed_with_setup_vcpu_h": 59.081944,
+        "busy": 0.9982617503894696,
+        "driver_wall_min": 217.55729000000002,
+        "estimate_vcpu_h": 58.01527733333334,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 87.02291600000001,
+        "stop_wall_min": 326.335935,
+        "vcpu": 16,
+        "wave_walls_min": [
+         216.55729000000002
+        ]
+       },
+       "ccx53": {
+        "billed_with_setup_vcpu_h": 60.46785777777782,
+        "busy": 0.9973536541115484,
+        "driver_wall_min": 109.37723333333342,
+        "estimate_vcpu_h": 58.33452444444449,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 87.50178666666673,
+        "stop_wall_min": 164.06585000000013,
+        "vcpu": 32,
+        "wave_walls_min": [
+         108.37723333333342
+        ]
+       }
+      }
+     },
+     "upper": {
+      "by_family_vcpu_h": {
+       "sparse_wide": 9.31656872222266,
+       "ws_loaded": 11.247136055555098,
+       "ws_wide": 49.45326088888611
+      },
+      "compute_vcpu_h": 70.01696566666666,
+      "jobs": 12544,
+      "shapes": {
+       "ccx33": {
+        "billed_with_setup_vcpu_h": 70.73053555555583,
+        "busy": 0.9993305647694551,
+        "driver_wall_min": 526.4790166666687,
+        "estimate_vcpu_h": 70.19720222222249,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 105.29580333333374,
+        "stop_wall_min": 789.7185250000031,
+        "vcpu": 8,
+        "wave_walls_min": [
+         525.4790166666687
+        ]
+       },
+       "ccx43": {
+        "billed_with_setup_vcpu_h": 71.48511777777773,
+        "busy": 0.9980781846271565,
+        "driver_wall_min": 264.06919166666654,
+        "estimate_vcpu_h": 70.41845111111107,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 105.6276766666666,
+        "stop_wall_min": 396.1037874999998,
+        "vcpu": 16,
+        "wave_walls_min": [
+         263.06919166666654
+        ]
+       },
+       "ccx53": {
+        "billed_with_setup_vcpu_h": 72.95095466666669,
+        "busy": 0.9961965562867571,
+        "driver_wall_min": 132.78304000000006,
+        "estimate_vcpu_h": 70.81762133333336,
+        "longest_job_s": 52.0396,
+        "stop_vcpu_h": 106.22643200000005,
+        "stop_wall_min": 199.17456000000007,
+        "vcpu": 32,
+        "wave_walls_min": [
+         131.78304000000006
+        ]
+       }
+      }
+     }
+    }
+   },
+   "upper": {
+    "by_family_vcpu_h": {
+     "sparse_wide": 14.40079455555619,
+     "ws_loaded": 26.881848138884784,
+     "ws_wide": 49.45326088888611
+    },
+    "compute_vcpu_h": 90.73590358333333,
+    "jobs": 49024,
+    "shapes": {
+     "ccx33": {
+      "billed_with_setup_vcpu_h": 91.45908800000001,
+      "busy": 0.9993775058626035,
+      "driver_wall_min": 681.9431600000001,
+      "estimate_vcpu_h": 90.92575466666668,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 136.38863200000003,
+      "stop_wall_min": 1022.9147400000002,
+      "vcpu": 8,
+      "wave_walls_min": [
+       155.46414333333146,
+       525.4790166666687
+      ]
+     },
+     "ccx43": {
+      "billed_with_setup_vcpu_h": 92.22784711111113,
+      "busy": 0.9982550080543666,
+      "driver_wall_min": 341.85442666666677,
+      "estimate_vcpu_h": 91.16118044444447,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 136.7417706666667,
+      "stop_wall_min": 512.7816400000002,
+      "vcpu": 16,
+      "wave_walls_min": [
+       77.78523500000023,
+       263.06919166666654
+      ]
+     },
+     "ccx53": {
+      "billed_with_setup_vcpu_h": 93.71336088888914,
+      "busy": 0.9965864698159101,
+      "driver_wall_min": 171.71255166666714,
+      "estimate_vcpu_h": 91.58002755555582,
+      "longest_job_s": 52.0396,
+      "stop_vcpu_h": 137.37004133333372,
+      "stop_wall_min": 257.56882750000074,
+      "vcpu": 32,
+      "wave_walls_min": [
+       38.9295116666671,
+       131.78304000000006
+      ]
+     }
+    }
+   },
+   "waves": [
+    [
+     {
+      "gate": 12,
+      "guard": 12,
+      "members": 121,
+      "roster": "roster-v3",
+      "runs_per_world_episode": 285,
+      "world_episodes": 128,
+      "worlds": 24
+     }
+    ],
+    [
+     {
+      "gate": 12,
+      "guard": 12,
+      "members": 46,
+      "roster": "w2-upper",
+      "runs_per_world_episode": 98,
+      "world_episodes": 128,
+      "worlds": 24
+     }
+    ]
+   ]
+  }
+ },
+ "setup_min": 4.0,
+ "stop_factor": 1.5,
+ "timings": "../experiments/EXP-0153-gate-v3-prescreen-r10/artifacts/timing_classes.jsonl"
+}

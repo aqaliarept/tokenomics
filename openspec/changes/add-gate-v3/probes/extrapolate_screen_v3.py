@@ -194,6 +194,12 @@ def by_size(args: argparse.Namespace) -> int:
         w2["extra"] = Roster(name="w2-extra", replicates=draft.replicates, members=tuple(
             m for m in draft.members if m.producing == "entity_planner" or m.id in always
             or m.id in listed) + tuple(x for x in extra if x.id not in listed))
+    if args.wave2_extra:  # R10 ruling 9: W2 = wave-1 winners (modelled as above) + every k5_rf5x member + both k5_rf5
+        # selection members + the pinned list (line 0.99); entity_planner members only through those
+        listed = set(json.loads(Path(args.wave2_extra).read_text())["members"])
+        w2["r9"] = Roster(name="w2-r9", replicates=draft.replicates, members=tuple(
+            m for m in draft.members if m.producing == "entity_planner_buyahead_k5_rf5_ex"
+            or m.id in always[:2] or m.id in listed) + tuple(x for x in extra if x.id not in listed))
     wave1 = [e for e in played if e.size == small]
     wave2 = [e for e in played if e.size != small]
     out: dict = {"plan": "by-size (R9 ruling 17)", "registry": reg.version, "rule": rule, "partial_delivery": partial,

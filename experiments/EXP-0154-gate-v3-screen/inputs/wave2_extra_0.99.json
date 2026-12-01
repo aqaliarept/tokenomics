@@ -1,0 +1,452 @@
+{
+ "approximation": "the saturation stop reads the full-roster argmax member's fill on the first episode at replicate 0; the screen's headroom check reads the W2 argmax over replicate-mean units on every episode",
+ "format": "gate-v3-wave2-extra-v1",
+ "headroom": {
+  "ws_loaded": {
+   "ceiling": 0.95,
+   "median_best_fill": 0.9128810909406757,
+   "saturated": false,
+   "worlds": 5
+  },
+  "ws_wide": {
+   "ceiling": 0.95,
+   "median_best_fill": 0.9021821993520107,
+   "saturated": false,
+   "worlds": 7
+  }
+ },
+ "horizon": 100,
+ "members": [
+  "entity_planner_buyahead_k4/makeable_split",
+  "entity_planner_buyahead_k5_rf5/makeable_split",
+  "entity_planner_buyahead_k5_rf5_ex/blend_0.5",
+  "entity_planner_buyahead_k5_rf5_ex/even_split",
+  "entity_planner_buyahead_k5_rf5_ex/even_split_rotating",
+  "entity_planner_buyahead_k5_rf5_ex/makeable_split",
+  "entity_planner_buyahead_k5_rf5_ex/random",
+  "entity_planner_buyahead_k5_rf5_ex/shock_reactive",
+  "random/makeable_weighted_whole"
+ ],
+ "per_world": {
+  "dev-ws_loaded-42-calm-00": {
+   "best": {
+    "dead": false,
+    "fill": 0.939771167048055,
+    "member": "entity_planner_buyahead_k4/makeable_split",
+    "units": 10267.0
+   },
+   "best_neither": {
+    "dead": false,
+    "fill": 0.939771167048055,
+    "member": "entity_planner_buyahead_k4/makeable_split",
+    "units": 10267.0
+   },
+   "best_random_producer": {
+    "dead": true,
+    "fill": 0.7802567880446222,
+    "member": "random/makeable_weighted_whole",
+    "units": 7414.0
+   },
+   "best_random_router": {
+    "dead": false,
+    "fill": 0.9203661327231121,
+    "member": "entity_planner_buyahead_k5_rf5_ex/random",
+    "units": 10055.0
+   },
+   "episode": 1333570432,
+   "family": "ws_loaded",
+   "reach": [
+    "entity_planner_buyahead_k4/makeable_split",
+    "entity_planner_buyahead_k5_rf5/makeable_split"
+   ],
+   "regime": "calm"
+  },
+  "dev-ws_loaded-42-calm-01": {
+   "best": {
+    "dead": false,
+    "fill": 0.9005370996618262,
+    "member": "entity_planner_buyahead_k5_rf5_ex/even_split",
+    "units": 27162.0
+   },
+   "best_neither": {
+    "dead": false,
+    "fill": 0.9005370996618262,
+    "member": "entity_planner_buyahead_k5_rf5_ex/even_split",
+    "units": 27162.0
+   },
+   "best_random_producer": {
+    "dead": true,
+    "fill": 0.3559114117100988,
+    "member": "random/makeable_split",
+    "units": 10735.0
+   },
+   "best_random_router": {
+    "dead": false,
+    "fill": 0.8536237650023208,
+    "member": "entity_planner_buyahead_k5_rf5_ex/random",
+    "units": 25747.0
+   },
+   "episode": 1068263590,
+   "family": "ws_loaded",
+   "reach": [
+    "entity_planner_buyahead_k5_rf5_ex/blend_0.5",
+    "entity_planner_buyahead_k5_rf5_ex/even_split",
+    "entity_planner_buyahead_k5_rf5_ex/even_split_rotating"
+   ],
+   "regime": "calm"
+  },
+  "dev-ws_loaded-42-calm-02": {
+   "best": {
+    "dead": false,
+    "fill": 0.9257882817490274,
+    "member": "entity_planner_buyahead_k5_rf5_ex/random",
+    "units": 15943.0
+   },
+   "best_neither": {
+    "dead": false,
+    "fill": 0.9038383369142327,
+    "member": "entity_planner_buyahead_k5_rf5/makeable_split",
+    "units": 15565.0
+   },
+   "best_random_producer": {
+    "dead": false,
+    "fill": 0.7173799430927356,
+    "member": "random/makeable_split",
+    "units": 12354.0
+   },
+   "best_random_router": {
+    "dead": false,
+    "fill": 0.9257882817490274,
+    "member": "entity_planner_buyahead_k5_rf5_ex/random",
+    "units": 15943.0
+   },
+   "episode": 104326148,
+   "family": "ws_loaded",
+   "reach": [
+    "entity_planner_buyahead_k5_rf5_ex/random"
+   ],
+   "regime": "calm"
+  },
+  "dev-ws_loaded-42-calm-03": {
+   "best": {
+    "dead": false,
+    "fill": 0.8758348351531856,
+    "member": "entity_planner_buyahead_k5_rf5_ex/random",
+    "units": 33047.0
+   },
+   "best_neither": {
+    "dead": false,
+    "fill": 0.7878193575744726,
+    "member": "entity_planner_buyahead_k5_rf5_ex/makeable_weighted_whole",
+    "units": 29726.0
+   },
+   "best_random_producer": {
+    "dead": false,
+    "fill": 0.3162302554860596,
+    "member": "random/makeable_split",
+    "units": 11932.0
+   },
+   "best_random_router": {
+    "dead": false,
+    "fill": 0.8758348351531856,
+    "member": "entity_planner_buyahead_k5_rf5_ex/random",
+    "units": 33047.0
+   },
+   "episode": 1866362405,
+   "family": "ws_loaded",
+   "reach": [
+    "entity_planner_buyahead_k5_rf5_ex/random"
+   ],
+   "regime": "calm"
+  },
+  "dev-ws_loaded-42-shocked-00": {
+   "best": {
+    "dead": false,
+    "fill": 0.9128810909406757,
+    "member": "entity_planner_buyahead_k5_rf5_ex/random",
+    "units": 21020.0
+   },
+   "best_neither": {
+    "dead": false,
+    "fill": 0.8827412490228438,
+    "member": "entity_planner_buyahead_k5_rf5_ex/makeable_split",
+    "units": 20326.0
+   },
+   "best_random_producer": {
+    "dead": true,
+    "fill": 0.5522022461524241,
+    "member": "random/makeable_split",
+    "units": 11948.0
+   },
+   "best_random_router": {
+    "dead": false,
+    "fill": 0.9128810909406757,
+    "member": "entity_planner_buyahead_k5_rf5_ex/random",
+    "units": 21020.0
+   },
+   "episode": 652186053,
+   "family": "ws_loaded",
+   "reach": [
+    "entity_planner_buyahead_k5_rf5_ex/random"
+   ],
+   "regime": "shocked"
+  },
+  "dev-ws_wide-42-calm-00": {
+   "best": {
+    "dead": false,
+    "fill": 0.9232177894048398,
+    "member": "entity_planner_buyahead_k5_rf5_ex/random",
+    "units": 7058.0
+   },
+   "best_neither": {
+    "dead": false,
+    "fill": 0.9041203400915632,
+    "member": "entity_planner_buyahead_k5_rf5_ex/makeable_weighted_whole",
+    "units": 6912.0
+   },
+   "best_random_producer": {
+    "dead": false,
+    "fill": 0.9191628515369522,
+    "member": "random/makeable_weighted_whole",
+    "units": 7027.0
+   },
+   "best_random_router": {
+    "dead": false,
+    "fill": 0.9232177894048398,
+    "member": "entity_planner_buyahead_k5_rf5_ex/random",
+    "units": 7058.0
+   },
+   "episode": 562200470,
+   "family": "ws_wide",
+   "reach": [
+    "entity_planner_buyahead_k5_rf5_ex/random",
+    "random/makeable_weighted_whole"
+   ],
+   "regime": "calm"
+  },
+  "dev-ws_wide-42-calm-01": {
+   "best": {
+    "dead": false,
+    "fill": 0.9284403669724771,
+    "member": "entity_planner_buyahead_k5_rf5_ex/random",
+    "units": 12144.0
+   },
+   "best_neither": {
+    "dead": false,
+    "fill": 0.9231651376146789,
+    "member": "entity_planner_buyahead_k5_rf5_ex/shock_reactive",
+    "units": 12075.0
+   },
+   "best_random_producer": {
+    "dead": false,
+    "fill": 0.8698776758409786,
+    "member": "random/makeable_split",
+    "units": 11378.0
+   },
+   "best_random_router": {
+    "dead": false,
+    "fill": 0.9284403669724771,
+    "member": "entity_planner_buyahead_k5_rf5_ex/random",
+    "units": 12144.0
+   },
+   "episode": 2140708370,
+   "family": "ws_wide",
+   "reach": [
+    "entity_planner_buyahead_k5_rf5_ex/random",
+    "entity_planner_buyahead_k5_rf5_ex/shock_reactive"
+   ],
+   "regime": "calm"
+  },
+  "dev-ws_wide-42-calm-02": {
+   "best": {
+    "dead": false,
+    "fill": 0.9111570247933884,
+    "member": "random/makeable_weighted_whole",
+    "units": 11466.0
+   },
+   "best_neither": {
+    "dead": false,
+    "fill": 0.8860457724094087,
+    "member": "entity_planner_buyahead_k5_rf5_ex/makeable_weighted_whole",
+    "units": 11150.0
+   },
+   "best_random_producer": {
+    "dead": false,
+    "fill": 0.9111570247933884,
+    "member": "random/makeable_weighted_whole",
+    "units": 11466.0
+   },
+   "best_random_router": {
+    "dead": false,
+    "fill": 0.9094882390336936,
+    "member": "entity_planner_buyahead_k5_rf5_ex/random",
+    "units": 11445.0
+   },
+   "episode": 176030208,
+   "family": "ws_wide",
+   "reach": [
+    "entity_planner_buyahead_k5_rf5_ex/random",
+    "random/makeable_weighted_whole"
+   ],
+   "regime": "calm"
+  },
+  "dev-ws_wide-42-calm-03": {
+   "best": {
+    "dead": false,
+    "fill": 0.8918982330082851,
+    "member": "entity_planner_buyahead_k5_rf5_ex/makeable_split",
+    "units": 60823.0
+   },
+   "best_neither": {
+    "dead": false,
+    "fill": 0.8918982330082851,
+    "member": "entity_planner_buyahead_k5_rf5_ex/makeable_split",
+    "units": 60823.0
+   },
+   "best_random_producer": {
+    "dead": false,
+    "fill": 0.4208666324510595,
+    "member": "random/makeable_split",
+    "units": 28701.0
+   },
+   "best_random_router": {
+    "dead": false,
+    "fill": 0.8714128601803651,
+    "member": "entity_planner_buyahead_k5_rf5_ex/random",
+    "units": 59426.0
+   },
+   "episode": 893604058,
+   "family": "ws_wide",
+   "reach": [
+    "entity_planner_buyahead_k5_rf5_ex/blend_0.5",
+    "entity_planner_buyahead_k5_rf5_ex/makeable_split",
+    "entity_planner_buyahead_k5_rf5_ex/shock_reactive"
+   ],
+   "regime": "calm"
+  },
+  "dev-ws_wide-42-shocked-00": {
+   "best": {
+    "dead": false,
+    "fill": 0.8452088452088452,
+    "member": "entity_planner_buyahead_k5_rf5_ex/random",
+    "units": 23392.0
+   },
+   "best_neither": {
+    "dead": false,
+    "fill": 0.7911186587657176,
+    "member": "entity_planner_buyahead_k5_rf5_ex/makeable_weighted_whole",
+    "units": 21895.0
+   },
+   "best_random_producer": {
+    "dead": false,
+    "fill": 0.7322951293539529,
+    "member": "random/makeable_weighted_whole",
+    "units": 20267.0
+   },
+   "best_random_router": {
+    "dead": false,
+    "fill": 0.8452088452088452,
+    "member": "entity_planner_buyahead_k5_rf5_ex/random",
+    "units": 23392.0
+   },
+   "episode": 651042477,
+   "family": "ws_wide",
+   "reach": [
+    "entity_planner_buyahead_k5_rf5_ex/random"
+   ],
+   "regime": "shocked"
+  },
+  "dev-ws_wide-42-shocked-01": {
+   "best": {
+    "dead": false,
+    "fill": 0.8709347514829209,
+    "member": "entity_planner_buyahead_k5_rf5_ex/random",
+    "units": 34064.0
+   },
+   "best_neither": {
+    "dead": false,
+    "fill": 0.8465432603804459,
+    "member": "entity_planner_buyahead_k5_rf5_ex/shock_reactive",
+    "units": 33110.0
+   },
+   "best_random_producer": {
+    "dead": false,
+    "fill": 0.7725506238494579,
+    "member": "random/makeable_split",
+    "units": 30216.0
+   },
+   "best_random_router": {
+    "dead": false,
+    "fill": 0.8709347514829209,
+    "member": "entity_planner_buyahead_k5_rf5_ex/random",
+    "units": 34064.0
+   },
+   "episode": 1866739389,
+   "family": "ws_wide",
+   "reach": [
+    "entity_planner_buyahead_k5_rf5_ex/random"
+   ],
+   "regime": "shocked"
+  },
+  "dev-ws_wide-42-shocked-02": {
+   "best": {
+    "dead": false,
+    "fill": 0.9021821993520107,
+    "member": "entity_planner_buyahead_k5_rf5_ex/random",
+    "units": 18935.0
+   },
+   "best_neither": {
+    "dead": false,
+    "fill": 0.8651610444063275,
+    "member": "entity_planner_buyahead_k5_rf5_ex/makeable_weighted_whole",
+    "units": 18158.0
+   },
+   "best_random_producer": {
+    "dead": false,
+    "fill": 0.7006861063464837,
+    "member": "random/makeable_weighted_whole",
+    "units": 14706.0
+   },
+   "best_random_router": {
+    "dead": false,
+    "fill": 0.9021821993520107,
+    "member": "entity_planner_buyahead_k5_rf5_ex/random",
+    "units": 18935.0
+   },
+   "episode": 369451921,
+   "family": "ws_wide",
+   "reach": [
+    "entity_planner_buyahead_k5_rf5_ex/random"
+   ],
+   "regime": "shocked"
+  }
+ },
+ "registry_version": "f91e15812100b9128a27b600d4666825a09dd1cce407a5ed037b149ff9a46183",
+ "roster_version": "142f6375aca54534fda14425c14ce1a308e3a67e48f28876dbe0611216278435",
+ "row_files": [
+  {
+   "name": "membership_probe.jsonl",
+   "sha256": "6dc2d0dd14c83bace00c201c190613d9be91cb5e5e2c4da3d599a46092d60bb8"
+  }
+ ],
+ "rows_used_sha256": "5120165a7a4b843b04dcc791a218be485973d6c8371c7c3980df4b1e057343bd",
+ "rule": "W2 = ruling 17's set + every draft roster member whose units reach `threshold` x the best member's units on at least one 42-producer development gate world (first episode, replicate 0; add-gate-v3 R9 ruling 18)",
+ "saturated": [],
+ "size": 42,
+ "threshold": 0.99,
+ "worlds": [
+  "dev-ws_loaded-42-calm-00",
+  "dev-ws_loaded-42-calm-01",
+  "dev-ws_loaded-42-calm-02",
+  "dev-ws_loaded-42-calm-03",
+  "dev-ws_loaded-42-shocked-00",
+  "dev-ws_wide-42-calm-00",
+  "dev-ws_wide-42-calm-01",
+  "dev-ws_wide-42-calm-02",
+  "dev-ws_wide-42-calm-03",
+  "dev-ws_wide-42-shocked-00",
+  "dev-ws_wide-42-shocked-01",
+  "dev-ws_wide-42-shocked-02"
+ ],
+ "zero_best_worlds": []
+}
