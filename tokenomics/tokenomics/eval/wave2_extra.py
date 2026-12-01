@@ -37,6 +37,14 @@ SIZE = 42
 THRESHOLDS = (0.93, 0.95, 0.99)  # ruling 18: 0.93, else 0.95 (estimate above 40); R10 ruling 9: 0.99
 RULE = ("W2 = ruling 17's set + every draft roster member whose units reach `threshold` x the best member's units on "
         "at least one 42-producer development gate world (first episode, replicate 0; add-gate-v3 R9 ruling 18)")
+RULE_R9 = ("W2 = the wave-1 argmax winners + every k5_rf5x member + both k5_rf5 selection members + every draft roster "
+           "member whose units reach `threshold` x the best member's units on at least one 42-producer development gate "
+           "world (first episode, replicate 0; add-gate-v3 R10 ruling 9; entity_planner members only through these)")
+
+
+def rule_text(threshold: float) -> str:
+    """The rule the list records: ruling 9's W2 at its line 0.99, ruling 17 / 18's otherwise."""
+    return RULE_R9 if threshold == 0.99 else RULE
 RANDOM = "random"
 # 15.5 review 4: what the saturation stop reads is an approximation of the screen's headroom check
 APPROXIMATION = ("the saturation stop reads the full-roster argmax member's fill on the first episode at replicate 0; "
@@ -131,7 +139,7 @@ def derive(rows: dict[tuple[str, str], dict], registry: Registry, roster: Roster
     headroom = {f: {"worlds": len(v), "median_best_fill": median(v), "ceiling": registry.saturation_ceiling,
                     "saturated": median(v) >= registry.saturation_ceiling} for f, v in sorted(fams.items())}
     used = [[w, m, rows[(w, m)]["units"]] for w in sorted(per_world) for m in roster.member_ids]
-    return {"format": FORMAT, "rule": RULE, "threshold": threshold, "size": SIZE, "horizon": horizon,
+    return {"format": FORMAT, "rule": rule_text(threshold), "threshold": threshold, "size": SIZE, "horizon": horizon,
             "registry_version": registry.version, "roster_version": roster.version,
             "row_files": [{"name": n, "sha256": s} for n, s in row_files],
             "rows_used_sha256": sha256_bytes(json.dumps(used, separators=(",", ":")).encode()),

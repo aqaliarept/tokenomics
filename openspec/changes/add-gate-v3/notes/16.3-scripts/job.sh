@@ -22,10 +22,14 @@ bash $S/suite.sh $N
 cp /var/log/suite/* $RDIR/suite/
 python3 $S/suite_counts.py $RDIR/suite > $RDIR/suite_counts.txt
 stamp SUITE_END
-python3 - $RDIR/suite_counts.txt <<'PY' || finish 4 suite
+# 16.3 review 1: the counts gate. WANT = passed / skipped / deselected expected at the run commit: `pytest --collect-only`
+# on the research VM (the same lock) collects 3,866 of 3,867 (1 deselected); the last full run's 4 skips stand.
+WANT="3862 4 1"
+python3 - $RDIR/suite_counts.txt $WANT <<'PY' || finish 4 suite
 import ast, sys
 lines = open(sys.argv[1]).read().splitlines(); t = ast.literal_eval(lines[0])
-sys.exit(0 if not (t["failed"] or t["error"] or t["errors"]) and not any(l.startswith("BAD") for l in lines) else 1)
+ok = (t["passed"], t["skipped"], t["deselected"]) == tuple(int(x) for x in sys.argv[2:5]) and not (t["failed"] or t["error"] or t["errors"]) and not any(l.startswith("BAD") for l in lines)
+sys.exit(0 if ok else 1)
 PY
 cd $W/tokenomics
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1

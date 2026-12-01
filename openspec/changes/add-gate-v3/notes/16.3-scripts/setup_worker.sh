@@ -22,7 +22,7 @@ echo "tree equal pre-install ($(wc -l < $SP/manifest) files)"
 $SSH $R "cd $W && git rev-parse HEAD && git rev-parse --short=8 HEAD | grep -qx $C && git cat-file -e da4ed46e && echo history-ok" </dev/null | tr '\n' ' '; echo
 HC="cd $W && sha256sum openspec/changes/add-gate-v3/drafts/roster_v3_draft.json experiments/EXP-0153-gate-v3-prescreen-r10/artifacts/worlds_v3_draft.json experiments/EXP-0154-gate-v3-screen/inputs/wave2_extra_0.99.json"
 $SSH $R "$HC" </dev/null > $SP/hashes.worker
-for h in f74b310a46a18add9e4296b3cc0202796bd644eeae9800659d30a119bd1439d6 289ede5c8b38cb7c0d0d79497bfc5237f20ed46307b9e9a0cd01dc7d71dad092 8ce6979837f2e72448be4336bae9526131b8cbb2f7c7117adb8d7092a21c7092; do grep -q "^$h " $SP/hashes.worker || { echo "hash missing $h"; exit 8; }; done
+for h in f74b310a46a18add9e4296b3cc0202796bd644eeae9800659d30a119bd1439d6 289ede5c8b38cb7c0d0d79497bfc5237f20ed46307b9e9a0cd01dc7d71dad092 386bc1c42e7be2239f78267304d47fbbdc61aa51642056b3d70667e4af373c99; do grep -q "^$h " $SP/hashes.worker || { echo "hash missing $h"; exit 8; }; done
 echo "hashes ok (121-member roster draft, EXP-0153 v3 draft, the 0.99 list)"
 $SSH $R "cd $W && export PATH=/usr/local/bin:\$PATH && rm -rf .venv && bash scripts/env/install.sh $W/.venv > /var/log/install.log 2>&1 && cd tokenomics && ../.venv/bin/python -c 'import duckdb; c=duckdb.connect(); c.execute(\"INSTALL httpfs\"); c.execute(\"INSTALL aws\"); print(\"duckdb\", duckdb.__version__, \"httpfs+aws installed\")'" </dev/null || { echo install failed; exit 9; }
 $SSH $R "$MAN" </dev/null > $SP/manifest.worker.post; cmp -s $SP/manifest $SP/manifest.worker.post || { echo "manifest differs post-install"; diff $SP/manifest $SP/manifest.worker.post | head; exit 8; }

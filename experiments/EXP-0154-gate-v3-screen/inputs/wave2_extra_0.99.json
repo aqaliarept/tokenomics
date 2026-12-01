@@ -430,7 +430,7 @@
   }
  ],
  "rows_used_sha256": "5120165a7a4b843b04dcc791a218be485973d6c8371c7c3980df4b1e057343bd",
- "rule": "W2 = ruling 17's set + every draft roster member whose units reach `threshold` x the best member's units on at least one 42-producer development gate world (first episode, replicate 0; add-gate-v3 R9 ruling 18)",
+ "rule": "W2 = the wave-1 argmax winners + every k5_rf5x member + both k5_rf5 selection members + every draft roster member whose units reach `threshold` x the best member's units on at least one 42-producer development gate world (first episode, replicate 0; add-gate-v3 R10 ruling 9; entity_planner members only through these)",
  "saturated": [],
  "size": 42,
  "threshold": 0.99,

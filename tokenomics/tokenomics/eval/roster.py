@@ -580,9 +580,11 @@ def _check_wave_rows(rows: Collection[DevRow], members: set[str], what: str
 def wave2_members(roster: Roster, wave1_rows: Collection[DevRow],
                   always: Collection[str] = (), planner_always: bool = True) -> tuple[str, ...]:
     """W2 (add-gate-v3 D3 step 2): the members that are the per-episode argmax on at least one
-    wave-1 episode (every tied member counts), plus every `entity_planner` member, plus `always` (R9 ruling 17: both
-    `k5_rf5` selection members under the screen by size), in roster order. `wave1_rows` must already exclude excluded
-    family x size episodes."""
+    wave-1 episode (every tied member counts), plus every `entity_planner` member when `planner_always` (D3, R9 ruling
+    17; off under R10 ruling 9, where `entity_planner` members enter only as winners or through `always`), plus
+    `always` (R9 ruling 17: both `k5_rf5` selection members under the screen by size; R10 ruling 9: also every
+    `k5_rf5x` member and the pinned list), in roster order. `wave1_rows` must already exclude excluded family x size
+    episodes."""
     _check_wave_rows(wave1_rows, set(roster.member_ids), "wave 1")
     missing = sorted(set(always) - set(roster.member_ids))
     if missing:
