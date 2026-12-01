@@ -57,7 +57,7 @@ def test_the_keep_rule_and_the_fill_order(tmp_path: Path) -> None:
     doc = _run(tmp_path / "a", lambda w, k, m: by_k(k) if m == "makeable_split" else (by_k(k)[0] - 0.2, False))
     c, = doc["cells"]
     assert [x["candidate"] for x in c["gates"]] == [3, 4] and [x["candidate"] for x in c["reserves"]] == [5, 6]
-    assert c["decided"] == {"kept": 4, "line": 1, "floor": 1, "death": 1} and c["candidates_used"] == 7
+    assert c["decided"] == {"kept": 4, "line": 1, "fill_floor": 1, "death": 1} and c["candidates_used"] == 7
     assert c["gates"][0]["best_fill"] == pytest.approx(0.9) and c["short_gates"] == c["short_reserves"] == 0
     assert c["gates"][0]["choice"] == "sparse_f4"  # candidate 3 is odd: ws_loaded alternates by candidate index
 
@@ -81,7 +81,7 @@ def test_a_cell_is_left_short_after_four_times_its_count(tmp_path: Path) -> None
 
     c, = _run(tmp_path / "s", fill)["cells"]
     assert len(played) == 16 and c["candidates_used"] == 16 and c["budget"] == 16
-    assert (c["short_gates"], c["short_reserves"]) == (2, 2) and c["decided"]["floor"] == 16
+    assert (c["short_gates"], c["short_reserves"]) == (2, 2) and c["decided"]["fill_floor"] == 16
 
 
 def test_a_family_shortfall_at_42_passes_to_the_other_family(tmp_path: Path) -> None:
@@ -221,7 +221,7 @@ def test_a_short_calm_cell_trims_the_shocked_gates_and_the_draft_builds(tmp_path
     assert calm["gates"] == [] and calm["short"] and doc["short"] == [
         {"split": "development", "size": 12, "regime": "calm", "kept": 0, "count": 2}]
     assert shocked["gates"] == [] and shocked["trimmed"] == 1 and len(shocked["reserves"]) == 3
-    assert [r["candidate"] for r in shocked["reserves"]] == [0, 1, 2] and shocked["short_gates"] == 0
+    assert [r["candidate"] for r in shocked["reserves"]] == [0, 1, 2] and shocked["short_gates"] == 1
     assert any("SHORT" in s for s in json.loads((out / "spec.json").read_text())["result"]["short"])
     p.write_draft(out / p.SELECTION_FILE, tmp_path / "d.json", allow_dry_run=True)
     reg = load_registry(tmp_path / "d.json")
@@ -242,3 +242,44 @@ def test_one_calm_world_keeps_the_ratio_without_a_short_flag(tmp_path: Path) -> 
 def test_a_full_selection_trims_nothing(tmp_path: Path) -> None:
     doc = _run(tmp_path / "f", lambda w, k, m: (0.8, False), regimes=["calm", "shocked"])
     assert all(c["trimmed"] == 0 and not c["short"] for c in doc["cells"]) and doc["short"] == []
+
+
+def test_a_draft_refuses_an_episode_seed_that_is_a_selection_seed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review finding 2: no registry episode seed (guard or R9 world) may equal a pre-screen selection seed."""
+    from tokenomics.eval import registry as reg_mod
+
+    _run(tmp_path / "x", lambda w, k, m: BY_K.get(k, (0.8, False)))
+    p.write_draft(tmp_path / "x" / p.SELECTION_FILE, tmp_path / "ok.json", allow_dry_run=True)
+    guard_seed = next(e.episode_seeds[0] for e in load_registry(tmp_path / "ok.json").guard_worlds())
+    assert guard_seed not in reg_mod.r9_selection_seeds()
+    monkeypatch.setattr(reg_mod, "r9_selection_seeds", lambda: frozenset({guard_seed}))
+    with pytest.raises(ValueError, match="equal pre-screen selection seeds"):
+        p.write_draft(tmp_path / "x" / p.SELECTION_FILE, tmp_path / "bad.json", allow_dry_run=True)
+
+
+def test_a_draft_without_a_lock_is_refused_clearly(tmp_path: Path) -> None:
+    """Review finding 5: a missing lock is a refusal (exit 2), not a traceback."""
+    _run(tmp_path / "x", lambda w, k, m: BY_K.get(k, (0.8, False)))
+    (tmp_path / "x" / p.LOCK_FILE).unlink()
+    with pytest.raises(ValueError, match="no locked selection"):
+        p.write_draft(tmp_path / "x" / p.SELECTION_FILE, tmp_path / "d.json", allow_dry_run=True)
+    assert p.main(["--mode", "draft", "--selection", str(tmp_path / "x" / p.SELECTION_FILE), "--out",
+                   str(tmp_path / "d.json"), "--allow-dry-run-selection"]) == 2
+
+
+def test_reuse_rows_is_refused_on_a_registry_with_guard_worlds(tmp_path: Path) -> None:
+    """Review finding 4: under R9 the v2 worlds are guard worlds; reuse would match nothing, so it is refused."""
+    from dataclasses import replace
+
+    from tokenomics.eval.gate_cli import _refuse_reuse_under_rules
+    from tokenomics.eval.registry import Registry
+
+    _run(tmp_path / "x", lambda w, k, m: BY_K.get(k, (0.8, False)))
+    p.write_draft(tmp_path / "x" / p.SELECTION_FILE, tmp_path / "d.json", allow_dry_run=True)
+    reg = load_registry(tmp_path / "d.json")
+    bare = Registry(name=reg.name, seed_ranges=reg.seed_ranges, saturation_ceiling=reg.saturation_ceiling,
+                    shock_profiles=reg.shock_profiles, entries=tuple(
+                        replace(e, fund_mechanism=None, partial_delivery=None) for e in reg.entries
+                        if e.region is None))
+    with pytest.raises(ValueError, match="has guard worlds"):
+        _refuse_reuse_under_rules(bare)

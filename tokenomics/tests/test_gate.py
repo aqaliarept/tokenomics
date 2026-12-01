@@ -818,3 +818,42 @@ def test_guard_worlds_need_a_no_regression_margin() -> None:
     assert "guards" not in compute_report(rows, ROSTER_AB, Z_PARAMS, REG, SMALL, world_family=WORLD_FAMILY).to_dict()
     with pytest.raises(ValueError, match="per-family"):
         SideEffectParams(x=0.5, y=0.25, version="v", no_regression_margin=0.98)
+
+
+def test_an_empty_guard_cell_fails_and_is_never_skipped() -> None:
+    """Review finding 3: a registered guard world whose hindsight baseline is 0 leaves its cell empty; the cell is a
+    failure row, not skipped."""
+    rows = [_counted("calm-1", 1, A, 0, 0), _counted("calm-1", 1, B, 0, 0), _counted("calm-1", 1, CANDIDATE, 0, 0),
+            _counted("calm-w", 1, A, 10, 10), _counted("calm-w", 1, B, 8, 10), _counted("calm-w", 1, CANDIDATE, 12, 10)]
+    rep = compute_report(rows, ROSTER_AB, G_PARAMS, REG, SMALL, world_family=WORLD_FAMILY, guard_worlds={"calm-1"})
+    f, = rep.clause("no_regression").failures
+    assert f.value is None and "none of 1" in f.detail and (f.size, f.regime) == (12, CALM)
+    g, = rep.guards
+    assert g.worlds == () and g.mean_ratio is None and not g.passed and g.pooled_ratio is None
+
+
+def test_the_pooled_ratio_is_reported_and_never_decides() -> None:
+    """R9 ruling 12: two guard worlds at 1.0 (100 / 100) and 0.9 (9 / 10): the deciding equal-weight mean 0.95 < 0.98
+    fails while the pooled ratio 109 / 110 = 0.991 would pass; the verdict follows the deciding ratio only. Swapped
+    the other way (pooled below G, mean above), the clause passes."""
+    w = {"calm-1": SW, "shock-1": SW, "calm-w": WL}
+
+    def rows_for(a1: float, c1: float, a2: float, c2: float) -> list[EpisodeRow]:
+        return [_counted("calm-1", 1, A, a1, 10), _counted("calm-1", 1, B, 0.5, 10),
+                _counted("calm-1", 1, CANDIDATE, c1, 10),
+                _counted("shock-1", 1, A, a2, 10, regime=CALM), _counted("shock-1", 1, B, 0.5, 10, regime=CALM),
+                _counted("shock-1", 1, CANDIDATE, c2, 10, regime=CALM),
+                _counted("calm-w", 1, A, 10, 10), _counted("calm-w", 1, B, 8, 10),
+                _counted("calm-w", 1, CANDIDATE, 12, 10)]
+
+    rep = compute_report(rows_for(100, 100, 10, 9), ROSTER_AB, G_PARAMS, REG, SMALL, world_family=w,
+                         guard_worlds={"calm-1", "shock-1"})
+    g, = rep.guards
+    assert g.mean_ratio == pytest.approx(0.95) and g.pooled_ratio == pytest.approx(109 / 110) and not g.passed
+    assert not rep.clause("no_regression").passed and rep.to_dict()["guards"][0]["pooled_ratio"] == pytest.approx(
+        109 / 110)
+    rep = compute_report(rows_for(100, 90, 1, 1.1), ROSTER_AB, G_PARAMS, REG, SMALL, world_family=w,
+                         guard_worlds={"calm-1", "shock-1"})
+    g, = rep.guards  # mean (0.9 + 1.1) / 2 = 1.0 passes; pooled 91.1 / 101 = 0.902 would fail
+    assert g.mean_ratio == pytest.approx(1.0) and g.pooled_ratio == pytest.approx(91.1 / 101)
+    assert rep.clause("no_regression").passed

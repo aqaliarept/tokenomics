@@ -13,7 +13,7 @@ any registry episode is played:
   registry episode seed), under v3's rules (`spend_cutoff`, `by_part`, TTL 2), through the gate's own job runner.
 - **Keep rule.** Both members survive (no death in any episode or replicate) and the better member's world fill
   (the larger of the two means over the 3 episodes of fulfilled / ordered units, replicate means) is at least the
-  floor 0.50 and below the cell's line: 0.93 calm, 0.88 shocked (R9 point 3, ruling 2).
+  0.50 fill floor and below the cell's line: 0.93 calm, 0.88 shocked (R9 point 3, ruling 2).
 - **Filling.** Kept candidates fill their cell in draw order: the gates first, then `R9_RESERVES` reserves. At most
   4 × (gates + reserves) candidates are played per (split, family, size, regime) (ruling 4). At 42 each family takes
   half a cell; a family's gate shortfall passes to the other family, which goes on within 4 × its enlarged count
@@ -80,7 +80,7 @@ K5 = "entity_planner_buyahead_k5_rf5"
 MEMBERS = ((K5, "makeable_split"), (K5, "makeable_weighted_whole"))  # R9 point 3, the director: keep both
 REPLICATES = 2  # ruling 7
 LINES = {CALM: 0.93, SHOCKED: 0.88}  # R9 point 3
-FLOOR = 0.50  # ruling 2
+FLOOR = 0.50  # ruling 2: the 0.50 fill floor
 BUDGET_FACTOR = 4  # ruling 4
 MIN_BATCH = 4  # candidates a cell plays per wave at least (wall time only; the selection is the same)
 SIZES = (12, 42)
@@ -88,7 +88,7 @@ FORMAT = "gate-v3-selection-v1"
 RESERVED_SOURCE = "gate_v3_prescreen"
 SELECTION_FILE, LOCK_FILE, CANDIDATES_FILE = "selection.json", "selection_lock.json", "candidates.csv"
 DRIVER = "tokenomics.eval.prescreen"
-KEEP, LINE, FLOOR_DROP, DEATH = "kept", "line", "floor", "death"
+KEEP, LINE, FLOOR_DROP, DEATH = "kept", "line", "fill_floor", "death"  # decision labels (fill_floor: below 0.50)
 
 
 def selection_roster() -> Roster:
@@ -340,6 +340,7 @@ def trim_to_ratio(cells: list[dict]) -> list[dict]:
             c = max(shocked, key=lambda c: (len(c["gates"]), -REGION_FAMILIES.index(c["family"])))
             c["reserves"].insert(c["trimmed"], c["gates"].pop())
             c["trimmed"] += 1
+            c["short_gates"] += 1  # review finding 7: short_gates counts every missing gate; `trimmed` names why
         for c in shocked:  # the trimmed worlds in draw order, ahead of the cell's other reserves
             c["reserves"][:c["trimmed"]] = sorted(c["reserves"][:c["trimmed"]], key=lambda x: x["index"])
         if calm and 2 * n_calm < count:
@@ -394,7 +395,7 @@ def run(out: Path, *, workers: int, horizon: int = 100, source_commit: str | Non
     source = source_fingerprint(source_commit or None)
     pins = {"driver": DRIVER, "format": FORMAT, "horizon": horizon, "dry_run": dry_run, "splits": list(splits),
             "sizes": list(sizes), "families": list(families or []), "regimes": list(regimes), "scale": scale,
-            "pool": R9_POOL, "lines": LINES, "floor": FLOOR, "budget_factor": BUDGET_FACTOR,
+            "pool": R9_POOL, "lines": LINES, "fill_floor": FLOOR, "budget_factor": BUDGET_FACTOR,
             "reserves": R9_RESERVES, "replicates": REPLICATES, "members": [f"{p}/{o}" for p, o in MEMBERS],
             "selection_episodes": R9_SELECTION_EPISODES, "rho_max": R9_RHO_MAX,
             "fund_mechanism": V3_FUND_MECHANISM, "partial_delivery": V3_PARTIAL_DELIVERY,
@@ -456,8 +457,10 @@ def run(out: Path, *, workers: int, horizon: int = 100, source_commit: str | Non
         locked = json.loads(lock.read_text())["selection_sha256"]
         if locked != digest:
             raise ValueError(f"{lock} locks selection {locked}, the rows give {digest}: refusing to overwrite")
-    else:
-        (out / SELECTION_FILE).write_bytes(text)
+    else:  # review finding 5: the selection lands atomically, then its lock
+        sel_tmp = out / (SELECTION_FILE + ".tmp")
+        sel_tmp.write_bytes(text)
+        sel_tmp.replace(out / SELECTION_FILE)
         tmp = lock.with_suffix(".tmp")
         tmp.write_text(json.dumps({"format": FORMAT, "selection_sha256": digest, "dry_run": dry_run,
                                    "locked_at": datetime.now(timezone.utc).isoformat()}, indent=1) + "\n")
@@ -479,9 +482,12 @@ def run(out: Path, *, workers: int, horizon: int = 100, source_commit: str | Non
 
 def load_selection(path: Path) -> tuple[dict, str]:
     """A selection and its hash, refused unless its lock file names the same hash, or if it is a dry run's."""
+    lock_path = path.parent / LOCK_FILE
+    if not path.exists() or not lock_path.exists():
+        raise ValueError(f"{path}: no locked selection ({path.name} and {LOCK_FILE} must both exist); refusing")
     text = path.read_bytes()
     digest = sha256_bytes(text)
-    lock = json.loads((path.parent / LOCK_FILE).read_text())
+    lock = json.loads(lock_path.read_text())
     if lock.get("selection_sha256") != digest:
         raise ValueError(f"{path}: sha256 {digest} is not the locked {lock.get('selection_sha256')}")
     return json.loads(text), digest
@@ -526,7 +532,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if a.mode == "draft":
         if not a.selection or not a.out:
             ap.error("--mode draft needs --selection and --out")
-        print(write_draft(Path(a.selection), Path(a.out), allow_dry_run=a.allow_dry_run_selection))
+        try:
+            print(write_draft(Path(a.selection), Path(a.out), allow_dry_run=a.allow_dry_run_selection))
+        except ValueError as exc:
+            print(f"[prescreen] refused: {exc}", file=sys.stderr)
+            return 2
         return 0
     if not a.out_dir:
         ap.error("--mode run needs --out-dir")

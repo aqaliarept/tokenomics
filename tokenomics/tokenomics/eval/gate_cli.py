@@ -1862,6 +1862,9 @@ def _refuse_reuse_under_rules(registry: Registry) -> None:
     if rules:
         raise ValueError(f"--reuse-rows (D3 reduction 2) reuses EXP-0047's rows, played under no world rule; "
                          f"this registry records {rules}, so they cannot be reused. Refused before any play")
+    if registry.guard_worlds():  # review finding 4: under R9 the v2 worlds are guard worlds, none would match
+        raise ValueError("--reuse-rows (D3 reduction 2) reuses v2-world gate rows; this registry has guard worlds "
+                         "(add-gate-v3 R9), so it would reuse nothing. Refused before any play")
 
 
 def _reuse_v2_rows(out: Path, scope: Registry, roster: Roster, src: Path, *, spec: dict,

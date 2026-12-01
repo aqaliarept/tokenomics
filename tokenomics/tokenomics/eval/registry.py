@@ -876,6 +876,16 @@ def r9_choice(family: str, candidate: int) -> str:
     return choices[candidate % len(choices)]
 
 
+@functools.lru_cache(maxsize=1)
+def r9_selection_seeds() -> frozenset[int]:
+    """Every selection episode seed of every pool draw R9 can play (both splits, every size and hard family drawn
+    there): what no registry episode seed may equal (review finding 2)."""
+    from .world_space import gate_v3_stream
+
+    return frozenset(selection_seed(gate_v3_stream(split, f), size, i, j) for split in SPLITS for size in GATE_SIZES
+                     for f in r9_families(size) for i in range(R9_POOL) for j in range(R9_SELECTION_EPISODES))
+
+
 def selection_seed(stream: str, size: int, index: int, j: int) -> int:
     """Selection episode seed j of pool draw `index` (R9 point 3), a function of the draw only, so every draw's seeds
     can be reserved before the pre-screen runs; disjoint from registry episode seeds (another hash prefix, tested)."""
@@ -1182,6 +1192,9 @@ def draft_worlds_v3_r9(selection: Mapping, selection_sha256: str) -> Registry:
         for j, c in enumerate(cell["reserves"]):
             entries.append(r9_region_entry(split, family, size, regime, c["candidate"], c["index"],
                                            f"{prefix}-r{j}", RESERVE, j, selection_sha256))
+    clash = sorted(e.id for e in entries for s in e.episode_seeds if s in r9_selection_seeds())
+    if clash:  # review finding 2: a registry episode seed must never be a selection seed
+        raise ValueError(f"registry episode seeds of {clash[:3]} equal pre-screen selection seeds; refusing the draft")
     return Registry(name="worlds-v3", seed_ranges=v2.seed_ranges, entries=tuple(entries),
                     saturation_ceiling=v2.saturation_ceiling, shock_profiles=v2.shock_profiles,
                     fund_mechanism=V3_FUND_MECHANISM, partial_delivery=V3_PARTIAL_DELIVERY)

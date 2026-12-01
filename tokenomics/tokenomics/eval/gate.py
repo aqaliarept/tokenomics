@@ -85,6 +85,9 @@ FULL_ORDERS_MARGIN = 0.95
 # parameter sets that carry `no_regression_margin`; G = 0.98 until the director fixes it after task 15.2.
 NO_REGRESSION_CLAUSE = "no_regression"
 NO_REGRESSION_MARGIN = 0.98
+# A guard cell decides on the equal-weight mean of its world ratios (as the units clause's `regime_ratio`); the
+# pooled ratio Σ candidate units / Σ hindsight-baseline units is reported beside it, never deciding (R9 ruling 12).
+NO_REGRESSION_AGGREGATIONS = ("world_mean", "pooled_units")
 GUARD = "guard"  # the registry status of a guard world (`registry.GUARD`)
 
 ACCEPT = "accept"
@@ -740,6 +743,8 @@ class GuardResult:
     full_orders_ratio: float | None = None
     full_orders_margin: float | None = None
     full_orders_passed: bool | None = None
+    # R9 ruling 12: Σ candidate units / Σ hindsight-baseline units over the cell's worlds; reported, never deciding
+    pooled_ratio: float | None = None
 
     def to_dict(self) -> dict[str, object]:
         d = {f.name: getattr(self, f.name) for f in fields(self)
@@ -1095,19 +1100,21 @@ def compute_report(
             ))
 
     guards: list[GuardResult] | None = None
-    if g_margin is not None:  # R9: guard worlds, no regression pooled per size and regime (units clause aggregation)
+    if g_margin is not None:  # R9: guard worlds, no regression per size and regime
         guards = []
         for size in sorted(gate_sizes):
             for regime in REGIMES:
-                group = [w for w in worlds if w.size == size and w.regime == regime and w.gating
-                         and w.status == GUARD]
-                if not group:
+                registered = [w for w in worlds if w.size == size and w.regime == regime and w.status == GUARD]
+                if not registered:
                     continue
-                mean = regime_ratio([w.ratio for w in group])  # type: ignore[misc]
-                if mean < g_margin:
+                group = [w for w in registered if w.gating]
+                mean = guard_ratio(group) if group else None
+                if mean is None or mean < g_margin:  # an empty cell (every guard world dropped) fails, never skipped
                     failures[NO_REGRESSION_CLAUSE].append(Failure(
-                        NO_REGRESSION_CLAUSE, f"guard worlds: mean ratio {mean!r} < {g_margin!r}", mean,
-                        g_margin, size=size, regime=regime))
+                        NO_REGRESSION_CLAUSE, (f"guard worlds: ratio {mean!r} < {g_margin!r}" if mean is not None
+                                               else f"guard worlds: none of {len(registered)} has a non-zero "
+                                                    "hindsight baseline"),
+                        mean, g_margin, size=size, regime=regime))
                 fo = None
                 if z is not None:
                     fr = [w.full_order_ratio for w in group if w.full_order_ratio is not None]
@@ -1119,7 +1126,8 @@ def compute_report(
                             fo, z, size=size, regime=regime))
                 guards.append(GuardResult(
                     size=size, regime=regime, worlds=tuple(w.world for w in group), mean_ratio=mean,
-                    margin=g_margin, passed=mean >= g_margin, full_orders_ratio=fo, full_orders_margin=z,
+                    margin=g_margin, passed=mean is not None and mean >= g_margin, full_orders_ratio=fo,
+                    full_orders_margin=z, pooled_ratio=guard_ratio(group, "pooled_units") if group else None,
                     full_orders_passed=None if z is None else (fo is not None and fo >= z)))
 
     clauses = tuple(ClauseVerdict(c, not failures[c], tuple(failures[c])) for c in clause_names)
@@ -1133,6 +1141,17 @@ def compute_report(
         families=params.families, replicate_violations=tuple(rep_violations) if v3 else None,
         orders=order_totals(judged), guards=None if guards is None else tuple(guards),
     )
+
+
+def guard_ratio(group: Sequence[WorldResult], how: str = "world_mean") -> float:
+    """A guard cell's ratio (R9) over its gating guard worlds: `world_mean` (deciding, ruling 12) = the equal-weight
+    mean of world ratios; `pooled_units` (reported only) = Σ candidate units / Σ hindsight-baseline units (world means
+    over their episodes)."""
+    if how == "world_mean":
+        return regime_ratio([w.ratio for w in group])  # type: ignore[misc]
+    if how == "pooled_units":
+        return sum(w.candidate_mean for w in group) / sum(w.baseline for w in group)
+    raise ValueError(f"no-regression aggregation {how!r} is none of {NO_REGRESSION_AGGREGATIONS}")
 
 
 def _row_share(r: EpisodeRow) -> float | None:
