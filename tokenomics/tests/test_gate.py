@@ -859,3 +859,189 @@ def test_the_pooled_ratio_is_reported_and_never_decides() -> None:
     g, = rep.guards  # mean (0.9 + 1.1) / 2 = 1.0 passes; pooled 91.1 / 101 = 0.902 would fail
     assert g.mean_ratio == pytest.approx(1.0) and g.pooled_ratio == pytest.approx(91.1 / 101)
     assert rep.clause("no_regression").passed
+
+
+# --- the paired run-down and worst-fill guards (add-gate-v3 R11, task 17.1; ADR-0072) ---
+
+P_PARAMS = SideEffectParams(x=None, y=None, version="params-v3-p", name=V3_NAME, screened_on=ON,
+                            families=((SW, 0.5, 0.25), (WL, 0.3, 0.05)), full_orders_margin=0.95,
+                            no_regression_margin=0.98, run_down_margin=0.95, worst_fill_margin=0.95)
+
+
+def _paired_episode(world: str, episode: int, cand: list[dict], *, ref: dict | None = None,
+                    regime: str = CALM) -> list[EpisodeRow]:
+    """One episode: A (12 units, the reference) with `ref`'s side effects, B (8 units) and one candidate row per dict
+    (replicate = position); every row carries order counts so the full-order clause can run."""
+    counts = dict(orders_placed=10, orders_full=10, orders_partial=0, partial_units=0)
+    rows = [_row(world, episode, A, 12, regime=regime, **{"r_start": 1.0, "r_end": 1.0, **(ref or {})}, **counts),
+            _row(world, episode, B, 8, regime=regime, **counts)]
+    for r, kw in enumerate(cand):
+        kw = {"r_start": 1.0, "r_end": 1.0, **kw}
+        rows.append(_row(world, episode, CANDIDATE, kw.pop("units", 13), replicate=r, regime=regime, **kw, **counts))
+    return rows
+
+
+def _paired_report(rows: list[EpisodeRow], params: SideEffectParams = P_PARAMS) -> GateReport:
+    return compute_report(rows, ROSTER_AB, params, REG, SMALL, world_family=WORLD_FAMILY)
+
+
+def test_a_random_producer_run_down_fails_run_down_ratio() -> None:
+    """R11 fixture 1: the candidate ends at 0.2 of its starting capacity ratio where the reference keeps all of it:
+    the episode ratio 0.2 fails `run_down_ratio` (0.95); the X line (0.5) is crossed too but only monitored."""
+    rows = _paired_episode("calm-1", 1, [{"r_end": 0.2}])
+    rep = _paired_report(rows)
+    names = [c.clause for c in rep.clauses]
+    assert "run_down_ratio" in names and "worst_fill_ratio" in names
+    assert RUN_DOWN_CLAUSE not in names and STARVATION_CLAUSE not in names
+    f, = [f for f in rep.clause("run_down_ratio").failures if f.regime == CALM]  # the shocked cell is empty here
+    assert (f.size, f.regime, f.value, f.threshold) == (12, CALM, pytest.approx(0.2), 0.95)
+    w, = rep.worlds
+    assert (w.run_down_ratio, w.candidate_run_down, w.reference_run_down) == (pytest.approx(0.2), 0.2, 1.0)
+    assert w.episodes_below_x == 1 and w.run_down_failures == 0
+    assert [m.clause for m in rep.xy_monitored] == [RUN_DOWN_CLAUSE]
+    assert rep.overall == REJECT and "run_down_ratio" in rep.failing_clauses
+    assert "run_down" not in rep.failing_clauses
+
+
+def test_a_hollow_reference_episode_does_not_pay_for_another_world() -> None:
+    """R11 fixture 2: on calm-1 the reference ends at 0.12 (hollow) and the candidate keeps 1.0 (uncapped 8.3); on
+    calm-w the candidate keeps 0.85 of the reference's 1.0. Capped at 1, the cell is (1 + 0.85) / 2 = 0.925 < 0.95 and
+    fails; uncapped it would be 4.6 and pass."""
+    rows = (_paired_episode("calm-1", 1, [{}], ref={"r_end": 0.12})
+            + _paired_episode("calm-w", 2, [{"r_end": 0.85}]))
+    rep = _paired_report(rows)
+    ratios = {w.world: w.run_down_ratio for w in rep.worlds}
+    assert ratios == {"calm-1": 1.0, "calm-w": pytest.approx(0.85)}
+    f, = [f for f in rep.clause("run_down_ratio").failures if f.regime == CALM]
+    assert f.value == pytest.approx(0.925) and (f.size, f.regime) == (12, CALM)
+    calm = next(r for r in rep.regimes if r.regime == CALM)
+    assert calm.run_down_ratio == pytest.approx(0.925) and calm.run_down_passed is False
+    assert calm.to_dict()["run_down_margin"] == 0.95
+
+
+def test_an_unmeasurable_run_down_fails_closed() -> None:
+    """R11 fixture 3: one candidate replicate with r_end None makes the episode unmeasurable: `run_down_ratio` fails
+    for it by itself, named (world, episode), though the cell mean over the measurable episodes passes."""
+    rows = (_paired_episode("calm-1", 1, [{}, {"r_end": None}])
+            + _paired_episode("calm-1", 2, [{}, {}]))
+    rep = _paired_report(rows)
+    fails = [f for f in rep.clause("run_down_ratio").failures if f.regime == CALM]
+    assert [(f.world, f.episode, f.value) for f in fails] == [("calm-1", 1, None)]
+    assert "unmeasurable" in fails[0].detail
+    w, = rep.worlds
+    assert w.run_down_ratio == 1.0 and w.run_down_failures == 1
+    calm = next(r for r in rep.regimes if r.regime == CALM)
+    assert calm.run_down_passed is True  # the cell passes; the named episode fails the clause
+
+
+def test_worst_fill_is_the_worst_served_consumers_replicate_mean() -> None:
+    """Worst fill = the smallest replicate-mean fill rate over consumers that ordered (None skipped); ratio capped at
+    1; a reference at 0 or undefined gives 1; an episode with no candidate consumer ordering is skipped."""
+    from tokenomics.eval.gate import capped_ratio, worst_fill_statistic
+
+    reps = [_row("w", 1, CANDIDATE, 1, replicate=0, fill={"c0": 0.5, "c1": 1.0, "c2": None}),
+            _row("w", 1, CANDIDATE, 1, replicate=1, fill={"c0": 0.75, "c1": None, "c2": None})]
+    assert worst_fill_statistic(reps) == 0.625
+    assert worst_fill_statistic([_row("w", 1, CANDIDATE, 1, fill={"c0": None})]) is None
+    assert capped_ratio(0.5, 0.0) == capped_ratio(0.5, None) == 1.0 and capped_ratio(2.0, 1.0) == 1.0
+    rows = (_paired_episode("calm-1", 1, [{"fill": {"c0": 0.5, "c1": 0.9}}], ref={"fill": {"c0": 0.8, "c1": 1.0}})
+            + _paired_episode("calm-1", 2, [{"fill": {"c0": None, "c1": None}}]))
+    w, = _paired_report(rows).worlds
+    assert w.worst_fill_ratio == pytest.approx(0.625)  # episode 2 skipped, not counted as 1
+    assert (w.candidate_worst_fill, w.reference_worst_fill) == (0.5, pytest.approx(0.65))  # A's 0.8 and default 0.5
+
+
+def test_x_and_y_are_monitored_under_the_paired_guards() -> None:
+    """A candidate below Y (0.1 < 0.25) whose reference serves that consumer equally badly passes `worst_fill_ratio`;
+    the Y violation is listed as monitored with the world's count, never failing a clause."""
+    starving = {"fill": {"c0": 1.0, "c1": 0.1}}
+    rep = _paired_report(_paired_episode("calm-1", 1, [dict(starving)], ref=dict(starving)))
+    assert not [f for f in rep.clause("worst_fill_ratio").failures if f.regime == CALM]
+    assert [(m.clause, m.consumer) for m in rep.xy_monitored] == [(STARVATION_CLAUSE, "c1")]
+    w, = rep.worlds
+    assert (w.consumers_below_y, w.starvation_failures, w.episodes_below_x) == (1, 0, 0)
+    d = rep.to_dict()
+    assert d["xy_monitored"][0]["clause"] == STARVATION_CLAUSE
+    assert {"run_down_ratio", "candidate_run_down", "reference_worst_fill"} <= set(d["worlds"][0])
+
+
+def test_the_paired_guards_hold_on_guard_cells_apart() -> None:
+    rows = (_paired_episode("calm-1", 1, [{"r_end": 0.5}]) + _paired_episode("calm-w", 2, [{}]))
+    rep = compute_report(rows, ROSTER_AB, P_PARAMS, REG, SMALL, world_family=WORLD_FAMILY, guard_worlds={"calm-1"})
+    calm = next(r for r in rep.regimes if r.regime == CALM)
+    g, = rep.guards
+    assert calm.worlds == ("calm-w",) and calm.run_down_passed is True
+    assert g.worlds == ("calm-1",) and g.run_down_ratio == 0.5 and g.run_down_passed is False
+    f, = [f for f in rep.clause("run_down_ratio").failures if f.regime == CALM and f.world is None
+          and f.detail.startswith("guard worlds")]
+    assert f.detail.startswith("guard worlds") and f.value == 0.5
+
+
+def test_without_margins_nothing_changes() -> None:
+    """v1 / v2 parameters and a v3 file without the margins: the absolute X / Y clauses decide, and no paired key
+    enters the report (its JSON stays byte-identical)."""
+    rows = _paired_episode("calm-1", 1, [{"r_end": 0.2}])
+    for params, kw in ((PARAMS, {}), (G_PARAMS, {"world_family": WORLD_FAMILY})):
+        rep = compute_report(rows, ROSTER_AB, params, REG, SMALL, **kw)
+        d = rep.to_dict()
+        names = [c["clause"] for c in d["clauses"]]
+        assert RUN_DOWN_CLAUSE in names and "run_down_ratio" not in names and "xy_monitored" not in d
+        assert not {"run_down_ratio", "episodes_below_x", "consumers_below_y"} & set(d["worlds"][0])
+        assert not {"run_down_ratio", "worst_fill_margin"} & set(d["regimes"][0])
+        assert not rep.clause(RUN_DOWN_CLAUSE).passed
+    assert not PARAMS.paired and not G_PARAMS.paired and P_PARAMS.paired
+
+
+def test_the_margins_come_together_and_belong_to_v3() -> None:
+    from dataclasses import replace as dc_replace
+
+    from tokenomics.eval.gate import PAIRED_GUARD_MARGIN, params_from_dict, side_effect_params_json_v3
+
+    with pytest.raises(ValueError, match="come together"):
+        dc_replace(P_PARAMS, worst_fill_margin=None)
+    with pytest.raises(ValueError, match="per-family"):
+        SideEffectParams(x=0.5, y=0.25, version="v", run_down_margin=0.95, worst_fill_margin=0.95)
+    with pytest.raises(ValueError, match=r"in \(0, 1\]"):
+        dc_replace(P_PARAMS, run_down_margin=1.2)
+    fam = {"evidence": {"episodes": 1, "run_down_values": 1, "fill_values": 1, "rows_digest": "r", "bests_digest": "b",
+                        "run_down_distinct": 30, "fill_distinct": 30, "x_is_minimum": False, "y_is_minimum": False,
+                        "small_sample": False}, "x": 0.5, "y": 0.25}
+    text = side_effect_params_json_v3({SW: fam}, 0.05, name=V3_NAME, screened_on=ON,
+                                      run_down_margin=PAIRED_GUARD_MARGIN, worst_fill_margin=PAIRED_GUARD_MARGIN)
+    d = json.loads(text)
+    assert (d["run_down_margin"], d["worst_fill_margin"]) == (0.95, 0.95)
+    p = params_from_dict(d)
+    assert p.paired and (p.run_down_margin, p.worst_fill_margin) == (0.95, 0.95)
+    del d["worst_fill_margin"]
+    with pytest.raises(ValueError, match="fields"):
+        params_from_dict(d)
+    with pytest.raises(ValueError, match="come together"):
+        side_effect_params_json_v3({SW: fam}, 0.05, name=V3_NAME, screened_on=ON, run_down_margin=0.95)
+    plain = json.loads(side_effect_params_json_v3({SW: fam}, 0.05, name=V3_NAME, screened_on=ON))
+    assert "run_down_margin" not in plain and not params_from_dict(plain).paired
+
+
+def test_recompute_covers_the_paired_guards() -> None:
+    rows = (_paired_episode("calm-1", 1, [{"r_end": 0.2}, {"r_end": None}])
+            + _paired_episode("calm-w", 2, [{"fill": {"c0": 0.1, "c1": 0.5}}, {"fill": {"c0": 0.1, "c1": 0.5}}]))
+    original = _paired_report(rows)
+    recomputed = recompute_from_csv(rows_to_csv(rows), ROSTER_AB, P_PARAMS, REG, SMALL, world_family=WORLD_FAMILY)
+    assert recomputed == original and recomputed.to_json() == original.to_json()
+    assert [f.episode for f in original.clause("run_down_ratio").failures if f.world] == [1]
+    calm = next(r for r in original.regimes if r.regime == CALM)
+    assert calm.worst_fill_passed is False  # calm-w: 0.1 / 0.5 = 0.2 → cell (1 + 0.2) / 2 < 0.95
+
+
+def test_the_stand_in_table_gives_every_member_both_ratios_per_cell() -> None:
+    """R11 ruling 4: members as stand-in candidates; the reference (A) is 1 against itself; B's run-down 0.5 against
+    A's 1.0 gives 0.5; the cells keep gate and guard apart; references are listed per cell."""
+    from tokenomics.eval.gate import paired_stand_in
+
+    rows = [r for r in _paired_episode("calm-1", 1, [])] + [r for r in _paired_episode("calm-w", 2, [])]
+    from dataclasses import replace as dc_replace
+
+    rows = [r if r.subject != B or r.world != "calm-w" else dc_replace(r, r_start=1.0, r_end=0.5) for r in rows]
+    table = paired_stand_in(rows, ROSTER_AB, {"calm-1": "guard", "calm-w": "gate"})
+    got = {(d["status"], d["member"]): (d["run_down_ratio"], d["worlds"], d["references"]) for d in table}
+    assert got[("gate", A)] == (1.0, 1, f"{A}:1") and got[("gate", B)] == (0.5, 1, f"{A}:1")
+    assert got[("guard", B)][0] == 1.0  # B's default 0.8 / 0.8 = 1.0 against A's 1.0

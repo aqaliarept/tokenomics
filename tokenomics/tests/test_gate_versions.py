@@ -574,3 +574,24 @@ def test_small_sample_boundary_is_twenty_distinct() -> None:
     cal = FamilyCalibration("ws_wide", None, 20, 20, False, False)  # type: ignore[arg-type]
     assert cal.small_sample is False
     assert dataclasses.replace(cal, fill_distinct=19).small_sample is True
+
+
+def test_real_report_refuses_v3_params_without_the_paired_margins(v2_screen: Path, tmp_path: Path) -> None:
+    """add-gate-v3 R11 ruling 2: a real report refuses a v3 parameter file without both margins (EXP-0154's
+    `frozen/side_effect_params_v3.json` as written), before any file is touched; with them the margin problem goes."""
+    reg, roster = load_registry(v2_screen / NAMES[0]), load_roster(v2_screen / NAMES[1])
+    bare = tmp_path / "bare.json"
+    bare.write_text(_v3_params_text(V3_FAMILIES))
+    with pytest.raises(ValueError, match="carry no run_down_margin / worst_fill_margin"):
+        _real_report(tmp_path / "r", reg, roster, bare)
+    assert not (tmp_path / "r").exists()
+    from tokenomics.eval.gate import side_effect_params_json_v3
+
+    paired = tmp_path / "paired.json"
+    paired.write_text(side_effect_params_json_v3(
+        V3_FAMILIES, 0.05, name="side-effect-params-v3", rule="D4 per family", method="nearest-rank",
+        evidence={"roster_version": "r" * 64}, screened_on=_draft_v3().version, run_down_margin=0.95,
+        worst_fill_margin=0.95))
+    with pytest.raises(ValueError) as e:  # still a mixed set here (v2 registry), but no margin problem
+        _real_report(tmp_path / "r2", reg, roster, paired)
+    assert "run_down_margin" not in str(e.value)

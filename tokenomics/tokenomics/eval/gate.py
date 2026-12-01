@@ -89,6 +89,14 @@ NO_REGRESSION_MARGIN = 0.98  # fixed by the director on 2026-12-01 after EXP-014
 # pooled ratio Σ candidate units / Σ hindsight-baseline units is reported beside it, never deciding (R9 ruling 12).
 NO_REGRESSION_AGGREGATIONS = ("world_mean", "pooled_units")
 GUARD = "guard"  # the registry status of a guard world (`registry.GUARD`)
+# add-gate-v3 R11 (ADR-0072): run-down and starvation as paired guards. With `run_down_margin` and `worst_fill_margin`
+# in a v3 parameter file, the clauses `run_down_ratio` / `worst_fill_ratio` decide (per world-episode the candidate's
+# statistic over the hindsight-baseline member's, capped at 1; mean over a world's episodes; equal-weight mean over a
+# cell's gating worlds, gate and guard cells apart; at least the margin), and X / Y are monitored, never deciding.
+RUN_DOWN_RATIO_CLAUSE = "run_down_ratio"
+WORST_FILL_RATIO_CLAUSE = "worst_fill_ratio"
+PAIRED_GUARD_MARGIN = 0.95  # both margins, fixed by the director (R11 ruling 1); never derived from rows
+PAIRED_FIELDS = ("run_down_margin", "worst_fill_margin")
 
 ACCEPT = "accept"
 REJECT = "reject"
@@ -155,9 +163,28 @@ class SideEffectParams:
     full_orders_margin: float | None = None
     # add-gate-v3 R9: the no-regression margin G on guard worlds (None = no `no_regression` clause)
     no_regression_margin: float | None = None
+    # add-gate-v3 R11: the paired guards' margins (both or neither; None = X / Y decide, as before)
+    run_down_margin: float | None = None
+    worst_fill_margin: float | None = None
+
+    @property
+    def paired(self) -> bool:
+        """True when the paired guards decide (R11): the file carries both margins."""
+        return self.run_down_margin is not None
 
     def __post_init__(self) -> None:
         tag = name_version_tag(self.name)
+        if (self.run_down_margin is None) != (self.worst_fill_margin is None):
+            raise ValueError("run_down_margin and worst_fill_margin come together (add-gate-v3 R11)")
+        for m in PAIRED_FIELDS:
+            v = getattr(self, m)
+            if v is not None:
+                if self.families is None:
+                    raise ValueError(f"{m} belongs to per-family (v3+) side-effect parameters")
+                v = _check_xy(v, m)
+                if not 0 < v <= 1:
+                    raise ValueError(f"{m} must be in (0, 1], got {v!r}")
+                object.__setattr__(self, m, v)
         if self.full_orders_margin is not None:
             if self.families is None:
                 raise ValueError("a full-order margin belongs to per-family (v3+) side-effect parameters")
@@ -268,14 +295,19 @@ def side_effect_params_payload_v3(
     families: Mapping[str, Mapping[str, object]], q: float, *, name: str, rule: str = "",
     method: str = "", evidence: Mapping[str, object] | None = None, screened_on: str,
     full_orders_margin: float = FULL_ORDERS_MARGIN, no_regression_margin: float = NO_REGRESSION_MARGIN,
+    run_down_margin: float | None = None, worst_fill_margin: float | None = None,
 ) -> dict:
     """The v3+ file payload (no hash, add-gate-v3 D4): `families` = {family: {x, y, evidence}},
     each family's evidence holding its value and distinct-value counts, whether each quantile is
-    the minimum, and `small_sample`."""
+    the minimum, and `small_sample`. With the paired guards' margins (R11; both or neither) the file carries them."""
+    if (run_down_margin is None) != (worst_fill_margin is None):
+        raise ValueError("run_down_margin and worst_fill_margin come together (add-gate-v3 R11)")
     return {"name": name, "q": float(q), "rule": rule, "method": method,
             "evidence": dict(evidence or {}), SCREENED_ON: screened_on,
             "full_orders_margin": float(full_orders_margin),
             "no_regression_margin": float(no_regression_margin),
+            **({} if run_down_margin is None else {"run_down_margin": float(run_down_margin),
+                                                    "worst_fill_margin": float(worst_fill_margin)}),  # type: ignore[arg-type]
             "families": {f: {"x": float(v["x"]), "y": float(v["y"]),  # type: ignore[arg-type]
                              "evidence": dict(v["evidence"])}  # type: ignore[call-overload]
                          for f, v in sorted(families.items())}}
@@ -322,6 +354,8 @@ def params_from_dict(d: Mapping[str, object]) -> SideEffectParams:
     # v1 files never do (add-shocks-i-drift D10). v3+ files carry X / Y per family (D4).
     want = ((PARAMS_FIELDS_V3 if tag >= FAMILY_PARAMS_VERSION else PARAMS_FIELDS)
             | ({SCREENED_ON} if tag >= 2 else set()))
+    if tag >= FAMILY_PARAMS_VERSION and set(d) == want | set(PAIRED_FIELDS):
+        want = want | set(PAIRED_FIELDS)  # add-gate-v3 R11: the paired guards' margins, both or neither
     if set(d) != want:
         raise ValueError(f"side-effect parameter file {d.get('name')!r} fields {sorted(d)} != "
                          f"{sorted(want)}")
@@ -333,7 +367,9 @@ def params_from_dict(d: Mapping[str, object]) -> SideEffectParams:
                                 screened_on=d.get(SCREENED_ON),  # type: ignore[arg-type]
                                 families=_families_from_dict(str(d["name"]), d["families"]),
                                 full_orders_margin=d["full_orders_margin"],  # type: ignore[arg-type]
-                                no_regression_margin=d["no_regression_margin"])  # type: ignore[arg-type]
+                                no_regression_margin=d["no_regression_margin"],  # type: ignore[arg-type]
+                                run_down_margin=d.get("run_down_margin"),  # type: ignore[arg-type]
+                                worst_fill_margin=d.get("worst_fill_margin"))  # type: ignore[arg-type]
     return SideEffectParams(x=d["x"], y=d["y"], version=str(recorded),  # type: ignore[arg-type]
                             name=str(d["name"]), screened_on=d.get(SCREENED_ON))  # type: ignore[arg-type]
 
@@ -663,7 +699,8 @@ class ClauseVerdict:
 
 
 V3_WORLD_FIELDS = ("family", "replicate_violations", "full_order_share", "baseline_full_order_share",
-                   "full_order_ratio", "status")
+                   "full_order_ratio", "status", "episodes_below_x", "consumers_below_y", "run_down_ratio", "worst_fill_ratio", "candidate_run_down",
+                   "reference_run_down", "candidate_worst_fill", "reference_worst_fill")
 
 
 @dataclass(frozen=True)
@@ -695,6 +732,18 @@ class WorldResult:
     full_order_ratio: float | None = None
     # add-gate-v3 R9: "guard" on a guard world (judged by no regression, never by the units margins); None otherwise
     status: str | None = None
+    # add-gate-v3 R11, with the paired guards only: X / Y monitored (episodes whose replicate-mean run-down is below
+    # X or unmeasurable; (episode, consumer) pairs whose replicate-mean fill rate is below Y), never deciding
+    episodes_below_x: int | None = None
+    consumers_below_y: int | None = None
+    # add-gate-v3 R11, with the paired guards only: the world's two ratios (means over its episodes of the capped
+    # episode ratios) and the candidate's and the reference's statistics (means over the episodes that have one)
+    run_down_ratio: float | None = None
+    worst_fill_ratio: float | None = None
+    candidate_run_down: float | None = None
+    reference_run_down: float | None = None
+    candidate_worst_fill: float | None = None
+    reference_worst_fill: float | None = None
 
     def to_dict(self) -> dict[str, object]:
         d = {f.name: getattr(self, f.name) for f in fields(self)
@@ -718,15 +767,25 @@ class RegimeResult:
     full_orders_ratio: float | None = None
     full_orders_margin: float | None = None
     full_orders_passed: bool | None = None
+    # add-gate-v3 R11 (left out of `to_dict` without the paired guards): the cell's two ratios, margins, outcomes
+    run_down_ratio: float | None = None
+    run_down_margin: float | None = None
+    run_down_passed: bool | None = None
+    worst_fill_ratio: float | None = None
+    worst_fill_margin: float | None = None
+    worst_fill_passed: bool | None = None
 
     def to_dict(self) -> dict[str, object]:
         d = {f.name: getattr(self, f.name) for f in fields(self)
-             if not (f.name in V3_REGIME_FIELDS and self.full_orders_margin is None)}
+             if not (f.name in V3_REGIME_FIELDS and self.full_orders_margin is None)
+             and not (f.name in PAIRED_CELL_FIELDS and self.run_down_margin is None)}
         d["worlds"] = list(self.worlds)
         return d
 
 
 V3_REGIME_FIELDS = ("full_orders_ratio", "full_orders_margin", "full_orders_passed")
+PAIRED_CELL_FIELDS = ("run_down_ratio", "run_down_margin", "run_down_passed", "worst_fill_ratio", "worst_fill_margin",
+                      "worst_fill_passed")
 
 
 @dataclass(frozen=True)
@@ -745,10 +804,18 @@ class GuardResult:
     full_orders_passed: bool | None = None
     # R9 ruling 12: Σ candidate units / Σ hindsight-baseline units over the cell's worlds; reported, never deciding
     pooled_ratio: float | None = None
+    # add-gate-v3 R11, as `RegimeResult`
+    run_down_ratio: float | None = None
+    run_down_margin: float | None = None
+    run_down_passed: bool | None = None
+    worst_fill_ratio: float | None = None
+    worst_fill_margin: float | None = None
+    worst_fill_passed: bool | None = None
 
     def to_dict(self) -> dict[str, object]:
         d = {f.name: getattr(self, f.name) for f in fields(self)
-             if not (f.name in V3_REGIME_FIELDS and self.full_orders_margin is None)}
+             if not (f.name in V3_REGIME_FIELDS and self.full_orders_margin is None)
+             and not (f.name in PAIRED_CELL_FIELDS and self.run_down_margin is None)}
         d["worlds"] = list(self.worlds)
         return d
 
@@ -778,6 +845,9 @@ class GateReport:
     orders: tuple[tuple[int, str, str, int, int, int, int], ...] | None = None
     # add-gate-v3 R9 (left out of `to_dict` when None): the guard-world cells of the no-regression clause
     guards: tuple[GuardResult, ...] | None = None
+    # add-gate-v3 R11 (left out of `to_dict` when None): with the paired guards, the episodes below X and the consumers
+    # below Y (replicate means, the absolute clauses' rule), monitored, never deciding
+    xy_monitored: tuple[Failure, ...] | None = None
 
     def clause(self, name: str) -> ClauseVerdict:
         for c in self.clauses:
@@ -803,7 +873,8 @@ class GateReport:
             "replicate_violations": [v.to_dict() for v in self.replicate_violations or ()],
         }) | ({} if self.orders is None else {
             "orders": [dict(zip(("size", "regime", "subject", *ORDER_COLUMNS), o)) for o in self.orders],
-        }) | ({} if self.guards is None else {"guards": [g.to_dict() for g in self.guards]})
+        }) | ({} if self.guards is None else {"guards": [g.to_dict() for g in self.guards]}) | (
+            {} if self.xy_monitored is None else {"xy_monitored": [f.to_dict() for f in self.xy_monitored]})
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), indent=2, sort_keys=True) + "\n"
@@ -971,6 +1042,154 @@ def _replicated_failures(reps: Sequence[EpisodeRow], x: float,
     return gating, monitored
 
 
+def reference_member(rows: Sequence[EpisodeRow], roster: Roster) -> str:
+    """The member that sets one world-episode's hindsight baseline: the largest replicate-mean units, ties to the
+    smallest member id (as `episode_bests`; the reference of `full_orders` and of the paired guards, R8 / R11)."""
+    values = {mid: _subject_value(rows, mid) for mid in roster.member_ids}
+    best = max(values.values())
+    return min(mid for mid, v in values.items() if v == best)
+
+
+def run_down_statistic(reps: Sequence[EpisodeRow]) -> tuple[bool, float | None]:
+    """(measurable, value) of one subject's run-down on one world-episode (R11 ruling 1, D6's statistic): the
+    replicate mean of r_end / r_start over replicates with r_start > 0. Unmeasurable when some replicate has r_start
+    or r_end None; value None when measurable but no replicate has r_start > 0."""
+    if not reps or any(r.r_start is None or r.r_end is None for r in reps):
+        return False, None
+    ratios = [r.r_end / r.r_start for r in reps if r.r_start]  # type: ignore[operator]
+    return True, (fmean(ratios) if ratios else None)
+
+
+def worst_fill_statistic(reps: Sequence[EpisodeRow]) -> float | None:
+    """One subject's worst fill on one world-episode (R11 ruling 1): the smallest, over the consumers that ordered in
+    at least one replicate, of the replicate-mean fill rate (over the replicates where it ordered); None when no
+    consumer ordered."""
+    by_consumer: dict[str, list[float]] = {}
+    for r in reps:
+        for c, rate in r.consumer_fill_rate:
+            if rate is not None:
+                by_consumer.setdefault(c, []).append(rate)
+    return min(fmean(v) for v in by_consumer.values()) if by_consumer else None
+
+
+def capped_ratio(candidate: float, reference: float | None) -> float:
+    """An episode ratio of the paired guards (R11 ruling 1): min(1, candidate / reference); 1 when the reference's
+    statistic is 0 or undefined. Capped because a guard measures being worse: a hollow reference episode must not
+    pay for a shortfall elsewhere."""
+    if not reference:
+        return 1.0
+    return min(1.0, candidate / reference)
+
+
+@dataclass(frozen=True)
+class PairedWorld:
+    """One subject's paired guards on one world (R11): the two world ratios (means over the episodes that have an
+    episode ratio), the subject's and the reference's statistics (means over the episodes that have one), the
+    episodes whose run-down is unmeasurable for the subject (each fails `run_down_ratio` by itself) and, per episode,
+    the reference member."""
+
+    run_down_ratio: float | None
+    worst_fill_ratio: float | None
+    candidate_run_down: float | None
+    reference_run_down: float | None
+    candidate_worst_fill: float | None
+    reference_worst_fill: float | None
+    unmeasurable: tuple[int, ...]
+    references: tuple[tuple[int, str], ...]
+
+
+def paired_world(eps: Mapping[int, Sequence[EpisodeRow]], episodes: Sequence[int], roster: Roster,
+                 subject: str = CANDIDATE) -> PairedWorld:
+    """`subject`'s paired guards on one world against the member that sets each episode's hindsight baseline (R11
+    ruling 1). A subject that is itself the reference on an episode gets ratio 1 there. A measurable run-down with no
+    replicate of r_start > 0 has no statistic and counts as ratio 1 (as X's check passes it); an episode where none
+    of the subject's consumers ordered is skipped by worst fill."""
+    rd_r, wf_r, c_rd, r_rd, c_wf, r_wf = [], [], [], [], [], []
+    unmeasurable, refs = [], []
+    for ep in episodes:
+        rows = eps[ep]
+        ref = reference_member(rows, roster)
+        refs.append((ep, ref))
+        mine = sorted((r for r in rows if r.subject == subject), key=lambda r: r.replicate)
+        theirs = sorted((r for r in rows if r.subject == ref), key=lambda r: r.replicate)
+        ok, c = run_down_statistic(mine)
+        ref_ok, rv = run_down_statistic(theirs)
+        rv = rv if ref_ok else None
+        if rv is not None:
+            r_rd.append(rv)
+        if not ok:
+            unmeasurable.append(ep)
+        else:
+            if c is not None:
+                c_rd.append(c)
+            rd_r.append(1.0 if c is None else capped_ratio(c, rv))
+        cw, rw = worst_fill_statistic(mine), worst_fill_statistic(theirs)
+        if rw is not None:
+            r_wf.append(rw)
+        if cw is not None:
+            c_wf.append(cw)
+            wf_r.append(capped_ratio(cw, rw))
+    m = lambda v: fmean(v) if v else None  # noqa: E731
+    return PairedWorld(m(rd_r), m(wf_r), m(c_rd), m(r_rd), m(c_wf), m(r_wf), tuple(unmeasurable), tuple(refs))
+
+
+def paired_stand_in(rows: Sequence[EpisodeRow], roster: Roster,
+                    statuses: Mapping[str, str]) -> list[dict[str, object]]:
+    """R11 ruling 4 (reported with the screen, never deciding): per cell (size, regime, status gate / guard) both
+    paired-guard ratios of every roster member played as a stand-in candidate against the member that sets each
+    episode's hindsight baseline, aggregated as the clauses aggregate (world = mean over its episodes, cell =
+    equal-weight mean over its gating worlds, i.e. hindsight baseline > 0), with the stand-in's unmeasurable
+    run-down episodes and the reference members (episodes each sets in the cell)."""
+    eps_by_world: dict[str, dict[int, list[EpisodeRow]]] = {}
+    for r in rows:
+        eps_by_world.setdefault(r.world, {}).setdefault(r.episode, []).append(r)
+    cells: dict[tuple[int, str, str], list[str]] = {}
+    for world in sorted(eps_by_world):
+        eps = eps_by_world[world]
+        episodes = sorted(eps)
+        baseline = world_baseline([episode_baseline({m: _subject_value(eps[e], m) for m in roster.member_ids})
+                                   for e in episodes])
+        if baseline == 0:
+            continue
+        first = eps[episodes[0]][0]
+        cells.setdefault((first.size, first.regime, statuses[world]), []).append(world)
+    out: list[dict[str, object]] = []
+    for (size, regime, status), worlds in sorted(cells.items()):
+        refs: dict[str, int] = {}
+        per_member: dict[str, list[PairedWorld]] = {m: [] for m in roster.member_ids}
+        for world in worlds:
+            eps = eps_by_world[world]
+            for m in roster.member_ids:
+                per_member[m].append(paired_world(eps, sorted(eps), roster, subject=m))
+            for _, ref in per_member[roster.member_ids[0]][-1].references:
+                refs[ref] = refs.get(ref, 0) + 1
+        for m in roster.member_ids:
+            pws = per_member[m]
+            rd = [p.run_down_ratio for p in pws if p.run_down_ratio is not None]
+            wf = [p.worst_fill_ratio for p in pws if p.worst_fill_ratio is not None]
+            out.append({"size": size, "regime": regime, "status": status, "member": m, "worlds": len(worlds),
+                        "run_down_ratio": regime_ratio(rd) if rd else None,
+                        "worst_fill_ratio": regime_ratio(wf) if wf else None,
+                        "unmeasurable_run_down": sum(len(p.unmeasurable) for p in pws),
+                        "references": ";".join(f"{k}:{v}" for k, v in sorted(refs.items(), key=lambda kv: (-kv[1], kv[0])))})
+    return out
+
+
+def _paired_cell(group: Sequence[WorldResult], what: str, margin: float, size: int, regime: str,
+                 where: str, failures: dict[str, list[Failure]]) -> tuple[float | None, bool]:
+    """One cell of a paired guard (R11): the equal-weight mean of the gating worlds' ratios, at least `margin`; a
+    cell without any world ratio fails, never skipped."""
+    clause = RUN_DOWN_RATIO_CLAUSE if what == "run_down_ratio" else WORST_FILL_RATIO_CLAUSE
+    vals = [getattr(w, what) for w in group if getattr(w, what) is not None]
+    mean = regime_ratio(vals) if vals else None
+    ok = mean is not None and mean >= margin
+    if not ok:
+        failures[clause].append(Failure(
+            clause, (f"{where}mean {what} {mean!r} < {margin!r}" if mean is not None
+                     else f"{where}no gating world with a {what}"), mean, margin, size=size, regime=regime))
+    return mean, ok
+
+
 def compute_report(
     rows: Sequence[EpisodeRow], roster: Roster, params: SideEffectParams, registry_version: str,
     gate_sizes: Collection[int] = GATE_SIZES, world_family: Mapping[str, str] | None = None,
@@ -1007,7 +1226,10 @@ def compute_report(
     if guard_worlds & set(by_world) and g_margin is None:
         raise ValueError(f"side-effect parameters {params.name!r} set no no-regression margin, but the report has "
                          f"guard worlds {sorted(guard_worlds & set(by_world))[:3]} (add-gate-v3 R9)")
-    clause_names = (CLAUSES + ((FULL_ORDERS_CLAUSE,) if z is not None else ())
+    paired = params.paired  # add-gate-v3 R11: the paired guards decide, X / Y are monitored
+    base_clauses = CLAUSES if not paired else tuple(
+        {RUN_DOWN_CLAUSE: RUN_DOWN_RATIO_CLAUSE, STARVATION_CLAUSE: WORST_FILL_RATIO_CLAUSE}.get(c, c) for c in CLAUSES)
+    clause_names = (base_clauses + ((FULL_ORDERS_CLAUSE,) if z is not None else ())
                     + ((NO_REGRESSION_CLAUSE,) if g_margin is not None else ()))
     if z is not None and not all(has_order_counts(r) for eps in by_world.values() for rs in eps.values()
                                  for r in rs):
@@ -1016,6 +1238,7 @@ def compute_report(
     worlds: list[WorldResult] = []
     failures: dict[str, list[Failure]] = {c: [] for c in clause_names}
     rep_violations: list[Failure] = []
+    xy_monitored: list[Failure] = []
     for world in sorted(by_world):
         eps = by_world[world]
         episodes = tuple(sorted(eps))
@@ -1042,6 +1265,15 @@ def compute_report(
                 monitored_fail += m
         else:
             ep_fail = [f for r in cand_rows for f in _episode_failures(r, x, y)]
+        xy_fail: list[Failure] = []
+        pw = None
+        if paired:  # R11 ruling 2: X / Y no longer decide; ruling 1: the paired guards' unmeasurable run-down does
+            xy_fail = [f for f in ep_fail if f.clause != ZERO_DEATH_CLAUSE]
+            ep_fail = [f for f in ep_fail if f.clause == ZERO_DEATH_CLAUSE]
+            pw = paired_world(eps, episodes, roster)
+            ep_fail += [Failure(RUN_DOWN_RATIO_CLAUSE, "run-down unmeasurable (r_start or r_end is None in some "
+                                "replicate)", None, params.run_down_margin, size=size, regime=regime, world=world,
+                                episode=ep) for ep in pw.unmeasurable]
         gating = baseline != 0
         ratio = world_ratio(cand_mean, baseline) if gating else None
         shares = _full_order_shares(eps, episodes, roster) if z is not None else (None, None, None)
@@ -1050,6 +1282,7 @@ def compute_report(
             for f in ep_fail:
                 failures[f.clause].append(f)
             rep_violations += monitored_fail
+            xy_monitored += xy_fail
             if not guard and ratio < NO_LOSING_FLOOR:  # type: ignore[operator]  # R9: units margins on gate worlds
                 failures[NO_LOSING_CLAUSE].append(Failure(
                     NO_LOSING_CLAUSE, f"world ratio {ratio!r} < {NO_LOSING_FLOOR!r}", ratio,
@@ -1058,7 +1291,7 @@ def compute_report(
             world=world, size=size, regime=regime, episodes=episodes, candidate_mean=cand_mean,
             baseline=baseline, ratio=ratio, gating=gating,
             deaths=sum(1 for f in ep_fail if f.clause == ZERO_DEATH_CLAUSE),
-            run_down_failures=sum(1 for f in ep_fail if f.clause == RUN_DOWN_CLAUSE),
+            run_down_failures=sum(1 for f in ep_fail if f.clause in (RUN_DOWN_CLAUSE, RUN_DOWN_RATIO_CLAUSE)),
             starvation_failures=len({(f.episode, f.replicate) for f in ep_fail
                                      if f.clause == STARVATION_CLAUSE}),
             monitored=_monitored_means(cand_rows),
@@ -1067,6 +1300,12 @@ def compute_report(
                                   if v3 else None),
             full_order_share=shares[0], baseline_full_order_share=shares[1], full_order_ratio=shares[2],
             status=GUARD if guard else None,
+            **({} if pw is None else dict(
+                episodes_below_x=len({f.episode for f in xy_fail if f.clause == RUN_DOWN_CLAUSE}),
+                consumers_below_y=len({(f.episode, f.consumer) for f in xy_fail if f.clause == STARVATION_CLAUSE}),
+                run_down_ratio=pw.run_down_ratio, worst_fill_ratio=pw.worst_fill_ratio,
+                candidate_run_down=pw.candidate_run_down, reference_run_down=pw.reference_run_down,
+                candidate_worst_fill=pw.candidate_worst_fill, reference_worst_fill=pw.reference_worst_fill)),
         ))
 
     regimes: list[RegimeResult] = []
@@ -1097,6 +1336,7 @@ def compute_report(
                 no_losing_passed=all(w.ratio >= NO_LOSING_FLOOR for w in group),  # type: ignore[operator]
                 full_orders_ratio=fo, full_orders_margin=z,
                 full_orders_passed=None if z is None else (fo is not None and fo >= z),
+                **_paired_fields(params, group, size, regime, "", failures),
             ))
 
     guards: list[GuardResult] | None = None
@@ -1128,7 +1368,8 @@ def compute_report(
                     size=size, regime=regime, worlds=tuple(w.world for w in group), mean_ratio=mean,
                     margin=g_margin, passed=mean is not None and mean >= g_margin, full_orders_ratio=fo,
                     full_orders_margin=z, pooled_ratio=guard_ratio(group, "pooled_units") if group else None,
-                    full_orders_passed=None if z is None else (fo is not None and fo >= z)))
+                    full_orders_passed=None if z is None else (fo is not None and fo >= z),
+                    **_paired_fields(params, group, size, regime, "guard worlds: ", failures)))
 
     clauses = tuple(ClauseVerdict(c, not failures[c], tuple(failures[c])) for c in clause_names)
     failing = tuple(c.clause for c in clauses if not c.passed)
@@ -1140,7 +1381,21 @@ def compute_report(
         overall=REJECT if failing else ACCEPT, failing_clauses=failing,
         families=params.families, replicate_violations=tuple(rep_violations) if v3 else None,
         orders=order_totals(judged), guards=None if guards is None else tuple(guards),
+        xy_monitored=tuple(xy_monitored) if paired else None,
     )
+
+
+def _paired_fields(params: SideEffectParams, group: Sequence[WorldResult], size: int, regime: str, where: str,
+                   failures: dict[str, list[Failure]]) -> dict[str, object]:
+    """A cell's paired-guard fields (R11), empty without the paired guards; failures recorded in place."""
+    if not params.paired:
+        return {}
+    rd, rd_ok = _paired_cell(group, "run_down_ratio", params.run_down_margin, size, regime, where,  # type: ignore[arg-type]
+                             failures)
+    wf, wf_ok = _paired_cell(group, "worst_fill_ratio", params.worst_fill_margin, size, regime, where,  # type: ignore[arg-type]
+                             failures)
+    return dict(run_down_ratio=rd, run_down_margin=params.run_down_margin, run_down_passed=rd_ok,
+                worst_fill_ratio=wf, worst_fill_margin=params.worst_fill_margin, worst_fill_passed=wf_ok)
 
 
 def guard_ratio(group: Sequence[WorldResult], how: str = "world_mean") -> float:
@@ -1174,9 +1429,7 @@ def _full_order_shares(eps: Mapping[int, Sequence[EpisodeRow]], episodes: Sequen
     the world's episodes that have one. The ratio is None when the baseline's share is 0 or undefined."""
     cand, base = [], []
     for ep in episodes:
-        values = {mid: _subject_value(eps[ep], mid) for mid in roster.member_ids}
-        best = max(values.values())
-        member = min(mid for mid, v in values.items() if v == best)
+        member = reference_member(eps[ep], roster)
         c, b = _subject_share(eps[ep], CANDIDATE), _subject_share(eps[ep], member)
         if c is not None:
             cand.append(c)

@@ -1359,3 +1359,25 @@ def test_v3_bar_death_in_a_later_replicate_of_a_stochastic_argmax() -> None:
     reps = {r.replaced: r for r in out.registry.screening.replacements}
     assert reps[world].by == "dev-ws_loaded-12-calm-r0"
     assert (world, first, EP_MWW) in out.registry.screening.bar_deaths
+
+
+def test_v3_screen_writes_the_paired_margins_and_the_stand_in_table() -> None:
+    """add-gate-v3 R11: the screen writes both margins (0.95, fixed) into the v3 parameter file beside Z and G, and
+    its record gives per cell (size, regime, gate / guard) both ratios of every pruned-roster member as a stand-in."""
+    from tokenomics.eval.gate import params_from_dict
+
+    out, _ = _outcome(_stub())
+    assert out.passed
+    d = json.loads(out.params_json)
+    assert (d["run_down_margin"], d["worst_fill_margin"]) == (0.95, 0.95)
+    assert (d["full_orders_margin"], d["no_regression_margin"]) == (0.95, 0.98)
+    assert params_from_dict(d).paired
+    table = out.tables["paired_stand_in"]
+    members = set(out.roster.member_ids)
+    cells = {(t["size"], t["regime"], t["status"]) for t in table}
+    assert cells and all(t["status"] in ("gate", "guard") for t in table)
+    for cell in cells:
+        assert {t["member"] for t in table if (t["size"], t["regime"], t["status"]) == cell} == members
+    # every stub row keeps 0.9 of its capacity ratio and fills 0.7: every member equals its reference
+    assert all(t["run_down_ratio"] == 1.0 and t["worst_fill_ratio"] == 1.0 for t in table)
+    assert all(t["references"] and t["unmeasurable_run_down"] == 0 for t in table)

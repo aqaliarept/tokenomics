@@ -96,6 +96,8 @@ from .gate import (
     row_to_dict,
     side_effect_params_json,
     side_effect_params_json_v3,
+    PAIRED_GUARD_MARGIN,
+    paired_stand_in,
 )
 from .resilience import DEFAULT_PARAMS as DEFAULT_RESILIENCE, ResilienceParams, shock_free_twin
 from .shock_profiles import load_shock_profile, names_test_only_profile
@@ -844,6 +846,9 @@ def run_report(
         mixed = version_set_problem(registry, roster, params)
         if mixed is not None:
             problems.append(mixed)
+        if params.per_family and not params.paired:  # add-gate-v3 R11 ruling 2
+            problems.append(f"side-effect parameters {params.name!r} ({params.version[:12]}) are v3+ but carry no "
+                            "run_down_margin / worst_fill_margin (the paired guards, R11)")
         if problems:
             raise ValueError("not a valid real report (" + "; ".join(problems)
                              + "); pass --dry-run for a smoke run")
@@ -1869,12 +1874,14 @@ def screen_outcome_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow
         rule=CALIBRATION_RULE_V3, method=cals[0].calibration.method,
         evidence={"roster_version": frozen.version, "registry_version": screened.version,
                   "excluded": sorted(f"{f}/{z}" for f, z in plan.excluded)},
-        screened_on=screened_on)
+        screened_on=screened_on, run_down_margin=PAIRED_GUARD_MARGIN, worst_fill_margin=PAIRED_GUARD_MARGIN)
     v2 = load_side_effect_params(PARAMS_V2)
     tables["x_members"] = x_members(episode_bests(cal_rows, frozen), {w: e for w, (e, _) in admitted.items()}, cals)
     tables["xy_compare"] = [{"family": c.family, "x_v3": c.calibration.x,
                              "y_v3": c.calibration.y, "x_v2": v2.x, "y_v2": v2.y,
                              "small_sample": c.small_sample} for c in cals]
+    tables["paired_stand_in"] = paired_stand_in(  # R11 ruling 4: reported, never deciding
+        cal_rows, frozen, {w: e.status for w, (e, _) in admitted.items()})
     return V3Outcome(plan, screened, True, frozen, cals, params, tables)
 
 
@@ -2186,6 +2193,8 @@ def run_screen_v3(
                   for r in att["by_size_regime"]]  # type: ignore[index]
                  + [{"cell": "family", **r} for r in att["by_family"]])  # type: ignore[index]
     _write_table(out / "routing.csv", outcome.tables["routing"]["worlds"])  # type: ignore[index]
+    if "paired_stand_in" in outcome.tables:  # R11 ruling 4: also in screening.json
+        _write_table(out / "paired_stand_in.csv", outcome.tables["paired_stand_in"])  # type: ignore[arg-type]
     if outcome.passed:
         frozen = out / "frozen"
         frozen.mkdir(exist_ok=True)
