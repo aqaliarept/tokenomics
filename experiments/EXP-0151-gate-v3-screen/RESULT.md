@@ -1,4 +1,4 @@
-# EXP-0151 — Gate v3: membership probe at 42 producers (7.1 not run)
+# EXP-0151 — Gate v3: membership probe at 42 producers (7.1 held by the director)
 
 add-gate-v3 task 15.5, design.md R9 ruling 18. Code `01364769cc91aa6d29fcf88dfdad89dfd07e1d5a`. One Hetzner x86 `ccx43`
 (16 vCPU), 2026-12-01 11:47–12:15Z. This is not an acceptance read.
@@ -38,6 +38,30 @@ because on these worlds a large share of the roster lands within 5 to 7% of the 
 first episode at replicate 0, while the screen's headroom check reads the W2 argmax over replicate-mean units on every
 episode.
 
+## 7.1 is held by the director
+
+The run's own stop (above) ended the job before the screen. The director then **holds 7.1 under every W2 variant**,
+and also holds anything that fixes the rebuild's teachers or reference members: the strongest hand-written stack is
+no longer known.
+
+**The reason: a local ablation of the director's** (`/srv/research/tokenomics/experiments/EXP-0151-gate-v3-screen/
+director/ablation.md`, scripts beside it; not part of this run's record, not edited here). It is three worlds, one
+episode each, not a reading.
+- The random producer leads on the wide worlds because **it expands its inventory limit about every other cycle**.
+- `k5_rf5` with the inventory-expansion toggle forced on every cycle:
+  - ws_wide-42-calm-04 (40 cycles): 5,666 → 7,003 units (the random producer 7,339; forcing the upgrade instead,
+    5,501);
+  - ws_loaded-12-calm-02: 9,656 → 13,554 (+40%; fill 0.57 → 0.80; full-order share 0.53 → 0.82);
+  - ws_loaded-12-shocked-01: 7,643 → 11,050 (+45%).
+- **The price is stock:** held units per cycle rise 3 to 4 times.
+- No roster member expands as a rule, so the drafted hindsight baseline misses this lever.
+
+The user is being asked whether stock is free, guarded or costly. A measured version of the ablation is prepared as a
+diagnostic driver and waits for the director's launch.
+
+<!-- DIRECTOR ADDENDUM: reserved for the director's addendum (the ablation, the user's answer on stock, the ruling on
+7.1). The implementer does not edit below this line. -->
+
 ## For the diagnosis: on `ws_wide` the random producer carries the result, not the router
 
 Per world, the best member overall, with the `random` producer, with the `random` router, and with neither.
@@ -63,8 +87,8 @@ Per world, the best member overall, with the `random` producer, with the `random
 - **`ws_loaded` 42:** the random producer is far behind, at 34% to 98% of the best; the planners lead.
 - **The caveat:** each is one episode at replicate 0 of a stochastic member (the roster plays R = 5).
 
-Why a random producer beats the planning producers on wide worlds is not diagnosed here. The root-cause rule asks for
-the diagnosis before any use of this result, and ruling 18 asks for a `docs/DIAGNOSTICS.md` entry from these rows.
+Why a random producer beats the planning producers on wide worlds is diagnosed by the director's ablation above: its
+inventory expansions. The measured version and the `docs/DIAGNOSTICS.md` entry are the director's to place.
 
 ## Cost and checks
 
