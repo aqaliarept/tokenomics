@@ -11,6 +11,8 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+import math
+
 import numpy as np
 import pytest
 
@@ -766,7 +768,9 @@ def test_log1p_floor_on_decision_shaped_rows(p: float) -> None:
 def test_scale_floor_recorded_and_refused_below() -> None:
     from tokenomics.train.per_order_scorer import SCALE_FLOORS
 
-    assert SCALE_FLOORS == {"psi.eligible_producer_count": np.log1p(4.0) - np.log1p(2.0)}
+    # computed as the constant is (`math.log1p`, libm): numpy's log1p takes a SIMD path chosen per CPU and can differ
+    # in the last bit (EXP-0155: 2 ULP on a cpx32 with AVX-512), so it is no reference for an exact comparison
+    assert SCALE_FLOORS == {"psi.eligible_producer_count": math.log1p(4.0) - math.log1p(2.0)}
     d = FeatureNormaliser.identity().to_dict()
     assert d["scale_floors"] == SCALE_FLOORS
     j = PSI_FEATURES.index("eligible_producer_count")
