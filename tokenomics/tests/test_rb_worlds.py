@@ -120,3 +120,20 @@ def test_a_real_selection_refuses_filters_and_a_missing_commit(tmp_path: Path) -
         rb.select(tmp_path / "x", workers=1)
     assert rb.main(["--mode", "select", "--workers", "1", "--out-dir", str(tmp_path / "y")]) == 2
     assert json.loads((tmp_path / "y" / "select.exit").read_text())["exit_code"] == 2
+
+
+def test_t_and_v_avoid_the_v3_draft_registrys_seeds(tmp_path: Path) -> None:
+    """Ruling 2: until gate v3 is frozen, T and V are checked against every world and episode seed of its draft
+    registry; the draft is read by its pinned sha256."""
+    draft = rb.draft_registry_seeds()
+    assert len(draft) == 1332 and not draft.keys() & rb.valid_reserved_seeds()
+    assert not draft.keys() & {s for e in rb.train_list() for s in (e.world_seed, *e.episode_seeds)}
+    assert draft.keys() <= set(rb._older_tiers())
+    first = rb.train_list({12: {"ws_loaded": (1, 0)}})[0]
+    fake = tmp_path / "draft.json"
+    fake.write_text(json.dumps({"entries": [{"id": "dev-x", "world_seed": first.world_seed, "episode_seeds": []}]}))
+    seeds = rb.draft_registry_seeds(fake, rb.sha256_bytes(fake.read_bytes()))
+    with pytest.raises(ValueError, match="v3 draft registry world dev-x"):
+        rb.train_list({12: {"ws_loaded": (1, 0)}}, reserved=seeds)
+    with pytest.raises(ValueError, match="is not the v3 draft"):
+        rb.draft_registry_seeds(fake)
