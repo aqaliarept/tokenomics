@@ -26,8 +26,8 @@ Domain glossary  the "Domain Language" section at the bottom of THIS file — us
 
 ## Commands (run from `tokenomics/`, venv at repo `.venv`)
 ```
-../.venv/bin/pip install -e .          # install (torch extra: .[train])
-../.venv/bin/python -m pytest -q       # tests (must stay green)
+bash ../scripts/env/install.sh ../.venv.new  # build a venv from the shared lock (tokenomics/requirements.lock; the VM and the workers share it), then switch by rename
+../.venv/bin/python ../scripts/suite/suite.py affected   # tests a change affects; run / check / full (the suite ledger)
 ../.venv/bin/python -m tokenomics.eval.signal_check    # baseline table
 ```
 
@@ -56,7 +56,7 @@ Use the words of `/srv/research/tokenomics/GLOSSARY.md` (experiments, measuremen
 When referencing a file to the user, always give the **absolute path** (e.g. `/srv/research/tokenomics/openspec/changes/<name>/specs/<cap>/spec.md`, optionally `:line`). Never a path relative to the repo root, the package dir, or a change dir — the working directory shifts between `tokenomics/`, `tokenomics/tokenomics/` and the repo root, so relative links resolve wrong. Applies to tables and lists too. (Failure seen: spec files listed as `specs/project-mission/spec.md` — unclickable.)
 
 ## Approvals + blocking questions (RULE)
-- **Operational decisions are the director's (user, 2026-12-01: "оперативные вопросы по поводу коммитов или архивирования решай сам, так же и по поводу экспериментов и потребления бюджетов на vcpu").** Commits, pushes, archiving, launching experiments and spending vCPU budget are decided by the director thread without asking the user. The user is told the outcome, not asked. The discipline stays and is the director's to keep: a push carries code only after a full suite has passed on it; a run's hard stop is 1.5 × its measured estimate inside its change's tranche; the superviser brings a stop above 40 vCPU-h, or spend outside a tranche, to the director, who decides and records why.
+- **Operational decisions are the director's (user, 2026-12-01: "оперативные вопросы по поводу коммитов или архивирования решай сам, так же и по поводу экспериментов и потребления бюджетов на vcpu").** Commits, pushes, archiving, launching experiments and spending vCPU budget are decided by the director thread without asking the user. The user is told the outcome, not asked. The discipline stays and is the director's to keep: a push carries code only when the suite ledger is complete at that commit (`scripts/suite/suite.py check`, add-affected-test-selection); a run's hard stop is 1.5 × its measured estimate inside its change's tranche; the superviser brings a stop above 40 vCPU-h, or spend outside a tranche, to the director, who decides and records why.
 - **What goes to the user** ("мне интересны вопросы относящиеся к эмуляции и постановки задачи"): the emulation (world rules, domain semantics, what the worlds contain) and the problem statement (goals, measures, what the gate measures, what the agents learn and by which method). Adopting a world rule stays a human gate. Freezing or packaging a gate set and promoting a champion are the director's as well (user, 2026-12-01: "Фиксацию gate и продвижение чампиона тоже делай сам, мне достаточно отчета о принятых решениях"): the director decides on the pre-registered checks and reports each decision to the user with its reasons.
 - **Blocking question → AskUserQuestion tool.** When work waits on the user's decision, ask with the tool (concrete options, recommended first), never a question buried at the end of a chat message. Non-blocking offers may stay as text. (Failure seen: "Shall I launch EXP-0051?" in plain text sat unanswered for hours.)
 
@@ -79,7 +79,7 @@ A genuine local smoke has ALL knobs pinned tiny: `horizon ≤ ~12`, `iters ≤ ~
 
 **Long operations → worker (HARD RULE, user 2026-11-30).** Not only experiments: **anything expected to take more than ~2 min wall-clock** runs on a Hetzner x86 worker, never on the research VM: the full test suite, a `--mode recompute` that replays jobs or re-solves bounds, long dry runs, timing steps, dataset conversion / upload / heavy queries. The VM keeps editing, git, orchestration, watchdogs, and targeted tests / dry runs / queries that finish within ~2 min. Unsure how long → worker.
 - **One CPU family for results (director, 2026-12-01, EXP-0155):** real runs, recomputes and replays that must be bit-equal run on Hetzner **dedicated `ccx` types only** (ccx33 and ccx53 rows matched, EXP-0144). A shared `cpx` type differs from `ccx` in the last bit of numpy results (`np.log1p`, EXP-0155), so `cpx` is for test-ledger work only; every run records its CPU model, and a difference between machines is first checked against it.
-- **Full suite on a worker:** x86 only (arm64 changes learned-stack rows), the tree of the commit proved byte-equal, the `train` / `events` / `lp` extras; passes only when the passed / skipped counts equal the last full run, or every extra skip (a file the worker lacks) is named and run on the VM as a targeted test; ≤ 30 min; on a failure pull the log and destroy the worker before fixing.
+- **Tests before a run: the suite ledger** (add-affected-test-selection design.md D2–D5; `scripts/suite/`). At every code commit `suite.py affected` lists the test files whose inputs changed; up to 120 recorded CPU-s and none needing LFS content (`needs_content`: an input held here as a pointer): `suite.py run` on the VM, one process; else `scripts/suite/small_worker.sh run` (a small x86 worker, about 0.6 to 0.8 billed vCPU-h), then commit `tokenomics/tests/suite_ledger.json`. **Before creating any run's worker, `scripts/suite/prelaunch.sh` must pass** (the ledger complete at HEAD); the run's worker proves its tree byte-equal and runs `scripts/suite/worker_check.sh` instead of the suite. An unconditional `full` (`small_worker.sh full`) when the selector, a conftest, the lock or the Python version changes, before a gate set is frozen or a champion promoted, and at least every 20 code commits or 7 days; a file failing there although green is a selection miss (exit 3), recorded in `docs/DIAGNOSTICS.md` with the rule extended. x86 only (arm64 changes learned-stack rows); a file whose exact float result depends on the CPU model can differ between x86 machines (EXP-0155: `test_order_es` on a cpx32).
 - **A run's recompute** happens on its worker after the run's exit marker and before the watchdog destroys it; the watchdog waits for the recompute's exit marker.
 - Worker time for these is counted apart from a run's stop and stays inside the change's tranche.
 
@@ -257,6 +257,7 @@ python run_pod_training.py --create-pod --image <img-with-py3.11+torch+ssh> \
 - torch tests guard with `pytest.importorskip("torch")`.
 - `test_eval::test_signal_exists` = guardrail: a good policy must beat do-nothing. Keep it passing.
 - Touch env? `pettingzoo.test.api_test` runs in `test_env_api`.
+- The suite ledger (`tokenomics/tests/suite_ledger.json`) is written only by `scripts/suite/suite.py run` / `full`; a test file is green when its inputs' digest equals the one that last passed. Never hand-edit it.
 
 
 ## Domain Language

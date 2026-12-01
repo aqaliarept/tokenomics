@@ -60,6 +60,23 @@ file is green there**; that is the statement "the full suite passes on this comm
   version changes; before a gate set is frozen or a champion promoted; and at least every 20 code commits or 7
   days. x86 only, as today.
 
+- **LFS content (the director's ruling after 1.2, 2026-12-01).** `check` stays digest-only and is valid on the VM
+  whatever is pulled. A local `run` never plays a test file one of whose inputs is held on this machine as an LFS
+  pointer: the selector lists those under `needs_content` (`affected` marks them, `run` exits 4) and they go to the
+  worker set even when the rest of the affected set is under the 120 CPU-s line. No automatic `git lfs pull` on the
+  VM (disk). The second guard stays: a file that skipped all it collected, or more than at its last `full`, is never
+  green.
+- **The routine (task 1.3).** `scripts/suite/prelaunch.sh` (the VM's gate before any worker: `check`, exit 2 lists the
+  files to play); `scripts/suite/small_worker.sh run|full` (a small x86 worker: the tree pinned at HEAD with LFS
+  content, the venv from the shared lock, git-lfs's clean filter, `run` or `full` then `check`; watchdog pull and
+  delete, guard 3 vCPU-h); `scripts/suite/worker_check.sh` (a run's worker: `check` instead of the suite). The digests
+  are equal across machines because the environment is the shared lock (`tokenomics/requirements.lock`) and dirty or
+  untracked files hash through git's clean filters (an LFS file is its committed pointer blob everywhere).
+- **What 1.2 found.** A file whose exact float result depends on the CPU model (EXP-0155: `test_order_es` 2 ULP apart
+  on a cpx32, equal on the ccx53 workers and the VM) can be red on one x86 machine and green on another; the
+  environment records the architecture, not the CPU model. Left to the director (a tolerance in the test, or the CPU
+  model in the environment).
+
 ## D6. What is expected
 
 From the measured replay: a third of code commits need under 10% of the suite, and those run on the VM in under two

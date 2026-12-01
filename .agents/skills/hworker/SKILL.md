@@ -105,6 +105,16 @@ Hetzner deletes the server; the Tailscale node auto-deregisters (ephemeral key).
 hworker-list
 ```
 
+## Tests before a worker (the suite ledger)
+
+- Before creating any run's worker: `scripts/suite/prelaunch.sh` must pass (the ledger complete at HEAD). If it lists
+  files, play them: `scripts/suite/suite.py run` on the VM (up to 120 recorded CPU-s, none `needs_content`) or
+  `scripts/suite/small_worker.sh run` (small x86 worker), then commit `tokenomics/tests/suite_ledger.json`.
+- A run's worker builds its venv from the shared lock (`scripts/env/install.sh`), installs git-lfs (`git lfs install
+  --skip-smudge`), proves its tree byte-equal and runs `scripts/suite/worker_check.sh` instead of the full suite.
+- Tailscale keeps a deleted worker's name: a new worker with the same name comes up as `<name>-1`; match by prefix or
+  use a fresh name.
+
 ## Rules
 
 - **One worker per logical task.** Don't share. If a second run needs the same worker, you're reinventing persistent infra — spin up a second worker instead.

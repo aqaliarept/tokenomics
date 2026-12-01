@@ -410,6 +410,30 @@ def save_ledger(repo: Repo, doc: dict) -> None:
     tmp.replace(repo.ledger)
 
 
+LFS_POINTER = b"version https://git-lfs.github.com/spec/v1"
+
+
+def is_lfs_pointer(repo: Repo, path: str) -> bool:
+    """True when `path` is held on this machine as a git-lfs pointer, not its content."""
+    f = repo.root / path
+    try:
+        with f.open("rb") as fh:
+            return f.is_file() and f.stat().st_size < 1024 and fh.read(len(LFS_POINTER)) == LFS_POINTER
+    except OSError:
+        return False
+
+
+def needs_content(repo: Repo, tests: list[str], now: dict[str, tuple[str, set[str]]]) -> dict[str, list[str]]:
+    """Test files one of whose inputs is held here as an LFS pointer (the director's ruling for 1.3, design.md D5): a
+    local run never plays them; they go to the worker set. test file -> its pointer inputs."""
+    out = {}
+    for t in tests:
+        ptr = sorted(p for p in now[t][1] if is_lfs_pointer(repo, p))
+        if ptr:
+            out[t] = ptr
+    return out
+
+
 def not_green(repo: Repo, now: dict[str, tuple[str, set[str]]]) -> list[str]:
     led = load_ledger(repo)["files"]
     return sorted(t for t, (d, _) in now.items() if led.get(t, {}).get("digest") != d)
@@ -522,8 +546,9 @@ def main(argv: list[str] | None = None, repo: Repo | None = None) -> int:
             print("\n".join(why(repo, key, now)))
             return 0
         sel = affected_since(repo, a.since, now) if a.since else not_green(repo, now)
+        held = needs_content(repo, sel, now)
         for t in sel:
-            print(f"{t}\t{led.get(t, {}).get('seconds', '?')}")
+            print(f"{t}\t{led.get(t, {}).get('seconds', '?')}" + ("\tneeds_content" if t in held else ""))
         print(f"[suite] {len(sel)} of {len(now)} test files, "
               f"{sum(led.get(t, {}).get('seconds', 0.0) for t in sel):.0f} recorded CPU-s", file=sys.stderr)
         return 0
@@ -539,12 +564,17 @@ def main(argv: list[str] | None = None, repo: Repo | None = None) -> int:
         sel = not_green(repo, now)
         if a.only_fast is not None:
             sel = [t for t in sel if led.get(t, {}).get("seconds", float("inf")) <= a.only_fast]
-        res = play(repo, sel, a.workers)
+        held = needs_content(repo, sel, now)  # never played here: their inputs are LFS pointers on this machine
+        res = play(repo, [t for t in sel if t not in held], a.workers)
         refused = record(repo, res, now)
         bad = [t for t, r in res.items() if r["rc"] not in (0, 5)] + refused
         print(f"[suite] played {len(res)}, failed {len(bad)} (incl. not greened: skipped all or more than at the "
               f"last full run {refused}): {bad}", file=sys.stderr)
-        return 0 if not bad else 1
+        for t, ptr in held.items():
+            print(f"needs_content\t{t}\t{','.join(ptr[:3])}{' …' if len(ptr) > 3 else ''}")
+        if held:
+            print(f"[suite] {len(held)} file(s) need LFS content (needs_content): the worker set", file=sys.stderr)
+        return 0 if not bad and not held else (1 if bad else 4)
     green_before = set(now) - set(not_green(repo, now))
     res = play(repo, sorted(now), a.workers)
     refused = record(repo, res, now, full=True)

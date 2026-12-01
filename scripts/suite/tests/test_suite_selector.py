@@ -278,3 +278,17 @@ def test_a_stat_dirty_filtered_file_hashes_to_its_committed_blob(tree: Path) -> 
     committed = r.tracked()["experiments/EXP-0001-x/artifacts/f.json"]
     assert S.current_blob(r, "experiments/EXP-0001-x/artifacts/f.json") == committed
     assert affected(tree) == set()
+
+
+def test_a_local_run_never_plays_a_file_whose_input_is_an_lfs_pointer(tree: Path) -> None:
+    """The director's 1.3 ruling: a test file whose input is held here as an LFS pointer is listed under
+    needs_content and not played; `run` exits 4 (the worker set), `check` stays digest-only."""
+    green_all(tree)
+    pointer = "version https://git-lfs.github.com/spec/v1\noid sha256:" + "0" * 64 + "\nsize 10\n"
+    edit(tree, "experiments/EXP-0001-x/artifacts/f.json", pointer)
+    r = repo(tree)
+    now = S.digests(r)
+    held = S.needs_content(r, S.not_green(r, now), now)
+    assert list(held) == ["tokenomics/tests/test_exp.py"]
+    assert S.main(["run", "--workers", "1"], r) == 4
+    assert S.main(["check"], r) == 2  # still not green: digest-only, it was not played
