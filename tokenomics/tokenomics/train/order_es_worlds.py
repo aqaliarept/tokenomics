@@ -350,7 +350,10 @@ def post_v29_reserved_seeds() -> dict[str, set[int]]:
     kept or not, with its selection episode seeds (`eval.prescreen.reserved_seeds`). `rb_validation`
     (rebuild-learned-stack D7): every pool draw of the rebuild's validation streams, kept or not, with its selection
     and validation episode seeds (`train.rb_worlds.valid_reserved_seeds`). `gate_v3_registry` (add-gate-v3 9.1,
-    rebuild ruling 2): every world and episode seed of the frozen v3 registry (`eval.registry.REGISTRY_V3`)."""
+    rebuild ruling 2): the world and episode seeds of the frozen v3 registry (`eval.registry.REGISTRY_V3`) that no
+    other source holds. Its guard worlds reuse registry v1 / v2 seeds (`registry`), and its region worlds' world seeds
+    are pre-screen draws (`gate_v3_prescreen`), so the sources stay disjoint while the union holds every frozen
+    seed."""
     from ..eval.prescreen import RESERVED_SOURCE as PRESCREEN_SOURCE
     from ..eval.registry import REGISTRY_V3, registry_seeds
     from ..eval.prescreen import reserved_seeds as prescreen_seeds
@@ -359,8 +362,9 @@ def post_v29_reserved_seeds() -> dict[str, set[int]]:
     from .rb_worlds import RESERVED_SOURCE as RB_SOURCE
     from .rb_worlds import valid_reserved_seeds
 
-    return {FUND_SOURCE: fund_read_seeds(), PRESCREEN_SOURCE: prescreen_seeds(), RB_SOURCE: valid_reserved_seeds(),
-            GATE_V3_SOURCE: registry_seeds(REGISTRY_V3)}
+    out = {FUND_SOURCE: fund_read_seeds(), PRESCREEN_SOURCE: prescreen_seeds(), RB_SOURCE: valid_reserved_seeds()}
+    held = set().union(*reserved_seeds().values(), *later_reserved_seeds().values(), *out.values())
+    return out | {GATE_V3_SOURCE: registry_seeds(REGISTRY_V3) - held}
 
 
 GATE_V3_SOURCE = "gate_v3_registry"  # add-gate-v3 9.1: the frozen v3 registry's world and episode seeds

@@ -129,7 +129,10 @@ def test_t_and_v_avoid_the_frozen_v3_registrys_seeds(tmp_path: Path) -> None:
     from tokenomics.train import order_es_worlds as oew
 
     frozen = registry_seeds(REGISTRY_V3)
-    assert oew.post_v29_reserved_seeds()[oew.GATE_V3_SOURCE] == frozen and frozen <= oew.training_reserved_union()
+    tiers = oew.every_reserved_seeds()
+    own = tiers[oew.GATE_V3_SOURCE]  # the frozen seeds no other source holds: the sources stay disjoint
+    assert own == frozen - set().union(*(v for k, v in tiers.items() if k != oew.GATE_V3_SOURCE))
+    assert own and frozen <= oew.training_reserved_union()
     assert not frozen & rb.valid_reserved_seeds()
     assert not frozen & {s for e in rb.train_list() for s in (e.world_seed, *e.episode_seeds)}
     assert frozen <= set(rb._older_tiers())
