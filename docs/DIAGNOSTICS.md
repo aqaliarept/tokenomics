@@ -2608,3 +2608,7 @@ member beside the units difference.
   level (DIAGNOSTICS 43).
 - **Capacity level with R's and units still behind:** the run-down is not the cause; look at routing and buying
   (DIAGNOSTICS 50, 51).
+- **r_end below R's member, with restorations accepted at placement and more upgrades applied:** not lost capacity.
+  r = current / max, and upgrades raise max, so the ratio falls while absolute capacity is equal or higher (EXP-0159
+  `calm-064`: end capacity 6,601 / 9,124 against R's 4,607 / 5,444). Compare absolute current capacity, or r against
+  the starting max, before reading run-down. The gate's run-down guard reads the ratio.

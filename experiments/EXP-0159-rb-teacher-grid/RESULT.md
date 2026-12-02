@@ -94,6 +94,32 @@ downstream buyers' asks of composite inputs (products 10–12, 78 units), which 
 order's lifetime from the stock they hold: the program forces asked = made, where the domain lets an unmade ask
 expire (DIAGNOSTICS 51). The calm-082 collapse is DIAGNOSTICS 52.
 
+**Ruling 29's checks, narrowed (A, C) and the ceiling on T-hard (B).**
+- **Does the accept turn buy its units with capacity?** On `calm-082`, yes. The planner's accept defers restoration
+  bids to t + 2: 302 of its 332 accepted restorations clear two cycles after placement. The gates then place half as
+  many, so the capacity restored halves (4,546 units against 9,117 under P|P|R, the same plan with the default
+  accept). All orders are funded.
+- **On most other worlds, a lower r_end is mainly a ratio effect.** P|P|P's accept clears more upgrades, which raise
+  max capacity, so r = current / max falls while absolute capacity is equal or higher.
+  - Local traces of mean|5|0.5, one seed, `investment_completed` counted:
+    - `calm-064`: 137 upgrades against 79 (R 74); end capacity 6,601 / 9,124 against R's 4,607 / 5,444.
+    - `shocked-300`: 213 against 186; 1,376 / 2,388 against 1,285 / 2,237.
+    - `calm-040` is mixed: 146 restorations deferred, more upgrades, end capacity equal to R's, mean capacity over the
+      episode 7% lower.
+  - The swap rows give the capped r_end ratio P|P|P / K|R|R a mean of 0.891 (P|P|R 0.973); P|P|P is below K|R|R on
+    13 of 16 worlds.
+  - That ratio mixes real loss with this effect. The rows carry no delivered-restoration counts and no absolute
+    capacity.
+- **(B) `artifacts/ceiling-1`** (ccx23 178654117 at 881b35a0, 0.632 vCPU-h, stage 3; the replayed member equals its
+  grid row on 16 of 16, all bounds optimal, recompute MATCH). Played on the pinned planner before the instruction to
+  wait for A and C, and valid as played. Per world, over R, H 5 / H 8:
+  - teacher − R: mean −0.020 / −0.009, median +0.035 / +0.039.
+  - future − teacher: mean +0.005 / +0.009. **The forecast is not the limit.**
+  - C_buy − future: mean +0.140 / +0.125, median +0.108 / +0.078. Large on `calm-082` (0.52), `calm-010` (0.37),
+    `shocked-258` (0.32) and `calm-109` (0.25).
+  - On `calm-040`, C_buy is below the future arm (−0.03 / −0.06). C_buy holds investments at R's, and the planner's
+    extra upgrades beat that bound (C_all − C_buy 0.37 there).
+
 **Seconds per episode** (ccx23, under load, horizon 100):
 - 12 producers (grid, 83 world-episodes each): chosen combination mean 9.1 s (max 22.2), H 8 about 12.5–13 s (max 43),
   the reference members about 2.8 s.
