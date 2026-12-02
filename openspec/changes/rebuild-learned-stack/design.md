@@ -535,3 +535,28 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       hold the launch.
     - **Budget.** Stage 1's allowance goes from 18 to 20 (reserve 27.127 → 25.127). The main run's stop fits
       what is left under 18 (9.44 less the next timing); the 2 added cover only the second mode's stop.
+28. **Stage 1's allowance follows the measured cost; budgets leave the pre-registration** (2026-12-02).
+    - **Finding** (EXP-0158 attempt 3, `artifacts/attempt-3/imit/sizes.json`, re-added by the director from the
+      counts and prices): 21,086 CPU-s = the fit 13,167 (two stacks, 6,583 each) + the 12 monitor 6,052 + the
+      records 1,867; wall 8,708 s on a ccx23, estimate 9.68, stop 14.51, against 8.59 left under 18. The per-class
+      rates are 0.00025 to 0.00029 s per decision-epoch at 12 producers: the offline "55 to 60% of the blend" did
+      not hold. The 42 mode comes to about 3.8 (stop 5.6) against the 2 ruling 27 added. Stage 1 has billed 9.41
+      and trained nothing: three timing workers stopped at the size step.
+    - **Ruling: the method stays as ruled (both stacks, 20 epochs, both replicates at 12, no subsampling, one
+      thread per fit); the allowance moves.** Stage 1's allowance goes from 20 to 32 (reserve 25.127 → 13.127).
+      The main run's stop must fit 27 less what is billed; the 42 mode's stop must fit 32 less what is billed.
+      What stage 1 leaves unspent returns to the reserve when the stage closes (expected spend about 24).
+    - **Why no further lever.** Two threads per fit would save at most 2.9 vCPU-h and cost another equality
+      test, a review and a timing; an epoch or subsampling cut is a method change ruling 25 defers to this run's
+      own curves. A fourth stop at the size step costs more than either saves.
+    - **Budgets are launch arguments from now on.** The stage shares leave the frozen document: the
+      pre-registration pins the size rule's form (the estimate from the timing, stop = 1.5 × the estimate, the
+      cut order and its floors), and the allowance is passed at launch and recorded in `sizes.json` and
+      `run.json`. A later budget ruling then voids nothing and needs no new timing. This refreeze carries the
+      change and the size rule's missing reason (a type fits, the stop does not: the stop and the room named).
+    - **A fact for the 42 reading** (EXP-0156 attempt 3's rows, both members on every 12-producer world-episode
+      and on 9 at 42): `k5_rf5x` × `makeable_split` is ahead of × MWW on 16 of 16 calm and 11 of 12 shocked
+      world-episodes at 12 (totals 1.08 and 1.16 times), and behind on 8 of 9 at 42 (0.41 to 0.97 times). R is
+      the split member at 12 and the whole member at 42. A split stack that reads `faithful` at 42 is faithful
+      to a member far below R there; the record says which member sets R in each cell, and the decision on
+      42-producer training worlds reads the whole stack's transfer first.
