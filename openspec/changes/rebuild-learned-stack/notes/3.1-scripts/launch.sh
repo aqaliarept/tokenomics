@@ -1,5 +1,5 @@
 #!/bin/bash
-# launch.sh — RUN_TYPE=ccx23 GUARD=7.0 bash launch.sh: rebuild 3.1 T runs (grid, swap, timing; notes/3.1.md R6) on one dedicated worker: the tree pinned at HEAD with
+# launch.sh — RUN_TYPE=ccx23 GUARD=7.0 T_SUBSET=all bash launch.sh: rebuild 3.1 T runs (grid, swap, timing; notes/3.1.md R6) on one dedicated worker: the tree pinned at HEAD with
 # every LFS object this machine holds, the venv from the shared lock, job.sh detached; a guard deletes the server by ID
 # at GUARD vCPU-h, the watchdog pulls into EXP-0159-rb-teacher-grid/artifacts and deletes it on job.exit.
 # scripts/suite/prelaunch.sh must pass first (a clean tree, the ledger complete at HEAD). The token is read inside.
@@ -36,7 +36,7 @@ for i in $(seq 1 60); do IP=$(tailscale status | awk -v n=$NAME '$2==n && $0 !~ 
 bash scripts/setup_worker.sh $IP > setup.log 2>&1 || { echo "setup failed ($SP/setup.log)"; exit 9; }
 rm -rf "$SP/pin"
 ssh -n $SSHO root@$IP "mkdir -p /root/rb31" && scp -q $SSHO scripts/job.sh root@$IP:/root/rb31/
-ssh -n $SSHO root@$IP "setsid -f bash /root/rb31/job.sh $TYPE $(cat created) > /var/log/job.log 2>&1 < /dev/null"
+ssh -n $SSHO root@$IP "setsid -f bash /root/rb31/job.sh $TYPE $(cat created) ${T_SUBSET:?} > /var/log/job.log 2>&1 < /dev/null"
 setsid -f bash scripts/watchdog.sh "$ID" "$IP" /srv/research/tokenomics/runs/rb31 $ROOT/experiments/EXP-0159-rb-teacher-grid/artifacts job.exit "$(cat created)" $V $(echo "${GUARD:?} - 0.2" | bc) "$SP/watchdog.log" > /dev/null 2>&1 < /dev/null
 trap - EXIT
 sleep 3; echo "launched $NAME server $ID $TYPE $IP created $(date -u -d @$(cat created) +%T)"

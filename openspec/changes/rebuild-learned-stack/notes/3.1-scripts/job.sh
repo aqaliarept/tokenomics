@@ -1,10 +1,10 @@
 #!/bin/bash
-# job.sh TYPE CREATED_EPOCH — rebuild 3.1's T runs (ruling 23; notes/3.1.md R6) on one dedicated worker: worker_check,
+# job.sh TYPE CREATED_EPOCH T_SUBSET — rebuild 3.1's T runs (ruling 23; notes/3.1.md R6) on one dedicated worker: worker_check,
 # host facts, then grid (8 combinations + R on the 72 12-producer T world-episodes) -> swap (the 8 cells with the
 # chosen combination) -> timing (42 producers, two T world-episodes, 5 arms), each under its stop (1.5 x the phase's
 # estimate from the VM's seconds per episode, notes/3.1.md R5), then recompute (MATCH). A phase's failure ends the
 # job (exit code names it). Last act: job.exit.
-TYPE=$1 CREATED=$2
+TYPE=$1 CREATED=$2 SUBSET=$3
 RDIR=/srv/research/tokenomics/runs/rb31
 W=/srv/research/tokenomics
 C=__RUN_COMMIT__
@@ -20,14 +20,14 @@ SUITE_SERVER_TYPE=$TYPE bash scripts/suite/worker_check.sh $W > $RDIR/worker_che
 stamp CHECK_END
 cd $W/tokenomics
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 SERVER_TYPE=$TYPE
-P=(../.venv/bin/python -u -m tokenomics.eval.rb_teacher_grid --out-dir $O --source-commit $C --workers $N)
+P=(../.venv/bin/python -u -m tokenomics.eval.rb_teacher_grid --out-dir $O --source-commit $C --workers $N --t-subset $SUBSET)
 # stops: CPU-s estimates (grid 7,400; swap 4,600; timing 2,600 with a 400 s longest job) / N workers, x 1.5
 GSTOP=$(python3 -c "print(int(1.5 * max(7400 / $N, 60)))"); SSTOP=$(python3 -c "print(int(1.5 * max(4600 / $N, 60)))")
 TSTOP=$(python3 -c "print(int(1.5 * max(2600 / $N, 400)))")
 for ph in grid:$GSTOP:6 swap:$SSTOP:7 timing:$TSTOP:8; do
   IFS=: read m s code <<< "$ph"
   stamp "${m^^}_START stop_s=$s"
-  timeout --kill-after=60 $s "${P[@]}" --mode $m > $RDIR/$m.log 2>&1
+  timeout --kill-after=60 $s "${P[@]}" --mode $m  # swap reads the grid's kept worlds; every spec records the subset > $RDIR/$m.log 2>&1
   rc=$?; stamp "${m^^}_END rc=$rc"
   case $rc in 0) ;; 124|137) fin $code ${m}_stop;; *) fin $code $m;; esac
 done
