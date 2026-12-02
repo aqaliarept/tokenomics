@@ -100,6 +100,7 @@ def test_check_target_refuses_a_directory_with_tracked_files() -> None:
     "openspec/changes/rebuild-learned-stack/notes/1.3-scripts/launch_run.sh",
     "openspec/changes/rebuild-learned-stack/notes/3.1-scripts/launch.sh",
     "openspec/changes/rebuild-learned-stack/notes/3.1-scripts/launch_ceiling.sh",
+    "openspec/changes/rebuild-learned-stack/notes/3.1-scripts/launch_attempt3.sh",
 ])
 def test_every_launch_checks_its_target_before_create_and_writes_a_state_file(script: str) -> None:
     text = (ROOT / script).read_text()
