@@ -560,3 +560,43 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       the split member at 12 and the whole member at 42. A split stack that reads `faithful` at 42 is faithful
       to a member far below R there; the record says which member sets R in each cell, and the decision on
       42-producer training worlds reads the whole stack's transfer first.
+29. **The teacher read's freeze waits for a diagnosis on T-hard; the tie rule reads deaths** (2026-12-02).
+    - **Finding** (EXP-0159 attempt 2; the director's re-derivation from `teacher/grid/rows.jsonl`): on the 16
+      T-hard world-episodes every forecast setting is level with R in mean units (−28 to −180, SE 150 to 240).
+      By world the picture has three parts:
+      - **a typical edge of 2 to 3.5%** (median ratio to R 1.016 to 1.035; ahead on 9 to 11 of 16; 3 to 5 worlds
+        at 1.05 or above), with a third of R's stock (190 against 570 units held);
+      - **one collapse:** `calm-082` under every setting (0.35 to 0.62 of R, dead under two), with investment
+        rejection 6 to 14% against R's 0.9% and capacity run down to r_end 0.24 to 0.37 against R's 0.69;
+      - **a deficit of 1 to 7% on the three largest worlds** (`calm-010`, `calm-064`, `shocked-258`), which carry
+        the mean.
+      The equal-weight mean of world ratios is 0.98 to 1.00 (1.015 to 1.03 without `calm-082`). The teacher's
+      mean r_end on T-hard is 0.64 against R's 0.70. On T's 43 other `ws_loaded` 12 worlds every setting is ahead
+      by 1.8% (+60 units, SE 12; consumer rejection 1.4% against 3.1%; 91 units held against 446).
+    - **Ruling: no freeze and no play of the teacher read (3.2) yet.** A teacher level with R on the hard
+      training worlds would read `teacher_level` on V and stop stage 3; V is played once, with the teacher the
+      diagnosis leaves. 3.2's code may be written; `rb_prereg_teacher_v1` is frozen after this ruling's checks.
+    - **The checks, on T-hard only (stage 3; V and the panel untouched):**
+      - **(A) The collapse.** One traced episode of `calm-082` (the dead `mean|5|0.5` and the live `mean|8|0.5`)
+        beside R: per cycle the capacity ratio, the investment asks planned, funded, accepted and delivered, and
+        which turn declined them; the first cycle that departs from R and why. Local (one world, one seed).
+      - **(B) The split of the distance to the ceiling.** On the 16 T-hard world-episodes: `rb_teacher_future`
+        at H 5 and H 8, and the hindsight ceiling (C_buy, C_all; EXP-0156's programs) for R's member. Per
+        world: teacher − R, future − teacher (the forecast), C_buy − future (playing a plan through the agents'
+        actions, and the horizon), each over R. On a worker.
+      - **(C) Run-down.** From the same rows: per world the teacher's r_end over R's, its investment rejection,
+        and whether the edge in units goes with lower capacity. A teacher below 0.95 on the gate's run-down
+        ratio hands the student a guard failure.
+      - The `kbuy` residual trace (the superviser's proposal) may run after (A); `kbuy` is a reported arm.
+    - **What each outcome means.** `future` far above the teacher: the forecast is the limit (a better forecast
+      rule; hindsight labels are the user's question, ruling 23). `future` level with the teacher and C_buy far
+      above: the plan's translation into actions or the horizon is the limit, diagnosed next by which of the
+      ceiling's relaxations carries the room. C_buy itself close to R on these worlds: the room is small where
+      the gate needs 1.05 / 1.10, and the margins are the user's question. A new cause goes into
+      `docs/DIAGNOSTICS.md`.
+    - **The tie rule, amended on T-hard data before any V play:** among the settings within 3 SE of the best, a
+      setting with a dead episode on T-hard loses to one without; then the pinned order (mean, H 5, w 0.5). On
+      attempt 2's rows that names `forecast|mean|8|0.5`. Reason: the pinned order did not read deaths, the
+      teacher read's licence does (ruling 26), and T-hard is the set the choice is made on. If the planner
+      changes after (A) to (C), the grid is replayed on T-hard and the rule applied again; `choice.json` is
+      pinned only then.
