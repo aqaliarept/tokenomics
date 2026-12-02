@@ -261,6 +261,7 @@ are frozen and keep their words; section 2 maps them.
 | `attainable` / `investment_needed` / `out_of_reach` | rebuild-learned-stack D8.2, the hindsight plan ceiling's reading against the gate's margins: reached with investments as the reference played them; reached only with free investments; not reached even with hindsight (goes to the user). `C_accept`, `C_route`, `C_buy`, `C_all`: the chain's bounds, each freeing one more kind of decision. `C_work` (ruling 4, reported, never deciding): only the sub-orders the reference accepted, free in how much and when; R ≤ `C_work` ≤ `C_accept`. |
 | `teacher_ahead` / `teacher_level` / `teacher_short` | rebuild-learned-stack D8.3: the visible-demand planner played as a stack against the reference R, by the 3 SE rule. Only `teacher_ahead` licenses training on its labels. |
 | **tranche RB** | The compute allowed to rebuild-learned-stack: 150 vCPU-h. |
+| **allowance** | The vCPU-h a run mode's stop must fit, less what its stage has billed; passed at launch (`--allowance-vcpu-h`), recorded with the size, never frozen (rebuild ruling 28: 27 for 1.3's main run, 32 for its 42 mode). Not a tranche (the change's whole compute) nor a stage's share. |
 
 ## 9. Runs and infrastructure
 

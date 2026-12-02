@@ -1,13 +1,13 @@
 #!/bin/bash
-# launch_run.sh — RUN_TYPE=ccx13 STAGE1_BASE=<8.56 + timing worker life> GUARD=<20 - STAGE1_BASE> bash launch_run.sh: rebuild 1.3 attempt 3's run part on one dedicated worker: the tree pinned at HEAD with every LFS object this machine
+# launch_run.sh — RUN_TYPE=ccx13 STAGE1_BASE=<8.56 + timing worker life> GUARD=<32 - STAGE1_BASE> ATTEMPT=attempt-4 bash launch_run.sh: rebuild 1.3 $ATTEMPT's run part on one dedicated worker: the tree pinned at HEAD with every LFS object this machine
 # holds (EXP-0156's traces and V's list among them), the venv from the shared lock, job.sh detached; a guard deletes the
-# server by ID at stage 2's 15 vCPU-h, the watchdog pulls into EXP-0156 artifacts/attempt-2 and deletes it on job.exit.
+# server by ID at GUARD vCPU-h, the watchdog pulls into EXP-0158 artifacts/$ATTEMPT/run and deletes it on job.exit.
 # scripts/suite/prelaunch.sh must pass first (a clean tree, the ledger complete at HEAD). The token is read inside.
 set -eu
 ROOT=/srv/research/tokenomics
 TYPE=${RUN_TYPE:?}
 bash $ROOT/scripts/suite/prelaunch.sh
-TARGET=$ROOT/experiments/EXP-0158-rb-imitation/artifacts/attempt-3/run
+TARGET=$ROOT/experiments/EXP-0158-rb-imitation/artifacts/${ATTEMPT:?}/run
 bash $ROOT/scripts/suite/worker/check_target.sh "$TARGET"  # no git-tracked file in the watchdog target (exit 3)
 C=$(git -C $ROOT rev-parse HEAD)
 export SP=/var/tmp/rb13r-${C:0:8}
@@ -38,7 +38,7 @@ for i in $(seq 1 60); do IP=$(tailscale status | awk -v n=$NAME '$2==n && $0 !~ 
 [ -n "$IP" ] || { echo "never ready"; exit 9; }; echo $IP > ip
 bash scripts/setup_worker.sh $IP > setup.log 2>&1 || { echo "setup failed ($SP/setup.log)"; exit 9; }
 rm -rf "$SP/pin"
-ssh -n $SSHO root@$IP "mkdir -p /root/rb13 /srv/research/tokenomics/runs/rb13" && rsync -a -e "ssh $SSHO" $ROOT/experiments/EXP-0158-rb-imitation/artifacts/attempt-3/imit root@$IP:/srv/research/tokenomics/runs/rb13/ && scp -q $SSHO scripts/run_job.sh root@$IP:/root/rb13/
+ssh -n $SSHO root@$IP "mkdir -p /root/rb13 /srv/research/tokenomics/runs/rb13" && rsync -a -e "ssh $SSHO" $ROOT/experiments/EXP-0158-rb-imitation/artifacts/$ATTEMPT/imit root@$IP:/srv/research/tokenomics/runs/rb13/ && scp -q $SSHO scripts/run_job.sh root@$IP:/root/rb13/
 ssh -n $SSHO root@$IP "setsid -f bash /root/rb13/run_job.sh $TYPE $(cat created) ${STAGE1_BASE:?} > /var/log/job.log 2>&1 < /dev/null"
 setsid -f bash scripts/watchdog.sh "$ID" "$IP" /srv/research/tokenomics/runs/rb13 "$TARGET" job.exit "$(cat created)" $V $(echo "${GUARD:?} - 0.2" | bc) "$SP/watchdog.log" > /dev/null 2>&1 < /dev/null
 trap - EXIT

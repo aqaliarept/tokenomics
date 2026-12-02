@@ -135,21 +135,26 @@ def _counts(rec12: int, rec42: int, mon12: int, mon42: int, worlds42: int) -> di
 
 
 def test_ruling_25s_plan_trains_on_12_only_and_monitors_42_once() -> None:
-    """Ruling 25: no 42-producer training world, the 42 monitor with one replicate, no cut; stage 1's share is 18; a
-    plan whose 1.5 x estimate does not fit 18 less what is billed says `run: false`; the held-out evaluation is priced."""
+    """Ruling 25: no 42-producer training world, the 42 monitor with one replicate, no cut; a plan whose 1.5 x
+    estimate does not fit the allowance less what is billed says `run: false` and names stop, room and billed (ruling
+    28); the held-out evaluation is priced."""
     from tokenomics.train import rb_imitation as im
 
-    assert im.STAGE_SHARE == 18.0 and im.PLAN_TRAIN_42 == 0 and im.PLAN_MONITOR_REPS_42 == ()
-    assert im.STAGE_SHARE_42 == 20.0 and im.MONITOR42_REPS == (0,)  # ruling 27: 42 is the second mode
-    roomy = im.size_plan(_timing(), _counts(10, 12, 10, 24, 6), 0.0, 8)
+    assert im.PLAN_TRAIN_42 == 0 and im.PLAN_MONITOR_REPS_42 == ()
+    assert im.MONITOR42_REPS == (0,)  # ruling 27: 42 is the second mode
+    roomy = im.size_plan(_timing(), _counts(10, 12, 10, 24, 6), 0.0, 8, allowance=27.0)
     assert roomy["run"] and roomy["cuts"] == [] and roomy["train_worlds_42"] == 0 and roomy["monitor_reps_42"] == []
     assert roomy["decisions"] == 10 * 1800  # the 42-producer record jobs are not trained on
-    tight = im.size_plan(_timing(), _counts(20000, 1200, 20000, 6000, 48), 0.0, 8)  # the 12 part alone too big
+    tight = im.size_plan(_timing(), _counts(20000, 1200, 20000, 6000, 48), 0.0, 8, allowance=27.0)  # the 12 part alone too big
     assert tight["run"] is False and tight["cuts"] == [] and tight["prereg_sha256"] == im.PREREG_SHA256
+    assert tight["reason"] == (f"stop {tight['stop_vcpu_h']:.3f} vCPU-h > room 27.000 = allowance 27.0 - billed 0.0")
+    assert roomy["reason"] is None and roomy["allowance_vcpu_h"] == 27.0 and roomy["room_vcpu_h"] == 27.0
+    billed = im.size_plan(_timing(), _counts(10, 12, 10, 24, 6), 26.99, 8, allowance=27.0)
+    assert billed["run"] is False and billed["room_vcpu_h"] == pytest.approx(0.01) and "billed 26.99" in billed["reason"]
     t = _timing() | {"heldout_s_per_decision": 0.01}
     c = _counts(10, 0, 10, 0, 0)
     c["jobs"]["monitor/12/ws_loaded/teacher"] = 8  # 8 teacher monitor jobs: 4 at replicate 0 are held out
-    a, b = im.size_plan(_timing(), c, 0.0), im.size_plan(t, c, 0.0)
+    a, b = im.size_plan(_timing(), c, 0.0, allowance=27.0), im.size_plan(t, c, 0.0, allowance=27.0)
     assert b["heldout_decisions"] == 4 * 1800 and b["fit_s"] == pytest.approx(a["fit_s"] + 4 * 1800 * 20 * 0.01)
 
 
@@ -161,7 +166,7 @@ def test_the_size_rule_picks_the_cheapest_type_within_the_load_width_and_memory(
     from tokenomics.train import rb_imitation as im
 
     c = _counts(2, 0, 200, 0, 0)  # 2 record jobs x 1800 measured decisions = 3600 decisions, 1 s each
-    plan = im.size_plan(_timing(fit=1.0), c, 0.0, 4)
+    plan = im.size_plan(_timing(fit=1.0), c, 0.0, 4, allowance=27.0)
     assert plan["decisions"] == 3600
     assert CCX_TYPES[plan["type"]] <= 4 and plan["max_vcpu"] == 4
     rec, mon = 2 * 10.0, 200 * 10.0
@@ -169,12 +174,12 @@ def test_the_size_rule_picks_the_cheapest_type_within_the_load_width_and_memory(
     want = {t: (sum(max(rec / 2 / v, 10.0) for _ in range(2)) + 3600 / 2 + max(mon / v, 10.0) + im.SETUP_S) * v / 3600
             for t, v in CCX_TYPES.items() if v <= 4}
     assert plan["type"] == min(want, key=want.get) and plan["estimate_vcpu_h"] == pytest.approx(min(want.values()))
-    big = im.size_plan(_timing(rss=5000.0), _counts(10, 0, 10, 0, 0), 0.0)  # 5 GB jobs: ccx13 (8 GB) holds 1
+    big = im.size_plan(_timing(rss=5000.0), _counts(10, 0, 10, 0, 0), 0.0, allowance=27.0)  # 5 GB jobs: ccx13 (8 GB) holds 1
     assert big["workers"] == min(CCX_TYPES[big["type"]], int({"ccx13": 8, "ccx23": 16, "ccx33": 32, "ccx43": 64,
                                                              "ccx53": 128, "ccx63": 192}[big["type"]] * 1024 * 0.85
                                                             // 5000))
     with pytest.raises(ValueError, match="priced no job"):
-        im.size_plan({**_timing(), "price_s": {}}, c, 0.0)
+        im.size_plan({**_timing(), "price_s": {}}, c, 0.0, allowance=27.0)
 
 
 def test_job_classes_and_counts() -> None:
@@ -240,16 +245,16 @@ def test_the_fit_processes_hold_their_stride_samples_and_a_type_that_cannot_is_r
     from tokenomics.train import rb_imitation as im
 
     t = _timing()
-    small = im.size_plan(t, _counts(10, 0, 10, 0, 0), 0.0)  # per stack 2,000 producer + 5,000 orderer, stride 1
+    small = im.size_plan(t, _counts(10, 0, 10, 0, 0), 0.0, allowance=27.0)  # per stack 2,000 producer + 5,000 orderer, stride 1
     assert small["fit_process_mb"] == pytest.approx(400.0 + 0.003 * 7000)
     assert small["record_parent_mb"] == pytest.approx(400.0 + 0.003 * 1800)
-    many = im.size_plan(t, _counts(1000, 0, 10, 0, 0), 0.0)  # 200,000 / 500,000 per stack: strides 4 / 10
+    many = im.size_plan(t, _counts(1000, 0, 10, 0, 0), 0.0, allowance=27.0)  # 200,000 / 500,000 per stack: strides 4 / 10
     assert many["fit_process_mb"] == pytest.approx(400.0 + 0.003 * 100_000)
     t["memory"] = t["memory"] | {"mb_per_decision": 1.0}  # 100 GB of stride samples: no type within 4 vCPU
-    no = im.size_plan(t, _counts(1000, 0, 10, 0, 0), 0.0, 4)
+    no = im.size_plan(t, _counts(1000, 0, 10, 0, 0), 0.0, 4, allowance=27.0)
     assert no["run"] is False and no["type"] is None and "holds" in no["reason"]
     with pytest.raises(ValueError, match="measured no decisions"):
-        im.size_plan({**t, "decisions_per_job": {}}, _counts(10, 0, 10, 0, 0), 0.0)
+        im.size_plan({**t, "decisions_per_job": {}}, _counts(10, 0, 10, 0, 0), 0.0, allowance=27.0)
 
 
 def test_the_size_mode_exits_3_when_no_type_holds_the_fit(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -269,7 +274,7 @@ def test_the_size_mode_exits_3_when_no_type_holds_the_fit(tmp_path, monkeypatch:
     valid = tmp_path / "valid.json"
     valid.write_text("{}")
     code = im.main(["--mode", "size", "--valid", str(valid), "--out-dir", str(tmp_path), "--billed-vcpu-h", "0",
-                    "--source-commit", "0" * 40])
+                    "--allowance-vcpu-h", "27", "--source-commit", "0" * 40])
     assert code == 3 and json.loads((tmp_path / "size.exit").read_text())["exit_code"] == 3
 
 
@@ -469,14 +474,14 @@ def test_the_size_rule_prices_each_record_class_at_its_own_rate_and_the_fit_proc
 
     t = _timing(fit=20.0)  # blend: 1 s per decision-epoch
     c = _counts(10, 0, 10, 0, 0)
-    blended = im.size_plan(t, c, 0.0)
+    blended = im.size_plan(t, c, 0.0, allowance=27.0)
     t2 = t | {"fit_by_class": {"record/12/ws_loaded/teacher": {"compute_s_per_decision_epoch": 0.25,
                                                                  "load_s_per_decision": 0.0,
                                                                  "heldout_s_per_decision": 0.0}}}
-    per = im.size_plan(t2, c, 0.0)
+    per = im.size_plan(t2, c, 0.0, allowance=27.0)
     assert per["fit_s"] == pytest.approx(blended["fit_s"] / 4)
     t3 = t | {"memory": t["memory"] | {"fit_base_mb": 100.0}}
-    assert im.size_plan(t3, c, 0.0)["fit_process_mb"] == pytest.approx(100.0 + 0.003 * 7000)
+    assert im.size_plan(t3, c, 0.0, allowance=27.0)["fit_process_mb"] == pytest.approx(100.0 + 0.003 * 7000)
 
 
 def test_the_orderer_fidelity_and_the_flat_epoch() -> None:
@@ -524,4 +529,27 @@ def test_the_main_run_reads_12_and_names_42_pending_and_the_42_mode_needs_a_fait
         doc["stacks"][stack]["reading_12"] = im.NOT_FAITHFUL
     (tmp_path / "reading.json").write_text(json.dumps(doc))
     (tmp_path / "fit.json").write_text("{}")
-    assert im.monitor42(tmp_path, [], horizon=12, workers=1, billed=0.0, size_only=True, dry_run=True) == 3
+    assert im.monitor42(tmp_path, [], horizon=12, workers=1, billed=0.0, size_only=True, dry_run=True,
+                        allowance=32.0) == 3
+
+
+def test_ruling_28_the_allowances_are_launch_arguments_never_frozen_never_defaulted(tmp_path: Path) -> None:
+    """Ruling 28: the pre-registration holds the size rule's form, not the allowances; `size` and `size42` refuse
+    without `--allowance-vcpu-h` (exit 2, a marker); the size rule needs it as an argument; R's member per size named."""
+    from tokenomics.train import rb_imitation as im
+
+    doc = im.document()
+    text = json.dumps(doc)
+    assert "stage_share" not in text and not hasattr(im, "STAGE_SHARE") and not hasattr(im, "STAGE_SHARE_42")
+    assert doc["size_rule"]["stop_factor"] == 1.5 and "launch argument" in doc["size_rule"]["allowance"]
+    assert doc["r_member"] == {"12": "k5_rf5x x makeable_split", "42": "k5_rf5x x MWW"}
+    with pytest.raises(TypeError):
+        im.size_plan(_timing(), _counts(10, 12, 10, 24, 6), 0.0, 8)  # type: ignore[call-arg]
+    for mode in ("size", "size42"):
+        assert im.main(["--mode", mode, "--out-dir", str(tmp_path), "--dry-run"]) == 2
+        mark = json.loads((tmp_path / f"{mode}.exit").read_text())
+        assert mark["exit_code"] == 2 and "--allowance-vcpu-h" in mark["error"]
+    with pytest.raises(ValueError, match="allowance"):
+        im.monitor42(tmp_path, [], horizon=12, workers=1, billed=0.0, size_only=True, dry_run=True)
+    rep = im.reported({}, {42: 0})
+    assert rep["r_member"]["42"] == "k5_rf5x x MWW" and "far below R" in rep["r_member_note"]

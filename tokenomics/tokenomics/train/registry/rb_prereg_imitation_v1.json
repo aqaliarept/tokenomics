@@ -3,10 +3,10 @@
   "fit": "4e93ef0d16f51dc6cf630897b5cdeb749e23c090913bae68fc8cae88fb73e708",
   "networks": "797b62f90851669fef8ad6109267d00c116ea5eef6ac0cb66ae117737e6c5726",
   "policies": "1e83c9ccc6a08b064b0300d212f43dea7bed4f5c3936e2abcd5f0bc1af637fa6",
-  "reading": "b9f3dbdd0bc34e27c8038bddbe52653202f3164dd37942deea14d5260ab2c186",
+  "reading": "6631c393d0568290294ab7a14b870673bd7352fbc27e6b64146a48138243a46a",
   "recording": "aa55e1f28a5782238d78ec411c64e0d9dee39bde3b59b79852ada8519ba84eaa",
   "runner": "b457fd9006fc1f1be8a796714b35ec92ee85ea430ed96521997edfbe6ffdcee0",
-  "size_rule": "bd7d07d3ed4a5ba56022a7b5b7a0cda45a6dfcb5b85b6fd48d260263c99c2e1b",
+  "size_rule": "61ea47455b1663bb1d5819b4eead07a5378f5589f71498fa3e85b99c01f051ef",
   "timing": "8c53c638c610cd4283e9c76d39f58b54437683e65565dff3c80fc848b6bbfabb"
  },
  "def_suffix": "_def",
@@ -32,16 +32,19 @@
    "plays": "stacks whose 12 part reads faithful, on the main run's checkpoints",
    "replicates": [
     0
-   ],
-   "stage_share_vcpu_h": 20.0
+   ]
   },
   "monitor_reps_42": [],
   "train_worlds_42": 0
  },
+ "r_member": {
+  "12": "k5_rf5x x makeable_split",
+  "42": "k5_rf5x x MWW"
+ },
  "refrozen": {
   "first_sha256": "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d",
-  "previous_sha256": "cab7281ed52a3006cd5049ca481c6961f5a72f6bd5fe641220b06cdfeb89049d",
-  "reason": "rulings 25 and 27 (12-producer training; V at 12 in the main run, V at 42 the pinned second mode on the main run's checkpoints; stage 1 18 for the main run, 20 with the second mode), the held-out curves, the input and orderer heads' fidelity, flattening epochs, the size model's per-class rates and fit-process base; method unchanged; no reading"
+  "previous_sha256": "23c18ace50666f151314d2861e52d770c58facb9609b686fce4139cf0c1c11ff",
+  "reason": "ruling 28: the allowances are launch arguments, out of the document; the size rule names stop, room and billed whenever it does not run; the member that sets R per size is named; on rulings 25 and 27's plan (12-producer training, V at 12 in the main run, V at 42 the pinned second mode); method unchanged; no reading"
  },
  "replicates": [
   0,
@@ -54,6 +57,18 @@
   "producer_turns",
   "market_view"
  ],
+ "size_rule": {
+  "allowance": "a launch argument (--allowance-vcpu-h), recorded in sizes.json / sizes42.json / run.json; a missing one is refused (ruling 28)",
+  "cut_order": [],
+  "estimate": "from the timing on the run's worker (size_plan / monitor42's size42)",
+  "floors": {
+   "12": "never cut",
+   "42_mode": "whole or not at all",
+   "train_worlds_42": 0
+  },
+  "runs_if": "stop <= allowance - billed",
+  "stop_factor": 1.5
+ },
  "sizes": [
   12,
   42
@@ -68,8 +83,6 @@
    "whole"
   ]
  },
- "stage_share_vcpu_h": 18.0,
- "stop_factor": 1.5,
  "teacher_producer": "entity_planner_buyahead_k5_rf5_ex",
  "x86": true
 }

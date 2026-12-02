@@ -61,8 +61,9 @@ FIT = {"epochs": 20, "batch": 64, "lr": 3e-3, "seed": 0, "clip": 1.0, "norm_deci
 FLOOR_SE = 3.0
 FAITHFUL, NOT_FAITHFUL = "faithful", "not_faithful"
 SIZES = (12, 42)
-STAGE_SHARE = 18.0  # ruling 25: stage 1 15 -> 18; the main run's stop fits this
-STAGE_SHARE_42 = 20.0  # ruling 27: stage 1 18 -> 20, the 2 added cover only the 42 monitor mode's stop
+# ruling 28: the allowances (the vCPU-h a mode's stop must fit, less what is billed) are launch arguments
+# (`--allowance-vcpu-h`, recorded in sizes.json / sizes42.json / run.json), never frozen and never defaulted
+R_MEMBER = {12: "k5_rf5x x makeable_split", 42: "k5_rf5x x MWW"}  # ruling 28.4: the member that sets R per size
 PLAN_TRAIN_42 = 0  # ruling 25: stage 1 trains on T's 12-producer worlds only
 PLAN_MONITOR_REPS_42 = ()  # ruling 27: the main run monitors V at 12 only; 42 is the second mode (`monitor42`)
 MONITOR42_REPS = (0,)  # ruling 27: the second mode plays V at 42 with one replicate, on the main run's checkpoints
@@ -71,7 +72,7 @@ STOP_FACTOR = 1.5
 KINDS = ("producer", "orderer", "accept")
 SETUP_S = 145
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_imitation_v1.json"
-PREREG_SHA256 = "23c18ace50666f151314d2861e52d770c58facb9609b686fce4139cf0c1c11ff"
+PREREG_SHA256 = "ebb149ab46fffb563d5ad42069820b1ff07b7156f7d0f7f382ce2ee3bab81e17"
 
 
 # --- worlds and envs ---
@@ -697,21 +698,31 @@ def code_fingerprints() -> dict[str, str]:
 # that freeze, never run. Frozen again for ruling 27: the main run monitors V at 12 only and reads `pending_42`; the 42
 # monitor is the pinned second mode (`size42` / `monitor42`: V at 42, replicate 0, the main run's checkpoints by
 # SHA-256, the stacks faithful at 12 only, its stop inside stage 1's 20). No reading.
-REFROZEN = {"previous_sha256": "cab7281ed52a3006cd5049ca481c6961f5a72f6bd5fe641220b06cdfeb89049d",
+# 23c18ace5066 was that freeze; its run (EXP-0158 attempt 3) stopped at the size step (stop 14.51 > 18 - 9.28).
+# Frozen again for ruling 28 (a16e4f49): the allowances out of the document (launch arguments: 27 for the main run,
+# 32 for the 42 mode), `reason` naming stop, room and billed whenever `run` is false, the member that sets R per size
+# named in the reported section. Method unchanged. No reading.
+REFROZEN = {"previous_sha256": "23c18ace50666f151314d2861e52d770c58facb9609b686fce4139cf0c1c11ff",
             "first_sha256": "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d",
-            "reason": "rulings 25 and 27 (12-producer training; V at 12 in the main run, V at 42 the pinned second "
-                      "mode on the main run's checkpoints; stage 1 18 for the main run, 20 with the second mode), the "
-                      "held-out curves, the input and orderer heads' fidelity, flattening epochs, the size model's "
-                      "per-class rates and fit-process base; method unchanged; no reading"}
+            "reason": "ruling 28: the allowances are launch arguments, out of the document; the size rule names stop, "
+                      "room and billed whenever it does not run; the member that sets R per size is named; on rulings "
+                      "25 and 27's plan (12-producer training, V at 12 in the main run, V at 42 the pinned second "
+                      "mode); method unchanged; no reading"}
 
 
 def document() -> dict[str, Any]:
     return {"format": "rb-prereg-imitation-v1", "driver": DRIVER, "teacher_producer": TEACHER_PRODUCER,
             "stacks": {k: list(v) for k, v in STACKS.items()}, "def_suffix": DEF, "replicates": list(REPLICATES),
             "horizon": HORIZON, "fit": FIT, "floor_se": FLOOR_SE, "sizes": list(SIZES),
-            "stage_share_vcpu_h": STAGE_SHARE, "stop_factor": STOP_FACTOR,
+            "size_rule": {"estimate": "from the timing on the run's worker (size_plan / monitor42's size42)",
+                          "stop_factor": STOP_FACTOR, "runs_if": "stop <= allowance - billed",
+                          "allowance": "a launch argument (--allowance-vcpu-h), recorded in sizes.json / "
+                                       "sizes42.json / run.json; a missing one is refused (ruling 28)",
+                          "cut_order": [], "floors": {"train_worlds_42": PLAN_TRAIN_42, "12": "never cut",
+                                                      "42_mode": "whole or not at all"}},
+            "r_member": {str(k): v for k, v in R_MEMBER.items()},
             "plan": {"train_worlds_42": PLAN_TRAIN_42, "monitor_reps_42": list(PLAN_MONITOR_REPS_42),
-                     "monitor42": {"replicates": list(MONITOR42_REPS), "stage_share_vcpu_h": STAGE_SHARE_42,
+                     "monitor42": {"replicates": list(MONITOR42_REPS),
                                    "plays": "stacks whose 12 part reads faithful, on the main run's checkpoints"},
                      "heldout": {"size": HELDOUT_SIZE, "replicate": HELDOUT_REPLICATE}}, "features": g.FEATURES_V5,
             "rules": ["spend_cutoff", "by_part", "ttl 2", "producer_turns", "market_view"], "x86": True,
@@ -782,7 +793,7 @@ def counts_of(js: Mapping[str, list[dict]], horizon: int) -> dict[str, Any]:
 
 
 def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Any], billed: float, max_vcpu: int | None = None,
-              train_cut: Sequence[int] = ()) -> dict[str, Any]:
+              train_cut: Sequence[int] = (), *, allowance: float) -> dict[str, Any]:
     """Arithmetic only (ruling 20's rules for stage 1): each job priced by its class (`timing["price_s"]`, its wall
     seconds measured under the timing's full load); `run` records each stack on the pool, fits it in the parent while
     the pool idles, then plays the monitor on the pool, so wall = sum over stacks of max(record / W, longest record) +
@@ -792,7 +803,7 @@ def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Any], billed: floa
     pickle's at assembly, all measured by the timing; review fix 3), billed = wall x vCPU; the fit's seconds = its
     measured seconds per decision x the decisions, each record class giving the timing's measured decisions per job
     (review fix 4); the type with the least billed vCPU-h is chosen, within `max_vcpu` (a real size: the timing's load
-    width). Runs if 1.5 x estimate fits stage 1's share less what is billed. Ruling 25's plan: no 42-producer training
+    width). Runs if 1.5 x estimate fits `allowance` (a launch argument, ruling 28) less what is billed. Ruling 25's plan: no 42-producer training
     world (`PLAN_TRAIN_42`), the 42 monitor with one replicate (`PLAN_MONITOR_REPS_42`), the held-out evaluation each
     epoch priced at the timing's measured seconds per held-out decision; no cut (`train_cut` stays for a later plan)."""
     from ..eval.plan_ceiling_read import CCX_RAM_GB, CCX_TYPES, RAM_MARGIN
@@ -881,7 +892,7 @@ def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Any], billed: floa
     mon42 = len(PLAN_MONITOR_REPS_42) / len(REPLICATES)
     t, e, wall, w, cpu = best(n42, mon42)
     for c in train_cut:
-        if STOP_FACTOR * e <= STAGE_SHARE - billed or c >= n42:
+        if STOP_FACTOR * e <= allowance - billed or c >= n42:
             continue
         n42 = c
         cuts.append(f"train@42:{c}")
@@ -889,6 +900,8 @@ def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Any], billed: floa
     from ..eval.plan_ceiling_read import CCX_TYPES as _T
 
     held = t is not None
+    room = allowance - billed
+    runs = held and STOP_FACTOR * e <= room
     return {"train_worlds_42": n42, "monitor_reps_42": list(PLAN_MONITOR_REPS_42) if mon42 < 1 else list(REPLICATES),
             "cuts": cuts, "heldout_decisions": round(held_dec),
             "decisions": round(decisions(n42)),
@@ -897,8 +910,10 @@ def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Any], billed: floa
             "cpu_s": cpu, "type": t, "vcpu": _T[t] if held else None, "workers": w, "max_vcpu": max_vcpu,
             "wall_s": round(wall, 1) if held else None, "estimate_vcpu_h": e if held else None,
             "stop_vcpu_h": STOP_FACTOR * e if held else None, "stop_s": round(STOP_FACTOR * wall) if held else None,
-            "run": held and STOP_FACTOR * e <= STAGE_SHARE - billed,
-            "reason": None if held else "no dedicated type within the width holds the largest job and the parent",
+            "allowance_vcpu_h": allowance, "room_vcpu_h": room, "run": runs,
+            "reason": None if runs else ("no dedicated type within the width holds the largest job and the parent"
+                                         if not held else f"stop {STOP_FACTOR * e:.3f} vCPU-h > room {room:.3f} = "
+                                         f"allowance {allowance} - billed {billed}"),
             "prereg_sha256": PREREG_SHA256}
 
 
@@ -1316,19 +1331,26 @@ def reported(fit_info: Mapping[str, Any], train_per_size: Mapping[int, int] | No
             # the director (2026-12-02): the orderer head's curve and fidelity beside the others', for a later
             # decision on thinning routing decisions in a full-size fit
             "orderer_fidelity": {s: i.get("orderer_fidelity") for s, i in fit_info.items()},
-            "heldout_flat_epoch": {s: flat_epoch(i.get("heldout_curve")) for s, i in fit_info.items()}}
+            "heldout_flat_epoch": {s: flat_epoch(i.get("heldout_curve")) for s, i in fit_info.items()},
+            # ruling 28.4: each stack is read against its own teacher; R (the reference's larger member per
+            # world-episode) is set by a different member at each size
+            "r_member": {str(k): v for k, v in R_MEMBER.items()},
+            "r_member_note": "at 12 R is set by the split member, at 42 by the whole member (MWW): a split stack "
+                             "`faithful` at 42 is faithful to a member far below R there"}
 
 
 def monitor42(out: Path, valid: Sequence[Any], *, horizon: int, workers: int, billed: float, size_only: bool,
-              dry_run: bool) -> int:
+              dry_run: bool, allowance: float | None = None) -> int:
     """Ruling 27's second mode: V at 42, replicate 0, the in-run monitor's job path, on the main run's final
     checkpoints (each checked against the SHA-256 fit.json records), for each stack whose 12 part reads `faithful`.
     `size42` prices it from the main run's timing (sizes.json) and writes `sizes42.json`: it plays only when its stop,
-    1.5 x the estimate, fits stage 1's 20 less `billed`; `monitor42` plays it under that plan, appends its rows to
+    1.5 x the estimate, fits `allowance` (ruling 28: a launch argument, required) less `billed`; `monitor42` plays it under that plan, appends its rows to
     `monitor_rows.jsonl` and writes `reading.json` again (both parts). With no stack faithful at 12: exit 3, nothing
     played (the 12 numbers go to the director; the checkpoints are kept)."""
     from ..eval.plan_ceiling_read import CCX_TYPES
 
+    if size_only and allowance is None:
+        raise ValueError("size42 needs --allowance-vcpu-h (ruling 28: never defaulted)")
     doc = json.loads((out / "reading.json").read_text())
     fit_info = json.loads((out / "fit.json").read_text())
     stacks = [s for s, v in doc["stacks"].items() if v.get("reading_12") == FAITHFUL]
@@ -1355,7 +1377,10 @@ def monitor42(out: Path, valid: Sequence[Any], *, horizon: int, workers: int, bi
         est = wall * v / 3600
         plan = {"stacks": stacks, "jobs": len(js), "cpu_s": cpu, "wall_s": round(wall, 1), "estimate_vcpu_h": est,
                 "stop_vcpu_h": STOP_FACTOR * est, "stop_s": round(STOP_FACTOR * wall), "billed_vcpu_h": billed,
-                "run": STOP_FACTOR * est <= STAGE_SHARE_42 - billed, "prereg_sha256": PREREG_SHA256}
+                "allowance_vcpu_h": allowance, "room_vcpu_h": allowance - billed,
+                "run": STOP_FACTOR * est <= allowance - billed, "prereg_sha256": PREREG_SHA256}
+        plan["reason"] = None if plan["run"] else (f"stop {plan['stop_vcpu_h']:.3f} vCPU-h > room "
+                                                   f"{plan['room_vcpu_h']:.3f} = allowance {allowance} - billed {billed}")
         (out / "sizes42.json").write_text(json.dumps(plan, indent=1, sort_keys=True) + "\n")
         print(json.dumps(plan))
         return 0 if plan["run"] else 3
@@ -1363,6 +1388,11 @@ def monitor42(out: Path, valid: Sequence[Any], *, horizon: int, workers: int, bi
         plan = json.loads((out / "sizes42.json").read_text())
         if not plan.get("run") or plan.get("prereg_sha256") != PREREG_SHA256 or plan["stacks"] != stacks:
             raise ValueError("sizes42.json does not say run for these stacks under this pre-registration")
+        rj = out / "run.json"  # ruling 28: the 42 mode's allowance beside the main run's pins (the pins unchanged)
+        rdoc = json.loads(rj.read_text())
+        rdoc["monitor42"] = {"allowance_vcpu_h": plan["allowance_vcpu_h"],
+                             "sizes42_sha256": hashlib.sha256((out / "sizes42.json").read_bytes()).hexdigest()}
+        _write_atomic(rj, (json.dumps(rdoc, indent=1, sort_keys=True) + "\n").encode())
     rows_path = out / "monitor_rows.jsonl"
     done = {r["job_id"] for r in _read(rows_path)}
     _run_pool(play_job, [j for j in js if j["job_id"] not in done], workers,
@@ -1393,6 +1423,9 @@ def result_skeleton(doc: Mapping[str, Any], pins: Mapping[str, Any]) -> str:
     rep = doc.get("reported", {})
     if rep.get("note_42"):
         lines += ["", f"**42 producers: {rep['note_42']}.**"]
+    if rep.get("r_member"):
+        lines += ["", "**Which member sets R (ruling 28.4):** " + "; ".join(
+            f"{s} producers `{m}`" for s, m in rep["r_member"].items()) + f". {rep.get('r_member_note', '')}."]
     if rep.get("input_fidelity"):
         lines += ["", "## Reported, never deciding (ruling 25)", ""]
         for stack, fid in rep["input_fidelity"].items():
@@ -1435,6 +1468,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--valid-worlds", type=int, help="dry run: the first n V worlds")
     ap.add_argument("--epochs", type=int, default=FIT["epochs"])
     ap.add_argument("--billed-vcpu-h", type=float, default=0.0)
+    ap.add_argument("--allowance-vcpu-h", type=float, help="size / size42: the vCPU-h the stop must fit less what is "
+                    "billed (ruling 28: 27 for the main run, 32 for the 42 mode); required, never defaulted")
     ap.add_argument("--sizes", help="run: the sizes.json of --mode size (required for a real run)")
     a = ap.parse_args(argv)
     if a.mode == "freeze":
@@ -1444,6 +1479,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if out is None:
             raise ValueError("--out-dir is required")
+        if a.mode in ("size", "size42") and a.allowance_vcpu_h is None:
+            raise ValueError(f"{a.mode} needs --allowance-vcpu-h (ruling 28: never defaulted)")
         if a.mode == "recompute":
             old = json.loads((out / "reading.json").read_text())
             rows = sorted(_read(out / "monitor_rows.jsonl"), key=lambda r: r["job_id"])
@@ -1490,7 +1527,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if not a.sizes:
                     raise ValueError("a real run needs --sizes (the sizes.json of --mode size)")
                 sz = json.loads(Path(a.sizes).read_text())
-                again = size_plan(sz["timing"], sz["counts"], sz["billed_vcpu_h"], sz["max_vcpu"])
+                again = size_plan(sz["timing"], sz["counts"], sz["billed_vcpu_h"], sz["max_vcpu"],
+                                  allowance=sz["allowance_vcpu_h"])
                 if not sz.get("run") or sz.get("prereg_sha256") != PREREG_SHA256 or \
                         {k: again[k] for k in again} != {k: sz.get(k) for k in again}:
                     raise ValueError(f"{a.sizes}: not a sizes.json that says run under this pre-registration, or the "
@@ -1511,6 +1549,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 per = {42: int(sz["train_worlds_42"])}
                 reps42 = sz["monitor_reps_42"]
                 pins["sizes_sha256"] = hashlib.sha256(Path(a.sizes).read_bytes()).hexdigest()
+                pins["allowance_vcpu_h"] = sz["allowance_vcpu_h"]
                 pins["host_facts"] = host_facts() | {"timing_host": sz["timing"]["host"]}
             code = run(out, train, valid, horizon=a.horizon, workers=a.workers, epochs=a.epochs, dry_run=a.dry_run,
                        train_per_size=per, monitor_reps_42=reps42, pins=pins)
@@ -1542,7 +1581,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     raise ValueError(f"the timing host is not a dedicated ccx: {timing.get('host')}")
                 max_vcpu = int(timing["load_workers"])
             cnt = counts_of(jobs(train, valid, a.horizon), a.horizon)
-            plan = size_plan(timing, cnt, a.billed_vcpu_h, max_vcpu)
+            plan = size_plan(timing, cnt, a.billed_vcpu_h, max_vcpu, allowance=a.allowance_vcpu_h)
             (out / "sizes.json").write_text(json.dumps(plan | {"counts": cnt, "timing": timing,
                                                                "billed_vcpu_h": a.billed_vcpu_h}, indent=1,
                                                        sort_keys=True) + "\n")
@@ -1552,7 +1591,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return code
         if a.mode in ("size42", "monitor42"):
             code = monitor42(out, valid, horizon=a.horizon, workers=a.workers, billed=a.billed_vcpu_h,
-                             size_only=a.mode == "size42", dry_run=a.dry_run)
+                             size_only=a.mode == "size42", dry_run=a.dry_run, allowance=a.allowance_vcpu_h)
             _exit(out, a.mode, code)
             return code
         raise ValueError(f"unknown mode {a.mode}")

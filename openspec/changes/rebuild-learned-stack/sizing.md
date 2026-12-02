@@ -13,6 +13,14 @@
   the pinned second mode (V at 42, replicate 0, on the main run's checkpoints, the stacks faithful at 12 only),
   which plays on the main run's worker when its stop fits 20 less what is billed. The worker's guard is 20 − 8.56 =
   11.44.
+- **After ruling 28** (a16e4f49, 2026-12-02; EXP-0158 attempt 3 stopped at the size step: stop 14.51 > 18 − 9.28):
+  stage 1 20 → **32** (reserve 25.127 → **13.127**); the method unchanged (both stacks, 20 epochs, both replicates
+  at 12, no subsampling, one thread per fit). The main run's stop must fit **27 − billed**, the 42 mode's **32 −
+  billed**; stage 1 is billed 9.41 before attempt 4 (8.56 + attempt 3's timing worker, 0.845). The allowances are
+  **launch arguments** (`--allowance-vcpu-h` to `size` / `size42`, recorded in sizes.json / sizes42.json / run.json),
+  out of the frozen pre-registration (which pins the size rule's form: estimate from the timing, stop 1.5 ×, cuts
+  and floors); a missing one is refused. Attempt 4's worker guard is 32 − 9.41 = 22.59 (the watchdog's 22.39).
+  Unspent allowance returns to the reserve when stage 1 closes.
 - **Ceiling read (stage 2) as booked** (rulings 20, 21): attempt 1's worker 13.99 vCPU-h → stage 1 (selection) and
   unassigned (the stopped read); attempt 2 (stopped at the proof) 0.79 → stage 2; attempt 3's timing worker (ccx23)
   → unassigned; the runs on a ccx13 → stage 2, re-sized before each part with billed = 0.79 + the ccx13's life.

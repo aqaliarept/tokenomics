@@ -1,13 +1,14 @@
 #!/bin/bash
-# launch.sh — RUN_TYPE=ccx23 STAGE1_BILLED=8.56 GUARD=11.44 bash launch.sh: rebuild 1.3 (imitation; rulings 25, 27: attempt 3) on one dedicated worker: the tree pinned at HEAD with every LFS object this machine
+# launch.sh — RUN_TYPE=ccx23 STAGE1_BILLED=9.41 GUARD=22.59 ATTEMPT=attempt-4 bash launch.sh: rebuild 1.3 (imitation; rulings 25, 27, 28) on one dedicated worker: the tree pinned at HEAD with every LFS object this machine
 # holds (EXP-0156's traces and V's list among them), the venv from the shared lock, job.sh detached; a guard deletes the
-# server by ID at stage 2's 15 vCPU-h, the watchdog pulls into EXP-0156 artifacts/attempt-2 and deletes it on job.exit.
+# server by ID at GUARD vCPU-h (ruling 28: 32 - stage 1's billed), the watchdog pulls into EXP-0158 artifacts/$ATTEMPT and
+# deletes it on job.exit.
 # scripts/suite/prelaunch.sh must pass first (a clean tree, the ledger complete at HEAD). The token is read inside.
 set -eu
 ROOT=/srv/research/tokenomics
 TYPE=${RUN_TYPE:?}
 bash $ROOT/scripts/suite/prelaunch.sh
-TARGET=$ROOT/experiments/EXP-0158-rb-imitation/artifacts/attempt-3
+TARGET=$ROOT/experiments/EXP-0158-rb-imitation/artifacts/${ATTEMPT:?}
 bash $ROOT/scripts/suite/worker/check_target.sh "$TARGET"  # no git-tracked file in the watchdog target (exit 3)
 C=$(git -C $ROOT rev-parse HEAD)
 export SP=/var/tmp/rb13-${C:0:8}

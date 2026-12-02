@@ -13,6 +13,7 @@ W=/srv/research/tokenomics
 C=__RUN_COMMIT__
 V=$W/experiments/EXP-0156-rb-v-ceiling/artifacts/v_select/valid_worlds.json
 O=$RDIR/imit
+A12=27 A42=32  # ruling 28: the allowances (the main run's stop fits 27 - billed, the 42 mode's 32 - billed)
 rm -f $RDIR/job.exit
 N=$(nproc)
 stamp(){ echo "$1 $(date -u +%FT%TZ) $(date +%s)" >> $RDIR/stamps; }
@@ -28,7 +29,7 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 SERVER_TYPE=$T
 P=(../.venv/bin/python -u -m tokenomics.train.rb_imitation --valid $V --out-dir $O --source-commit $C)
 [ -f $O/sizes_timing.json ] || cp $O/sizes.json $O/sizes_timing.json
 B=$(billed); stamp "RESIZE_START billed=$B"
-"${P[@]}" --mode size --billed-vcpu-h $B > $RDIR/size.log 2>&1
+"${P[@]}" --mode size --billed-vcpu-h $B --allowance-vcpu-h $A12 > $RDIR/size.log 2>&1
 SRC=$?; stamp "SIZE_END rc=$SRC"
 [ $SRC = 0 ] || [ $SRC = 3 ] || fin 7 size
 read WT RUN NCUT STOP_S <<< "$(python3 -c "import json; d=json.load(open('$O/sizes.json')); print(d['type'], int(d['run']), len(d['cuts']), d['stop_s'])")"
@@ -40,10 +41,10 @@ RRC=$?; stamp "RUN_END rc=$RRC"
 case $RRC in 0) ;; 124|137) fin 8 run_stop;; *) fin 9 run;; esac
 ../.venv/bin/python -u -m tokenomics.train.rb_imitation --mode recompute --out-dir $O > $RDIR/recompute.log 2>&1 || fin 10 recompute_mismatch
 stamp RECOMPUTE_END
-# ruling 27: the 42 monitor, the pinned second mode, on this worker right after the main run when its stop fits stage
-# 1's 20 less what is billed; it plays only the stacks whose 12 part reads faithful (none: exit 3 -> job.exit 15)
+# ruling 27: the 42 monitor, the pinned second mode, on this worker right after the main run when its stop fits the 42
+# allowance (32, ruling 28) less what is billed; it plays only the stacks whose 12 part reads faithful (none: exit 3 -> job.exit 15)
 B=$(billed); stamp "SIZE42_START billed=$B"
-"${P[@]}" --mode size42 --billed-vcpu-h $B > $RDIR/size42.log 2>&1
+"${P[@]}" --mode size42 --billed-vcpu-h $B --allowance-vcpu-h $A42 > $RDIR/size42.log 2>&1
 S42=$?; stamp "SIZE42_END rc=$S42"
 [ $S42 = 0 ] || fin 15 monitor42_not_started
 STOP42=$(python3 -c "import json; print(json.load(open('$O/sizes42.json'))['stop_s'])")
