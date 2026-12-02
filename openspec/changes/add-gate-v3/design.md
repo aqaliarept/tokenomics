@@ -1153,3 +1153,24 @@ removes the hollow X and the 0.99 line, and still leaves 34 world-episodes at `w
 8. **Then** the director checks the re-derived set against EXP-0154's files and his own read, decides the freeze
    and the packaging (9.1) and reports to the user.
 9. Frozen by the director's decision of 2026-12-01, recorded in experiments/EXP-0157-gate-v3-rederive/director_decision.md.
+
+### R12. The sealed 12-producer screen (the director, 2026-12-02, on the implementer's 10.1 sizing)
+
+1. **Scope: gate and guard worlds at 12.** Under v3 the guard worlds carry clauses of their own (`no_regression`,
+   `full_orders`, the paired guards), all read against the hindsight baseline, and they have reserves. A sealed guard
+   world whose hindsight baseline is zero or dies is replaced before any candidate read, exactly as a gate world is.
+   This replaces D5's "on the sealed gate worlds".
+   - **Sample:** 88 gate world-episodes (16 `ws_loaded` calm × 3, 4 shocked × 10) and 128 guard world-episodes (16
+     `sparse_wide` calm × 3, 8 shocked × 10). The 36 frozen roster members play 44 times per world-episode (34
+     deterministic at R 1, 2 random at R 5). Reserves (58 world-episodes) are played on demand.
+   - **Estimate:** 3.94 CPU-h from EXP-0153's measured seconds per play (ccx53, by_part + spend_cutoff, under load;
+     members without their own row priced by their producer's median), × 1.2 for EXP-0154's overrun. That is about
+     5.0 billed vCPU-h on a ccx23, stop 7.5.
+2. **The mode is a code task of its own (10.0).** It is not on the critical path: it starts after the rebuild's 3.2
+   teacher read lands, or earlier only when the implementer is idle waiting on a worker with nothing of the rebuild
+   open. It has one review round.
+3. **10.1's launch is deferred** until a stack is about to take the development report (rebuild stage 5).
+4. **10.1 runs on Hetzner.** It runs on one dedicated ccx worker after `scripts/suite/prelaunch.sh`, with
+   `scripts/suite/worker_check.sh` on the worker. The pod wording and the old figures (192 world-episodes × about 25
+   runs, 2.5 billed, stop 5) are retired.
+

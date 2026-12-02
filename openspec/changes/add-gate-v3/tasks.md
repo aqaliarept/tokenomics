@@ -256,16 +256,47 @@ Coordination with M4: every gate-v3 code commit changes M4's package source hash
 
 ## 10. Sealed 12-producer screen (experiment). Gated: 9.1
 
-- [ ] 10.1 [experiment][remote:cpu16] Run `python -m tokenomics.eval.gate --mode screen-sealed --sizes 12 --registry <v3 paths> --roster <v3 paths> --params <v3 paths> --workers 16 --source-commit {SOURCE_COMMIT} --out-dir /workspace/tokenomics/runs/sealed12_v3` into `/srv/research/tokenomics/experiments/EXP-NNNN-sealed-12-screen-v3/`. After 9.1. Verify:
-  - `contract_failures.csv` is header-only;
-  - the screened registry keeps `screened_on`, and the roster / parameter hashes are unchanged;
-  - every 12-producer sealed (split, size) group is marked screened;
-  - replacements (if any) follow the reserve order;
-  - the access log has the entry;
-  - the launch-fit check against tranche G1 is recorded before launch.
-  - Resources: cpu16 fresh pod (--create-pod), ≈ 15 min wall, ≈ 2.5 billed vCPU-h (192 world-episodes × ≈ 25 runs at the 12-producer per-run cost measured by task 5.2 and the pilot, plus setup), hard stop 5 vCPU-h; runs commit after 9.1; stage nothing (packaged files); pull /workspace/tokenomics/runs/sealed12_v3 → experiments/EXP-NNNN-sealed-12-screen-v3/; --verify-source-commit yes.
+- [ ] 10.0 [code][local] The sealed-screen mode (design.md D5 and R12): `python -m tokenomics.eval.gate --mode
+  screen-sealed --sizes 12` plus the explicit v3 paths.
+  - The frozen v3 roster only, on the sealed gate and guard worlds of the named sizes.
+  - Zero-baseline and dead-baseline replacement in reserve order.
+  - No pruning, no calibration.
+  - It writes a new registry version that keeps `screened_on`. Screening records move to (split, size) groups; v1 /
+    v2 records read as whole-split screens.
+  - A sealed report refuses a size whose sealed group is unscreened.
+  - Tests:
+    - replacement order;
+    - a guard world replaced like a gate world;
+    - the roster and parameter hashes unchanged;
+    - the frozen v1 / v2 / v3 files byte-equal;
+    - an unscreened group refused;
+    - a dry run on 1–2 sealed worlds at horizon 12.
+  - One review round.
+  - **Not on the critical path (R12):** after the rebuild's 3.2 teacher read lands, or earlier only when idle
+    waiting on a worker with nothing of the rebuild open.
+  Verify: the suite ledger is complete at its commit; the dry run passes and its recompute gives MATCH.
+- [ ] 10.1 [experiment][remote:ccx23] Run `python -m tokenomics.eval.gate --mode screen-sealed --sizes 12 --registry <v3
+  paths> --roster <v3 paths> --params <v3 paths> --workers 4 --source-commit {SOURCE_COMMIT} --out-dir
+  /srv/research/tokenomics/runs/sealed12_v3` into `/srv/research/tokenomics/experiments/EXP-NNNN-sealed-12-screen-v3/`.
+  - After 9.1 and 10.0.
+  - **Launch deferred (R12)** until a stack is about to take the development report (rebuild stage 5).
+  - Verify:
+    - `contract_failures.csv` is header-only;
+    - the screened registry keeps `screened_on`, and the roster / parameter hashes are unchanged;
+    - every 12-producer sealed (split, size) group is marked screened, gate and guard alike;
+    - replacements (if any) follow the reserve order;
+    - the access log has the entry;
+    - the launch-fit check against tranche G1 is recorded before launch.
+  - Resources (R12):
+    - one Hetzner ccx23 after `scripts/suite/prelaunch.sh`, with `scripts/suite/worker_check.sh` on the worker;
+    - 88 gate + 128 guard world-episodes × 44 plays (36 frozen members, 2 random at R 5), reserves on demand;
+    - about 3.94 CPU-h measured (EXP-0153 seconds per play, × 1.2 for EXP-0154's overrun), about 5.0 billed
+      vCPU-h, hard stop 7.5;
+    - the runs commit after 10.0; nothing staged (packaged files);
+    - a detached watchdog pulls `runs/sealed12_v3` into the EXP dir and deletes the worker on the exit marker.
 
-  Records: `RESULT.md` plain English first; README row; HISTORY §15 line. The screened registry is packaged by task 11.1 (a gate file: human gate).
+  Records: `RESULT.md` plain English first; README row; HISTORY §15 line. The screened registry is packaged by task
+  11.1 (a gate file: human gate).
 
 ## 11. Sealed packaging and gate-read preparation (code)
 
