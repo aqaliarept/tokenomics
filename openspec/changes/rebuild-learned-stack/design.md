@@ -421,11 +421,18 @@ proposed (CLAUDE.md, "Root cause before next strategy").
     - **Observation (the user, asked with the tool):** per product a producing agent declares, the derived demand
       of the last 14 cycles and its mean. It is the agent's memory of what its market view already showed, cycle
       by cycle; it holds no future order and no shock. Options not taken: the mean alone; no addition.
-      - **Defined as:** for each of the 14 cycles before the current one, the derived demand of the consumer
-        orders placed in that cycle (their quantity through the recipes, as `derived_demand` counts content),
-        zero before the episode's first cycle; and the mean of the cycles played so far, at most 14. The
+      - **Defined as** (window corrected the same day on the implementer's question): for each of the 14
+        cycles up to and including the current one (t − 13 … t), the derived demand of the consumer orders
+        placed in that cycle (their quantity through the recipes, as `derived_demand` counts content), zero
+        before the episode's first cycle; and the mean of the cycles played so far, at most 14. The
         current-cycle `derived_demand` (open orders) is unchanged. A series of placed orders is what a forecast
         reads; open orders would count a two-cycle order twice.
+      - **Why the current cycle is in the window:** the teacher's forecast reads the orders placed up to and
+        including t, and consumer orders of t are placed before the producing phase of t, so the value is inside
+        the market view's information set (ADR-0067: state written before the producing phase). The agent
+        already sees cycle t's demand inside the open-order figure, mixed with what t − 1 left unresolved; the
+        window gives the placed part by itself. No new kind of information, so this stays within the user's
+        choice.
       - **Where:** an addition to the opt-in market view (ADR-0067's information set: statistics of earlier
         cycles), recorded in an ADR of its own; off, every path is byte-identical. Feature version `v6` = `v5`
         plus these columns on the product rows; `v5` and its tests stay as they are.
