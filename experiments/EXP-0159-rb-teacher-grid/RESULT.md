@@ -19,6 +19,53 @@ T-hard (`calm-082`, episode 547602183; `mean|5|0.9` dies there too). The rule do
 here, not acted on. Against the reference's larger member R (8,205 units on T-hard), every combination is level
 (the chosen one −181, SE 185).
 
+**Amended after the data (ruling 29, 8e7be2f9): the choice is `forecast|mean|8|0.5`.** Reason: ruling 26's licence
+reads deaths, so a tie that dies should not be the teacher. The amended rule: among the settings within 3 SE of the
+best, a setting with a dead episode loses to one without, then the pinned order (mean, H 5, w 0.5). It is applied to
+the recorded rows, with no replay: `teacher/grid/choice.json` is re-derived (`chosen` and `rule` change; every table is
+unchanged), and the as-run choice is kept as `teacher/grid/choice_as_run.json`. The swap and the timing were played
+with the as-run choice (`mean|5|0.5`) and stay as played (`rb_teacher_grid.played_choice` reads the as-run file, so
+`recompute` gives MATCH). `choice.json` is not pinned yet. If the planner changes after checks A–C, the grid is
+replayed on T-hard and the rule applied again.
+
+**Per world on T-hard (ruling 29's checks A and C, from the recorded rows).** The teacher's units against R (the
+larger reference member per world-episode), its end-of-episode capacity ratio against R's member's, and its investment
+rejection rate:
+
+| world | R (units) | R member | mean,8,0.5 (t − R)/R | r_end t / R | mean,5,0.5 (t − R)/R | r_end t / R | investment rejection t / R |
+|---|---|---|---|---|---|---|---|
+| calm-009 | 4448 | makeable_split | +0.047 | 0.952 | +0.053 | 0.981 | 0.000 / 0.003 |
+| calm-010 | 15841 | makeable_split | -0.017 | 0.943 | -0.024 | 0.952 | 0.000 / 0.000 |
+| calm-021 | 5415 | makeable_split | +0.041 | 1.012 | +0.036 | 1.089 | 0.006 / 0.015 |
+| calm-028 | 2429 | makeable_split | +0.051 | 0.955 | +0.052 | 0.953 | 0.003 / 0.028 |
+| calm-040 | 12151 | makeable_split | +0.102 | 0.559 | +0.059 | 0.806 | 0.000 / 0.000 |
+| calm-044 | 7335 | mww_keyed | +0.041 | 0.995 | +0.003 | 1.008 | 0.005 / 0.001 |
+| calm-064 | 13895 | makeable_split | -0.030 | 0.858 | -0.048 | 0.839 | 0.000 / 0.000 |
+| calm-069 | 6659 | makeable_split | -0.015 | 0.957 | -0.015 | 0.932 | 0.006 / 0.000 |
+| calm-082 | 4488 | makeable_split | -0.519 | 0.495 | -0.540 (dead) | 0.398 | 0.106 / 0.009 |
+| calm-098 | 2749 | makeable_split | +0.066 | 0.865 | +0.056 | 0.844 | 0.001 / 0.005 |
+| calm-109 | 13371 | makeable_split | +0.013 | 1.059 | -0.003 | 1.063 | 0.000 / 0.000 |
+| shocked-258 | 17290 | makeable_split | -0.053 | 0.895 | -0.070 | 0.923 | 0.001 / 0.000 |
+| shocked-275 | 12042 | makeable_split | +0.004 | 1.142 | -0.009 | 1.110 | 0.000 / 0.001 |
+| shocked-298 | 4356 | makeable_split | +0.031 | 0.899 | +0.035 | 0.909 | 0.004 / 0.000 |
+| shocked-300 | 3236 | makeable_split | +0.039 | 0.914 | +0.037 | 0.824 | 0.003 / 0.006 |
+| shocked-307 | 5580 | makeable_split | +0.057 | 1.009 | +0.058 | 0.963 | 0.000 / 0.005 |
+
+- **`calm-082` collapses under every setting** (the grid's 8 settings give 1,578–2,765 units against R's 4,488; two
+  die). Check A traced it (one episode, local; per cycle): from cycle 1 the planner's accept turn declines every
+  investment bid that its program schedules in the order's last TTL cycle (16 of 16 at cycle 1, where R accepts 11),
+  so the restorations clear in bursts at t + 2 and each producer restores once in three cycles. Every investment order
+  is funded (the fund turn is not involved). The capacity ratio falls from 0.77 to 0.27 by cycle 90, against R's
+  0.58–0.69. A delayed bid is not a rejected order, so the investment rejection rate (0.10) understates it; the
+  run-down shows it.
+- **The three large worlds `calm-010`, `calm-064`, `shocked-258`** (15,000–17,000 units): the teacher is 2–5% behind
+  R, with a capacity ratio 0.86–0.95 of R's.
+- **Where the teacher is ahead it usually runs capacity lower:** with `mean|8|0.5`, 11 of 16 worlds have an edge,
+  and 7 of those 11 end with a lower capacity ratio than R's member (`calm-040` +10.2% at 0.56). Across the 16
+  worlds the units difference and the capacity ratio move together (correlation 0.56; 0.78 with `mean|5|0.5`).
+- **T's 43 easy `ws_loaded` worlds** (R rejects < 10%): `mean|8|0.5` is +1.6% over R on average (median +1.1%, range
+  −1.3% to +4.9%), no death, median capacity ratio 0.96 of R's.
+
 **The swap table answers "which of the planner's decisions loses to the reference's".** Each cell is buying | routing
 | accept, each by the planner (P), the reference (R) or, for buying, `k5_rf5x`'s own asks (K). K|R|R equals R's
 `makeable_split` member on all 16 world-episodes (check holds).

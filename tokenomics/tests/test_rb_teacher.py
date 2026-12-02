@@ -278,6 +278,13 @@ def test_the_grid_choice_takes_the_simplest_combination_within_3_se_of_the_best(
     assert doc["best"] == best and doc["chosen"] == near
     assert doc["table"][gr.combo_arm("mean", 5, 0.5)]["ties_best"] is False
     assert doc["table"][best]["vs_R"]["mean"] == pytest.approx(10.0)
+    # ruling 29: among the ties a setting with a dead episode loses to one without, then the pinned order
+    rows = _grid_rows(units)
+    for r in rows:
+        if r["arm"] == near and r["world"] == "w0":
+            r["dead"] = True
+    doc = gr.choice(rows)
+    assert doc["table"][near]["deaths"] == 1 and doc["chosen"] == best and "ruling 29" in doc["rule"]
 
 
 def test_the_swap_table_flags_a_planner_decision_that_loses_under_equal_buying() -> None:

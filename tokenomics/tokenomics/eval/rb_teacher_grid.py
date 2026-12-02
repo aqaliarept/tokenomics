@@ -179,9 +179,12 @@ def _choice_on(rows: Sequence[Mapping[str, Any]], subset: str, kept: set) -> dic
                     "held_mean": sum(float(x["held"] or 0) for x in mine) / len(mine),
                     "solve_s_mean": sum(float(x.get("solve_s") or 0) for x in mine) / len(mine),
                     "unsolved": sum(int(x.get("unsolved") or 0) for x in mine)}
-    chosen = min((a for a in played if table[a]["ties_best"]), key=simplicity)
+    # ruling 29 (8e7be2f9, amended after EXP-0159's data; ruling 26's licence reads deaths): among the ties a setting
+    # with a dead episode loses to one without, then the pinned order
+    chosen = min((a for a in played if table[a]["ties_best"]), key=lambda a: (table[a]["deaths"] > 0, simplicity(a)))
     return {"format": FORMAT + "-choice", "rule": "highest mean units; within 3 SE of it (paired) ties; among ties "
-            "mean < periodic, then H 5 < 8, then w 0.5 < 0.9", "best": best, "chosen": chosen,
+            "a setting with no dead episode before one with, then mean < periodic, then H 5 < 8, then w 0.5 < 0.9 "
+            "(ruling 29)", "best": best, "chosen": chosen,
             "R_mean": sum(r.values()) / len(r) if r else None, "world_episodes": len(r), "table": table,
             "subset": subset, "kept_worlds": sorted(kept)}
 
@@ -354,6 +357,17 @@ def t_worlds(size: int, n: int | None, subset: str = "all") -> list[Any]:
     return es[:n] if n else es
 
 
+AS_RUN = "choice_as_run.json"
+
+
+def played_choice(out: Path) -> dict[str, Any]:
+    """The choice the swap and the timing were planned from: `grid/choice.json`, or, once a choice has been
+    re-derived from the recorded rows under an amended rule (ruling 29), the as-run choice kept beside it
+    (`grid/choice_as_run.json`), so their recorded rows stay the plan's."""
+    p = out / "grid" / AS_RUN
+    return json.loads((p if p.exists() else out / "grid" / "choice.json").read_text())
+
+
 def jobs_for(mode: str, out: Path, n: int | None, horizon: int, n42: int, subset: str = "all",
              refs_only: bool = False) -> list[dict]:
     if mode == "grid":
@@ -363,7 +377,7 @@ def jobs_for(mode: str, out: Path, n: int | None, horizon: int, n42: int, subset
             return js
         # every combination on every T world: the choice reads T-hard, the all-T table is reported beside it
         return js + [_job(e, horizon, combo_arm(*c)) for e in es for c in GRID]
-    doc = json.loads((out / "grid" / "choice.json").read_text())
+    doc = played_choice(out)
     ch = doc["chosen"]
     if ch is None:
         raise ValueError("the grid chose nothing")
