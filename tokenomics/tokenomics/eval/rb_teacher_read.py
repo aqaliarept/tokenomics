@@ -866,6 +866,10 @@ def document(root: Path = REPO) -> dict[str, Any]:
                           "42), so every replayed row can equal its EXP-0156 row (accepted by the superviser, 2026-12-02)"},
             "margins": MARGINS, "guard_margin": GUARD_MARGIN, "baseline_line": BASELINE_LINE,
             "unfunded_line": UNFUNDED_LINE, "block": BLOCK,
+            "unfunded_measure": "a read-only probe of the fund step's grants (`last_budget_grants`): the input and "
+                                "investment asks placed in a cycle and those granted 0, which expire unfunded. Ruling 9 "
+                                "names planned asks; only placed asks can expire (the plan's later asks are never placed), "
+                                "so the measure counts placed asks (the superviser, 2026-12-02)",
             "readings": {"floor_se": FLOOR_SE, "unit": "world (a panel world = the mean of its 3 episodes)",
                          "ahead": "d > 3 SE over worlds and the teacher's death share <= R's",
                          "short": "d < -3 SE or deaths worse", "level": "otherwise",

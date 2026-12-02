@@ -275,12 +275,25 @@ def funnel_jobs(out: Path, horizon: int, n: int | None = None) -> list[dict]:
     return js
 
 
+FUNNEL_SOURCES = {
+    "planned": "the planner: its plan's asks of each cycle (`Plan.asks`), by the buyer's recipe level; None for R",
+    "asked": "the event record: `order_placed` rows of kind replenishment (units)",
+    "funded": "the event record: `fund_grant` rows of kind replenishment with granted > 0 (the order's units, once)",
+    "accepted": "the event record: `bid_outcome` rows `accepted` of input orders, units from their `bid_routed` row",
+    "delivered": "the event record: `delivery` rows of input orders (units)",
+    "investments": "the event record: `order_placed` (placed), `bid_outcome` accepted (accepted, once per order), "
+                   "`investment_applied` (applied), by investment kind",
+    "capacity": "`CapacityProbe` (read-only): r0_end, capacity and max at reset and at the end, investments applied",
+    "twin": "every recorded play is checked against the same episode unrecorded: its grid row (units, death, r_end, "
+            "held), one per world, so one per cell"}
+
+
 def funnel_read(rows: Sequence[Mapping[str, Any]], grid_rows: Sequence[Mapping[str, Any]],
                 choice_doc: Mapping[str, Any], compare: bool = True) -> dict[str, Any]:
     """Per world (never pooled, ruling 31.2): the chosen setting's and R's member's funnel and capacity cells; each
     recorded play must equal its grid row (units, death, r_end, held), else `neutral` is False."""
     out: dict[str, Any] = {"format": FORMAT + "-funnel", "chosen": choice_doc["chosen"], "worlds": {},
-                           "neutral": True, "problems": []}
+                           "neutral": True, "problems": [], "sources": FUNNEL_SOURCES}
     for r in rows:
         inner = r["arm"].split(":", 1)[1]
         g = next((x for x in grid_rows if x["world"] == r["world"] and x["episode"] == r["episode"]
