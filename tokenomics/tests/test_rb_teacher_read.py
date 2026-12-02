@@ -1,0 +1,215 @@
+"""The teacher read (rebuild-learned-stack task 3.2, notes/3.2.md): readings on synthetic rows, the licence's secondary
+rule, the neutrality and digest checks, the size rule's cuts and reason, the allowance, and one tiny real dry run."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from tokenomics.eval import plan_ceiling_read as pcr
+from tokenomics.eval import rb_teacher_read as tr
+from tokenomics.eval.gate import EpisodeRow, row_to_dict
+
+M12 = pcr.members_for(12)
+SPLIT, WHOLE = M12  # the split member sets R in every synthetic world-episode below
+
+
+def _gate_row(world: str, ep: int, subject: str, units: float, dead: bool, regime: str) -> dict[str, str]:
+    return row_to_dict(EpisodeRow(world=world, size=12, regime=regime, episode=ep, subject=subject, replicate=0,
+                                  units=units, dead=dead, demand_digest="dd", r_start=1.0, r_end=0.8,
+                                  consumer_fill_rate={"c1": 0.5, "c2": 0.9}, orders_placed=100, orders_full=60,
+                                  orders_partial=10, partial_units=5))
+
+
+def _row(arm: str, part: str, world: str, ep: int, units: float, dead: bool = False, digest: str = "dd") -> dict:
+    regime = "calm" if part == "V" else "shocked"
+    kind = "member" if arm.startswith("ref:") else "teacher"
+    r = {"job_id": f"{arm}|{world}|{ep}", "kind": kind, "arm": arm, "part": part, "size": 12, "world": world,
+         "episode": ep, "regime": regime, "family": "ws_loaded", "units": float(units), "dead": dead,
+         "demand_digest": digest, "shock_digest": "sd",
+         "gate_row": _gate_row(world, ep, arm, units, dead, regime), "seconds": 1.0,
+         "probe": {"budget_blocks": {"0": {"final": 60, "raw": 40}}, "budget_cycles": 10,
+                   "asks": {"input_asks": 10, "input_units": 100, "input_unfunded_asks": 1,
+                            "input_unfunded_units": 2, "investment_asks": 3, "investment_unfunded_asks": 0},
+                   "grant_cycles": 10}}
+    if kind == "teacher":
+        r |= {"declines": {"later": 3, "never": 1}, "beyond_k": 0, "solve_cycles": 100, "unsolved": [],
+              "solve": {"total_s": 5.0, "max_s": 0.2, "max_vars": 10}}
+    return r
+
+
+def synth(calm_d: list[float], shocked_d: list[list[float]], t_dead: set[tuple[str, int]] = frozenset(),
+          r_units: float = 1000.0) -> tuple[list[dict], list[dict], dict]:
+    """Rows, plan and EXP-0156 rows: one calm V world per `calm_d` entry (its teacher - R), one panel world per
+    `shocked_d` entry (one value per episode). R = the split member's units; the whole member plays 100 less."""
+    rows, ceiling = [], {}
+    worlds = [("V", f"v-{i}", [(1000 + i, d)]) for i, d in enumerate(calm_d)] + \
+        [("panel", f"p-{i}", [(2000 + 10 * i + k, d) for k, d in enumerate(ds)]) for i, ds in enumerate(shocked_d)]
+    for part, w, eps in worlds:
+        for ep, d in eps:
+            rows.append(_row("rb_teacher", part, w, ep, r_units + d, dead=(w, ep) in t_dead))
+            for m, u in ((SPLIT, r_units), (WHOLE, r_units - 100)):
+                rows.append(_row(f"ref:{m}", part, w, ep, u))
+                ceiling.setdefault(f"{w}|{ep}", {})[m] = {
+                    "units": u, "dead": False, "demand_digest": "dd", "shock_digest": "sd", "chain": True,
+                    "bounds": {"C_buy": r_units * 1.2, "C_all": r_units * 1.3}}
+    return rows, [{k: r[k] for k in ("job_id", "kind", "arm", "part", "size", "world", "episode", "regime",
+                                     "family")} for r in rows], ceiling
+
+
+def read(calm_d: list[float], shocked_d: list[list[float]], **kw: Any) -> dict:
+    rows, plan, ceiling = synth(calm_d, shocked_d, **kw)
+    return tr.reading(rows, plan, ceiling, {}, tr.HORIZON)
+
+
+PANEL_OK = [[40.0, 60.0, 50.0], [45.0, 55.0, 52.0], [48.0, 51.0, 49.0], [50.0, 47.0, 53.0]]
+
+
+def test_ahead() -> None:
+    d = read([100.0, 110.0, 95.0, 105.0], PANEL_OK)
+    assert d["status"] == "valid"
+    assert d["cells"]["12/calm"]["rb_teacher"]["label"] == tr.AHEAD
+    assert d["cells"]["12/shocked"]["rb_teacher"]["label"] == tr.AHEAD
+    assert (d["reading"], d["licence"]) == (tr.AHEAD, "teacher_ahead")
+    # the world is the unit: a panel world = the mean of its 3 episodes
+    assert d["cells"]["12/shocked"]["rb_teacher"]["per_world"]["p-0"] == pytest.approx(50.0)
+    rep = d["reported"]["12/calm"]["arms"]["rb_teacher"]
+    assert rep["share_of_room_buy_median"] == pytest.approx(100.0 / 200.0, rel=0.1)
+    assert rep["guards"]["run_down"]["ratio"] == pytest.approx(1.0)
+    assert rep["stats"]["unfunded_asks"]["unfunded_input_unit_share"] == pytest.approx(0.02)
+
+
+def test_short_and_level() -> None:
+    assert read([-100.0, -110.0, -95.0], PANEL_OK)["reading"] == tr.SHORT
+    d = read([100.0, -120.0, 30.0, -20.0], PANEL_OK)
+    assert d["cells"]["12/calm"]["rb_teacher"]["label"] == tr.LEVEL
+    assert (d["reading"], d["licence"]) == (tr.LEVEL, "none")
+
+
+def test_undefined_with_one_world() -> None:
+    d = read([100.0], PANEL_OK)
+    assert d["cells"]["12/calm"]["rb_teacher"]["label"] == tr.UNDEFINED
+    assert d["reading"] == tr.UNDEFINED and d["licence"] == "none"
+
+
+def test_deaths_worse_reads_short() -> None:
+    d = read([100.0, 110.0, 95.0, 105.0], PANEL_OK, t_dead={("v-1", 1001)})
+    c = d["cells"]["12/calm"]["rb_teacher"]
+    assert c["deaths_worse"] and c["label"] == tr.SHORT and d["reading"] == tr.SHORT
+
+
+def test_secondary_rule_counts() -> None:
+    noisy = [[1.0, 2.0, 3.0], [2.0, 1.0, 2.0], [1.0, 1.0, 1.0], [400.0, 300.0, 500.0]]  # all ahead, 3 SE too wide
+    d = read([100.0, 110.0, 95.0, 105.0], noisy)
+    assert d["cells"]["12/shocked"]["rb_teacher"]["label"] == tr.LEVEL
+    rule = d["secondary_rule"]
+    assert rule["applies"] and rule["holds"]
+    assert (rule["panel_worlds_ahead"], rule["panel_world_episodes_ahead"]) == (4, 12)
+    assert (d["reading"], d["licence"]) == (tr.LEVEL, "secondary_rule")
+    # 9 of 12 world-episodes ahead (every world still ahead on its mean): no licence
+    nine = [[-1.0, 2.0, 3.0], [2.0, -1.0, 2.0], [1.0, 1.0, -1.0], [400.0, 300.0, 500.0]]
+    d = read([100.0, 110.0, 95.0, 105.0], nine)
+    assert d["secondary_rule"]["panel_world_episodes_ahead"] == 9
+    assert not d["secondary_rule"]["holds"] and d["licence"] == "none"
+    # a panel world behind R: no licence
+    behind = [[1.0, 2.0, 3.0], [2.0, 1.0, 2.0], [-5.0, -5.0, 4.0], [400.0, 300.0, 500.0]]
+    assert read([100.0, 110.0, 95.0, 105.0], behind)["licence"] == "none"
+
+
+def test_neutrality_and_digests_flag_a_difference() -> None:
+    rows, plan, ceiling = synth([100.0, 110.0], PANEL_OK)
+    assert tr.reading(rows, plan, ceiling, {}, tr.HORIZON)["status"] == "valid"
+    bad = json.loads(json.dumps(ceiling))
+    bad["v-0|1000"][SPLIT]["units"] += 1
+    d = tr.reading(rows, plan, bad, {}, tr.HORIZON)
+    assert d["status"] == "invalid" and any("v-0|1000" in x and "units" in x for x in d["invalid"])
+    bad = json.loads(json.dumps(ceiling))
+    bad["p-1|2011"][WHOLE]["shock_digest"] = "other"
+    assert tr.reading(rows, plan, bad, {}, tr.HORIZON)["status"] == "invalid"
+    # off the registered horizon neutrality is not checked (EXP-0156 played 100), digests still are
+    assert tr.reading(rows, plan, bad, {}, 12)["neutrality"]["checked"] is False
+    r2 = [dict(r, demand_digest="x") if r["arm"] == "rb_teacher" and r["world"] == "v-1" else r for r in rows]
+    d = tr.reading(r2, plan, ceiling, {}, 12)
+    assert d["status"] == "invalid" and any("digests differ" in x for x in d["invalid"])
+    d = tr.reading(rows[:-1], plan, ceiling, {}, tr.HORIZON)
+    assert d["status"] == "invalid" and "without a row" in d["invalid"][0]
+
+
+# --- the size rule ---
+
+
+def _timing(long_future_42: bool = False) -> tuple[dict, dict]:
+    price, counts = {}, {}
+    for arm in (*tr.ARMS, *(f"ref:{m}" for m in pcr.members_for(42))):
+        price[f"42/V/{arm}"] = 400.0
+        counts[f"42/V/{arm}"] = 6
+    for arm in (*tr.ARMS, *(f"ref:{m}" for m in M12)):
+        price[f"12/V/{arm}"] = 12.0
+        counts[f"12/V/{arm}"] = 16
+    if long_future_42:
+        price["42/V/rb_teacher_future"] = tr.LONG_42_S + 1
+    return {"price_s": price, "rss_mb": {k: 600.0 for k in price}}, counts
+
+
+def test_size_rule_cuts_in_order_and_names_the_reason() -> None:
+    timing, counts = _timing()
+    full = tr.size_plan(timing, counts, 0.0, 4, allowance=1e9)
+    assert full["run"] and full["cuts"] == [] and full["reason"] is None
+    one = tr.size_plan(timing, tr.cut_counts(counts, [tr.CUT_ORDER[0]]), 0.0, 4, allowance=1e9)
+    assert one["estimate_vcpu_h"] < full["estimate_vcpu_h"]
+    mid = tr.STOP_FACTOR * (one["estimate_vcpu_h"] + full["estimate_vcpu_h"]) / 2
+    p = tr.size_plan(timing, counts, 0.0, 4, allowance=mid)
+    assert p["run"] and p["cuts"] == [tr.CUT_ORDER[0]]
+    assert "42/V/rb_teacher_visible" not in p["counts"] and "42/V/rb_teacher_kbuy" in p["counts"]
+    # nothing fits: every cut taken, 12 producers never cut, the reason names stop, room and billed
+    p = tr.size_plan(timing, counts, 1.0, 4, allowance=1.0)
+    assert not p["run"] and p["cuts"] == list(tr.CUT_ORDER)
+    assert all(k.startswith("12/") for k in p["counts"]) and p["counts"] == {k: v for k, v in counts.items()
+                                                                             if k.startswith("12/")}
+    assert "stop" in p["reason"] and "room 0.000" in p["reason"] and "billed 1.0" in p["reason"]
+    assert (p["allowance_vcpu_h"], p["room_vcpu_h"]) == (1.0, 0.0)
+
+
+def test_size_rule_long_42_episode_cuts_42() -> None:
+    timing, counts = _timing(long_future_42=True)
+    p = tr.size_plan(timing, counts, 0.0, 4, allowance=1e9)
+    assert p["cuts"] == ["42"] and p["long_42"] == ["42/V/rb_teacher_future"] and p["run"]
+    assert not any(k.startswith("42/") for k in p["counts"])
+
+
+def test_size_needs_the_allowance(tmp_path: Path) -> None:
+    out = tmp_path / "size"
+    assert tr.main(["--mode", "size", "--dry-run", "--out-dir", str(out)]) == 2
+    marker = json.loads((out / "size.exit").read_text())
+    assert marker["exit_code"] == 2 and "allowance" in marker["error"]
+
+
+def test_real_run_refused_without_the_pin(tmp_path: Path) -> None:
+    out = tmp_path / "real"
+    assert tr.main(["--mode", "run", "--out-dir", str(out), "--source-commit", "a" * 40]) == 2
+    assert "not pinned" in json.loads((out / "run.exit").read_text())["error"]
+
+
+# --- one tiny real dry run (horizon 12, one 12-producer world, every arm plus R) ---
+
+
+def test_tiny_dry_run_is_valid_and_recomputes(tmp_path: Path) -> None:
+    pytest.importorskip("torch")
+    pytest.importorskip("scipy")
+    if tr.input_problems(names=["v_list", "panel_list", "v_rows", "panel_rows"]):
+        pytest.skip("EXP-0156's inputs are not present (git lfs pull)")
+    out = tmp_path / "dry"
+    assert tr.main(["--mode", "run", "--dry-run", "--worlds", "12:1", "--horizon", "12", "--workers", "1",
+                    "--out-dir", str(out)]) == 0
+    rows = [json.loads(x) for x in (out / "rows.jsonl").read_text().splitlines()]
+    assert sorted(r["arm"] for r in rows) == sorted([*tr.ARMS, *(f"ref:{m}" for m in M12)])
+    # the teacher's env (rb_imitation.make_env) and the gate's `_play` env give the same digests
+    assert len({(r["demand_digest"], r["shock_digest"]) for r in rows}) == 1
+    d = json.loads((out / "reading.json").read_text())
+    assert d["status"] == "valid" and d["invalid"] == [] and d["note_dry"]
+    assert d["reading"] == tr.UNDEFINED  # one world in one cell
+    assert json.loads((out / "run.exit").read_text())["exit_code"] == 0
+    assert tr.main(["--mode", "recompute", "--out-dir", str(out)]) == 0
