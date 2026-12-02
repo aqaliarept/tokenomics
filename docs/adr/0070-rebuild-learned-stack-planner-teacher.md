@@ -17,13 +17,20 @@ Status: **accepted by the user on 2026-12-01** (the learning method, asked with 
 
 ## Decision
 1. **The stack is rebuilt in stages, each behind a pre-registered check:** imitation of the two strongest
-   hand-written stacks under the new rules; the hindsight plan ceiling; a visible-demand planner as the teacher
-   (DAgger); RL for the accept turn; the gate.
-2. **A hand-written optimiser is a teacher only.** The visible-demand planner labels decisions and is played as a
+   hand-written stacks under the new rules; the hindsight plan ceiling; a forecast planner as the teacher
+   (DAgger; rebuild-learned-stack ruling 23); RL for the accept turn; the gate.
+2. **A hand-written optimiser is a teacher only.** The forecast planner labels decisions and is played as a
    stack to measure it. It never runs in the deployed stack and never enters the gate's roster.
-3. **The teacher sees only what an agent could be shown:** the orders already placed and the present states. It
-   reads no future demand and no shock schedule, because demand cannot be forecast from its past (EXP-0145,
-   addendum 2) and a teacher that looks ahead would teach what cannot be learned.
+3. **The teacher sees only what an agent could be shown:** the present states and the consumer orders placed in
+   cycles up to now. From that history it forecasts consumer demand for the next cycles by a fixed rule (a trailing
+   mean, or a repeat of the history when it repeats with a short period; no fitted model) and plans on the forecast
+   (rebuild-learned-stack ruling 23, the user, 2026-12-02). It reads no future order and no shock schedule, because
+   a teacher that looks ahead would teach what cannot be learned. The forecast uses only statistics the learned
+   producer can be given; one the market view lacks goes to the user before it is taught.
+   *Amended 2026-12-02 (ruling 23):* the first text had the teacher plan on visible demand only ("demand cannot be
+   forecast from its past"). That planner buys nothing ahead: every consumer product is a three-step chain and an
+   order lives two cycles, so it ate the starting stock and delivered 63–66% fewer units than the reference with
+   the reference's routing and accept (DIAGNOSTICS 50). It stays as the reported arm `rb_teacher_visible`.
 4. **The ceiling comes first and can stop the path.** If a planner with hindsight cannot reach the gate's margins,
    the question returns to the user before any teacher is built.
 5. **The accept turn is learned with a local term:** plus the units of accepted bids delivered within the order's

@@ -2514,3 +2514,37 @@ _Added 2026-12-01 (rebuild-learned-stack 2.2, EXP-0156 attempt 1)._
 - **A re-solve from a saved trace that must equal a recorded value exactly** (EXP-0156 attempt 2): a trace round trip
   reorders the LP; exact-equality proofs must replay in memory. The JSON round trip with sorted keys changed C_all by
   2 × 10⁻¹² absolute on the same play. Re-solves from traces compare within a tolerance (`NEST_TOL`).
+
+## 50. A planner teacher on visible demand only falls far below the hand-written stack it should teach
+
+_Added 2026-12-02 (rebuild-learned-stack 3.1, ruling 23)._
+
+**Problem in plain English.**
+- A program that plans only the orders it can see buys inputs only for them. Every consumer product here is a
+  three-step chain (raw, intermediate, final) and an order lives two cycles, so an order open now can be served only
+  from inputs bought before it was placed (EXP-0141's structural fact: r about 0.015).
+- Such a program buys nothing ahead. It eats the starting stock and then delivers far less than the hand-written
+  stack, which keeps several cycles of input use in stock (buy-ahead).
+- It can look like a routing or accept problem, because the planner's routing and accept decisions are where the
+  shortfall shows (declines, rejected consumer orders).
+
+**Check: the swap table plus held stock.**
+- Play the planner and the reference stack on the same world-episodes. Then play every mix of their three decisions:
+  buying (input quantities) × routing × accept, each from the planner or from the reference (8 cells).
+- When the reference buys and the planner routes, fix the reference's asks in the program (`rb_teacher` mode
+  `kbuy`). Otherwise the planner routes the reference's orders by its own buy plan, and the cell is confounded.
+- Record held stock per cycle beside units.
+
+**Outcome branches.**
+- **The planner's buying alone, with routing and accept left as the reference's, costs most of the gap, and held
+  stock falls several-fold** (seen in 3.1's first check, two V worlds at 12 producers, horizon 100: 1,216 / 3,255
+  units against 3,629 / 8,881; held stock 32 / 88 against 422 / 764 per cycle): the program lacks future demand.
+  Give it a forecast and later asks (ruling 23, the forecast planner). Fixing the reference's buying instead would
+  leave the room the hindsight ceiling found in input buying untaught.
+- **Under equal buying, the planner's routing or accept loses to the reference's beyond 3 SE:** that decision is
+  the cause. Look at the declines by plan (later / never), the whole-bid accept rule, and the rounding of planned
+  splits.
+- **Neither loses under equal buying, and the forecast planner still trails:** the forecast is the limit. Compare
+  `rb_teacher_future` (the same program on the realised demand) with `rb_teacher`; the difference is what a better
+  forecast could give.
+
