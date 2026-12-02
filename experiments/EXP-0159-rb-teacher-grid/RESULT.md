@@ -114,8 +114,10 @@ expire (DIAGNOSTICS 51). The calm-082 collapse is DIAGNOSTICS 52.
   grid row on 16 of 16, all bounds optimal, recompute MATCH). Played on the pinned planner before the instruction to
   wait for A and C, and valid as played. Per world, over R, H 5 / H 8:
   - teacher − R: mean −0.020 / −0.009, median +0.035 / +0.039.
-  - future − teacher: mean +0.005 / +0.009. **The forecast is not the limit.**
-  - C_buy − future: mean +0.140 / +0.125, median +0.108 / +0.078. Large on `calm-082` (0.52), `calm-010` (0.37),
+  - **The future rows below are the planner before ruling 30's fix, superseded by attempt 3** (`ceiling.json` carries
+    the same note). Only C_buy, C_all and the member's neutrality from this run carry forward.
+  - future − teacher: mean +0.005 / +0.009 (pre-fix planner).
+  - C_buy − future (pre-fix planner): mean +0.140 / +0.125, median +0.108 / +0.078. Large on `calm-082` (0.52), `calm-010` (0.37),
     `shocked-258` (0.32) and `calm-109` (0.25).
   - On `calm-040`, C_buy is below the future arm (−0.03 / −0.06). C_buy holds investments at R's, and the planner's
     extra upgrades beat that bound (C_all − C_buy 0.37 there).

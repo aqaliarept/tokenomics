@@ -594,7 +594,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                         print(f"[rb_teacher_grid] {mode}: {problems}")
                         code = 2
                     old = json.loads(p.read_text())
-                    new = _derive(mode, out) | ({"note_dry": old["note_dry"]} if "note_dry" in old else {})
+                    # a note added to a recorded read (`note_*`: a dry run's, or a superseded part's) is kept
+                    new = _derive(mode, out) | {k: v for k, v in old.items() if k.startswith("note_")}
                     same = json.dumps(new, sort_keys=True) == json.dumps(old, sort_keys=True)
                     print(f"[rb_teacher_grid] {mode}: {'MATCH' if same else 'MISMATCH'}")
                     code = code if same else 2
