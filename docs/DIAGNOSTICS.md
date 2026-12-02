@@ -2548,3 +2548,63 @@ _Added 2026-12-02 (rebuild-learned-stack 3.1, ruling 23)._
   `rb_teacher_future` (the same program on the realised demand) with `rb_teacher`; the difference is what a better
   forecast could give.
 
+
+## 51. A planner run with another stack's asks fixed has no solution in its first cycles
+
+**Problem in plain English.**
+- The forecast planner can be played with `k5_rf5x`'s input asks fixed as this cycle's asks (`rb_teacher` mode `kbuy`,
+  the swap table's "reference buying"). The program then has to make every asked unit within the order's lifetime.
+- In the domain an ask that its supplier cannot make in time simply expires. In the program it cannot, so when the
+  supply pipeline is still empty (the first cycles of an episode) the program is infeasible.
+- An infeasible cycle leaves an empty plan: nothing is routed by plan and the planner's accept declines every bid. The
+  loss starts there and propagates for about 20 cycles (EXP-0159: about 40% of the `kbuy` routing residual on a world
+  with 2 infeasible cycles; on worlds with many it dominates).
+
+**Check: tag the program's rows by constraint and drop one group at a time** (local, seconds; the trace script tags
+each `_Lp.le` / `_Lp.equal` call with its source line in `rb_teacher.build_plan` and re-solves without each group;
+then a deletion filter inside the culprit group).
+- EXP-0159, `calm-064` episode 1007656577, cycle 1 (HiGHS: infeasible): dropping the fixed asks' lower bounds, the
+  input-stock rows (consumption ≤ stock) or the stock balance restores feasibility; dropping supplier capacity, the
+  inventory rule at the ask or the ask cap does not. The minimal set of fixed asks is 7 of 32: the composite-input
+  asks of the downstream buyers (products 10–12, 6–14 units each, 78 in all), which their makers cannot make by
+  t + TTL from the input stock they hold plus what can reach them.
+
+**Outcome branches.**
+- **Only fixed lower bounds and input stock conflict** (as above): the formulation forces asked = made. Let the
+  program leave asked units unmade (an upper bound with the unmade remainder expiring, as in the domain); the fixed
+  asks stay `k5_rf5x`'s.
+- **Capacity or the inventory rule conflicts:** the fixed asks exceed what the program allows a buyer to ask; check
+  that the asks are decoded as the env decodes them (ADR-0025's cap) before fixing them.
+- **The program is feasible but the routing still trails:** the loss is the planner's solved routing around foreign
+  asks (EXP-0159: about 60% of the residual on `calm-064`), not the start.
+
+## 52. A planner teacher runs capacity down while it is ahead or level in units
+
+**Problem in plain English.**
+- The forecast planner takes the hand-written gates' investment orders as fixed work, and its program schedules that
+  work wherever it fits in the order's lifetime, often in the last cycle. The accept turn declines a bid whose work the
+  plan does not schedule now, so a restoration bid placed at t is declined at t and t + 1 and cleared at t + 2.
+- The gates do not reorder while an order is open, so each producer restores once every three cycles instead of every
+  cycle. Degradation runs every cycle and capacity runs down.
+- A delayed bid is not a rejected order: the investment rejection rate stays low (EXP-0159: about 0.001 on most
+  worlds), and units can stay level or ahead for most of an episode. Only the capacity ratio shows it, and on a world
+  with little slack the run-down ends in collapse (EXP-0159 `calm-082`: every forecast setting at 40–60% of R, two
+  settings dead).
+
+**Check: one traced episode, per cycle** (local, seconds): the capacity ratio of the planner and of R's member; the
+investment orders placed, funded, accepted (at placement or later) and delivered; the investment bids the accept turn
+declined; the first cycle the planner departs from R. Across worlds, the end-of-episode capacity ratio against R's
+member beside the units difference.
+- EXP-0159, `calm-082` episode 547602183: the planner declines 16 of 16 investment bids at cycle 1 (R accepts 11),
+  accepts 15 of them at cycle 3; every investment order is funded; capacity ratio 0.77 → 0.27 by cycle 90 against
+  R's 0.58–0.69. On T-hard 7 of the 11 worlds where `mean|8|0.5` is ahead end with a lower capacity ratio than R's
+  member.
+
+**Outcome branches.**
+- **Investment bids accepted late, all funded, capacity below R's:** the accept rule defers investments. Accept an
+  investment bid when it is placed (or weigh investment work early in the program) before a student copies the
+  teacher; the gate's run-down guard reads this.
+- **Investment orders unfunded:** the fund turn is the cause, not the accept turn; look at the budget split by chain
+  level (DIAGNOSTICS 43).
+- **Capacity level with R's and units still behind:** the run-down is not the cause; look at routing and buying
+  (DIAGNOSTICS 50, 51).

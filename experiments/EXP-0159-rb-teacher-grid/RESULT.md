@@ -83,6 +83,17 @@ rejection rate:
   250–750 units; that residual is not yet diagnosed (the rows carry no per-cycle solver status). `kbuy` is a reported
   arm; the teacher plays its own buying, where no cycle was unsolved.
 
+**The `kbuy` residual (after ruling 29, local traces, one seed).** On worlds with 1–3 unsolved cycles the loss of
+K|P|R against K|R|R (−250 to −750) has two parts. On `calm-064` (−432): the program is infeasible in cycles 1 and 2
+(HiGHS), and the routing loss sits in cycles 3–20 (−357); letting `makeable_split` route cycles 1–2 leaves −257,
+spread over the episode (the planner's solved routing around `k5_rf5x`'s asks, about −2.6 units per cycle);
+`calm-109` shows the same start (−469 of −541 in cycles 1–20). **The infeasible constraint:** dropping the fixed
+asks' lower bounds, the input-stock rows or the stock balance restores feasibility; dropping supplier capacity, the
+inventory rule at the ask or the ask cap does not. The minimal conflicting set is 7 of the 32 fixed asks, the
+downstream buyers' asks of composite inputs (products 10–12, 78 units), which their makers cannot make within the
+order's lifetime from the stock they hold: the program forces asked = made, where the domain lets an unmade ask
+expire (DIAGNOSTICS 51). The calm-082 collapse is DIAGNOSTICS 52.
+
 **Seconds per episode** (ccx23, under load, horizon 100):
 - 12 producers (grid, 83 world-episodes each): chosen combination mean 9.1 s (max 22.2), H 8 about 12.5–13 s (max 43),
   the reference members about 2.8 s.
