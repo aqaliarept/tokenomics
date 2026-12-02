@@ -457,3 +457,29 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       12 worlds decide the grid; with fewer in T as listed the run stops after its hardness pass and reports the
       count, and T's stream is continued (to 16 found or 192 further candidates; fewer than 8: stop) before any
       grid is chosen. The threshold is fixed here, before any forecast planner has played a T-hard world.
+25. **Stage 1 is staged: 12-producer training first; the budgets after the ceiling** (2026-12-02).
+    - **Finding** (EXP-0158's timing and the offline measurement): a record job holds 1.5 to 2 times the decisions
+      first assumed (every ordering agent routes), 4.45 million in the full plan; the fit as written was a serial
+      loop (45 hours, 62 GB). Batched and streamed it is equivalent (loss within 2e-7, gradient within 4e-7) and
+      13 to 14 times faster, and the full plan still costs about 12 vCPU-h (stop 18) after the two further levers,
+      against 7.07 left in stage 1.
+    - **Ruling: no full-size fit on `v5` now.** Stage 1 trains both stacks on T's 12-producer worlds only and
+      monitors V at 12 (both replicates) and at 42 (one replicate). The reading's rule is unchanged (`faithful`
+      needs 12 and 42); at 42 it is now a transfer reading of networks that saw no 42-producer world, and the
+      record says so. Reasons:
+      - the networks are topology-agnostic, so whether 12-producer training carries to 42 is a question to
+        measure before paying for 42-producer training (3.1 million of the 4.45 million decisions);
+      - the student will read `v6` (ruling 24); if `k5_rf5x`'s buy-ahead depends on demand history that `v5` lacks,
+        the input-quantity head will show it in its fidelity whatever the data volume, and the full-size fit
+        belongs to `v6`;
+      - DAgger retrains the heads the teacher labels; stage 1 gives the starting weights and the driver of the
+        first round, not the final policy.
+    - **Decided after this run, from its numbers:** 42-producer training worlds (12 first), the full-size fit, the
+      number of epochs (the per-epoch held-out curves say whether 20 are needed). Subsampling decisions stays
+      off the table until then.
+    - **The pre-registration is frozen again** for this plan (the cut order's floor at 42 becomes 0; no reading
+      exists under it); the reason and the fingerprints that moved are recorded.
+    - **Budgets.** The ceiling put about 3% of the room in the accept turn, so stage 4 (RL for the accept turn)
+      cannot be the stage that clears a margin: its allowance goes from 40 to 15 (the signal check and one pilot).
+      The 25 freed join the unassigned reserve (5.127 → 30.127). Stage 1's allowance goes from 15 to 18 (reserve
+      27.127): this run's stop must fit 18 − 7.93 = 10.07. Stages 2, 3 and 5 are unchanged; RB stays 150.
