@@ -25,3 +25,31 @@ trained and no reading exists.
 `imit/local/timing_models_*.pt` (the one-epoch timing fits), `imit/{timing,size}.exit`. Not committed: the timing's
 records `imit/local/rec/*.pkl` (1.3 GB, the old whole-job pickle format, replaced by bd33b05a's per-decision format;
 kept on the research VM, regenerable by a timing step).
+
+## For the director's ruling 25 (from this attempt's records and local runs; no worker)
+
+**Decision shares** (this timing's records, one T world per size × family, first episode, both stacks; a routing
+decision counts only when one of the ordering agent's slots has more than one eligible producer):
+
+| size | family | producer | orderer | accept | orderer share |
+|---|---|---|---|---|---|
+| 12 | sparse_wide | 2,400 | 2,917 | 1,568 | 42.4% |
+| 12 | ws_loaded | 2,400 | 5,822 | 2,084 | 56.5% |
+| 42 | sparse_wide | 8,400 | 10,622 | 6,135 | 42.2% |
+| 42 | ws_loaded | 8,400 | 35,718 | 7,358 | 69.4% |
+| 42 | ws_wide | 8,400 | 29,694 | 6,363 | 66.8% |
+
+Weighted by the full plan's record jobs: routing is 53.0% of the decisions at 12 producers and 62.8% at 42.
+
+**Batched against per-sample fit on the dry worlds** (`--dry-run`, horizon 12, 1 T world, 2 V worlds, 5 epochs, same
+records and seeds; learned monitor rows, 32 per variant; the teacher's 16 rows equal everywhere):
+
+| comparison | rows identical (units, dead, fill) | mean abs units diff | mean rel |
+|---|---|---|---|
+| batched vs per-sample loop | 0 / 32 | 9.2 | 0.139 |
+| loop with each minibatch reversed vs loop | 14 / 32 | 5.2 | 0.044 |
+| loop with one weight + 1 ulp vs loop | 25 / 32 | 1.3 | 0.027 |
+
+No deaths in any variant; mean learned units 87.5 (batched), 81.5 (loop), 86.4 (reversed), 80.8 (+1 ulp). Per step
+the batched gradient differs from the loop's by 2.1e-7 relative (L2), the reversed loop's by 1.1e-7: the rows diverge
+as float order chaos does, about twice the reversed-sum control's per-step gap; they are not equal.
