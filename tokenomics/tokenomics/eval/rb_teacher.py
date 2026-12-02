@@ -52,6 +52,7 @@ MODES = ("forecast", "visible", "kbuy", "future")
 RULES = ("mean", "periodic")
 TRAIL = 14  # cycles of the trailing mean (two periods of the calm worlds' 7-cycle demand)
 PMAX = 14  # the longest period the repeat rule looks for
+RECIPE_DEPTH = 3  # every consumer product is a three-step chain (EXP-0141); H >= depth + TTL (ruling 23.3)
 
 
 @dataclass
@@ -155,25 +156,28 @@ def forecast(history: Mapping[int, Mapping[str, float]], t: int, horizon: int, r
 
 def realised(env: Any, t: int, horizon: int) -> dict[tuple[str, int], float]:
     """The clairvoyant arm's input (hidden information): the consumer quantity the schedules place per (product,
-    cycle) in t + 1 ... t + horizon. A consumer orders `schedule[c % len]` in cycle c (`ScheduledConsumer`)."""
+    cycle) in t + 1 ... t + horizon. Cycles count from 1 and a consumer's first order is its schedule's entry 0, so
+    cycle c orders `schedule[(c - 1) % len]` (`ScheduledConsumer`; checked against the recorded orders in the tests)."""
     out: dict[tuple[str, int], float] = {}
     for sched in env._demand_schedules.values():
         for c in range(t + 1, t + horizon + 1):
-            x, q = sched[c % len(sched)]
+            x, q = sched[(c - 1) % len(sched)]
             out[(x, c)] = out.get((x, c), 0.0) + float(q)
     return out
 
 
 def build_plan(system: Any, horizon: int | None = None, gate_orders: Sequence[GateOrder] = (),
                demand: Mapping[tuple[str, int], float] | None = None, w_forecast: float = 0.5, gamma: float = 0.9,
-               fixed_asks: Mapping[tuple[str, str], float] | None = None) -> Plan:
+               fixed_asks: Mapping[tuple[str, str], float] | None = None,
+               ask_cap: Mapping[str, int] | None = None) -> Plan:
     """The cycle's program, solved (scipy HiGHS). `gate_orders` = this cycle's investment orders of the gates,
     computed first (one unit each, window t ... t + TTL). Without `demand` it is the planner as first built
     (`visible`): horizon t ... t + `horizon` (default TTL), asks only at t. With `demand` ((product, cycle) ->
     quantity for cycles t + 1 ... t + H) each entry is a consumer order placed in its cycle, its unit weighing
     `w_forecast` x `gamma` ** (cycle - t - 1) against a real order's 1 (ruling 23.4), and asks may also be planned at
     t + 1 ... t + H (only those of t are placed). `fixed_asks` ((buyer, input) -> units) fixes this cycle's asks
-    (`kbuy`)."""
+    (`kbuy`). `ask_cap` (buyer -> units): every ask of one input placed in one cycle is at most the env's
+    `max_replenish` (decode caps each input's ask there, ADR-0025)."""
     import time
 
     from scipy.optimize import linprog
@@ -243,6 +247,7 @@ def build_plan(system: Any, horizon: int | None = None, gate_orders: Sequence[Ga
         needs = sorted({i for x in pb.produces if x in pb.sheets for i in pb.sheets[x].inputs})
         for i in needs:
             fixed = []
+            per_cycle: dict[int, list[int]] = {}
             for s in _makers(system, i):
                 if s == b:
                     continue
@@ -251,6 +256,7 @@ def build_plan(system: Any, horizon: int | None = None, gate_orders: Sequence[Ga
                         if tau < a or tau > a + ttl or (a == t and demand is None and tau > t + hp):
                             continue
                         c = lp.col(EPS_BUY)
+                        per_cycle.setdefault(a, []).append(c)
                         if a == t:
                             buy[(b, i, s, tau)] = c
                             fixed.append(c)
@@ -259,6 +265,9 @@ def build_plan(system: Any, horizon: int | None = None, gate_orders: Sequence[Ga
                         inflow.setdefault(b, []).append((c, a, tau))
                         prod_terms.setdefault((s, i, tau), []).append((c, 1.0))
                         arrivals.setdefault((b, i, tau), []).append((c, 1.0))
+            if ask_cap is not None:
+                for a, cs in sorted(per_cycle.items()):
+                    lp.le([(c, 1.0) for c in cs], float(ask_cap.get(b, 0)))
             if fixed_asks is not None:  # `kbuy`: this cycle's asks are `k5_rf5x`'s
                 lp.le([(c, 1.0) for c in fixed], float(fixed_asks.get((b, i), 0.0)))
                 lp.le([(c, -1.0) for c in fixed], -float(fixed_asks.get((b, i), 0.0)))
@@ -372,22 +381,28 @@ class Teacher:
         if mode not in MODES:
             raise ValueError(f"unknown mode {mode!r}")
         self.mode, self.rule, self.w_forecast, self.gamma = mode, rule, w_forecast, gamma
-        self.horizon = horizon if horizon is not None or mode == "visible" else 5
+        self.horizon = horizon if horizon is not None or mode == "visible" else RECIPE_DEPTH + 2
+        if mode != "visible" and self.horizon < RECIPE_DEPTH + 2:
+            raise ValueError(f"H {self.horizon} < recipe depth {RECIPE_DEPTH} + order lifetime 2 (ruling 23.3)")
         self.gates = producing_policy(GATES_FROM)
         self.unplanned_router = ordering_policy(UNPLANNED_ROUTER)
         self._plan: Plan | None = None
         self._gate_actions: dict[str, np.ndarray] = {}
         self._key: tuple[int, int] | None = None
-        self._system: int | None = None
         self.history: dict[int, dict[str, int]] = {}  # cycle -> product -> consumer quantity placed (ruling 23.1)
         self.declines = {"later": 0, "never": 0}
         self.solves: list[dict[str, Any]] = []
 
+    def reset(self) -> None:
+        """A new episode: the history and the cached plan are dropped (also done when the cycle goes back)."""
+        self.history, self._plan, self._key = {}, None, None
+
     def _record(self, system: Any) -> None:
-        """The consumer orders placed in this cycle, read at its first producer turn (they are all open then)."""
-        if self._system != id(system):
-            self._system, self.history = id(system), {}
+        """The consumer orders placed in this cycle, read at its first producer turn (they are all open then). A cycle
+        at or before the last recorded one starts a new episode's history."""
         t = system.cycle_counter
+        if self.history and t <= max(self.history):
+            self.history = {}
         h: dict[str, int] = {}
         for o in system.orders.values():
             if o.kind() == "consumer" and o.placement_cycle == t:
@@ -401,13 +416,16 @@ class Teacher:
             self._record(system)
             self._gate_actions, gates = self._gates_first(env)
             t = system.cycle_counter
+            cap = dict(env.spec_.max_replenish)
             if self.mode == "visible":
-                self._plan = build_plan(system, self.horizon, gates)
+                self._plan = build_plan(system, self.horizon, gates, ask_cap=cap)
             else:
+                if self.horizon < RECIPE_DEPTH + system.order_ttl:
+                    raise ValueError(f"H {self.horizon} < recipe depth + this world's order lifetime {system.order_ttl}")
                 demand = realised(env, t, self.horizon) if self.mode == "future" else \
                     forecast(self.history, t, self.horizon, self.rule)
                 self._plan = build_plan(system, self.horizon, gates, demand, self.w_forecast, self.gamma,
-                                        self._k_asks(env) if self.mode == "kbuy" else None)
+                                        self._k_asks(env) if self.mode == "kbuy" else None, cap)
             self._key = key
             self.solves.append({"cycle": self._plan.cycle, "status": self._plan.status, "seconds": self._plan.seconds,
                                 "variables": self._plan.variables, "rows": self._plan.rows})
@@ -434,7 +452,10 @@ class Teacher:
 
     def _gates_first(self, env: Any) -> tuple[dict[str, np.ndarray], list[GateOrder]]:
         """Every producer's `k5_rf5x` action at the cycle's first producer turn (its gates are the plan's), and the
-        investment orders its fired gates will place (notes/3.1.md §2)."""
+        investment orders its fired gates will place (notes/3.1.md §2). Taken once per producer and cycle, before any
+        producer acts: a producer's action stores a command that changes no state another producer's `k5_rf5x` reads
+        before the ordering phase, so each equals the action at the producer's own turn (asserted for every producer
+        of every cycle in `tests/test_rb_teacher.py`)."""
         sp = env.spec_
         acts, out = {}, []
         for pid in sp.producer_ids:

@@ -194,8 +194,9 @@ def swap_read(rows: Sequence[Mapping[str, Any]], ref_rows: Sequence[Mapping[str,
                     out["losing"].append(entry)
     ref = _by_we(ref_rows, "ref:makeable_split")
     krr = cell[("K", "R", "R")]
-    out["K|R|R_equals_R_makeable_split"] = {"n": len(set(ref) & set(krr)),
-                                            "equal": sum(1 for k in set(ref) & set(krr) if ref[k] == krr[k])}
+    eq = {"n": len(krr), "equal": sum(1 for k in krr if k in ref and ref[k] == krr[k])}
+    eq["holds"] = bool(krr) and eq["equal"] == eq["n"]  # the swap is invalid unless K|R|R is R everywhere
+    out["K|R|R_equals_R_makeable_split"] = eq
     return out
 
 
@@ -291,6 +292,33 @@ def _derive(mode: str, out: Path) -> dict[str, Any]:
 READ_NAME = {"grid": "choice.json", "swap": "swap.json", "timing": "timing.json"}
 
 
+def _plan_problems(mode: str, out: Path) -> list[str]:
+    """Recompute's re-check of a mode's run: its spec's pins (format, the grid, gamma, the references, the floor, the
+    subset's list hash) against the code, the swap's K|R|R check, and its rows against the plan its pins rebuild
+    (no missing, doubled or foreign job)."""
+    from ..train import rb_imitation as ri
+
+    spec = json.loads((out / mode / "spec.json").read_text())
+    want = {"format": FORMAT, "grid": [list(c) for c in GRID], "gamma": GAMMA, "refs": list(REFS), "floor_se": FLOOR_SE}
+    out_p = [f"spec {k} {spec.get(k)!r} is not the code's {v!r}" for k, v in want.items() if spec.get(k) != v]
+    sub = spec["t_subset"]
+    if sub.startswith("list:") and hashlib.sha256(Path(sub[5:]).read_bytes()).hexdigest() != spec["t_subset_list_sha256"]:
+        out_p.append("the subset list is not the pinned one")
+    js = jobs_for(mode, out, spec["worlds"], spec["horizon"], spec["worlds_42"], sub)
+    raw = ri._read(out / mode / "rows.jsonl")
+    ids = [r["job_id"] for r in raw]
+    planned = {j["job_id"] for j in js}
+    missing, foreign = planned - set(ids), set(ids) - planned
+    doubled = len(ids) - len(set(ids))
+    out_p += [f"{len(missing)} planned jobs without a row"] if missing else []
+    out_p += [f"{len(foreign)} rows of no planned job"] if foreign else []
+    out_p += [f"{doubled} doubled rows"] if doubled else []
+    if mode == "swap" and not swap_read(_read_sorted(out / "swap" / "rows.jsonl"),
+                                        _read_sorted(out / "grid" / "rows.jsonl"))["K|R|R_equals_R_makeable_split"]["holds"]:
+        out_p.append("K|R|R differs from R's makeable_split rows")
+    return out_p
+
+
 def _exit(out: Path | None, mode: str, code: int, error: str = "") -> None:
     if out is None:
         return
@@ -320,6 +348,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             for mode, name in READ_NAME.items():
                 p = out / mode / name
                 if p.exists():
+                    problems = _plan_problems(mode, out)
+                    if problems:
+                        print(f"[rb_teacher_grid] {mode}: {problems}")
+                        code = 2
                     old = json.loads(p.read_text())
                     new = _derive(mode, out) | ({"note_dry": old["note_dry"]} if "note_dry" in old else {})
                     same = json.dumps(new, sort_keys=True) == json.dumps(old, sort_keys=True)
@@ -358,6 +390,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise ValueError(f"{len(missing)} jobs have no row, e.g. {missing[0]}")
         doc = _derive(a.mode, out) | ({"note_dry": "dry run: not a choice"} if a.dry_run else {})
         (d / READ_NAME[a.mode]).write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
+        if a.mode == "swap" and not doc["K|R|R_equals_R_makeable_split"]["holds"]:
+            raise ValueError(f"K|R|R differs from R's makeable_split rows: {doc['K|R|R_equals_R_makeable_split']}")
         print(json.dumps({k: doc[k] for k in ("best", "chosen", "losing", "K|R|R_equals_R_makeable_split")
                           if k in doc}, default=str)[:2000])
         _exit(out, a.mode, 0)

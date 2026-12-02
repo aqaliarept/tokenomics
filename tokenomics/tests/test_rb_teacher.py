@@ -74,29 +74,63 @@ def _play(teacher: rt.Teacher, env: Any, ep: int, before: Callable[[Any], None] 
     return seen
 
 
-@pytest.mark.parametrize("mode", ["forecast", "kbuy", "visible"])
-def test_equal_histories_up_to_t_give_equal_actions_at_t(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ruling 23.1's leak test: the same world-episode with its demand schedule changed after cycle t gives the same
-    actions at every cycle <= t."""
+def _variant(monkeypatch: pytest.MonkeyPatch, t_cut: int, changed: bool) -> None:
+    """Before the episode: every scheduled consumer gets an unrolled schedule (cycle c orders entry c - 1) and the
+    episode gets a shock schedule with a capacity hit at cycle 3 and an outage after t_cut. `changed`: every entry for
+    a cycle after t_cut is another product / quantity, and the outage starts two cycles later; up to t_cut both
+    variants are equal. The consumers' schedules and `env._demand_schedules` change together."""
+    import tokenomics.env.aec_env as ae
     from tokenomics.domain.consumer import ScheduledConsumer
+    from tokenomics.domain.shocks import ShockEvent, ShockKind, ShockTarget
 
+    build = ae.TokenomicsAECEnv._build_consumers
+
+    def consumers(self: Any, seed: int | None) -> dict:
+        out = build(self, seed)
+        n = self.horizon + 10
+        for cid, c in out.items():
+            if isinstance(c, ScheduledConsumer):
+                s = list(self._demand_schedules[cid])
+                un = [s[k % len(s)] for k in range(n)]
+                if changed:  # index k is cycle k + 1: cycles after t_cut are k >= t_cut
+                    base = list(un)
+                    un[t_cut:] = [(base[(k + 3) % n][0], base[(k + 3) % n][1] + 7) for k in range(t_cut, n)]
+                c._schedule = un
+                self._demand_schedules[cid] = tuple(un)
+        return out
+
+    def shocks(config: Any, seed: int | None, horizon: int) -> tuple:
+        p = config.producer_configs[0]
+        ty = sorted(p.capacities)[0]
+        return (ShockEvent(ShockKind.CAPACITY_HIT, ShockTarget(producer=p.id, capacity_types=(ty,)), 3, 1, 0.3),
+                ShockEvent(ShockKind.PRODUCER_OUTAGE, ShockTarget(producer=p.id), t_cut + (3 if changed else 1), 2,
+                           1.0))
+
+    monkeypatch.setattr(ae.TokenomicsAECEnv, "_build_consumers", consumers)
+    monkeypatch.setattr(ae, "build_schedule", shocks)
+
+
+@pytest.mark.parametrize("mode", ["forecast", "kbuy", "visible", "future"])
+def test_equal_histories_up_to_t_give_equal_actions_at_t(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ruling 23.1's leak test: two episodes whose demand and shock schedules are equal up to cycle t and differ
+    after it (both fixed before the episode) give the same actions at every cycle <= t. `future` reads the realised
+    demand of the next H cycles: it is the negative control and must act differently at some cycle <= t."""
     t_cut = 6
-    env, ep = _env()
-    a = _play(rt.Teacher(mode=mode), env, ep)
-    orig = ScheduledConsumer.order
-
-    def changed(self: ScheduledConsumer) -> list:  # cycles after t_cut order another quantity of another product
-        if self._cycle > t_cut:
-            p, q = self._schedule[(self._cycle + 3) % len(self._schedule)]
-            self._schedule[self._cycle % len(self._schedule)] = (p, q + 7)
-        return orig(self)
-
-    monkeypatch.setattr(ScheduledConsumer, "order", changed)
-    env, ep = _env()
-    b = _play(rt.Teacher(mode=mode), env, ep)
-    upto = [x for x in a if x[0] <= t_cut]
-    assert upto and upto == [x for x in b if x[0] <= t_cut]
-    assert [x for x in a if x[0] > t_cut] != [x for x in b if x[0] > t_cut]  # the change was seen later
+    runs = []
+    for changed in (False, True):
+        with monkeypatch.context() as m:
+            _variant(m, t_cut, changed)
+            env, ep = _env()
+            runs.append(_play(rt.Teacher(mode=mode), env, ep))
+            assert [e.start_cycle for e in env._shock_schedule] == [3, t_cut + (3 if changed else 1)]
+    a, b = runs
+    upto_a, upto_b = [x for x in a if x[0] <= t_cut], [x for x in b if x[0] <= t_cut]
+    assert upto_a and [x[:2] for x in upto_a] == [x[:2] for x in upto_b]
+    if mode == "future":
+        assert upto_a != upto_b  # the negative control sees the changed future
+    else:
+        assert upto_a == upto_b
+    assert [x for x in a if x[0] > t_cut] != [x for x in b if x[0] > t_cut]  # the change was seen after t
 
 
 def test_the_forecast_reads_only_the_recorded_history() -> None:
@@ -140,41 +174,81 @@ def test_the_visible_arms_plan_is_worth_the_same_at_horizon_ttl_and_ttl_plus_2()
     assert len(seen) == H
 
 
-def test_kbuy_asks_are_the_ones_the_env_decodes_from_k5_rf5x() -> None:
-    """`kbuy` fixes `k5_rf5x`'s asks of the cycle; they equal what the env decodes from its action (ADR-0025)."""
+def test_kbuy_is_the_references_buying_at_every_producers_own_turn() -> None:
+    """`kbuy` takes `k5_rf5x`'s actions for every producer at the cycle's first producer turn (`_gates_first`). Each
+    equals what an independent `k5_rf5x` gives at that producer's own turn (the env's evaluation point), and the asks
+    fixed in the program equal what the env decodes from it (ADR-0025), for every producer of every cycle."""
     from tokenomics.env.decode import decode_producing
+    from tokenomics.env.producer_turns import default_fund_policy
+    from tokenomics.eval.baselines import producing_policy
+    from tokenomics.eval.runner import run_episode
 
     env, ep = _env()
     t = rt.Teacher(mode="kbuy")
-    checked = []
+    own = producing_policy(rt.GATES_FROM)
+    flags: list[bool] = []
 
     def prod(e: Any, agent: str) -> np.ndarray:
         a = t.producing(e, agent)
+        b = np.asarray(own(e, agent), np.float32)
         pid = e._role[agent][1]
-        cmd = decode_producing(e.spec_, np.asarray(a), e.system.producing_agents[pid].view())
+        view = e.system.producing_agents[pid].view()
+        mine, ref = decode_producing(e.spec_, a, view), decode_producing(e.spec_, b, view)
         want = {g: int(q) for (p, g), q in t._k_asks(e).items() if p == pid}
-        if not checked or checked[-1][0] != e.system.cycle_counter:
-            checked.append((e.system.cycle_counter, []))
-        checked[-1][1].append(dict(cmd.replenishments) == want)
+        flags.append(np.array_equal(a, b) and dict(mine.replenishments) == dict(ref.replenishments) == want)
         return a
+
+    run_episode(env, prod, t.ordering, seed=ep, action_seed=None, fund_policy=default_fund_policy,
+                accept_policy=t.accept)
+    assert len(flags) == H * len(env.spec_.producer_ids) and all(flags)
+
+
+def test_the_clairvoyant_arm_reads_the_realised_schedule() -> None:
+    """`future` (hidden information, reported only) plans on the demand the schedules place in t + 1 ... t + H:
+    after the episode, `realised(env, t, H)` equals the consumer orders the teacher recorded in those cycles."""
+    env, ep = _env()
+    t = rt.Teacher(mode="future")
+    _play(t, env, ep)
+    last = max(t.history)
+    for c0 in range(min(t.history), last - t.horizon + 1):
+        got = rt.realised(env, c0, t.horizon)
+        want = {(x, c): float(q) for c in range(c0 + 1, c0 + t.horizon + 1) for x, q in t.history[c].items() if q}
+        assert got == want
+    assert all(s["status"] == "optimal" for s in t.solves)
+
+
+def test_the_history_resets_when_the_cycle_goes_back_and_h_covers_the_chain() -> None:
+    t = rt.Teacher()
+    with pytest.raises(ValueError, match="recipe depth"):
+        rt.Teacher(horizon=4)
+    env, ep = _env()
+    _play(t, env, ep)
+    first = dict(t.history)
+    env, ep = _env()
+    _play(t, env, ep)  # a second episode on the same teacher: cycle 1 again, the history starts over
+    assert t.history == first
+
+
+def test_asks_never_exceed_the_envs_per_input_cap() -> None:
+    """The env decodes each input's ask to at most `max_replenish` (ADR-0025); the program caps every ask, at t and
+    later, there too, so it never routes against inputs the env would not order."""
+    env, ep = _env()
+    t = rt.Teacher()
+    seen: list[bool] = []
+
+    def prod(e: Any, agent: str) -> np.ndarray:
+        plan = t.plan(e)
+        pid = e._role[agent][1]
+        cap = e.spec_.max_replenish[pid]
+        seen.append(all(q <= cap for (b, _), q in plan.asks.items() if b == pid))
+        return t.producing(e, agent)
 
     from tokenomics.env.producer_turns import default_fund_policy
     from tokenomics.eval.runner import run_episode
 
     run_episode(env, prod, t.ordering, seed=ep, action_seed=None, fund_policy=default_fund_policy,
                 accept_policy=t.accept)
-    # the first producer's asks are decoded before any producer of the cycle acts: headroom equal
-    assert checked and all(flags[0] for _, flags in checked)
-
-
-def test_the_clairvoyant_arm_reads_the_realised_schedule() -> None:
-    """`future` (hidden information, reported only) plans on the demand the schedules place in t + 1 ... t + H."""
-    env, ep = _env()
-    t = rt.Teacher(mode="future")
-    _play(t, env, ep)
-    d = rt.realised(env, 3, 2)
-    assert d and all(c in (4, 5) for _, c in d)
-    assert all(s["status"] == "optimal" for s in t.solves)
+    assert seen and all(seen)
 
 
 def _grid_rows(units: dict[str, list[float]]) -> list[dict]:
@@ -215,7 +289,9 @@ def test_the_swap_table_flags_a_planner_decision_that_loses_under_equal_buying()
     ref = _grid_rows({"ref:makeable_split": [100.0, 200.0, 300.0]})
     doc = gr.swap_read(_grid_rows(units), ref)
     assert [(x["buying"], x["decision"], x["other_fixed"]) for x in doc["losing"]] == [("K", "routing", "R")]
-    assert doc["K|R|R_equals_R_makeable_split"] == {"n": 3, "equal": 3}
+    assert doc["K|R|R_equals_R_makeable_split"] == {"n": 3, "equal": 3, "holds": True}
+    units["swap|K|R|R"] = [100.0, 201.0, 300.0]  # the reference's buying is not reproduced on one world-episode
+    assert gr.swap_read(_grid_rows(units), ref)["K|R|R_equals_R_makeable_split"]["holds"] is False
 
 
 def test_the_hard_subset_keeps_worlds_where_the_member_that_sets_r_rejects_enough() -> None:

@@ -6,6 +6,7 @@
 set -eu
 ROOT=/srv/research/tokenomics
 TYPE=${RUN_TYPE:?}
+case $TYPE in ccx13|ccx23|ccx33|ccx43|ccx53|ccx63) ;; *) echo "unknown type $TYPE: no guard vCPU"; exit 9;; esac
 bash $ROOT/scripts/suite/prelaunch.sh
 C=$(git -C $ROOT rev-parse HEAD)
 export SP=/var/tmp/rb31-${C:0:8}
@@ -26,7 +27,7 @@ export HCLOUD_TOKEN="$(cat ~/hcloud.env)"
 date +%s > created
 hcloud server create --name $NAME --type $TYPE --image ubuntu-24.04 --location hel1 --firewall worker-no-public --ssh-key research-worker --user-data-from-file ci.yaml > create.log 2>&1 || { rm -f ci.yaml; echo "no $TYPE created (create.log)"; exit 9; }
 rm -f ci.yaml
-ID=$(hcloud server describe "$NAME" -o format='{{.ID}}'); V=$(case $TYPE in ccx13) echo 2;; ccx23) echo 4;; ccx33) echo 8;; *) echo 0;; esac)
+ID=$(hcloud server describe "$NAME" -o format='{{.ID}}'); V=$(case $TYPE in ccx13) echo 2;; ccx23) echo 4;; ccx33) echo 8;; ccx43) echo 16;; ccx53) echo 32;; ccx63) echo 48;; *) echo 0;; esac)
 echo "$ID $TYPE $V $NAME" > server
 trap 'hcloud server delete "$ID" >/dev/null 2>&1; echo "server $ID deleted on early exit"' EXIT
 setsid nohup bash scripts/guard.sh "$ID" "$(cat created)" $V ${GUARD:?} "$SP/guard.log" > /dev/null 2>&1 < /dev/null &
