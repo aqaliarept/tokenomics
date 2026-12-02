@@ -1,0 +1,99 @@
+== V (calm at 12 decides; 42 reported) ==
+(12, 'ws_loaded', 'calm'): world-episodes 16, worlds 16, margin 1.05
+   pooled      C_work 1.010  C_accept 1.027  C_route 1.028  C_buy 1.172  C_all 1.255
+   world mean  C_work 1.012  C_accept 1.034  C_route 1.035  C_buy 1.120  C_all 1.187
+   world medianC_work 1.012  C_accept 1.033  C_route 1.035  C_buy 1.067  C_all 1.142
+   C_buy/R per world: 1.039 1.047 1.050 1.056 1.059 1.061 1.066 1.067 1.068 1.070 1.073 1.082 1.149 1.226 1.247 1.555   | worlds at or above the margin: 13/16
+   C_all/R per world: 1.067 1.078 1.087 1.096 1.096 1.103 1.122 1.137 1.146 1.152 1.162 1.167 1.250 1.256 1.501 1.569   | worlds at or above the margin: 16/16
+(42, 'ws_loaded', 'calm'): world-episodes 1, worlds 1, margin 1.05
+   pooled      C_work 1.005  C_accept 1.007  C_route 1.008  C_buy 1.097  C_all 1.097
+   world mean  C_work 1.005  C_accept 1.007  C_route 1.008  C_buy 1.097  C_all 1.097
+   world medianC_work 1.005  C_accept 1.007  C_route 1.008  C_buy 1.097  C_all 1.097
+   C_buy/R per world: 1.097   | worlds at or above the margin: 1/1
+   C_all/R per world: 1.097   | worlds at or above the margin: 1/1
+== panel (gate development shocked ws_loaded worlds) ==
+(12, 'ws_loaded', 'shocked'): world-episodes 12, worlds 4, margin 1.1
+   pooled      C_work 1.007  C_accept 1.023  C_route 1.023  C_buy 1.284  C_all 1.429
+   world mean  C_work 1.010  C_accept 1.035  C_route 1.035  C_buy 1.235  C_all 1.387
+   world medianC_work 1.009  C_accept 1.033  C_route 1.033  C_buy 1.234  C_all 1.376
+   C_buy/R per world: 1.094 1.151 1.317 1.380   | worlds at or above the margin: 3/4
+   C_all/R per world: 1.227 1.290 1.463 1.567   | worlds at or above the margin: 4/4
+(42, 'ws_loaded', 'shocked'): world-episodes 3, worlds 1, margin 1.1
+   pooled      C_work 1.013  C_accept 1.044  C_route 1.048  C_buy 1.098  C_all 1.128
+   world mean  C_work 1.013  C_accept 1.044  C_route 1.048  C_buy 1.098  C_all 1.128
+   world medianC_work 1.013  C_accept 1.044  C_route 1.048  C_buy 1.098  C_all 1.128
+   C_buy/R per world: 1.098   | worlds at or above the margin: 0/1
+   C_all/R per world: 1.128   | worlds at or above the margin: 1/1
+== 42 pooled over families, reference member ==
+(12, 'all', 'calm'): world-episodes 16, worlds 16, margin 1.05
+   pooled      C_work 1.010  C_accept 1.027  C_route 1.028  C_buy 1.172  C_all 1.255
+   world mean  C_work 1.012  C_accept 1.034  C_route 1.035  C_buy 1.120  C_all 1.187
+   world medianC_work 1.012  C_accept 1.033  C_route 1.035  C_buy 1.067  C_all 1.142
+   C_buy/R per world: 1.039 1.047 1.050 1.056 1.059 1.061 1.066 1.067 1.068 1.070 1.073 1.082 1.149 1.226 1.247 1.555   | worlds at or above the margin: 13/16
+   C_all/R per world: 1.067 1.078 1.087 1.096 1.096 1.103 1.122 1.137 1.146 1.152 1.162 1.167 1.250 1.256 1.501 1.569   | worlds at or above the margin: 16/16
+(12, 'all', 'shocked'): world-episodes 12, worlds 4, margin 1.1
+   pooled      C_work 1.007  C_accept 1.023  C_route 1.023  C_buy 1.284  C_all 1.429
+   world mean  C_work 1.010  C_accept 1.035  C_route 1.035  C_buy 1.235  C_all 1.387
+   world medianC_work 1.009  C_accept 1.033  C_route 1.033  C_buy 1.234  C_all 1.376
+   C_buy/R per world: 1.094 1.151 1.317 1.380   | worlds at or above the margin: 3/4
+   C_all/R per world: 1.227 1.290 1.463 1.567   | worlds at or above the margin: 4/4
+(42, 'all', 'calm'): world-episodes 1, worlds 1, margin 1.05
+   pooled      C_work 1.005  C_accept 1.007  C_route 1.008  C_buy 1.097  C_all 1.097
+   world mean  C_work 1.005  C_accept 1.007  C_route 1.008  C_buy 1.097  C_all 1.097
+   world medianC_work 1.005  C_accept 1.007  C_route 1.008  C_buy 1.097  C_all 1.097
+   C_buy/R per world: 1.097   | worlds at or above the margin: 1/1
+   C_all/R per world: 1.097   | worlds at or above the margin: 1/1
+(42, 'all', 'shocked'): world-episodes 3, worlds 1, margin 1.1
+   pooled      C_work 1.013  C_accept 1.044  C_route 1.048  C_buy 1.098  C_all 1.128
+   world mean  C_work 1.013  C_accept 1.044  C_route 1.048  C_buy 1.098  C_all 1.128
+   world medianC_work 1.013  C_accept 1.044  C_route 1.048  C_buy 1.098  C_all 1.128
+   C_buy/R per world: 1.098   | worlds at or above the margin: 0/1
+   C_all/R per world: 1.128   | worlds at or above the margin: 1/1
+dead rows: [('dev-ws_loaded-42-shocked-00', 652186053, 'random/makeable_split')]
+
+== rows with a solved chain, by part / size / family / regime / member ==
+  v (12, 'ws_loaded', 'calm', 'k5_rf5_ex/makeable_split'): n 16 R 105845  C_buy/R 1.1723  C_all/R 1.2549
+  v (12, 'ws_loaded', 'calm', 'k5_rf5_ex/makeable_weighted_whole'): n 16 R 97946  C_buy/R 1.2706  C_all/R 1.3561
+  v (42, 'ws_loaded', 'calm', 'k5_rf5_ex/makeable_split'): n 1 R 42442  C_buy/R 1.0971  C_all/R 1.0971
+  v (42, 'ws_loaded', 'calm', 'k5_rf5_ex/makeable_weighted_whole'): n 1 R 6848  C_buy/R 1.1183  C_all/R 1.1183
+  v (42, 'ws_wide', 'calm', 'k5_rf5_ex/makeable_weighted_whole'): n 1 R 18278  C_buy/R 1.0835  C_all/R 1.0835
+  v (42, 'ws_wide', 'calm', 'random/makeable_split'): n 1 R 11695  C_buy/R 1.1437  C_all/R 1.1697
+  v (42, 'ws_wide', 'shocked', 'k5_rf5_ex/makeable_weighted_whole'): n 2 R 42387  C_buy/R 1.2431  C_all/R 1.3009
+  panel (12, 'ws_loaded', 'shocked', 'k5_rf5_ex/makeable_split'): n 12 R 132143  C_buy/R 1.2839  C_all/R 1.4289
+  panel (12, 'ws_loaded', 'shocked', 'k5_rf5_ex/makeable_weighted_whole'): n 12 R 114157  C_buy/R 1.5457  C_all/R 1.6540
+  panel (42, 'ws_loaded', 'shocked', 'k5_rf5_ex/makeable_split'): n 3 R 61496  C_buy/R 1.0975  C_all/R 1.1283
+
+== 42 producers: per world-episode the member that sets R (largest units) and its chain ==
+  v rb-v-ws_loaded-42-calm-004 1654544087: R member k5_rf5_ex/makeable_weighted_whole units 6848 chain True  C_accept 1.080 C_route 1.091 C_buy 1.118 C_all 1.118
+  v rb-v-ws_loaded-42-calm-005 1661611085: R member k5_rf5_ex/makeable_split units 42442 chain True  C_accept 1.007 C_route 1.008 C_buy 1.097 C_all 1.097
+  v rb-v-ws_wide-42-calm-001 953654830: R member random/makeable_split units 11695 chain True  C_accept 1.093 C_route 1.119 C_buy 1.144 C_all 1.170
+  v rb-v-ws_wide-42-calm-005 1791322632: R member k5_rf5_ex/makeable_weighted_whole units 18278 chain True  C_accept 1.042 C_route 1.054 C_buy 1.083 C_all 1.083
+  v rb-v-ws_wide-42-shocked-259 1739696983: R member k5_rf5_ex/makeable_weighted_whole units 26314 chain True  C_accept 1.148 C_route 1.162 C_buy 1.245 C_all 1.326
+  v rb-v-ws_wide-42-shocked-271 377524273: R member k5_rf5_ex/makeable_weighted_whole units 16073 chain True  C_accept 1.124 C_route 1.139 C_buy 1.240 C_all 1.261
+  panel dev-ws_loaded-42-shocked-00 533770213: R member k5_rf5_ex/makeable_split units 20305 chain True  C_accept 1.045 C_route 1.046 C_buy 1.097 C_all 1.126
+  panel dev-ws_loaded-42-shocked-00 652186053: R member k5_rf5_ex/makeable_split units 20326 chain True  C_accept 1.042 C_route 1.046 C_buy 1.094 C_all 1.131
+  panel dev-ws_loaded-42-shocked-00 1778699018: R member k5_rf5_ex/makeable_split units 20865 chain True  C_accept 1.045 C_route 1.050 C_buy 1.101 C_all 1.129
+
+== stage2 reading, 42 ==
+{
+"calm": {
+"C_accept": 1.0342757969358396,
+"C_all": 1.1065091671377856,
+"C_buy": 1.1026734626076062,
+"C_route": 1.0419842429905657,
+"C_work": 1.010597630672571,
+"R": 79263.0,
+"worlds": 4
+},
+"shocked": {
+"C_accept": 1.044085658687828,
+"C_all": 1.1283423953664669,
+"C_buy": 1.0975144724860153,
+"C_route": 1.0476230161311304,
+"C_work": 1.0126512293482504,
+"R": 61496.0,
+"worlds": 3
+}
+}
+investment_needed []
+sources: {"calm": "/srv/research/tokenomics/runs/rb22b/v", "note": "V's own shocked rows (ws_wide at 42) stay in V's reading.json only; the shocked regime here is the panel's", "shocked": "/srv/research/tokenomics/runs/rb22b/panel"}
