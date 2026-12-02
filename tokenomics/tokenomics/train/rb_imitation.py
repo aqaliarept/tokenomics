@@ -64,7 +64,7 @@ STAGE_SHARE = 15.0
 STOP_FACTOR = 1.5
 SETUP_S = 145
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_imitation_v1.json"
-PREREG_SHA256 = "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d"  # rb_prereg_imitation_v1.json
+PREREG_SHA256 = "f5d98ab592c8c860f2195d2e161b83e700df2909d784d3a98b25c6f5f241999f"  # rb_prereg_imitation_v1.json
 
 
 # --- worlds and envs ---
@@ -435,7 +435,18 @@ def code_fingerprints() -> dict[str, str]:
     return {"networks": hashlib.sha256(Path(rn.__file__).read_bytes()).hexdigest(),
             "recording": src([make_env, _turn_view, _features, _orderer_features, _split_labels, record_job]),
             "policies": src([policies, play_job]), "fit": src([_pair_loss, losses, fit]),
-            "reading": src([_share, reading]), "size_rule": src([size_plan])}
+            "reading": src([_share, reading]), "size_rule": src([size_plan, kind_of, counts_of]),
+            "timing": src([timing_run, _measured, _measured_record, _measured_play]),
+            "runner": src([run, _run_pool, _rec_path, _save_rec, _append_row, _read])}
+
+
+# The first freeze (8a02987e687b...) had no reading. Frozen again under ruling 20's rules applied to stage 1 (director,
+# 2026-12-02, ruling 22's order): records and monitor rows written as jobs complete, 12 first; timing per class
+# (phase x size x family x teacher / learned) under the run's load; the cheapest dedicated type within the load width
+# and the memory bound.
+REFROZEN = {"previous_sha256": "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d",
+            "reason": "ruling 20's rules applied to stage 1 (rows as jobs complete, timing per class under load, "
+                      "cheapest ccx type within the load width and memory) before 1.3's first run; no reading"}
 
 
 def document() -> dict[str, Any]:
@@ -444,7 +455,7 @@ def document() -> dict[str, Any]:
             "horizon": HORIZON, "fit": FIT, "floor_se": FLOOR_SE, "sizes": list(SIZES),
             "stage_share_vcpu_h": STAGE_SHARE, "stop_factor": STOP_FACTOR, "features": g.FEATURES_V5,
             "rules": ["spend_cutoff", "by_part", "ttl 2", "producer_turns", "market_view"], "x86": True,
-            "code_fingerprints": code_fingerprints()}
+            "refrozen": REFROZEN, "code_fingerprints": code_fingerprints()}
 
 
 def prereg_problems() -> list[str]:
@@ -492,50 +503,232 @@ def _job(e: Any, ep: int, r: int, horizon: int, stack: str, arm: str, models: st
             "episode": int(ep), "replicate": int(r), "horizon": horizon, "stack": stack, "arm": arm, "models": models}
 
 
-def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Mapping[str, int]], billed: float, workers: int,
-              train_cut: Sequence[int] = (36, 24, 12)) -> dict[str, Any]:
-    """Arithmetic only: CPU-s per size and phase (record / fit / monitor) at the timed seconds; wall = max(CPU-s /
-    workers, the longest job) + setup; runs if 1.5 x estimate fits stage 1's share less what is billed. Cuts, in order
-    (notes/1.2.md): the 42-producer training share (36 -> 24 -> 12 worlds), then the 42 monitor's second replicate;
-    12 producers are never cut; below the floor (12 whole, 12 training worlds at 42, one 42 monitor replicate) the run
-    does not start (`run: false`)."""
-    mon42 = [1.0]
+def kind_of(job: Mapping[str, Any], phase: str) -> str:
+    """A job's price class (2.2's lesson, ruling 20 applied to stage 1): phase, size, family and, for the monitor,
+    whether a teacher or a learned network plays (`_def` arms are learned)."""
+    arm = "teacher" if job["arm"] == "teacher" else "learned"
+    return f"{phase}/{job['size']}/{job['entry']['family']}/{arm}"
 
-    def est(n42: int) -> tuple[float, float]:
-        """`run` records a stack on the pool, fits it in the parent while the pool idles, then the next stack; then
-        the monitor on the pool: wall = record / W + fit (serial, both stacks) + monitor / W + setup."""
-        scale = n42 / max(1, counts["record"].get("42_worlds", n42))
-        rec = (timing["record_s"]["12"] * counts["record"].get("12", 0)
-               + timing["record_s"]["42"] * counts["record"].get("42", 0) * scale)
-        fit_s = timing["fit_s_per_decision"] * (counts["decisions"]["12"] + counts["decisions"]["42"] * scale)
-        mon = (timing["monitor_s"]["12"] * counts["monitor"].get("12", 0)
-               + timing["monitor_s"]["42"] * counts["monitor"].get("42", 0) * mon42[0])
-        per_stack = len(STACKS)
-        wall = (sum(max(rec / per_stack / workers, timing["longest_s"]) for _ in range(per_stack)) + fit_s
-                + max(mon / workers, timing["longest_s"]) + SETUP_S)
-        return rec + fit_s + mon, wall * workers / 3600
-    cuts, n42 = [], counts["record"].get("42_worlds", 0)
-    cpu, e = est(n42)
+
+def counts_of(js: Mapping[str, list[dict]], horizon: int) -> dict[str, Any]:
+    """Job counts per price class, the 42-producer training worlds and an upper count of the recorded decisions per
+    size (producers x cycles x 3 kinds per record job)."""
+    jobs_n: dict[str, int] = {}
+    for phase in ("record", "monitor"):
+        for j in js[phase]:
+            k = kind_of(j, phase)
+            jobs_n[k] = jobs_n.get(k, 0) + 1
+    rec = {s: sum(1 for j in js["record"] if j["size"] == s) for s in SIZES}
+    return {"jobs": dict(sorted(jobs_n.items())), "42_worlds": len({j["world"] for j in js["record"] if j["size"] == 42}),
+            "decisions": {str(s): rec[s] * s * horizon * 3 for s in SIZES}}
+
+
+def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Any], billed: float, max_vcpu: int | None = None,
+              train_cut: Sequence[int] = (36, 24, 12)) -> dict[str, Any]:
+    """Arithmetic only (ruling 20's rules for stage 1): each job priced by its class (`timing["price_s"]`, its wall
+    seconds measured under the timing's full load); `run` records each stack on the pool, fits it in the parent while
+    the pool idles, then plays the monitor on the pool, so wall = sum over stacks of max(record / W, longest record) +
+    fit + max(monitor / W, longest monitor) + setup, on each dedicated type with W its workers: its vCPU, capped so that
+    W x the largest job's peak memory and the fit's peak memory each fit RAM_MARGIN of its RAM (a type that holds no
+    job is skipped), billed = wall x vCPU; the type with the least billed vCPU-h is chosen, within `max_vcpu` (a real
+    size: the timing's load width). Runs if 1.5 x estimate fits stage 1's share less what is billed. Cuts, in order
+    (notes/1.2.md): the 42-producer training share (36 -> 24 -> 12 worlds), then the 42 monitor's second replicate;
+    12 producers are never cut."""
+    from ..eval.plan_ceiling_read import CCX_RAM_GB, CCX_TYPES, RAM_MARGIN
+
+    price, rss = timing["price_s"], timing["rss_mb"]
+    missing = sorted(k for k in counts["jobs"] if k not in price)
+    if missing:
+        raise ValueError(f"the timing priced no job of class {missing[0]} (and {len(missing) - 1} more)")
+    n42_all = max(1, counts["42_worlds"])
+
+    def best(n42: int, mon42: float) -> tuple[str, float, float, int, float]:
+        rec = sum(price[k] * n * (n42 / n42_all if k.split("/")[1] == "42" else 1.0)
+                  for k, n in counts["jobs"].items() if k.startswith("record/"))
+        mon = sum(price[k] * n * (mon42 if k.split("/")[1] == "42" else 1.0)
+                  for k, n in counts["jobs"].items() if k.startswith("monitor/"))
+        fit_s = timing["fit_s_per_decision"] * (counts["decisions"]["12"] + counts["decisions"]["42"] * n42 / n42_all)
+        lrec = max((price[k] for k in counts["jobs"] if k.startswith("record/")), default=0.0)
+        lmon = max((price[k] for k in counts["jobs"] if k.startswith("monitor/")), default=0.0)
+        peak = max((rss[k] for k in counts["jobs"] if k in rss), default=0.0)
+        out = []
+        for t, v in CCX_TYPES.items():
+            if max_vcpu is not None and v > max_vcpu:
+                continue
+            ram = CCX_RAM_GB[t] * 1024 * RAM_MARGIN
+            if timing.get("fit_rss_mb", 0.0) > ram:
+                continue
+            w = min(v, int(ram // peak)) if peak else v
+            if w < 1:
+                continue
+            wall = (sum(max(rec / len(STACKS) / w, lrec) for _ in STACKS) + fit_s + max(mon / w, lmon) + SETUP_S)
+            out.append((wall * v / 3600, t, wall, w, rec + fit_s + mon))
+        if not out:
+            raise ValueError(f"no dedicated type holds one job of {peak:.0f} MB and the fit")
+        e, t, wall, w, cpu = min(out)
+        return t, e, wall, w, cpu
+
+    cuts, n42, mon42 = [], counts["42_worlds"], 1.0
+    t, e, wall, w, cpu = best(n42, mon42)
     for c in train_cut:
         if STOP_FACTOR * e <= STAGE_SHARE - billed or c >= n42:
             continue
         n42 = c
         cuts.append(f"train@42:{c}")
-        cpu, e = est(n42)
-    if STOP_FACTOR * e > STAGE_SHARE - billed and counts["monitor"].get("42", 0):
-        mon42[0] = 0.5
+        t, e, wall, w, cpu = best(n42, mon42)
+    if STOP_FACTOR * e > STAGE_SHARE - billed and any(k.startswith("monitor/42/") for k in counts["jobs"]):
+        mon42 = 0.5
         cuts.append("monitor@42:replicate1")
-        cpu, e = est(n42)
-    return {"train_worlds_42": n42, "monitor_reps_42": [0] if mon42[0] < 1 else list(REPLICATES), "cuts": cuts,
-            "cpu_s": cpu, "estimate_vcpu_h": e, "stop_vcpu_h": STOP_FACTOR * e,
-            "run": STOP_FACTOR * e <= STAGE_SHARE - billed, "workers": workers, "prereg_sha256": PREREG_SHA256}
+        t, e, wall, w, cpu = best(n42, mon42)
+    from ..eval.plan_ceiling_read import CCX_TYPES as _T
+
+    return {"train_worlds_42": n42, "monitor_reps_42": [0] if mon42 < 1 else list(REPLICATES), "cuts": cuts,
+            "cpu_s": cpu, "type": t, "vcpu": _T[t], "workers": w, "max_vcpu": max_vcpu, "wall_s": round(wall, 1),
+            "estimate_vcpu_h": e, "stop_vcpu_h": STOP_FACTOR * e, "stop_s": round(STOP_FACTOR * wall),
+            "run": STOP_FACTOR * e <= STAGE_SHARE - billed, "prereg_sha256": PREREG_SHA256}
 
 
-def _pool(fn: Any, js: list[dict], workers: int) -> list[Any]:
+def _run_pool(fn: Any, js: Sequence[dict], workers: int, on_done: Any) -> None:
+    """Ruling 20: jobs run 12 producers first and each result is handed to `on_done` (which writes it) as soon as the
+    job completes, so a stop loses only the jobs still running."""
+    from concurrent.futures import as_completed
+
+    js = sorted(js, key=lambda j: j["size"])
     if workers <= 1:
-        return [fn(j) for j in js]
+        for j in js:
+            on_done(j, fn(j))
+        return
     with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as ex:
-        return list(ex.map(fn, js))
+        futs = {ex.submit(fn, j): j for j in js}
+        for f in as_completed(futs):
+            on_done(futs[f], f.result())
+
+
+def _rec_path(out: Path, job: Mapping[str, Any]) -> Path:
+    return out / "local" / "rec" / job["stack"] / f"{hashlib.sha256(job['job_id'].encode()).hexdigest()[:24]}.pkl"
+
+
+def _save_rec(out: Path, job: Mapping[str, Any], rec: Mapping[str, Any]) -> None:
+    p = _rec_path(out, job)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_bytes(pickle.dumps({k: rec[k] for k in ("job", "producer", "orderer", "accept")}))
+    tmp.replace(p)
+
+
+def _append_row(path: Path, row: Mapping[str, Any]) -> None:
+    import os
+
+    with path.open("a") as fh:
+        fh.write(json.dumps(row, sort_keys=True) + "\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+
+
+def _measured(fn: Any, job: dict) -> dict:
+    """A timing job: the job's own result and its measures (CPU and wall seconds, peak threads and memory)."""
+    from ..eval.plan_ceiling_read import _Meter
+
+    m = _Meter()
+    res = fn(job)
+    return {"result": res, "measure": m.done()}
+
+
+def _measured_record(job: dict) -> dict:
+    return _measured(record_job, job)
+
+
+def _measured_play(job: dict) -> dict:
+    return _measured(play_job, job)
+
+
+def timing_run(train: Sequence[Any], valid: Sequence[Any], horizon: int, workers: int, out: Path) -> dict[str, Any]:
+    """Ruling 20's timing for stage 1, under the run's load. Record: one T world per family x size (its first
+    episode), both stacks' teachers; then one fit epoch per stack on those samples (parent, serial; seconds per
+    decision and peak memory); monitor: one V world per family x size (first episode, replicate 0), both teachers and
+    the split stack's learned arms on the timing fit's networks. Each phase fills `workers` processes: while timed jobs
+    remain, idle slots play copies of the 12-producer `ws_loaded` timing job of the phase (their results discarded).
+    Price of a class = the largest measured wall of its timed jobs. Timed record jobs and teacher monitor rows are plan
+    jobs and are kept (`local/rec/`, `monitor_rows.jsonl`); learned rows played on the timing fit are discarded."""
+    from concurrent.futures import FIRST_COMPLETED, wait
+
+    from ..eval.plan_ceiling_read import host_facts
+
+    def first(entries: Sequence[Any]) -> list[Any]:
+        seen: dict[tuple[int, str], Any] = {}
+        for e in entries:
+            seen.setdefault((e.size, e.family), e)
+        return list(seen.values())
+
+    def loaded(fn: Any, timed: list[dict], filler: dict) -> list[tuple[dict, dict]]:
+        done: list[tuple[dict, dict]] = []
+        if workers <= 1:
+            return [(j, fn(j)) for j in timed]
+        with ProcessPoolExecutor(workers, mp_context=get_context("spawn"), max_tasks_per_child=1) as ex:
+            pending = {ex.submit(fn, j): j for j in timed}
+            fill = {ex.submit(fn, filler) for _ in range(max(0, workers - len(timed)))}
+            while pending:
+                ready, _ = wait(set(pending) | fill, return_when=FIRST_COMPLETED)
+                for f in ready:
+                    if f in pending:
+                        done.append((pending.pop(f), f.result()))
+                    else:
+                        fill.discard(f)
+                        if pending and len(pending) + len(fill) < workers:
+                            fill.add(ex.submit(fn, filler))
+            for f in fill:
+                f.cancel()
+        return done
+
+    price: dict[str, float] = {}
+    rss: dict[str, float] = {}
+    measures: dict[str, list[dict]] = {}
+
+    def note(kind: str, m: dict) -> None:
+        price[kind] = max(price.get(kind, 0.0), m["wall_s"])
+        rss[kind] = max(rss.get(kind, 0.0), float(m["peak_rss_mb"]))
+        measures.setdefault(kind, []).append(m)
+
+    rec_jobs = [j for e in first(train) for j in jobs([e], [], horizon)["record"]
+                if j["episode"] == int(e.episode_seeds[0])]
+    rfill = next(j for j in rec_jobs if j["size"] == 12 and j["entry"]["family"] == "ws_loaded")
+    samples: dict[str, dict[str, list]] = {s: {"producer": [], "orderer": [], "accept": []} for s in STACKS}
+    for j, res in loaded(_measured_record, rec_jobs, rfill):
+        note(kind_of(j, "record"), res["measure"])
+        _save_rec(out, j, res["result"])
+        for k in samples[j["stack"]]:
+            samples[j["stack"]][k] += res["result"][k]
+    from ..eval.plan_ceiling_read import _Meter
+
+    fit_s, dec, tmodels = 0.0, 0, {}
+    m = _Meter()
+    for stack in STACKS:
+        t1 = time.perf_counter()
+        pm, om, _ = fit(samples[stack], epochs=1)
+        fit_s += time.perf_counter() - t1
+        dec += sum(len(v) for v in samples[stack].values())
+        mp = out / "local" / f"timing_models_{stack}.pt"
+        mp.parent.mkdir(parents=True, exist_ok=True)
+        save_models(mp, pm, om)
+        tmodels[stack] = str(mp)
+    fit_rss = m.done()["peak_rss_mb"]
+    split = next(iter(STACKS))
+    mon_jobs = []
+    for e in first(valid):
+        for j in jobs([], [e], horizon, models=tmodels)["monitor"]:
+            if j["episode"] == int(e.episode_seeds[0]) and j["replicate"] == 0 and \
+                    (j["arm"] == "teacher" or j["stack"] == split):
+                mon_jobs.append(j)
+    mfill = next(j for j in mon_jobs if j["size"] == 12 and j["entry"]["family"] == "ws_loaded" and j["arm"] == "teacher")
+    rows_path = out / "monitor_rows.jsonl"
+    for j, res in loaded(_measured_play, mon_jobs, mfill):
+        note(kind_of(j, "monitor"), res["measure"])
+        if j["arm"] == "teacher":
+            _append_row(rows_path, res["result"] | {"job_id": j["job_id"]})
+    return {"format": FORMAT + "-timing", "price_s": dict(sorted(price.items())), "rss_mb": dict(sorted(rss.items())),
+            "measures": measures, "fit_s_per_decision": fit_s / max(1, dec) * FIT["epochs"], "fit_rss_mb": fit_rss,
+            "longest_s": max(price.values(), default=0.0), "load_workers": workers, "load_measured": workers > 1,
+            "horizon": horizon, "host": host_facts()}
 
 
 def _exit(out: Path | None, mode: str, code: int, error: str = "") -> None:
@@ -579,8 +772,11 @@ def run(out: Path, train: Sequence[Any], valid: Sequence[Any], *, horizon: int, 
                 if hashlib.sha256(raw).hexdigest() != recorded.get(stack):
                     raise ValueError(f"{spath}: not the samples run.json records for {stack}; refusing to resume")
                 samples = pickle.loads(raw)
-            else:
-                recs = _pool(record_job, [j for j in js["record"] if j["stack"] == stack], workers)
+            else:  # each record job saved as it completes (ruling 20); the samples assembled in job order
+                mine = [j for j in js["record"] if j["stack"] == stack]
+                todo = [j for j in mine if not _rec_path(out, j).exists()]
+                _run_pool(record_job, todo, workers, lambda j, r: _save_rec(out, j, r))
+                recs = [pickle.loads(_rec_path(out, j).read_bytes()) for j in mine]
                 samples = {k: [s for r in recs for s in r[k]] for k in ("producer", "orderer", "accept")}
                 raw = pickle.dumps(samples)
                 spath.write_bytes(raw)
@@ -599,9 +795,7 @@ def run(out: Path, train: Sequence[Any], valid: Sequence[Any], *, horizon: int, 
     rows_path = out / "monitor_rows.jsonl"
     done = {r["job_id"] for r in _read(rows_path)}
     todo = [j | {"models": models[j["stack"]]} for j in js["monitor"] if j["job_id"] not in done]
-    for r, j in zip(_pool(play_job, todo, workers), todo):
-        with rows_path.open("a") as fh:
-            fh.write(json.dumps(r | {"job_id": j["job_id"]}, sort_keys=True) + "\n")
+    _run_pool(play_job, todo, workers, lambda j, r: _append_row(rows_path, r | {"job_id": j["job_id"]}))
     rows = _read(rows_path)
     doc = reading(rows, sorted({int(r["size"]) for r in rows})) | ({"note_dry": "dry run: not a reading"}
                                                                    if dry_run else {})
@@ -634,7 +828,19 @@ def result_skeleton(doc: Mapping[str, Any], pins: Mapping[str, Any]) -> str:
 
 
 def _read(path: Path) -> list[dict]:
-    return [json.loads(ln) for ln in path.read_text().splitlines() if ln.strip()] if path.exists() else []
+    """The rows; a last line that does not parse (a write cut by a kill) is dropped, a bad line before it raises."""
+    if not path.exists():
+        return []
+    lines = [ln for ln in path.read_text().splitlines() if ln.strip()]
+    out = []
+    for i, ln in enumerate(lines):
+        try:
+            out.append(json.loads(ln))
+        except ValueError:
+            if i == len(lines) - 1:
+                break
+            raise
+    return out
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -702,58 +908,58 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if not a.sizes:
                     raise ValueError("a real run needs --sizes (the sizes.json of --mode size)")
                 sz = json.loads(Path(a.sizes).read_text())
-                again = size_plan(sz["timing"], sz["counts"], sz["billed_vcpu_h"], sz["workers"])
+                again = size_plan(sz["timing"], sz["counts"], sz["billed_vcpu_h"], sz["max_vcpu"])
                 if not sz.get("run") or sz.get("prereg_sha256") != PREREG_SHA256 or \
                         {k: again[k] for k in again} != {k: sz.get(k) for k in again}:
                     raise ValueError(f"{a.sizes}: not a sizes.json that says run under this pre-registration, or the "
                                      "size rule does not reproduce its plan")
+                if counts_of(jobs(train, valid, a.horizon), a.horizon) != sz["counts"]:
+                    raise ValueError(f"{a.sizes}: its job counts are not this run's")
+                from ..eval.plan_ceiling_read import _cpu_model, host_facts
+
+                if _cpu_model() != sz["timing"]["host"]["cpu"]:
+                    raise ValueError(f"this host's CPU ({_cpu_model()}) is not the timing host's "
+                                     f"({sz['timing']['host']['cpu']})")
+                import os
+
+                if (os.cpu_count() or 0) < sz["workers"]:
+                    raise ValueError(f"sizes.json chose {sz['type']} ({sz['workers']} workers); this host has "
+                                     f"{os.cpu_count()} vCPU")
+                a.workers = int(sz["workers"])
                 per = {42: int(sz["train_worlds_42"])}
                 reps42 = sz["monitor_reps_42"]
                 pins["sizes_sha256"] = hashlib.sha256(Path(a.sizes).read_bytes()).hexdigest()
+                pins["host_facts"] = host_facts() | {"timing_host": sz["timing"]["host"]}
             code = run(out, train, valid, horizon=a.horizon, workers=a.workers, epochs=a.epochs, dry_run=a.dry_run,
                        train_per_size=per, monitor_reps_42=reps42, pins=pins)
             _exit(out, a.mode, code)
             return code
-        if a.mode == "timing":  # per size one T world (both stacks' teachers), one fit epoch, one V world-episode
-            t0 = {}
-            firstT = {s: next(e for e in train if e.size == s) for s in sorted({e.size for e in train})}
-            firstV = {s: next(e for e in valid if e.size == s) for s in sorted({e.size for e in valid})}
-            rec_s, mon_s, longest, dec = {}, {}, 0.0, 0
-            fit_s = 0.0
-            for s, e in firstT.items():
-                js = jobs([e], [], a.horizon)["record"][:1]
-                t0[s] = time.perf_counter()
-                r = record_job(js[0])
-                rec_s[str(s)] = time.perf_counter() - t0[s]
-                longest = max(longest, rec_s[str(s)])
-                samples = {k: r[k] for k in ("producer", "orderer", "accept")}
-                n = sum(len(v) for v in samples.values())
-                t1 = time.perf_counter()
-                fit(samples, epochs=1)
-                fit_s += time.perf_counter() - t1
-                dec += n
-            for s, e in firstV.items():
-                j = jobs([], [e], a.horizon)["monitor"][0]
-                t1 = time.perf_counter()
-                play_job(j)
-                mon_s[str(s)] = time.perf_counter() - t1
-                longest = max(longest, mon_s[str(s)])
-            doc = {"record_s": rec_s, "monitor_s": mon_s, "fit_s_per_decision": fit_s / max(1, dec) * FIT["epochs"],
-                   "longest_s": longest, "horizon": a.horizon, "host": platform.machine()}
+        if a.mode == "timing":  # ruling 20: one job per class, under the run's load (`timing_run`)
+            import os
+
+            if a.workers > (os.cpu_count() or 1):
+                raise ValueError(f"--workers {a.workers} > this host's {os.cpu_count()} vCPU")
+            out.mkdir(parents=True, exist_ok=True)
+            if _read(out / "monitor_rows.jsonl") or (out / "local" / "rec").exists():
+                raise ValueError(f"{out} already holds rows: the timing writes its plan rows there first")
+            doc = timing_run(train, valid, a.horizon, a.workers, out) | {"prereg_sha256": PREREG_SHA256,
+                                                                        "source_commit": a.source_commit}
             (out / "timing.json").write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
+            print(json.dumps({"price_s": doc["price_s"], "rss_mb": doc["rss_mb"], "fit_s_per_decision":
+                              doc["fit_s_per_decision"], "fit_rss_mb": doc["fit_rss_mb"]}))
             _exit(out, a.mode, 0)
             return 0
         if a.mode == "size":
             timing = json.loads((out / "timing.json").read_text())
-            js = jobs(train, valid, a.horizon)
-            cnt = {"record": {}, "monitor": {}, "decisions": {}}
-            for kind in ("record", "monitor"):
-                for j in js[kind]:
-                    cnt[kind][str(j["size"])] = cnt[kind].get(str(j["size"]), 0) + 1
-            cnt["record"]["42_worlds"] = len({j["world"] for j in js["record"] if j["size"] == 42})
-            for s in ("12", "42"):  # decisions per record job: producers x cycles x 3 kinds (an upper count)
-                cnt["decisions"][s] = cnt["record"].get(s, 0) * int(s) * a.horizon * 3
-            plan = size_plan(timing, cnt, a.billed_vcpu_h, a.workers)
+            max_vcpu = None
+            if not a.dry_run:
+                if not timing.get("load_measured"):
+                    raise ValueError("a real size needs a timing measured under load (load_measured: false)")
+                if not str((timing.get("host") or {}).get("server_type") or "").startswith("ccx"):
+                    raise ValueError(f"the timing host is not a dedicated ccx: {timing.get('host')}")
+                max_vcpu = int(timing["load_workers"])
+            cnt = counts_of(jobs(train, valid, a.horizon), a.horizon)
+            plan = size_plan(timing, cnt, a.billed_vcpu_h, max_vcpu)
             (out / "sizes.json").write_text(json.dumps(plan | {"counts": cnt, "timing": timing,
                                                                "billed_vcpu_h": a.billed_vcpu_h}, indent=1,
                                                        sort_keys=True) + "\n")

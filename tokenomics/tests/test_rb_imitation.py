@@ -113,23 +113,80 @@ def test_the_imitation_pre_registration_matches_the_code() -> None:
     assert im.prereg_problems() == []
 
 
+def _timing(price12: float = 10.0, price42: float = 100.0, rss: float = 1000.0, fit: float = 0.0) -> dict:
+    kinds = {f"{ph}/{z}/{fam}/{arm}": (price12 if z == 12 else price42)
+             for ph in ("record", "monitor") for z, fams in ((12, ("ws_loaded", "sparse_wide")),
+                                                              (42, ("ws_loaded", "ws_wide", "sparse_wide")))
+             for fam in fams for arm in (("teacher",) if ph == "record" else ("teacher", "learned"))}
+    return {"price_s": kinds, "rss_mb": {k: rss for k in kinds}, "fit_s_per_decision": fit, "fit_rss_mb": 500.0}
+
+
+def _counts(rec12: int, rec42: int, mon12: int, mon42: int, worlds42: int, dec12: int = 0) -> dict:
+    return {"jobs": {"record/12/ws_loaded/teacher": rec12, "record/42/ws_wide/teacher": rec42,
+                     "monitor/12/ws_loaded/learned": mon12, "monitor/42/ws_wide/teacher": mon42},
+            "42_worlds": worlds42, "decisions": {"12": dec12, "42": 0}}
+
+
 def test_the_size_rule_cuts_42_training_then_the_second_42_monitor_replicate() -> None:
     """notes/1.2.md: cuts in order train@42 36 -> 24 -> 12, then the 42 monitor's second replicate; 12 never; below
     the floor `run` is false."""
     from tokenomics.train import rb_imitation as im
 
-    timing = {"record_s": {"12": 10.0, "42": 100.0}, "monitor_s": {"12": 10.0, "42": 100.0},
-              "fit_s_per_decision": 0.0, "longest_s": 100.0}
-    counts = {"record": {"12": 100, "42": 120, "42_worlds": 48}, "monitor": {"12": 100, "42": 600},
-              "decisions": {"12": 0, "42": 0}}
-    small = {"record": {"12": 10, "42": 12, "42_worlds": 6}, "monitor": {"12": 10, "42": 24},
-             "decisions": {"12": 0, "42": 0}}
-    roomy = im.size_plan(timing, small, 0.0, 8)
+    roomy = im.size_plan(_timing(), _counts(10, 12, 10, 24, 6), 0.0, 8)
     assert roomy["run"] and roomy["cuts"] == [] and roomy["monitor_reps_42"] == [0, 1]
-    tight = im.size_plan(timing, counts, 0.0, 8)
+    tight = im.size_plan(_timing(), _counts(100, 1200, 100, 6000, 48), 0.0, 8)
     assert tight["cuts"][:3] == ["train@42:36", "train@42:24", "train@42:12"]
     assert tight["cuts"][-1] == "monitor@42:replicate1" and tight["monitor_reps_42"] == [0]
     assert tight["run"] is False and tight["prereg_sha256"] == im.PREREG_SHA256
+
+
+def test_the_size_rule_picks_the_cheapest_type_within_the_load_width_and_memory() -> None:
+    """Ruling 20 for stage 1: each class priced by its loaded wall; wall = per stack max(record / W, longest) + fit +
+    max(monitor / W, longest) + setup; billed on each dedicated type, the least chosen, within the load width; W capped
+    by memory (85% of RAM over the largest job's peak); the fit is serial."""
+    from tokenomics.eval.plan_ceiling_read import CCX_TYPES
+    from tokenomics.train import rb_imitation as im
+
+    c = _counts(200, 0, 200, 0, 0, dec12=3600)
+    plan = im.size_plan(_timing(fit=1.0), c, 0.0, 4)
+    assert CCX_TYPES[plan["type"]] <= 4 and plan["max_vcpu"] == 4
+    rec, mon = 200 * 10.0, 200 * 10.0
+    want = {t: (sum(max(rec / 2 / v, 10.0) for _ in range(2)) + 3600 + max(mon / v, 10.0) + im.SETUP_S) * v / 3600
+            for t, v in CCX_TYPES.items() if v <= 4}
+    assert plan["type"] == min(want, key=want.get) and plan["estimate_vcpu_h"] == pytest.approx(min(want.values()))
+    big = im.size_plan(_timing(rss=5000.0), _counts(10, 0, 10, 0, 0), 0.0)  # 5 GB jobs: ccx13 (8 GB) holds 1
+    assert big["workers"] == min(CCX_TYPES[big["type"]], int({"ccx13": 8, "ccx23": 16, "ccx33": 32, "ccx43": 64,
+                                                             "ccx53": 128, "ccx63": 192}[big["type"]] * 1024 * 0.85
+                                                            // 5000))
+    with pytest.raises(ValueError, match="priced no job"):
+        im.size_plan({**_timing(), "price_s": {}}, c, 0.0)
+
+
+def test_job_classes_and_counts() -> None:
+    from tokenomics.train import rb_imitation as im
+
+    job = {"arm": "rb_imit_split_def", "size": 42, "entry": {"family": "ws_wide"}}
+    assert im.kind_of(job, "monitor") == "monitor/42/ws_wide/learned"
+    assert im.kind_of({**job, "arm": "teacher"}, "record") == "record/42/ws_wide/teacher"
+
+
+def test_records_and_rows_resume_after_a_kill(tmp_path) -> None:
+    """Ruling 20: each record job is saved as it completes and a rerun plays only the missing ones; monitor rows are
+    one write per job, a last line cut by a kill is dropped and a bad line before it raises."""
+    from tokenomics.train import rb_imitation as im
+
+    job = {"job_id": "rb_imit_split|teacher|w|1|0", "stack": "rb_imit_split"}
+    assert not im._rec_path(tmp_path, job).exists()
+    im._save_rec(tmp_path, job, {"job": job["job_id"], "producer": [1], "orderer": [], "accept": [], "row": {}})
+    assert im._rec_path(tmp_path, job).exists() and not im._rec_path(tmp_path, job).with_suffix(".tmp").exists()
+    rows = tmp_path / "monitor_rows.jsonl"
+    im._append_row(rows, {"job_id": "a"})
+    with rows.open("a") as fh:
+        fh.write('{"job_id": "b", "un')
+    assert [r["job_id"] for r in im._read(rows)] == ["a"]
+    rows.write_text('{bad\n{"job_id": "a"}\n')
+    with pytest.raises(ValueError):
+        im._read(rows)
 
 
 def test_a_resume_with_other_pins_is_refused(tmp_path) -> None:
@@ -138,20 +195,6 @@ def test_a_resume_with_other_pins_is_refused(tmp_path) -> None:
     (tmp_path / "run.json").write_text(json.dumps({"format": im.FORMAT, "pins": {"horizon": 100}}))
     with pytest.raises(ValueError, match="other pins"):
         im.run(tmp_path, [], [], horizon=12, workers=1, epochs=1, dry_run=True, log=lambda s: None)
-
-
-def test_the_size_rule_prices_the_fits_serially() -> None:
-    """Review fix 1: `run` fits each stack in the parent while the pool idles, so the wall holds the whole fit time and
-    the billed estimate grows with the workers that wait for it."""
-    from tokenomics.train import rb_imitation as im
-
-    timing = {"record_s": {"12": 1.0, "42": 1.0}, "monitor_s": {"12": 1.0, "42": 1.0},
-              "fit_s_per_decision": 1.0, "longest_s": 1.0}
-    counts = {"record": {"12": 8, "42": 0, "42_worlds": 0}, "monitor": {"12": 8, "42": 0},
-              "decisions": {"12": 3600, "42": 0}}
-    a, b = im.size_plan(timing, counts, 0.0, 8), im.size_plan(timing, counts, 0.0, 16)
-    assert a["cpu_s"] == pytest.approx(8 + 3600 + 8)
-    assert a["estimate_vcpu_h"] > 8 * 3600 / 3600 and b["estimate_vcpu_h"] > 2 * a["estimate_vcpu_h"] * 0.95
 
 
 def test_the_reading_reports_held_stock_and_names_the_lines() -> None:

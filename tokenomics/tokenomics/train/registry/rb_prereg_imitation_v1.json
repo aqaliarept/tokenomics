@@ -5,7 +5,9 @@
   "policies": "1e83c9ccc6a08b064b0300d212f43dea7bed4f5c3936e2abcd5f0bc1af637fa6",
   "reading": "39eea840950c2bfb02bbcaf8cb2d37030831151ce79dfe41ca4c2b91aebfdbdf",
   "recording": "8430fa78a8f9c791ebde206c33ed32cbf198e32963931cc65573e9b3269f7a6d",
-  "size_rule": "97c0d4dc88df28d21c0322c8e82349487e28c90a3c8920e924b4cec9083f61c3"
+  "runner": "5db20d547de4049394f0185477a14588a0aaad3f73c0ae9336087b846a10b529",
+  "size_rule": "08ee49b9aba455fc45e798980dbd04248d644cddbcbd78cfb46c8305aaca7d7e",
+  "timing": "c87d89ad0bda41ad39cdcae58c55e772ac1a7ff19ff86e3b1a47830e4d4b3f82"
  },
  "def_suffix": "_def",
  "driver": "tokenomics.train.rb_imitation",
@@ -21,6 +23,10 @@
  "floor_se": 3.0,
  "format": "rb-prereg-imitation-v1",
  "horizon": 100,
+ "refrozen": {
+  "previous_sha256": "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d",
+  "reason": "ruling 20's rules applied to stage 1 (rows as jobs complete, timing per class under load, cheapest ccx type within the load width and memory) before 1.3's first run; no reading"
+ },
  "replicates": [
   0,
   1
