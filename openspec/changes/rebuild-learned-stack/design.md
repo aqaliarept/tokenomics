@@ -407,3 +407,12 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       teacher's information and the GLOSSARY rows follow this ruling in the implementer's next commit.
     - **Order.** The revised form (notes/3.1.md: the program, the grid, seconds per episode at 12 and 42; then
       3.2's sample, reading and size rule) comes to the director before any freeze. Task 1.3 does not wait.
+    - **Added the same day (the superviser's point, crossed with this ruling): a clairvoyant arm, reported.**
+      `rb_teacher_future`: the same rolling program with the realised consumer demand of the next H cycles in
+      place of the forecast (shocks still unknown to it). It reads hidden information, so it is listed apart and
+      marked so, like the clairvoyant bound, and it is never a label source under this ruling. Its use: it splits
+      the teacher's distance to the ceiling into what a better forecast could give (`rb_teacher_future` −
+      `rb_teacher`) and what the mechanism takes when a plan is played through the agents' actions (C_buy −
+      `rb_teacher_future`). If `rb_teacher` reads short and `rb_teacher_future` does not, labels from a teacher
+      that sees the next cycles' demand (hindsight learning, docs/research/exo-mdp-literature-note.md) are the next
+      candidate; that is a change of the learning method and goes to the user with both arms' numbers.
