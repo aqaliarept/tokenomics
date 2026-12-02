@@ -1,13 +1,15 @@
 #!/bin/bash
-# launch.sh — RUN_TYPE=ccx23 GUARD=7.5 T_SUBSET=hard:0.10 bash launch.sh: rebuild 3.1 T runs (grid, swap, timing; notes/3.1.md R6) on one dedicated worker: the tree pinned at HEAD with
+# launch.sh — RUN_TYPE=ccx23 GUARD=7.5 T_SUBSET=hard:0.10 ATTEMPT=attempt-3 bash launch.sh: rebuild 3.1 T runs (grid, swap, timing; notes/3.1.md R6) on one dedicated worker: the tree pinned at HEAD with
 # every LFS object this machine holds, the venv from the shared lock, job.sh detached; a guard deletes the server by ID
-# at GUARD vCPU-h, the watchdog pulls into EXP-0159-rb-teacher-grid/artifacts and deletes it on job.exit.
+# at GUARD vCPU-h, the watchdog pulls into EXP-0159-rb-teacher-grid/artifacts/$ATTEMPT (refused when it holds tracked files) and deletes it on job.exit.
 # scripts/suite/prelaunch.sh must pass first (a clean tree, the ledger complete at HEAD). The token is read inside.
 set -eu
 ROOT=/srv/research/tokenomics
 TYPE=${RUN_TYPE:?}
 case $TYPE in ccx13|ccx23|ccx33|ccx43|ccx53|ccx63) ;; *) echo "unknown type $TYPE: no guard vCPU"; exit 9;; esac
 bash $ROOT/scripts/suite/prelaunch.sh
+TARGET=$ROOT/experiments/EXP-0159-rb-teacher-grid/artifacts/${ATTEMPT:?}
+bash $ROOT/scripts/suite/worker/check_target.sh "$TARGET"  # no git-tracked file in the watchdog target (exit 3)
 C=$(git -C $ROOT rev-parse HEAD)
 export SP=/var/tmp/rb31-${C:0:8}
 NAME=worker-rb31-${C:0:8}-$(date +%s)
@@ -28,6 +30,7 @@ date +%s > created
 hcloud server create --name $NAME --type $TYPE --image ubuntu-24.04 --location hel1 --firewall worker-no-public --ssh-key research-worker --user-data-from-file ci.yaml > create.log 2>&1 || { rm -f ci.yaml; echo "no $TYPE created (create.log)"; exit 9; }
 rm -f ci.yaml
 ID=$(hcloud server describe "$NAME" -o format='{{.ID}}'); V=$(case $TYPE in ccx13) echo 2;; ccx23) echo 4;; ccx33) echo 8;; ccx43) echo 16;; ccx53) echo 32;; ccx63) echo 48;; *) echo 0;; esac)
+bash $ROOT/scripts/suite/worker/guard_state.sh "$ID" "$(cat created)" $V ${GUARD:?}  # the sweep's state file (sweep.py)
 echo "$ID $TYPE $V $NAME" > server
 trap 'hcloud server delete "$ID" >/dev/null 2>&1; echo "server $ID deleted on early exit"' EXIT
 setsid nohup bash scripts/guard.sh "$ID" "$(cat created)" $V ${GUARD:?} "$SP/guard.log" > /dev/null 2>&1 < /dev/null &
@@ -38,7 +41,7 @@ bash scripts/setup_worker.sh $IP > setup.log 2>&1 || { echo "setup failed ($SP/s
 rm -rf "$SP/pin"
 ssh -n $SSHO root@$IP "mkdir -p /root/rb31" && scp -q $SSHO scripts/job.sh root@$IP:/root/rb31/
 ssh -n $SSHO root@$IP "setsid -f bash /root/rb31/job.sh $TYPE $(cat created) ${T_SUBSET:?} > /var/log/job.log 2>&1 < /dev/null"
-setsid -f bash scripts/watchdog.sh "$ID" "$IP" /srv/research/tokenomics/runs/rb31 $ROOT/experiments/EXP-0159-rb-teacher-grid/artifacts job.exit "$(cat created)" $V $(echo "${GUARD:?} - 0.2" | bc) "$SP/watchdog.log" > /dev/null 2>&1 < /dev/null
+setsid -f bash scripts/watchdog.sh "$ID" "$IP" /srv/research/tokenomics/runs/rb31 "$TARGET" job.exit "$(cat created)" $V $(echo "${GUARD:?} - 0.2" | bc) "$SP/watchdog.log" > /dev/null 2>&1 < /dev/null
 trap - EXIT
 sleep 3; echo "launched $NAME server $ID $TYPE $IP created $(date -u -d @$(cat created) +%T)"
 ps -eo pid,args | awk -v id=$ID '$3 ~ /(guard|watchdog).sh$/ && $4==id {print $3, "pid", $1}'

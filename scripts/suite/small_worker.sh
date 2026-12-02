@@ -20,6 +20,7 @@ STAMP=$(date +%s%N | cut -c1-13)
 NAME=worker-sw-${C:0:8}-$MODE-$STAMP
 export SP=/var/tmp/sw-${C:0:8}-$MODE-$STAMP
 if [ "${2:-}" = --dry-names ]; then echo "$NAME $SP"; exit 0; fi
+bash "$ROOT"/scripts/suite/worker/check_target.sh "$SP/out"  # the watchdog target (outside the repo: passes)
 mkdir -p "$SP/pin" "$SP/scripts" "$SP/out"
 cd "$ROOT"
 OMP_NUM_THREADS=1 ./.venv/bin/python scripts/suite/suite.py lfs-inputs --of "$MODE" > "$SP/lfs_needed"
@@ -50,6 +51,7 @@ done
 rm -f ci.yaml
 [ -n "$T" ] || { echo "[small_worker] no ccx23 / cpx32 created (create.*.log)" >&2; rm -rf "$SP/pin"; exit 9; }
 ID=$(hcloud server describe "$NAME" -o format='{{.ID}}')
+bash "$ROOT"/scripts/suite/worker/guard_state.sh "$ID" "$(cat created)" 4 3  # the sweep's state file (sweep.py)
 trap 'hcloud server delete "$ID" > /dev/null 2>&1; echo "[small_worker] server $ID deleted on early exit" >&2' EXIT
 setsid nohup bash scripts/guard.sh "$ID" "$(cat created)" 4 3 "$SP/guard.log" > /dev/null 2>&1 < /dev/null &
 SSHO="-i $HOME/.ssh/hcloud_worker_ed25519 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10"

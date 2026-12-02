@@ -7,6 +7,8 @@ set -eu
 ROOT=/srv/research/tokenomics
 TYPE=${RUN_TYPE:?}
 bash $ROOT/scripts/suite/prelaunch.sh
+TARGET=$ROOT/experiments/EXP-0158-rb-imitation/artifacts/attempt-3/run
+bash $ROOT/scripts/suite/worker/check_target.sh "$TARGET"  # no git-tracked file in the watchdog target (exit 3)
 C=$(git -C $ROOT rev-parse HEAD)
 export SP=/var/tmp/rb13r-${C:0:8}
 NAME=worker-rb13r-${C:0:8}-$(date +%s)
@@ -27,6 +29,7 @@ date +%s > created
 hcloud server create --name $NAME --type $TYPE --image ubuntu-24.04 --location hel1 --firewall worker-no-public --ssh-key research-worker --user-data-from-file ci.yaml > create.log 2>&1 || { rm -f ci.yaml; echo "no $TYPE created (create.log)"; exit 9; }
 rm -f ci.yaml
 ID=$(hcloud server describe "$NAME" -o format='{{.ID}}'); V=$(case $TYPE in ccx13) echo 2;; ccx23) echo 4;; ccx33) echo 8;; *) echo 0;; esac)
+bash $ROOT/scripts/suite/worker/guard_state.sh "$ID" "$(cat created)" $V ${GUARD:?}  # the sweep's state file (sweep.py)
 echo "$ID $TYPE $V $NAME" > server
 trap 'hcloud server delete "$ID" >/dev/null 2>&1; echo "server $ID deleted on early exit"' EXIT
 setsid nohup bash scripts/guard.sh "$ID" "$(cat created)" $V ${GUARD:?} "$SP/guard.log" > /dev/null 2>&1 < /dev/null &
@@ -37,7 +40,7 @@ bash scripts/setup_worker.sh $IP > setup.log 2>&1 || { echo "setup failed ($SP/s
 rm -rf "$SP/pin"
 ssh -n $SSHO root@$IP "mkdir -p /root/rb13 /srv/research/tokenomics/runs/rb13" && rsync -a -e "ssh $SSHO" $ROOT/experiments/EXP-0158-rb-imitation/artifacts/attempt-3/imit root@$IP:/srv/research/tokenomics/runs/rb13/ && scp -q $SSHO scripts/run_job.sh root@$IP:/root/rb13/
 ssh -n $SSHO root@$IP "setsid -f bash /root/rb13/run_job.sh $TYPE $(cat created) ${STAGE1_BASE:?} > /var/log/job.log 2>&1 < /dev/null"
-setsid -f bash scripts/watchdog.sh "$ID" "$IP" /srv/research/tokenomics/runs/rb13 $ROOT/experiments/EXP-0158-rb-imitation/artifacts/attempt-3/run job.exit "$(cat created)" $V $(echo "${GUARD:?} - 0.2" | bc) "$SP/watchdog.log" > /dev/null 2>&1 < /dev/null
+setsid -f bash scripts/watchdog.sh "$ID" "$IP" /srv/research/tokenomics/runs/rb13 "$TARGET" job.exit "$(cat created)" $V $(echo "${GUARD:?} - 0.2" | bc) "$SP/watchdog.log" > /dev/null 2>&1 < /dev/null
 trap - EXIT
 sleep 3; echo "launched $NAME server $ID $TYPE $IP created $(date -u -d @$(cat created) +%T)"
 ps -eo pid,args | awk -v id=$ID '$3 ~ /(guard|watchdog).sh$/ && $4==id {print $3, "pid", $1}'
