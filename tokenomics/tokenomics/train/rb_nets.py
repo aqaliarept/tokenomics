@@ -131,14 +131,43 @@ def _seg(fs: Sequence[dict[str, Any]], k: str) -> torch.Tensor:
     return torch.from_numpy(np.repeat(np.arange(len(fs)), [f[k].shape[0] for f in fs]).astype(np.int64))
 
 
+PRODUCER_EDGES = ("prod_cap", "prod_in", "slot_in", "sup_slot")
+ACCEPT_EDGES = ("bid_cap", "bid_in", "claim_cap", "claim_in")
+
+
+def _ix(edges: Sequence[tuple[int, int]]) -> np.ndarray:
+    return np.asarray(edges, np.int64).reshape(-1, 2)
+
+
+def index_arrays(f: dict[str, Any], keys: Sequence[str]) -> dict[str, Any]:
+    """The view with each edge list of `keys` also held as an (n, 2) int64 array under `<key>_ix` (the superviser's
+    lever 2, 2026-12-02: built once at record time, so a minibatch is collated by array offsets, not Python loops).
+    The original entries are kept unchanged."""
+    return f | {f"{k}_ix": _ix(f[k]) for k in keys}
+
+
+def orderer_arrays(f: dict[str, Any]) -> dict[str, Any]:
+    """The orderer view with its (slot, eligible producer) pairs (`elig_ix`), slots' edge counts (`elig_n`) and edge
+    features (`edge_cat`) as arrays; the original entries kept."""
+    pairs = [(k, int(j)) for k, el in enumerate(f["elig"]) for j in el]
+    edges = [np.asarray(f["edge"][k], np.float32).reshape(len(el), EDGE_DIM) for k, el in enumerate(f["elig"]) if el]
+    return f | {"elig_ix": _ix(pairs), "elig_n": np.asarray([len(el) for el in f["elig"]], np.int64),
+                "edge_cat": np.concatenate(edges, 0) if edges else np.zeros((0, EDGE_DIM), np.float32)}
+
+
 def _edges(fs: Sequence[Any], key: str, start_a: np.ndarray, start_b: np.ndarray) -> tuple[torch.Tensor, torch.Tensor]:
-    """The (a, b) edges of every view, each end offset by its block's start in that view."""
-    a, b = [], []
+    """The (a, b) edges of every view, each end offset by its block's start in that view (from `<key>_ix` when the
+    record holds it, else from the list)."""
+    parts = []
     for i, f in enumerate(fs):
-        for x, y in f[key]:
-            a.append(int(x) + int(start_a[i]))
-            b.append(int(y) + int(start_b[i]))
-    return torch.tensor(a, dtype=torch.long), torch.tensor(b, dtype=torch.long)
+        e = f.get(f"{key}_ix")
+        e = _ix(f[key]) if e is None else e
+        if e.shape[0]:
+            parts.append(e + np.asarray([start_a[i], start_b[i]], np.int64))
+    if not parts:
+        return torch.zeros(0, dtype=torch.long), torch.zeros(0, dtype=torch.long)
+    cat = torch.from_numpy(np.concatenate(parts, 0))
+    return cat[:, 0].contiguous(), cat[:, 1].contiguous()
 
 
 def _ctx(dst: torch.Tensor, src_idx: torch.Tensor, n_dst: int, src: torch.Tensor) -> torch.Tensor:
@@ -247,26 +276,27 @@ def orderer_batch(net: RbOrdererNet, fs: Sequence[dict[str, Any]]) -> tuple[torc
     ho = net.enc["order"](net.norm("order", ox)) if ox.shape[0] else torch.zeros((0, net.hidden))
     seg_p = torch.from_numpy(np.repeat(np.arange(B), [f["producer"].shape[0] for f in fs]).astype(np.int64))
     seg_o = torch.from_numpy(np.repeat(np.arange(B), [f["order"].shape[0] for f in fs]).astype(np.int64))
-    eo, ep, groups, edge_x, slots = [], [], [], [], []
+    pairs, groups, edge_x, slots = [], [], [], []
     gid = 0
     for i, f in enumerate(fs):
-        slots.append(len(f["elig"]))
-        for k, el in enumerate(f["elig"]):
-            for j in el:
-                eo.append(int(os_[i]) + k)
-                ep.append(int(ps[i]) + int(j))
-                groups.append(gid)
-            if el:
-                edge_x.append(np.asarray(f["edge"][k], np.float32).reshape(len(el), EDGE_DIM))
-            gid += 1
-    eo_t, ep_t = torch.tensor(eo, dtype=torch.long), torch.tensor(ep, dtype=torch.long)
+        g_ = f if "elig_ix" in f else orderer_arrays(f)
+        n_sl = len(g_["elig_n"])
+        slots.append(n_sl)
+        if g_["elig_ix"].shape[0]:
+            pairs.append(g_["elig_ix"] + np.asarray([os_[i], ps[i]], np.int64))
+            groups.append(np.repeat(np.arange(gid, gid + n_sl), g_["elig_n"]))
+            edge_x.append(g_["edge_cat"])
+        gid += n_sl
+    cat = np.concatenate(pairs, 0) if pairs else np.zeros((0, 2), np.int64)
+    eo, ep = cat[:, 0], cat[:, 1]
+    eo_t, ep_t = torch.from_numpy(eo.copy()), torch.from_numpy(ep.copy())
     for layer in net.upd:
         oc = _ctx(eo_t, ep_t, ho.shape[0], hp)
         pc = _ctx(ep_t, eo_t, hp.shape[0], ho)
         ho = ho + (layer["order"](torch.cat([ho, oc, g[seg_o]], 1)) if ho.shape[0] else 0)
         hp = hp + (layer["producer"](torch.cat([hp, pc, g[seg_p]], 1)) if hp.shape[0] else 0)
-    if not eo:
+    if not len(eo):
         return torch.zeros(0), torch.zeros(0, dtype=torch.long), slots
     e = net.edge(torch.from_numpy(np.concatenate(edge_x, 0)))
     x = torch.cat([ho[eo_t], hp[ep_t], g[seg_o[eo_t]], e], 1)
-    return net.out(torch.relu(net.score(x))).squeeze(-1), torch.tensor(groups, dtype=torch.long), slots
+    return net.out(torch.relu(net.score(x))).squeeze(-1), torch.from_numpy(np.concatenate(groups)), slots

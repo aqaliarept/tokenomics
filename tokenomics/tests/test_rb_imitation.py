@@ -156,7 +156,8 @@ def test_the_size_rule_picks_the_cheapest_type_within_the_load_width_and_memory(
     assert plan["decisions"] == 3600
     assert CCX_TYPES[plan["type"]] <= 4 and plan["max_vcpu"] == 4
     rec, mon = 2 * 10.0, 200 * 10.0
-    want = {t: (sum(max(rec / 2 / v, 10.0) for _ in range(2)) + 3600 + max(mon / v, 10.0) + im.SETUP_S) * v / 3600
+    # the two stacks' fits run in parallel processes (one per stack): the fit's wall is half its serial seconds
+    want = {t: (sum(max(rec / 2 / v, 10.0) for _ in range(2)) + 3600 / 2 + max(mon / v, 10.0) + im.SETUP_S) * v / 3600
             for t, v in CCX_TYPES.items() if v <= 4}
     assert plan["type"] == min(want, key=want.get) and plan["estimate_vcpu_h"] == pytest.approx(min(want.values()))
     big = im.size_plan(_timing(rss=5000.0), _counts(10, 0, 10, 0, 0), 0.0)  # 5 GB jobs: ccx13 (8 GB) holds 1
@@ -223,16 +224,16 @@ def test_the_reading_reports_held_stock_and_names_the_lines() -> None:
 
 
 def test_the_parent_holds_one_shard_and_a_type_that_cannot_is_run_false() -> None:
-    """The streamed fit: the parent's peak = base + MB per decision x min(one shard, one stack's decisions). A type
-    whose 85% RAM does not hold it is skipped; when none within the width does, the plan says `run: false` (exit 3,
-    review fix 3 of 1.3's size step), never a refusal."""
+    """The streamed fit: each fit process holds base + MB per decision x min(one shard, one stack's decisions), and
+    the stacks' processes run together; a type whose 85% RAM does not hold the parent and them is skipped; when none
+    within the width does, the plan says `run: false` (exit 3, review fix 3 of 1.3's size step), never a refusal."""
     from tokenomics.train import rb_imitation as im
 
     t = _timing()
     small = im.size_plan(t, _counts(10, 0, 10, 0, 0), 0.0)
-    assert small["parent_mb"] == pytest.approx(400.0 + 0.003 * 10 * 1800 / len(im.STACKS))
+    assert small["fit_process_mb"] == pytest.approx(400.0 + 0.003 * 10 * 1800 / len(im.STACKS))
     many = im.size_plan(t, _counts(1000, 0, 10, 0, 0), 0.0)  # 1.8 M decisions: one 50,000-decision shard held
-    assert many["parent_mb"] == pytest.approx(400.0 + 0.003 * im.SHARD_DECISIONS)
+    assert many["fit_process_mb"] == pytest.approx(400.0 + 0.003 * im.SHARD_DECISIONS)
     t["memory"] = t["memory"] | {"mb_per_decision": 1.0}  # 50 GB per shard: no type within 4 vCPU holds it
     no = im.size_plan(t, _counts(1000, 0, 10, 0, 0), 0.0, 4)
     assert no["run"] is False and no["type"] is None and "holds" in no["reason"]
@@ -318,6 +319,17 @@ def test_the_batched_losses_and_gradients_equal_the_per_sample_loop() -> None:
 
     l1, g1 = run(im.losses)
     l2, g2 = run(im.losses_batched)
+    # the records' index arrays (lever 2) collate exactly what the lists do
+    strip = {"producer": [({k: v for k, v in f.items() if not k.endswith("_ix")}, y) for f, y in batch["producer"]],
+             "orderer": [({k: v for k, v in f.items() if k not in ("elig_ix", "elig_n", "edge_cat")}, y)
+                         for f, y in batch["orderer"]],
+             "accept": [({k: v for k, v in f.items() if not k.endswith("_ix")},
+                         {k: v for k, v in t.items() if not k.endswith("_ix")}, y) for f, t, y in batch["accept"]]}
+    assert all("prod_cap_ix" in f for f, _ in batch["producer"]) and all("elig_ix" in f for f, _ in batch["orderer"])
+    full, batch = batch, strip
+    l3, g3 = run(im.losses_batched)
+    batch = full
+    assert l3 == l2 and torch.equal(g3, g2)
     for k in l1:
         assert abs(l1[k] - l2[k]) <= 1e-6 * max(1.0, abs(l1[k])), k
     assert float((g1 - g2).norm() / g1.norm()) <= 1e-6
@@ -352,3 +364,22 @@ def test_the_streamed_fit_is_deterministic_and_reads_its_shards_in_job_order(tmp
     a, ia = once()
     b, ib = once()
     assert torch.equal(a, b) and ia["shards"] == len(groups) and len(ia["curve"]) == 2
+
+
+def test_the_stacks_fit_in_parallel_processes_as_they_fit_serially(tmp_path) -> None:
+    """Lever 1: one process per stack, single-threaded torch, the same seeds: the same checkpoints as a serial fit."""
+    from tokenomics.train import rb_imitation as im
+
+    rec = _tiny_samples()
+    tasks = []
+    for stack in im.STACKS:
+        job = {"job_id": f"{stack}|teacher|w|1|0", "stack": stack}
+        im._save_rec(tmp_path, job, {"job": job["job_id"], **{k: rec[k] for k in ("producer", "orderer", "accept")},
+                                     "row": {}})
+        p = im._rec_path(tmp_path, job)
+        (tmp_path / "serial").mkdir(exist_ok=True)
+        (tmp_path / "par").mkdir(exist_ok=True)
+        tasks.append((stack, [str(p)], [im._rec_counts(p)], 1, str(tmp_path / "serial" / f"models_{stack}.pt")))
+    serial = im.fit_stacks(tasks, 1)  # same file names in both (torch's archive records the file's stem)
+    par = im.fit_stacks([t[:4] + (str(tmp_path / "par" / f"models_{t[0]}.pt"),) for t in tasks], 2)
+    assert {k: v["models_sha256"] for k, v in serial.items()} == {k: v["models_sha256"] for k, v in par.items()}

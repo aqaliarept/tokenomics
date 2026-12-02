@@ -1,12 +1,12 @@
 {
  "code_fingerprints": {
-  "fit": "7be3ad36a5c93a75cec4cc2ae057c6c33b38c47df8a4d398ed1c962914195ad2",
-  "networks": "0a80805a17a03a6186b60db84de00227d12cc7088f666edff0e7f64de5347bdc",
+  "fit": "b9cde3b06ee6bcad5e527281493d9804af6e02fd3e282c50dcd9ec20cdbd902f",
+  "networks": "6c844fc9da1e270137b8ceb10aaf02760bceed3f6b39f1e0709b023db7ef57bd",
   "policies": "1e83c9ccc6a08b064b0300d212f43dea7bed4f5c3936e2abcd5f0bc1af637fa6",
   "reading": "39eea840950c2bfb02bbcaf8cb2d37030831151ce79dfe41ca4c2b91aebfdbdf",
-  "recording": "8430fa78a8f9c791ebde206c33ed32cbf198e32963931cc65573e9b3269f7a6d",
-  "runner": "827c9069e1e0b92a4d500e2ef1abaa37d284acf1560e07447a05e02615e3eeee",
-  "size_rule": "0d3d3b3a52cdc05d5a837155533c0c17dcdba3a8f757efbe44ae222a1acbe7bc",
+  "recording": "aa55e1f28a5782238d78ec411c64e0d9dee39bde3b59b79852ada8519ba84eaa",
+  "runner": "3ec768b5a689b25ab9f3f94883135b9b45c386b65baa5a861b41e70a23dcf8f4",
+  "size_rule": "d5bab01641b520945356176393812ac015c39a50740acbaaa70f502a1fc575ce",
   "timing": "9883199d5ab5d59beef938ed71737e8426f567078e8a98f4dc602bc42a2cafb8"
  },
  "def_suffix": "_def",
@@ -26,7 +26,7 @@
  "refrozen": {
   "first_sha256": "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d",
   "previous_sha256": "0b3bed276778aeb541772ecd911308f06c232a9e5281b254abeba8adc2507ab7",
-  "reason": "the batched, streamed fit after EXP-0158's timing (one forward per minibatch and kind; only the order of float sums differs from the per-sample loop, same seeds; shards of consecutive record jobs; the size rule on measured compute, load and one shard); no reading"
+  "reason": "the batched, streamed fit after EXP-0158's timing (one forward per minibatch and kind; only the order of float sums differs from the per-sample loop, same seeds; shards of consecutive record jobs; the size rule on measured compute, load and one shard per fit process), the stacks' fits in parallel processes, edge index arrays in the records; no reading"
  },
  "replicates": [
   0,

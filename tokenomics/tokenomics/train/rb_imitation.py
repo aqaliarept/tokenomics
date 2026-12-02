@@ -28,6 +28,7 @@ import argparse
 import hashlib
 import inspect
 import json
+import math
 import pickle
 import platform
 import sys
@@ -65,7 +66,7 @@ STOP_FACTOR = 1.5
 SHARD_DECISIONS = 50_000  # the fit holds one shard of consecutive record jobs at a time (the superviser, 2026-12-02)
 SETUP_S = 145
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_imitation_v1.json"
-PREREG_SHA256 = "2d73efaf8c61974f40fe1376a36cc8df75f59d6846dac7d131d14a1edcd55659"
+PREREG_SHA256 = "072742c99143e9d70c88453893f956287446ce4f8ff849d3c29546390504d9da"
 
 
 # --- worlds and envs ---
@@ -146,7 +147,7 @@ def record_job(job: dict) -> dict:
         a = base_p(e, agent)
         pid = e._role[agent][1]
         f = _features(e, pid, e.system.producer_entity_view(pid))
-        prod.append((f, producer_label(e, pid, a, f["inputs"])))
+        prod.append((rn.index_arrays(f, rn.PRODUCER_EDGES), producer_label(e, pid, a, f["inputs"])))
         return a
 
     def o(e: Any, agent: str) -> np.ndarray:
@@ -155,7 +156,7 @@ def record_job(job: dict) -> dict:
         if f is not None:
             ys = _split_labels(e, slots, f, a) if decode == SPLIT else orderer_labels(e, slots, f)
             if any(len(y) > 1 for y in ys):
-                orde.append((f, ys))
+                orde.append((rn.orderer_arrays(f), ys))
         return a
 
     def accept(e: Any, agent: str) -> np.ndarray:
@@ -166,10 +167,9 @@ def record_job(job: dict) -> dict:
         if lists.bids or lists.reservations or lists.pending:
             view = _turn_view(e, pid)
             t = g.accept_features(pa, lists, view)
-            acc.append((_features(e, pid, view), t, {"acc": np.asarray(d.accept, np.float32),
-                                                     "y_bid": np.asarray(d.bid_priority, np.float32),
-                                                     "y_claim": np.asarray(d.reservation_priority + d.pending_priority,
-                                                                           np.float32)}))
+            acc.append((rn.index_arrays(_features(e, pid, view), rn.PRODUCER_EDGES), rn.index_arrays(t, rn.ACCEPT_EDGES),
+                        {"acc": np.asarray(d.accept, np.float32), "y_bid": np.asarray(d.bid_priority, np.float32),
+                         "y_claim": np.asarray(d.reservation_priority + d.pending_priority, np.float32)}))
         return encode_accept_action(d)
 
     run_episode(env, p, o, seed=job["episode"], action_seed=None, fund_policy=default_fund_policy,
@@ -430,6 +430,26 @@ def fit_shards(shards: Sequence[Shard], counts: Sequence[Mapping[str, int]], epo
     return pm, om, {"curve": curve, "steps_per_epoch": steps_total, "shards": len(shards)}
 
 
+def _fit_stack(task: tuple[str, list[str], list[dict[str, int]], int, str]) -> dict[str, Any]:
+    """One stack's fit in its own process (the superviser's lever 1): single-threaded torch and the same seeds, so it
+    gives what a serial fit gives; the checkpoint goes to `<path>.tmp` (moved into place by the parent)."""
+    stack, paths, cnt, epochs, mpath = task
+    torch.set_num_threads(1)
+    groups = shard_plan(cnt)
+    pm, om, info = fit_shards([_loader([Path(paths[i]) for i in g]) for g in groups],
+                              [{k: sum(cnt[i][k] for i in g) for k in cnt[0]} for g in groups], epochs=epochs)
+    return info | {"models_sha256": save_models(Path(mpath), pm, om, publish=False)}
+
+
+def fit_stacks(tasks: Sequence[tuple[str, list[str], list[dict[str, int]], int, str]], workers: int
+               ) -> dict[str, dict[str, Any]]:
+    """Each stack's fit, in parallel processes when `workers` > 1 (one per stack), else serially in this process."""
+    if workers <= 1 or len(tasks) <= 1:
+        return {t[0]: _fit_stack(t) for t in tasks}
+    with ProcessPoolExecutor(min(workers, len(tasks)), mp_context=get_context("spawn")) as ex:
+        return dict(zip([t[0] for t in tasks], ex.map(_fit_stack, tasks)))
+
+
 def fit(samples: Mapping[str, list], epochs: int = FIT["epochs"], seed: int = FIT["seed"],
         lr: float = FIT["lr"], batch: int = FIT["batch"]) -> tuple[rn.RbProducerNet, rn.RbOrdererNet, dict]:
     """`fit_shards` on samples held in memory (one shard)."""
@@ -516,7 +536,7 @@ def code_fingerprints() -> dict[str, str]:
 
     return {"networks": hashlib.sha256(Path(rn.__file__).read_bytes()).hexdigest(),
             "recording": src([make_env, _turn_view, _features, _orderer_features, _split_labels, record_job]),
-            "policies": src([policies, play_job]), "fit": src([_pair_loss, losses, losses_batched, fit_shards, fit, shard_plan, _loader]),
+            "policies": src([policies, play_job]), "fit": src([_pair_loss, losses, losses_batched, fit_shards, fit, shard_plan, _loader, _fit_stack, fit_stacks]),
             "reading": src([_share, reading]), "size_rule": src([size_plan, kind_of, counts_of]),
             "timing": src([timing_run, _reset_peak, _measured, _measured_record, _measured_play]),
             "runner": src([run, _run_pool, _rec_path, _save_rec, _rec_counts, _heal, _write_atomic, _append_row, _read])}
@@ -527,13 +547,16 @@ def code_fingerprints() -> dict[str, str]:
 # 2026-12-02): the fit's forward runs once per minibatch and kind (`losses_batched`, `rb_nets`' batched forwards: the
 # per-sample loop's losses and gradients up to the order of float sums; initial weights and minibatch draws from the
 # same seeds), streamed from `local/rec/` one shard of consecutive record jobs at a time (SHARD_DECISIONS), the size
-# rule priced on the timing's measured compute and load per decision and one shard in the parent, and a type that holds
-# none of it is `run: false` (exit 3).
+# rule priced on the timing's measured compute and load per decision and one shard per fit process, and a type that
+# holds none of it is `run: false` (exit 3). With the superviser's two method-neutral levers: the stacks' fits run in
+# parallel processes, one per stack (same seeds, single-threaded: the serial fit's checkpoints), and the records carry
+# their edges as index arrays beside the lists (`rb_nets.index_arrays` / `orderer_arrays`; the lists unchanged).
 REFROZEN = {"previous_sha256": "0b3bed276778aeb541772ecd911308f06c232a9e5281b254abeba8adc2507ab7",
             "first_sha256": "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d",
             "reason": "the batched, streamed fit after EXP-0158's timing (one forward per minibatch and kind; only the "
                       "order of float sums differs from the per-sample loop, same seeds; shards of consecutive record "
-                      "jobs; the size rule on measured compute, load and one shard); no reading"}
+                      "jobs; the size rule on measured compute, load and one shard per fit process), the stacks' fits "
+                      "in parallel processes, edge index arrays in the records; no reading"}
 
 
 def document() -> dict[str, Any]:
@@ -648,7 +671,7 @@ def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Any], billed: floa
         # the fit: per decision, every epoch's compute and load plus the normalisers' load pass; one shard held
         fit_s = decisions(n42) * (FIT["epochs"] * (timing["fit_s_per_decision_epoch"] + timing["load_s_per_decision"])
                                   + timing["load_s_per_decision"])
-        parent = mem["base_mb"] + mb_per * min(SHARD_DECISIONS, decisions(n42) / len(STACKS))
+        one = mem["base_mb"] + mb_per * min(SHARD_DECISIONS, decisions(n42) / len(STACKS))  # one fit process
         lrec = max((price[k] for k, n in counts["jobs"].items() if n and k.startswith("record/")), default=0.0)
         lmon = max((price[k] for k, n in counts["jobs"].items() if n and k.startswith("monitor/")), default=0.0)
         peak = max((rss[k] for k, n in counts["jobs"].items() if n and k in rss), default=0.0)
@@ -657,12 +680,15 @@ def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Any], billed: floa
             if max_vcpu is not None and v > max_vcpu:
                 continue
             ram = CCX_RAM_GB[t] * 1024 * RAM_MARGIN
+            par = min(len(STACKS), v)  # the stacks' fits in parallel processes, one per stack (lever 1)
+            parent = mem["base_mb"] + par * one
             if parent > ram:
                 continue
             w = min(v, int(ram // peak)) if peak else v
             if w < 1:
                 continue
-            wall = (sum(max(rec / len(STACKS) / w, lrec) for _ in STACKS) + fit_s + max(mon / w, lmon) + SETUP_S)
+            fit_wall = fit_s / len(STACKS) * math.ceil(len(STACKS) / par)
+            wall = (sum(max(rec / len(STACKS) / w, lrec) for _ in STACKS) + fit_wall + max(mon / w, lmon) + SETUP_S)
             out.append((wall * v / 3600, t, wall, w, rec + fit_s + mon))
         if not out:  # review fix 3 of 1.3's size step: no type holds it -> `run: false` (exit 3), never a refusal
             return None, float("inf"), float("inf"), 0, rec + fit_s + mon
@@ -686,7 +712,7 @@ def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Any], billed: floa
     held = t is not None
     return {"train_worlds_42": n42, "monitor_reps_42": [0] if mon42 < 1 else list(REPLICATES), "cuts": cuts,
             "decisions": round(decisions(n42)),
-            "parent_mb": round(mem["base_mb"] + mb_per * min(SHARD_DECISIONS, decisions(n42) / len(STACKS)), 1),
+            "fit_process_mb": round(mem["base_mb"] + mb_per * min(SHARD_DECISIONS, decisions(n42) / len(STACKS)), 1),
             "fit_s": round(decisions(n42) * (
                 FIT["epochs"] * (timing["fit_s_per_decision_epoch"] + timing["load_s_per_decision"])
                 + timing["load_s_per_decision"]), 1),
@@ -984,32 +1010,34 @@ def run(out: Path, train: Sequence[Any], valid: Sequence[Any], *, horizon: int, 
     js = jobs(train, valid, horizon, train_per_size=train_per_size, monitor_reps_42=monitor_reps_42)
     models: dict[str, str] = {}
     fitj = out / "fit.json"
+    tasks, meta = [], {}
     for stack in STACKS:
         mpath = out / f"models_{stack}.pt"
-        if not mpath.exists():
-            # each record job saved as it completes (ruling 20); the fit streams them in job order, one shard at a time
-            mine = [j for j in js["record"] if j["stack"] == stack]
-            todo = [j for j in mine if not _rec_path(out, j).exists()]
-            _run_pool(record_job, todo, workers, lambda j, r: _save_rec(out, j, r))
-            paths = [_rec_path(out, j) for j in mine]
-            cnt = [_rec_counts(p) for p in paths]
-            digest = hashlib.sha256("".join(hashlib.sha256(p.read_bytes()).hexdigest() for p in paths).encode()).hexdigest()
-            doc_rj = json.loads(rj.read_text())
-            doc_rj.setdefault("samples", {})[stack] = digest
-            _write_atomic(rj, (json.dumps(doc_rj, indent=1, sort_keys=True) + "\n").encode())
-            groups = shard_plan(cnt)
-            decisions = {k: sum(c[k] for c in cnt) for k in ("producer", "orderer", "accept")}
-            log(f"[rb_imitation] {stack}: {decisions['producer']} producer, {decisions['orderer']} orderer, "
-                f"{decisions['accept']} accept decisions in {len(groups)} shards")
-            pm, om, info = fit_shards([_loader([paths[i] for i in g]) for g in groups],
-                                      [{k: sum(cnt[i][k] for i in g) for k in decisions} for g in groups], epochs=epochs)
-            fit_info = json.loads(fitj.read_text()) if fitj.exists() else {}
-            fit_info[stack] = info | {"decisions": decisions, "samples_sha256": digest,
-                                      "models_sha256": save_models(mpath, pm, om, publish=False)}
-            # merged as each stack finishes; the checkpoint moves into place only after fit.json names it
-            _write_atomic(fitj, (json.dumps(fit_info, indent=1, sort_keys=True) + "\n").encode())
-            mpath.with_name(mpath.name + ".tmp").replace(mpath)
         models[stack] = str(mpath)
+        if mpath.exists():
+            continue
+        # each record job saved as it completes (ruling 20); the fit streams them in job order, one shard at a time
+        mine = [j for j in js["record"] if j["stack"] == stack]
+        todo = [j for j in mine if not _rec_path(out, j).exists()]
+        _run_pool(record_job, todo, workers, lambda j, r: _save_rec(out, j, r))
+        paths = [_rec_path(out, j) for j in mine]
+        cnt = [_rec_counts(p) for p in paths]
+        digest = hashlib.sha256("".join(hashlib.sha256(p.read_bytes()).hexdigest() for p in paths).encode()).hexdigest()
+        doc_rj = json.loads(rj.read_text())
+        doc_rj.setdefault("samples", {})[stack] = digest
+        _write_atomic(rj, (json.dumps(doc_rj, indent=1, sort_keys=True) + "\n").encode())
+        decisions = {k: sum(c[k] for c in cnt) for k in ("producer", "orderer", "accept")}
+        log(f"[rb_imitation] {stack}: {decisions['producer']} producer, {decisions['orderer']} orderer, "
+            f"{decisions['accept']} accept decisions in {len(shard_plan(cnt))} shards")
+        tasks.append((stack, [str(p) for p in paths], cnt, epochs, str(mpath)))
+        meta[stack] = {"decisions": decisions, "samples_sha256": digest}
+    for stack, info in fit_stacks(tasks, workers).items():  # the stacks' fits in parallel (lever 1)
+        mpath = Path(models[stack])
+        fit_info = json.loads(fitj.read_text()) if fitj.exists() else {}
+        fit_info[stack] = info | meta[stack]
+        # merged as each stack finishes; the checkpoint moves into place only after fit.json names it
+        _write_atomic(fitj, (json.dumps(fit_info, indent=1, sort_keys=True) + "\n").encode())
+        mpath.with_name(mpath.name + ".tmp").replace(mpath)
     rows_path = out / "monitor_rows.jsonl"
     done = {r["job_id"] for r in _read(rows_path)}
     todo = [j | {"models": models[j["stack"]]} for j in js["monitor"] if j["job_id"] not in done]
