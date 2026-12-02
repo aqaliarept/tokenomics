@@ -139,11 +139,12 @@ def test_ruling_25s_plan_trains_on_12_only_and_monitors_42_once() -> None:
     plan whose 1.5 x estimate does not fit 18 less what is billed says `run: false`; the held-out evaluation is priced."""
     from tokenomics.train import rb_imitation as im
 
-    assert im.STAGE_SHARE == 18.0 and im.PLAN_TRAIN_42 == 0 and im.PLAN_MONITOR_REPS_42 == (0,)
+    assert im.STAGE_SHARE == 18.0 and im.PLAN_TRAIN_42 == 0 and im.PLAN_MONITOR_REPS_42 == ()
+    assert im.STAGE_SHARE_42 == 20.0 and im.MONITOR42_REPS == (0,)  # ruling 27: 42 is the second mode
     roomy = im.size_plan(_timing(), _counts(10, 12, 10, 24, 6), 0.0, 8)
-    assert roomy["run"] and roomy["cuts"] == [] and roomy["train_worlds_42"] == 0 and roomy["monitor_reps_42"] == [0]
+    assert roomy["run"] and roomy["cuts"] == [] and roomy["train_worlds_42"] == 0 and roomy["monitor_reps_42"] == []
     assert roomy["decisions"] == 10 * 1800  # the 42-producer record jobs are not trained on
-    tight = im.size_plan(_timing(), _counts(100, 1200, 100, 6000, 48), 0.0, 8)
+    tight = im.size_plan(_timing(), _counts(20000, 1200, 20000, 6000, 48), 0.0, 8)  # the 12 part alone too big
     assert tight["run"] is False and tight["cuts"] == [] and tight["prereg_sha256"] == im.PREREG_SHA256
     t = _timing() | {"heldout_s_per_decision": 0.01}
     c = _counts(10, 0, 10, 0, 0)
@@ -501,3 +502,26 @@ def test_the_orderer_fidelity_and_the_flat_epoch() -> None:
         st.close()
     assert fid["slots"] == sum(1 for _, ys in rec["orderer"] for y in ys if len(y) > 1)
     assert 0.0 <= fid["top1"] <= 1.0 and fid["nll"] > 0
+
+
+def test_the_main_run_reads_12_and_names_42_pending_and_the_42_mode_needs_a_faithful_stack(tmp_path) -> None:
+    """Ruling 27: with only 12 played a stack reads `pending_42` and its `reading_12` decides whether the 42 mode
+    plays it; with no stack faithful at 12 the 42 mode does not start (exit 3)."""
+    from tokenomics.train import rb_imitation as im
+
+    rows = []
+    for stack in im.STACKS:
+        for w in range(3):
+            for arm, u in (("teacher", 100.0), (stack, 100.0 + w), (stack + im.DEF, 100.0)):
+                rows.append({"stack": stack, "arm": arm, "world": f"w{w}", "size": "12", "episode": "1",
+                             "replicate": "0", "units": str(u), "dead": "false", "r_start": "1.0", "r_end": "1.0",
+                             "consumer_fill_rate": '{"c0": 1.0}', "orders_placed": "10", "orders_full": "9",
+                             "holding_units_per_cycle": "1.0"})
+    doc = im.reading(rows, list(im.SIZES))
+    for stack in im.STACKS:
+        assert doc["stacks"][stack]["reading"] == "pending_42" and doc["stacks"][stack]["reading_12"] == im.FAITHFUL
+    for stack in im.STACKS:
+        doc["stacks"][stack]["reading_12"] = im.NOT_FAITHFUL
+    (tmp_path / "reading.json").write_text(json.dumps(doc))
+    (tmp_path / "fit.json").write_text("{}")
+    assert im.monitor42(tmp_path, [], horizon=12, workers=1, billed=0.0, size_only=True, dry_run=True) == 3

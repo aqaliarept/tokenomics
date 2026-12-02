@@ -3,9 +3,9 @@
   "fit": "4e93ef0d16f51dc6cf630897b5cdeb749e23c090913bae68fc8cae88fb73e708",
   "networks": "797b62f90851669fef8ad6109267d00c116ea5eef6ac0cb66ae117737e6c5726",
   "policies": "1e83c9ccc6a08b064b0300d212f43dea7bed4f5c3936e2abcd5f0bc1af637fa6",
-  "reading": "92577ea92ac5c4f9029c6b0944c2c5e528b1d12d483c96a8065e243eb02e4a2c",
+  "reading": "b9f3dbdd0bc34e27c8038bddbe52653202f3164dd37942deea14d5260ab2c186",
   "recording": "aa55e1f28a5782238d78ec411c64e0d9dee39bde3b59b79852ada8519ba84eaa",
-  "runner": "4964f17b4aac8e188c1dfca31ac348fdf829b9a1a5ecfeb13ba41f0ad63015e2",
+  "runner": "b457fd9006fc1f1be8a796714b35ec92ee85ea430ed96521997edfbe6ffdcee0",
   "size_rule": "bd7d07d3ed4a5ba56022a7b5b7a0cda45a6dfcb5b85b6fd48d260263c99c2e1b",
   "timing": "8c53c638c610cd4283e9c76d39f58b54437683e65565dff3c80fc848b6bbfabb"
  },
@@ -28,15 +28,20 @@
    "replicate": 0,
    "size": 12
   },
-  "monitor_reps_42": [
-   0
-  ],
+  "monitor42": {
+   "plays": "stacks whose 12 part reads faithful, on the main run's checkpoints",
+   "replicates": [
+    0
+   ],
+   "stage_share_vcpu_h": 20.0
+  },
+  "monitor_reps_42": [],
   "train_worlds_42": 0
  },
  "refrozen": {
   "first_sha256": "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d",
-  "previous_sha256": "b391fee107bab30d7ccc8ca7d5f5bccb5e1aceda357aac68b206d309c5d0afc8",
-  "reason": "ruling 25 (12-producer training, 42 monitored once, stage 1 share 18, held-out curves and the input head's fidelity) plus the director's orderer fidelity and flattening epochs, and the size model's per-class rates and fit-process base; method unchanged; no reading"
+  "previous_sha256": "cab7281ed52a3006cd5049ca481c6961f5a72f6bd5fe641220b06cdfeb89049d",
+  "reason": "rulings 25 and 27 (12-producer training; V at 12 in the main run, V at 42 the pinned second mode on the main run's checkpoints; stage 1 18 for the main run, 20 with the second mode), the held-out curves, the input and orderer heads' fidelity, flattening epochs, the size model's per-class rates and fit-process base; method unchanged; no reading"
  },
  "replicates": [
   0,

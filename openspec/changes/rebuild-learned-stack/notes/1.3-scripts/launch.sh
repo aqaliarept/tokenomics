@@ -1,5 +1,5 @@
 #!/bin/bash
-# launch.sh — RUN_TYPE=ccx23 STAGE1_BILLED=7.93 GUARD=10.07 bash launch.sh: rebuild 1.3 (imitation; ruling 25: attempt 2) on one dedicated worker: the tree pinned at HEAD with every LFS object this machine
+# launch.sh — RUN_TYPE=ccx23 STAGE1_BILLED=8.56 GUARD=11.44 bash launch.sh: rebuild 1.3 (imitation; rulings 25, 27: attempt 3) on one dedicated worker: the tree pinned at HEAD with every LFS object this machine
 # holds (EXP-0156's traces and V's list among them), the venv from the shared lock, job.sh detached; a guard deletes the
 # server by ID at stage 2's 15 vCPU-h, the watchdog pulls into EXP-0156 artifacts/attempt-2 and deletes it on job.exit.
 # scripts/suite/prelaunch.sh must pass first (a clean tree, the ledger complete at HEAD). The token is read inside.
@@ -37,7 +37,7 @@ bash scripts/setup_worker.sh $IP > setup.log 2>&1 || { echo "setup failed ($SP/s
 rm -rf "$SP/pin"
 ssh -n $SSHO root@$IP "mkdir -p /root/rb13" && scp -q $SSHO scripts/job.sh root@$IP:/root/rb13/
 ssh -n $SSHO root@$IP "setsid -f bash /root/rb13/job.sh $TYPE $(cat created) ${STAGE1_BILLED:?} > /var/log/job.log 2>&1 < /dev/null"
-setsid -f bash scripts/watchdog.sh "$ID" "$IP" /srv/research/tokenomics/runs/rb13 $ROOT/experiments/EXP-0158-rb-imitation/artifacts/attempt-2 job.exit "$(cat created)" $V $(echo "${GUARD:?} - 0.2" | bc) "$SP/watchdog.log" > /dev/null 2>&1 < /dev/null
+setsid -f bash scripts/watchdog.sh "$ID" "$IP" /srv/research/tokenomics/runs/rb13 $ROOT/experiments/EXP-0158-rb-imitation/artifacts/attempt-3 job.exit "$(cat created)" $V $(echo "${GUARD:?} - 0.2" | bc) "$SP/watchdog.log" > /dev/null 2>&1 < /dev/null
 trap - EXIT
 sleep 3; echo "launched $NAME server $ID $TYPE $IP created $(date -u -d @$(cat created) +%T)"
 ps -eo pid,args | awk -v id=$ID '$3 ~ /(guard|watchdog).sh$/ && $4==id {print $3, "pid", $1}'

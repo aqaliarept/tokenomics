@@ -61,15 +61,17 @@ FIT = {"epochs": 20, "batch": 64, "lr": 3e-3, "seed": 0, "clip": 1.0, "norm_deci
 FLOOR_SE = 3.0
 FAITHFUL, NOT_FAITHFUL = "faithful", "not_faithful"
 SIZES = (12, 42)
-STAGE_SHARE = 18.0  # ruling 25: stage 1 15 -> 18
+STAGE_SHARE = 18.0  # ruling 25: stage 1 15 -> 18; the main run's stop fits this
+STAGE_SHARE_42 = 20.0  # ruling 27: stage 1 18 -> 20, the 2 added cover only the 42 monitor mode's stop
 PLAN_TRAIN_42 = 0  # ruling 25: stage 1 trains on T's 12-producer worlds only
-PLAN_MONITOR_REPS_42 = (0,)  # ruling 25: V at 42 monitored with one replicate
+PLAN_MONITOR_REPS_42 = ()  # ruling 27: the main run monitors V at 12 only; 42 is the second mode (`monitor42`)
+MONITOR42_REPS = (0,)  # ruling 27: the second mode plays V at 42 with one replicate, on the main run's checkpoints
 HELDOUT_SIZE, HELDOUT_REPLICATE = 12, 0  # ruling 25: held-out = the teacher monitor jobs on V at 12, replicate 0
 STOP_FACTOR = 1.5
 KINDS = ("producer", "orderer", "accept")
 SETUP_S = 145
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_imitation_v1.json"
-PREREG_SHA256 = "cab7281ed52a3006cd5049ca481c6961f5a72f6bd5fe641220b06cdfeb89049d"
+PREREG_SHA256 = "23c18ace50666f151314d2861e52d770c58facb9609b686fce4139cf0c1c11ff"
 
 
 # --- worlds and envs ---
@@ -654,6 +656,13 @@ def reading(rows: Sequence[Mapping[str, Any]], sizes: Sequence[int] = SIZES) -> 
         played = all(res["sizes"][str(s)][stack].get("reading") != "not_played" for s in sizes)
         res["reading"] = (NOT_FAITHFUL if failing else FAITHFUL) if played else "undefined"
         res["failing"] = failing
+        # ruling 27: the 12 part read on its own; `faithful` needs both parts, so with 12 played and 42 not yet
+        # the stack reads `pending_42` and its 12 part decides whether the 42 mode plays it
+        f12 = [x for x in failing if x.startswith("12:")]
+        if res["sizes"].get("12", {}).get(stack, {}).get("reading") != "not_played" and "12" in res["sizes"]:
+            res["reading_12"] = NOT_FAITHFUL if f12 else FAITHFUL
+            if res["sizes"].get("42", {}).get(stack, {}).get("reading") == "not_played":
+                res["reading"] = "pending_42"
         out["stacks"][stack] = res
     return out
 
@@ -669,7 +678,7 @@ def code_fingerprints() -> dict[str, str]:
             "recording": src([make_env, _turn_view, _features, _orderer_features, _split_labels, record_job]),
             "policies": src([policies, play_job]), "fit": src([_pair_loss, losses, losses_batched, MemoryStore, RecStore, fit_store, evaluate, input_fidelity,
                         orderer_fidelity, _fit_stack, fit_stacks, fit]),
-            "reading": src([_share, reading, reported, flat_epoch]), "size_rule": src([size_plan, kind_of, counts_of]),
+            "reading": src([_share, reading, reported, flat_epoch, monitor42]), "size_rule": src([size_plan, kind_of, counts_of]),
             "timing": src([timing_run, _timing_fit, _reset_peak, _measured, _measured_record, _measured_play]),
             "runner": src([run, _run_pool, _rec_path, _save_rec, _rec_counts, _rec_problems, _heal, _write_atomic,
                              _append_row, _read])}
@@ -684,12 +693,16 @@ def code_fingerprints() -> dict[str, str]:
 # only. The method is unchanged (no subsampling, 20 epochs). b391fee107ba was that freeze; its run (EXP-0158
 # attempt 2) stopped at the size step. Frozen again after it: the director's report additions (the orderer head's
 # held-out fidelity and each head's flattening epoch) and two size-model fixes (each record class at its own measured
-# rate; a fit process at its own measured base, timed in child processes as the run's fits run). No reading.
-REFROZEN = {"previous_sha256": "b391fee107bab30d7ccc8ca7d5f5bccb5e1aceda357aac68b206d309c5d0afc8",
+# rate; a fit process at its own measured base, timed in child processes as the run's fits run). cab7281ed52a was
+# that freeze, never run. Frozen again for ruling 27: the main run monitors V at 12 only and reads `pending_42`; the 42
+# monitor is the pinned second mode (`size42` / `monitor42`: V at 42, replicate 0, the main run's checkpoints by
+# SHA-256, the stacks faithful at 12 only, its stop inside stage 1's 20). No reading.
+REFROZEN = {"previous_sha256": "cab7281ed52a3006cd5049ca481c6961f5a72f6bd5fe641220b06cdfeb89049d",
             "first_sha256": "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d",
-            "reason": "ruling 25 (12-producer training, 42 monitored once, stage 1 share 18, held-out curves and "
-                      "the input head's fidelity) plus the director's orderer fidelity and flattening epochs, and the "
-                      "size model's per-class rates and fit-process base; method unchanged; no reading"}
+            "reason": "rulings 25 and 27 (12-producer training; V at 12 in the main run, V at 42 the pinned second "
+                      "mode on the main run's checkpoints; stage 1 18 for the main run, 20 with the second mode), the "
+                      "held-out curves, the input and orderer heads' fidelity, flattening epochs, the size model's "
+                      "per-class rates and fit-process base; method unchanged; no reading"}
 
 
 def document() -> dict[str, Any]:
@@ -698,6 +711,8 @@ def document() -> dict[str, Any]:
             "horizon": HORIZON, "fit": FIT, "floor_se": FLOOR_SE, "sizes": list(SIZES),
             "stage_share_vcpu_h": STAGE_SHARE, "stop_factor": STOP_FACTOR,
             "plan": {"train_worlds_42": PLAN_TRAIN_42, "monitor_reps_42": list(PLAN_MONITOR_REPS_42),
+                     "monitor42": {"replicates": list(MONITOR42_REPS), "stage_share_vcpu_h": STAGE_SHARE_42,
+                                   "plays": "stacks whose 12 part reads faithful, on the main run's checkpoints"},
                      "heldout": {"size": HELDOUT_SIZE, "replicate": HELDOUT_REPLICATE}}, "features": g.FEATURES_V5,
             "rules": ["spend_cutoff", "by_part", "ttl 2", "producer_turns", "market_view"], "x86": True,
             "refrozen": REFROZEN, "code_fingerprints": code_fingerprints()}
@@ -1277,7 +1292,7 @@ def run(out: Path, train: Sequence[Any], valid: Sequence[Any], *, horizon: int, 
     todo = [j | {"models": models[j["stack"]]} for j in js["monitor"] if j["job_id"] not in done]
     _run_pool(play_job, todo, workers, lambda j, r: _append_row(rows_path, r | {"job_id": j["job_id"]}))
     rows = sorted(_read(rows_path), key=lambda r: r["job_id"])  # review fix 6: completion order never reaches it
-    doc = reading(rows, sorted({int(r["size"]) for r in rows})) | ({"note_dry": "dry run: not a reading"}
+    doc = reading(rows, list(SIZES)) | ({"note_dry": "dry run: not a reading"}
                                                                    if dry_run else {})
     doc["reported"] = reported(json.loads(fitj.read_text()) if fitj.exists() else {}, train_per_size)
     (out / "reading.json").write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
@@ -1302,6 +1317,63 @@ def reported(fit_info: Mapping[str, Any], train_per_size: Mapping[int, int] | No
             # decision on thinning routing decisions in a full-size fit
             "orderer_fidelity": {s: i.get("orderer_fidelity") for s, i in fit_info.items()},
             "heldout_flat_epoch": {s: flat_epoch(i.get("heldout_curve")) for s, i in fit_info.items()}}
+
+
+def monitor42(out: Path, valid: Sequence[Any], *, horizon: int, workers: int, billed: float, size_only: bool,
+              dry_run: bool) -> int:
+    """Ruling 27's second mode: V at 42, replicate 0, the in-run monitor's job path, on the main run's final
+    checkpoints (each checked against the SHA-256 fit.json records), for each stack whose 12 part reads `faithful`.
+    `size42` prices it from the main run's timing (sizes.json) and writes `sizes42.json`: it plays only when its stop,
+    1.5 x the estimate, fits stage 1's 20 less `billed`; `monitor42` plays it under that plan, appends its rows to
+    `monitor_rows.jsonl` and writes `reading.json` again (both parts). With no stack faithful at 12: exit 3, nothing
+    played (the 12 numbers go to the director; the checkpoints are kept)."""
+    from ..eval.plan_ceiling_read import CCX_TYPES
+
+    doc = json.loads((out / "reading.json").read_text())
+    fit_info = json.loads((out / "fit.json").read_text())
+    stacks = [s for s, v in doc["stacks"].items() if v.get("reading_12") == FAITHFUL]
+    if not stacks:
+        print("[rb_imitation] no stack reads faithful at 12: the 42 mode does not start")
+        return 3
+    models = {}
+    for s in stacks:
+        mp = out / f"models_{s}.pt"
+        if hashlib.sha256(mp.read_bytes()).hexdigest() != fit_info[s]["models_sha256"]:
+            raise ValueError(f"{mp.name} is not the checkpoint fit.json records")
+        models[s] = str(mp)
+    js = [j | {"models": models[j["stack"]]} for j in jobs([], [e for e in valid if e.size == 42], horizon,
+                                                          monitor_reps_42=MONITOR42_REPS)["monitor"]
+          if j["stack"] in stacks]
+    if size_only:
+        sz = json.loads((out / "sizes.json").read_text()) if (out / "sizes.json").exists() else None
+        timing = sz["timing"] if sz else json.loads((out / "timing.json").read_text())
+        price = timing["price_s"]
+        cpu = sum(price[kind_of(j, "monitor")] for j in js)
+        w = int(timing.get("load_workers") or workers or 1)
+        v = CCX_TYPES.get(str((timing.get("host") or {}).get("server_type")), w)
+        wall = max(cpu / w, max(price[kind_of(j, "monitor")] for j in js))
+        est = wall * v / 3600
+        plan = {"stacks": stacks, "jobs": len(js), "cpu_s": cpu, "wall_s": round(wall, 1), "estimate_vcpu_h": est,
+                "stop_vcpu_h": STOP_FACTOR * est, "stop_s": round(STOP_FACTOR * wall), "billed_vcpu_h": billed,
+                "run": STOP_FACTOR * est <= STAGE_SHARE_42 - billed, "prereg_sha256": PREREG_SHA256}
+        (out / "sizes42.json").write_text(json.dumps(plan, indent=1, sort_keys=True) + "\n")
+        print(json.dumps(plan))
+        return 0 if plan["run"] else 3
+    if not dry_run:
+        plan = json.loads((out / "sizes42.json").read_text())
+        if not plan.get("run") or plan.get("prereg_sha256") != PREREG_SHA256 or plan["stacks"] != stacks:
+            raise ValueError("sizes42.json does not say run for these stacks under this pre-registration")
+    rows_path = out / "monitor_rows.jsonl"
+    done = {r["job_id"] for r in _read(rows_path)}
+    _run_pool(play_job, [j for j in js if j["job_id"] not in done], workers,
+              lambda j, r: _append_row(rows_path, r | {"job_id": j["job_id"]}))
+    rows = sorted(_read(rows_path), key=lambda r: r["job_id"])
+    tps = {int(k): v for k, v in json.loads((out / "run.json").read_text())["pins"]["train_per_size"].items()}
+    new = reading(rows, list(SIZES)) | ({"note_dry": doc["note_dry"]} if "note_dry" in doc else {})
+    new["reported"] = reported(fit_info, tps)
+    (out / "reading.json").write_text(json.dumps(new, indent=1, sort_keys=True) + "\n")
+    print(json.dumps({s: v["reading"] for s, v in new["stacks"].items()}))
+    return 0
 
 
 def result_skeleton(doc: Mapping[str, Any], pins: Mapping[str, Any]) -> str:
@@ -1351,7 +1423,8 @@ def _read(path: Path) -> list[dict]:
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
-    ap.add_argument("--mode", choices=("timing", "size", "run", "recompute", "freeze"), required=True)
+    ap.add_argument("--mode", choices=("timing", "size", "run", "size42", "monitor42", "recompute", "freeze"),
+                    required=True)
     ap.add_argument("--valid", help="V's list (train.rb_worlds --mode valid), locked")
     ap.add_argument("--out-dir")
     ap.add_argument("--workers", type=int, default=1)
@@ -1374,7 +1447,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if a.mode == "recompute":
             old = json.loads((out / "reading.json").read_text())
             rows = sorted(_read(out / "monitor_rows.jsonl"), key=lambda r: r["job_id"])
-            new = reading(rows, sorted({int(r["size"]) for r in rows})) | (
+            new = reading(rows, list(SIZES)) | (
                 {"note_dry": old["note_dry"]} if "note_dry" in old else {})
             tps = {int(k): v for k, v in json.loads((out / "run.json").read_text())["pins"]["train_per_size"].items()}
             new["reported"] = reported(json.loads((out / "fit.json").read_text()) if (out / "fit.json").exists()
@@ -1409,7 +1482,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             per = {int(s): int(n) for n, s in (x.split(":") for x in a.train_worlds.split(","))}
             train = [e for e in train if e.size in per]
         if a.mode == "run":
-            reps42: Sequence[int] = REPLICATES
+            reps42: Sequence[int] = PLAN_MONITOR_REPS_42  # ruling 27: 42 is the second mode
             pins: dict[str, Any] = {"prereg_sha256": PREREG_SHA256, "source_commit": a.source_commit,
                                     "valid_sha256": hashlib.sha256(Path(a.valid).read_bytes()).hexdigest(),
                                     "host_arch": platform.machine()}
@@ -1475,6 +1548,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                                                        sort_keys=True) + "\n")
             print(json.dumps(plan))
             code = 0 if plan["run"] else 3
+            _exit(out, a.mode, code)
+            return code
+        if a.mode in ("size42", "monitor42"):
+            code = monitor42(out, valid, horizon=a.horizon, workers=a.workers, billed=a.billed_vcpu_h,
+                             size_only=a.mode == "size42", dry_run=a.dry_run)
             _exit(out, a.mode, code)
             return code
         raise ValueError(f"unknown mode {a.mode}")
