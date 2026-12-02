@@ -371,7 +371,7 @@ What one unit of a product would have needed to clear a supplier's last auction:
 _Avoid_: Reserve price, floor price, ask
 
 **Market View:**
-A producing agent's opt-in statistics of the economy it buys from (ADR-0067, `ProducerEntityView.market`, kept only by a system from `build_market_system`): its budget and receipts; per product it can order, prices at economy and supplier level with its own last, lost-on-price and accepted prices; derived demand and downstream stock per product it declares; the outcomes of its own orders by reason group and their delivery delay. It reads only its own state, state written before the producing phase and statistics of earlier cycles; an outage's reason reads `hidden`.
+A producing agent's opt-in statistics of the economy it buys from (ADR-0067, `ProducerEntityView.market`, kept only by a system from `build_market_system`): its budget and receipts; per product it can order, prices at economy and supplier level with its own last, lost-on-price and accepted prices; derived demand and downstream stock per product it declares, and the derived demand of the consumer orders placed in each of the last 14 cycles with its mean (t − 13 … t, ADR-0073); the outcomes of its own orders by reason group and their delivery delay. It reads only its own state, state written before the producing phase and statistics of earlier cycles; an outage's reason reads `hidden`.
 _Avoid_: Market data, price feed, market state
 
 **Producer Turn:**
@@ -389,7 +389,7 @@ A demand for a quantity of a product as a whole, backed by tokens. Capacity and 
 _Avoid_: Request, demand, task
 
 **Derived Demand:**
-The units of a product that the open consumer orders of the cycle take through the process sheets: for each ordered product, its unresolved quantity times the units of the product one unit of it contains along the recipe paths (ADR-0067). It is visible at every recipe level and is the economy's need, not one producer's share; the number of declaring producers and the units already downstream (held, embodied or in flight) stand beside it.
+The units of a product that the open consumer orders of the cycle take through the process sheets: for each ordered product, its unresolved quantity times the units of the product one unit of it contains along the recipe paths (ADR-0067). It is visible at every recipe level and is the economy's need, not one producer's share; the number of declaring producers and the units already downstream (held, embodied or in flight) stand beside it. Its history (ADR-0073) counts the orders **placed** in each cycle, not the open ones, so a two-cycle order counts once.
 _Avoid_: Upstream demand, forecast, requirement
 
 **Demand Drift:**

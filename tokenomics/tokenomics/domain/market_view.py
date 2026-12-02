@@ -105,15 +105,23 @@ class Outcomes:
         return sum(self.lost_by_group.values())
 
 
+DEMAND_HISTORY = 14  # rebuild-learned-stack ruling 24 (ADR-0073): cycles of placed derived demand a producer sees
+
+
 @dataclass(frozen=True)
 class DeclaredMarket:
     """Per declared product x (D2.4): units of x the cycle's open consumer orders take through the recipes, the
-    producers declaring x, the units of x already below it (held, embodied or in flight, any producer)."""
+    producers declaring x, the units of x already below it (held, embodied or in flight, any producer). ADR-0073:
+    `placed_history` = the derived demand of the consumer orders placed in each of the last DEMAND_HISTORY cycles,
+    the current one last (t - 13 ... t), zero before the episode's first cycle; `placed_mean` = its mean over the
+    cycles played, at most DEMAND_HISTORY."""
 
     product: Product
     derived_demand: int
     declarers: int
     downstream_stock: int
+    placed_history: tuple[int, ...] = ()
+    placed_mean: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -307,14 +315,24 @@ class MarketStatistics:
         self.last_accept: dict[ProducerId, int] = {}  # supplier -> last cycle it accepted any bid (its cut-off's age)
         self.derived_demand: dict[Product, int] = {}
         self.downstream_stock: dict[Product, int] = {}
+        self.placed: list[dict[Product, int]] = []  # ADR-0073: per cycle played (at most DEMAND_HISTORY), placed demand
 
     # --- the start of the cycle (D1: before any producing agent acts) ---
 
     def start_of_cycle(self, open_consumer_qty: Mapping[Product, int],
-                       holdings: Iterable[Mapping[Product, int]]) -> None:
+                       holdings: Iterable[Mapping[Product, int]],
+                       placed_consumer_qty: Mapping[Product, int] | None = None) -> None:
         """Derived demand from the open consumer quantity per product, downstream stock from every producer's
-        inventory and outstanding inbound (`holdings`), both as they stand now."""
+        inventory and outstanding inbound (`holdings`), both as they stand now. `placed_consumer_qty` (ADR-0073): the
+        consumer quantity placed in this cycle per product, already placed at its start; its derived demand joins the
+        series of the last DEMAND_HISTORY cycles."""
         content = self.structure.content
+        if placed_consumer_qty is not None:
+            placed: dict[Product, int] = {}
+            for f, q in placed_consumer_qty.items():
+                for x, n in content.get(f, {f: 1}).items():
+                    placed[x] = placed.get(x, 0) + q * n
+            self.placed = (self.placed + [placed])[-DEMAND_HISTORY:]
         demand: dict[Product, int] = {}
         for f, q in open_consumer_qty.items():
             for x, n in content.get(f, {f: 1}).items():
@@ -460,8 +478,15 @@ class MarketStatistics:
         """The view of producer `pid` in cycle `cycle` (statistics up to cycle - 1). `budget` None = not known (no
         budget exists before the asks); `cut_offs` = every producer's held cut-off price (NaN = none)."""
         st = self.structure
+        pad = [0] * (DEMAND_HISTORY - len(self.placed))
+
+        def history(x: Product) -> tuple[int, ...]:
+            return tuple(pad + [c.get(x, 0) for c in self.placed])
+
         declared = tuple(DeclaredMarket(x, self.derived_demand.get(x, 0), len(st.declarers.get(x, ())),
-                                        self.downstream_stock.get(x, 0)) for x in sorted(produces))
+                                        self.downstream_stock.get(x, 0), history(x),
+                                        (sum(c.get(x, 0) for c in self.placed) / len(self.placed)) if self.placed
+                                        else 0.0) for x in sorted(produces))
 
         def entry(s: ProducerId, g: Product) -> float | None:
             c = cut_offs.get(s, float("nan"))

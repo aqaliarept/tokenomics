@@ -65,6 +65,7 @@ MARKET_VIEW_COVERAGE: dict[str, dict[str, tuple[str, str]]] = {
         "last_accept": ("excluded", "derived: the last cycle with a bid_outcome 'accepted' row of the supplier"),
         "derived_demand": ("excluded", "derived: order_state of open consumer orders, world_config sheets"),
         "downstream_stock": ("excluded", "derived: producer_stock (inventory, inbound), world_config sheets"),
+        "placed": ("excluded", "derived: order_placed rows of consumer orders by cycle, world_config sheets (ADR-0073)"),
     },
 }
 
@@ -126,9 +127,13 @@ class MarketViewSystem(System):
         super().start_cycle()
         # D1: the start of the cycle, before any producing agent acts (another producer's command changes its inbound)
         self._market_views = {}
+        placed: dict[Product, int] = {}  # ADR-0073: the consumer orders placed this cycle (placed at its start)
+        for o in self.orders.values():
+            if o.consumer_request is not None and o.placement_cycle == self.cycle_counter:
+                placed[o.product] = placed.get(o.product, 0) + o.quantity
         self.market.start_of_cycle(
             _open_consumer_qty(self.orders),
-            [h for p in self.producing_agents.values() for h in (p.inventory, p.outstanding_inbound)])
+            [h for p in self.producing_agents.values() for h in (p.inventory, p.outstanding_inbound)], placed)
 
     def complete_cycle(self) -> CycleResult:
         if self.state != SystemState.ORDERING:

@@ -234,7 +234,7 @@ are frozen and keep their words; section 2 maps them.
 | **n80** | The number of seeds a gradient estimate needs for power 0.8. |
 | **KL-matched step** | A parameter step sized so the stepped policy differs from the base by a fixed mean KL per decision. |
 | **fork audit** | Change one decision, play both branches to the end, compare units. A **null fork** changes nothing and must give 0; a **second future** repeats both branches under resampled demand. |
-| **feature version** | The list of inputs a network reads (`v2` to `v5` in `train/m6_gnn.py`). A checkpoint plays only its own version. |
+| **feature version** | The list of inputs a network reads (`v2` to `v5` in `train/m6_gnn.py`; `v6` in `train/rb_v6.py`: `v5` plus the placed-demand history on the product rows, ADR-0073). A checkpoint plays only its own version; `rb_v6.widen_v5` carries a `v5` network over with zero weights on the new columns. |
 | **market view** | Domain Language. The producing agent's price, demand and order-fate signals (ADR-0067), read by feature version `v5`. |
 | **order slot** | The key of a producing agent's own-order signals in the market view (ADR-0067; add-producer-market-observations ruling 10): (role, product), one per input product its recipes take (role `input`, its replenishment orders) and one per investment kind it is configured for (`restoration`, `upgrade`, `inventory_expansion`). A product bought both as an input and for an investment is two order slots. Not a backlog slot or a fund-turn slot. |
 | **economy level**, **supplier level** | The two levels of the market view's signals: over all suppliers of a product (or all of an order slot's orders), and per (product or order slot, supplier). The economy level follows the order, the supplier level the bid. |
@@ -336,5 +336,6 @@ The English definitions are in CLAUDE.md, *Domain Language*. In chat with the us
 | shock, capacity hit, outage | шок, удар по мощности, простой | авария |
 | system death | смерть системы | коллапс |
 | derived demand | спрос по цепочке | прогноз |
+| placed-demand history | история размещённого спроса | прогноз, спрос по открытым заказам |
 | market view | рыночные наблюдения | — |
 | world, world space | мир, пространство миров | сценарий |
