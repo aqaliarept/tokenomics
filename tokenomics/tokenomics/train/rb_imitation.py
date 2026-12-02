@@ -69,7 +69,7 @@ STOP_FACTOR = 1.5
 KINDS = ("producer", "orderer", "accept")
 SETUP_S = 145
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_imitation_v1.json"
-PREREG_SHA256 = "b391fee107bab30d7ccc8ca7d5f5bccb5e1aceda357aac68b206d309c5d0afc8"
+PREREG_SHA256 = "cab7281ed52a3006cd5049ca481c6961f5a72f6bd5fe641220b06cdfeb89049d"
 
 
 # --- worlds and envs ---
@@ -517,6 +517,41 @@ def input_fidelity(pm: rn.RbProducerNet, store: "RecStore", producers: int = HEL
     return {k: {"decisions": n, "mae": (e / n if n else None)} for k, (n, e) in out.items()}
 
 
+def orderer_fidelity(om: rn.RbOrdererNet, store: "RecStore") -> dict[str, Any]:
+    """The orderer head on the held-out routing decisions (the director, 2026-12-02): over every slot with more than
+    one eligible producer, the share whose highest score is the teacher's highest weight (top-1) and the mean
+    cross-entropy against the teacher's weights."""
+    n = top = 0
+    nll = 0.0
+    with torch.no_grad():
+        idx = list(range(store.count("orderer")))
+        for i0 in range(0, len(idx), 256):
+            part = store.get("orderer", idx[i0:i0 + 256])
+            logits, groups, _ = rn.orderer_batch(om, [f for f, _ in part])
+            ys = [np.asarray(y, np.float64) for _, yy in part for y in yy]
+            g = groups.numpy()
+            lg = logits.numpy().astype(np.float64)
+            for gid, y in enumerate(ys):
+                if len(y) <= 1:
+                    continue
+                z = lg[g == gid]
+                logp = z - (np.log(np.exp(z - z.max()).sum()) + z.max())
+                n += 1
+                top += int(np.argmax(z) == np.argmax(y))
+                nll -= float((y * logp).sum())
+    return {"slots": n, "top1": top / n if n else None, "nll": nll / n if n else None}
+
+
+def flat_epoch(curve: Sequence[Mapping[str, float]] | None, rel: float = 0.01) -> dict[str, int | None]:
+    """Per head, the first epoch (1-based) whose held-out loss is within `rel` of the last epoch's: how early the
+    curve flattens (reported, for the epoch count of a later fit)."""
+    if not curve:
+        return {}
+    last = curve[-1]
+    return {k: next((e + 1 for e, c in enumerate(curve) if abs(c[k] - last[k]) <= rel * abs(last[k])), None)
+            for k in last}
+
+
 def _fit_stack(task: tuple) -> dict[str, Any]:
     """One stack's fit in its own process (the superviser's lever 1): single-threaded torch and the same seeds, so it
     gives what a serial fit gives; the checkpoint goes to `<path>.tmp` (moved into place by the parent). With held-out
@@ -530,6 +565,7 @@ def _fit_stack(task: tuple) -> dict[str, Any]:
         pm, om, info = fit_store(store, epochs=epochs, heldout=held)
         if held is not None:
             info["input_fidelity"] = input_fidelity(pm, held)
+            info["orderer_fidelity"] = orderer_fidelity(om, held)
     finally:
         store.close()
         if held is not None:
@@ -632,9 +668,9 @@ def code_fingerprints() -> dict[str, str]:
     return {"networks": hashlib.sha256(Path(rn.__file__).read_bytes()).hexdigest(),
             "recording": src([make_env, _turn_view, _features, _orderer_features, _split_labels, record_job]),
             "policies": src([policies, play_job]), "fit": src([_pair_loss, losses, losses_batched, MemoryStore, RecStore, fit_store, evaluate, input_fidelity,
-                        _fit_stack, fit_stacks, fit]),
-            "reading": src([_share, reading, reported]), "size_rule": src([size_plan, kind_of, counts_of]),
-            "timing": src([timing_run, _reset_peak, _measured, _measured_record, _measured_play]),
+                        orderer_fidelity, _fit_stack, fit_stacks, fit]),
+            "reading": src([_share, reading, reported, flat_epoch]), "size_rule": src([size_plan, kind_of, counts_of]),
+            "timing": src([timing_run, _timing_fit, _reset_peak, _measured, _measured_record, _measured_play]),
             "runner": src([run, _run_pool, _rec_path, _save_rec, _rec_counts, _rec_problems, _heal, _write_atomic,
                              _append_row, _read])}
 
@@ -645,12 +681,15 @@ def code_fingerprints() -> dict[str, str]:
 # EXP-0158): stage 1 trains on T's 12-producer worlds only (the 42 training floor 0) and monitors V at 12 with both
 # replicates and at 42 with one; stage 1's share 18; the teacher's monitor jobs on V at 12, replicate 0, are recorded
 # as the held-out set (per-epoch held-out loss per head; the input head's fidelity split by buy-ahead moves), reported
-# only. The method is unchanged (no subsampling, 20 epochs).
-REFROZEN = {"previous_sha256": "5b9f54a0a69a3a915df5b76edbb745b475666ce41bee0c4b6d69250937c6636b",
+# only. The method is unchanged (no subsampling, 20 epochs). b391fee107ba was that freeze; its run (EXP-0158
+# attempt 2) stopped at the size step. Frozen again after it: the director's report additions (the orderer head's
+# held-out fidelity and each head's flattening epoch) and two size-model fixes (each record class at its own measured
+# rate; a fit process at its own measured base, timed in child processes as the run's fits run). No reading.
+REFROZEN = {"previous_sha256": "b391fee107bab30d7ccc8ca7d5f5bccb5e1aceda357aac68b206d309c5d0afc8",
             "first_sha256": "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d",
-            "reason": "ruling 25: 12-producer training only, 42 monitored with one replicate (a transfer reading), "
-                      "stage 1 share 18, held-out curves and the input head's fidelity reported; method unchanged; "
-                      "no reading"}
+            "reason": "ruling 25 (12-producer training, 42 monitored once, stage 1 share 18, held-out curves and "
+                      "the input head's fidelity) plus the director's orderer fidelity and flattening epochs, and the "
+                      "size model's per-class rates and fit-process base; method unchanged; no reading"}
 
 
 def document() -> dict[str, Any]:
@@ -775,11 +814,21 @@ def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Any], billed: floa
     held_dec = sum(per_job.get(c.replace("monitor/", "record/"), 0) * n / len(REPLICATES)
                    for c, n in counts["jobs"].items() if c.startswith(f"monitor/{HELDOUT_SIZE}/") and c.endswith("/teacher"))
 
-    def fit_seconds(n42: int) -> float:  # both stacks' serial seconds: every epoch's compute and reads, the stride reads,
-        # and every epoch's held-out evaluation
-        return (decisions(n42) * FIT["epochs"] * (timing["fit_s_per_decision_epoch"] + timing["load_s_per_decision"])
-                + len(STACKS) * picked(n42) * timing["load_s_per_decision"]
-                + held_dec * FIT["epochs"] * timing.get("heldout_s_per_decision", 0.0))
+    by_class = timing.get("fit_by_class", {})
+
+    def rate(c: str, k: str) -> float:  # a record class's measured seconds per decision, else the blend
+        blend = {"compute_s_per_decision_epoch": "fit_s_per_decision_epoch"}.get(k, k)
+        return by_class.get(c, {}).get(k, timing.get(blend, 0.0))
+
+    def fit_seconds(n42: int) -> float:  # both stacks' serial seconds: every epoch's compute and reads per record class,
+        # the stride reads, and every epoch's held-out evaluation (priced as its family's 12-producer record class)
+        train = sum(per_job[c] * n * (n42 / n42_all if c.split("/")[1] == "42" else 1.0) * FIT["epochs"]
+                    * (rate(c, "compute_s_per_decision_epoch") + rate(c, "load_s_per_decision"))
+                    for c, n in counts["jobs"].items() if c.startswith("record/"))
+        held = sum(per_job.get(c.replace("monitor/", "record/"), 0) * n / len(REPLICATES) * FIT["epochs"]
+                   * rate(c.replace("monitor/", "record/"), "heldout_s_per_decision")
+                   for c, n in counts["jobs"].items() if c.startswith(f"monitor/{HELDOUT_SIZE}/") and c.endswith("/teacher"))
+        return train + len(STACKS) * picked(n42) * timing["load_s_per_decision"] + held
 
     largest_job = max((per_job[c] for c, n in counts["jobs"].items() if n and c.startswith("record/")), default=0)
 
@@ -789,7 +838,7 @@ def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Any], billed: floa
         mon = sum(price[k] * n * (mon42 if k.split("/")[1] == "42" else 1.0)
                   for k, n in counts["jobs"].items() if k.startswith("monitor/"))
         fit_s = fit_seconds(n42)
-        one = mem["base_mb"] + mb_per * picked(n42)  # one fit process: its normalisers' samples at their peak
+        one = mem.get("fit_base_mb", mem["base_mb"]) + mb_per * picked(n42)  # one fit process at its stride's peak
         record_peak = mem["base_mb"] + mb_per * largest_job
         lrec = max((price[k] for k, n in counts["jobs"].items() if n and k.startswith("record/")), default=0.0)
         lmon = max((price[k] for k, n in counts["jobs"].items() if n and k.startswith("monitor/")), default=0.0)
@@ -828,7 +877,7 @@ def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Any], billed: floa
     return {"train_worlds_42": n42, "monitor_reps_42": list(PLAN_MONITOR_REPS_42) if mon42 < 1 else list(REPLICATES),
             "cuts": cuts, "heldout_decisions": round(held_dec),
             "decisions": round(decisions(n42)),
-            "fit_process_mb": round(mem["base_mb"] + mb_per * picked(n42), 1),
+            "fit_process_mb": round(mem.get("fit_base_mb", mem["base_mb"]) + mb_per * picked(n42), 1),
             "record_parent_mb": round(mem["base_mb"] + mb_per * largest_job, 1), "fit_s": round(fit_seconds(n42), 1),
             "cpu_s": cpu, "type": t, "vcpu": _T[t] if held else None, "workers": w, "max_vcpu": max_vcpu,
             "wall_s": round(wall, 1) if held else None, "estimate_vcpu_h": e if held else None,
@@ -965,6 +1014,43 @@ def _measured_play(job: dict) -> dict:
     return _measured(play_job, job)
 
 
+def _timing_fit(task: tuple) -> dict[str, Any]:
+    """One record class of one stack, fitted for one epoch in its own process: warmed first (torch's lazy setup,
+    untimed), then one epoch's reads (every decision once, random order), the epoch's fit and a held-out pass timed;
+    the process's base and peak memory. The 12-producer `ws_loaded` class keeps its networks for the monitor's timing."""
+    from ..eval.plan_ceiling_read import _Meter
+
+    stack, cls, path, mpath = task
+    torch.set_num_threads(1)
+    st = RecStore([Path(path)])
+    try:
+        warm = {k: st.get(k, range(min(64, st.count(k)))) for k in KINDS}
+        fit_store(MemoryStore(warm), epochs=1)
+        del warm
+        _reset_peak()
+        base = _Meter._status("VmRSS:") / 1024
+        n = sum(st.count(k) for k in KINDS)
+        rng = np.random.default_rng(0)
+        t1 = time.perf_counter()
+        for k in KINDS:
+            st.get(k, rng.permutation(st.count(k)))
+        read = time.perf_counter() - t1
+        t1 = time.perf_counter()
+        pm, om, info = fit_store(st, epochs=1)
+        compute = max(0.0, time.perf_counter() - t1 - read * (1 + info["norm_picked"] / max(1, n)))
+        t1 = time.perf_counter()
+        evaluate(pm, om, st)
+        held = time.perf_counter() - t1
+        peak = _Meter._status("VmHWM:") / 1024
+        if mpath:
+            Path(mpath).parent.mkdir(parents=True, exist_ok=True)
+            save_models(Path(mpath), pm, om)
+    finally:
+        st.close()
+    return {"stack": stack, "class": cls, "n": n, "read_s": read, "compute_s": compute, "held_s": held,
+            "base_mb": base, "peak_mb": peak, "picked": info["norm_picked"]}
+
+
 def timing_run(train: Sequence[Any], valid: Sequence[Any], horizon: int, workers: int, out: Path) -> dict[str, Any]:
     """Ruling 20's timing for stage 1, under the run's load. Record: one T world per family x size (its first
     episode), both stacks' teachers; then one fit epoch per stack on those samples (parent, serial; seconds per
@@ -1020,6 +1106,7 @@ def timing_run(train: Sequence[Any], valid: Sequence[Any], horizon: int, workers
 
     from ..eval.plan_ceiling_read import _Meter
 
+    parent_base = _Meter._status("VmRSS:") / 1024  # the parent before any record result reaches it
     price: dict[str, float] = {}
     rss: dict[str, float] = {}
     measures: dict[str, list[dict]] = {}
@@ -1043,38 +1130,37 @@ def timing_run(train: Sequence[Any], valid: Sequence[Any], horizon: int, workers
             per_job[kind] = n_j
             per_kind[kind] = {k: len(res["result"][k]) for k in KINDS}
         del res
-    fit_s, load_s, held_s, dec, tmodels, picked = 0.0, 0.0, 0.0, 0, {}, 0
-    warm = min((_rec_path(out, j) for j in rec_jobs), key=lambda p: p.with_suffix(".dec").stat().st_size)
-    st = RecStore([warm])  # torch's lazy setup, untimed
-    fit_store(st, epochs=1)
-    st.close()
-    _reset_peak()
-    base_rss = _Meter._status("VmRSS:") / 1024
-    m = _Meter()
-    for stack in STACKS:
-        st = RecStore([_rec_path(out, j) for j in rec_jobs if j["stack"] == stack])
-        n = sum(st.count(k) for k in KINDS)
-        rng = np.random.default_rng(0)
-        t1 = time.perf_counter()
-        for k in KINDS:  # every decision once, in a random order: the reads of one epoch
-            st.get(k, rng.permutation(st.count(k)))
-        read = time.perf_counter() - t1
-        load_s += read
-        t1 = time.perf_counter()
-        pm, om, info = fit_store(st, epochs=1)
-        fit_s += time.perf_counter() - t1 - read * (1 + info["norm_picked"] / max(1, n))
-        t1 = time.perf_counter()
-        evaluate(pm, om, st)  # one held-out pass's cost per decision (forward and reads; ruling 25)
-        held_s += time.perf_counter() - t1
-        st.close()
-        dec += n
-        picked = max(picked, info["norm_picked"])
-        mp = out / "local" / f"timing_models_{stack}.pt"
-        mp.parent.mkdir(parents=True, exist_ok=True)
-        save_models(mp, pm, om)
-        tmodels[stack] = str(mp)
-    fit_rss = m.done()["peak_rss_mb"]
-    n_t = max(1, dec)
+    # the fits, each record class of each stack in its own process as the run's fits run (a fresh process's base,
+    # its peak at the normalisers' stride; compute, reads and the held-out pass per decision, per class)
+    tasks, tmodels = [], {}
+    for j in rec_jobs:
+        mp = out / "local" / f"timing_models_{j['stack']}.pt"
+        keep = j["size"] == 12 and j["entry"]["family"] == "ws_loaded"  # the monitor timing plays these networks
+        tasks.append((j["stack"], kind_of(j, "record"), str(_rec_path(out, j)), str(mp) if keep else None))
+        if keep:
+            tmodels[j["stack"]] = str(mp)
+    if workers <= 1:
+        fits = [_timing_fit(t) for t in tasks]
+    else:
+        with ProcessPoolExecutor(min(workers, len(tasks)), mp_context=get_context("spawn"), max_tasks_per_child=1) as ex:
+            fits = list(ex.map(_timing_fit, tasks))
+    by_class: dict[str, dict[str, float]] = {}
+    for f in fits:
+        c = by_class.setdefault(f["class"], {"n": 0, "compute": 0.0, "read": 0.0, "held": 0.0})
+        c["n"] += f["n"]
+        c["compute"] += f["compute_s"]
+        c["read"] += f["read_s"]
+        c["held"] += f["held_s"]
+    fit_by_class = {k: {"compute_s_per_decision_epoch": v["compute"] / max(1, v["n"]),
+                        "load_s_per_decision": v["read"] / max(1, v["n"]),
+                        "heldout_s_per_decision": v["held"] / max(1, v["n"]), "decisions": v["n"]}
+                    for k, v in sorted(by_class.items())}
+    n_t = max(1, sum(f["n"] for f in fits))
+    fit_s, load_s, held_s = (sum(f[k] for f in fits) for k in ("compute_s", "read_s", "held_s"))
+    picked = max(f["picked"] for f in fits)
+    fit_base = max(f["base_mb"] for f in fits)
+    mb_per = max((f["peak_mb"] - f["base_mb"]) / max(1, f["picked"]) for f in fits)
+    fit_rss = max(f["peak_mb"] for f in fits)
     split = next(iter(STACKS))
     mon_jobs = []
     for e in first(valid):
@@ -1093,11 +1179,11 @@ def timing_run(train: Sequence[Any], valid: Sequence[Any], horizon: int, workers
             # the batched fit by random access (option (a)): one epoch's reads timed alone (every decision once in a
             # random order); compute per decision-epoch = the epoch's fit less those reads and the stride's
             "load_s_per_decision": load_s / n_t, "fit_s_per_decision_epoch": max(0.0, fit_s) / n_t,
-            "heldout_s_per_decision": held_s / n_t,
+            "heldout_s_per_decision": held_s / n_t, "fit_by_class": fit_by_class,
             "decisions_per_job": dict(sorted(per_job.items())), "decisions_per_job_kind": dict(sorted(per_kind.items())),
             "timing_decisions": n_t,
-            "memory": {"base_mb": round(base_rss, 1), "norm_picked": picked,
-                       "mb_per_decision": max(0.0, fit_rss - base_rss) / max(1, picked)},
+            "memory": {"base_mb": round(parent_base, 1), "fit_base_mb": round(fit_base, 1), "norm_picked": picked,
+                       "mb_per_decision": max(0.0, mb_per)},
             "longest_s": max(price.values(), default=0.0), "load_workers": workers, "load_measured": workers > 1,
             "horizon": horizon, "host": host_facts()}
 
@@ -1211,7 +1297,11 @@ def reported(fit_info: Mapping[str, Any], train_per_size: Mapping[int, int] | No
             "note_42": None if trained_42 else
             "transfer reading: the networks saw no 42-producer world (ruling 25); the rule is unchanged",
             "curves": {s: {"train": i.get("curve"), "heldout": i.get("heldout_curve")} for s, i in fit_info.items()},
-            "input_fidelity": {s: i.get("input_fidelity") for s, i in fit_info.items()}}
+            "input_fidelity": {s: i.get("input_fidelity") for s, i in fit_info.items()},
+            # the director (2026-12-02): the orderer head's curve and fidelity beside the others', for a later
+            # decision on thinning routing decisions in a full-size fit
+            "orderer_fidelity": {s: i.get("orderer_fidelity") for s, i in fit_info.items()},
+            "heldout_flat_epoch": {s: flat_epoch(i.get("heldout_curve")) for s, i in fit_info.items()}}
 
 
 def result_skeleton(doc: Mapping[str, Any], pins: Mapping[str, Any]) -> str:

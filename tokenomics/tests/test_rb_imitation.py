@@ -455,6 +455,49 @@ def test_the_heldout_teacher_rows_and_records_and_the_reported_section(tmp_path)
     fid = im.input_fidelity(b[0], held, 12)
     assert set(fid) == {"moved", "unchanged"} and fid["moved"]["decisions"] + fid["unchanged"]["decisions"] > 0
     held.close()
-    rep = im.reported({"s": {"curve": [1], "heldout_curve": [2], "input_fidelity": fid}}, {12: 1, 42: 0})
+    rep = im.reported({"s": {"curve": [{"gates": 1.0}], "heldout_curve": [{"gates": 2.0}], "input_fidelity": fid}},
+                      {12: 1, 42: 0})
     assert rep["deciding"] is False and "transfer reading" in rep["note_42"]
     assert im.reported({}, None)["note_42"] is None
+
+
+def test_the_size_rule_prices_each_record_class_at_its_own_rate_and_the_fit_process_at_its_own_base() -> None:
+    """Per-class compute, reads and held-out rates when the timing has them (a 12-only plan is not priced at a rate
+    blended with 42-producer records); a fit process starts from its own measured base, not the parent's."""
+    from tokenomics.train import rb_imitation as im
+
+    t = _timing(fit=20.0)  # blend: 1 s per decision-epoch
+    c = _counts(10, 0, 10, 0, 0)
+    blended = im.size_plan(t, c, 0.0)
+    t2 = t | {"fit_by_class": {"record/12/ws_loaded/teacher": {"compute_s_per_decision_epoch": 0.25,
+                                                                 "load_s_per_decision": 0.0,
+                                                                 "heldout_s_per_decision": 0.0}}}
+    per = im.size_plan(t2, c, 0.0)
+    assert per["fit_s"] == pytest.approx(blended["fit_s"] / 4)
+    t3 = t | {"memory": t["memory"] | {"fit_base_mb": 100.0}}
+    assert im.size_plan(t3, c, 0.0)["fit_process_mb"] == pytest.approx(100.0 + 0.003 * 7000)
+
+
+def test_the_orderer_fidelity_and_the_flat_epoch() -> None:
+    """The director's report: the orderer head's top-1 agreement and cross-entropy on held-out routing decisions;
+    per head the first epoch within 1% of the last."""
+    import torch
+
+    from tokenomics.train import rb_imitation as im
+
+    assert im.flat_epoch([{"a": 10.0, "b": 5.0}, {"a": 2.01, "b": 4.0}, {"a": 2.0, "b": 3.0}]) == {"a": 2, "b": 3}
+    assert im.flat_epoch(None) == {}
+    import tempfile
+    from pathlib import Path
+
+    rec = _tiny_samples(6)
+    with tempfile.TemporaryDirectory() as d:
+        job = {"job_id": "rb_imit_split|teacher|w|1|0", "stack": "rb_imit_split"}
+        im._save_rec(Path(d), job, {"job": job["job_id"], **{k: rec[k] for k in im.KINDS}}, "heldout")
+        st = im.RecStore([im._rec_path(Path(d), job, "heldout")])
+        torch.manual_seed(0)
+        om = im.rn.RbOrdererNet()
+        fid = im.orderer_fidelity(om, st)
+        st.close()
+    assert fid["slots"] == sum(1 for _, ys in rec["orderer"] for y in ys if len(y) > 1)
+    assert 0.0 <= fid["top1"] <= 1.0 and fid["nll"] > 0
