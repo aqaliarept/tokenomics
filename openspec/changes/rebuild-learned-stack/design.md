@@ -513,3 +513,25 @@ proposed (CLAUDE.md, "Root cause before next strategy").
     - **A licence is not a promise of budget.** `teacher_ahead` says the teacher beats R; the share of the
       ceiling's room and the margin counts say whether a student of it could pass the gate. The director decides
       stage 3b's launch with both in view and records the reason.
+27. **Stage 1's 42-producer transfer monitor becomes a pinned second mode after the main run** (2026-12-02).
+    - **Finding** (EXP-0158 attempt 2, `artifacts/attempt-2/imit/sizes.json`, re-added by the director from the
+      counts and prices): estimate 10.48 billed (stop 15.73) against 9.48 left; CPU 26,073 s = the fit 11,089 +
+      the 42 monitor 9,284 (one replicate) + the 12 monitor 4,091 + the records 1,609. The wall is 9,436 s because
+      the fit is two processes on four vCPU: two vCPU idle for 5,544 s (3.1 billed).
+    - **Ruling: the superviser's call stands.** The main run trains on T's 12-producer worlds and monitors V at 12
+      (both replicates). The 42 monitor (V at 42, replicate 0) is a second mode of the same pre-registration,
+      pinned before the main run starts: its sample, its job path (the in-run monitor's), the checkpoints it plays
+      (the main run's final ones, by the SHA-256 the main run records) and the reading's rule at 42, unchanged.
+      The main run's record reads the 12 part and names the 42 part as not yet played; `faithful` is written only
+      when both parts exist; `recompute` covers both.
+    - **When the second mode plays.** Each stack whose 12 part reads `faithful` is played at 42; the rule is
+      written before any play. With no stack faithful at 12 it does not start: the 12 numbers come to the
+      director first (the checkpoints are kept, so it can be played later). It may run on the main run's worker
+      right after the main run when its stop fits what is left.
+    - **The size model.** The fit's rate for 12-producer records is measured in the timing step on 12-producer
+      records alone, never taken from an offline ratio; the parent's memory is counted once.
+    - **Idle vCPU during the fit** may play jobs that need no checkpoint (the reference's monitor rows). The
+      fit's thread count stays 1 as timed and as checked against the loop. The superviser's choice; it does not
+      hold the launch.
+    - **Budget.** Stage 1's allowance goes from 18 to 20 (reserve 27.127 → 25.127). The main run's stop fits
+      what is left under 18 (9.44 less the next timing); the 2 added cover only the second mode's stop.
