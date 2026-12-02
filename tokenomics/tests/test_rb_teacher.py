@@ -216,3 +216,23 @@ def test_the_swap_table_flags_a_planner_decision_that_loses_under_equal_buying()
     doc = gr.swap_read(_grid_rows(units), ref)
     assert [(x["buying"], x["decision"], x["other_fixed"]) for x in doc["losing"]] == [("K", "routing", "R")]
     assert doc["K|R|R_equals_R_makeable_split"] == {"n": 3, "equal": 3}
+
+
+def test_the_hard_subset_keeps_worlds_where_the_member_that_sets_r_rejects_enough() -> None:
+    """`--t-subset hard:<rate>`: a world is kept when the reference member with the larger units there rejects at
+    least `rate` of consumer orders; the choice reads the kept worlds only."""
+    from tokenomics.eval import rb_teacher_grid as gr
+
+    rows = []
+    for w, (ms, mw) in {"w0": ((100.0, 0.20), (90.0, 0.01)), "w1": ((100.0, 0.01), (120.0, 0.02)),
+                        "w2": ((50.0, 0.30), (60.0, 0.25))}.items():
+        for arm, (u, rej) in (("ref:makeable_split", ms), ("ref:mww_keyed", mw)):
+            rows.append({"job_id": f"{arm}|{w}|1", "arm": arm, "world": w, "episode": 1, "units": u,
+                         "consumer_rejection_rate": rej, "dead": False, "held": 1.0})
+    assert gr.kept_worlds(rows, "all") == ["w0", "w1", "w2"]
+    assert gr.kept_worlds(rows, "hard:0.05") == ["w0", "w2"]
+    arm = gr.combo_arm("mean", 5, 0.5)
+    rows += [{"job_id": f"{arm}|{w}|1", "arm": arm, "world": w, "episode": 1, "units": 10.0, "dead": False,
+              "held": 1.0} for w in ("w0", "w2")]
+    doc = gr.choice(rows, "hard:0.05")
+    assert doc["kept_worlds"] == ["w0", "w2"] and doc["world_episodes"] == 2 and doc["chosen"] == arm

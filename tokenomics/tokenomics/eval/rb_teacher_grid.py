@@ -13,7 +13,10 @@ Three modes, each on T worlds only (`train.rb_worlds.train_list`), never V or th
   `makeable_split` rows.
 - `timing`: at 42 producers, two T world-episodes, the chosen combination as `forecast`, `kbuy` and `future`, plus
   `visible` and the reference; seconds per episode for 3.2's size rule.
-`recompute` rebuilds `choice.json` / `swap.json` / `timing.json` from the rows (MATCH 0 / MISMATCH 2). Rows are
+The T worlds read are a pinned parameter (`--t-subset`, recorded in each mode's `spec.json`): `all` (every
+12-producer T world), `family:<name>`, `list:<path>` (a JSON list of world ids, pinned by its sha256), or
+`hard:<rate>` (R is played on every 12-producer T world first; the combinations and the swap cells then play only the
+worlds where the reference member that sets R rejects at least that share of consumer orders). `recompute` rebuilds `choice.json` / `swap.json` / `timing.json` from the rows (MATCH 0 / MISMATCH 2). Rows are
 written as jobs complete, 12 producers first; a rerun on the same `--out-dir` plays only the missing jobs. Every mode
 writes `<mode>.exit` last.
 """
@@ -21,6 +24,7 @@ writes `<mode>.exit` last.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -120,15 +124,33 @@ def _by_we(rows: Sequence[Mapping[str, Any]], arm: str, key: str = "units") -> d
     return {f"{r['world']}|{r['episode']}": float(r[key] or 0.0) for r in rows if r["arm"] == arm}
 
 
-def choice(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    """notes/3.1.md R4's rule, from the grid's rows."""
+def kept_worlds(rows: Sequence[Mapping[str, Any]], subset: str) -> list[str]:
+    """The T worlds the readings use under `subset`, from the reference rows (every subset plays R on its worlds;
+    `hard:<rate>` keeps a world when the member that sets R there rejects at least `rate` of consumer orders)."""
+    worlds = sorted({r["world"] for r in rows if r["arm"].startswith("ref:")})
+    if not subset.startswith("hard:"):
+        return worlds
+    rate = float(subset.split(":", 1)[1])
+    out = []
+    for w in worlds:
+        refs = [r for r in rows if r["world"] == w and r["arm"].startswith("ref:")]
+        top = max(refs, key=lambda r: (float(r["units"]), r["arm"]))
+        if float(top.get("consumer_rejection_rate") or 0.0) >= rate:
+            out.append(w)
+    return out
+
+
+def choice(rows: Sequence[Mapping[str, Any]], subset: str = "all") -> dict[str, Any]:
+    """notes/3.1.md R4's rule, from the grid's rows, on the worlds `subset` keeps."""
+    kept = set(kept_worlds(rows, subset))
+    rows = [r for r in rows if r["world"] in kept]
     refs = [_by_we(rows, f"ref:{o}") for o in REFS]
     r = {k: max(x[k] for x in refs if k in x) for k in set().union(*refs)}
     arms = [combo_arm(*c) for c in GRID]
     mean = {a: (sum(v.values()) / len(v) if (v := _by_we(rows, a)) else None) for a in arms}
     played = [a for a in arms if mean[a] is not None]
     if not played:
-        return {"format": FORMAT + "-choice", "chosen": None, "table": {}}
+        return {"format": FORMAT + "-choice", "chosen": None, "table": {}, "subset": subset, "kept_worlds": sorted(kept)}
     best = max(played, key=lambda a: (mean[a], -arms.index(a)))
     table = {}
     for a in arms:
@@ -146,7 +168,8 @@ def choice(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     chosen = min((a for a in played if table[a]["ties_best"]), key=simplicity)
     return {"format": FORMAT + "-choice", "rule": "highest mean units; within 3 SE of it (paired) ties; among ties "
             "mean < periodic, then H 5 < 8, then w 0.5 < 0.9", "best": best, "chosen": chosen,
-            "R_mean": sum(r.values()) / len(r) if r else None, "world_episodes": len(r), "table": table}
+            "R_mean": sum(r.values()) / len(r) if r else None, "world_episodes": len(r), "table": table,
+            "subset": subset, "kept_worlds": sorted(kept)}
 
 
 def swap_read(rows: Sequence[Mapping[str, Any]], ref_rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -189,23 +212,40 @@ def timing_read(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 # --- jobs and the runner ---
 
 
-def t_worlds(size: int, n: int | None) -> list[Any]:
+def t_worlds(size: int, n: int | None, subset: str = "all") -> list[Any]:
+    """The T worlds of a size; `family:` and `list:` subsets filter here (`hard:` filters on R's rows, `kept_worlds`)."""
     from ..train import rb_worlds as rw
 
     es = [e for e in rw.train_list() if e.size == size]
+    if subset.startswith("family:"):
+        es = [e for e in es if e.family == subset.split(":", 1)[1]]
+    elif subset.startswith("list:"):
+        ids = set(json.loads(Path(subset.split(":", 1)[1]).read_text()))
+        es = [e for e in es if e.id in ids]
+    elif subset != "all" and not subset.startswith("hard:"):
+        raise ValueError(f"unknown --t-subset {subset!r}")
     return es[:n] if n else es
 
 
-def jobs_for(mode: str, out: Path, n: int | None, horizon: int, n42: int) -> list[dict]:
+def jobs_for(mode: str, out: Path, n: int | None, horizon: int, n42: int, subset: str = "all",
+             refs_only: bool = False) -> list[dict]:
     if mode == "grid":
-        es = t_worlds(12, n)
-        return [_job(e, horizon, f"ref:{o}") for e in es for o in REFS] + \
-            [_job(e, horizon, combo_arm(*c)) for e in es for c in GRID]
-    ch = json.loads((out / "grid" / "choice.json").read_text())["chosen"]
+        es = t_worlds(12, n, subset)
+        js = [_job(e, horizon, f"ref:{o}") for e in es for o in REFS]
+        if refs_only:
+            return js
+        if subset.startswith("hard:"):
+            keep = set(kept_worlds(_read_sorted(out / "grid" / "rows.jsonl"), subset))
+            es = [e for e in es if e.id in keep]
+        return js + [_job(e, horizon, combo_arm(*c)) for e in es for c in GRID]
+    doc = json.loads((out / "grid" / "choice.json").read_text())
+    ch = doc["chosen"]
     if ch is None:
         raise ValueError("the grid chose nothing")
     if mode == "swap":
-        return [_job(e, horizon, "swap|" + "|".join(c), ch) for e in t_worlds(12, n) for c in CELLS]
+        keep = set(doc["kept_worlds"])
+        return [_job(e, horizon, "swap|" + "|".join(c), ch) for e in t_worlds(12, n) if e.id in keep  # the grid's
+                for c in CELLS]
     seen: dict[str, Any] = {}
     for e in t_worlds(42, None):
         seen.setdefault(e.family, e)
@@ -242,7 +282,7 @@ def _read_sorted(path: Path) -> list[dict]:
 def _derive(mode: str, out: Path) -> dict[str, Any]:
     rows = _read_sorted(out / mode / "rows.jsonl")
     if mode == "grid":
-        return choice(rows)
+        return choice(rows, json.loads((out / "grid" / "spec.json").read_text())["t_subset"])
     if mode == "swap":
         return swap_read(rows, _read_sorted(out / "grid" / "rows.jsonl"))
     return timing_read(rows)
@@ -271,6 +311,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--worlds", type=int, help="dry run: the first n 12-producer T worlds")
     ap.add_argument("--horizon", type=int, default=HORIZON)
     ap.add_argument("--worlds-42", type=int, default=2)
+    ap.add_argument("--t-subset", default="all", help="all | family:<name> | list:<path> | hard:<rate> (pinned)")
     a = ap.parse_args(argv)
     out = Path(a.out_dir)
     try:
@@ -296,7 +337,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         d.mkdir(parents=True, exist_ok=True)
         spec = {"format": FORMAT, "mode": a.mode, "dry_run": a.dry_run, "source_commit": a.source_commit,
                 "horizon": a.horizon, "worlds": a.worlds, "worlds_42": a.worlds_42, "grid": [list(c) for c in GRID],
-                "gamma": GAMMA, "refs": list(REFS), "floor_se": FLOOR_SE, "host_arch": platform.machine()}
+                "gamma": GAMMA, "refs": list(REFS), "floor_se": FLOOR_SE, "host_arch": platform.machine(),
+                "t_subset": a.t_subset, "t_subset_list_sha256": (hashlib.sha256(Path(a.t_subset[5:]).read_bytes())
+                                                                 .hexdigest() if a.t_subset.startswith("list:") else None)}
         sp = d / "spec.json"
         if sp.exists():
             old = json.loads(sp.read_text())
@@ -304,7 +347,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise ValueError(f"{d} holds a run with other pins; refusing to resume")
         else:
             sp.write_text(json.dumps(spec | {"workers": workers}, indent=1, sort_keys=True) + "\n")
-        js = jobs_for(a.mode, out, a.worlds, a.horizon, a.worlds_42)
+        if a.mode == "grid" and a.t_subset.startswith("hard:"):  # R on every world first: it decides the subset
+            _run(jobs_for(a.mode, out, a.worlds, a.horizon, a.worlds_42, a.t_subset, refs_only=True), workers,
+                 d / "rows.jsonl")
+        js = jobs_for(a.mode, out, a.worlds, a.horizon, a.worlds_42, a.t_subset)
         _run(js, workers, d / "rows.jsonl")
         rows = _read_sorted(d / "rows.jsonl")
         missing = sorted({j["job_id"] for j in js} - {r["job_id"] for r in rows})
