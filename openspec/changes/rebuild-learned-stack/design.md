@@ -450,3 +450,10 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       on the saved traces, as the implementer proposed (base = C_all with every kind fixed at its realised
       completions; restoration, upgrade, inventory expansion freed one at a time; the interaction remainder),
       after the 3.2 form.
+    - **T-hard as launched (2026-12-02, the same day; replaces the `r10` import above, not its purpose):**
+      T-hard = the `ws_loaded` 12-producer worlds of T on whose first episode the reference R (`k5_rf5x` ×
+      `makeable_split`) rejects at least 10% of the consumer orders (`T_SUBSET = hard:0.10`, as the T-run driver
+      measures it: one member's play instead of three members on three seeds). The count rule stands: at least
+      12 worlds decide the grid; with fewer in T as listed the run stops after its hardness pass and reports the
+      count, and T's stream is continued (to 16 found or 192 further candidates; fewer than 8: stop) before any
+      grid is chosen. The threshold is fixed here, before any forecast planner has played a T-hard world.
