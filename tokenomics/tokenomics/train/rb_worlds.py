@@ -26,6 +26,7 @@ Dry run: --dry-run --horizon 12 --sizes 12 --scale 8 (targets divided; a dry sel
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import sys
@@ -199,6 +200,44 @@ def _older_tiers() -> dict[int, str]:
 
 
 # --- T ---
+
+TRAIN_EXTENSION_SOURCE = "rb_train_extension"  # ruling 24: the T-hard extension's candidate pool, reserved as T
+EXTENSION_MAX = 192  # ruling 24: at most 192 further candidates
+
+
+def extension_draws() -> list[tuple[str, Draw]]:
+    """Ruling 24's T-hard extension, in play order: T's `ws_loaded` 12-producer streams continued beyond T's own draws
+    (the in-band draws after T's 32 calm and 16 shocked), two calm to one shocked, the first EXTENSION_MAX. Fixed by
+    the code alone, so the whole pool is reserved whatever the extension keeps."""
+    return list(_extension_draws())
+
+
+@functools.lru_cache(maxsize=1)
+def _extension_draws() -> tuple[tuple[str, Draw], ...]:
+    c_n, s_n = T_COUNTS[12]["ws_loaded"]
+    calm = [d for d in draws(TRAIN_ATLAS, "ws_loaded", 12, CALM) if d.candidate is not None][c_n:]
+    shocked = [d for d in draws(TRAIN_ATLAS, "ws_loaded", 12, SHOCKED) if d.candidate is not None][s_n:]
+    out: list[tuple[str, Draw]] = []
+    while (calm or shocked) and len(out) < EXTENSION_MAX:
+        for _ in range(2):
+            if calm and len(out) < EXTENSION_MAX:
+                out.append((CALM, calm.pop(0)))
+        if shocked and len(out) < EXTENSION_MAX:
+            out.append((SHOCKED, shocked.pop(0)))
+    return tuple(out)
+
+
+def extension_reserved_seeds() -> set[int]:
+    """Source `rb_train_extension` (newest tier): every extension candidate's world seed and its `rb-train` episode
+    seeds, kept or not (hashes of the draw's id; no world is built)."""
+    from ..eval.world_space import episode_seeds
+
+    out: set[int] = set()
+    for regime, d in extension_draws():
+        out.add(d.seed)
+        out.update(episode_seeds(world_id("t", "ws_loaded", 12, regime, d.index), EPISODES, TRAIN_STAGE))
+    return out
+
 
 
 def train_list(counts: Mapping[int, Mapping[str, tuple[int, int]]] = T_COUNTS,

@@ -50,6 +50,9 @@ REFS = ("makeable_split", "mww_keyed")
 HARD_MEMBER = "ref:makeable_split"  # ruling 24's addition: hardness = k5_rf5x x makeable_split's rejection rate
 HARD_MIN = 12  # at least this many T-hard worlds decide the grid; fewer: exit 4, no grid, no fallback
 TOO_FEW_HARD = 4
+HARD_WANT = 16  # ruling 24: the extension stops at 16 T-hard worlds found (T's and its own) or EXTENSION_MAX played
+EXT_BATCH = 4  # extension candidates per wave at least (wall time only; decisions read in draw order)
+EXT_FILE, EXT_LOCK = "extension.json", "extension_lock.json"
 FLOOR_SE = 3.0
 CELLS = [(b, r, a) for b in "PK" for r in "PR" for a in "PR"]
 
@@ -224,6 +227,118 @@ def timing_read(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 # --- jobs and the runner ---
 
 
+# --- the T-hard extension (ruling 24, the superviser's step of 2026-12-02) ---
+
+
+def extend(out: Path, *, workers: int, horizon: int, rate: float, found_in_t: int, max_extra: int, want: int,
+           log: Any = print) -> list[Any]:
+    """T's `ws_loaded` 12-producer streams continued (`rb_worlds.extension_draws`: beyond T's draws, two calm to one
+    shocked): each candidate's first `rb-train` episode played by k5_rf5x x makeable_split, kept at `rate` consumer
+    rejection or more, in waves, decisions read in draw order, until `want` T-hard worlds are found (T's `found_in_t`
+    and the kept candidates) or `max_extra` candidates are played. Every candidate is checked against the reserved
+    union (all sources but its own pool's) before anything plays. The kept worlds join T in the locked
+    `extension.json`; `train_list` is unchanged (1.3's T is pinned)."""
+    from ..train import rb_worlds as rw
+    from ..train.order_es_worlds import every_reserved_seeds
+
+    d = out / "extension"
+    d.mkdir(parents=True, exist_ok=True)
+    pool = rw.extension_draws()[:max_extra]
+    entries = {rw.world_id("t", "ws_loaded", 12, r, x.index): rw.entry(rw.TRAIN_ATLAS, "ws_loaded", 12, r, x)
+               for r, x in pool}
+    reserved = {sd: src for src, seeds in every_reserved_seeds().items() if src != rw.TRAIN_EXTENSION_SOURCE
+                for sd in seeds}
+    for e in entries.values():
+        rw._check(e, reserved, "T-hard extension candidate")
+    order = list(entries)
+    rows_path = d / "rows.jsonl"
+
+    def decided() -> dict[str, float]:
+        return {r["world"]: float(r.get("consumer_rejection_rate") or 0.0) for r in _read_sorted(rows_path)
+                if r["arm"] == HARD_MEMBER}
+
+    while True:
+        dec = decided()
+        prefix = []
+        for w in order:
+            if w not in dec:
+                break
+            prefix.append(w)
+        found = found_in_t + sum(dec[w] >= rate for w in prefix)
+        if found >= want or len(prefix) >= len(order):
+            break
+        todo = [w for w in order[len(prefix):] if w not in dec][:max(EXT_BATCH, 2 * (want - found))]
+        log(f"[rb_teacher_grid] T-hard extension wave: {len(todo)} candidates ({found} found)")
+        _run([_job(entries[w], horizon, HARD_MEMBER) for w in todo], workers, rows_path)
+    used, n = [], found_in_t
+    for w in prefix:
+        if n >= want:
+            break
+        used.append(w)
+        n += dec[w] >= rate
+    kept = [w for w in used if dec[w] >= rate]
+    doc = {"format": FORMAT + "-extension", "rate": rate, "member": HARD_MEMBER, "found_in_t": found_in_t,
+           "want": want, "max_extra": max_extra, "order": "2 calm : 1 shocked, draw order beyond T's draws",
+           "played": [{"world": w, "rejection_rate": dec[w]} for w in order if w in dec], "used": used, "kept": kept,
+           "entries": [entries[w].to_dict() | {"fund_mechanism": entries[w].fund_mechanism,
+                                               "partial_delivery": entries[w].partial_delivery} for w in kept]}
+    text = (json.dumps(doc, indent=1, sort_keys=True) + "\n").encode()
+    digest = hashlib.sha256(text).hexdigest()
+    lock = d / EXT_LOCK
+    if lock.exists():
+        if json.loads(lock.read_text())["sha256"] != digest:
+            raise ValueError(f"{lock} locks another extension; refusing to overwrite")
+    else:
+        (d / EXT_FILE).write_bytes(text)
+        lock.write_text(json.dumps({"sha256": digest, "locked_at": datetime.now(timezone.utc).isoformat()}) + "\n")
+    log(f"[rb_teacher_grid] T-hard extension {digest[:12]}: {len(kept)} kept of {len(used)} used "
+        f"({len(doc['played'])} played)")
+    return [_entry_of(e) for e in doc["entries"]]
+
+
+def _entry_of(d: Mapping[str, Any]) -> Any:
+    from dataclasses import replace
+
+    from .registry import WorldEntry
+
+    return replace(WorldEntry.from_dict(d), fund_mechanism=d.get("fund_mechanism"),
+                   partial_delivery=d.get("partial_delivery"))
+
+
+def extension_worlds(out: Path) -> list[Any]:
+    """The locked extension's kept worlds (none when the run has no extension)."""
+    p, lock = out / "extension" / EXT_FILE, out / "extension" / EXT_LOCK
+    if not p.exists():
+        return []
+    if not lock.exists() or hashlib.sha256(p.read_bytes()).hexdigest() != json.loads(lock.read_text())["sha256"]:
+        raise ValueError(f"{p} is not the locked extension")
+    return [_entry_of(e) for e in json.loads(p.read_text())["entries"]]
+
+
+def extension_problems(out: Path) -> list[str]:
+    """Recompute's re-check: the lock, each decision against its row, and the kept list read in draw order."""
+    p = out / "extension" / EXT_FILE
+    if not p.exists():
+        return []
+    try:
+        extension_worlds(out)
+    except ValueError as exc:
+        return [str(exc)]
+    doc = json.loads(p.read_text())
+    rows = {r["world"]: float(r.get("consumer_rejection_rate") or 0.0)
+            for r in _read_sorted(out / "extension" / "rows.jsonl") if r["arm"] == HARD_MEMBER}
+    bad = [f"{x['world']}: recorded {x['rejection_rate']}, row {rows.get(x['world'])}" for x in doc["played"]
+           if rows.get(x["world"]) != x["rejection_rate"]]
+    n, want_kept = doc["found_in_t"], []
+    for w in doc["used"]:
+        if rows.get(w, 0.0) >= doc["rate"]:
+            want_kept.append(w)
+        n += rows.get(w, 0.0) >= doc["rate"]
+    if want_kept != doc["kept"]:
+        bad.append("the kept list is not the decisions in draw order")
+    return bad
+
+
 def t_worlds(size: int, n: int | None, subset: str = "all") -> list[Any]:
     """The T worlds of a size; `family:` and `list:` subsets filter here (`hard:` filters on R's rows, `kept_worlds`)."""
     from ..train import rb_worlds as rw
@@ -242,7 +357,7 @@ def t_worlds(size: int, n: int | None, subset: str = "all") -> list[Any]:
 def jobs_for(mode: str, out: Path, n: int | None, horizon: int, n42: int, subset: str = "all",
              refs_only: bool = False) -> list[dict]:
     if mode == "grid":
-        es = t_worlds(12, n, subset)
+        es = t_worlds(12, n, subset) + extension_worlds(out)  # the extension's kept worlds join T (ruling 24)
         js = [_job(e, horizon, f"ref:{o}") for e in es for o in REFS]
         if refs_only:
             return js
@@ -254,7 +369,8 @@ def jobs_for(mode: str, out: Path, n: int | None, horizon: int, n42: int, subset
         raise ValueError("the grid chose nothing")
     if mode == "swap":
         keep = set(doc["kept_worlds"])
-        return [_job(e, horizon, "swap|" + "|".join(c), ch) for e in t_worlds(12, n) if e.id in keep  # the grid's
+        return [_job(e, horizon, "swap|" + "|".join(c), ch) for e in t_worlds(12, n) + extension_worlds(out)
+                if e.id in keep  # the grid's
                 for c in CELLS]
     seen: dict[str, Any] = {}
     for e in t_worlds(42, None):
@@ -350,11 +466,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--worlds-42", type=int, default=2)
     ap.add_argument("--t-subset", default="all", help="all | family:<name> | list:<path> | hard:<rate> (pinned)")
     ap.add_argument("--hard-min", type=int, default=HARD_MIN, help="dry run: the T-hard count gate (real: 12)")
+    ap.add_argument("--extend", action="store_true", help="below the gate, the T-hard extension (ruling 24)")
+    ap.add_argument("--ext-max", type=int, default=None, help="dry run: extension candidates at most (real: 192)")
+    ap.add_argument("--ext-want", type=int, default=HARD_WANT, help="dry run: T-hard worlds wanted (real: 16)")
     a = ap.parse_args(argv)
     out = Path(a.out_dir)
     try:
         if a.mode == "recompute":
             code = 0
+            ep = extension_problems(out)
+            if ep:
+                print(f"[rb_teacher_grid] extension: {ep}")
+                code = 2
             for mode, name in READ_NAME.items():
                 p = out / mode / name
                 if p.exists():
@@ -374,14 +497,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                               a.horizon != HORIZON or platform.machine() not in ("x86_64", "AMD64") or
                               a.worlds_42 != 2):
             raise ValueError("a real run needs a 40-hex --source-commit, an x86 host and no filter")
-        if not a.dry_run and a.hard_min != HARD_MIN:
-            raise ValueError(f"a real run gates T-hard at {HARD_MIN} worlds")
+        if not a.dry_run and (a.hard_min != HARD_MIN or a.ext_max is not None or a.ext_want != HARD_WANT):
+            raise ValueError(f"a real run gates T-hard at {HARD_MIN} worlds and extends to {HARD_WANT} / 192")
         workers = a.workers or len(os.sched_getaffinity(0))
         d = out / a.mode
         d.mkdir(parents=True, exist_ok=True)
         spec = {"format": FORMAT, "mode": a.mode, "dry_run": a.dry_run, "source_commit": a.source_commit,
                 "horizon": a.horizon, "worlds": a.worlds, "worlds_42": a.worlds_42, "grid": [list(c) for c in GRID],
                 "gamma": GAMMA, "refs": list(REFS), "floor_se": FLOOR_SE, "host_arch": platform.machine(),
+                "extend": a.extend, "ext_max": a.ext_max, "ext_want": a.ext_want,
                 "t_subset": a.t_subset, "t_subset_list_sha256": (hashlib.sha256(Path(a.t_subset[5:]).read_bytes())
                                                                  .hexdigest() if a.t_subset.startswith("list:") else None)}
         sp = d / "spec.json"
@@ -396,9 +520,19 @@ def main(argv: Sequence[str] | None = None) -> int:
                  d / "rows.jsonl")
             rows = _read_sorted(d / "rows.jsonl")
             kept = kept_worlds(rows, a.t_subset)
+            if len(kept) < a.hard_min and a.extend:  # ruling 24: continue T's streams before any grid
+                from ..train import rb_worlds as rw
+
+                extend(out, workers=workers, horizon=a.horizon, rate=float(a.t_subset.split(":", 1)[1]),
+                       found_in_t=len(kept), max_extra=a.ext_max or rw.EXTENSION_MAX, want=a.ext_want)
+                _run(jobs_for(a.mode, out, a.worlds, a.horizon, a.worlds_42, a.t_subset, refs_only=True), workers,
+                     d / "rows.jsonl")  # R on the kept extension worlds too
+                rows = _read_sorted(d / "rows.jsonl")
+                kept = kept_worlds(rows, a.t_subset)
             rej = {r["world"]: r.get("consumer_rejection_rate") for r in rows if r["arm"] == HARD_MEMBER}
             (d / "hardness.json").write_text(json.dumps({
                 "format": FORMAT + "-hardness", "subset": a.t_subset, "member": HARD_MEMBER, "gate": a.hard_min,
+                "extension": [e.id for e in extension_worlds(out)],
                 "t_hard": kept, "count": len(kept), "rejection_rate": rej}, indent=1, sort_keys=True) + "\n")
             print(f"[rb_teacher_grid] T-hard ({a.t_subset}): {len(kept)} worlds (gate {a.hard_min})")
             if len(kept) < a.hard_min:  # ruling 24's addition: no grid on fewer, no fallback to all of T

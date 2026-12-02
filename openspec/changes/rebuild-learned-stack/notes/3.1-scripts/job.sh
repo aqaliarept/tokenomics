@@ -22,11 +22,13 @@ SUITE_SERVER_TYPE=$TYPE bash scripts/suite/worker_check.sh $W > $RDIR/worker_che
 stamp CHECK_END
 cd $W/tokenomics
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 SERVER_TYPE=$TYPE
-P=(../.venv/bin/python -u -m tokenomics.eval.rb_teacher_grid --out-dir $O --source-commit $C --workers $N --t-subset $SUBSET)
+P=(../.venv/bin/python -u -m tokenomics.eval.rb_teacher_grid --out-dir $O --source-commit $C --workers $N --t-subset $SUBSET --extend)
 # stops: CPU-s estimates / N workers, x 1.5 (VM seconds per episode, notes/3.1.md R5): grid 7,400 (R + 8 combinations
 # on every 12-producer T world); swap 4,600 (8 cells on T-hard, at most every ws_loaded world); timing 2,600 with a
 # 400 s longest job
-GSTOP=$(python3 -c "print(int(1.5 * max(7400 / $N, 60)))"); SSTOP=$(python3 -c "print(int(1.5 * max(4600 / $N, 60)))")
+# grid includes ruling 24's extension: at most 192 candidates x ~6.7 s (k5_rf5x x makeable_split, first episode) and
+# up to 11 extension worlds x (R + 8 combinations) ~87 s: 7,400 + 1,290 + 960 = 9,650
+GSTOP=$(python3 -c "print(int(1.5 * max(9650 / $N, 60)))"); SSTOP=$(python3 -c "print(int(1.5 * max(4600 / $N, 60)))")
 TSTOP=$(python3 -c "print(int(1.5 * max(2600 / $N, 400)))")
 for ph in grid:$GSTOP:6 swap:$SSTOP:7 timing:$TSTOP:8; do
   IFS=: read m s code <<< "$ph"

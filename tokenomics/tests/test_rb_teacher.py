@@ -340,3 +340,47 @@ def test_the_grid_stops_below_twelve_t_hard_worlds(tmp_path, monkeypatch: pytest
     assert played and all(a.startswith("ref:") for a in played)
     assert json.loads((tmp_path / "grid.exit").read_text())["exit_code"] == gr.TOO_FEW_HARD
 
+
+
+def test_the_extension_pool_is_beyond_t_two_calm_to_one_shocked_and_reserved() -> None:
+    """Ruling 24: the extension continues T's ws_loaded 12 streams beyond T's draws, two calm to one shocked, 192 at
+    most; the whole pool is reserved in the newest tier (`rb_train_extension`), disjoint from every other source,
+    and T's own list is unchanged."""
+    from tokenomics.train import order_es_worlds as ow
+    from tokenomics.train import rb_worlds as rw
+
+    ext = rw.extension_draws()
+    assert len(ext) == rw.EXTENSION_MAX and [r for r, _ in ext[:6]] == [rw.CALM, rw.CALM, rw.SHOCKED] * 2
+    t = [e for e in rw.train_list() if e.size == 12 and e.family == "ws_loaded"]
+    ids = {rw.world_id("t", "ws_loaded", 12, r, d.index) for r, d in ext}
+    assert not ids & {e.id for e in t} and len(t) == 48
+    src = ow.post_v29_reserved_seeds()
+    pool = src[rw.TRAIN_EXTENSION_SOURCE]
+    assert pool == rw.extension_reserved_seeds()
+    assert not pool & set().union(*[v for k, v in ow.every_reserved_seeds().items() if k != rw.TRAIN_EXTENSION_SOURCE])
+
+
+def test_the_extension_reads_its_decisions_in_draw_order_and_locks_them(tmp_path, monkeypatch) -> None:
+    """Waves of k5_rf5x x makeable_split first episodes; the kept worlds are those at the rate or more among the
+    candidates used, in draw order, up to the wanted count; locked; recompute re-checks them."""
+    from tokenomics.eval import rb_teacher_grid as gr
+    from tokenomics.train import rb_worlds as rw
+
+    ext = rw.extension_draws()[:8]
+    rate = {rw.world_id("t", "ws_loaded", 12, r, d.index): v
+            for (r, d), v in zip(ext, (0.05, 0.2, 0.3, 0.01, 0.4, 0.5, 0.6, 0.7))}
+
+    def fake(job: dict) -> dict:
+        return {"job_id": job["job_id"], "arm": job["arm"], "world": job["world"], "size": 12, "family": "ws_loaded",
+                "regime": job["regime"], "episode": job["episode"], "units": 1.0, "dead": False, "held": 0.0,
+                "consumer_rejection_rate": rate[job["world"]], "seconds": 0.0}
+
+    monkeypatch.setattr(gr, "play", fake)
+    kept = gr.extend(tmp_path, workers=1, horizon=6, rate=0.10, found_in_t=1, max_extra=8, want=4, log=lambda s: None)
+    names = list(rate)
+    assert [e.id for e in kept] == [names[1], names[2], names[4]]  # 1 from T + 3 = 4 wanted
+    doc = json.loads((tmp_path / "extension" / gr.EXT_FILE).read_text())
+    assert doc["used"] == names[:5] and gr.extension_problems(tmp_path) == []
+    assert [e.id for e in gr.extension_worlds(tmp_path)] == [e.id for e in kept]
+    (tmp_path / "extension" / gr.EXT_FILE).write_text("{}")
+    assert gr.extension_problems(tmp_path)
