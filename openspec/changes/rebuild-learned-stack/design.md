@@ -600,3 +600,35 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       teacher read's licence does (ruling 26), and T-hard is the set the choice is made on. If the planner
       changes after (A) to (C), the grid is replayed on T-hard and the rule applied again; `choice.json` is
       pinned only then.
+30. **The planner schedules investments at the earliest feasible cycle; the grid is replayed on the fixed planner**
+    (2026-12-02).
+    - **Cause, diagnosed** (check (A) of ruling 29: the traced `calm-082` episode, every row equal to its grid
+      row; and the swap rows per world): the program takes `k5_rf5x`'s investment orders as fixed work but
+      places that work in the last cycle of the order's lifetime, and the accept turn declines an investment
+      bid until the cycle the plan names. `k5_rf5x` opens no new restoration while one is open, so a producer
+      restores once in three cycles while degradation runs every cycle. On `calm-082` all 16 investment bids
+      are declined at cycle 1 (R accepts 11), 15 are accepted at cycle 3, the capacity ratio is 0.27 at cycle 90
+      against R's 0.68; every order was funded, so the fund turn is not involved. The same deferral without
+      rejection fits the lower r_end under P|P|P on 12 of 16 T-hard worlds (capped ratio about 0.89) while
+      P|R|R and P|P|R keep R's capacity. The teacher as built bought part of its unit edge with capacity.
+    - **Ruling: the fix, with no weight and no new setting.** Investment work is fixed at the earliest cycle its
+      supplier's capacity allows, restoration before upgrade before inventory expansion, ahead of the consumer
+      and input work the program then plans around it; the accept turn accepts an investment bid in that cycle,
+      which is the placement cycle whenever capacity allows. Proof before any worker: the `calm-082` trace
+      (restoration accepted at placement where capacity allows, the capacity ratio per cycle beside R's), a
+      test of an investment order with room at placement, and the reference rows unchanged.
+    - **Then, one worker run on T (stage 3):** the grid on every T world with the choice on T-hard by the
+      amended tie rule; the swap on T-hard; `rb_teacher_future` at H 5 and H 8 on T-hard (check (B)'s second
+      half). The extension is locked and not replayed; the 42 timing is not repeated. Check (C)'s table is
+      remade on these rows: per world the r_end ratio to R and the mean of capped ratios beside 0.95. No
+      estimate to the director unless the stop is above 6 vCPU-h.
+    - **A requirement recorded for stage 3b, not built now:** the planner's accept turn declines every bid it
+      did not plan (P|R|P 7 of 16 dead, K|R|P 15 of 16). In DAgger the teacher labels the student's states, and
+      a student whose routing departs from the plan would get "decline" on every such bid. Before 3b the accept
+      turn must handle bids off the plan (planned bids first, then the default auction's order on the capacity
+      left), shown neutral on the teacher read's rows, where no bid is off the plan. One change at a time: the
+      replayed grid measures the investment fix alone.
+    - **General lesson for the program:** work that is fixed within a window and has no value for being early
+      is scheduled at the window's end. The review of the fix lists every such window in the program
+      (investment kinds, input deliveries, reservations) and says for each why late is harmless or what was
+      changed.
