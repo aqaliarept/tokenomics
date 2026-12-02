@@ -490,3 +490,26 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       cannot be the stage that clears a margin: its allowance goes from 40 to 15 (the signal check and one pilot).
       The 25 freed join the unassigned reserve (5.127 → 30.127). Stage 1's allowance goes from 15 to 18 (reserve
       27.127): this run's stop must fit 18 − 7.93 = 10.07. Stages 2, 3 and 5 are unchanged; RB stays 150.
+26. **The teacher read's form (notes/3.2.md) is approved with four additions** (2026-12-02). Sample, arms, the
+    neutrality check against EXP-0156's rows, the size rule and the cut order stand as written.
+    - **Both 12-producer cells decide, with the world as the unit** (the panel's 4 worlds, each the mean of its 3
+      episodes). A clustered error over the 12 world-episodes would be the same number in other words, so it is
+      not used. The standard rule stays: `teacher_ahead` in a cell when d > 3 SE over worlds and deaths are not
+      worse.
+    - **A secondary rule for the thin shocked cell, stated before any play.** With 4 worlds the 3 SE rule needs a
+      consistent effect and can read `teacher_level` on a real one. If the calm cell reads `teacher_ahead` and the
+      shocked cell `teacher_level`, stage 3b is licensed only when the teacher is ahead of R on each of the 4
+      panel worlds and on at least 10 of the 12 world-episodes, with deaths not worse. The read's label stays
+      `teacher_level`; the record says the licence came from this rule. In every other case anything but
+      `teacher_ahead` stops stage 3 as D8.3 says.
+    - **On the panel the teacher is also set against the gate's hindsight baseline.** Its world-episodes are the
+      ones EXP-0154 played with the whole roster, so per world-episode the roster's best replicate-mean units are
+      known: reported are the teacher's ratio to it and the count of worlds at 1.10 or above (R is at or below
+      that baseline, so the ratio to R flatters).
+    - **The gate's guards, as the gate would read them:** per 12-producer cell the teacher's run-down ratio,
+      worst-fill ratio and full-order ratio against R's member (ADR-0072's and R8's forms), each beside its margin
+      0.95. Reported; a teacher that takes units by running capacity down or by starving a consumer is named
+      before a student copies it.
+    - **A licence is not a promise of budget.** `teacher_ahead` says the teacher beats R; the share of the
+      ceiling's room and the margin counts say whether a student of it could pass the gate. The director decides
+      stage 3b's launch with both in view and records the reason.
