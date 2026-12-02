@@ -2597,7 +2597,9 @@ declined; the first cycle the planner departs from R. Across worlds, the end-of-
 member beside the units difference.
 - EXP-0159, `calm-082` episode 547602183: the planner declines 16 of 16 investment bids at cycle 1 (R accepts 11),
   accepts 15 of them at cycle 3; every investment order is funded; capacity ratio 0.77 → 0.27 by cycle 90 against
-  R's 0.58–0.69. On T-hard 7 of the 11 worlds where `mean|8|0.5` is ahead end with a lower capacity ratio than R's
+  R's 0.58–0.69. Of the restoration bids the accept turn declines, the plan schedules the work later for 620 of 642
+  (`mean|5|0.5`; `mean|8|0.5` 649 of 653), every cycle from cycle 1; "never" declines are few (22 / 4), on 7 / 4
+  cycles, mostly in the last 15 cycles. So the restorations are deferred, not refused. On T-hard 7 of the 11 worlds where `mean|8|0.5` is ahead end with a lower capacity ratio than R's
   member.
 
 **Outcome branches.**
