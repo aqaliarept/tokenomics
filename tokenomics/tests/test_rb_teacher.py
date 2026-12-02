@@ -414,3 +414,27 @@ def test_the_ceiling_read_splits_the_distance_and_checks_the_replayed_member() -
     assert cell["by_h"]["8"]["future_minus_teacher"] == pytest.approx(0.06)
     rows[0] = rows[0] | {"units": 101.0}
     assert gr.ceiling_read(rows, grid, {"chosen": gr.combo_arm("mean", 8, 0.5)})["neutral"] is False
+
+
+def test_investment_work_is_fixed_at_the_earliest_cycle_its_supplier_allows() -> None:
+    """Ruling 30: an investment order with room at placement is worked then (restoration, then upgrade, then inventory
+    expansion, before anything else is planned); an order the placement cycle cannot hold moves to the next cycle that
+    can; a product with inputs is left to the program."""
+    from types import SimpleNamespace as NS
+
+    from tokenomics.eval import rb_teacher as rt
+
+    def agent(cap: int, sheets: dict) -> NS:
+        return NS(capacities={"c": cap}, produces=set(sheets), sheets=sheets, degradation_for=lambda ct: 0,
+                  reserved_capacity=lambda: {})
+
+    primal = NS(require={"c": 3}, inputs={})
+    system = NS(producing_agents={"s0": agent(4, {"r": primal}), "s1": agent(0, {"r": primal}),
+                                  "s2": agent(9, {"comp": NS(require={"c": 1}, inputs={"r": 1})})})
+    invs = [("up", "upgrade", "r", 1, 1, 3), ("rest", "restoration", "r", 1, 1, 3),
+            ("late", "inventory_expansion", "r", 1, 2, 3), ("comp", "restoration", "comp", 1, 1, 3)]
+    fixed = rt.fix_investments(system, 1, [1, 2, 3], invs)
+    assert fixed["rest"] == ("s0", 1)  # restoration first: room at placement on s0 (s1 has none)
+    assert fixed["up"] == ("s0", 2)  # s0's 4 units at cycle 1 hold one order of 3: the upgrade moves to cycle 2
+    assert fixed["late"] == ("s0", 3)  # placed at 2, cycle 2 taken by the upgrade: the next cycle that holds it
+    assert "comp" not in fixed  # a product with inputs is left to the program

@@ -21,8 +21,11 @@ Arms (`Teacher(mode=...)`):
   of the next H cycles (shocks still unknown).
 
 The program in every arm:
-- it maximises the consumer units delivered within their windows (investment orders, which the `k5_rf5x` gates place,
-  first: fixed work, ruling 18), with small penalties on lateness and on input bought;
+- it maximises the consumer units delivered within their windows, with small penalties on lateness and on input bought;
+- investment orders (the `k5_rf5x` gates', ruling 18) are fixed work at the earliest cycle their supplier's capacity
+  allows, restoration then upgrade then inventory expansion, before the program plans the rest around them (ruling
+  30, `fix_investments`): the program does not model the capacity an investment brings, so nothing in it values an
+  investment done early, and left free it put them at the window's end (DIAGNOSTICS 52);
 - new input orders are asks (`buy`), made by a supplier in the ask's window and usable by the buyer the cycle after;
   the domain's inventory rule holds them (at t: the buyer's headroom; later: held + inbound + asked <= limit);
 - the actions: the producer turn's input quantities from the plan's asks of cycle t and the gates from `k5_rf5x`;
@@ -43,6 +46,7 @@ import numpy as np
 from ..env.spaces import ACTION_LOGIT_BOUND as B
 
 GATES_FROM = "entity_planner_buyahead_k5_rf5_ex"  # `k5_rf5x`'s gates (ruling 18)
+INVESTMENT_ORDER = ("restoration", "upgrade", "inventory_expansion")  # ruling 30: fixed in this order
 UNPLANNED_ROUTER = "makeable_split"  # routes the orders the program never saw (the gates' asks of the cycle)
 SOLVER = "highs"
 W_INVESTMENT = 10.0  # an investment unit before any consumer unit: the gates' orders are fixed work (notes/3.1.md §2)
@@ -95,6 +99,48 @@ class _Lp:
         r = len(self.eq_rhs)
         self.eq += [(r, c, v) for c, v in terms if v]
         self.eq_rhs.append(rhs)
+
+
+def fix_investments(system: Any, t: int, taus: Sequence[int], invs: Sequence[tuple[str, str, str, int, int, int]]
+                    ) -> dict[str, tuple[str, int]]:
+    """Ruling 30: each investment order's work at the earliest cycle its supplier's capacity allows. `invs` = (order
+    id, kind, product, quantity, first cycle, last cycle); taken restoration, then upgrade, then inventory expansion,
+    then by first cycle and id; for each, the first (cycle, maker) in cycle then maker-id order whose remaining capacity
+    of every type holds the whole order (the program's capacity row: capacity less degradation to that cycle, less the
+    reserved capacity at t, less the investment work fixed before it). A product with inputs is left to the program
+    (none of the rebuild's worlds has one); an order no cycle holds is left to the program too."""
+    P = system.producing_agents
+    rem: dict[tuple[str, str, int], float] = {}
+    for m, p in P.items():
+        reserved = p.reserved_capacity()
+        for tau in taus:
+            for ctype, cap in p.capacities.items():
+                rem[(m, ctype, tau)] = (max(0.0, cap - (tau - t) * p.degradation_for(ctype))
+                                        - (reserved.get(ctype, 0) if tau == t else 0))
+    out: dict[str, tuple[str, int]] = {}
+    for oid, kind, x, q, first, last in sorted(invs, key=lambda o: (INVESTMENT_ORDER.index(o[1]), o[4], o[0])):
+        makers = _makers(system, x)
+        if any(P[m].sheets[x].inputs for m in makers):
+            continue
+        done = False
+        for tau in taus:
+            if tau < first or tau > last:
+                continue
+            for m in makers:
+                need = {ct: q * v for ct, v in P[m].sheets[x].require.items() if v}
+                if all(rem.get((m, ct, tau), 0.0) >= v for ct, v in need.items()):
+                    for ct, v in need.items():
+                        rem[(m, ct, tau)] -= v
+                    out[oid] = (m, tau)
+                    done = True
+                    break
+            if done:
+                break
+    return out
+
+
+def _investment_kind(order: Any) -> str:
+    return order.investment_request.type.name.lower()
 
 
 def _makers(system: Any, product: str) -> list[str]:
@@ -209,11 +255,15 @@ def build_plan(system: Any, horizon: int | None = None, gate_orders: Sequence[Ga
         buyer: str | None
         first: int = t
         weight: float | None = None
+        inv: str | None = None  # the investment kind (ruling 30)
 
-    opens = [_Open(o.id, o.product, t + o.remaining_ttl(), o.kind(), o.unresolved_quantity(), _buyer(o)) for o in orders]
-    opens += [_Open(g.id, g.product, t + ttl, "investment", 1, g.buyer) for g in gate_orders]
+    opens = [_Open(o.id, o.product, t + o.remaining_ttl(), o.kind(), o.unresolved_quantity(), _buyer(o),
+                   inv=_investment_kind(o) if o.kind() == "investment" else None) for o in orders]
+    opens += [_Open(g.id, g.product, t + ttl, "investment", 1, g.buyer, inv=g.id.rsplit(":", 1)[1]) for g in gate_orders]
     opens += [_Open(f"fc:{x}:{c}", x, c + ttl, "forecast", q, None, c, w_forecast * gamma ** (c - t - 1))
               for (x, c), q in sorted((demand or {}).items()) if c > t]
+    fixed_inv = fix_investments(system, t, taus, [(o.id, o.inv, o.product, o.q, o.first, o.last)
+                                                  for o in opens if o.kind == "investment" and o.inv is not None])
     for o in opens:
         last = o.last
         kind = o.kind
@@ -224,13 +274,17 @@ def build_plan(system: Any, horizon: int | None = None, gate_orders: Sequence[Ga
             for tau in taus:
                 if tau > last or tau < o.first:
                     continue
+                if o.id in fixed_inv and fixed_inv[o.id] != (m, tau):  # ruling 30: only its fixed cycle and maker
+                    continue
                 c = lp.col(-(weight - EPS_LATE * (tau - o.first)) if weight else EPS_LATE * (tau - t))
                 work[(o.id, m, tau)] = c
                 cols.append(c)
                 prod_terms.setdefault((m, o.product, tau), []).append((c, 1.0))
                 if kind == "replenishment":
                     arrivals.setdefault((o.buyer, o.product, tau), []).append((c, 1.0))
-        if cols:
+        if cols and o.id in fixed_inv:
+            lp.equal([(c, 1.0) for c in cols], float(o.q))
+        elif cols:
             lp.le([(c, 1.0) for c in cols], float(o.q))
     # asks: buy[b, i, s, tau] placed now, made by s at tau, usable by b at tau+1 (only inputs of products b makes);
     # with a forecast also later asks fbuy[b, i, s, a, tau] placed at a (planned, never placed by this cycle's actions)
