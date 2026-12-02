@@ -1,0 +1,329 @@
+"""The forecast planner's T-world runs before the 3.2 form (rebuild-learned-stack task 3.1, ruling 23; notes/3.1.md R4-R6).
+
+Three modes, each on T worlds only (`train.rb_worlds.train_list`), never V or the panel:
+- `grid`: the 8 combinations of notes/3.1.md R4 (rule x H x w, gamma 0.9) and the reference R (`k5_rf5x` x
+  `makeable_split` and x MWWk, the larger per world-episode) on every 12-producer T world, first episode, replicate 0,
+  horizon 100. The choice (`choice.json`): the highest mean delivered units; a combination within 3 SE of it (paired per
+  world-episode) ties, and among ties the simplest wins (`mean` before `periodic`, then H 5 before 8, then w 0.5
+  before 0.9).
+- `swap`: the swap table (ruling 23, the second loss) with the chosen combination on the same world-episodes: buying
+  (planner P / reference K) x routing (P / reference R) x accept (P / R). Reference buying with the planner's routing
+  plays `kbuy` (the reference's asks fixed in the program). `swap.json` reports each planner decision against the
+  reference's under equal buying, paired per world-episode, flagged beyond 3 SE; the cell K|R|R must equal R's
+  `makeable_split` rows.
+- `timing`: at 42 producers, two T world-episodes, the chosen combination as `forecast`, `kbuy` and `future`, plus
+  `visible` and the reference; seconds per episode for 3.2's size rule.
+`recompute` rebuilds `choice.json` / `swap.json` / `timing.json` from the rows (MATCH 0 / MISMATCH 2). Rows are
+written as jobs complete, 12 producers first; a rerun on the same `--out-dir` plays only the missing jobs. Every mode
+writes `<mode>.exit` last.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import platform
+import sys
+import time
+import traceback
+from collections.abc import Mapping, Sequence
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+FORMAT = "rb-teacher-grid-v1"
+HORIZON = 100
+GAMMA = 0.9
+GRID = [(rule, h, w) for rule in ("mean", "periodic") for h in (5, 8) for w in (0.5, 0.9)]  # notes/3.1.md R4
+REFS = ("makeable_split", "mww_keyed")
+FLOOR_SE = 3.0
+CELLS = [(b, r, a) for b in "PK" for r in "PR" for a in "PR"]
+
+
+def combo_arm(rule: str, h: int, w: float) -> str:
+    return f"forecast|{rule}|{h}|{w}"
+
+
+def simplicity(arm: str) -> tuple:
+    _, rule, h, w = arm.split("|")
+    return (("mean", "periodic").index(rule), int(h), float(w))
+
+
+def _job(e: Any, horizon: int, arm: str, combo: str | None = None) -> dict[str, Any]:
+    from ..train import rb_imitation as ri
+
+    j = ri._job(e, int(e.episode_seeds[0]), 0, horizon, "rb_imit_split", "teacher", None)
+    return j | {"job_id": f"{arm}|{e.id}|{j['episode']}", "arm": arm, "combo": combo, "family": e.family}
+
+
+def play(job: dict) -> dict[str, Any]:
+    """One episode of one arm; the row: units, side effects, seconds, the planner's solve statistics and declines."""
+    from ..env.producer_turns import default_accept_policy, default_fund_policy
+    from ..train import rb_imitation as ri
+    from .baselines import producing_policy
+    from .rb_teacher import Teacher
+    from .routing_audit import ordering_policy
+    from .runner import run_episode
+
+    env = ri.make_env(ri._entry(job), job["episode"], job["replicate"], job["horizon"])
+    arm, teacher = job["arm"], None
+    if arm.startswith("ref:"):
+        p, o, a = producing_policy(ri.TEACHER_PRODUCER), ordering_policy(arm[4:]), default_accept_policy
+    else:
+        kind = arm.split("|")[0]
+        spec = (job["combo"] or arm).split("|")
+        rule, h, w = (spec[1], int(spec[2]), float(spec[3])) if len(spec) == 4 else ("periodic", None, 0.5)
+        if kind == "swap":
+            _, buy, route, acc = arm.split("|")
+            teacher = Teacher(mode="forecast" if buy == "P" else "kbuy", rule=rule, horizon=h, w_forecast=w, gamma=GAMMA)
+            p = teacher.producing
+            o = teacher.ordering if route == "P" else ordering_policy("makeable_split")
+            a = teacher.accept if acc == "P" else default_accept_policy
+        else:
+            mode = {"forecast": "forecast", "kbuy": "kbuy", "future": "future", "visible": "visible"}[kind]
+            teacher = Teacher(mode=mode, rule=rule, horizon=None if mode == "visible" else h, w_forecast=w, gamma=GAMMA)
+            p, o, a = teacher.producing, teacher.ordering, teacher.accept
+    t0 = time.perf_counter()
+    run_episode(env, p, o, seed=job["episode"], action_seed=None, fund_policy=default_fund_policy, accept_policy=a)
+    st = env.episode_stats
+    u = st["consumer_fulfilled_units"]
+    row = {"job_id": job["job_id"], "arm": arm, "world": job["world"], "size": job["size"], "family": job["family"],
+           "regime": job["regime"], "episode": job["episode"], "units": float(sum(u.values()) if isinstance(u, dict) else u),
+           "dead": bool(st["dead"]), "r_end": st.get("r_end"), "held": st.get("holding_units_per_cycle"),
+           "consumer_rejection_rate": st.get("consumer_rejection_rate"),
+           "investment_rejection_rate": st.get("investment_rejection_rate"),
+           "seconds": round(time.perf_counter() - t0, 3)}
+    if teacher is not None:
+        row |= {"solve_s": round(sum(s["seconds"] for s in teacher.solves), 3),
+                "unsolved": sum(1 for s in teacher.solves if s["status"] != "optimal"),
+                "max_vars": max((s["variables"] for s in teacher.solves), default=0), "declines": dict(teacher.declines)}
+    return row
+
+
+# --- the readings ---
+
+
+def _paired(a: Mapping[str, float], b: Mapping[str, float]) -> dict[str, Any]:
+    keys = sorted(set(a) & set(b))
+    d = [a[k] - b[k] for k in keys]
+    n = len(d)
+    if not n:
+        return {"n": 0, "mean": None, "se": None}
+    m = sum(d) / n
+    se = math.sqrt(sum((x - m) ** 2 for x in d) / (n - 1) / n) if n > 1 else None
+    return {"n": n, "mean": m, "se": se}
+
+
+def _by_we(rows: Sequence[Mapping[str, Any]], arm: str, key: str = "units") -> dict[str, float]:
+    return {f"{r['world']}|{r['episode']}": float(r[key] or 0.0) for r in rows if r["arm"] == arm}
+
+
+def choice(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """notes/3.1.md R4's rule, from the grid's rows."""
+    refs = [_by_we(rows, f"ref:{o}") for o in REFS]
+    r = {k: max(x[k] for x in refs if k in x) for k in set().union(*refs)}
+    arms = [combo_arm(*c) for c in GRID]
+    mean = {a: (sum(v.values()) / len(v) if (v := _by_we(rows, a)) else None) for a in arms}
+    played = [a for a in arms if mean[a] is not None]
+    if not played:
+        return {"format": FORMAT + "-choice", "chosen": None, "table": {}}
+    best = max(played, key=lambda a: (mean[a], -arms.index(a)))
+    table = {}
+    for a in arms:
+        if mean[a] is None:
+            table[a] = {"played": False}
+            continue
+        mine = [x for x in rows if x["arm"] == a]
+        vs_best = _paired(_by_we(rows, a), _by_we(rows, best))
+        tie = a == best or (vs_best["se"] is not None and vs_best["mean"] >= -FLOOR_SE * vs_best["se"])
+        table[a] = {"mean_units": mean[a], "vs_best": vs_best, "ties_best": tie, "vs_R": _paired(_by_we(rows, a), r),
+                    "deaths": sum(1 for x in mine if x["dead"]),
+                    "held_mean": sum(float(x["held"] or 0) for x in mine) / len(mine),
+                    "solve_s_mean": sum(float(x.get("solve_s") or 0) for x in mine) / len(mine),
+                    "unsolved": sum(int(x.get("unsolved") or 0) for x in mine)}
+    chosen = min((a for a in played if table[a]["ties_best"]), key=simplicity)
+    return {"format": FORMAT + "-choice", "rule": "highest mean units; within 3 SE of it (paired) ties; among ties "
+            "mean < periodic, then H 5 < 8, then w 0.5 < 0.9", "best": best, "chosen": chosen,
+            "R_mean": sum(r.values()) / len(r) if r else None, "world_episodes": len(r), "table": table}
+
+
+def swap_read(rows: Sequence[Mapping[str, Any]], ref_rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Each planner decision against the reference's under equal buying (paired per world-episode, 3 SE)."""
+    cell = {c: _by_we(rows, "swap|" + "|".join(c)) for c in CELLS}
+    held = {c: _by_we(rows, "swap|" + "|".join(c), "held") for c in CELLS}
+    out: dict[str, Any] = {"format": FORMAT + "-swap", "cells": {}, "comparisons": [], "losing": []}
+    for c in CELLS:
+        v = cell[c]
+        out["cells"]["|".join(c)] = {"n": len(v), "mean_units": sum(v.values()) / len(v) if v else None,
+                                     "held_mean": sum(held[c].values()) / len(held[c]) if held[c] else None}
+    for b in "PK":
+        for fixed in "PR":
+            for what, pc, rc in (("routing", (b, "P", fixed), (b, "R", fixed)),
+                                 ("accept", (b, fixed, "P"), (b, fixed, "R"))):
+                d = _paired(cell[pc], cell[rc])
+                loses = d["se"] is not None and d["mean"] < -FLOOR_SE * d["se"]
+                entry = {"buying": b, "decision": what, "other_fixed": fixed, "planner": "|".join(pc),
+                         "reference": "|".join(rc), **d, "planner_loses": loses}
+                out["comparisons"].append(entry)
+                if loses:
+                    out["losing"].append(entry)
+    ref = _by_we(ref_rows, "ref:makeable_split")
+    krr = cell[("K", "R", "R")]
+    out["K|R|R_equals_R_makeable_split"] = {"n": len(set(ref) & set(krr)),
+                                            "equal": sum(1 for k in set(ref) & set(krr) if ref[k] == krr[k])}
+    return out
+
+
+def timing_read(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {"format": FORMAT + "-timing", "arms": {}}
+    for arm in sorted({r["arm"] for r in rows}):
+        mine = [r for r in rows if r["arm"] == arm]
+        out["arms"][arm] = {"episodes": len(mine), "seconds": [r["seconds"] for r in mine],
+                            "max_vars": max((int(r.get("max_vars") or 0) for r in mine), default=0),
+                            "units": [r["units"] for r in mine]}
+    return out
+
+
+# --- jobs and the runner ---
+
+
+def t_worlds(size: int, n: int | None) -> list[Any]:
+    from ..train import rb_worlds as rw
+
+    es = [e for e in rw.train_list() if e.size == size]
+    return es[:n] if n else es
+
+
+def jobs_for(mode: str, out: Path, n: int | None, horizon: int, n42: int) -> list[dict]:
+    if mode == "grid":
+        es = t_worlds(12, n)
+        return [_job(e, horizon, f"ref:{o}") for e in es for o in REFS] + \
+            [_job(e, horizon, combo_arm(*c)) for e in es for c in GRID]
+    ch = json.loads((out / "grid" / "choice.json").read_text())["chosen"]
+    if ch is None:
+        raise ValueError("the grid chose nothing")
+    if mode == "swap":
+        return [_job(e, horizon, "swap|" + "|".join(c), ch) for e in t_worlds(12, n) for c in CELLS]
+    seen: dict[str, Any] = {}
+    for e in t_worlds(42, None):
+        seen.setdefault(e.family, e)
+    es = list(seen.values())[:n42]
+    _, rule, h, w = ch.split("|")
+    return [_job(e, horizon, arm, ch) for e in es
+            for arm in (ch, f"kbuy|{rule}|{h}|{w}", f"future|{rule}|{h}|{w}", "visible", "ref:makeable_split")]
+
+
+def _run(js: Sequence[dict], workers: int, rows_path: Path) -> None:
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+    from multiprocessing import get_context
+
+    from ..train import rb_imitation as ri
+
+    done = {r["job_id"] for r in ri._read(rows_path)}
+    todo = sorted((j for j in js if j["job_id"] not in done), key=lambda j: j["size"])
+    if workers <= 1:
+        for j in todo:
+            ri._append_row(rows_path, play(j))
+        return
+    with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as ex:
+        futs = [ex.submit(play, j) for j in todo]
+        for f in as_completed(futs):
+            ri._append_row(rows_path, f.result())
+
+
+def _read_sorted(path: Path) -> list[dict]:
+    from ..train import rb_imitation as ri
+
+    return sorted(ri._read(path), key=lambda r: r["job_id"])
+
+
+def _derive(mode: str, out: Path) -> dict[str, Any]:
+    rows = _read_sorted(out / mode / "rows.jsonl")
+    if mode == "grid":
+        return choice(rows)
+    if mode == "swap":
+        return swap_read(rows, _read_sorted(out / "grid" / "rows.jsonl"))
+    return timing_read(rows)
+
+
+READ_NAME = {"grid": "choice.json", "swap": "swap.json", "timing": "timing.json"}
+
+
+def _exit(out: Path | None, mode: str, code: int, error: str = "") -> None:
+    if out is None:
+        return
+    out.mkdir(parents=True, exist_ok=True)
+    tmp = out / f"{mode}.exit.tmp"
+    tmp.write_text(json.dumps({"format": FORMAT + "-exit", "exit_code": code, "error": error, "host": platform.node(),
+                               "time": datetime.now(timezone.utc).isoformat()}) + "\n")
+    tmp.replace(out / f"{mode}.exit")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
+    ap.add_argument("--mode", choices=("grid", "swap", "timing", "recompute"), required=True)
+    ap.add_argument("--out-dir", required=True)
+    ap.add_argument("--workers", type=int, default=1, help="0 = every usable vCPU")
+    ap.add_argument("--source-commit")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--worlds", type=int, help="dry run: the first n 12-producer T worlds")
+    ap.add_argument("--horizon", type=int, default=HORIZON)
+    ap.add_argument("--worlds-42", type=int, default=2)
+    a = ap.parse_args(argv)
+    out = Path(a.out_dir)
+    try:
+        if a.mode == "recompute":
+            code = 0
+            for mode, name in READ_NAME.items():
+                p = out / mode / name
+                if p.exists():
+                    old = json.loads(p.read_text())
+                    new = _derive(mode, out) | ({"note_dry": old["note_dry"]} if "note_dry" in old else {})
+                    same = json.dumps(new, sort_keys=True) == json.dumps(old, sort_keys=True)
+                    print(f"[rb_teacher_grid] {mode}: {'MATCH' if same else 'MISMATCH'}")
+                    code = code if same else 2
+            print("MATCH" if code == 0 else "MISMATCH")
+            _exit(out, a.mode, code)
+            return code
+        if not a.dry_run and (not a.source_commit or len(a.source_commit) != 40 or a.worlds or
+                              a.horizon != HORIZON or platform.machine() not in ("x86_64", "AMD64") or
+                              a.worlds_42 != 2):
+            raise ValueError("a real run needs a 40-hex --source-commit, an x86 host and no filter")
+        workers = a.workers or len(os.sched_getaffinity(0))
+        d = out / a.mode
+        d.mkdir(parents=True, exist_ok=True)
+        spec = {"format": FORMAT, "mode": a.mode, "dry_run": a.dry_run, "source_commit": a.source_commit,
+                "horizon": a.horizon, "worlds": a.worlds, "worlds_42": a.worlds_42, "grid": [list(c) for c in GRID],
+                "gamma": GAMMA, "refs": list(REFS), "floor_se": FLOOR_SE, "host_arch": platform.machine()}
+        sp = d / "spec.json"
+        if sp.exists():
+            old = json.loads(sp.read_text())
+            if {k: v for k, v in old.items() if k != "workers"} != spec:
+                raise ValueError(f"{d} holds a run with other pins; refusing to resume")
+        else:
+            sp.write_text(json.dumps(spec | {"workers": workers}, indent=1, sort_keys=True) + "\n")
+        js = jobs_for(a.mode, out, a.worlds, a.horizon, a.worlds_42)
+        _run(js, workers, d / "rows.jsonl")
+        rows = _read_sorted(d / "rows.jsonl")
+        missing = sorted({j["job_id"] for j in js} - {r["job_id"] for r in rows})
+        if missing:
+            raise ValueError(f"{len(missing)} jobs have no row, e.g. {missing[0]}")
+        doc = _derive(a.mode, out) | ({"note_dry": "dry run: not a choice"} if a.dry_run else {})
+        (d / READ_NAME[a.mode]).write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
+        print(json.dumps({k: doc[k] for k in ("best", "chosen", "losing", "K|R|R_equals_R_makeable_split")
+                          if k in doc}, default=str)[:2000])
+        _exit(out, a.mode, 0)
+        return 0
+    except ValueError as exc:
+        print(f"[rb_teacher_grid] refused: {exc}", file=sys.stderr)
+        _exit(out, a.mode, 2, str(exc))
+        return 2
+    except Exception:  # noqa: BLE001 - the watchdog needs a marker
+        _exit(out, a.mode, 1, traceback.format_exc()[-2000:])
+        raise
+
+
+if __name__ == "__main__":
+    sys.exit(main())
