@@ -78,11 +78,25 @@ def _job(e: Any, horizon: int, arm: str, combo: str | None = None) -> dict[str, 
 
 
 class CapacityProbe:
-    """Reported cells, never deciding (ruling 30's addition): per episode the producers' summed current capacity at
-    the end and averaged over the played cycles, the summed max capacity at the end, the restorations / upgrades /
-    inventory expansions applied, and each restoration order's accept delay (cycles from its placement to its first
-    accepted unit). Read-only: it wraps the system's `complete_cycle` and each producer's `investment_completed` for
-    the episode and changes no state."""
+    """Reported cells, never deciding (ruling 30's addition, ruling 31.3): per episode the producers' summed current
+    and max capacity at reset and at the end, current capacity averaged over the played cycles, `r0_end` (the mean
+    over producers of their mean over capacity types of min(1, current / max at reset): r with the denominator held
+    at reset, so it equals r for a stack that never upgrades), the restorations / upgrades / inventory expansions
+    applied, and each restoration order's accept delay (cycles from its placement to its first accepted unit).
+    Read-only: it wraps the system's `complete_cycle` and each producer's `investment_completed` for the episode and
+    changes no state. `attach` hooks the env's reset (exact); `wrap` hooks a policy's first call of an episode, for a
+    path that builds its env out of reach (max at that call = max at reset; current may already carry a cycle-1
+    capacity hit)."""
+
+    def __init__(self) -> None:
+        self._sys: Any = None
+
+    def wrap(self, policy: Any) -> Any:
+        def p(env: Any, agent: str) -> Any:
+            if env.system is not self._sys:
+                self._system(env.system)
+            return policy(env, agent)
+        return p
 
     def attach(self, env: Any) -> None:
         inner_reset = env.reset
@@ -97,6 +111,10 @@ class CapacityProbe:
     def _system(self, system: Any) -> None:
         from ..domain.requests import InvestmentType
 
+        self._sys = system
+        self.max0 = {pid: dict(p.max_capacities) for pid, p in system.producing_agents.items()}
+        self.reset = (sum(sum(p.capacities.values()) for p in system.producing_agents.values()),
+                      sum(sum(m.values()) for m in self.max0.values()))
         self.cur: list[int] = []
         self.applied = {k: 0 for k in ("restoration", "upgrade", "inventory_expansion")}
         self.placed: dict[str, int] = {}
@@ -129,9 +147,18 @@ class CapacityProbe:
 
             pa.investment_completed = investment_completed  # type: ignore[method-assign]
 
+    def r0(self) -> float | None:
+        per = []
+        for pid, p in self._sys.producing_agents.items():
+            terms = [min(1.0, p.capacities[ct] / m) for ct, m in self.max0[pid].items() if m > 0]
+            if terms:
+                per.append(sum(terms) / len(terms))
+        return sum(per) / len(per) if per else None
+
     def cells(self) -> dict[str, Any]:
         d = list(self.delay.values())
-        return {"cap_end": self.end[0], "cap_max_end": self.end[1],
+        return {"cap_reset": self.reset[0], "cap_max_reset": self.reset[1], "r0_end": self.r0(),
+                "cap_end": self.end[0], "cap_max_end": self.end[1],
                 "cap_mean": round(sum(self.cur) / len(self.cur), 3) if self.cur else None,
                 "applied": dict(self.applied),
                 "restoration_accept_delay": {"0": d.count(0), "1": d.count(1), "2": d.count(2),
@@ -139,8 +166,139 @@ class CapacityProbe:
                                              "never": len(self.placed) - len(d)}}
 
 
+def funnel_cells(env: Any, planned: Mapping[str, int] | None) -> dict[str, Any]:
+    """Ruling 31.2, from the episode's event record (`env.event_log`, read-only): per recipe level of the buying
+    producer (`fund_trace.producer_roles`) the input units planned (the teacher's asks of each cycle, None for a
+    reference member) / asked (input orders placed) / funded (granted > 0) / accepted (accepted bids) / delivered,
+    and per investment kind the orders placed / accepted (at least one accepted bid) / applied."""
+    from ..domain import events as ev
+    from .fund_trace import producer_roles
+
+    roles = {str(k): v for k, v in producer_roles(env.system).items()}
+    lv = {r: {"planned": 0 if planned is not None else None, "asked": 0, "funded": 0, "accepted": 0, "delivered": 0}
+          for r in ("raw", "intermediate", "final")}
+    inv = {k: {"placed": 0, "accepted": 0, "applied": 0} for k in ("restoration", "upgrade", "inventory_expansion")}
+    for r, u in (planned or {}).items():
+        lv[r]["planned"] += u
+    repl: dict[str, tuple[str, int]] = {}
+    invk: dict[str, str] = {}
+    bids: dict[str, int] = {}
+    inv_acc: set[str] = set()
+    rows = [x for cyc in env.event_log for x in cyc]
+    for x in rows:
+        if isinstance(x, ev.OrderPlacedRow) and x.kind == "replenishment":
+            repl[x.order_id] = (roles[str(x.owner)], int(x.quantity))
+            lv[roles[str(x.owner)]]["asked"] += int(x.quantity)
+        elif isinstance(x, ev.OrderPlacedRow) and x.kind == "investment":
+            invk[x.order_id] = str(x.detail)
+            inv[str(x.detail)]["placed"] += 1
+        elif isinstance(x, ev.BidRoutedRow):
+            bids[x.bid_key] = int(x.quantity)
+    funded: set[str] = set()
+    for x in rows:
+        if isinstance(x, ev.FundGrantRow) and x.kind == "replenishment" and x.granted > 0 and x.order_id in repl:
+            if x.order_id not in funded:
+                funded.add(x.order_id)
+                r, q = repl[x.order_id]
+                lv[r]["funded"] += q
+        elif isinstance(x, ev.BidOutcomeRow) and x.outcome == "accepted":
+            if x.order_id in repl:
+                lv[repl[x.order_id][0]]["accepted"] += bids.get(x.bid_key, 0)
+            elif x.order_id in invk and x.order_id not in inv_acc:
+                inv_acc.add(x.order_id)
+                inv[invk[x.order_id]]["accepted"] += 1
+        elif isinstance(x, ev.DeliveryRow) and x.order_id in repl:
+            lv[repl[x.order_id][0]]["delivered"] += int(x.quantity)
+        elif isinstance(x, ev.InvestmentAppliedRow):
+            inv[x.investment_type]["applied"] += 1
+    return {"levels": lv, "investments": inv}
+
+
+def play_funnel(job: dict) -> dict[str, Any]:
+    """Ruling 31.2: the job's inner arm (`funnel:<arm>`, the chosen setting or R's member) played as a recording
+    system (`env.record_events`; every episode row equals the unrecorded one, ADR-0065), its row plus the funnel."""
+    from ..env.producer_turns import default_accept_policy, default_fund_policy
+    from ..train import rb_imitation as ri
+    from .baselines import producing_policy
+    from .rb_teacher import Teacher
+    from .routing_audit import ordering_policy
+    from .runner import run_episode
+
+    inner = job["arm"].split(":", 1)[1]
+    env = ri.make_env(ri._entry(job), job["episode"], job["replicate"], job["horizon"])
+    env.record_events = True
+    probe = CapacityProbe()
+    probe.attach(env)
+    planned: dict[str, int] | None = None
+    if inner.startswith("ref:"):
+        p, o, a = producing_policy(ri.TEACHER_PRODUCER), ordering_policy(inner[4:]), default_accept_policy
+    else:
+        _, rule, h, w = inner.split("|")
+        teacher = Teacher(mode="forecast", rule=rule, horizon=int(h), w_forecast=float(w), gamma=GAMMA)
+        planned, seen = {}, set()
+
+        def p(en: Any, agent: str) -> Any:
+            plan = teacher.plan(en)
+            if plan.cycle not in seen:  # the asks the plan places this cycle, by the buyer's recipe level
+                from .fund_trace import producer_roles
+
+                seen.add(plan.cycle)
+                roles = {str(k): v for k, v in producer_roles(en.system).items()}
+                for (b, _i), u in plan.asks.items():
+                    planned[roles[str(b)]] = planned.get(roles[str(b)], 0) + int(u)
+            return teacher.producing(en, agent)
+
+        o, a = teacher.ordering, teacher.accept
+    t0 = time.perf_counter()
+    run_episode(env, p, o, seed=job["episode"], action_seed=None, fund_policy=default_fund_policy, accept_policy=a)
+    st = env.episode_stats
+    u = st["consumer_fulfilled_units"]
+    return {"job_id": job["job_id"], "arm": job["arm"], "world": job["world"], "size": job["size"],
+            "family": job["family"], "regime": job["regime"], "episode": job["episode"],
+            "units": float(sum(u.values()) if isinstance(u, dict) else u), "dead": bool(st["dead"]),
+            "r_end": st.get("r_end"), "held": st.get("holding_units_per_cycle"),
+            "seconds": round(time.perf_counter() - t0, 3), "reported": probe.cells(),
+            "funnel": funnel_cells(env, planned)}
+
+
+def funnel_jobs(out: Path, horizon: int, n: int | None = None) -> list[dict]:
+    """Ruling 31.2, on the grid's T-hard world-episodes: the chosen setting and R's member, recorded."""
+    doc = json.loads((out / "grid" / "choice.json").read_text())
+    rows = _read_sorted(out / "grid" / "rows.jsonl")
+    keep = doc["kept_worlds"][:n] if n else doc["kept_worlds"]
+    es = {e.id: e for e in t_worlds(12, None) + extension_worlds(out) if e.id in keep}
+    js = []
+    for wid in keep:
+        e = es[wid]
+        ref = r_member(rows, wid, int(e.episode_seeds[0]))
+        js += [_job(e, horizon, "funnel:" + doc["chosen"]), _job(e, horizon, "funnel:" + ref["arm"])]
+    return js
+
+
+def funnel_read(rows: Sequence[Mapping[str, Any]], grid_rows: Sequence[Mapping[str, Any]],
+                choice_doc: Mapping[str, Any], compare: bool = True) -> dict[str, Any]:
+    """Per world (never pooled, ruling 31.2): the chosen setting's and R's member's funnel and capacity cells; each
+    recorded play must equal its grid row (units, death, r_end, held), else `neutral` is False."""
+    out: dict[str, Any] = {"format": FORMAT + "-funnel", "chosen": choice_doc["chosen"], "worlds": {},
+                           "neutral": True, "problems": []}
+    for r in rows:
+        inner = r["arm"].split(":", 1)[1]
+        g = next((x for x in grid_rows if x["world"] == r["world"] and x["episode"] == r["episode"]
+                  and x["arm"] == inner), None)
+        if compare and (g is None or any(r[k] != g[k] for k in ("units", "dead", "r_end", "held"))):
+            out["neutral"] = False
+            out["problems"].append(f"{r['world']} {inner}: the recorded play differs from its grid row")
+        cell = out["worlds"].setdefault(f"{r['world']}|{r['episode']}", {})
+        cell["reference" if inner.startswith("ref:") else "teacher"] = {
+            "arm": inner, "units": r["units"], "dead": r["dead"], "r_end": r["r_end"], "reported": r["reported"],
+            "funnel": r["funnel"]}
+    return out
+
+
 def play(job: dict) -> dict[str, Any]:
     """One episode of one arm; the row: units, side effects, seconds, the planner's solve statistics and declines."""
+    if job["arm"].startswith("funnel:"):
+        return play_funnel(job)
     from ..env.producer_turns import default_accept_policy, default_fund_policy
     from ..train import rb_imitation as ri
     from .baselines import producing_policy
@@ -464,6 +622,8 @@ def jobs_for(mode: str, out: Path, n: int | None, horizon: int, n42: int, subset
         return js + [_job(e, horizon, combo_arm(*c)) for e in es for c in GRID]
     if mode == "ceiling":
         return ceiling_jobs(out, horizon, n)
+    if mode == "funnel":
+        return funnel_jobs(out, horizon, n)
     doc = played_choice(out)
     ch = doc["chosen"]
     if ch is None:
@@ -482,7 +642,9 @@ def jobs_for(mode: str, out: Path, n: int | None, horizon: int, n42: int, subset
             for arm in (ch, f"kbuy|{rule}|{h}|{w}", f"future|{rule}|{h}|{w}", "visible", "ref:makeable_split")]
 
 
-CEILING_H = (5, 8)  # ruling 29 (B): the clairvoyant arm at both horizons of the grid
+CEILING_H = (5, 8, 16, 32)  # ruling 29 (B): the grid's horizons; ruling 31.1: also 16 and 32
+H32_LIMIT_S = 600  # ruling 31.1: H 32 is dropped when its timed episode takes longer than 10 minutes
+H32_FILE = "h32.json"  # the timed H 32 episode and the decision, written before any other H 32 job
 
 
 def r_member(rows: Sequence[Mapping[str, Any]], world: str, episode: int) -> dict[str, Any]:
@@ -506,8 +668,40 @@ def ceiling_jobs(out: Path, horizon: int, n: int | None = None) -> list[dict]:
         e = es[wid]
         ref = r_member(rows, wid, int(e.episode_seeds[0]))
         js.append(_job(e, horizon, "ceiling:" + ref["arm"][4:]))
-        js += [_job(e, horizon, f"future|{rule}|{h}|{w}", f"future|{rule}|{h}|{w}") for h in CEILING_H]
+        js += [_job(e, horizon, f"future|{rule}|{h}|{w}", f"future|{rule}|{h}|{w}") for h in ceiling_hs(out)]
+    h32 = out / "ceiling" / H32_FILE
+    if h32.exists() and json.loads(h32.read_text())["dropped"]:  # ruling 31.1: only the timed H 32 episode stays
+        timed = json.loads(h32.read_text())["job_id"]
+        js = [j for j in js if not j["arm"].startswith(f"future|{rule}|32|") or j["job_id"] == timed]
     return js
+
+
+def ceiling_hs(out: Path) -> tuple[int, ...]:
+    """The H values a ceiling run plays, pinned in its spec (`ceiling_h`); a run whose spec has none played 5 and 8
+    (ceiling-1, before ruling 31)."""
+    sp = out / "ceiling" / "spec.json"
+    return tuple(json.loads(sp.read_text()).get("ceiling_h", (5, 8))) if sp.exists() else CEILING_H
+
+
+def h32_gate(out: Path, horizon: int, n: int | None, rows_path: Path) -> dict[str, Any]:
+    """Ruling 31.1: the first T-hard world's H 32 future episode is played alone first; above `H32_LIMIT_S` seconds
+    H 32 is dropped for the rest. The decision is written before any other H 32 job (`ceiling/h32.json`)."""
+    from ..train import rb_imitation as ri
+
+    p = out / "ceiling" / H32_FILE
+    if p.exists():
+        return json.loads(p.read_text())
+    if 32 not in ceiling_hs(out):
+        return {"dropped": None, "note": "H 32 not in this run's ceiling_h"}
+    j = next(j for j in ceiling_jobs(out, horizon, n) if j["arm"].split("|")[2:3] == ["32"])
+    done = {r["job_id"]: r for r in ri._read(rows_path)}
+    row = done.get(j["job_id"]) or play(j)
+    if j["job_id"] not in done:
+        ri._append_row(rows_path, row)
+    doc = {"job_id": j["job_id"], "seconds": row["seconds"], "limit_s": H32_LIMIT_S,
+           "dropped": row["seconds"] > H32_LIMIT_S}
+    p.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
+    return doc
 
 
 def ceiling_read(rows: Sequence[Mapping[str, Any]], grid_rows: Sequence[Mapping[str, Any]],
@@ -515,7 +709,8 @@ def ceiling_read(rows: Sequence[Mapping[str, Any]], grid_rows: Sequence[Mapping[
     """Per world-episode, each over R: teacher - R (the grid's rows, every H of the chosen rule and weight), future -
     teacher and C_buy - future at the same H, C_all - C_buy; the replayed member must equal its grid row (units,
     death, r_end, held), else `neutral` is False."""
-    _, rule, _h, w = choice_doc["chosen"].split("|")
+    _, rule, h_chosen, w = choice_doc["chosen"].split("|")
+    hs = sorted({int(r["arm"].split("|")[2]) for r in rows if r["arm"].startswith("future|")})  # the H values played
     out: dict[str, Any] = {"format": FORMAT + "-ceiling", "chosen": choice_doc["chosen"], "worlds": {},
                            "neutral": True, "problems": []}
     for c in (r for r in rows if r["arm"].startswith("ceiling:")):
@@ -530,9 +725,14 @@ def ceiling_read(rows: Sequence[Mapping[str, Any]], grid_rows: Sequence[Mapping[
         R, b = ref["units"], c.get("bounds") or {}
         cell: dict[str, Any] = {"R": R, "member": ref["arm"][4:], "C_buy": b.get("C_buy"), "C_all": b.get("C_all"),
                                 "C_all_minus_C_buy_over_R": (b["C_all"] - b["C_buy"]) / R if b else None, "by_h": {}}
-        for h in CEILING_H:
+        for h in hs:
             t = next((g for g in grid_rows if g["world"] == wid and g["episode"] == ep
                       and g["arm"] == combo_arm(rule, h, float(w))), None)
+            extra: dict[str, Any] = {}
+            if t is None:  # ruling 31.1: an H the grid did not play is read against the chosen setting's teacher
+                t = next((g for g in grid_rows if g["world"] == wid and g["episode"] == ep
+                          and g["arm"] == choice_doc["chosen"]), None)
+                extra = {"teacher_arm": choice_doc["chosen"]}
             f = next((r for r in rows if r["world"] == wid and r["episode"] == ep
                       and r["arm"] == f"future|{rule}|{h}|{w}"), None)
             cell["by_h"][str(h)] = {
@@ -540,9 +740,9 @@ def ceiling_read(rows: Sequence[Mapping[str, Any]], grid_rows: Sequence[Mapping[
                 "future_dead": f and f["dead"],
                 "teacher_minus_R": t and (t["units"] - R) / R,
                 "future_minus_teacher": (f["units"] - t["units"]) / R if t and f else None,
-                "C_buy_minus_future": (b["C_buy"] - f["units"]) / R if f and b else None}
+                "C_buy_minus_future": (b["C_buy"] - f["units"]) / R if f and b else None} | extra
         out["worlds"][f"{wid}|{ep}"] = cell
-    for h in CEILING_H:
+    for h in hs:
         for k in ("teacher_minus_R", "future_minus_teacher", "C_buy_minus_future"):
             v = sorted(x["by_h"][str(h)][k] for x in out["worlds"].values() if x["by_h"][str(h)][k] is not None)
             out.setdefault("summary", {}).setdefault(str(h), {})[k] = {
@@ -580,6 +780,10 @@ def _derive(mode: str, out: Path) -> dict[str, Any]:
         return choice(rows, json.loads((out / "grid" / "spec.json").read_text())["t_subset"])
     if mode == "swap":
         return swap_read(rows, _read_sorted(out / "grid" / "rows.jsonl"))
+    if mode == "funnel":
+        hz = [json.loads((out / m / "spec.json").read_text())["horizon"] for m in ("grid", "funnel")]
+        return funnel_read(rows, _read_sorted(out / "grid" / "rows.jsonl"),
+                           json.loads((out / "grid" / "choice.json").read_text()), compare=hz[0] == hz[1])
     if mode == "ceiling":
         hz = [json.loads((out / m / "spec.json").read_text())["horizon"] for m in ("grid", "ceiling")]
         return ceiling_read(rows, _read_sorted(out / "grid" / "rows.jsonl"),
@@ -587,7 +791,8 @@ def _derive(mode: str, out: Path) -> dict[str, Any]:
     return timing_read(rows)
 
 
-READ_NAME = {"grid": "choice.json", "swap": "swap.json", "timing": "timing.json", "ceiling": "ceiling.json"}
+READ_NAME = {"grid": "choice.json", "swap": "swap.json", "timing": "timing.json", "ceiling": "ceiling.json",
+             "funnel": "funnel.json"}
 
 
 def _plan_problems(mode: str, out: Path) -> list[str]:
@@ -629,7 +834,7 @@ def _exit(out: Path | None, mode: str, code: int, error: str = "") -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
-    ap.add_argument("--mode", choices=("grid", "swap", "timing", "ceiling", "recompute"), required=True)
+    ap.add_argument("--mode", choices=("grid", "swap", "timing", "ceiling", "funnel", "recompute"), required=True)
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--workers", type=int, default=1, help="0 = every usable vCPU")
     ap.add_argument("--source-commit")
@@ -682,6 +887,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "extend": a.extend, "ext_max": a.ext_max, "ext_want": a.ext_want,
                 "t_subset": a.t_subset, "t_subset_list_sha256": (hashlib.sha256(Path(a.t_subset[5:]).read_bytes())
                                                                  .hexdigest() if a.t_subset.startswith("list:") else None)}
+        if a.mode == "ceiling":
+            spec["ceiling_h"] = list(CEILING_H)
         sp = d / "spec.json"
         if sp.exists():
             old = json.loads(sp.read_text())
@@ -712,6 +919,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             if len(kept) < a.hard_min:  # ruling 24's addition: no grid on fewer, no fallback to all of T
                 _exit(out, a.mode, TOO_FEW_HARD, f"too_few_hard: {len(kept)} < {a.hard_min}")
                 return TOO_FEW_HARD
+        if a.mode == "ceiling":
+            print(f"[rb_teacher_grid] H 32 gate: {h32_gate(out, a.horizon, a.worlds, d / 'rows.jsonl')}")
         js = jobs_for(a.mode, out, a.worlds, a.horizon, a.worlds_42, a.t_subset)
         _run(js, workers, d / "rows.jsonl")
         rows = _read_sorted(d / "rows.jsonl")
@@ -720,7 +929,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise ValueError(f"{len(missing)} jobs have no row, e.g. {missing[0]}")
         doc = _derive(a.mode, out) | ({"note_dry": "dry run: not a choice"} if a.dry_run else {})
         (d / READ_NAME[a.mode]).write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
-        if a.mode == "ceiling" and (not doc["neutral"] or doc["problems"]):
+        if a.mode in ("ceiling", "funnel") and (not doc["neutral"] or doc["problems"]):
             raise ValueError(f"ceiling: {doc['problems'][:5]}")
         if a.mode == "swap" and not doc["K|R|R_equals_R_makeable_split"]["holds"]:
             raise ValueError(f"K|R|R differs from R's makeable_split rows: {doc['K|R|R_equals_R_makeable_split']}")

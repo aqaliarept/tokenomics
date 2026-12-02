@@ -3,9 +3,11 @@
 # on T) on one dedicated worker: worker_check, host facts, then grid (R on every 12-producer T world and on the locked
 # extension's kept worlds, copied from attempt 2 by launch_attempt3.sh; T-hard = hard:0.10 over both, no extension
 # search; the 8 combinations on every world, the choice on T-hard by ruling 29's tie rule) -> swap (the 8 cells on
-# T-hard with the chosen combination) -> ceiling (rb_teacher_future at H 5 and H 8 and R's member's chain on T-hard),
+# T-hard with the chosen combination) -> funnel (ruling 31.2: the chosen setting and R's member recorded, per world)
+# -> ceiling (rb_teacher_future at H 5, 8, 16 and 32, H 32 dropped above 10 min on its timed episode, ruling 31.1;
+# R's member's chain on T-hard),
 # each under its stop (1.5 x the phase's estimate from attempt 2's seconds per episode: grid 7,700 CPU-s, swap 1,300,
-# ceiling 1,200), then recompute (MATCH). No 42 timing. A phase's failure ends the job. Last act: job.exit.
+# funnel 400, ceiling 4,600 with H 16 and H 32), then recompute (MATCH). No 42 timing. A phase's failure ends the job. Last act: job.exit.
 TYPE=$1 CREATED=$2
 RDIR=/srv/research/tokenomics/runs/rb31a3
 W=/srv/research/tokenomics
@@ -24,7 +26,7 @@ cd $W/tokenomics
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 SERVER_TYPE=$TYPE
 [ -f $O/extension/extension.json ] && [ -f $O/extension/extension_lock.json ] && [ ! -d $O/grid ] || fin 5 inputs
 P=(../.venv/bin/python -u -m tokenomics.eval.rb_teacher_grid --out-dir $O --source-commit $C --workers $N --t-subset hard:0.10)
-for ph in grid:7700:6 swap:1300:7 ceiling:1200:8; do
+for ph in grid:7700:6 swap:1300:7 funnel:400:11 ceiling:4600:8; do
   IFS=: read m est code <<< "$ph"
   s=$(python3 -c "print(int(1.5 * max($est / $N, 120)))")
   stamp "${m^^}_START stop_s=$s"

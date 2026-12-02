@@ -464,3 +464,25 @@ def test_the_capacity_probe_reports_without_changing_the_episode() -> None:
     assert rep["cap_end"] == sum(sum(p.capacities.values()) for p in ps)
     assert rep["cap_max_end"] == sum(sum(p.max_capacities.values()) for p in ps)
     assert sum(rep["restoration_accept_delay"].values()) >= rep["applied"]["restoration"]
+
+
+def test_r0_end_holds_the_denominator_at_reset_and_the_funnel_reads_the_record() -> None:
+    """Ruling 31.3: r0_end = mean over producers of mean over types of min(1, current / max at reset), so it equals r
+    when nothing was upgraded; ruling 31.2: the funnel from the event record counts what the episode's rows count
+    (input orders asked = funded <= placed units, investments applied = the probe's), and the recorded play equals the
+    unrecorded row."""
+    from tokenomics.eval import rb_teacher_grid as gr
+    from tokenomics.train import rb_worlds as rw
+
+    e = next(x for x in rw.train_list() if x.size == 12 and x.family == "ws_loaded")
+    plain = gr.play(gr._job(e, 8, "ref:makeable_split"))
+    rec = gr.play(gr._job(e, 8, "funnel:ref:makeable_split"))
+    assert all(rec[k] == plain[k] for k in ("units", "dead", "r_end", "held"))
+    rep, fun = rec["reported"], rec["funnel"]
+    assert rep["applied"] == {k: v["applied"] for k, v in fun["investments"].items()}
+    if rep["applied"]["upgrade"] == 0:
+        assert rep["r0_end"] == pytest.approx(rec["r_end"])
+    else:
+        assert rep["r0_end"] >= rec["r_end"] - 1e-12
+    for v in fun["levels"].values():
+        assert v["planned"] is None and v["funded"] <= v["asked"] and v["delivered"] <= v["asked"]

@@ -351,7 +351,7 @@ class Probe:
 
 
 def _row(job: Mapping[str, Any], st: Mapping[str, Any], units: float, seconds: float,
-         probe: Probe) -> dict[str, Any]:
+         probe: Probe, capacity: Any) -> dict[str, Any]:
     from .gate import row_from_stats, row_to_dict, with_order_counts
 
     gr = row_to_dict(with_order_counts(row_from_stats(job["world"], job["size"], job["regime"], job["episode"],
@@ -359,11 +359,14 @@ def _row(job: Mapping[str, Any], st: Mapping[str, Any], units: float, seconds: f
     return {k: job[k] for k in ("job_id", "kind", "arm", "part", "size", "world", "episode", "regime", "family")} | {
         "units": float(units), "dead": bool(st["dead"]), "demand_digest": st.get("demand_digest"),
         "shock_digest": st.get("shock_digest"), "gate_row": gr, "probe": probe.summary(),
+        # ruling 31.3: capacity both ways (r_end in gate_row; r0_end, absolute capacity, investments applied,
+        # restoration accept delay), reported, never deciding
+        "capacity": capacity.cells(),
         "seconds": round(seconds, 3)}
 
 
 @contextmanager
-def _probed_policies(probe: Probe) -> Iterator[None]:
+def _probed_policies(probe: Probe, capacity: Any) -> Iterator[None]:
     """The gate's `_policies` wrapped for one member job so the probe sees its calls (restored in a `finally`);
     `plan_ceiling_read._play` itself is unchanged and looks the function up at call time."""
     from . import gate_cli as g
@@ -372,7 +375,7 @@ def _probed_policies(probe: Probe) -> Iterator[None]:
 
     def wrapped(job: Any) -> tuple[Any, Any]:
         p, o = orig(job)
-        return probe.producing(p), probe.ordering(o)
+        return capacity.wrap(probe.producing(p)), probe.ordering(o)
 
     g._policies = wrapped
     try:
@@ -383,13 +386,15 @@ def _probed_policies(probe: Probe) -> Iterator[None]:
 
 def _play_member(job: Mapping[str, Any]) -> dict[str, Any]:
     """A reference member through the ceiling's job path (`plan_ceiling_read._play`), no chain solved."""
+    from .rb_teacher_grid import CapacityProbe
+
     pcr._init(int(job["horizon"]))
-    probe = Probe()
+    probe, capacity = Probe(), CapacityProbe()
     t0 = time.perf_counter()
-    with _probed_policies(probe):
+    with _probed_policies(probe, capacity):
         obs, units, st = pcr._play(job["member"])
     del obs
-    return _row(job, st, units, time.perf_counter() - t0, probe)
+    return _row(job, st, units, time.perf_counter() - t0, probe, capacity)
 
 
 def _play_teacher(job: Mapping[str, Any]) -> dict[str, Any]:
@@ -402,15 +407,18 @@ def _play_teacher(job: Mapping[str, Any]) -> dict[str, Any]:
 
     pin_blas()
     env = ri.make_env(ri._entry(job), int(job["episode"]), REPLICATE, int(job["horizon"]))
+    from .rb_teacher_grid import CapacityProbe
+
     teacher = make_teacher(job["arm"], job["combo"])
-    probe = Probe()
+    probe, capacity = Probe(), CapacityProbe()
+    capacity.attach(env)
     t0 = time.perf_counter()
     run_episode(env, probe.producing(teacher.producing), probe.ordering(teacher.ordering), seed=int(job["episode"]),
                 action_seed=None, fund_policy=default_fund_policy, accept_policy=teacher.accept)
     secs = time.perf_counter() - t0
     st = env.episode_stats
     u = st["consumer_fulfilled_units"]
-    row = _row(job, st, float(sum(u.values()) if isinstance(u, dict) else u), secs, probe)
+    row = _row(job, st, float(sum(u.values()) if isinstance(u, dict) else u), secs, probe, capacity)
     solves = teacher.solves
     row |= {"declines": dict(teacher.declines), "beyond_k": int(getattr(env, "turn_beyond_k", 0) or 0),
             "solve_cycles": len(solves),
@@ -544,6 +552,9 @@ def _arm_stats(rs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         "deaths": sum(bool(r["dead"]) for r in rs), "death_share": sum(bool(r["dead"]) for r in rs) / len(rs),
         "r_start_mean": _mean([_num(r["gate_row"], "r_start") for r in rs]),
         "r_end_mean": _mean([_num(r["gate_row"], "r_end") for r in rs]),
+        "r0_end_mean": _mean([r.get("capacity", {}).get("r0_end") for r in rs]),  # ruling 31.3, reported
+        "cap_end_mean": _mean([r.get("capacity", {}).get("cap_end") for r in rs]),
+        "cap_max_end_mean": _mean([r.get("capacity", {}).get("cap_max_end") for r in rs]),
         "worst_fill_mean": _mean([worst_fill_statistic([_episode_row(r, "x")]) for r in rs]),
         "held_mean": _mean([_num(r["gate_row"], "holding_units_per_cycle") for r in rs]),
         "consumer_rejection_mean": _mean([_num(r["gate_row"], "consumer_rejection_rate") for r in rs]),
