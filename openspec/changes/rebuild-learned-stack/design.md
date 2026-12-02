@@ -361,3 +361,49 @@ proposed (CLAUDE.md, "Root cause before next strategy").
     - **Budget.** Stage 2 spent 8.45 of 15; its unspent 6.55 returns to the unassigned reserve, which then holds
       15 − 6.9 (attempt 1's stopped read) − 8.775 (ruling 21) + 6.55 = 5.875. RB spent so far: 31.2 of 150
       (stage 1: 7.1 for V's selection; stage 2: 8.45; reserve: 15.675).
+23. **The teacher plans on a demand forecast** (the user, 2026-12-02, asked with the tool; replaces D8.3's
+    "visible demand only", ruling 7's horizon and notes/3.1.md §2).
+    - **Finding** (the implementer's local check; three calm `ws_loaded` V worlds at 12 producers, horizon 100).
+      The planner as first built delivers 2,498 / 3,659 / 6,501 units against R's 3,629 / 8,881 / 13,835; it leads
+      over the first 12 cycles (132 against 100). Swap table on two of the worlds: with routing and accept left as
+      the reference's, the planner's buying alone costs 63 to 66% of R's units, and held stock falls from 420 to
+      760 units per cycle to 30 to 90.
+    - **Cause.** Every consumer product is a three-step chain and an order lives two cycles, so an order open now
+      can be served only from inputs bought before it was placed (EXP-0141's structural fact: r about 0.015). A
+      program that holds no future demand buys nothing ahead and eats the starting stock. **The error is the
+      director's:** "buying ahead has no value without future demand" was approved against that record, and the
+      ceiling then showed that the room is in input buying, the one decision this teacher could not take.
+    - **Not taken:** buying fixed as `k5_rf5x`'s (the ceiling leaves about 3% to accept and nothing to routing);
+      reopening the method.
+    - **The forecast planner.**
+      1. **Information:** what the agents' views hold at cycle t, and the consumer orders placed in cycles up to
+         t (product, quantity, cycle). No future order, no shock schedule; an outage's reason stays hidden. The
+         leak test: two episodes with equal histories up to t give equal actions at t, whatever follows.
+      2. **Forecast:** the consumer quantities expected per product in cycles t + 1 … t + H, from the orders of
+         cycles up to t by a fixed rule (a trailing mean per cycle; a repeat of the history when it repeats with
+         a short period, else the trailing mean; no fitted model). The rule must use only statistics the learned
+         producer can be given. If the chosen rule needs one the market view lacks (an average of derived demand
+         over earlier cycles), that addition to the view goes to the user with the 3.2 form: DAgger cannot teach
+         what the student cannot see.
+      3. **Horizon** H at least the recipe depth plus the order lifetime.
+      4. **Objective:** delivered consumer units over the horizon; an order that exists weighs more than a
+         forecast one, and forecast units weigh less with distance, so the planner never gives up a real order
+         for an expected one at equal cost. No tuned price on held stock.
+      5. **What is chosen, and where.** The forecast rule, H and the weights come from a grid of at most eight
+         combinations named in the form, chosen on T worlds only by delivered units; the table and the choice are
+         recorded before any V or panel world is played, and the pre-registration pins the chosen values.
+      6. **Investments** stay `k5_rf5x`'s gates, entering the program as fixed work (ruling 18, as built). The
+         planner's own buys replace `k5_rf5x`'s input buying.
+    - **Reported arms beside `rb_teacher`** (never deciding; they cost seconds): `rb_teacher_visible`, the planner
+      as first built, and `rb_teacher_kbuy`, buying as `k5_rf5x`'s with the planner's routing and accept. With
+      ruling 22's shares of the ceiling's room they say what the forecast is worth.
+    - **The second loss is diagnosed before the 3.2 form is frozen:** under the reference's buying the planner's
+      routing lost 19 to 39% in the first check, confounded by its own buy plan. With the forecast planner in place
+      the swap table (buying, routing, accept × planner, reference) is redone on T worlds; a decision of the
+      planner that still loses to the reference's under equal buying is reported with its cause first.
+    - **Names.** `rb_teacher` is the forecast planner played as a stack. "Visible-demand planner" is retired as
+      the teacher's name and kept for the reported arm. The readings `teacher_ahead` / `teacher_level` /
+      `teacher_short` and their rule are unchanged; only `teacher_ahead` licenses DAgger. ADR-0070's text on the
+      teacher's information and the GLOSSARY rows follow this ruling in the implementer's next commit.
+    - **Order.** The revised form (notes/3.1.md: the program, the grid, seconds per episode at 12 and 42; then
+      3.2's sample, reading and size rule) comes to the director before any freeze. Task 1.3 does not wait.
