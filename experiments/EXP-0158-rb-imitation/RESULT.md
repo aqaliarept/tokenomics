@@ -50,6 +50,14 @@ records and seeds; learned monitor rows, 32 per variant; the teacher's 16 rows e
 | loop with each minibatch reversed vs loop | 14 / 32 | 5.2 | 0.044 |
 | loop with one weight + 1 ulp vs loop | 25 / 32 | 1.3 | 0.027 |
 
-No deaths in any variant; mean learned units 87.5 (batched), 81.5 (loop), 86.4 (reversed), 80.8 (+1 ulp). Per step
-the batched gradient differs from the loop's by 2.1e-7 relative (L2), the reversed loop's by 1.1e-7: the rows diverge
-as float order chaos does, about twice the reversed-sum control's per-step gap; they are not equal.
+No deaths in any variant; mean learned units 87.5 (batched), 81.5 (loop), 86.4 (reversed), 80.8 (+1 ulp).
+
+**What this shows, plainly.** On these barely trained dry networks the batched fit's monitor rows diverge from the
+per-sample loop's about 3× more than the two float controls diverge from it (mean |units diff| 9.2 against 5.2 and
+1.3; no batched row identical, against 14 and 25 of 32). They are not equal. What is shown is narrower:
+- per step, on every branch the equivalence test covers (claims, a view without bids, a view without input rows, a
+  single-eligible slot), the batched loss is within 1e-6 relative of the loop's and the whole gradient within 1e-6
+  relative (L2); measured 2.1e-7 against the loop, where reversing the loop's sum order alone gives 1.1e-7;
+- reading the records by random access gives the in-memory fit bit for bit (3 files, 3 epochs).
+
+The director accepted this as engineering equality (2026-12-02); no further control is run.
