@@ -23,7 +23,8 @@ The T worlds read are a pinned parameter (`--t-subset`, recorded in each mode's 
 12-producer T world), `family:<name>`, `list:<path>` (a JSON list of world ids, pinned by its sha256), or
 `hard:<rate>` (above). `ceiling` (ruling 29 (B)): on the grid's T-hard world-episodes, `rb_teacher_future` at H 5
 and H 8 and R's member observed for EXP-0156's chain (C_buy, C_all) -> `ceiling.json` (per world teacher - R, future -
-teacher, C_buy - future, each over R; the replayed member must equal its grid row). `recompute` rebuilds `choice.json` /
+teacher, C_buy - future, each over R; the replayed member must equal its grid row). Every row also carries `reported` (ruling 30's addition, never deciding; `CapacityProbe`): capacity at the end and
+averaged, max capacity at the end, investments applied, restoration accept delay. `recompute` rebuilds `choice.json` /
 `swap.json` / `timing.json` / `ceiling.json` from the rows (MATCH 0 / MISMATCH 2). Rows are
 written as jobs complete, 12 producers first; a rerun on the same `--out-dir` plays only the missing jobs. Every mode
 writes `<mode>.exit` last.
@@ -76,6 +77,68 @@ def _job(e: Any, horizon: int, arm: str, combo: str | None = None) -> dict[str, 
     return j | {"job_id": f"{arm}|{e.id}|{j['episode']}", "arm": arm, "combo": combo, "family": e.family}
 
 
+class CapacityProbe:
+    """Reported cells, never deciding (ruling 30's addition): per episode the producers' summed current capacity at
+    the end and averaged over the played cycles, the summed max capacity at the end, the restorations / upgrades /
+    inventory expansions applied, and each restoration order's accept delay (cycles from its placement to its first
+    accepted unit). Read-only: it wraps the system's `complete_cycle` and each producer's `investment_completed` for
+    the episode and changes no state."""
+
+    def attach(self, env: Any) -> None:
+        inner_reset = env.reset
+
+        def reset(*args: Any, **kwargs: Any) -> Any:
+            out = inner_reset(*args, **kwargs)
+            self._system(env.system)
+            return out
+
+        env.reset = reset
+
+    def _system(self, system: Any) -> None:
+        from ..domain.requests import InvestmentType
+
+        self.cur: list[int] = []
+        self.applied = {k: 0 for k in ("restoration", "upgrade", "inventory_expansion")}
+        self.placed: dict[str, int] = {}
+        self.delay: dict[str, int] = {}
+        self.end: tuple[int, int] = (0, 0)
+        inner = system.complete_cycle
+
+        def complete_cycle() -> Any:
+            c = int(system.cycle_counter)
+            rest = {oid: o for oid, o in system.orders.items()
+                    if o.investment_request is not None and o.investment_request.type == InvestmentType.RESTORATION}
+            for oid in rest:
+                self.placed.setdefault(str(oid), c)
+            out = inner()
+            for oid, o in rest.items():
+                if o.accepted_qty and str(oid) not in self.delay:
+                    self.delay[str(oid)] = c - self.placed[str(oid)]
+            ps = system.producing_agents.values()
+            self.end = (sum(sum(p.capacities.values()) for p in ps), sum(sum(p.max_capacities.values()) for p in ps))
+            self.cur.append(self.end[0])
+            return out
+
+        system.complete_cycle = complete_cycle  # type: ignore[method-assign]
+        for pa in system.producing_agents.values():
+            ic = pa.investment_completed
+
+            def investment_completed(req: Any, *a: Any, _ic: Any = ic, **k: Any) -> Any:
+                self.applied[req.type.name.lower()] += 1
+                return _ic(req, *a, **k)
+
+            pa.investment_completed = investment_completed  # type: ignore[method-assign]
+
+    def cells(self) -> dict[str, Any]:
+        d = list(self.delay.values())
+        return {"cap_end": self.end[0], "cap_max_end": self.end[1],
+                "cap_mean": round(sum(self.cur) / len(self.cur), 3) if self.cur else None,
+                "applied": dict(self.applied),
+                "restoration_accept_delay": {"0": d.count(0), "1": d.count(1), "2": d.count(2),
+                                             "more": sum(1 for x in d if x > 2),
+                                             "never": len(self.placed) - len(d)}}
+
+
 def play(job: dict) -> dict[str, Any]:
     """One episode of one arm; the row: units, side effects, seconds, the planner's solve statistics and declines."""
     from ..env.producer_turns import default_accept_policy, default_fund_policy
@@ -109,6 +172,8 @@ def play(job: dict) -> dict[str, Any]:
             mode = {"forecast": "forecast", "kbuy": "kbuy", "future": "future", "visible": "visible"}[kind]
             teacher = Teacher(mode=mode, rule=rule, horizon=None if mode == "visible" else h, w_forecast=w, gamma=GAMMA)
             p, o, a = teacher.producing, teacher.ordering, teacher.accept
+    probe = CapacityProbe()
+    probe.attach(env)
     t0 = time.perf_counter()
     run_episode(env, p, o, seed=job["episode"], action_seed=None, fund_policy=default_fund_policy, accept_policy=a)
     st = env.episode_stats
@@ -118,7 +183,7 @@ def play(job: dict) -> dict[str, Any]:
            "dead": bool(st["dead"]), "r_end": st.get("r_end"), "held": st.get("holding_units_per_cycle"),
            "consumer_rejection_rate": st.get("consumer_rejection_rate"),
            "investment_rejection_rate": st.get("investment_rejection_rate"),
-           "seconds": round(time.perf_counter() - t0, 3)}
+           "seconds": round(time.perf_counter() - t0, 3), "reported": probe.cells()}
     if obs is not None:
         from . import plan_ceiling as pc
 

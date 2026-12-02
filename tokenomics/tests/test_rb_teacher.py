@@ -438,3 +438,29 @@ def test_investment_work_is_fixed_at_the_earliest_cycle_its_supplier_allows() ->
     assert fixed["up"] == ("s0", 2)  # s0's 4 units at cycle 1 hold one order of 3: the upgrade moves to cycle 2
     assert fixed["late"] == ("s0", 3)  # placed at 2, cycle 2 taken by the upgrade: the next cycle that holds it
     assert "comp" not in fixed  # a product with inputs is left to the program
+
+
+def test_the_capacity_probe_reports_without_changing_the_episode() -> None:
+    """Ruling 30's reported cells (capacity at the end and averaged, max capacity, investments applied, restoration
+    accept delay) come from a read-only probe: the row with the probe equals the same episode played without it."""
+    from tokenomics.env.producer_turns import default_accept_policy, default_fund_policy
+    from tokenomics.eval import rb_teacher_grid as gr
+    from tokenomics.eval.baselines import producing_policy
+    from tokenomics.eval.routing_audit import ordering_policy
+    from tokenomics.eval.runner import run_episode
+    from tokenomics.train import rb_imitation as ri
+    from tokenomics.train import rb_worlds as rw
+
+    e = next(x for x in rw.train_list() if x.size == 12 and x.family == "ws_loaded")
+    job = gr._job(e, 8, "ref:makeable_split")
+    row = gr.play(job)
+    env = ri.make_env(ri._entry(job), job["episode"], job["replicate"], 8)
+    run_episode(env, producing_policy(ri.TEACHER_PRODUCER), ordering_policy("makeable_split"), seed=job["episode"],
+                action_seed=None, fund_policy=default_fund_policy, accept_policy=default_accept_policy)
+    st = env.episode_stats
+    assert row["units"] == float(sum(st["consumer_fulfilled_units"].values())) and row["r_end"] == st["r_end"]
+    rep = row["reported"]
+    ps = env.system.producing_agents.values()
+    assert rep["cap_end"] == sum(sum(p.capacities.values()) for p in ps)
+    assert rep["cap_max_end"] == sum(sum(p.max_capacities.values()) for p in ps)
+    assert sum(rep["restoration_accept_delay"].values()) >= rep["applied"]["restoration"]
