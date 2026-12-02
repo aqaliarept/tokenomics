@@ -416,3 +416,37 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       `rb_teacher_future`). If `rb_teacher` reads short and `rb_teacher_future` does not, labels from a teacher
       that sees the next cycles' demand (hindsight learning, docs/research/exo-mdp-literature-note.md) are the next
       candidate; that is a change of the learning method and goes to the user with both arms' numbers.
+24. **The producing agent sees the demand history of its products; the grid is chosen on T's hard part**
+    (2026-12-02).
+    - **Observation (the user, asked with the tool):** per product a producing agent declares, the derived demand
+      of the last 14 cycles and its mean. It is the agent's memory of what its market view already showed, cycle
+      by cycle; it holds no future order and no shock. Options not taken: the mean alone; no addition.
+      - **Defined as:** for each of the 14 cycles before the current one, the derived demand of the consumer
+        orders placed in that cycle (their quantity through the recipes, as `derived_demand` counts content),
+        zero before the episode's first cycle; and the mean of the cycles played so far, at most 14. The
+        current-cycle `derived_demand` (open orders) is unchanged. A series of placed orders is what a forecast
+        reads; open orders would count a two-cycle order twice.
+      - **Where:** an addition to the opt-in market view (ADR-0067's information set: statistics of earlier
+        cycles), recorded in an ADR of its own; off, every path is byte-identical. Feature version `v6` = `v5`
+        plus these columns on the product rows; `v5` and its tests stay as they are.
+      - **Carrying stage 1 over:** a network fitted on `v5` takes `v6` inputs with the new columns' weights at
+        zero, so its function is unchanged (a test shows equal outputs). Task 1.3 runs on `v5` as
+        pre-registered and is not repeated for this.
+      - The teacher's forecast (ruling 23) is computed from the same series, so the student can be given every
+        number the teacher's buying uses.
+    - **The grid is chosen on T's hard part** (the superviser's point: on T as drawn the reference rejects 1 to 3%
+      of consumer orders, against 15 to 33% on V, so every combination ties there). Before any play:
+      - T-hard = the `ws_loaded` 12-producer worlds of T that pass the pre-screen's keep rule `r10` by import
+        (both `k5_rf5x` selection members survive, best fill in the band), on its three selection seeds.
+      - If T as listed holds fewer than 12 of them, T's `ws_loaded` 12 streams continue in draw order (calm and
+        shocked halves, every draw checked against the reserved union as T's are) until 16 are found or 192
+        further candidates are played; the added worlds join T. Fewer than 8 found: stop and report.
+      - The grid of ruling 23 is decided by delivered units on T-hard, ties within 3 SE to the simplest
+        combination; the same table on all of T is reported beside it. V and the panel stay unplayed until the
+        choice is recorded.
+    - **The T runs before the 3.2 form** (T-hard's selection, the grid, the swap table, the 42-producer timing)
+      go on one small dedicated worker from stage 3's 50, stop 1.5 × the estimate, under the superviser's go.
+    - **The ceiling's investment step by kind** (the user's question of 2026-12-02): a reported module of its own
+      on the saved traces, as the implementer proposed (base = C_all with every kind fixed at its realised
+      completions; restoration, upgrade, inventory expansion freed one at a time; the interaction remainder),
+      after the 3.2 form.
