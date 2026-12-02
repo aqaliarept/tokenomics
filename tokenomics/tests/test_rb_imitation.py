@@ -118,13 +118,16 @@ def _timing(price12: float = 10.0, price42: float = 100.0, rss: float = 1000.0, 
              for ph in ("record", "monitor") for z, fams in ((12, ("ws_loaded", "sparse_wide")),
                                                               (42, ("ws_loaded", "ws_wide", "sparse_wide")))
              for fam in fams for arm in (("teacher",) if ph == "record" else ("teacher", "learned"))}
-    return {"price_s": kinds, "rss_mb": {k: rss for k in kinds}, "fit_s_per_decision": fit, "fit_rss_mb": 500.0}
+    return {"price_s": kinds, "rss_mb": {k: rss for k in kinds}, "fit_s_per_decision": fit, "fit_rss_mb": 500.0,
+            "decisions_per_job": {k: 1800 for k in kinds if k.startswith("record/")},
+            "memory": {"base_mb": 400.0, "held_mb_per_decision": 0.001, "pickle_mb_per_decision": 0.001,
+                       "fit_mb_per_decision": 0.003}}
 
 
-def _counts(rec12: int, rec42: int, mon12: int, mon42: int, worlds42: int, dec12: int = 0) -> dict:
+def _counts(rec12: int, rec42: int, mon12: int, mon42: int, worlds42: int) -> dict:
     return {"jobs": {"record/12/ws_loaded/teacher": rec12, "record/42/ws_wide/teacher": rec42,
                      "monitor/12/ws_loaded/learned": mon12, "monitor/42/ws_wide/teacher": mon42},
-            "42_worlds": worlds42, "decisions": {"12": dec12, "42": 0}}
+            "42_worlds": worlds42}
 
 
 def test_the_size_rule_cuts_42_training_then_the_second_42_monitor_replicate() -> None:
@@ -147,10 +150,11 @@ def test_the_size_rule_picks_the_cheapest_type_within_the_load_width_and_memory(
     from tokenomics.eval.plan_ceiling_read import CCX_TYPES
     from tokenomics.train import rb_imitation as im
 
-    c = _counts(200, 0, 200, 0, 0, dec12=3600)
+    c = _counts(2, 0, 200, 0, 0)  # 2 record jobs x 1800 measured decisions = 3600 decisions, 1 s each
     plan = im.size_plan(_timing(fit=1.0), c, 0.0, 4)
+    assert plan["decisions"] == 3600
     assert CCX_TYPES[plan["type"]] <= 4 and plan["max_vcpu"] == 4
-    rec, mon = 200 * 10.0, 200 * 10.0
+    rec, mon = 2 * 10.0, 200 * 10.0
     want = {t: (sum(max(rec / 2 / v, 10.0) for _ in range(2)) + 3600 + max(mon / v, 10.0) + im.SETUP_S) * v / 3600
             for t, v in CCX_TYPES.items() if v <= 4}
     assert plan["type"] == min(want, key=want.get) and plan["estimate_vcpu_h"] == pytest.approx(min(want.values()))
@@ -217,14 +221,71 @@ def test_the_reading_reports_held_stock_and_names_the_lines() -> None:
     assert "held stock" in im.result_skeleton(doc, {})
 
 
-def test_a_resume_with_other_samples_is_refused(tmp_path) -> None:
-    """Review fix 3: a samples pickle that is not the one run.json records is refused."""
+def test_the_parent_memory_scales_with_the_decisions_and_skips_a_type() -> None:
+    """Review fix 3: the parent's peak = base + one stack's decisions x the larger of the fit's MB per decision and
+    the held samples' plus their pickle's; a type whose 85% RAM does not hold it is skipped."""
     from tokenomics.train import rb_imitation as im
 
+    t = _timing()
+    small = im.size_plan(t, _counts(10, 0, 10, 0, 0), 0.0)
+    assert small["parent_mb"] == pytest.approx(400.0 + 0.003 * 10 * 1800 / len(im.STACKS))
+    t["memory"] = t["memory"] | {"fit_mb_per_decision": 1.0}  # 10 x 1800 / 2 x 1 MB = 9 GB > 85% of ccx13's 8 GB
+    big = im.size_plan(t, _counts(10, 0, 10, 0, 0), 0.0)
+    assert big["type"] != "ccx13" and big["parent_mb"] == pytest.approx(400.0 + 1.0 * 9000)
+    with pytest.raises(ValueError, match="measured no decisions"):
+        im.size_plan({**t, "decisions_per_job": {}}, _counts(10, 0, 10, 0, 0), 0.0)
+
+
+def test_an_append_after_a_cut_line_resumes_to_valid_rows(tmp_path) -> None:
+    """Review fix 1: a kill mid-line leaves a fragment; the next append truncates it away, so every row reads."""
+    from tokenomics.train import rb_imitation as im
+
+    rows = tmp_path / "monitor_rows.jsonl"
+    im._append_row(rows, {"job_id": "a"})
+    with rows.open("a") as fh:
+        fh.write('{"job_id": "b", "un')
+    im._append_row(rows, {"job_id": "b"})
+    im._append_row(rows, {"job_id": "c"})
+    assert [r["job_id"] for r in im._read(rows)] == ["a", "b", "c"]
+    rows.write_text('{"job_id": "x", "cut')  # a fragment with no newline at all
+    im._append_row(rows, {"job_id": "y"})
+    assert [r["job_id"] for r in im._read(rows)] == ["y"]
+
+
+def test_samples_without_their_recorded_hash_are_rebuilt_from_the_records(tmp_path) -> None:
+    """Review fix 2: a kill between the samples pickle and its hash in run.json (or a pickle that is not the recorded
+    one) is rebuilt from local/rec/ in job order, deterministically, never refused."""
+    from types import SimpleNamespace
+
+    from tokenomics.train import rb_imitation as im
+
+    e = SimpleNamespace(id="w", size=12, regime="calm", family="ws_loaded", episode_seeds=[7],
+                        fund_mechanism=None, partial_delivery=None, to_dict=lambda: {"family": "ws_loaded"})
+    js = im.jobs([e], [], 12)["record"]
+    for n, j in enumerate(js):
+        im._save_rec(tmp_path, j, {"job": j["job_id"], "producer": [n], "orderer": [], "accept": [], "row": {}})
     pins = {"horizon": 12, "epochs": 1, "dry_run": True, "train_per_size": {}, "monitor_reps_42": [0, 1]}
-    (tmp_path / "run.json").write_text(json.dumps({"format": im.FORMAT, "pins": pins,
-                                                   "samples": {"rb_imit_split": "0" * 64}}))
-    (tmp_path / "local").mkdir(exist_ok=True)
-    (tmp_path / "local" / "samples_rb_imit_split.pkl").write_bytes(b"other")
-    with pytest.raises(ValueError, match="not the samples run.json records"):
-        im.run(tmp_path, [], [], horizon=12, workers=1, epochs=1, dry_run=True, log=lambda s: None)
+    (tmp_path / "run.json").write_text(json.dumps({"format": im.FORMAT, "pins": pins}))  # the hash never written
+    stack = next(iter(im.STACKS))
+    sp = tmp_path / "local" / f"samples_{stack}.pkl"
+    sp.write_bytes(b"cut")
+    seen = {}
+
+    def stop(samples, epochs):  # the fit is not this test's: stop right after the samples are assembled
+        seen["samples"] = samples
+        raise RuntimeError("stop")
+
+    import pickle
+
+    orig = im.fit
+    im.fit = stop
+    try:
+        with pytest.raises(RuntimeError, match="stop"):
+            im.run(tmp_path, [e], [], horizon=12, workers=1, epochs=1, dry_run=True, log=lambda s: None)
+    finally:
+        im.fit = orig
+    want = [n for n, j in enumerate(js) if j["stack"] == stack]
+    assert seen["samples"]["producer"] == want
+    raw = sp.read_bytes()
+    assert pickle.loads(raw)["producer"] == want
+    assert json.loads((tmp_path / "run.json").read_text())["samples"][stack] == __import__("hashlib").sha256(raw).hexdigest()

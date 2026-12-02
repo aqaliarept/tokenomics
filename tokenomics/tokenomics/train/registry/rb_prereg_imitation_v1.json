@@ -5,9 +5,9 @@
   "policies": "1e83c9ccc6a08b064b0300d212f43dea7bed4f5c3936e2abcd5f0bc1af637fa6",
   "reading": "39eea840950c2bfb02bbcaf8cb2d37030831151ce79dfe41ca4c2b91aebfdbdf",
   "recording": "8430fa78a8f9c791ebde206c33ed32cbf198e32963931cc65573e9b3269f7a6d",
-  "runner": "5db20d547de4049394f0185477a14588a0aaad3f73c0ae9336087b846a10b529",
-  "size_rule": "08ee49b9aba455fc45e798980dbd04248d644cddbcbd78cfb46c8305aaca7d7e",
-  "timing": "c87d89ad0bda41ad39cdcae58c55e772ac1a7ff19ff86e3b1a47830e4d4b3f82"
+  "runner": "7555ef3e6554a1432d0081aeceec482591807152db726508040768784f4b5b20",
+  "size_rule": "3578e4bb4f2febd4a9ab2584f6811ef5512c293a4dc2575fa4db52b08ace64fd",
+  "timing": "2306ebc65fbf9a930f1d7e26666e7a718f4d14a0f773df0d748db5aaef350d94"
  },
  "def_suffix": "_def",
  "driver": "tokenomics.train.rb_imitation",
@@ -24,8 +24,9 @@
  "format": "rb-prereg-imitation-v1",
  "horizon": 100,
  "refrozen": {
-  "previous_sha256": "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d",
-  "reason": "ruling 20's rules applied to stage 1 (rows as jobs complete, timing per class under load, cheapest ccx type within the load width and memory) before 1.3's first run; no reading"
+  "first_sha256": "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d",
+  "previous_sha256": "f5d98ab592c8c860f2195d2e161b83e700df2909d784d3a98b25c6f5f241999f",
+  "reason": "1.3's review fixes (resumability, measured decisions and parent memory in the size rule, filler checks, sorted rows) before 1.3's first run; no reading"
  },
  "replicates": [
   0,
