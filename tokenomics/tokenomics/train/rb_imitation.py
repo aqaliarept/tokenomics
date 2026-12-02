@@ -61,12 +61,15 @@ FIT = {"epochs": 20, "batch": 64, "lr": 3e-3, "seed": 0, "clip": 1.0, "norm_deci
 FLOOR_SE = 3.0
 FAITHFUL, NOT_FAITHFUL = "faithful", "not_faithful"
 SIZES = (12, 42)
-STAGE_SHARE = 15.0
+STAGE_SHARE = 18.0  # ruling 25: stage 1 15 -> 18
+PLAN_TRAIN_42 = 0  # ruling 25: stage 1 trains on T's 12-producer worlds only
+PLAN_MONITOR_REPS_42 = (0,)  # ruling 25: V at 42 monitored with one replicate
+HELDOUT_SIZE, HELDOUT_REPLICATE = 12, 0  # ruling 25: held-out = the teacher monitor jobs on V at 12, replicate 0
 STOP_FACTOR = 1.5
 KINDS = ("producer", "orderer", "accept")
 SETUP_S = 145
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_imitation_v1.json"
-PREREG_SHA256 = "5b9f54a0a69a3a915df5b76edbb745b475666ce41bee0c4b6d69250937c6636b"
+PREREG_SHA256 = "b391fee107bab30d7ccc8ca7d5f5bccb5e1aceda357aac68b206d309c5d0afc8"
 
 
 # --- worlds and envs ---
@@ -423,17 +426,19 @@ class RecStore:
 
 
 def fit_store(store: Any, epochs: int = FIT["epochs"], seed: int = FIT["seed"], lr: float = FIT["lr"],
-              batch: int = FIT["batch"], loss_fn: Any = None) -> tuple[rn.RbProducerNet, rn.RbOrdererNet, dict]:
+              batch: int = FIT["batch"], loss_fn: Any = None, heldout: Any = None
+              ) -> tuple[rn.RbProducerNet, rn.RbOrdererNet, dict]:
     """Adam over shuffled minibatches (each kind in proportion), gradient-norm clip, the normalisers fitted first on a
     fixed stride of the samples; deterministic under its seed. The per-sample method exactly: one permutation per kind
     over the global job-order index each epoch (drawn in the order producer, orderer, accept), the same steps per
     epoch, each minibatch read from `store` by index; one forward per minibatch and kind (`losses_batched`, the
-    superviser's option (a)). `loss_fn` = `losses` gives the per-sample loop (the equivalence test)."""
+    superviser's option (a)). `loss_fn` = `losses` gives the per-sample loop (the equivalence test). `heldout` (a store):
+    after each epoch its loss per head (`evaluate`, ruling 25's report), never used by the fit."""
     loss_fn = losses_batched if loss_fn is None else loss_fn
     torch.manual_seed(seed)
     pm, om = rn.RbProducerNet(), rn.RbOrdererNet()
     pm.add_turn_heads()
-    picked = 0
+    picked, held = 0, []
     for k, net in (("producer", pm), ("orderer", om)):
         n_k = store.count(k)
         sub = store.get(k, range(0, n_k, max(1, n_k // FIT["norm_decisions"])))
@@ -460,23 +465,79 @@ def fit_store(store: Any, epochs: int = FIT["epochs"], seed: int = FIT["seed"], 
             for k, v in ls.items():
                 tot[k] = tot.get(k, 0.0) + float(v.detach()) / steps
         curve.append(tot)
-    return pm, om, {"curve": curve, "steps_per_epoch": steps, "norm_picked": picked}
+        if heldout is not None:
+            held.append(evaluate(pm, om, heldout, batch))
+    return pm, om, {"curve": curve, "steps_per_epoch": steps, "norm_picked": picked} | (
+        {"heldout_curve": held} if heldout is not None else {})
 
 
-def _fit_stack(task: tuple[str, list[str], int, str]) -> dict[str, Any]:
+def evaluate(pm: rn.RbProducerNet, om: rn.RbOrdererNet, store: Any, batch: int = FIT["batch"]) -> dict[str, float]:
+    """The loss per head on every decision of `store`, in job order, by minibatches as the fit takes them (each kind
+    in proportion), averaged over the minibatches; no gradient (ruling 25: the per-epoch held-out curve)."""
+    n = max(store.count(k) for k in KINDS)
+    steps = max(1, n // batch)
+    tot: dict[str, float] = {}
+    with torch.no_grad():
+        for st in range(steps):
+            b = {k: store.get(k, range(st * store.count(k) // steps, (st + 1) * store.count(k) // steps)) for k in KINDS}
+            for k, v in losses_batched(pm, om, b).items():
+                tot[k] = tot.get(k, 0.0) + float(v) / steps
+    return tot
+
+
+def input_fidelity(pm: rn.RbProducerNet, store: "RecStore", producers: int = HELDOUT_SIZE) -> dict[str, Any]:
+    """Ruling 25's report: the input-quantity head's mean absolute error against k5_rf5x's replenish fractions, split by
+    whether the teacher's fraction moved since the same producer's previous cycle (any masked input differing) or not;
+    a record holds one decision per producer per cycle, in producer order, so the previous one is `producers` back.
+    The first cycle and producers without input rows are left out."""
+    out = {"moved": [0, 0.0], "unchanged": [0, 0.0]}
+    with torch.no_grad():
+        for fi in range(len(store.data)):
+            sel = [i for i in range(store.count("producer")) if store.where["producer"][0][i] == fi]
+            samples = store.get("producer", sel)
+            for i0 in range(0, len(samples), 256):
+                part = samples[i0:i0 + 256]
+                if not any(f["input"].shape[0] for f, _ in part):
+                    continue
+                _, frac, seg = rn.producer_heads_batch(pm, [f for f, _ in part])
+                frac = frac.numpy()
+                seg = seg.numpy()
+                for j, (f, y) in enumerate(part):
+                    i = i0 + j
+                    m = y["mask"] > 0
+                    if not m.any() or i < producers:
+                        continue
+                    prev = samples[i - producers][1]
+                    moved = prev["replenish"].shape == y["replenish"].shape and \
+                        bool(np.any(np.abs(prev["replenish"][m] - y["replenish"][m]) > 0))
+                    err = float(np.abs(frac[seg == j][m] - y["replenish"][m]).mean())
+                    cell = out["moved" if moved else "unchanged"]
+                    cell[0] += 1
+                    cell[1] += err
+    return {k: {"decisions": n, "mae": (e / n if n else None)} for k, (n, e) in out.items()}
+
+
+def _fit_stack(task: tuple) -> dict[str, Any]:
     """One stack's fit in its own process (the superviser's lever 1): single-threaded torch and the same seeds, so it
-    gives what a serial fit gives; the checkpoint goes to `<path>.tmp` (moved into place by the parent)."""
-    stack, paths, epochs, mpath = task
+    gives what a serial fit gives; the checkpoint goes to `<path>.tmp` (moved into place by the parent). With held-out
+    records (ruling 25): the per-epoch held-out loss per head and, after the fit, the input head's fidelity split."""
+    stack, paths, epochs, mpath = task[:4]
+    held_paths = task[4] if len(task) > 4 else []
     torch.set_num_threads(1)
     store = RecStore([Path(p) for p in paths])
+    held = RecStore([Path(p) for p in held_paths]) if held_paths else None
     try:
-        pm, om, info = fit_store(store, epochs=epochs)
+        pm, om, info = fit_store(store, epochs=epochs, heldout=held)
+        if held is not None:
+            info["input_fidelity"] = input_fidelity(pm, held)
     finally:
         store.close()
+        if held is not None:
+            held.close()
     return info | {"models_sha256": save_models(Path(mpath), pm, om, publish=False)}
 
 
-def fit_stacks(tasks: Sequence[tuple[str, list[str], int, str]], workers: int) -> dict[str, dict[str, Any]]:
+def fit_stacks(tasks: Sequence[tuple], workers: int) -> dict[str, dict[str, Any]]:
     """Each stack's fit, in parallel processes when `workers` > 1 (one per stack), else serially in this process."""
     if workers <= 1 or len(tasks) <= 1:
         return {t[0]: _fit_stack(t) for t in tasks}
@@ -570,36 +631,35 @@ def code_fingerprints() -> dict[str, str]:
 
     return {"networks": hashlib.sha256(Path(rn.__file__).read_bytes()).hexdigest(),
             "recording": src([make_env, _turn_view, _features, _orderer_features, _split_labels, record_job]),
-            "policies": src([policies, play_job]), "fit": src([_pair_loss, losses, losses_batched, MemoryStore, RecStore, fit_store, _fit_stack, fit_stacks, fit]),
-            "reading": src([_share, reading]), "size_rule": src([size_plan, kind_of, counts_of]),
+            "policies": src([policies, play_job]), "fit": src([_pair_loss, losses, losses_batched, MemoryStore, RecStore, fit_store, evaluate, input_fidelity,
+                        _fit_stack, fit_stacks, fit]),
+            "reading": src([_share, reading, reported]), "size_rule": src([size_plan, kind_of, counts_of]),
             "timing": src([timing_run, _reset_peak, _measured, _measured_record, _measured_play]),
             "runner": src([run, _run_pool, _rec_path, _save_rec, _rec_counts, _rec_problems, _heal, _write_atomic,
                              _append_row, _read])}
 
 
-# Freezes, all before any reading: 8a02987e687b (first); f5d98ab592c8 (ruling 20's rules applied to stage 1);
-# 0b3bed276778 (1.3's review fixes). Frozen a fourth time after EXP-0158's timing (the superviser's option (a),
-# 2026-12-02): the fit's forward runs once per minibatch and kind (`losses_batched`, `rb_nets`' batched forwards: the
-# per-sample loop's losses and gradients up to the order of float sums; initial weights and minibatch draws from the
-# same seeds), read from `local/rec/` by random access (each decision pickled on its own, an index of offsets per job),
-# so the fit keeps the per-sample method's global permutation per kind, its steps and its seeds while the parent holds
-# the index and one minibatch (the superviser's review of 08637987: shards would change the method); the stacks' fits
-# in parallel processes, one per stack (lever 1); the records carry their edges as index arrays (lever 2); the size rule
-# priced on the timing's measured compute and load per decision, the normalisers' picked samples per fit process and
-# the largest record job in the parent; a type that holds none of it is `run: false` (exit 3).
-REFROZEN = {"previous_sha256": "0b3bed276778aeb541772ecd911308f06c232a9e5281b254abeba8adc2507ab7",
+# Freezes, all before any reading: 8a02987e687b (first); f5d98ab592c8 (ruling 20's rules); 0b3bed276778 (1.3's review
+# fixes); 5b9f54a0a69a (option (a): the batched fit read by random access, the per-sample method's permutations, steps
+# and seeds; parallel stack fits; edge index arrays). Frozen again for ruling 25 (the director, 2026-12-02, after
+# EXP-0158): stage 1 trains on T's 12-producer worlds only (the 42 training floor 0) and monitors V at 12 with both
+# replicates and at 42 with one; stage 1's share 18; the teacher's monitor jobs on V at 12, replicate 0, are recorded
+# as the held-out set (per-epoch held-out loss per head; the input head's fidelity split by buy-ahead moves), reported
+# only. The method is unchanged (no subsampling, 20 epochs).
+REFROZEN = {"previous_sha256": "5b9f54a0a69a3a915df5b76edbb745b475666ce41bee0c4b6d69250937c6636b",
             "first_sha256": "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d",
-            "reason": "the batched fit read by random access after EXP-0158's timing (one forward per minibatch and "
-                      "kind, the per-sample method's global permutations, steps and seeds: only the order of float "
-                      "sums differs), the stacks' fits in parallel processes, edge index arrays in the records, the "
-                      "size rule on measured compute, load and memory; no reading"}
+            "reason": "ruling 25: 12-producer training only, 42 monitored with one replicate (a transfer reading), "
+                      "stage 1 share 18, held-out curves and the input head's fidelity reported; method unchanged; "
+                      "no reading"}
 
 
 def document() -> dict[str, Any]:
     return {"format": "rb-prereg-imitation-v1", "driver": DRIVER, "teacher_producer": TEACHER_PRODUCER,
             "stacks": {k: list(v) for k, v in STACKS.items()}, "def_suffix": DEF, "replicates": list(REPLICATES),
             "horizon": HORIZON, "fit": FIT, "floor_se": FLOOR_SE, "sizes": list(SIZES),
-            "stage_share_vcpu_h": STAGE_SHARE, "stop_factor": STOP_FACTOR, "features": g.FEATURES_V5,
+            "stage_share_vcpu_h": STAGE_SHARE, "stop_factor": STOP_FACTOR,
+            "plan": {"train_worlds_42": PLAN_TRAIN_42, "monitor_reps_42": list(PLAN_MONITOR_REPS_42),
+                     "heldout": {"size": HELDOUT_SIZE, "replicate": HELDOUT_REPLICATE}}, "features": g.FEATURES_V5,
             "rules": ["spend_cutoff", "by_part", "ttl 2", "producer_turns", "market_view"], "x86": True,
             "refrozen": REFROZEN, "code_fingerprints": code_fingerprints()}
 
@@ -668,7 +728,7 @@ def counts_of(js: Mapping[str, list[dict]], horizon: int) -> dict[str, Any]:
 
 
 def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Any], billed: float, max_vcpu: int | None = None,
-              train_cut: Sequence[int] = (36, 24, 12)) -> dict[str, Any]:
+              train_cut: Sequence[int] = ()) -> dict[str, Any]:
     """Arithmetic only (ruling 20's rules for stage 1): each job priced by its class (`timing["price_s"]`, its wall
     seconds measured under the timing's full load); `run` records each stack on the pool, fits it in the parent while
     the pool idles, then plays the monitor on the pool, so wall = sum over stacks of max(record / W, longest record) +
@@ -678,9 +738,9 @@ def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Any], billed: floa
     pickle's at assembly, all measured by the timing; review fix 3), billed = wall x vCPU; the fit's seconds = its
     measured seconds per decision x the decisions, each record class giving the timing's measured decisions per job
     (review fix 4); the type with the least billed vCPU-h is chosen, within `max_vcpu` (a real size: the timing's load
-    width). Runs if 1.5 x estimate fits stage 1's share less what is billed. Cuts, in order
-    (notes/1.2.md): the 42-producer training share (36 -> 24 -> 12 worlds), then the 42 monitor's second replicate;
-    12 producers are never cut."""
+    width). Runs if 1.5 x estimate fits stage 1's share less what is billed. Ruling 25's plan: no 42-producer training
+    world (`PLAN_TRAIN_42`), the 42 monitor with one replicate (`PLAN_MONITOR_REPS_42`), the held-out evaluation each
+    epoch priced at the timing's measured seconds per held-out decision; no cut (`train_cut` stays for a later plan)."""
     from ..eval.plan_ceiling_read import CCX_RAM_GB, CCX_TYPES, RAM_MARGIN
 
     price, rss = timing["price_s"], timing["rss_mb"]
@@ -711,9 +771,15 @@ def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Any], billed: floa
         return sum(math.ceil(kind_n(n42, k) / max(1, int(kind_n(n42, k)) // FIT["norm_decisions"]))
                    for k in ("producer", "orderer") if kind_n(n42, k))
 
-    def fit_seconds(n42: int) -> float:  # both stacks' serial seconds: every epoch's compute and reads, the stride reads
+    # the held-out decisions (both stacks): V's teacher monitor jobs at 12, replicate 0, priced as their family's record
+    held_dec = sum(per_job.get(c.replace("monitor/", "record/"), 0) * n / len(REPLICATES)
+                   for c, n in counts["jobs"].items() if c.startswith(f"monitor/{HELDOUT_SIZE}/") and c.endswith("/teacher"))
+
+    def fit_seconds(n42: int) -> float:  # both stacks' serial seconds: every epoch's compute and reads, the stride reads,
+        # and every epoch's held-out evaluation
         return (decisions(n42) * FIT["epochs"] * (timing["fit_s_per_decision_epoch"] + timing["load_s_per_decision"])
-                + len(STACKS) * picked(n42) * timing["load_s_per_decision"])
+                + len(STACKS) * picked(n42) * timing["load_s_per_decision"]
+                + held_dec * FIT["epochs"] * timing.get("heldout_s_per_decision", 0.0))
 
     largest_job = max((per_job[c] for c, n in counts["jobs"].items() if n and c.startswith("record/")), default=0)
 
@@ -747,7 +813,8 @@ def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Any], billed: floa
         e, t, wall, w, cpu = min(out)
         return t, e, wall, w, cpu
 
-    cuts, n42, mon42 = [], counts["42_worlds"], 1.0
+    cuts, n42 = [], min(counts["42_worlds"], PLAN_TRAIN_42)
+    mon42 = len(PLAN_MONITOR_REPS_42) / len(REPLICATES)
     t, e, wall, w, cpu = best(n42, mon42)
     for c in train_cut:
         if STOP_FACTOR * e <= STAGE_SHARE - billed or c >= n42:
@@ -755,14 +822,11 @@ def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Any], billed: floa
         n42 = c
         cuts.append(f"train@42:{c}")
         t, e, wall, w, cpu = best(n42, mon42)
-    if STOP_FACTOR * e > STAGE_SHARE - billed and any(k.startswith("monitor/42/") for k in counts["jobs"]):
-        mon42 = 0.5
-        cuts.append("monitor@42:replicate1")
-        t, e, wall, w, cpu = best(n42, mon42)
     from ..eval.plan_ceiling_read import CCX_TYPES as _T
 
     held = t is not None
-    return {"train_worlds_42": n42, "monitor_reps_42": [0] if mon42 < 1 else list(REPLICATES), "cuts": cuts,
+    return {"train_worlds_42": n42, "monitor_reps_42": list(PLAN_MONITOR_REPS_42) if mon42 < 1 else list(REPLICATES),
+            "cuts": cuts, "heldout_decisions": round(held_dec),
             "decisions": round(decisions(n42)),
             "fit_process_mb": round(mem["base_mb"] + mb_per * picked(n42), 1),
             "record_parent_mb": round(mem["base_mb"] + mb_per * largest_job, 1), "fit_s": round(fit_seconds(n42), 1),
@@ -790,16 +854,16 @@ def _run_pool(fn: Any, js: Sequence[dict], workers: int, on_done: Any) -> None:
             on_done(futs[f], f.result())
 
 
-def _rec_path(out: Path, job: Mapping[str, Any]) -> Path:
+def _rec_path(out: Path, job: Mapping[str, Any], sub: str = "rec") -> Path:
     """A record job's index (`<hash>.npz`, written last: the job is recorded when it exists); its decisions are in
-    `<hash>.dec`."""
-    return out / "local" / "rec" / job["stack"] / f"{hashlib.sha256(job['job_id'].encode()).hexdigest()[:24]}.npz"
+    `<hash>.dec`. `sub` = `heldout`: the teacher's decisions on V (ruling 25), never trained on."""
+    return out / "local" / sub / job["stack"] / f"{hashlib.sha256(job['job_id'].encode()).hexdigest()[:24]}.npz"
 
 
-def _save_rec(out: Path, job: Mapping[str, Any], rec: Mapping[str, Any]) -> None:
+def _save_rec(out: Path, job: Mapping[str, Any], rec: Mapping[str, Any], sub: str = "rec") -> None:
     """The job's decisions, each pickled on its own and concatenated (`.dec`), then the index of (offset, length) per
     decision and kind (`.npz`); both atomic, the index last."""
-    p = _rec_path(out, job)
+    p = _rec_path(out, job, sub)
     p.parent.mkdir(parents=True, exist_ok=True)
     blobs: list[bytes] = []
     pos: dict[str, list[tuple[int, int]]] = {}
@@ -979,7 +1043,7 @@ def timing_run(train: Sequence[Any], valid: Sequence[Any], horizon: int, workers
             per_job[kind] = n_j
             per_kind[kind] = {k: len(res["result"][k]) for k in KINDS}
         del res
-    fit_s, load_s, dec, tmodels, picked = 0.0, 0.0, 0, {}, 0
+    fit_s, load_s, held_s, dec, tmodels, picked = 0.0, 0.0, 0.0, 0, {}, 0
     warm = min((_rec_path(out, j) for j in rec_jobs), key=lambda p: p.with_suffix(".dec").stat().st_size)
     st = RecStore([warm])  # torch's lazy setup, untimed
     fit_store(st, epochs=1)
@@ -999,6 +1063,9 @@ def timing_run(train: Sequence[Any], valid: Sequence[Any], horizon: int, workers
         t1 = time.perf_counter()
         pm, om, info = fit_store(st, epochs=1)
         fit_s += time.perf_counter() - t1 - read * (1 + info["norm_picked"] / max(1, n))
+        t1 = time.perf_counter()
+        evaluate(pm, om, st)  # one held-out pass's cost per decision (forward and reads; ruling 25)
+        held_s += time.perf_counter() - t1
         st.close()
         dec += n
         picked = max(picked, info["norm_picked"])
@@ -1026,6 +1093,7 @@ def timing_run(train: Sequence[Any], valid: Sequence[Any], horizon: int, workers
             # the batched fit by random access (option (a)): one epoch's reads timed alone (every decision once in a
             # random order); compute per decision-epoch = the epoch's fit less those reads and the stride's
             "load_s_per_decision": load_s / n_t, "fit_s_per_decision_epoch": max(0.0, fit_s) / n_t,
+            "heldout_s_per_decision": held_s / n_t,
             "decisions_per_job": dict(sorted(per_job.items())), "decisions_per_job_kind": dict(sorted(per_kind.items())),
             "timing_decisions": n_t,
             "memory": {"base_mb": round(base_rss, 1), "norm_picked": picked,
@@ -1062,6 +1130,22 @@ def run(out: Path, train: Sequence[Any], valid: Sequence[Any], *, horizon: int, 
     else:
         _write_atomic(rj, (json.dumps({"format": FORMAT, "pins": pins}, indent=1, sort_keys=True) + "\n").encode())
     js = jobs(train, valid, horizon, train_per_size=train_per_size, monitor_reps_42=monitor_reps_42)
+    rows_path = out / "monitor_rows.jsonl"
+    # ruling 25: the teacher's monitor jobs need no model, so they play first; those on V at 12, replicate 0, play
+    # through `record_job` (the same row as `play_job`, tested) and their decisions are the held-out set
+    teach = [j for j in js["monitor"] if j["arm"] == "teacher"]
+    held_jobs = [j for j in teach if j["size"] == HELDOUT_SIZE and j["replicate"] == HELDOUT_REPLICATE]
+    done = {r["job_id"] for r in _read(rows_path)}
+
+    def on_held(j: dict, r: Mapping[str, Any]) -> None:
+        _save_rec(out, j, r, "heldout")
+        if j["job_id"] not in done:
+            _append_row(rows_path, r["row"] | {"job_id": j["job_id"], "seconds": None})
+
+    _run_pool(record_job, [j for j in held_jobs if not _rec_path(out, j, "heldout").exists()], workers, on_held)
+    done = {r["job_id"] for r in _read(rows_path)}
+    _run_pool(play_job, [j for j in teach if j["job_id"] not in done], workers,
+              lambda j, r: _append_row(rows_path, r | {"job_id": j["job_id"]}))
     models: dict[str, str] = {}
     fitj = out / "fit.json"
     tasks, meta = [], {}
@@ -1090,7 +1174,11 @@ def run(out: Path, train: Sequence[Any], valid: Sequence[Any], *, horizon: int, 
         decisions = {k: sum(c[k] for c in cnt) for k in KINDS}
         log(f"[rb_imitation] {stack}: {decisions['producer']} producer, {decisions['orderer']} orderer, "
             f"{decisions['accept']} accept decisions in {len(paths)} records")
-        tasks.append((stack, [str(p) for p in paths], epochs, str(mpath)))
+        held = [_rec_path(out, j, "heldout") for j in held_jobs if j["stack"] == stack]
+        bad = [x for p in held for x in _rec_problems(p)]
+        if bad:
+            raise ValueError(f"{len(bad)} held-out records do not match their index, e.g. {bad[0]}")
+        tasks.append((stack, [str(p) for p in paths], epochs, str(mpath), [str(p) for p in held]))
         meta[stack] = {"decisions": decisions, "samples_sha256": digest}
     for stack, info in fit_stacks(tasks, workers).items():  # the stacks' fits in parallel (lever 1)
         mpath = Path(models[stack])
@@ -1099,19 +1187,31 @@ def run(out: Path, train: Sequence[Any], valid: Sequence[Any], *, horizon: int, 
         # merged as each stack finishes; the checkpoint moves into place only after fit.json names it
         _write_atomic(fitj, (json.dumps(fit_info, indent=1, sort_keys=True) + "\n").encode())
         mpath.with_name(mpath.name + ".tmp").replace(mpath)
-    rows_path = out / "monitor_rows.jsonl"
     done = {r["job_id"] for r in _read(rows_path)}
     todo = [j | {"models": models[j["stack"]]} for j in js["monitor"] if j["job_id"] not in done]
     _run_pool(play_job, todo, workers, lambda j, r: _append_row(rows_path, r | {"job_id": j["job_id"]}))
     rows = sorted(_read(rows_path), key=lambda r: r["job_id"])  # review fix 6: completion order never reaches it
     doc = reading(rows, sorted({int(r["size"]) for r in rows})) | ({"note_dry": "dry run: not a reading"}
                                                                    if dry_run else {})
+    doc["reported"] = reported(json.loads(fitj.read_text()) if fitj.exists() else {}, train_per_size)
     (out / "reading.json").write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
     result = out / "RESULT.md"
     if not result.exists():
         result.write_text(result_skeleton(doc, pins))
     log(json.dumps({s: v["reading"] for s, v in doc["stacks"].items()}))
     return 0
+
+
+def reported(fit_info: Mapping[str, Any], train_per_size: Mapping[int, int] | None) -> dict[str, Any]:
+    """Ruling 25's reported section, never deciding: per stack the training and held-out loss per head and epoch, the
+    input head's fidelity split by whether k5_rf5x's buy-ahead moved; and the note that at 42 the reading is a transfer
+    reading when no 42-producer world was trained on."""
+    trained_42 = (train_per_size or {}).get(42, None) != 0
+    return {"deciding": False,
+            "note_42": None if trained_42 else
+            "transfer reading: the networks saw no 42-producer world (ruling 25); the rule is unchanged",
+            "curves": {s: {"train": i.get("curve"), "heldout": i.get("heldout_curve")} for s, i in fit_info.items()},
+            "input_fidelity": {s: i.get("input_fidelity") for s, i in fit_info.items()}}
 
 
 def result_skeleton(doc: Mapping[str, Any], pins: Mapping[str, Any]) -> str:
@@ -1128,6 +1228,15 @@ def result_skeleton(doc: Mapping[str, Any], pins: Mapping[str, Any]) -> str:
             if h:
                 lines.append(f"  - {size} producers: held stock per cycle against the teacher {h.get('mean')} "
                              f"(SE {h.get('se')}; reported, never deciding)")
+    rep = doc.get("reported", {})
+    if rep.get("note_42"):
+        lines += ["", f"**42 producers: {rep['note_42']}.**"]
+    if rep.get("input_fidelity"):
+        lines += ["", "## Reported, never deciding (ruling 25)", ""]
+        for stack, fid in rep["input_fidelity"].items():
+            lines.append(f"- `{stack}` input head, mean absolute error: buy-ahead moved {fid and fid.get('moved')}, "
+                         f"unchanged {fid and fid.get('unchanged')}")
+        lines.append("- per-epoch training and held-out losses per head: `reading.json` `reported.curves`")
     if "note_dry" in doc:
         lines += ["", f"**{doc['note_dry']}**"]
     lines += ["", "## Pins", "", "```", json.dumps(dict(pins), indent=1, sort_keys=True), "```", ""]
@@ -1177,6 +1286,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             rows = sorted(_read(out / "monitor_rows.jsonl"), key=lambda r: r["job_id"])
             new = reading(rows, sorted({int(r["size"]) for r in rows})) | (
                 {"note_dry": old["note_dry"]} if "note_dry" in old else {})
+            tps = {int(k): v for k, v in json.loads((out / "run.json").read_text())["pins"]["train_per_size"].items()}
+            new["reported"] = reported(json.loads((out / "fit.json").read_text()) if (out / "fit.json").exists()
+                                       else {}, tps)
             code = 0 if json.dumps(new, sort_keys=True) == json.dumps(old, sort_keys=True) else 2
             fitj = out / "fit.json"
             for stack, info in (json.loads(fitj.read_text()) if fitj.exists() else {}).items():

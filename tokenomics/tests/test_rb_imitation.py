@@ -134,17 +134,22 @@ def _counts(rec12: int, rec42: int, mon12: int, mon42: int, worlds42: int) -> di
             "42_worlds": worlds42}
 
 
-def test_the_size_rule_cuts_42_training_then_the_second_42_monitor_replicate() -> None:
-    """notes/1.2.md: cuts in order train@42 36 -> 24 -> 12, then the 42 monitor's second replicate; 12 never; below
-    the floor `run` is false."""
+def test_ruling_25s_plan_trains_on_12_only_and_monitors_42_once() -> None:
+    """Ruling 25: no 42-producer training world, the 42 monitor with one replicate, no cut; stage 1's share is 18; a
+    plan whose 1.5 x estimate does not fit 18 less what is billed says `run: false`; the held-out evaluation is priced."""
     from tokenomics.train import rb_imitation as im
 
+    assert im.STAGE_SHARE == 18.0 and im.PLAN_TRAIN_42 == 0 and im.PLAN_MONITOR_REPS_42 == (0,)
     roomy = im.size_plan(_timing(), _counts(10, 12, 10, 24, 6), 0.0, 8)
-    assert roomy["run"] and roomy["cuts"] == [] and roomy["monitor_reps_42"] == [0, 1]
+    assert roomy["run"] and roomy["cuts"] == [] and roomy["train_worlds_42"] == 0 and roomy["monitor_reps_42"] == [0]
+    assert roomy["decisions"] == 10 * 1800  # the 42-producer record jobs are not trained on
     tight = im.size_plan(_timing(), _counts(100, 1200, 100, 6000, 48), 0.0, 8)
-    assert tight["cuts"][:3] == ["train@42:36", "train@42:24", "train@42:12"]
-    assert tight["cuts"][-1] == "monitor@42:replicate1" and tight["monitor_reps_42"] == [0]
-    assert tight["run"] is False and tight["prereg_sha256"] == im.PREREG_SHA256
+    assert tight["run"] is False and tight["cuts"] == [] and tight["prereg_sha256"] == im.PREREG_SHA256
+    t = _timing() | {"heldout_s_per_decision": 0.01}
+    c = _counts(10, 0, 10, 0, 0)
+    c["jobs"]["monitor/12/ws_loaded/teacher"] = 8  # 8 teacher monitor jobs: 4 at replicate 0 are held out
+    a, b = im.size_plan(_timing(), c, 0.0), im.size_plan(t, c, 0.0)
+    assert b["heldout_decisions"] == 4 * 1800 and b["fit_s"] == pytest.approx(a["fit_s"] + 4 * 1800 * 20 * 0.01)
 
 
 def test_the_size_rule_picks_the_cheapest_type_within_the_load_width_and_memory() -> None:
@@ -424,3 +429,32 @@ def test_the_stacks_fit_in_parallel_processes_as_they_fit_serially(tmp_path) -> 
     serial = im.fit_stacks(tasks, 1)  # same file names in both (torch's archive records the file's stem)
     par = im.fit_stacks([t[:3] + (str(tmp_path / "par" / f"m_{t[0]}.pt"),) for t in tasks], 2)
     assert {k: v["models_sha256"] for k, v in serial.items()} == {k: v["models_sha256"] for k, v in par.items()}
+
+
+def test_the_heldout_teacher_rows_and_records_and_the_reported_section(tmp_path) -> None:
+    """Ruling 25: a teacher monitor job played through `record_job` gives `play_job`'s row; the held-out loss per head
+    is computed each epoch without changing the fit; the input head's fidelity splits by whether the teacher's
+    fraction moved since the producer's previous cycle; the reported section names the 42 transfer reading."""
+    import torch
+
+    from tokenomics.train import rb_imitation as im
+    from tokenomics.train import rb_worlds as rw
+
+    e = next(x for x in rw.train_list() if x.size == 12 and x.family == "ws_loaded")
+    j = next(x for x in im.jobs([], [e], 6)["monitor"] if x["arm"] == "teacher" and x["replicate"] == 0)
+    rec = im.record_job(j)
+    assert {k: v for k, v in im.play_job(j).items() if k != "seconds"} == rec["row"]
+    im._save_rec(tmp_path, j, rec, "heldout")
+    held = im.RecStore([im._rec_path(tmp_path, j, "heldout")])
+    train = _tiny_samples(6)
+    a = im.fit_store(im.MemoryStore(train), epochs=2, batch=16)
+    b = im.fit_store(im.MemoryStore(train), epochs=2, batch=16, heldout=held)
+    flat = lambda r: torch.cat([p.detach().flatten() for p in list(r[0].parameters()) + list(r[1].parameters())])  # noqa: E731
+    assert torch.equal(flat(a), flat(b)) and len(b[2]["heldout_curve"]) == 2
+    assert set(b[2]["heldout_curve"][0]) == {"gates", "inputs", "orderer", "accept", "priority"}
+    fid = im.input_fidelity(b[0], held, 12)
+    assert set(fid) == {"moved", "unchanged"} and fid["moved"]["decisions"] + fid["unchanged"]["decisions"] > 0
+    held.close()
+    rep = im.reported({"s": {"curve": [1], "heldout_curve": [2], "input_fidelity": fid}}, {12: 1, 42: 0})
+    assert rep["deciding"] is False and "transfer reading" in rep["note_42"]
+    assert im.reported({}, None)["note_42"] is None

@@ -1,13 +1,13 @@
 {
  "code_fingerprints": {
-  "fit": "d3ea80cdedb9bf66a0474ad9f30422647e4ce6e9564dced6d2c5fa8bb24e20ce",
+  "fit": "1690e3f782e7bb866f884deffa8eca1234d20110112a8b3fc3874f34a567e125",
   "networks": "797b62f90851669fef8ad6109267d00c116ea5eef6ac0cb66ae117737e6c5726",
   "policies": "1e83c9ccc6a08b064b0300d212f43dea7bed4f5c3936e2abcd5f0bc1af637fa6",
-  "reading": "39eea840950c2bfb02bbcaf8cb2d37030831151ce79dfe41ca4c2b91aebfdbdf",
+  "reading": "b30ed0349b1a1607a7aea1667fbbdaf5c8f574a13c8d1d05bf04a07a93b70cbc",
   "recording": "aa55e1f28a5782238d78ec411c64e0d9dee39bde3b59b79852ada8519ba84eaa",
-  "runner": "10cb999b315df03bac0747d8f000cd0859d188b373408ee19699867225cdb144",
-  "size_rule": "8bed7203d7cf18dd723575c1afe63f856991dec5cdeec32c9ef8888f99de3375",
-  "timing": "99c3e35ea5939c401445c60697e0c0f0c21eb2912e67bff112502a02c71fae96"
+  "runner": "4964f17b4aac8e188c1dfca31ac348fdf829b9a1a5ecfeb13ba41f0ad63015e2",
+  "size_rule": "60daad9646a22da1c329a15ad250b00e53603156debefff4d063c27ab5c5d4c5",
+  "timing": "71b461ff402f302df10477e21c1d63a8d7b9068d53695a24c656f14d145aa5b3"
  },
  "def_suffix": "_def",
  "driver": "tokenomics.train.rb_imitation",
@@ -23,10 +23,20 @@
  "floor_se": 3.0,
  "format": "rb-prereg-imitation-v1",
  "horizon": 100,
+ "plan": {
+  "heldout": {
+   "replicate": 0,
+   "size": 12
+  },
+  "monitor_reps_42": [
+   0
+  ],
+  "train_worlds_42": 0
+ },
  "refrozen": {
   "first_sha256": "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d",
-  "previous_sha256": "0b3bed276778aeb541772ecd911308f06c232a9e5281b254abeba8adc2507ab7",
-  "reason": "the batched fit read by random access after EXP-0158's timing (one forward per minibatch and kind, the per-sample method's global permutations, steps and seeds: only the order of float sums differs), the stacks' fits in parallel processes, edge index arrays in the records, the size rule on measured compute, load and memory; no reading"
+  "previous_sha256": "5b9f54a0a69a3a915df5b76edbb745b475666ce41bee0c4b6d69250937c6636b",
+  "reason": "ruling 25: 12-producer training only, 42 monitored with one replicate (a transfer reading), stage 1 share 18, held-out curves and the input head's fidelity reported; method unchanged; no reading"
  },
  "replicates": [
   0,
@@ -53,7 +63,7 @@
    "whole"
   ]
  },
- "stage_share_vcpu_h": 15.0,
+ "stage_share_vcpu_h": 18.0,
  "stop_factor": 1.5,
  "teacher_producer": "entity_planner_buyahead_k5_rf5_ex",
  "x86": true
