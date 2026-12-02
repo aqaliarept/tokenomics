@@ -391,3 +391,26 @@ def test_the_extension_reads_its_decisions_in_draw_order_and_locks_them(tmp_path
     assert [e.id for e in gr.extension_worlds(tmp_path)] == [e.id for e in kept]
     (tmp_path / "extension" / gr.EXT_FILE).write_text("{}")
     assert gr.extension_problems(tmp_path)
+
+
+def test_the_ceiling_read_splits_the_distance_and_checks_the_replayed_member() -> None:
+    """Ruling 29 (B): per world-episode teacher - R, future - teacher and C_buy - future over R, at H 5 and H 8 of the
+    chosen rule and weight; the replayed member must equal its grid row, else `neutral` is False."""
+    from tokenomics.eval import rb_teacher_grid as gr
+
+    base = {"world": "w0", "episode": 1, "dead": False, "r_end": 0.7, "held": 5.0}
+    grid = [base | {"arm": "ref:makeable_split", "units": 100.0}, base | {"arm": "ref:mww_keyed", "units": 90.0},
+            base | {"arm": gr.combo_arm("mean", 5, 0.5), "units": 104.0},
+            base | {"arm": gr.combo_arm("mean", 8, 0.5), "units": 106.0}]
+    rows = [base | {"arm": "ceiling:makeable_split", "units": 100.0, "bounds": {"C_buy": 120.0, "C_all": 130.0},
+                    "problems": []},
+            base | {"arm": "future|mean|5|0.5", "units": 110.0}, base | {"arm": "future|mean|8|0.5", "units": 112.0}]
+    doc = gr.ceiling_read(rows, grid, {"chosen": gr.combo_arm("mean", 8, 0.5)})
+    cell = doc["worlds"]["w0|1"]
+    assert doc["neutral"] and cell["member"] == "makeable_split" and cell["C_all_minus_C_buy_over_R"] == pytest.approx(0.1)
+    assert cell["by_h"]["5"] == pytest.approx({"teacher": 104.0, "future": 110.0, "teacher_dead": False,
+                                               "future_dead": False, "teacher_minus_R": 0.04,
+                                               "future_minus_teacher": 0.06, "C_buy_minus_future": 0.10})
+    assert cell["by_h"]["8"]["future_minus_teacher"] == pytest.approx(0.06)
+    rows[0] = rows[0] | {"units": 101.0}
+    assert gr.ceiling_read(rows, grid, {"chosen": gr.combo_arm("mean", 8, 0.5)})["neutral"] is False

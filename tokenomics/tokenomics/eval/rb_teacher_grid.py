@@ -21,7 +21,10 @@ reports the same table on every T world beside it (`table_all_t`).
 
 The T worlds read are a pinned parameter (`--t-subset`, recorded in each mode's `spec.json`): `all` (every
 12-producer T world), `family:<name>`, `list:<path>` (a JSON list of world ids, pinned by its sha256), or
-`hard:<rate>` (above). `recompute` rebuilds `choice.json` / `swap.json` / `timing.json` from the rows (MATCH 0 / MISMATCH 2). Rows are
+`hard:<rate>` (above). `ceiling` (ruling 29 (B)): on the grid's T-hard world-episodes, `rb_teacher_future` at H 5
+and H 8 and R's member observed for EXP-0156's chain (C_buy, C_all) -> `ceiling.json` (per world teacher - R, future -
+teacher, C_buy - future, each over R; the replayed member must equal its grid row). `recompute` rebuilds `choice.json` /
+`swap.json` / `timing.json` / `ceiling.json` from the rows (MATCH 0 / MISMATCH 2). Rows are
 written as jobs complete, 12 producers first; a rerun on the same `--out-dir` plays only the missing jobs. Every mode
 writes `<mode>.exit` last.
 """
@@ -83,8 +86,14 @@ def play(job: dict) -> dict[str, Any]:
     from .runner import run_episode
 
     env = ri.make_env(ri._entry(job), job["episode"], job["replicate"], job["horizon"])
-    arm, teacher = job["arm"], None
-    if arm.startswith("ref:"):
+    arm, teacher, obs = job["arm"], None, None
+    if arm.startswith("ceiling:"):  # ruling 29 (B): R's member, observed for EXP-0156's chain
+        from . import plan_ceiling as pc
+
+        p, o, a = producing_policy(ri.TEACHER_PRODUCER), ordering_policy(arm.split(":", 1)[1]), default_accept_policy
+        obs = pc.PlanObserver()
+        obs.attach(env)
+    elif arm.startswith("ref:"):
         p, o, a = producing_policy(ri.TEACHER_PRODUCER), ordering_policy(arm[4:]), default_accept_policy
     else:
         kind = arm.split("|")[0]
@@ -110,6 +119,17 @@ def play(job: dict) -> dict[str, Any]:
            "consumer_rejection_rate": st.get("consumer_rejection_rate"),
            "investment_rejection_rate": st.get("investment_rejection_rate"),
            "seconds": round(time.perf_counter() - t0, 3)}
+    if obs is not None:
+        from . import plan_ceiling as pc
+
+        t1 = time.perf_counter()
+        play_ = obs.play()
+        c = pc.chain(obs.world, play_)
+        problems = list(obs.problems) + list(c.problems)
+        if abs(play_.delivered - row["units"]) > 1e-9:
+            problems.append(f"observer units {play_.delivered} != the episode's {row['units']}")
+        row |= {"bounds": {b: r.value for b, r in c.bounds.items()}, "status": {b: r.status for b, r in c.bounds.items()},
+                "chain_s": round(time.perf_counter() - t1, 3), "problems": problems}
     if teacher is not None:
         row |= {"solve_s": round(sum(s["seconds"] for s in teacher.solves), 3),
                 "unsolved": sum(1 for s in teacher.solves if s["status"] != "optimal"),
@@ -377,6 +397,8 @@ def jobs_for(mode: str, out: Path, n: int | None, horizon: int, n42: int, subset
             return js
         # every combination on every T world: the choice reads T-hard, the all-T table is reported beside it
         return js + [_job(e, horizon, combo_arm(*c)) for e in es for c in GRID]
+    if mode == "ceiling":
+        return ceiling_jobs(out, horizon, n)
     doc = played_choice(out)
     ch = doc["chosen"]
     if ch is None:
@@ -393,6 +415,74 @@ def jobs_for(mode: str, out: Path, n: int | None, horizon: int, n42: int, subset
     _, rule, h, w = ch.split("|")
     return [_job(e, horizon, arm, ch) for e in es
             for arm in (ch, f"kbuy|{rule}|{h}|{w}", f"future|{rule}|{h}|{w}", "visible", "ref:makeable_split")]
+
+
+CEILING_H = (5, 8)  # ruling 29 (B): the clairvoyant arm at both horizons of the grid
+
+
+def r_member(rows: Sequence[Mapping[str, Any]], world: str, episode: int) -> dict[str, Any]:
+    """The reference row that sets R on a world-episode: the larger units, the first member name among ties (as
+    `plan_ceiling_read.play_world`)."""
+    refs = [r for r in rows if r["world"] == world and r["episode"] == episode and r["arm"].startswith("ref:")]
+    top = max(r["units"] for r in refs)
+    return min((r for r in refs if r["units"] == top), key=lambda r: r["arm"])
+
+
+def ceiling_jobs(out: Path, horizon: int, n: int | None = None) -> list[dict]:
+    """Ruling 29 (B), on the grid's T-hard world-episodes: `rb_teacher_future` at H 5 and H 8 (the chosen
+    combination's rule and weight) and R's member observed for EXP-0156's chain (C_buy, C_all)."""
+    doc = json.loads((out / "grid" / "choice.json").read_text())
+    _, rule, _h, w = doc["chosen"].split("|")
+    rows = _read_sorted(out / "grid" / "rows.jsonl")
+    keep = doc["kept_worlds"][:n] if n else doc["kept_worlds"]
+    es = {e.id: e for e in t_worlds(12, None) + extension_worlds(out) if e.id in keep}
+    js = []
+    for wid in keep:
+        e = es[wid]
+        ref = r_member(rows, wid, int(e.episode_seeds[0]))
+        js.append(_job(e, horizon, "ceiling:" + ref["arm"][4:]))
+        js += [_job(e, horizon, f"future|{rule}|{h}|{w}", f"future|{rule}|{h}|{w}") for h in CEILING_H]
+    return js
+
+
+def ceiling_read(rows: Sequence[Mapping[str, Any]], grid_rows: Sequence[Mapping[str, Any]],
+                 choice_doc: Mapping[str, Any], compare: bool = True) -> dict[str, Any]:
+    """Per world-episode, each over R: teacher - R (the grid's rows, every H of the chosen rule and weight), future -
+    teacher and C_buy - future at the same H, C_all - C_buy; the replayed member must equal its grid row (units,
+    death, r_end, held), else `neutral` is False."""
+    _, rule, _h, w = choice_doc["chosen"].split("|")
+    out: dict[str, Any] = {"format": FORMAT + "-ceiling", "chosen": choice_doc["chosen"], "worlds": {},
+                           "neutral": True, "problems": []}
+    for c in (r for r in rows if r["arm"].startswith("ceiling:")):
+        wid, ep = c["world"], c["episode"]
+        ref = r_member(grid_rows, wid, ep)
+        same = all(c[k] == ref[k] for k in ("units", "dead", "r_end", "held")) and ref["arm"][4:] == c["arm"][8:]
+        if compare and not same:  # a dry run at another horizon has no grid row to equal
+            out["neutral"] = False
+            out["problems"].append(f"{wid}: the replayed member differs from its grid row")
+        if c.get("problems"):
+            out["problems"].append(f"{wid}: chain {c['problems']}")
+        R, b = ref["units"], c.get("bounds") or {}
+        cell: dict[str, Any] = {"R": R, "member": ref["arm"][4:], "C_buy": b.get("C_buy"), "C_all": b.get("C_all"),
+                                "C_all_minus_C_buy_over_R": (b["C_all"] - b["C_buy"]) / R if b else None, "by_h": {}}
+        for h in CEILING_H:
+            t = next((g for g in grid_rows if g["world"] == wid and g["episode"] == ep
+                      and g["arm"] == combo_arm(rule, h, float(w))), None)
+            f = next((r for r in rows if r["world"] == wid and r["episode"] == ep
+                      and r["arm"] == f"future|{rule}|{h}|{w}"), None)
+            cell["by_h"][str(h)] = {
+                "teacher": t and t["units"], "future": f and f["units"], "teacher_dead": t and t["dead"],
+                "future_dead": f and f["dead"],
+                "teacher_minus_R": t and (t["units"] - R) / R,
+                "future_minus_teacher": (f["units"] - t["units"]) / R if t and f else None,
+                "C_buy_minus_future": (b["C_buy"] - f["units"]) / R if f and b else None}
+        out["worlds"][f"{wid}|{ep}"] = cell
+    for h in CEILING_H:
+        for k in ("teacher_minus_R", "future_minus_teacher", "C_buy_minus_future"):
+            v = sorted(x["by_h"][str(h)][k] for x in out["worlds"].values() if x["by_h"][str(h)][k] is not None)
+            out.setdefault("summary", {}).setdefault(str(h), {})[k] = {
+                "mean": sum(v) / len(v) if v else None, "median": v[len(v) // 2] if v else None, "n": len(v)}
+    return out
 
 
 def _run(js: Sequence[dict], workers: int, rows_path: Path) -> None:
@@ -425,10 +515,14 @@ def _derive(mode: str, out: Path) -> dict[str, Any]:
         return choice(rows, json.loads((out / "grid" / "spec.json").read_text())["t_subset"])
     if mode == "swap":
         return swap_read(rows, _read_sorted(out / "grid" / "rows.jsonl"))
+    if mode == "ceiling":
+        hz = [json.loads((out / m / "spec.json").read_text())["horizon"] for m in ("grid", "ceiling")]
+        return ceiling_read(rows, _read_sorted(out / "grid" / "rows.jsonl"),
+                            json.loads((out / "grid" / "choice.json").read_text()), compare=hz[0] == hz[1])
     return timing_read(rows)
 
 
-READ_NAME = {"grid": "choice.json", "swap": "swap.json", "timing": "timing.json"}
+READ_NAME = {"grid": "choice.json", "swap": "swap.json", "timing": "timing.json", "ceiling": "ceiling.json"}
 
 
 def _plan_problems(mode: str, out: Path) -> list[str]:
@@ -470,7 +564,7 @@ def _exit(out: Path | None, mode: str, code: int, error: str = "") -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
-    ap.add_argument("--mode", choices=("grid", "swap", "timing", "recompute"), required=True)
+    ap.add_argument("--mode", choices=("grid", "swap", "timing", "ceiling", "recompute"), required=True)
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--workers", type=int, default=1, help="0 = every usable vCPU")
     ap.add_argument("--source-commit")
@@ -560,9 +654,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise ValueError(f"{len(missing)} jobs have no row, e.g. {missing[0]}")
         doc = _derive(a.mode, out) | ({"note_dry": "dry run: not a choice"} if a.dry_run else {})
         (d / READ_NAME[a.mode]).write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
+        if a.mode == "ceiling" and (not doc["neutral"] or doc["problems"]):
+            raise ValueError(f"ceiling: {doc['problems'][:5]}")
         if a.mode == "swap" and not doc["K|R|R_equals_R_makeable_split"]["holds"]:
             raise ValueError(f"K|R|R differs from R's makeable_split rows: {doc['K|R|R_equals_R_makeable_split']}")
-        print(json.dumps({k: doc[k] for k in ("best", "chosen", "losing", "K|R|R_equals_R_makeable_split")
+        print(json.dumps({k: doc[k] for k in ("best", "chosen", "losing", "K|R|R_equals_R_makeable_split", "summary")
                           if k in doc}, default=str)[:2000])
         _exit(out, a.mode, 0)
         return 0

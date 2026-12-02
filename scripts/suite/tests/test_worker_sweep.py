@@ -8,6 +8,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -98,6 +99,7 @@ def test_check_target_refuses_a_directory_with_tracked_files() -> None:
     "openspec/changes/rebuild-learned-stack/notes/1.3-scripts/launch.sh",
     "openspec/changes/rebuild-learned-stack/notes/1.3-scripts/launch_run.sh",
     "openspec/changes/rebuild-learned-stack/notes/3.1-scripts/launch.sh",
+    "openspec/changes/rebuild-learned-stack/notes/3.1-scripts/launch_ceiling.sh",
 ])
 def test_every_launch_checks_its_target_before_create_and_writes_a_state_file(script: str) -> None:
     text = (ROOT / script).read_text()
@@ -106,4 +108,4 @@ def test_every_launch_checks_its_target_before_create_and_writes_a_state_file(sc
     state = text.index("guard_state.sh")
     assert check < create < describe < state < text.index("guard.sh \"$ID\"")
     if "watchdog.sh \"$ID\" \"$IP\" /srv/research/tokenomics/runs/rb" in text:
-        assert "/runs/rb31 \"$TARGET\"" in text or "/runs/rb13 \"$TARGET\"" in text
+        assert re.search(r'watchdog\.sh "\$ID" "\$IP" /srv/research/tokenomics/runs/rb\w+ "\$TARGET"', text)
