@@ -849,7 +849,10 @@ def document(root: Path = REPO) -> dict[str, Any]:
             "hidden_information": list(HIDDEN_INFORMATION),
             "reference": {"members": {"12": list(pcr.members_for(12)), "42": list(pcr.members_for(42))},
                           "R": "the largest member units per world-episode; the member that sets R = the smallest "
-                               "id among ties", "neutrality": ["units", "dead", "demand_digest", "shock_digest"]},
+                               "id among ties", "neutrality": ["units", "dead", "demand_digest", "shock_digest"],
+                          "departure_from_notes": "notes/3.2.md section 2 names k5_rf5x x makeable_split and x MWWk; the "
+                          "reference is EXP-0156's members exactly (MWW, unkeyed, at 12; plus random x makeable_split at "
+                          "42), so every replayed row can equal its EXP-0156 row (accepted by the superviser, 2026-12-02)"},
             "margins": MARGINS, "guard_margin": GUARD_MARGIN, "baseline_line": BASELINE_LINE,
             "unfunded_line": UNFUNDED_LINE, "block": BLOCK,
             "readings": {"floor_se": FLOOR_SE, "unit": "world (a panel world = the mean of its 3 episodes)",
