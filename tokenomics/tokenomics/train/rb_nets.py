@@ -269,6 +269,7 @@ def orderer_batch(net: RbOrdererNet, fs: Sequence[dict[str, Any]]) -> tuple[torc
     (slots numbered across the views in order) and the number of slots per view."""
     B = len(fs)
     gx, _ = _rows(fs, "global", fs[0]["global"].shape[1])
+    assert gx.shape[0] == B, "an orderer view has exactly one global row"
     g = net.enc["global"](net.norm("global", gx))
     px, ps = _rows(fs, "producer", fs[0]["producer"].shape[1])
     ox, os_ = _rows(fs, "order", fs[0]["order"].shape[1])

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+
+import numpy as np
 from typing import Any
 
 import pytest
@@ -121,8 +123,9 @@ def _timing(price12: float = 10.0, price42: float = 100.0, rss: float = 1000.0, 
     return {"price_s": kinds, "rss_mb": {k: rss for k in kinds}, "fit_s_per_decision_epoch": fit / 20,
             "load_s_per_decision": 0.0, "fit_rss_mb": 500.0,
             "decisions_per_job": {k: 1800 for k in kinds if k.startswith("record/")},
-            "memory": {"base_mb": 400.0, "mb_per_decision": 0.003, "largest_shard_decisions": 1800,
-                       "shard_decisions": 50_000}}
+            "decisions_per_job_kind": {k: {"producer": 400, "orderer": 1000, "accept": 400}
+                                       for k in kinds if k.startswith("record/")},
+            "memory": {"base_mb": 400.0, "mb_per_decision": 0.003, "norm_picked": 1400}}
 
 
 def _counts(rec12: int, rec42: int, mon12: int, mon42: int, worlds42: int) -> dict:
@@ -223,18 +226,20 @@ def test_the_reading_reports_held_stock_and_names_the_lines() -> None:
     assert "held stock" in im.result_skeleton(doc, {})
 
 
-def test_the_parent_holds_one_shard_and_a_type_that_cannot_is_run_false() -> None:
-    """The streamed fit: each fit process holds base + MB per decision x min(one shard, one stack's decisions), and
-    the stacks' processes run together; a type whose 85% RAM does not hold the parent and them is skipped; when none
-    within the width does, the plan says `run: false` (exit 3, review fix 3 of 1.3's size step), never a refusal."""
+def test_the_fit_processes_hold_their_stride_samples_and_a_type_that_cannot_is_run_false() -> None:
+    """The random-access fit: each fit process peaks while its normalisers' stride samples are held (every
+    n // norm_decisions-th producer and orderer decision of one stack), the stacks' processes run together, and the
+    parent holds the largest record job's result while it saves it; a type whose 85% RAM does not hold that is
+    skipped; when none within the width does, the plan says `run: false` (exit 3), never a refusal."""
     from tokenomics.train import rb_imitation as im
 
     t = _timing()
-    small = im.size_plan(t, _counts(10, 0, 10, 0, 0), 0.0)
-    assert small["fit_process_mb"] == pytest.approx(400.0 + 0.003 * 10 * 1800 / len(im.STACKS))
-    many = im.size_plan(t, _counts(1000, 0, 10, 0, 0), 0.0)  # 1.8 M decisions: one 50,000-decision shard held
-    assert many["fit_process_mb"] == pytest.approx(400.0 + 0.003 * im.SHARD_DECISIONS)
-    t["memory"] = t["memory"] | {"mb_per_decision": 1.0}  # 50 GB per shard: no type within 4 vCPU holds it
+    small = im.size_plan(t, _counts(10, 0, 10, 0, 0), 0.0)  # per stack 2,000 producer + 5,000 orderer, stride 1
+    assert small["fit_process_mb"] == pytest.approx(400.0 + 0.003 * 7000)
+    assert small["record_parent_mb"] == pytest.approx(400.0 + 0.003 * 1800)
+    many = im.size_plan(t, _counts(1000, 0, 10, 0, 0), 0.0)  # 200,000 / 500,000 per stack: strides 4 / 10
+    assert many["fit_process_mb"] == pytest.approx(400.0 + 0.003 * 100_000)
+    t["memory"] = t["memory"] | {"mb_per_decision": 1.0}  # 100 GB of stride samples: no type within 4 vCPU
     no = im.size_plan(t, _counts(1000, 0, 10, 0, 0), 0.0, 4)
     assert no["run"] is False and no["type"] is None and "holds" in no["reason"]
     with pytest.raises(ValueError, match="measured no decisions"):
@@ -278,30 +283,51 @@ def test_an_append_after_a_cut_line_resumes_to_valid_rows(tmp_path) -> None:
     assert [r["job_id"] for r in im._read(rows)] == ["y"]
 
 
-def _tiny_samples() -> dict:
-    """The samples of one recorded 12-producer T episode at horizon 6 (both kinds of producer view, orderer slots,
-    accept turns)."""
+def _tiny_samples(horizon: int = 12) -> dict:
+    """The samples of one recorded 12-producer `ws_loaded` T episode (producer views with and without input rows,
+    accept turns with claims and without bids, orderer slots)."""
+    from tokenomics.train import rb_imitation as im
     from tokenomics.train import rb_worlds as rw
 
     e = next(x for x in rw.train_list() if x.size == 12 and x.family == "ws_loaded")
-    from tokenomics.train import rb_imitation as im
+    return im.record_job(im.jobs([e], [], horizon)["record"][0])
 
-    j = im.jobs([e], [], 6)["record"][0]
-    return im.record_job(j)
+
+def _equivalence_batch(rec: dict) -> dict:
+    """A minibatch covering the shapes the batched forwards must get right: producer views with and without input
+    rows; accept turns with claims, and one without bids; orderer views, one with a single-eligible slot (built by
+    trimming a slot: recorded orderer samples always have some slot with more than one eligible producer)."""
+    from tokenomics.train import rb_nets as rn
+
+    prod = [x for x in rec["producer"] if x[0]["input"].shape[0] == 0][:8] + \
+        [x for x in rec["producer"] if x[0]["input"].shape[0]][:24]
+    acc = [x for x in rec["accept"] if x[1]["claim"].shape[0]][:16] + \
+        [x for x in rec["accept"] if x[1]["bid"].shape[0] == 0][:2] + \
+        [x for x in rec["accept"] if x[1]["bid"].shape[0] and not x[1]["claim"].shape[0]][:14]
+    orde = list(rec["orderer"][:30])
+    f, ys = orde[0]
+    k = next(i for i, el in enumerate(f["elig"]) if len(el) > 1)
+    base = {key: v for key, v in f.items() if key not in ("elig_ix", "elig_n", "edge_cat")}
+    base["elig"] = [list(el[:1]) if i == k else list(el) for i, el in enumerate(f["elig"])]
+    base["edge"] = [np.asarray(e)[:1] if i == k else e for i, e in enumerate(f["edge"])]
+    orde[0] = (rn.orderer_arrays(base), [np.asarray(y)[:1] if i == k else y for i, y in enumerate(ys)])
+    assert any(x[0]["input"].shape[0] == 0 for x in prod) and any(x[1]["claim"].shape[0] for x in acc)
+    assert any(x[1]["bid"].shape[0] == 0 for x in acc) and any(len(el) == 1 for el in orde[0][0]["elig"])
+    return {"producer": prod, "orderer": orde, "accept": acc}
 
 
 def test_the_batched_losses_and_gradients_equal_the_per_sample_loop() -> None:
     """Option (a): one forward per minibatch and kind equals the per-sample loop up to the order of float sums: every
     loss within 1e-6 relative, the whole gradient within 1e-6 relative (L2). Per-parameter relative is not used: the
     softmax and pair losses are shift-invariant, so two biases have an exact gradient of 0 and both values are float
-    noise there (`om.out.bias`, `turn.out.claim.bias`)."""
+    noise there (`om.out.bias`, `turn.out.claim.bias`). The records' index arrays (lever 2) collate exactly what the
+    lists do."""
     import torch
 
     from tokenomics.train import rb_imitation as im
 
     rec = _tiny_samples()
-    batch = {k: rec[k][:40] for k in ("producer", "orderer", "accept")}
-    assert all(batch.values())
+    full = _equivalence_batch(rec)
     torch.manual_seed(0)
     pm, om = im.rn.RbProducerNet(), im.rn.RbOrdererNet()
     pm.add_turn_heads()
@@ -309,77 +335,92 @@ def test_the_batched_losses_and_gradients_equal_the_per_sample_loop() -> None:
     om.norm.fit([f for f, _ in rec["orderer"]])
     params = list(pm.parameters()) + list(om.parameters())
 
-    def run(fn):  # noqa: ANN001, ANN202
+    def run(fn, batch):  # noqa: ANN001, ANN202
         for p in params:
             p.grad = None
         ls = fn(pm, om, batch)
         sum(ls.values()).backward()
         g = torch.cat([(p.grad if p.grad is not None else torch.zeros_like(p)).flatten() for p in params])
-        return {k: float(v) for k, v in ls.items()}, g
+        return {k: float(v.detach()) for k, v in ls.items()}, g
 
-    l1, g1 = run(im.losses)
-    l2, g2 = run(im.losses_batched)
-    # the records' index arrays (lever 2) collate exactly what the lists do
-    strip = {"producer": [({k: v for k, v in f.items() if not k.endswith("_ix")}, y) for f, y in batch["producer"]],
-             "orderer": [({k: v for k, v in f.items() if k not in ("elig_ix", "elig_n", "edge_cat")}, y)
-                         for f, y in batch["orderer"]],
-             "accept": [({k: v for k, v in f.items() if not k.endswith("_ix")},
-                         {k: v for k, v in t.items() if not k.endswith("_ix")}, y) for f, t, y in batch["accept"]]}
-    assert all("prod_cap_ix" in f for f, _ in batch["producer"]) and all("elig_ix" in f for f, _ in batch["orderer"])
-    full, batch = batch, strip
-    l3, g3 = run(im.losses_batched)
-    batch = full
-    assert l3 == l2 and torch.equal(g3, g2)
+    l1, g1 = run(im.losses, full)
+    l2, g2 = run(im.losses_batched, full)
     for k in l1:
         assert abs(l1[k] - l2[k]) <= 1e-6 * max(1.0, abs(l1[k])), k
     assert float((g1 - g2).norm() / g1.norm()) <= 1e-6
+    strip = {"producer": [({k: v for k, v in f.items() if not k.endswith("_ix")}, y) for f, y in full["producer"]],
+             "orderer": [({k: v for k, v in f.items() if k not in ("elig_ix", "elig_n", "edge_cat")}, y)
+                         for f, y in full["orderer"]],
+             "accept": [({k: v for k, v in f.items() if not k.endswith("_ix")},
+                         {k: v for k, v in t.items() if not k.endswith("_ix")}, y) for f, t, y in full["accept"]]}
+    assert all("prod_cap_ix" in f for f, _ in full["producer"]) and all("elig_ix" in f for f, _ in full["orderer"])
+    l3, g3 = run(im.losses_batched, strip)
+    assert l3 == l2 and torch.equal(g3, g2)
 
 
-def test_the_streamed_fit_is_deterministic_and_reads_its_shards_in_job_order(tmp_path) -> None:
-    """Records saved as jobs, grouped into consecutive shards: two fits from the same records give the same weights;
-    the counts sidecar equals the record; a shard plan keeps job order and caps a shard's decisions."""
+def _records(tmp_path, rec: dict, parts: int, stack: str = "rb_imit_split") -> list:
+    from tokenomics.train import rb_imitation as im
+
+    paths = []
+    for i in range(parts):
+        job = {"job_id": f"{stack}|teacher|w|{i}|0", "stack": stack}
+        im._save_rec(tmp_path, job, {"job": job["job_id"], **{k: rec[k][i::parts] for k in im.KINDS}, "row": {}})
+        paths.append(im._rec_path(tmp_path, job))
+    return paths
+
+
+def test_the_random_access_fit_is_the_in_memory_fit(tmp_path) -> None:
+    """The review of 08637987: the fit keeps the per-sample method's global permutation per kind, steps and seeds,
+    reading each minibatch by index. Records split over several files give the same weights, bit for bit, as the
+    same decisions held in memory (same order), after several epochs; the index matches its data; a changed byte
+    in a record's index is found."""
     import torch
 
     from tokenomics.train import rb_imitation as im
 
-    rec = _tiny_samples()
-    parts = [{k: rec[k][i::3] for k in ("producer", "orderer", "accept")} for i in range(3)]
-    paths = []
-    for i, part in enumerate(parts):
-        job = {"job_id": f"rb_imit_split|teacher|w|{i}|0", "stack": "rb_imit_split"}
-        im._save_rec(tmp_path, job, {"job": job["job_id"], **part, "row": {}})
-        paths.append(im._rec_path(tmp_path, job))
+    rec = _tiny_samples(6)
+    paths = _records(tmp_path, rec, 3)
     cnt = [im._rec_counts(p) for p in paths]
-    assert cnt == [{k: len(p[k]) for k in ("producer", "orderer", "accept")} for p in parts]
-    assert im.shard_plan([{"a": 3}, {"a": 3}, {"a": 5}], cap=6) == [[0, 1], [2]]
-    assert im.shard_plan([{"a": 9}, {"a": 1}], cap=6) == [[0], [1]]
-    groups = im.shard_plan(cnt, cap=sum(cnt[0].values()) + 1)
-    assert len(groups) >= 2
+    assert [c for c in cnt] == [{k: len(rec[k][i::3]) for k in im.KINDS} for i in range(3)]
+    assert all(not im._rec_problems(p) for p in paths)
+    st = im.RecStore(paths)
+    mem = {k: [x for i in range(3) for x in rec[k][i::3]] for k in im.KINDS}  # the records' global job order
+    a = im.fit_store(st, epochs=3, batch=16)
+    st.close()
+    b = im.fit_store(im.MemoryStore(mem), epochs=3, batch=16)
+    flat = lambda r: torch.cat([p.detach().flatten() for p in list(r[0].parameters()) + list(r[1].parameters())])  # noqa: E731
+    assert torch.equal(flat(a), flat(b)) and a[2]["steps_per_epoch"] == b[2]["steps_per_epoch"]
+    p0 = paths[0].with_suffix(".dec")
+    p0.write_bytes(p0.read_bytes() + b"x")
+    assert im._rec_problems(paths[0])
 
-    def once():  # noqa: ANN202
-        pm, om, info = im.fit_shards([im._loader([paths[i] for i in g]) for g in groups],
-                                     [{k: sum(cnt[i][k] for i in g) for k in cnt[0]} for g in groups], epochs=2)
-        return torch.cat([p.detach().flatten() for p in list(pm.parameters()) + list(om.parameters())]), info
 
-    a, ia = once()
-    b, ib = once()
-    assert torch.equal(a, b) and ia["shards"] == len(groups) and len(ia["curve"]) == 2
+def test_a_resume_on_other_records_is_refused(tmp_path) -> None:
+    """The review of 08637987: run.json's samples digest for a stack, once written, refuses other records."""
+    from types import SimpleNamespace
+
+    from tokenomics.train import rb_imitation as im
+
+    e = SimpleNamespace(id="w", size=12, regime="calm", family="ws_loaded", episode_seeds=[7],
+                        fund_mechanism=None, partial_delivery=None, to_dict=lambda: {"family": "ws_loaded"})
+    for j in im.jobs([e], [], 12)["record"]:
+        im._save_rec(tmp_path, j, {"job": j["job_id"], "producer": [], "orderer": [], "accept": [], "row": {}})
+    pins = {"horizon": 12, "epochs": 1, "dry_run": True, "train_per_size": {}, "monitor_reps_42": [0, 1]}
+    (tmp_path / "run.json").write_text(json.dumps({"format": im.FORMAT, "pins": pins,
+                                                   "samples": {s: "0" * 64 for s in im.STACKS}}))
+    with pytest.raises(ValueError, match="not the ones run.json records"):
+        im.run(tmp_path, [e], [], horizon=12, workers=1, epochs=1, dry_run=True, log=lambda s: None)
 
 
 def test_the_stacks_fit_in_parallel_processes_as_they_fit_serially(tmp_path) -> None:
     """Lever 1: one process per stack, single-threaded torch, the same seeds: the same checkpoints as a serial fit."""
     from tokenomics.train import rb_imitation as im
 
-    rec = _tiny_samples()
-    tasks = []
-    for stack in im.STACKS:
-        job = {"job_id": f"{stack}|teacher|w|1|0", "stack": stack}
-        im._save_rec(tmp_path, job, {"job": job["job_id"], **{k: rec[k] for k in ("producer", "orderer", "accept")},
-                                     "row": {}})
-        p = im._rec_path(tmp_path, job)
-        (tmp_path / "serial").mkdir(exist_ok=True)
-        (tmp_path / "par").mkdir(exist_ok=True)
-        tasks.append((stack, [str(p)], [im._rec_counts(p)], 1, str(tmp_path / "serial" / f"models_{stack}.pt")))
+    rec = _tiny_samples(6)
+    (tmp_path / "serial").mkdir()
+    (tmp_path / "par").mkdir()
+    tasks = [(stack, [str(p) for p in _records(tmp_path, rec, 2, stack)], 1, str(tmp_path / "serial" / f"m_{stack}.pt"))
+             for stack in im.STACKS]
     serial = im.fit_stacks(tasks, 1)  # same file names in both (torch's archive records the file's stem)
-    par = im.fit_stacks([t[:4] + (str(tmp_path / "par" / f"models_{t[0]}.pt"),) for t in tasks], 2)
+    par = im.fit_stacks([t[:3] + (str(tmp_path / "par" / f"m_{t[0]}.pt"),) for t in tasks], 2)
     assert {k: v["models_sha256"] for k, v in serial.items()} == {k: v["models_sha256"] for k, v in par.items()}
