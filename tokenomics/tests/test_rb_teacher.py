@@ -3,6 +3,7 @@ leak test (equal histories up to t give equal actions at t), the visible arm's h
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from typing import Any
 
@@ -312,3 +313,51 @@ def test_the_hard_subset_keeps_worlds_where_the_member_that_sets_r_rejects_enoug
               "held": 1.0} for w in ("w0", "w2")]
     doc = gr.choice(rows, "hard:0.05")
     assert doc["kept_worlds"] == ["w0", "w2"] and doc["world_episodes"] == 2 and doc["chosen"] == arm
+
+
+def test_t_hard_candidates_are_ts_draws_then_the_streams_two_calm_to_one_shocked() -> None:
+    """Ruling 24: T's own ws_loaded 12 draws first (32 calm, 16 shocked, T's order), then the streams continue in draw
+    order beyond them, two calm draws to one shocked."""
+    from tokenomics.eval import rb_teacher_grid as gr
+    from tokenomics.train import rb_worlds as rw
+
+    own, ext = gr.hard_candidates()
+    t_ids = [e.id for e in rw.train_list() if e.size == 12 and e.family == "ws_loaded"]
+    assert [gr._hid(*x) for x in own] == t_ids and len(own) == 48
+    assert [r for r, _ in ext[:6]] == [rw.CALM, rw.CALM, rw.SHOCKED] * 2
+    calm_idx = [d.index for r, d in ext if r == rw.CALM]
+    assert calm_idx == sorted(calm_idx) and calm_idx[0] > max(d.index for r, d in own if r == rw.CALM)
+    assert not set(gr._hid(*x) for x in ext) & set(t_ids)
+
+
+def test_the_hard_choice_reads_the_locked_worlds_and_reports_all_t(tmp_path) -> None:
+    """`hard-r10`: the choice is made on the locked T-hard worlds only; the all-T table is reported beside it; a
+    selection below the floor, or not the locked file, refuses."""
+    import hashlib
+
+    from tokenomics.eval import rb_teacher_grid as gr
+
+    units = {f"ref:{o}": [100.0, 200.0, 300.0, 400.0] for o in gr.REFS}
+    for rule, h, w in gr.GRID:
+        units[gr.combo_arm(rule, h, w)] = [100.0, 200.0, 300.0, 400.0]
+    units[gr.combo_arm("periodic", 8, 0.9)] = [100.0, 200.0, 360.0, 470.0]  # ahead on w2, w3 only
+    rows = _grid_rows(units)
+    doc = gr.choice(rows, gr.HARD_SUBSET, ["w2", "w3"])
+    assert doc["kept_worlds"] == ["w2", "w3"] and doc["world_episodes"] == 2 and "table_all_t" in doc
+    assert doc["best"] == gr.combo_arm("periodic", 8, 0.9)
+    with pytest.raises(ValueError, match="needs the locked"):
+        gr.choice(rows, gr.HARD_SUBSET)
+    h = tmp_path / "hard"
+    h.mkdir()
+    for below in (False, True):
+        text = (json.dumps({"kept": ["w2"], "below_floor": below, "extension_entries": []}) + "\n").encode()
+        (h / gr.HARD_FILE).write_bytes(text)
+        (h / gr.HARD_LOCK).write_text(json.dumps({"sha256": hashlib.sha256(text).hexdigest()}))
+        if below:
+            with pytest.raises(ValueError, match="below the floor"):
+                gr.load_hard(tmp_path)
+        else:
+            assert gr.load_hard(tmp_path)["kept"] == ["w2"]
+    (h / gr.HARD_FILE).write_text("{}")
+    with pytest.raises(ValueError, match="not the locked"):
+        gr.load_hard(tmp_path)
