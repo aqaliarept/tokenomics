@@ -339,11 +339,6 @@ proposed (CLAUDE.md, "Root cause before next strategy").
     RB's unassigned reserve, not to stage 2. The runs move to a ccx13. Before each part the size rule runs again
     there with billed so far = attempt 2's 0.79 vCPU-h + the ccx13's own life; nothing pinned changes (stage 2's 15,
     stop 1.5 × estimate, the cut order; no other exception). The ccx13's guard is 15 − 0.79 from its creation.
-21. **The timing worker of 2.2's attempt 3 is booked to the unassigned reserve** (2026-12-01, sent to the superviser
-    before the run was sized): the ccx23 that ran the proof and both timings (8.775 vCPU-h) is not counted against
-    stage 2 by the size rule; nothing the pre-registration pins changed. Reason: the allowance of 15 was set before
-    a `ws_wide` 42 chain was known to take 45 minutes, and the part it would have cut is the only evidence on the
-    42-producer margins.
 22. **Stage 2 is closed: `attainable`** (2026-12-02; EXP-0156 attempt 3, the director's read in
     `/srv/research/tokenomics/experiments/EXP-0156-rb-v-ceiling/director_addendum.md`). Stage 3a goes ahead.
     - **What the ceiling says for the plan.** At 12 producers the room is in input buying (+0.14 calm, +0.26
