@@ -339,3 +339,30 @@ proposed (CLAUDE.md, "Root cause before next strategy").
     RB's unassigned reserve, not to stage 2. The runs move to a ccx13. Before each part the size rule runs again
     there with billed so far = attempt 2's 0.79 vCPU-h + the ccx13's own life; nothing pinned changes (stage 2's 15,
     stop 1.5 × estimate, the cut order; no other exception). The ccx13's guard is 15 − 0.79 from its creation.
+21. **The timing worker of 2.2's attempt 3 is booked to the unassigned reserve** (2026-12-01, sent to the superviser
+    before the run was sized): the ccx23 that ran the proof and both timings (8.775 vCPU-h) is not counted against
+    stage 2 by the size rule; nothing the pre-registration pins changed. Reason: the allowance of 15 was set before
+    a `ws_wide` 42 chain was known to take 45 minutes, and the part it would have cut is the only evidence on the
+    42-producer margins.
+22. **Stage 2 is closed: `attainable`** (2026-12-02; EXP-0156 attempt 3, the director's read in
+    `/srv/research/tokenomics/experiments/EXP-0156-rb-v-ceiling/director_addendum.md`). Stage 3a goes ahead.
+    - **What the ceiling says for the plan.** At 12 producers the room is in input buying (+0.14 calm, +0.26
+      shocked over R, pooled) and investments (+0.08 / +0.14); the accept turn has about +0.03 and routing none.
+      Per world the room is smaller than pooled: the median calm world has 1.067 by input buying. A candidate
+      needs about 40 to 45% of the hindsight room from input buying to reach the margins at 12; at 42 it needs
+      about 45% calm and, on the shocked `ws_loaded` world, investments as well (reported: `investment_needed`).
+    - **The teacher read (3.2) reports the share of the ceiling's room the planner takes, per world.** It plays
+      the ceiling's world-episodes (V's hard 12-producer worlds, first episode; the 42-producer ones the ceiling
+      solved) so that share = (teacher − R) / (C_buy − R) and / (C_all − R) per world, with the count of worlds
+      where the teacher reaches the gate's margin over the hindsight baseline of the reference members.
+    - **Its shocked regime at 12 comes from the same panel as ruling 20** (the gate's 4 development `ws_loaded`
+      shocked worlds, first 3 episodes; the one at 42 reported), named as such. The planner is a teacher, never a
+      candidate; no parameter of it is chosen on the panel's worlds: what it has to choose is fixed on T or V
+      before the panel is played, and the pre-registration says so.
+    - **Investments are not learned by any stage** (the planner's gates are `k5_rf5x`'s, ruling 18). The teacher
+      read reports beside its units what `k5_rf5x`'s gates leave of C_all − C_buy, so that a short teacher can be
+      told apart from short gates.
+    - **Task 3.1's text is read with rulings 7 and 18:** horizon t … t + TTL, gates as `k5_rf5x`.
+    - **Budget.** Stage 2 spent 8.45 of 15; its unspent 6.55 returns to the unassigned reserve, which then holds
+      15 − 6.9 (attempt 1's stopped read) − 8.775 (ruling 21) + 6.55 = 5.875. RB spent so far: 31.2 of 150
+      (stage 1: 7.1 for V's selection; stage 2: 8.45; reserve: 15.675).
