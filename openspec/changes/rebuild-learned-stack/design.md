@@ -632,3 +632,37 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       is scheduled at the window's end. The review of the fix lists every such window in the program
       (investment kinds, input deliveries, reservations) and says for each why late is harmless or what was
       changed.
+31. **The forecast is not the limit; attempt 3 also measures the horizon, the plan's translation and capacity
+    both ways** (2026-12-02).
+    - **Finding** (ruling 29's check (B), EXP-0159 `artifacts/ceiling-1`; the director's re-derivation from
+      `teacher/ceiling/rows.jsonl` and the grid rows; the planner before ruling 30's fix), per world as a ratio
+      to R's member on the 16 T-hard world-episodes:
+      - the hindsight ceiling: C_buy median 1.083 (mean 1.125; every world at 1.05 or above, 6 at 1.10 or
+        above), C_all median 1.143 (mean 1.237); C_accept and C_route median 1.037;
+      - the teacher at H 8: median 1.035; the same program on the realised demand (`future`): median 1.021.
+        **Knowing the future adds nothing**, so the forecast is not the limit;
+      - on the 9 worlds where the teacher is ahead it takes 0.35 to 0.95 of the room to C_buy (above it on
+        `calm-040`, through upgrades C_buy holds at R's); on the three worlds with the largest room
+        (`calm-010` 1.36, `shocked-258` 1.29, `calm-109` 1.25) it takes none.
+    - **Reading.** On a typical hard world the hindsight room for input buying is 6 to 12% and the planner
+      takes about half of it; the mean room sits in three heavily loaded worlds where the planner gains
+      nothing. What is left is in the program's horizon or in what the ceiling relaxes (funding, the auction,
+      whole sub-orders, reservations), not in the forecast.
+    - **Attempt 3 carries three more measures on T-hard** (same worker run, stage 3):
+      - **the horizon:** `rb_teacher_future` also at H 16 and H 32 (H 32 dropped if one episode's timing is
+        above 10 minutes). `future` rising towards C_buy with H names the horizon;
+      - **the plan's translation:** for the chosen setting, through the event record (read-only, ruling of the
+        3.2 code), per recipe level the input units planned, asked, funded, accepted and delivered, and per
+        investment kind the orders placed, accepted and applied. A plan that is asked but not funded names the
+        fund; funded but not accepted or not delivered names the auction or the reservations;
+      - **capacity both ways:** every arm's row carries r_end (current over max), the same ratio against the
+        max at reset capped at 1 per producer and capacity type (equal to r for a stack that never upgrades),
+        and the absolute current and max capacity at reset and at the end.
+      Launch without asking unless the stop is above 8 vCPU-h.
+    - **The run-down measure is a question for the user, asked with attempt 3's rows.** The gate's run-down
+      guard (ADR-0072) reads r = current over max; a stack that upgrades more ends with a lower r and more
+      working capacity (`calm-064`, traced: 6,601 of 9,124 against R's 4,607 of 5,444). Whether the guard should
+      read capacity against what the stack started with is what the gate measures, so it is the user's; it
+      would be a new parameter version of the frozen v3 set with the reference members' statistic replayed
+      (about 3 vCPU-h for the development split). No gate code changes before the answer; the teacher read
+      reports both readings.
