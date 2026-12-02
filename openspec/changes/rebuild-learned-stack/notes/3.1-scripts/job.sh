@@ -1,8 +1,8 @@
 #!/bin/bash
 # job.sh TYPE CREATED_EPOCH T_SUBSET — rebuild 3.1's T runs (rulings 23, 24; notes/3.1.md R6) on one dedicated worker: worker_check,
-# host facts, then (T_SUBSET hard-r10) T-hard's selection (r10 on T's 48 ws_loaded 12 draws, the extension if < 12;
-# exit 3 below the floor of 8: stop and report) -> grid (8 combinations + R on every 12-producer T world and the extension;
-# the choice on T-hard) -> swap (the 8 cells with the
+# host facts, then grid (R on every 12-producer T world first; T_SUBSET hard:0.10 = the ws_loaded worlds where k5_rf5x x
+# makeable_split rejects >= 10% of consumer orders; fewer than 12: exit 14 too_few_hard, no grid; else the 8 combinations
+# on every T world, the choice on T-hard, all T reported) -> swap (the 8 cells with the
 # chosen combination) -> timing (42 producers, two T world-episodes, 5 arms), each under its stop (1.5 x the phase's
 # estimate from the VM's seconds per episode, notes/3.1.md R5), then recompute (MATCH). A phase's failure ends the
 # job (exit code names it). Last act: job.exit.
@@ -23,24 +23,17 @@ stamp CHECK_END
 cd $W/tokenomics
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 SERVER_TYPE=$TYPE
 P=(../.venv/bin/python -u -m tokenomics.eval.rb_teacher_grid --out-dir $O --source-commit $C --workers $N --t-subset $SUBSET)
-# stops: CPU-s estimates / N workers, x 1.5 (VM seconds per episode, notes/3.1.md R5): T-hard's selection at most
-# (48 + 192) candidates x 12 plays x ~3.3 s = 9,600; grid 7,400 x (72 + 16) / 72 = 9,050 (16 extension worlds at most);
-# swap 4,600; timing 2,600 with a 400 s longest job
-HSTOP=$(python3 -c "print(int(1.5 * max(9600 / $N, 60)))")
-GSTOP=$(python3 -c "print(int(1.5 * max(9050 / $N, 60)))"); SSTOP=$(python3 -c "print(int(1.5 * max(4600 / $N, 60)))")
+# stops: CPU-s estimates / N workers, x 1.5 (VM seconds per episode, notes/3.1.md R5): grid 7,400 (R + 8 combinations
+# on every 12-producer T world); swap 4,600 (8 cells on T-hard, at most every ws_loaded world); timing 2,600 with a
+# 400 s longest job
+GSTOP=$(python3 -c "print(int(1.5 * max(7400 / $N, 60)))"); SSTOP=$(python3 -c "print(int(1.5 * max(4600 / $N, 60)))")
 TSTOP=$(python3 -c "print(int(1.5 * max(2600 / $N, 400)))")
-if [ "$SUBSET" = hard-r10 ]; then
-  stamp "SELECT_HARD_START stop_s=$HSTOP"
-  timeout --kill-after=60 $HSTOP "${P[@]}" --mode select-hard > $RDIR/select-hard.log 2>&1
-  rc=$?; stamp "SELECT_HARD_END rc=$rc"
-  case $rc in 0) ;; 3) fin 3 t_hard_below_floor;; 124|137) fin 5 select-hard_stop;; *) fin 5 select-hard;; esac
-fi
 for ph in grid:$GSTOP:6 swap:$SSTOP:7 timing:$TSTOP:8; do
   IFS=: read m s code <<< "$ph"
   stamp "${m^^}_START stop_s=$s"
   timeout --kill-after=60 $s "${P[@]}" --mode $m  # swap reads the grid's kept worlds; every spec records the subset > $RDIR/$m.log 2>&1
   rc=$?; stamp "${m^^}_END rc=$rc"
-  case $rc in 0) ;; 124|137) fin $code ${m}_stop;; *) fin $code $m;; esac
+  case $rc in 0) ;; 4) fin 14 too_few_hard;; 124|137) fin $code ${m}_stop;; *) fin $code $m;; esac
 done
 ../.venv/bin/python -u -m tokenomics.eval.rb_teacher_grid --mode recompute --out-dir $O > $RDIR/recompute.log 2>&1 || fin 10 recompute_mismatch
 stamp RECOMPUTE_END

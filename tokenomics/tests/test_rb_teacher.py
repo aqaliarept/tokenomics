@@ -295,69 +295,48 @@ def test_the_swap_table_flags_a_planner_decision_that_loses_under_equal_buying()
     assert gr.swap_read(_grid_rows(units), ref)["K|R|R_equals_R_makeable_split"]["holds"] is False
 
 
-def test_the_hard_subset_keeps_worlds_where_the_member_that_sets_r_rejects_enough() -> None:
-    """`--t-subset hard:<rate>`: a world is kept when the reference member with the larger units there rejects at
-    least `rate` of consumer orders; the choice reads the kept worlds only."""
+def test_the_hard_subset_is_k5_rf5x_makeable_splits_rejection_on_ws_loaded() -> None:
+    """Ruling 24's addition: `hard:<rate>` keeps a `ws_loaded` T world when k5_rf5x x makeable_split rejects at least
+    `rate` of consumer orders on its first episode (whatever the other reference member does; `sparse_wide` never);
+    the choice reads the kept worlds and reports the same table on every world beside it."""
     from tokenomics.eval import rb_teacher_grid as gr
 
     rows = []
-    for w, (ms, mw) in {"w0": ((100.0, 0.20), (90.0, 0.01)), "w1": ((100.0, 0.01), (120.0, 0.02)),
-                        "w2": ((50.0, 0.30), (60.0, 0.25))}.items():
+    for w, fam, (ms, mw) in (("w0", "ws_loaded", ((100.0, 0.20), (190.0, 0.01))),
+                             ("w1", "ws_loaded", ((100.0, 0.01), (120.0, 0.30))),
+                             ("w2", "ws_loaded", ((50.0, 0.30), (60.0, 0.25))),
+                             ("w3", "sparse_wide", ((50.0, 0.40), (60.0, 0.40)))):
         for arm, (u, rej) in (("ref:makeable_split", ms), ("ref:mww_keyed", mw)):
-            rows.append({"job_id": f"{arm}|{w}|1", "arm": arm, "world": w, "episode": 1, "units": u,
+            rows.append({"job_id": f"{arm}|{w}|1", "arm": arm, "world": w, "family": fam, "episode": 1, "units": u,
                          "consumer_rejection_rate": rej, "dead": False, "held": 1.0})
-    assert gr.kept_worlds(rows, "all") == ["w0", "w1", "w2"]
-    assert gr.kept_worlds(rows, "hard:0.05") == ["w0", "w2"]
+    assert gr.kept_worlds(rows, "all") == ["w0", "w1", "w2", "w3"]
+    assert gr.kept_worlds(rows, "hard:0.10") == ["w0", "w2"]
     arm = gr.combo_arm("mean", 5, 0.5)
-    rows += [{"job_id": f"{arm}|{w}|1", "arm": arm, "world": w, "episode": 1, "units": 10.0, "dead": False,
-              "held": 1.0} for w in ("w0", "w2")]
-    doc = gr.choice(rows, "hard:0.05")
+    rows += [{"job_id": f"{arm}|{w}|1", "arm": arm, "world": w, "family": "ws_loaded", "episode": 1, "units": 10.0,
+              "dead": False, "held": 1.0} for w in ("w0", "w1", "w2", "w3")]
+    doc = gr.choice(rows, "hard:0.10")
     assert doc["kept_worlds"] == ["w0", "w2"] and doc["world_episodes"] == 2 and doc["chosen"] == arm
+    assert doc["table_all_t"][arm]["vs_R"]["n"] == 4
 
 
-def test_t_hard_candidates_are_ts_draws_then_the_streams_two_calm_to_one_shocked() -> None:
-    """Ruling 24: T's own ws_loaded 12 draws first (32 calm, 16 shocked, T's order), then the streams continue in draw
-    order beyond them, two calm draws to one shocked."""
-    from tokenomics.eval import rb_teacher_grid as gr
-    from tokenomics.train import rb_worlds as rw
-
-    own, ext = gr.hard_candidates()
-    t_ids = [e.id for e in rw.train_list() if e.size == 12 and e.family == "ws_loaded"]
-    assert [gr._hid(*x) for x in own] == t_ids and len(own) == 48
-    assert [r for r, _ in ext[:6]] == [rw.CALM, rw.CALM, rw.SHOCKED] * 2
-    calm_idx = [d.index for r, d in ext if r == rw.CALM]
-    assert calm_idx == sorted(calm_idx) and calm_idx[0] > max(d.index for r, d in own if r == rw.CALM)
-    assert not set(gr._hid(*x) for x in ext) & set(t_ids)
-
-
-def test_the_hard_choice_reads_the_locked_worlds_and_reports_all_t(tmp_path) -> None:
-    """`hard-r10`: the choice is made on the locked T-hard worlds only; the all-T table is reported beside it; a
-    selection below the floor, or not the locked file, refuses."""
-    import hashlib
-
+def test_the_grid_stops_below_twelve_t_hard_worlds(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ruling 24's addition: fewer than 12 T-hard worlds stop the grid after the hardness pass (exit 4,
+    `hardness.json` with the count), no combination played, no fallback to all of T."""
     from tokenomics.eval import rb_teacher_grid as gr
 
-    units = {f"ref:{o}": [100.0, 200.0, 300.0, 400.0] for o in gr.REFS}
-    for rule, h, w in gr.GRID:
-        units[gr.combo_arm(rule, h, w)] = [100.0, 200.0, 300.0, 400.0]
-    units[gr.combo_arm("periodic", 8, 0.9)] = [100.0, 200.0, 360.0, 470.0]  # ahead on w2, w3 only
-    rows = _grid_rows(units)
-    doc = gr.choice(rows, gr.HARD_SUBSET, ["w2", "w3"])
-    assert doc["kept_worlds"] == ["w2", "w3"] and doc["world_episodes"] == 2 and "table_all_t" in doc
-    assert doc["best"] == gr.combo_arm("periodic", 8, 0.9)
-    with pytest.raises(ValueError, match="needs the locked"):
-        gr.choice(rows, gr.HARD_SUBSET)
-    h = tmp_path / "hard"
-    h.mkdir()
-    for below in (False, True):
-        text = (json.dumps({"kept": ["w2"], "below_floor": below, "extension_entries": []}) + "\n").encode()
-        (h / gr.HARD_FILE).write_bytes(text)
-        (h / gr.HARD_LOCK).write_text(json.dumps({"sha256": hashlib.sha256(text).hexdigest()}))
-        if below:
-            with pytest.raises(ValueError, match="below the floor"):
-                gr.load_hard(tmp_path)
-        else:
-            assert gr.load_hard(tmp_path)["kept"] == ["w2"]
-    (h / gr.HARD_FILE).write_text("{}")
-    with pytest.raises(ValueError, match="not the locked"):
-        gr.load_hard(tmp_path)
+    played: list[str] = []
+
+    def fake(job: dict) -> dict:
+        played.append(job["arm"])
+        return {"job_id": job["job_id"], "arm": job["arm"], "world": job["world"], "size": 12, "family": job["family"],
+                "regime": job["regime"], "episode": job["episode"], "units": 1.0, "dead": False, "held": 0.0,
+                "consumer_rejection_rate": 0.5 if job["world"].endswith("000") else 0.0, "seconds": 0.0}
+
+    monkeypatch.setattr(gr, "play", fake)
+    code = gr.main(["--mode", "grid", "--dry-run", "--worlds", "3", "--horizon", "6", "--t-subset", "hard:0.10",
+                    "--out-dir", str(tmp_path), "--workers", "1"])
+    hard = json.loads((tmp_path / "grid" / "hardness.json").read_text())
+    assert code == gr.TOO_FEW_HARD and hard["count"] == 1 and hard["gate"] == gr.HARD_MIN
+    assert played and all(a.startswith("ref:") for a in played)
+    assert json.loads((tmp_path / "grid.exit").read_text())["exit_code"] == gr.TOO_FEW_HARD
+

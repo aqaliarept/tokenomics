@@ -13,18 +13,15 @@ Three modes, each on T worlds only (`train.rb_worlds.train_list`), never V or th
   `makeable_split` rows.
 - `timing`: at 42 producers, two T world-episodes, the chosen combination as `forecast`, `kbuy` and `future`, plus
   `visible` and the reference; seconds per episode for 3.2's size rule.
-`select-hard` (ruling 24): T-hard, the `ws_loaded` 12-producer T worlds that pass the pre-screen's keep rule `r10`
-(by import: `prescreen.selection_jobs` / `prescreen.judge`) on their three selection seeds. T's 48 draws (32 calm,
-16 shocked) are judged first; if fewer than 12 are kept, T's streams continue in draw order beyond them, two calm draws
-to one shocked (T's own ratio), every draw checked against the reserved union, until 16 are kept or 192 further
-candidates are played; the extension worlds join T (`t_hard.json`, locked by its sha256; `train_list` is unchanged).
-Fewer than 8 kept: exit 3, nothing chosen. The grid then reads `--t-subset hard-r10`: it plays every T world and the
-extension (all-T table, reported) and chooses on T-hard.
+T-hard (ruling 24 and its addition, bd6720b8): `--t-subset hard:<rate>` plays R on every 12-producer T world first;
+the T-hard worlds are T's `ws_loaded` worlds where `k5_rf5x` x `makeable_split` rejects at least `rate` of consumer
+orders on the first episode. At least 12 of them decide the grid: fewer, and the run stops after that pass
+(`hardness.json`, exit 4 `too_few_hard`), with no grid and no fallback to all of T. The grid chooses on T-hard and
+reports the same table on every T world beside it (`table_all_t`).
 
-The T worlds read are a pinned parameter (`--t-subset`, recorded in each mode's `spec.json`): `hard-r10` (above), `all` (every
+The T worlds read are a pinned parameter (`--t-subset`, recorded in each mode's `spec.json`): `all` (every
 12-producer T world), `family:<name>`, `list:<path>` (a JSON list of world ids, pinned by its sha256), or
-`hard:<rate>` (R is played on every 12-producer T world first; the combinations and the swap cells then play only the
-worlds where the reference member that sets R rejects at least that share of consumer orders). `recompute` rebuilds `choice.json` / `swap.json` / `timing.json` from the rows (MATCH 0 / MISMATCH 2). Rows are
+`hard:<rate>` (above). `recompute` rebuilds `choice.json` / `swap.json` / `timing.json` from the rows (MATCH 0 / MISMATCH 2). Rows are
 written as jobs complete, 12 producers first; a rerun on the same `--out-dir` plays only the missing jobs. Every mode
 writes `<mode>.exit` last.
 """
@@ -50,12 +47,9 @@ HORIZON = 100
 GAMMA = 0.9
 GRID = [(rule, h, w) for rule in ("mean", "periodic") for h in (5, 8) for w in (0.5, 0.9)]  # notes/3.1.md R4
 REFS = ("makeable_split", "mww_keyed")
-HARD_RULE = "r10"  # ruling 24: the pre-screen's keep rule, by import
-HARD_SUBSET = "hard-r10"
-HARD_MIN, HARD_WANT, HARD_MAX_EXTRA = 12, 16, 192  # ruling 24: continue below 12, stop at 16 or 192 more candidates
-HARD_FLOOR = 8  # fewer kept: stop and report
-HARD_BATCH = 4  # extension candidates played per wave at least (wall time only; decisions read in draw order)
-HARD_FILE, HARD_LOCK = "t_hard.json", "t_hard_lock.json"
+HARD_MEMBER = "ref:makeable_split"  # ruling 24's addition: hardness = k5_rf5x x makeable_split's rejection rate
+HARD_MIN = 12  # at least this many T-hard worlds decide the grid; fewer: exit 4, no grid, no fallback
+TOO_FEW_HARD = 4
 FLOOR_SE = 3.0
 CELLS = [(b, r, a) for b in "PK" for r in "PR" for a in "PR"]
 
@@ -140,33 +134,24 @@ def _by_we(rows: Sequence[Mapping[str, Any]], arm: str, key: str = "units") -> d
 
 def kept_worlds(rows: Sequence[Mapping[str, Any]], subset: str) -> list[str]:
     """The T worlds the readings use under `subset`, from the reference rows (every subset plays R on its worlds;
-    `hard:<rate>` keeps a world when the member that sets R there rejects at least `rate` of consumer orders)."""
+    `hard:<rate>` keeps a `ws_loaded` world when `k5_rf5x` x `makeable_split` rejects at least `rate` of consumer
+    orders on its first episode, ruling 24's addition)."""
     worlds = sorted({r["world"] for r in rows if r["arm"].startswith("ref:")})
-    if subset == HARD_SUBSET:
-        raise ValueError("hard-r10 reads its worlds from t_hard.json (`choice(..., hard=...)`)")
     if not subset.startswith("hard:"):
         return worlds
     rate = float(subset.split(":", 1)[1])
-    out = []
-    for w in worlds:
-        refs = [r for r in rows if r["world"] == w and r["arm"].startswith("ref:")]
-        top = max(refs, key=lambda r: (float(r["units"]), r["arm"]))
-        if float(top.get("consumer_rejection_rate") or 0.0) >= rate:
-            out.append(w)
-    return out
+    return sorted(r["world"] for r in rows if r["arm"] == HARD_MEMBER and r.get("family") == "ws_loaded"
+                  and float(r.get("consumer_rejection_rate") or 0.0) >= rate)
 
 
-def choice(rows: Sequence[Mapping[str, Any]], subset: str = "all", hard: Sequence[str] | None = None) -> dict[str, Any]:
-    """notes/3.1.md R4's rule, from the grid's rows, on the worlds `subset` keeps (`hard-r10`: the locked T-hard
-    worlds `hard`; then the same table on every world played is reported beside it, never deciding)."""
-    if subset == HARD_SUBSET:
-        if hard is None:
-            raise ValueError("hard-r10 needs the locked T-hard worlds")
-        kept = set(hard)
-        decided = _choice_on([r for r in rows if r["world"] in kept], subset, kept)
-        return decided | {"table_all_t": _choice_on(rows, "all", set(kept_worlds(rows, "all")))["table"]}
+def choice(rows: Sequence[Mapping[str, Any]], subset: str = "all") -> dict[str, Any]:
+    """notes/3.1.md R4's rule, from the grid's rows, on the worlds `subset` keeps; under `hard:` the same table on
+    every world played is reported beside it, never deciding."""
     kept = set(kept_worlds(rows, subset))
-    return _choice_on([r for r in rows if r["world"] in kept], subset, kept)
+    decided = _choice_on([r for r in rows if r["world"] in kept], subset, kept)
+    if subset.startswith("hard:"):
+        decided["table_all_t"] = _choice_on(rows, "all", set(kept_worlds(rows, "all")))["table"]
+    return decided
 
 
 def _choice_on(rows: Sequence[Mapping[str, Any]], subset: str, kept: set) -> dict[str, Any]:
@@ -239,211 +224,6 @@ def timing_read(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 # --- jobs and the runner ---
 
 
-# --- T-hard (ruling 24) ---
-
-
-def hard_candidates(n_t: int | None = None) -> tuple[list[tuple[str, Any]], list[tuple[str, Any]]]:
-    """(T's own ws_loaded 12 draws in T's order: calm then shocked; the extension in draw order beyond them, two calm
-    to one shocked), each as (regime, Draw). `n_t` (dry run): the first n of T's draws, split calm / shocked 2:1."""
-    from ..train import rb_worlds as rw
-
-    c_n, s_n = rw.T_COUNTS[12]["ws_loaded"]
-    if n_t is not None:
-        s_n = max(1, n_t // 3)
-        c_n = max(1, n_t - s_n)
-    calm = [d for d in rw.draws(rw.TRAIN_ATLAS, "ws_loaded", 12, rw.CALM) if d.candidate is not None]
-    shocked = [d for d in rw.draws(rw.TRAIN_ATLAS, "ws_loaded", 12, rw.SHOCKED) if d.candidate is not None]
-    own = [(rw.CALM, d) for d in calm[:c_n]] + [(rw.SHOCKED, d) for d in shocked[:s_n]]
-    ec, es_, ext = calm[rw.T_COUNTS[12]["ws_loaded"][0]:], shocked[rw.T_COUNTS[12]["ws_loaded"][1]:], []
-    while ec or es_:
-        for _ in range(2):
-            if ec:
-                ext.append((rw.CALM, ec.pop(0)))
-        if es_:
-            ext.append((rw.SHOCKED, es_.pop(0)))
-    return own, ext
-
-
-def _hid(regime: str, d: Any) -> str:
-    from ..train import rb_worlds as rw
-
-    return rw.world_id("t", "ws_loaded", 12, regime, d.index)
-
-
-def select_hard(out: Path, *, workers: int, horizon: int = HORIZON, source_commit: str | None = None,
-                dry_run: bool = False, n_t: int | None = None,
-                limits: tuple[int, int, int, int] = (HARD_MIN, HARD_WANT, HARD_MAX_EXTRA, HARD_FLOOR),
-                run_job_fn: Any = None, log: Any = print) -> int:
-    """T-hard's selection (ruling 24): the pre-screen's jobs and keep rule `r10` by import, T's draws first, then the
-    extension in waves, decisions read in draw order; writes the locked `t_hard.json`. 0 = locked with at least the
-    floor kept; 3 = fewer than the floor (written, nothing to choose on); 2 = contract failure."""
-    from ..train import rb_worlds as rw
-    from ..train.order_es_worlds import every_reserved_seeds
-    from . import gate_cli as g
-    from .prescreen import KEEP, judge, selection_jobs, selection_rosters, selection_runs
-    from .provenance import source_fingerprint
-
-    lo, want, extra, floor = limits
-    own, ext = hard_candidates(n_t)
-    reserved = {x: src for src, seeds in every_reserved_seeds().items() for x in seeds}
-    for regime, d in own + ext[:extra]:  # every candidate checked before any play, as T's draws are
-        rw._check(rw.entry(rw.TRAIN_ATLAS, "ws_loaded", 12, regime, d, selection=True), reserved, "T-hard candidate")
-        rw._check(rw.entry(rw.TRAIN_ATLAS, "ws_loaded", 12, regime, d), reserved, "T-hard candidate")
-    source = source_fingerprint(source_commit or None)
-    pins = json.loads(json.dumps({
-        "format": FORMAT + "-hard", "rule": HARD_RULE, "limits": list(limits), "horizon": horizon, "dry_run": dry_run,
-        "n_t": n_t, "selection_episodes": rw.R9_SELECTION_EPISODES, "extension_order": "2 calm : 1 shocked",
-        "source": {"tree_sha256": source["tree_sha256"], "commit": source["commit"]}}))
-    out.mkdir(parents=True, exist_ok=True)
-    sp = out / "spec.json"
-    old = json.loads(sp.read_text()) if sp.exists() else None
-    if old is not None and old.get("pins") != pins:
-        raise ValueError(f"{out} holds a T-hard selection with other pins; refusing to resume")
-    if (out / "episodes.csv").exists() and old is None:
-        raise ValueError(f"{out}/episodes.csv exists without spec.json; refusing to resume")
-    spec = g._open_spec(out, old, workers, {"experiment": out.name, "driver": "tokenomics.eval.rb_teacher_grid",
-                                            "mode": "select-hard", "pins": pins, "source": source,
-                                            "rosters": [r.payload() | {"content_hash": r.version}
-                                                        for r in selection_rosters(HARD_RULE)]})
-    g._write_spec(out, spec)
-    g.ensure_failures_file(out)
-    need = selection_runs(HARD_RULE) * rw.R9_SELECTION_EPISODES
-    episodes = out / "episodes.csv"
-    decided: dict[str, dict] = {}
-
-    def read() -> list:
-        rows = g.read_rows(episodes) if episodes.exists() and episodes.stat().st_size else []
-        by: dict[str, list] = {}
-        for r in rows:
-            by.setdefault(r.world, []).append(r)
-        for regime, d in own + ext:
-            wid = _hid(regime, d)
-            if wid not in decided and len(by.get(wid, [])) == need:
-                decided[wid] = judge(by[wid], regime, HARD_RULE)
-        return rows
-
-    def play(batch: list) -> bool:
-        rows = read()
-        jobs = [j for regime, d in batch
-                for j in selection_jobs(rw.entry(rw.TRAIN_ATLAS, "ws_loaded", 12, regime, d, selection=True), HARD_RULE)]
-        keys = {g.job_key(j["world"], j["episode"], j["subject"], j["replicate"]) for j in jobs}
-        g._execute(out, spec, rows, jobs, keys, workers, (horizon, None, None), run_job_fn or g.run_job, log)
-        read()
-        return not g.read_failures(out)
-
-    log(f"[rb_teacher_grid] T-hard: {len(own)} of T's draws")
-    if not play([x for x in own if _hid(*x) not in decided]):
-        spec["status"] = g.INVALID
-        g._write_spec(out, spec)
-        return 2
-    kept_own = [_hid(*x) for x in own if decided[_hid(*x)]["decision"] == KEEP]
-    used_ext: list = []
-    if len(kept_own) < lo:
-        while True:
-            prefix = []
-            for x in ext[:extra]:
-                if _hid(*x) not in decided:
-                    break
-                prefix.append(x)
-            n_keep = len(kept_own) + sum(decided[_hid(*x)]["decision"] == KEEP for x in prefix)
-            if n_keep >= want or len(prefix) >= min(extra, len(ext)):
-                break
-            todo = [x for x in ext[len(prefix):extra] if _hid(*x) not in decided]
-            batch = todo[:max(HARD_BATCH, 2 * (want - n_keep))]
-            log(f"[rb_teacher_grid] T-hard extension wave: {len(batch)} candidates ({n_keep} kept)")
-            if not play(batch):
-                spec["status"] = g.INVALID
-                g._write_spec(out, spec)
-                return 2
-        n = len(kept_own)
-        for x in prefix:
-            used_ext.append(x)
-            n += decided[_hid(*x)]["decision"] == KEEP
-            if n >= want:
-                break
-    kept_ext = [x for x in used_ext if decided[_hid(*x)]["decision"] == KEEP]
-    kept = kept_own + [_hid(*x) for x in kept_ext]
-
-    def doc_of(regime: str, d: Any) -> dict:
-        return {"id": _hid(regime, d), "regime": regime, "index": d.index, "seed": d.seed, "choice": d.choice,
-                "rho": d.rho, **decided[_hid(regime, d)]}
-
-    doc = {"format": FORMAT + "-hard", "pins": pins, "t_candidates": [doc_of(*x) for x in own],
-           "extension_played": [doc_of(*x) for x in ext if _hid(*x) in decided],
-           "extension_used": [_hid(*x) for x in used_ext], "kept": kept,
-           "extension_entries": [rw.entry(rw.TRAIN_ATLAS, "ws_loaded", 12, r, d).to_dict()
-                                 | {"fund_mechanism": rw.V3_FUND_MECHANISM, "partial_delivery": rw.V3_PARTIAL_DELIVERY}
-                                 for r, d in kept_ext],
-           "below_floor": len(kept) < floor}
-    text = (json.dumps(doc, indent=1, sort_keys=True) + "\n").encode()
-    digest = hashlib.sha256(text).hexdigest()
-    lock = out / HARD_LOCK
-    if lock.exists():
-        if json.loads(lock.read_text())["sha256"] != digest:
-            raise ValueError(f"{lock} locks another T-hard selection; refusing to overwrite")
-    else:
-        (out / HARD_FILE).write_bytes(text)
-        lock.write_text(json.dumps({"format": FORMAT + "-hard-lock", "sha256": digest, "dry_run": dry_run,
-                                    "locked_at": datetime.now(timezone.utc).isoformat()}, indent=1) + "\n")
-    spec["status"] = "complete"
-    spec["result"] = {"t_hard_sha256": digest, "kept": len(kept), "kept_from_t": len(kept_own),
-                      "extension_played": len(doc["extension_played"]), "below_floor": doc["below_floor"]}
-    g._write_spec(out, spec)
-    log(f"[rb_teacher_grid] T-hard {digest[:12]}: {len(kept)} kept ({len(kept_own)} from T, {len(kept_ext)} added)")
-    return 3 if doc["below_floor"] else 0
-
-
-def load_hard(out: Path) -> dict:
-    """The locked T-hard selection (`hard/t_hard.json` under the run's out dir), checked against its lock."""
-    p, lock = out / "hard" / HARD_FILE, out / "hard" / HARD_LOCK
-    if not p.exists() or not lock.exists():
-        raise ValueError(f"{p}: no locked T-hard selection (run --mode select-hard first)")
-    if hashlib.sha256(p.read_bytes()).hexdigest() != json.loads(lock.read_text())["sha256"]:
-        raise ValueError(f"{p} is not the locked T-hard selection")
-    doc = json.loads(p.read_text())
-    if doc["below_floor"]:
-        raise ValueError(f"T-hard kept {len(doc['kept'])} worlds, below the floor: nothing to choose on")
-    return doc
-
-
-def hard_problems(out: Path) -> list[str]:
-    """Recompute's re-check of T-hard: the lock, and every recorded decision judged again from `episodes.csv`
-    (`prescreen.judge`, rule r10); the kept list = the decisions read in draw order."""
-    from . import gate_cli as g
-    from .prescreen import KEEP, judge
-
-    try:
-        doc = json.loads((out / "hard" / HARD_FILE).read_text())
-        if hashlib.sha256((out / "hard" / HARD_FILE).read_bytes()).hexdigest() != \
-                json.loads((out / "hard" / HARD_LOCK).read_text())["sha256"]:
-            return ["t_hard.json is not the locked one"]
-    except (OSError, ValueError, KeyError) as exc:
-        return [f"T-hard: {exc}"]
-    by: dict[str, list] = {}
-    for r in g.read_rows(out / "hard" / "episodes.csv"):
-        by.setdefault(r.world, []).append(r)
-    bad = []
-    for c in doc["t_candidates"] + doc["extension_played"]:
-        again = judge(by.get(c["id"], []), c["regime"], HARD_RULE) if by.get(c["id"]) else None
-        if again is None or again["decision"] != c["decision"]:
-            bad.append(f"{c['id']}: recorded {c['decision']}, rows give {again and again['decision']}")
-    want = [c["id"] for c in doc["t_candidates"] if c["decision"] == KEEP]
-    played = {c["id"]: c for c in doc["extension_played"]}
-    want += [i for i in doc["extension_used"] if played[i]["decision"] == KEEP]
-    if want != doc["kept"]:
-        bad.append("the kept list is not the decisions read in draw order")
-    return bad
-
-
-def _extension(out: Path) -> list[Any]:
-    from dataclasses import replace
-
-    from .registry import WorldEntry
-
-    return [replace(WorldEntry.from_dict(d), fund_mechanism=d.get("fund_mechanism"),
-                    partial_delivery=d.get("partial_delivery")) for d in load_hard(out)["extension_entries"]]
-
-
 def t_worlds(size: int, n: int | None, subset: str = "all") -> list[Any]:
     """The T worlds of a size; `family:` and `list:` subsets filter here (`hard:` filters on R's rows, `kept_worlds`)."""
     from ..train import rb_worlds as rw
@@ -454,7 +234,7 @@ def t_worlds(size: int, n: int | None, subset: str = "all") -> list[Any]:
     elif subset.startswith("list:"):
         ids = set(json.loads(Path(subset.split(":", 1)[1]).read_text()))
         es = [e for e in es if e.id in ids]
-    elif subset not in ("all", HARD_SUBSET) and not subset.startswith("hard:"):
+    elif subset != "all" and not subset.startswith("hard:"):
         raise ValueError(f"unknown --t-subset {subset!r}")
     return es[:n] if n else es
 
@@ -462,13 +242,11 @@ def t_worlds(size: int, n: int | None, subset: str = "all") -> list[Any]:
 def jobs_for(mode: str, out: Path, n: int | None, horizon: int, n42: int, subset: str = "all",
              refs_only: bool = False) -> list[dict]:
     if mode == "grid":
-        es = t_worlds(12, n, subset) + (_extension(out) if subset == HARD_SUBSET else [])
+        es = t_worlds(12, n, subset)
         js = [_job(e, horizon, f"ref:{o}") for e in es for o in REFS]
         if refs_only:
             return js
-        if subset.startswith("hard:"):
-            keep = set(kept_worlds(_read_sorted(out / "grid" / "rows.jsonl"), subset))
-            es = [e for e in es if e.id in keep]
+        # every combination on every T world: the choice reads T-hard, the all-T table is reported beside it
         return js + [_job(e, horizon, combo_arm(*c)) for e in es for c in GRID]
     doc = json.loads((out / "grid" / "choice.json").read_text())
     ch = doc["chosen"]
@@ -476,8 +254,7 @@ def jobs_for(mode: str, out: Path, n: int | None, horizon: int, n42: int, subset
         raise ValueError("the grid chose nothing")
     if mode == "swap":
         keep = set(doc["kept_worlds"])
-        ext = _extension(out) if doc.get("subset") == HARD_SUBSET else []
-        return [_job(e, horizon, "swap|" + "|".join(c), ch) for e in t_worlds(12, n) + ext if e.id in keep  # the grid's
+        return [_job(e, horizon, "swap|" + "|".join(c), ch) for e in t_worlds(12, n) if e.id in keep  # the grid's
                 for c in CELLS]
     seen: dict[str, Any] = {}
     for e in t_worlds(42, None):
@@ -515,8 +292,7 @@ def _read_sorted(path: Path) -> list[dict]:
 def _derive(mode: str, out: Path) -> dict[str, Any]:
     rows = _read_sorted(out / mode / "rows.jsonl")
     if mode == "grid":
-        sub = json.loads((out / "grid" / "spec.json").read_text())["t_subset"]
-        return choice(rows, sub, load_hard(out)["kept"] if sub == HARD_SUBSET else None)
+        return choice(rows, json.loads((out / "grid" / "spec.json").read_text())["t_subset"])
     if mode == "swap":
         return swap_read(rows, _read_sorted(out / "grid" / "rows.jsonl"))
     return timing_read(rows)
@@ -564,7 +340,7 @@ def _exit(out: Path | None, mode: str, code: int, error: str = "") -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
-    ap.add_argument("--mode", choices=("select-hard", "grid", "swap", "timing", "recompute"), required=True)
+    ap.add_argument("--mode", choices=("grid", "swap", "timing", "recompute"), required=True)
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--workers", type=int, default=1, help="0 = every usable vCPU")
     ap.add_argument("--source-commit")
@@ -572,19 +348,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--worlds", type=int, help="dry run: the first n 12-producer T worlds")
     ap.add_argument("--horizon", type=int, default=HORIZON)
     ap.add_argument("--worlds-42", type=int, default=2)
-    ap.add_argument("--t-subset", default="all",
-                    help="hard-r10 | all | family:<name> | list:<path> | hard:<rate> (pinned)")
-    ap.add_argument("--hard-t", type=int, help="dry run (select-hard): the first n of T's ws_loaded 12 draws")
-    ap.add_argument("--hard-limits", help="dry run (select-hard): min,want,max_extra,floor (default 12,16,192,8)")
+    ap.add_argument("--t-subset", default="all", help="all | family:<name> | list:<path> | hard:<rate> (pinned)")
+    ap.add_argument("--hard-min", type=int, default=HARD_MIN, help="dry run: the T-hard count gate (real: 12)")
     a = ap.parse_args(argv)
     out = Path(a.out_dir)
     try:
         if a.mode == "recompute":
             code = 0
-            if (out / "hard" / HARD_FILE).exists():
-                hp = hard_problems(out)
-                print(f"[rb_teacher_grid] select-hard: {'MATCH' if not hp else hp}")
-                code = 2 if hp else 0
             for mode, name in READ_NAME.items():
                 p = out / mode / name
                 if p.exists():
@@ -604,16 +374,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                               a.horizon != HORIZON or platform.machine() not in ("x86_64", "AMD64") or
                               a.worlds_42 != 2):
             raise ValueError("a real run needs a 40-hex --source-commit, an x86 host and no filter")
+        if not a.dry_run and a.hard_min != HARD_MIN:
+            raise ValueError(f"a real run gates T-hard at {HARD_MIN} worlds")
         workers = a.workers or len(os.sched_getaffinity(0))
-        if a.mode == "select-hard":
-            if not a.dry_run and (a.hard_t or a.hard_limits):
-                raise ValueError("a real T-hard selection takes no filter")
-            lim = tuple(int(x) for x in a.hard_limits.split(",")) if a.hard_limits else \
-                (HARD_MIN, HARD_WANT, HARD_MAX_EXTRA, HARD_FLOOR)
-            code = select_hard(out / "hard", workers=workers, horizon=a.horizon, source_commit=a.source_commit,
-                               dry_run=a.dry_run, n_t=a.hard_t, limits=lim)  # type: ignore[arg-type]
-            _exit(out, a.mode, code)
-            return code
         d = out / a.mode
         d.mkdir(parents=True, exist_ok=True)
         spec = {"format": FORMAT, "mode": a.mode, "dry_run": a.dry_run, "source_commit": a.source_commit,
@@ -631,6 +394,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         if a.mode == "grid" and a.t_subset.startswith("hard:"):  # R on every world first: it decides the subset
             _run(jobs_for(a.mode, out, a.worlds, a.horizon, a.worlds_42, a.t_subset, refs_only=True), workers,
                  d / "rows.jsonl")
+            rows = _read_sorted(d / "rows.jsonl")
+            kept = kept_worlds(rows, a.t_subset)
+            rej = {r["world"]: r.get("consumer_rejection_rate") for r in rows if r["arm"] == HARD_MEMBER}
+            (d / "hardness.json").write_text(json.dumps({
+                "format": FORMAT + "-hardness", "subset": a.t_subset, "member": HARD_MEMBER, "gate": a.hard_min,
+                "t_hard": kept, "count": len(kept), "rejection_rate": rej}, indent=1, sort_keys=True) + "\n")
+            print(f"[rb_teacher_grid] T-hard ({a.t_subset}): {len(kept)} worlds (gate {a.hard_min})")
+            if len(kept) < a.hard_min:  # ruling 24's addition: no grid on fewer, no fallback to all of T
+                _exit(out, a.mode, TOO_FEW_HARD, f"too_few_hard: {len(kept)} < {a.hard_min}")
+                return TOO_FEW_HARD
         js = jobs_for(a.mode, out, a.worlds, a.horizon, a.worlds_42, a.t_subset)
         _run(js, workers, d / "rows.jsonl")
         rows = _read_sorted(d / "rows.jsonl")

@@ -1,5 +1,5 @@
 #!/bin/bash
-# launch.sh — RUN_TYPE=ccx23 GUARD=11.5 T_SUBSET=hard-r10 bash launch.sh: rebuild 3.1 T runs (grid, swap, timing; notes/3.1.md R6) on one dedicated worker: the tree pinned at HEAD with
+# launch.sh — RUN_TYPE=ccx23 GUARD=7.0 T_SUBSET=hard:0.10 bash launch.sh: rebuild 3.1 T runs (grid, swap, timing; notes/3.1.md R6) on one dedicated worker: the tree pinned at HEAD with
 # every LFS object this machine holds, the venv from the shared lock, job.sh detached; a guard deletes the server by ID
 # at GUARD vCPU-h, the watchdog pulls into EXP-0159-rb-teacher-grid/artifacts and deletes it on job.exit.
 # scripts/suite/prelaunch.sh must pass first (a clean tree, the ledger complete at HEAD). The token is read inside.
