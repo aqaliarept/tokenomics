@@ -1,13 +1,13 @@
 {
  "code_fingerprints": {
-  "fit": "71d5b726438cfcd20ad9ed7cee10dcd81491f8e0fce690fc6a9ff8cc46fb68fa",
-  "networks": "01a22ce38cbc35d1e093a9cb71cb589f7f2bcaac4e993895b549bda1dd22e216",
+  "fit": "7be3ad36a5c93a75cec4cc2ae057c6c33b38c47df8a4d398ed1c962914195ad2",
+  "networks": "0a80805a17a03a6186b60db84de00227d12cc7088f666edff0e7f64de5347bdc",
   "policies": "1e83c9ccc6a08b064b0300d212f43dea7bed4f5c3936e2abcd5f0bc1af637fa6",
   "reading": "39eea840950c2bfb02bbcaf8cb2d37030831151ce79dfe41ca4c2b91aebfdbdf",
   "recording": "8430fa78a8f9c791ebde206c33ed32cbf198e32963931cc65573e9b3269f7a6d",
-  "runner": "7555ef3e6554a1432d0081aeceec482591807152db726508040768784f4b5b20",
-  "size_rule": "3578e4bb4f2febd4a9ab2584f6811ef5512c293a4dc2575fa4db52b08ace64fd",
-  "timing": "2306ebc65fbf9a930f1d7e26666e7a718f4d14a0f773df0d748db5aaef350d94"
+  "runner": "827c9069e1e0b92a4d500e2ef1abaa37d284acf1560e07447a05e02615e3eeee",
+  "size_rule": "0d3d3b3a52cdc05d5a837155533c0c17dcdba3a8f757efbe44ae222a1acbe7bc",
+  "timing": "9883199d5ab5d59beef938ed71737e8426f567078e8a98f4dc602bc42a2cafb8"
  },
  "def_suffix": "_def",
  "driver": "tokenomics.train.rb_imitation",
@@ -25,8 +25,8 @@
  "horizon": 100,
  "refrozen": {
   "first_sha256": "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d",
-  "previous_sha256": "f5d98ab592c8c860f2195d2e161b83e700df2909d784d3a98b25c6f5f241999f",
-  "reason": "1.3's review fixes (resumability, measured decisions and parent memory in the size rule, filler checks, sorted rows) before 1.3's first run; no reading"
+  "previous_sha256": "0b3bed276778aeb541772ecd911308f06c232a9e5281b254abeba8adc2507ab7",
+  "reason": "the batched, streamed fit after EXP-0158's timing (one forward per minibatch and kind; only the order of float sums differs from the per-sample loop, same seeds; shards of consecutive record jobs; the size rule on measured compute, load and one shard); no reading"
  },
  "replicates": [
   0,
@@ -39,6 +39,7 @@
   "producer_turns",
   "market_view"
  ],
+ "shard_decisions": 50000,
  "sizes": [
   12,
   42

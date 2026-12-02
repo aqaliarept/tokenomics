@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
@@ -110,3 +111,162 @@ class RbOrdererNet(g.OrdererGNN):
                            e], 1)
             out.append(self.out(torch.relu(self.score(x))).squeeze(-1))
         return out
+
+
+# --- batched forwards (1.3's fit; the superviser's option (a), 2026-12-02) ---
+# A minibatch of decisions is one disjoint union of their views: every row block concatenated, every edge offset by its
+# blocks' starts, the per-view means taken per segment. Each decision's outputs equal its own forward's up to the
+# order of float sums (tests/test_rb_imitation.py: losses and gradients within 1e-6 relative of the per-sample loop).
+
+
+def _rows(fs: Sequence[dict[str, Any]], k: str, dim: int) -> tuple[np.ndarray, np.ndarray]:
+    """Block k's rows of every view, concatenated, and each view's first row."""
+    xs = [f[k] for f in fs]
+    n = np.asarray([x.shape[0] for x in xs], np.int64)
+    start = np.concatenate([[0], np.cumsum(n)[:-1]]) if len(n) else n
+    return (np.concatenate(xs, 0) if xs and n.sum() else np.zeros((0, dim), np.float32)), start
+
+
+def _seg(fs: Sequence[dict[str, Any]], k: str) -> torch.Tensor:
+    return torch.from_numpy(np.repeat(np.arange(len(fs)), [f[k].shape[0] for f in fs]).astype(np.int64))
+
+
+def _edges(fs: Sequence[Any], key: str, start_a: np.ndarray, start_b: np.ndarray) -> tuple[torch.Tensor, torch.Tensor]:
+    """The (a, b) edges of every view, each end offset by its block's start in that view."""
+    a, b = [], []
+    for i, f in enumerate(fs):
+        for x, y in f[key]:
+            a.append(int(x) + int(start_a[i]))
+            b.append(int(y) + int(start_b[i]))
+    return torch.tensor(a, dtype=torch.long), torch.tensor(b, dtype=torch.long)
+
+
+def _ctx(dst: torch.Tensor, src_idx: torch.Tensor, n_dst: int, src: torch.Tensor) -> torch.Tensor:
+    """`m6_gnn._mean_ctx` on index tensors: the mean of the source rows per destination row (0 without edges)."""
+    out = torch.zeros((n_dst, src.shape[1]))
+    if not dst.numel() or n_dst == 0 or src.shape[0] == 0:
+        return out
+    out = out.index_add(0, dst, src[src_idx])
+    cnt = torch.zeros(n_dst).index_add(0, dst, torch.ones(dst.shape[0])).clamp(min=1)
+    return out / cnt.unsqueeze(1)
+
+
+def _segmean(h: torch.Tensor, seg: torch.Tensor, n: int) -> torch.Tensor:
+    """Per view the mean of its rows (`m6_gnn._mean`: zeros when it has none)."""
+    out = torch.zeros((n, h.shape[1]))
+    if not h.shape[0]:
+        return out
+    out = out.index_add(0, seg, h)
+    cnt = torch.zeros(n).index_add(0, seg, torch.ones(h.shape[0])).clamp(min=1)
+    return out / cnt.unsqueeze(1)
+
+
+ProducerBatch = tuple[dict[str, torch.Tensor], torch.Tensor, dict[str, torch.Tensor], dict[str, np.ndarray]]
+
+
+def producer_trunk_batch(net: RbProducerNet, fs: Sequence[dict[str, Any]]) -> ProducerBatch:
+    """`RbProducerNet._trunk` over a minibatch: (rows per block, pooled per view [B, 4 x hidden], each block's
+    segment ids, each block's start per view)."""
+    B, H = len(fs), net.hidden
+    x, start = {}, {}
+    for k, d in V5_DIMS.items():
+        x[k], start[k] = _rows(fs, k, d)
+    seg = {k: _seg(fs, k) for k in V5_DIMS}
+    h = {k: net._encode(k, net.norm(k, x[k])) for k in V5_DIMS}
+    pc_p, pc_c = _edges(fs, "prod_cap", start["product"], start["capacity"])
+    pi_p, pi_i = _edges(fs, "prod_in", start["product"], start["input"])
+    si_s, si_i = _edges(fs, "slot_in", start["slot"], start["input"])
+    ss_u, ss_s = _edges(fs, "sup_slot", start["supplier"], start["slot"])
+    for layer in net.upd:
+        n_p, n_i, n_s, n_c = (h[k].shape[0] for k in ("product", "input", "slot", "capacity"))
+        pc = _ctx(pc_p, pc_c, n_p, h["capacity"])
+        pi = _ctx(pi_p, pi_i, n_p, h["input"])
+        cp = _ctx(pc_c, pc_p, n_c, h["product"])
+        ip = _ctx(pi_i, pi_p, n_i, h["product"])
+        si = _ctx(si_i, si_s, n_i, h["slot"])
+        ss = _ctx(ss_s, ss_u, n_s, h["supplier"])
+        glob = h["global"]
+        gctx = torch.cat([_segmean(h["slot"], seg["slot"], B), _segmean(h["supplier"], seg["supplier"], B)], 1)
+        h = {"global": glob + layer["global"](torch.cat([glob, gctx], 1)),
+             "product": h["product"] + (layer["product"](torch.cat([h["product"], pc, pi], 1)) if n_p else 0),
+             "capacity": h["capacity"] + (layer["capacity"](torch.cat([h["capacity"], cp], 1)) if n_c else 0),
+             "input": h["input"] + (layer["input"](torch.cat([h["input"], ip, si], 1)) if n_i else 0),
+             "slot": h["slot"] + (layer["slot"](torch.cat([h["slot"], ss], 1)) if n_s else 0),
+             "supplier": h["supplier"]}
+    pooled = torch.cat([h["global"], *[_segmean(h[k], seg[k], B) for k in ("capacity", "product", "input")]], 1)
+    assert h["global"].shape[0] == B and H == net.hidden
+    return h, pooled, seg, start
+
+
+def producer_heads_batch(net: RbProducerNet, fs: Sequence[dict[str, Any]], trunk: ProducerBatch | None = None
+                         ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """(gate logits [B, 3], the replenish fraction per input row of every view, the input rows' segment ids)."""
+    h, pooled, seg, _ = trunk if trunk is not None else producer_trunk_batch(net, fs)
+    gates = net.gates(pooled)
+    n_in = h["input"].shape[0]
+    logit = (net.replenish(torch.cat([h["input"], pooled[seg["input"]]], 1)).squeeze(-1) if n_in
+             else torch.zeros(0))
+    return gates, torch.sigmoid(logit), seg["input"]
+
+
+def accept_batch(net: RbProducerNet, fs: Sequence[dict[str, Any]], ts: Sequence[dict[str, Any]],
+                 trunk: ProducerBatch | None = None) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor,
+                                                              torch.Tensor, torch.Tensor]:
+    """`accept_outputs` over a minibatch: (accept logit per bid, priority per bid, priority per claim, the bids' and
+    the claims' view ids); each view's bids and claims are one turn (`TurnHeads.accept_out`'s turn ids)."""
+    assert net.turn is not None
+    h, pooled, _, start = trunk if trunk is not None else producer_trunk_batch(net, fs)
+    th = net.turn
+    emb, turn = {}, {}
+    for kind in ("bid", "claim"):
+        x, xs = _rows(ts, kind, th.dims[kind])
+        seg = _seg(ts, kind)
+        turn[kind] = seg
+        if not x.shape[0]:
+            emb[kind] = torch.zeros((0, th.width))
+            continue
+        e = th.enc[kind](th.norm(kind, x))
+        dc, sc = _edges(ts, f"{kind}_cap", xs, start["capacity"])
+        di, si = _edges(ts, f"{kind}_in", xs, start["input"])
+        cc = _ctx(dc, sc, x.shape[0], h["capacity"])
+        ci = _ctx(di, si, x.shape[0], h["input"])
+        emb[kind] = torch.relu(th.mix[kind](torch.cat([e, cc, ci, pooled[seg]], 1)))
+    a, bp, cp = th.accept_out(emb["bid"], turn["bid"], emb["claim"], turn["claim"])
+    return a, bp, cp, turn["bid"], turn["claim"]
+
+
+def orderer_batch(net: RbOrdererNet, fs: Sequence[dict[str, Any]]) -> tuple[torch.Tensor, torch.Tensor, list[int]]:
+    """`RbOrdererNet.forward` over a minibatch: every (slot, eligible producer) logit, flat, with its slot's group id
+    (slots numbered across the views in order) and the number of slots per view."""
+    B = len(fs)
+    gx, _ = _rows(fs, "global", fs[0]["global"].shape[1])
+    g = net.enc["global"](net.norm("global", gx))
+    px, ps = _rows(fs, "producer", fs[0]["producer"].shape[1])
+    ox, os_ = _rows(fs, "order", fs[0]["order"].shape[1])
+    hp = net.enc["producer"](net.norm("producer", px)) if px.shape[0] else torch.zeros((0, net.hidden))
+    ho = net.enc["order"](net.norm("order", ox)) if ox.shape[0] else torch.zeros((0, net.hidden))
+    seg_p = torch.from_numpy(np.repeat(np.arange(B), [f["producer"].shape[0] for f in fs]).astype(np.int64))
+    seg_o = torch.from_numpy(np.repeat(np.arange(B), [f["order"].shape[0] for f in fs]).astype(np.int64))
+    eo, ep, groups, edge_x, slots = [], [], [], [], []
+    gid = 0
+    for i, f in enumerate(fs):
+        slots.append(len(f["elig"]))
+        for k, el in enumerate(f["elig"]):
+            for j in el:
+                eo.append(int(os_[i]) + k)
+                ep.append(int(ps[i]) + int(j))
+                groups.append(gid)
+            if el:
+                edge_x.append(np.asarray(f["edge"][k], np.float32).reshape(len(el), EDGE_DIM))
+            gid += 1
+    eo_t, ep_t = torch.tensor(eo, dtype=torch.long), torch.tensor(ep, dtype=torch.long)
+    for layer in net.upd:
+        oc = _ctx(eo_t, ep_t, ho.shape[0], hp)
+        pc = _ctx(ep_t, eo_t, hp.shape[0], ho)
+        ho = ho + (layer["order"](torch.cat([ho, oc, g[seg_o]], 1)) if ho.shape[0] else 0)
+        hp = hp + (layer["producer"](torch.cat([hp, pc, g[seg_p]], 1)) if hp.shape[0] else 0)
+    if not eo:
+        return torch.zeros(0), torch.zeros(0, dtype=torch.long), slots
+    e = net.edge(torch.from_numpy(np.concatenate(edge_x, 0)))
+    x = torch.cat([ho[eo_t], hp[ep_t], g[seg_o[eo_t]], e], 1)
+    return net.out(torch.relu(net.score(x))).squeeze(-1), torch.tensor(groups, dtype=torch.long), slots
