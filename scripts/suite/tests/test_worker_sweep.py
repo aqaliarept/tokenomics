@@ -40,6 +40,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("WORKER_GUARDS_DIR", str(guards))
     monkeypatch.setenv("HCLOUD_TOKEN_FILE", str(token))
     monkeypatch.setenv("HCLOUD_BIN", str(fake))
+    monkeypatch.setattr("sys.dont_write_bytecode", True)  # no __pycache__ beside the worker scripts
     spec = importlib.util.spec_from_file_location("sweep", WORKER / "sweep.py")
     mod = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
     spec.loader.exec_module(mod)  # type: ignore[union-attr]

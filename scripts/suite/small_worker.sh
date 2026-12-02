@@ -37,7 +37,7 @@ if [ $missing -gt 0 ]; then
   head -20 "$SP/lfs_missing" >&2; rm -rf "$SP"; exit 3
 fi
 (cd "$SP/pin" && find . -type f -not -path './tokenomics/tokenomics.egg-info/*' | LC_ALL=C sort | xargs -d '\n' sha256sum) > "$SP/manifest"
-for f in "$ROOT"/scripts/suite/worker/*; do sed -e "s/__RUN_COMMIT8__/${C:0:8}/g; s/__RUN_COMMIT__/$C/g" "$f" > "$SP/scripts/$(basename "$f")"; done
+for f in "$ROOT"/scripts/suite/worker/*; do [ -f "$f" ] || continue; sed -e "s/__RUN_COMMIT8__/${C:0:8}/g; s/__RUN_COMMIT__/$C/g" "$f" > "$SP/scripts/$(basename "$f")"; done
 chmod 775 "$SP"/scripts/*.sh
 cd "$SP"
 bash scripts/mk_ci.sh "$SP/ci.yaml" "$NAME"
