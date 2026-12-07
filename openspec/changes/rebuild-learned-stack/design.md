@@ -767,3 +767,23 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       once.
     - **3.2's reported cells add** the working capacity at the end over R's member's (capped mean per cell),
       beside r_end's ratio.
+35. **The user's decision on the run-down measure: working capacity against the reference** (2026-12-07, by the
+    ask tool, with ruling 34's numbers).
+    - **Decision:** the gate's run-down guard reads the candidate's working (current) capacity at the end of
+      the episode over the hindsight-baseline member's, in absolute units, with the margin 0.95 unchanged. The
+      share of installed capacity in working order (r = current over max, ADR-0072's statistic) becomes a
+      reported value. Reason given to the user: in the hard worlds the max capacity grows about 7 times per
+      episode, so r reads a stack that upgrades more as run down while it leaves more working capacity, and
+      passes a stack that invests less; under-investing, like under-restoring, takes units now from capacity
+      later.
+    - **What it means here, now:** the teacher read (3.2) and attempt 3's tables report the working-capacity
+      ratio as the gate-relevant reading (capped mean per cell beside 0.95) and r_end's ratio beside it. On
+      T-hard `forecast|mean|5|0.9` reads 0.969.
+    - **The gate change is add-gate-v3's** (its own ruling, an ADR that supersedes ADR-0072's statistic, the
+      episode statistic, a new parameter version of the frozen v3 set, v1 / v2 / v3 files byte-identical). It
+      is written when the implementer's tree is quiet, because those documents are test inputs; nothing in the
+      gate's code changes before it. Form to pin there: per world-episode the candidate's replicate-mean total
+      working capacity at the end over the baseline member's, per capacity type and averaged over types,
+      min(1, ·), 1 when the reference's is 0; world = mean over episodes; cell = equal-weight mean ≥ 0.95, gate
+      and guard cells apart; an unmeasurable candidate fails closed. It is needed before the development
+      report, not before stage 3.
