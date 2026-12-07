@@ -57,6 +57,8 @@ def synth(calm_d: list[float], shocked_d: list[list[float]], t_dead: set[tuple[s
                 ceiling.setdefault(f"{w}|{ep}", {})[m] = {
                     "units": u, "dead": False, "demand_digest": "dd", "shock_digest": "sd", "chain": True,
                     "bounds": {"C_buy": r_units * 1.2, "C_all": r_units * 1.3}}
+            for m in tr.read_members(12)[2:]:  # ruling 37: the uncapped twins (no EXP-0156 row), below R here
+                rows.append(_row(f"ref:{m}", part, w, ep, r_units - 200))
     return rows, [{k: r[k] for k in ("job_id", "kind", "arm", "part", "size", "world", "episode", "regime",
                                      "family")} for r in rows], ceiling
 
@@ -213,7 +215,8 @@ def test_tiny_dry_run_is_valid_and_recomputes(tmp_path: Path) -> None:
     assert tr.main(["--mode", "run", "--dry-run", "--worlds", "12:1", "--horizon", "12", "--workers", "1",
                     "--out-dir", str(out)]) == 0
     rows = [json.loads(x) for x in (out / "rows.jsonl").read_text().splitlines()]
-    assert sorted(r["arm"] for r in rows) == sorted([*tr.ARMS, tr.TWIN, *(f"ref:{m}" for m in M12)])
+    assert sorted(r["arm"] for r in rows) == sorted([*tr.ARMS, tr.TWIN, *(f"ref:{m}" for m in tr.read_members(12))])
+    assert all(r.get("replenish_edge_asks") == 0 for r in rows if r["arm"] != tr.TWIN)  # ADR-0074: never at the edge
     # the teacher's env (rb_imitation.make_env) and the gate's `_play` env give the same digests
     assert len({(r["demand_digest"], r["shock_digest"]) for r in rows}) == 1
     d = json.loads((out / "reading.json").read_text())

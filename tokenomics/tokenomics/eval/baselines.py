@@ -646,7 +646,18 @@ def ordering_shock_reactive(env: "TokenomicsAECEnv", agent: str) -> np.ndarray:
 
 
 def random_action(env: "TokenomicsAECEnv", agent: str) -> np.ndarray:
-    return env.action_space(agent).sample()
+    """A uniform draw from the agent's action space. Under the `headroom` replenishment bound (ADR-0074, rebuild ruling
+    37) a producing agent's replenish components keep the legacy range [-B, B] (the same draws from the same generator,
+    so its asks mean what they meant under the cap); otherwise it would ask about 32 x `max_replenish` on average."""
+    space = env.action_space(agent)
+    if getattr(env.spec_, "replenish_bound", "max_replenish") == "headroom" and \
+            getattr(env, "_role", {}).get(agent, ("",))[0] == "prod":
+        from gymnasium import spaces as gym_spaces
+
+        legacy = gym_spaces.Box(-ACTION_LOGIT_BOUND, ACTION_LOGIT_BOUND, shape=space.shape, dtype=space.dtype)
+        legacy._np_random = space.np_random  # the space's own generator, drawn exactly as under the cap
+        return legacy.sample()
+    return space.sample()
 
 
 PRODUCING_BASELINES: dict[str, Policy] = {
@@ -708,6 +719,65 @@ def producing_expanding(base: Policy) -> Policy:
 
 
 EXTRA_PRODUCING[K5_RF5X] = producing_expanding(EXTRA_PRODUCING["entity_planner_buyahead_k5_rf5"])
+
+
+class _NoCapSpec:
+    """The spec a capped planner reads, with one producer's `max_replenish` replaced by `limit` (ADR-0074): the planner
+    then caps its asks at the inventory headroom alone. Only the planner reads it; the action is re-encoded against the
+    real spec's `max_replenish`, the scale's unit."""
+
+    def __init__(self, spec: EnvSpec, pid: str, limit: int) -> None:
+        self._spec, self._pid, self._limit = spec, pid, limit
+
+    def __getattr__(self, name: str) -> Any:
+        if name == "max_replenish":
+            m = dict(self._spec.max_replenish)
+            if m.get(self._pid, 0) > 0:  # a producer without a replenish unit asks nothing in either bound
+                m[self._pid] = max(m[self._pid], self._limit)
+            return m
+        return getattr(self._spec, name)
+
+
+class _NoCapEnv:
+    """The env as the wrapped planner sees it: everything the real env's, but `spec_` (`_NoCapSpec`)."""
+
+    def __init__(self, env: "TokenomicsAECEnv", spec: _NoCapSpec) -> None:
+        self._env, self.spec_ = env, spec
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._env, name)
+
+
+def producing_uncapped(base: Policy) -> Policy:
+    """`base` without the per-ask cap (ADR-0074, rebuild ruling 37), for a planner whose only use of `max_replenish` is
+    a min() cap on its asks and the unit of its action's encoding (`entity_planner`, the buy-ahead and
+    reservations-first planners, `producing_expanding` of them): the planner reads a spec whose `max_replenish` is the
+    producer's inventory headroom (so its asks are bounded by the headroom alone, as its own program bounds them), and
+    its asks are re-encoded against the real `max_replenish`, above B where it asks more, up to the box's edge
+    REPLENISH_SCALE_MAX x B. The investment toggles are the base's. The planner's code is unchanged (pre-registrations
+    fingerprint it). Its asks exceed one `max_replenish` only under the `headroom` bound; under today's bound decode
+    clips them at one."""
+    from ..env.spaces import REPLENISH_SCALE_MAX
+
+    def policy(env: "TokenomicsAECEnv", agent: str) -> np.ndarray:
+        _, pid = env._role[agent]
+        limit = max(1, env.system.producing_agents[pid].headroom())
+        wide = _NoCapSpec(env.spec_, pid, limit)
+        a = np.array(base(_NoCapEnv(env, wide), agent), dtype=np.float32, copy=True)
+        unit_wide = max(1, wide.max_replenish[pid])
+        unit = max(1, env.spec_.max_replenish[pid])
+        for prod in env.spec_.producer_inputs[pid]:
+            k = env.spec_.input_index[prod]
+            qty = 0 if a[k] <= 0 else int(round(min(float(a[k]), ACTION_LOGIT_BOUND) / ACTION_LOGIT_BOUND * unit_wide))
+            a[k] = min(float(REPLENISH_SCALE_MAX), qty / unit) * ACTION_LOGIT_BOUND if qty > 0 else 0.0
+        return a
+
+    policy.uncapped = True  # type: ignore[attr-defined]
+    return policy
+
+
+K5_RF5X_NOCAP = "entity_planner_buyahead_k5_rf5_ex_nocap"  # `k5_rf5x_nocap` (ADR-0074; rebuild ruling 37)
+EXTRA_PRODUCING[K5_RF5X_NOCAP] = producing_uncapped(EXTRA_PRODUCING[K5_RF5X])
 
 
 def producing_policy(name: str) -> Policy:

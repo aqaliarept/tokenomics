@@ -48,11 +48,17 @@ from typing import Any
 
 import numpy as np
 
+from ..env.decode import replenish_edge
+from ..env.spaces import ACTION_LOGIT_BOUND as BOUND
+
 FORMAT = "rb-teacher-grid-v1"
 HORIZON = 100
 GAMMA = 0.9
 GRID = [(rule, h, w) for rule in ("mean", "periodic") for h in (5, 8) for w in (0.5, 0.9)]  # notes/3.1.md R4
 REFS = ("makeable_split", "mww_keyed")
+NOCAP = "nocap:"  # ADR-0074 (rebuild ruling 37): `ref:nocap:<orderer>` = `k5_rf5x_nocap` x the orderer, under `headroom`
+HEADROOM = "headroom"
+FUTURE_H = 5  # ruling 37: `future` at H 5 under the setting; the ceiling's chain rows stand (not replayed)
 HARD_MEMBER = "ref:makeable_split"  # ruling 24's addition: hardness = k5_rf5x x makeable_split's rejection rate
 HARD_MIN = 12  # at least this many T-hard worlds decide the grid; fewer: exit 4, no grid, no fallback
 TOO_FEW_HARD = 4
@@ -72,11 +78,58 @@ def simplicity(arm: str) -> tuple:
     return (("mean", "periodic").index(rule), int(h), float(w))
 
 
-def _job(e: Any, horizon: int, arm: str, combo: str | None = None) -> dict[str, Any]:
+def _job(e: Any, horizon: int, arm: str, combo: str | None = None, bound: str | None = None) -> dict[str, Any]:
     from ..train import rb_imitation as ri
 
     j = ri._job(e, int(e.episode_seeds[0]), 0, horizon, "rb_imit_split", "teacher", None)
-    return j | {"job_id": f"{arm}|{e.id}|{j['episode']}", "arm": arm, "combo": combo, "family": e.family}
+    return j | {"job_id": f"{arm}|{e.id}|{j['episode']}", "arm": arm, "combo": combo, "family": e.family} | (
+        {"bound": bound} if bound else {})  # ADR-0074: the replenishment bound, on jobs of a `headroom` attempt only
+
+
+class _Bounded:
+    """A world entry whose configuration carries the replenishment bound (ADR-0074); `rb_imitation.make_env` (pinned)
+    builds the env from it unchanged."""
+
+    def __init__(self, entry: Any, bound: str) -> None:
+        self._entry, self._bound = entry, bound
+
+    def config(self) -> Any:
+        from dataclasses import replace
+
+        return replace(self._entry.config(), replenish_bound=self._bound)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._entry, name)
+
+
+def _env_for(job: Mapping[str, Any]) -> Any:
+    """The job's env (`rb_imitation.make_env`), under the job's replenishment bound when it carries one."""
+    from ..train import rb_imitation as ri
+
+    entry = ri._entry(job)
+    return ri.make_env(_Bounded(entry, job["bound"]) if job.get("bound") else entry, job["episode"], job["replicate"],
+                       job["horizon"])
+
+
+def _ref_policy(member: str) -> tuple[Any, str]:
+    """`ref:<orderer>` -> (`k5_rf5x`, orderer); `ref:nocap:<orderer>` -> (`k5_rf5x_nocap`, orderer) (ADR-0074)."""
+    from ..train import rb_imitation as ri
+    from .baselines import K5_RF5X_NOCAP, producing_policy
+
+    if member.startswith(NOCAP):
+        return producing_policy(K5_RF5X_NOCAP), member[len(NOCAP):]
+    return producing_policy(ri.TEACHER_PRODUCER), member
+
+
+def _edge(st: Mapping[str, Any]) -> dict[str, Any]:
+    """ADR-0074's watch, on a row: the input asks decoded at the box's edge and their units (under `headroom` only)."""
+    return {k: st[k] for k in ("replenish_edge_asks", "replenish_edge_units") if k in st}
+
+
+def grid_bound(out: Path) -> str | None:
+    """The attempt's replenishment bound, pinned in its grid spec (`replenish_bound`); None = today's (the cap)."""
+    sp = out / "grid" / "spec.json"
+    return json.loads(sp.read_text()).get("replenish_bound") if sp.exists() else None
 
 
 class CapacityProbe:
@@ -230,14 +283,15 @@ def play_funnel(job: dict) -> dict[str, Any]:
     from .runner import run_episode
 
     inner = job["arm"].split(":", 1)[1]
-    env = ri.make_env(ri._entry(job), job["episode"], job["replicate"], job["horizon"])
+    env = _env_for(job)
     env.record_events = True
     probe = CapacityProbe()
     probe.attach(env)
     planned: dict[str, int] | None = None
     clipped: dict[str, dict[str, int]] = {}  # the director's addition: units clipped between plan and order
     if inner.startswith("ref:"):
-        p, o, a = producing_policy(ri.TEACHER_PRODUCER), ordering_policy(inner[4:]), default_accept_policy
+        p, orderer = _ref_policy(inner[4:])
+        o, a = ordering_policy(orderer), default_accept_policy
     else:
         _, rule, h, w = inner.split("|")
         teacher = Teacher(mode="forecast", rule=rule, horizon=int(h), w_forecast=float(w), gamma=GAMMA)
@@ -252,7 +306,8 @@ def play_funnel(job: dict) -> dict[str, Any]:
                 roles = {str(k): v for k, v in producer_roles(en.system).items()}
                 for (b, _i), u in plan.asks.items():
                     planned[roles[str(b)]] = planned.get(roles[str(b)], 0) + int(u)
-                    over = max(0, int(u) - int(en.spec_.max_replenish[b]))  # the encode's min(1, q / max_r)
+                    # the encode's min(1, q / max_r) (under `headroom`, ADR-0074: min(K, q / max_r))
+                    over = max(0, int(u) - int(round(replenish_edge(en.spec_) / BOUND * en.spec_.max_replenish[b])))
                     if over:
                         c = clipped.setdefault(roles[str(b)], {"decoded": 0, "headroom_cut": 0, "raw_above_bound": 0})
                         c["over_max_replenish"] = c.get("over_max_replenish", 0) + over
@@ -260,7 +315,6 @@ def play_funnel(job: dict) -> dict[str, Any]:
 
         o, a = teacher.ordering, teacher.accept
     from ..env import aec_env as ae
-    from ..env.spaces import ACTION_LOGIT_BOUND as BOUND
     from .fund_trace import producer_roles
 
     inner = ae.decode_producing
@@ -269,10 +323,11 @@ def play_funnel(job: dict) -> dict[str, Any]:
         cmd = inner(spec, action, view)
         raw = np.asarray(action, dtype=np.float64)[:spec.num_inputs]
         max_r = spec.max_replenish[view.id]
+        edge = replenish_edge(spec)  # ADR-0074: the box's edge, one max_replenish under today's bound
         want = [0 if raw[spec.input_index[x]] <= 0 else
-                int(round(min(float(raw[spec.input_index[x]]), BOUND) / BOUND * max_r))
-                for x in spec.producer_inputs[view.id]]  # after the max_replenish clip, before the headroom rule
-        cap_hit = sum(1 for x in spec.producer_inputs[view.id] if raw[spec.input_index[x]] > BOUND)
+                int(round(min(float(raw[spec.input_index[x]]), edge) / BOUND * max_r))
+                for x in spec.producer_inputs[view.id]]  # after the edge clip, before the headroom rule
+        cap_hit = sum(1 for x in spec.producer_inputs[view.id] if raw[spec.input_index[x]] > edge)
         role = producer_roles(env.system)[view.id]
         c = clipped.setdefault(role, {"decoded": 0, "headroom_cut": 0, "raw_above_bound": 0})
         c["decoded"] += sum(want)
@@ -294,7 +349,7 @@ def play_funnel(job: dict) -> dict[str, Any]:
             "units": float(sum(u.values()) if isinstance(u, dict) else u), "dead": bool(st["dead"]),
             "r_end": st.get("r_end"), "held": st.get("holding_units_per_cycle"),
             "seconds": round(time.perf_counter() - t0, 3), "reported": probe.cells(),
-            "funnel": funnel_cells(env, planned) | {"decode": clipped}}
+            "funnel": funnel_cells(env, planned) | {"decode": clipped}} | _edge(st)
 
 
 def funnel_jobs(out: Path, horizon: int, n: int | None = None) -> list[dict]:
@@ -308,7 +363,8 @@ def funnel_jobs(out: Path, horizon: int, n: int | None = None) -> list[dict]:
     for wid in keep:
         e = es[wid]
         ref = r_member(rows, wid, int(e.episode_seeds[0]))
-        js += [_job(e, horizon, "funnel:" + doc["chosen"]), _job(e, horizon, "funnel:" + ref["arm"])]
+        js += [_job(e, horizon, "funnel:" + doc["chosen"], bound=grid_bound(out)),
+               _job(e, horizon, "funnel:" + ref["arm"], bound=grid_bound(out))]
     return js
 
 
@@ -363,16 +419,17 @@ def play(job: dict) -> dict[str, Any]:
     from .routing_audit import ordering_policy
     from .runner import run_episode
 
-    env = ri.make_env(ri._entry(job), job["episode"], job["replicate"], job["horizon"])
+    env = _env_for(job)
     arm, teacher, obs = job["arm"], None, None
-    if arm.startswith("ceiling:"):  # ruling 29 (B): R's member, observed for EXP-0156's chain
-        from . import plan_ceiling as pc
+    if arm.startswith(("ceiling:", "kcheck:")):  # ruling 29 (B): R's member, observed for EXP-0156's chain; ruling 37:
+        from . import plan_ceiling as pc  # R's capped member, observed for C_buy's purchases (ADR-0074's K check)
 
         p, o, a = producing_policy(ri.TEACHER_PRODUCER), ordering_policy(arm.split(":", 1)[1]), default_accept_policy
         obs = pc.PlanObserver()
         obs.attach(env)
     elif arm.startswith("ref:"):
-        p, o, a = producing_policy(ri.TEACHER_PRODUCER), ordering_policy(arm[4:]), default_accept_policy
+        p, orderer = _ref_policy(arm[4:])
+        o, a = ordering_policy(orderer), default_accept_policy
     else:
         kind = arm.split("|")[0]
         spec = (job["combo"] or arm).split("|")
@@ -398,8 +455,20 @@ def play(job: dict) -> dict[str, Any]:
            "dead": bool(st["dead"]), "r_end": st.get("r_end"), "held": st.get("holding_units_per_cycle"),
            "consumer_rejection_rate": st.get("consumer_rejection_rate"),
            "investment_rejection_rate": st.get("investment_rejection_rate"),
-           "seconds": round(time.perf_counter() - t0, 3), "reported": probe.cells()}
-    if obs is not None:
+           "seconds": round(time.perf_counter() - t0, 3), "reported": probe.cells()} | _edge(st)
+    if obs is not None and arm.startswith("kcheck:"):  # ADR-0074: K never binds C_buy (the ceiling's chain stands)
+        from .c_buy_keys import bought_by_key, k_check
+        from ..env.spaces import REPLENISH_SCALE_MAX
+
+        t1 = time.perf_counter()
+        play_ = obs.play()
+        problems = list(obs.problems)
+        if abs(play_.delivered - row["units"]) > 1e-9:
+            problems.append(f"observer units {play_.delivered} != the episode's {row['units']}")
+        value, bought = bought_by_key(obs.world, play_)
+        row |= {"c_buy": value, "k_check": k_check(bought, env.spec_.max_replenish, REPLENISH_SCALE_MAX),
+                "chain_s": round(time.perf_counter() - t1, 3), "problems": problems}
+    elif obs is not None:
         from . import plan_ceiling as pc
 
         t1 = time.perf_counter()
@@ -447,6 +516,19 @@ def kept_worlds(rows: Sequence[Mapping[str, Any]], subset: str) -> list[str]:
                   and float(r.get("consumer_rejection_rate") or 0.0) >= rate)
 
 
+NEUTRAL_FIELDS = ("units", "dead", "r_end", "held", "consumer_rejection_rate", "investment_rejection_rate")
+
+
+def capped_neutrality(rows: Sequence[Mapping[str, Any]], ref_rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Rebuild ruling 37 step 2: the capped members' rows of a `headroom` run against the same jobs of a run under the
+    cap (`--neutral-ref`), field by field (`NEUTRAL_FIELDS`); `holds` when every shared job is equal and at least one
+    is shared."""
+    ref = {x["job_id"]: x for x in ref_rows if x["arm"].startswith("ref:") and not x["arm"].startswith(f"ref:{NOCAP}")}
+    mine = [x for x in rows if x["job_id"] in ref]
+    diff = sorted(x["job_id"] for x in mine if any(x.get(k) != ref[x["job_id"]].get(k) for k in NEUTRAL_FIELDS))
+    return {"n": len(mine), "equal": len(mine) - len(diff), "differ": diff[:20], "holds": bool(mine) and not diff}
+
+
 def choice(rows: Sequence[Mapping[str, Any]], subset: str = "all") -> dict[str, Any]:
     """notes/3.1.md R4's rule, from the grid's rows, on the worlds `subset` keeps; under `hard:` the same table on
     every world played is reported beside it, never deciding."""
@@ -457,8 +539,21 @@ def choice(rows: Sequence[Mapping[str, Any]], subset: str = "all") -> dict[str, 
     return decided
 
 
+def _edge_sum(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """ADR-0074's watch summed over rows that carry it (a `headroom` run's): asks at the box's edge and their units,
+    and the world-episodes with any; nothing for rows without it, so earlier reads derive unchanged."""
+    if not any("replenish_edge_asks" in x for x in rows):
+        return {}
+    hit = sorted(f"{x['world']}|{x['episode']}" for x in rows if x.get("replenish_edge_asks"))
+    return {"edge": {"asks": sum(int(x.get("replenish_edge_asks") or 0) for x in rows),
+                     "units": sum(int(x.get("replenish_edge_units") or 0) for x in rows), "world_episodes": hit}}
+
+
 def _choice_on(rows: Sequence[Mapping[str, Any]], subset: str, kept: set) -> dict[str, Any]:
-    refs = [_by_we(rows, f"ref:{o}") for o in REFS]
+    # R = the largest reference member per world-episode: the two capped `k5_rf5x` members, and under `headroom` the two
+    # uncapped ones (ADR-0074, rebuild ruling 37)
+    ref_arms = sorted({x["arm"] for x in rows if x["arm"].startswith("ref:")})
+    refs = [_by_we(rows, a) for a in ref_arms]
     r = {k: max(x[k] for x in refs if k in x) for k in set().union(*refs)}
     arms = [combo_arm(*c) for c in GRID]
     mean = {a: (sum(v.values()) / len(v) if (v := _by_we(rows, a)) else None) for a in arms}
@@ -479,7 +574,7 @@ def _choice_on(rows: Sequence[Mapping[str, Any]], subset: str, kept: set) -> dic
                     "ahead_of_R": sum(1 for k, u in _by_we(rows, a).items() if k in r and u > r[k]),
                     "held_mean": sum(float(x["held"] or 0) for x in mine) / len(mine),
                     "solve_s_mean": sum(float(x.get("solve_s") or 0) for x in mine) / len(mine),
-                    "unsolved": sum(int(x.get("unsolved") or 0) for x in mine)}
+                    "unsolved": sum(int(x.get("unsolved") or 0) for x in mine)} | _edge_sum(mine)
     # ruling 29 (8e7be2f9, amended after EXP-0159's data; ruling 26's licence reads deaths): among the ties a setting
     # with a dead episode loses to one without; ruling 34 (81e46bd7, the rule's last form, never amended again): then
     # the most world-episodes ahead of R; then the pinned order
@@ -489,7 +584,20 @@ def _choice_on(rows: Sequence[Mapping[str, Any]], subset: str, kept: set) -> dic
             "a setting with no dead episode before one with (ruling 29), then the most world-episodes ahead of R "
             "(ruling 34), then mean < periodic, then H 5 < 8, then w 0.5 < 0.9", "best": best, "chosen": chosen,
             "R_mean": sum(r.values()) / len(r) if r else None, "world_episodes": len(r), "table": table,
-            "subset": subset, "kept_worlds": sorted(kept)}
+            "subset": subset, "kept_worlds": sorted(kept)} | (_refs_table(rows, ref_arms, r) if any(
+                a.startswith(f"ref:{NOCAP}") for a in ref_arms) else {})
+
+
+def _refs_table(rows: Sequence[Mapping[str, Any]], ref_arms: Sequence[str], r: Mapping[str, float]) -> dict[str, Any]:
+    """Under `headroom` (ADR-0074): each reference member's mean units, the world-episodes it sets R on (the first
+    member name among ties, as `r_member`), deaths and its edge counts."""
+    by = {a: _by_we(rows, a) for a in ref_arms}
+    sets = {a: 0 for a in ref_arms}
+    for k, top in r.items():
+        sets[min(a for a in ref_arms if by[a].get(k) == top)] += 1
+    return {"refs": {a: {"mean_units": sum(by[a].values()) / len(by[a]) if by[a] else None, "sets_R": sets[a],
+                         "deaths": sum(1 for x in rows if x["arm"] == a and x["dead"])}
+                     | _edge_sum([x for x in rows if x["arm"] == a]) for a in ref_arms}}
 
 
 def swap_read(rows: Sequence[Mapping[str, Any]], ref_rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -673,24 +781,28 @@ def played_choice(out: Path) -> dict[str, Any]:
 
 def jobs_for(mode: str, out: Path, n: int | None, horizon: int, n42: int, subset: str = "all",
              refs_only: bool = False) -> list[dict]:
+    bound = grid_bound(out)  # ADR-0074: every job of a `headroom` attempt carries it
     if mode == "grid":
         es = t_worlds(12, n, subset) + extension_worlds(out)  # the extension's kept worlds join T (ruling 24)
-        js = [_job(e, horizon, f"ref:{o}") for e in es for o in REFS]
+        refs = [f"ref:{o}" for o in REFS] + ([f"ref:{NOCAP}{o}" for o in REFS] if bound == HEADROOM else [])
+        js = [_job(e, horizon, r, bound=bound) for e in es for r in refs]  # ruling 37: R = the capped and uncapped
         if refs_only:
             return js
         # every combination on every T world: the choice reads T-hard, the all-T table is reported beside it
-        return js + [_job(e, horizon, combo_arm(*c)) for e in es for c in GRID]
+        return js + [_job(e, horizon, combo_arm(*c), bound=bound) for e in es for c in GRID]
     if mode == "ceiling":
         return ceiling_jobs(out, horizon, n)
     if mode == "funnel":
         return funnel_jobs(out, horizon, n)
+    if mode == "future":
+        return future_jobs(out, horizon, n)
     doc = played_choice(out)
     ch = doc["chosen"]
     if ch is None:
         raise ValueError("the grid chose nothing")
     if mode == "swap":
         keep = set(doc["kept_worlds"])
-        return [_job(e, horizon, "swap|" + "|".join(c), ch) for e in t_worlds(12, n) + extension_worlds(out)
+        return [_job(e, horizon, "swap|" + "|".join(c), ch, bound) for e in t_worlds(12, n) + extension_worlds(out)
                 if e.id in keep  # the grid's
                 for c in CELLS]
     seen: dict[str, Any] = {}
@@ -698,7 +810,7 @@ def jobs_for(mode: str, out: Path, n: int | None, horizon: int, n42: int, subset
         seen.setdefault(e.family, e)
     es = list(seen.values())[:n42]
     _, rule, h, w = ch.split("|")
-    return [_job(e, horizon, arm, ch) for e in es
+    return [_job(e, horizon, arm, ch, bound) for e in es
             for arm in (ch, f"kbuy|{rule}|{h}|{w}", f"future|{rule}|{h}|{w}", "visible", "ref:makeable_split")]
 
 
@@ -707,10 +819,11 @@ H32_LIMIT_S = 600  # ruling 31.1: H 32 is dropped when its timed episode takes l
 H32_FILE = "h32.json"  # the timed H 32 episode and the decision, written before any other H 32 job
 
 
-def r_member(rows: Sequence[Mapping[str, Any]], world: str, episode: int) -> dict[str, Any]:
+def r_member(rows: Sequence[Mapping[str, Any]], world: str, episode: int, capped: bool = False) -> dict[str, Any]:
     """The reference row that sets R on a world-episode: the larger units, the first member name among ties (as
-    `plan_ceiling_read.play_world`)."""
-    refs = [r for r in rows if r["world"] == world and r["episode"] == episode and r["arm"].startswith("ref:")]
+    `plan_ceiling_read.play_world`); `capped`: among the capped members only (ADR-0074)."""
+    refs = [r for r in rows if r["world"] == world and r["episode"] == episode and r["arm"].startswith("ref:")
+            and not (capped and r["arm"].startswith(f"ref:{NOCAP}"))]
     top = max(r["units"] for r in refs)
     return min((r for r in refs if r["units"] == top), key=lambda r: r["arm"])
 
@@ -728,13 +841,69 @@ def ceiling_jobs(out: Path, horizon: int, n: int | None = None) -> list[dict]:
     for wid in keep:
         e = es[wid]
         ref = r_member(rows, wid, int(e.episode_seeds[0]))
-        js.append(_job(e, horizon, "ceiling:" + ref["arm"][4:]))
-        js += [_job(e, horizon, f"future|{rule}|{h}|{w}", f"future|{rule}|{h}|{w}") for h in ceiling_hs(out)]
+        js.append(_job(e, horizon, "ceiling:" + ref["arm"][4:], bound=grid_bound(out)))
+        js += [_job(e, horizon, f"future|{rule}|{h}|{w}", f"future|{rule}|{h}|{w}", grid_bound(out))
+               for h in ceiling_hs(out)]
     h32 = out / "ceiling" / H32_FILE
     if h32.exists() and json.loads(h32.read_text())["dropped"]:  # ruling 31.1: only the timed H 32 episode stays
         timed = json.loads(h32.read_text())["job_id"]
         js = [j for j in js if not j["arm"].startswith(f"future|{rule}|32|") or j["job_id"] == timed]
     return js
+
+
+def future_jobs(out: Path, horizon: int, n: int | None = None) -> list[dict]:
+    """Rebuild ruling 37, on the grid's T-hard world-episodes under the attempt's bound: `rb_teacher_future` at H 5
+    (the chosen setting's rule and weight) and R's capped member observed for C_buy's purchases (ADR-0074's K check);
+    the ceiling's chain rows stand, so nothing else of the ceiling is played."""
+    doc = played_choice(out)
+    _, rule, _h, w = doc["chosen"].split("|")
+    rows = _read_sorted(out / "grid" / "rows.jsonl")
+    keep = doc["kept_worlds"][:n] if n else doc["kept_worlds"]
+    es = {e.id: e for e in t_worlds(12, None) + extension_worlds(out) if e.id in keep}
+    arm = f"future|{rule}|{FUTURE_H}|{w}"
+    js = []
+    for wid in keep:
+        e = es[wid]
+        ref = r_member(rows, wid, int(e.episode_seeds[0]), capped=True)
+        js += [_job(e, horizon, "kcheck:" + ref["arm"][4:], bound=grid_bound(out)),
+               _job(e, horizon, arm, arm, grid_bound(out))]
+    return js
+
+
+def future_read(rows: Sequence[Mapping[str, Any]], grid_rows: Sequence[Mapping[str, Any]],
+                choice_doc: Mapping[str, Any]) -> dict[str, Any]:
+    """Per T-hard world-episode: the chosen teacher's units (the grid's row), `future` at H 5 and R (every member, the
+    uncapped included), future - teacher over R; and the K check of C_buy (ADR-0074: 0 purchases over K expected).
+    `neutral`: each K-check member's play equals its grid row (units, death, r_end, held)."""
+    ch = choice_doc["chosen"]
+    out: dict[str, Any] = {"format": FORMAT + "-future", "chosen": ch, "h": FUTURE_H, "worlds": {}, "neutral": True,
+                           "problems": [], "k_check": {"over_k": 0, "over_k_units": 0.0, "max_over_cap": 0.0}}
+    for r in rows:
+        key = f"{r['world']}|{r['episode']}"
+        cell = out["worlds"].setdefault(key, {})
+        if r["arm"].startswith("kcheck:"):
+            g = next((x for x in grid_rows if x["world"] == r["world"] and x["episode"] == r["episode"]
+                      and x["arm"] == "ref:" + r["arm"].split(":", 1)[1]), None)
+            if g is None or any(r[k] != g[k] for k in ("units", "dead", "r_end", "held")):
+                out["neutral"] = False
+                out["problems"].append(f"{key} {r['arm']}: the observed play differs from its grid row")
+            out["problems"] += [f"{key}: {p}" for p in r.get("problems", [])]
+            kc = r["k_check"]
+            cell["k_check"] = kc | {"c_buy": r["c_buy"], "member": r["arm"].split(":", 1)[1]}
+            out["k_check"]["over_k"] += kc["over_k"]
+            out["k_check"]["over_k_units"] += kc["over_k_units"]
+            out["k_check"]["max_over_cap"] = max(out["k_check"]["max_over_cap"], kc["max_over_cap"])
+        else:
+            t = next((x for x in grid_rows if x["world"] == r["world"] and x["episode"] == r["episode"]
+                      and x["arm"] == ch), None)
+            rr = r_member(grid_rows, r["world"], r["episode"])
+            cell |= {"future": r["units"], "teacher": t["units"] if t else None, "R": rr["units"],
+                     "r_member": rr["arm"], "future_minus_teacher": (r["units"] - t["units"]) / rr["units"]
+                     if t and rr["units"] else None, "edge": _edge(r)}
+    v = [c["future_minus_teacher"] for c in out["worlds"].values() if c.get("future_minus_teacher") is not None]
+    out["future_minus_teacher"] = {"mean": sum(v) / len(v) if v else None,
+                                   "median": sorted(v)[len(v) // 2] if v else None, "n": len(v)}
+    return out
 
 
 def ceiling_hs(out: Path) -> tuple[int, ...]:
@@ -838,7 +1007,11 @@ def _read_sorted(path: Path) -> list[dict]:
 def _derive(mode: str, out: Path) -> dict[str, Any]:
     rows = _read_sorted(out / mode / "rows.jsonl")
     if mode == "grid":
-        return choice(rows, json.loads((out / "grid" / "spec.json").read_text())["t_subset"])
+        sp = json.loads((out / "grid" / "spec.json").read_text())
+        doc = choice(rows, sp["t_subset"])
+        if sp.get("neutral_ref"):  # ruling 37: the capped members unchanged under `headroom`
+            doc["capped_neutrality"] = capped_neutrality(rows, _read_sorted(Path(sp["neutral_ref"])))
+        return doc
     if mode == "swap":
         return swap_read(rows, _read_sorted(out / "grid" / "rows.jsonl"))
     if mode == "funnel":
@@ -849,11 +1022,13 @@ def _derive(mode: str, out: Path) -> dict[str, Any]:
         hz = [json.loads((out / m / "spec.json").read_text())["horizon"] for m in ("grid", "ceiling")]
         return ceiling_read(rows, _read_sorted(out / "grid" / "rows.jsonl"),
                             played_choice(out), compare=hz[0] == hz[1])
+    if mode == "future":
+        return future_read(rows, _read_sorted(out / "grid" / "rows.jsonl"), played_choice(out))
     return timing_read(rows)
 
 
 READ_NAME = {"grid": "choice.json", "swap": "swap.json", "timing": "timing.json", "ceiling": "ceiling.json",
-             "funnel": "funnel.json"}
+             "funnel": "funnel.json", "future": "future.json"}
 
 
 def _plan_problems(mode: str, out: Path) -> list[str]:
@@ -877,6 +1052,9 @@ def _plan_problems(mode: str, out: Path) -> list[str]:
     out_p += [f"{len(missing)} planned jobs without a row"] if missing else []
     out_p += [f"{len(foreign)} rows of no planned job"] if foreign else []
     out_p += [f"{doubled} doubled rows"] if doubled else []
+    if spec.get("neutral_ref") and hashlib.sha256(Path(spec["neutral_ref"]).read_bytes()).hexdigest() != \
+            spec["neutral_ref_sha256"]:
+        out_p.append("the neutrality reference is not the pinned one")
     if mode == "swap" and not swap_read(_read_sorted(out / "swap" / "rows.jsonl"),
                                         _read_sorted(out / "grid" / "rows.jsonl"))["K|R|R_equals_R_makeable_split"]["holds"]:
         out_p.append("K|R|R differs from R's makeable_split rows")
@@ -895,7 +1073,8 @@ def _exit(out: Path | None, mode: str, code: int, error: str = "") -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
-    ap.add_argument("--mode", choices=("grid", "swap", "timing", "ceiling", "funnel", "recompute"), required=True)
+    ap.add_argument("--mode", choices=("grid", "swap", "timing", "ceiling", "funnel", "future", "recompute"),
+                    required=True)
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--workers", type=int, default=1, help="0 = every usable vCPU")
     ap.add_argument("--source-commit")
@@ -908,6 +1087,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--extend", action="store_true", help="below the gate, the T-hard extension (ruling 24)")
     ap.add_argument("--ext-max", type=int, default=None, help="dry run: extension candidates at most (real: 192)")
     ap.add_argument("--ext-want", type=int, default=HARD_WANT, help="dry run: T-hard worlds wanted (real: 16)")
+    ap.add_argument("--neutral-ref", help="grid under headroom: a capped run's grid rows.jsonl (pinned by sha256); "
+                    "its capped members' rows must equal this run's (ruling 37)")
+    ap.add_argument("--replenish-bound", choices=("max_replenish", HEADROOM), default="max_replenish",
+                    help="grid: the attempt's replenishment bound (ADR-0074), pinned in its spec; later modes read it")
     a = ap.parse_args(argv)
     out = Path(a.out_dir)
     try:
@@ -950,6 +1133,19 @@ def main(argv: Sequence[str] | None = None) -> int:
                                                                  .hexdigest() if a.t_subset.startswith("list:") else None)}
         if a.mode == "ceiling":
             spec["ceiling_h"] = list(CEILING_H)
+        if a.replenish_bound == HEADROOM:  # ADR-0074: pinned on every mode's spec; unset = the cap, as every earlier run
+            spec["replenish_bound"] = HEADROOM
+        if a.mode != "grid" and spec.get("replenish_bound") != grid_bound(out):
+            raise ValueError(f"--replenish-bound {a.replenish_bound} is not the grid's ({grid_bound(out)})")
+        if a.mode == "future":
+            spec["future_h"] = FUTURE_H
+        if a.neutral_ref:
+            if a.mode != "grid" or a.replenish_bound != HEADROOM:
+                raise ValueError("--neutral-ref belongs to a grid run under headroom")
+            spec |= {"neutral_ref": str(Path(a.neutral_ref).resolve()),
+                     "neutral_ref_sha256": hashlib.sha256(Path(a.neutral_ref).read_bytes()).hexdigest()}
+        elif a.mode == "grid" and a.replenish_bound == HEADROOM and not a.dry_run:
+            raise ValueError("a real grid under headroom needs --neutral-ref (ruling 37's neutrality sample)")
         sp = d / "spec.json"
         if sp.exists():
             old = json.loads(sp.read_text())
@@ -990,8 +1186,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise ValueError(f"{len(missing)} jobs have no row, e.g. {missing[0]}")
         doc = _derive(a.mode, out) | ({"note_dry": "dry run: not a choice"} if a.dry_run else {})
         (d / READ_NAME[a.mode]).write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
-        if a.mode in ("ceiling", "funnel") and (not doc["neutral"] or doc["problems"]):
+        if a.mode in ("ceiling", "funnel", "future") and (not doc["neutral"] or doc["problems"]):
             raise ValueError(f"ceiling: {doc['problems'][:5]}")
+        if a.mode == "grid" and "capped_neutrality" in doc and not doc["capped_neutrality"]["holds"]:
+            raise ValueError(f"the capped members moved under headroom: {doc['capped_neutrality']}")
         if a.mode == "swap" and not doc["K|R|R_equals_R_makeable_split"]["holds"]:
             raise ValueError(f"K|R|R differs from R's makeable_split rows: {doc['K|R|R_equals_R_makeable_split']}")
         print(json.dumps({k: doc[k] for k in ("best", "chosen", "losing", "K|R|R_equals_R_makeable_split", "summary")

@@ -23,7 +23,7 @@ import numpy as np
 from ..domain.ordering_agent import OrderingAgentCommand, OrderingAgentView, SubOrder
 from ..domain.producing_agent import ProducingAgentCommand, ProducingAgentView
 from .allocator import InvalidChoice, allocate_suborders, validate_choice
-from .spaces import ACTION_LOGIT_BOUND, CHOICE_V1, EnvSpec
+from .spaces import ACTION_LOGIT_BOUND, CHOICE_V1, REPLENISH_SCALE_MAX, EnvSpec
 
 
 def _allocate_int(proportions: np.ndarray, budget: int) -> list[int]:
@@ -99,6 +99,24 @@ def _decode_choice(
     return OrderingAgentCommand(orders)
 
 
+def replenish_edge(spec: EnvSpec) -> float:
+    """The largest raw replenish component decode reads: ACTION_LOGIT_BOUND (one `max_replenish`) under today's bound,
+    REPLENISH_SCALE_MAX x it under `headroom` (ADR-0074)."""
+    return ACTION_LOGIT_BOUND * (REPLENISH_SCALE_MAX if spec.replenish_bound == "headroom" else 1)
+
+
+def replenish_edge_asks(spec: EnvSpec, action: np.ndarray, view: ProducingAgentView) -> tuple[int, int]:
+    """ADR-0074's watch on the encoding bound: the producer's input asks whose raw component reaches the box's edge
+    (raw >= REPLENISH_SCALE_MAX x ACTION_LOGIT_BOUND, before the headroom rule), as (count, units at the edge); (0, 0)
+    under today's bound, where the edge is the cap itself."""
+    if spec.replenish_bound != "headroom":
+        return 0, 0
+    a = np.asarray(action, dtype=np.float64)
+    edge = replenish_edge(spec)
+    n = sum(1 for prod in spec.producer_inputs[view.id] if a[spec.input_index[prod]] >= edge)
+    return n, n * int(round(REPLENISH_SCALE_MAX * spec.max_replenish[view.id]))
+
+
 def decode_producing(
     spec: EnvSpec, action: np.ndarray, view: ProducingAgentView
 ) -> ProducingAgentCommand:
@@ -111,11 +129,13 @@ def decode_producing(
     max_r = spec.max_replenish[view.id]
     headroom = max(0, view.headroom)
 
-    # per-relevant-input desired quantity from the raw action (raw <= 0 -> 0).
+    # per-relevant-input desired quantity from the raw action (raw <= 0 -> 0). The unit is `max_replenish` per
+    # ACTION_LOGIT_BOUND in both bounds; under `headroom` (ADR-0074) raw reaches REPLENISH_SCALE_MAX x the bound.
+    edge = replenish_edge(spec)
     desired: list[int] = []
     for prod in relevant:
         raw = replen_raw[spec.input_index[prod]]
-        d = 0 if raw <= 0 else int(round(min(raw, ACTION_LOGIT_BOUND) / ACTION_LOGIT_BOUND * max_r))
+        d = 0 if raw <= 0 else int(round(min(raw, edge) / ACTION_LOGIT_BOUND * max_r))
         desired.append(d)
 
     # joint over shared headroom: use as-is when the sum fits, else scale to

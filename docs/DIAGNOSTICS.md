@@ -2706,3 +2706,9 @@ scripts in `openspec/changes/rebuild-learned-stack/notes/3.1-scripts/`):
   penalty).
 - **The teacher's asks are not at the cap:** the cap does not bind for the planner; look at its program's other
   constraints first.
+
+**Decision (2026-12-07, rebuild ruling 37).** The user ruled `max_replenish` an action limit, not a world rule, and it
+is removed: ADR-0074's opt-in `replenishBound: headroom` bounds an input ask by the inventory headroom alone (decode's
+joint rule), `max_replenish` staying the action's unit; the hand-written reference gains `k5_rf5x_nocap` (R = the
+largest of the capped and uncapped members); the planner drops `ask_cap` under the setting; EXP-0159 attempt 4 replays
+the grid, the funnel and `future` at H 5 under it, with the K check of C_buy's purchases (`eval/c_buy_keys.py`).

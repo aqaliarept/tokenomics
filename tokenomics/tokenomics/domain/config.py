@@ -32,6 +32,12 @@ FUND_MECHANISMS = ("spend_cutoff", "spend_receipts")
 # Partial delivery (ADR-0069): `by_part` delivers every completed sub-order of an order in the cycle it completes,
 # whatever happens to the order's other parts. Unset = all-or-nothing, today's rule.
 PARTIAL_DELIVERY_RULES = ("by_part",)
+# The replenishment bound of a producing action (ADR-0074, rebuild ruling 37): `max_replenish` = today's encoding, each
+# input ask at most the producer's `max_replenish` (the default; normalised to unset); `headroom` = an ask may exceed it,
+# up to the inventory headroom (decode's joint rule, ADR-0025). An action-encoding setting, not a world rule: the
+# configured `max_replenish` stays the unit of the action's scale in both.
+DEFAULT_REPLENISH_BOUND = "max_replenish"
+REPLENISH_BOUNDS = ("max_replenish", "headroom")
 
 @dataclass(frozen=True)
 class ProcessSheet:
@@ -268,6 +274,9 @@ class Configuration:
     # Partial delivery (ADR-0069). None = all-or-nothing, today's rule (omitted from digests when unset); validated by
     # `validate_partial_delivery` (not by `validate`, which v33 pins). Composes with both fund settings.
     partial_delivery: str | None = None
+    # Replenishment bound of a producing action (ADR-0074). None = `max_replenish`, today's encoding (omitted from digests
+    # when unset; an explicit default is normalised to None by the loader); validated by `validate_replenish_bound`.
+    replenish_bound: str | None = None
 
     def __post_init__(self) -> None:
         if self.order_ttl == DEFAULT_ORDER_TTL:
@@ -540,10 +549,13 @@ def load_config(path: str | Path) -> Configuration:
         fund_mechanism=data.get("fundMechanism"),
         # optional top-level `partialDelivery` (ADR-0069); absent -> all-or-nothing.
         partial_delivery=data.get("partialDelivery"),
+        # optional top-level `replenishBound` (ADR-0074); absent or `max_replenish` -> today's encoding.
+        replenish_bound=None if data.get("replenishBound") == DEFAULT_REPLENISH_BOUND else data.get("replenishBound"),
     )
     cfg.validate()
     validate_fund_mechanism(cfg)
     validate_partial_delivery(cfg)
+    validate_replenish_bound(cfg)
     return cfg
 
 
@@ -565,3 +577,11 @@ def validate_partial_delivery(cfg: Configuration) -> None:
     rule = cfg.partial_delivery
     if rule is not None and rule not in PARTIAL_DELIVERY_RULES:
         raise ValueError(f"partial delivery must be one of {PARTIAL_DELIVERY_RULES}, got {rule!r}")
+
+
+def validate_replenish_bound(cfg: Configuration) -> None:
+    """ADR-0074: the replenishment bound is `headroom` or unset (`max_replenish`, today's encoding, is stored unset so
+    every default digest holds). Kept out of `Configuration.validate`, whose source pre-registration v33 hashes."""
+    b = cfg.replenish_bound
+    if b is not None and b not in REPLENISH_BOUNDS[1:]:
+        raise ValueError(f"replenish bound must be one of {REPLENISH_BOUNDS} (the default stored unset), got {b!r}")

@@ -39,6 +39,11 @@ ORDER_LIFETIME = 3
 INVESTMENT_STREAMS = 3
 OBS_CLIP = 10.0
 ACTION_LOGIT_BOUND = 10.0
+# ADR-0074 (rebuild ruling 37): under the `headroom` replenishment bound the replenish components of the producing
+# action reach REPLENISH_SCALE_MAX x ACTION_LOGIT_BOUND, i.e. up to 64 x the producer's `max_replenish` (the scale's
+# unit is unchanged: raw = ACTION_LOGIT_BOUND is one `max_replenish`). Decode's joint headroom rule is the binding
+# limit; this bound is watched in every run (`replenish_edge_asks`), never trusted.
+REPLENISH_SCALE_MAX = 64
 
 # Ordering decodes (ADR-0059). `logits-v1` = legacy per-slot logits -> softmax split, the default;
 # `choice-v1` = per-slot producer shares, checked by `allocator.validate_choice`.
@@ -184,6 +189,8 @@ class EnvSpec:
     # Ordering decode (ADR-0059): `logits-v1` (legacy, default) or `choice-v1`. Hashed into
     # config_fingerprint only when not the default, so legacy fingerprints hold.
     ordering_decode: str = LOGITS_V1
+    # The replenishment bound (ADR-0074): `max_replenish` (today) or `headroom`; from the configuration.
+    replenish_bound: str = "max_replenish"
 
     @property
     def num_producers(self) -> int:
@@ -361,6 +368,10 @@ class EnvSpec:
         return spaces.Box(0.0, OBS_CLIP, shape=(self.ordering_obs_dim,), dtype=np.float32)
 
     def producing_action_space(self) -> spaces.Box:
+        if self.replenish_bound == "headroom":  # ADR-0074: the replenish components reach K x the bound
+            high = np.full((self.producing_action_dim,), ACTION_LOGIT_BOUND, dtype=np.float32)
+            high[: self.num_inputs] = ACTION_LOGIT_BOUND * REPLENISH_SCALE_MAX
+            return spaces.Box(np.full_like(high, -ACTION_LOGIT_BOUND), high, dtype=np.float32)
         return spaces.Box(
             -ACTION_LOGIT_BOUND, ACTION_LOGIT_BOUND, shape=(self.producing_action_dim,), dtype=np.float32
         )
@@ -379,7 +390,7 @@ class EnvSpec:
 # silently moved every fingerprint (EXP-0006B pins 548120bd72921234); omitting it restores the
 # pre-M1 values.
 _OMIT_WHEN_UNSET = ("shocks", "demand_drift", "demand_pattern", "order_ttl", "fund_rule", "fund_mechanism",
-                    "partial_delivery")
+                    "partial_delivery", "replenish_bound")
 _OMIT_CONSUMER_WHEN_EMPTY = ("schedule",)
 
 
@@ -551,4 +562,5 @@ def build_spec(
         orderer_obs_version=orderer_obs_version,
         producer_obs_version=producer_obs_version,
         ordering_decode=ordering_decode,
+        replenish_bound=config.replenish_bound or "max_replenish",
     )

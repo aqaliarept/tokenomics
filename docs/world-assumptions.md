@@ -104,6 +104,7 @@ share plus that refund. It is the only one; it is not a precedent for a producer
 | Population | no producer enters or leaves; the episode ends when a product can no longer be made | domain | domain/system.py:999-1004 |
 | Holding cost | only in the training reward, not in the economy | env | env/aec_env.py:57-81 |
 | Units | integers | domain | domain/common.py |
+| Input ask per cycle | at most the producer's `max_replenish` units of one input per ask (configured per producer; default its inventory limit; 8–14 on the T worlds). **Unstated until DIAGNOSTICS 54** (EXP-0159 attempt 3: the planner's asks sat at it, 85–98%, and the hindsight ceiling's room above the planner was this cap). The user ruled it an action limit, not a world rule (2026-12-07, rebuild ruling 37); removed under the opt-in `replenishBound: headroom` (ADR-0074): an ask is then bounded by the buyer's inventory headroom, its budget and its suppliers. Today's encoding stays the default | env (action encoding) | env/decode.py `decode_producing`; ADR-0025, ADR-0074 |
 
 ## What it costs to relax
 

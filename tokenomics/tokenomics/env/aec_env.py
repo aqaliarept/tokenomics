@@ -28,7 +28,7 @@ from ..domain.config import Configuration
 from ..domain.consumer import Consumer, ScheduleEntry
 from ..domain.producing_agent import ProducerInfo
 from ..domain.system import CycleResult
-from .decode import decode_ordering, decode_producing, eligibility_mask
+from .decode import decode_ordering, decode_producing, eligibility_mask, replenish_edge_asks
 from .encode import (
     encode_global,
     encode_ordering,
@@ -65,6 +65,10 @@ R_HOLDING_PER_UNIT = 0.1
 # Episode statistics written under partial delivery only (ADR-0069, add-partial-delivery D3): consumer orders played,
 # resolved delivered in full, resolved partly delivered, and the units of those parts.
 PARTIAL_STATS = ("consumer_orders_placed", "consumer_orders_full", "consumer_orders_partial", "consumer_partial_units")
+# Episode statistics written under the `headroom` replenishment bound only (ADR-0074, rebuild ruling 37): the input asks
+# decoded at the box's edge (raw >= REPLENISH_SCALE_MAX x the bound, before the headroom rule) and their units. 0 is
+# expected; any other count is named in the run's record.
+EDGE_STATS = ("replenish_edge_asks", "replenish_edge_units")
 
 
 def cycle_reward(result: CycleResult, held: int, num_producers: int = 1) -> float:
@@ -471,6 +475,11 @@ class TokenomicsAECEnv(AECEnv):
             # and joint replenishment headroom are handled in decode_producing.
             view = self.system.producing_agents[did].view()
             cmd = decode_producing(self.spec_, np.asarray(action), view)
+            if self.spec_.replenish_bound == "headroom":  # ADR-0074's watch on the box's edge (set from the first
+                # producing step, not in `reset`, which pre-registration v38 fingerprints)
+                n, units = replenish_edge_asks(self.spec_, action, view)
+                self.episode_stats["replenish_edge_asks"] = self.episode_stats.get("replenish_edge_asks", 0) + n
+                self.episode_stats["replenish_edge_units"] = self.episode_stats.get("replenish_edge_units", 0) + units
             self.system.producing_agent_action(did, cmd)
             if agent == self._last_before_ordering:
                 self.system.start_ordering()

@@ -471,7 +471,9 @@ class Teacher:
             self._record(system)
             self._gate_actions, gates = self._gates_first(env)
             t = system.cycle_counter
-            cap = dict(env.spec_.max_replenish)
+            # the env's per-ask cap (ADR-0025) binds the program under today's bound only; under `headroom` (ADR-0074,
+            # rebuild ruling 37) an ask is bounded by the program's own inventory rule
+            cap = None if env.spec_.replenish_bound == "headroom" else dict(env.spec_.max_replenish)
             if self.mode == "visible":
                 self._plan = build_plan(system, self.horizon, gates, ask_cap=cap)
             else:
@@ -490,15 +492,16 @@ class Teacher:
     def _k_asks(self, env: Any) -> dict[tuple[str, str], float]:
         """`kbuy`: the input units `k5_rf5x`'s actions ask this cycle, decoded as the env decodes them (ADR-0025:
         scaled into the headroom by largest remainder when they exceed it)."""
-        from ..env.decode import _allocate_int
+        from ..env.decode import _allocate_int, replenish_edge
 
         sp = env.spec_
+        edge = replenish_edge(sp)
         out: dict[tuple[str, str], float] = {}
         for pid, a in self._gate_actions.items():
             max_r = sp.max_replenish[pid]
             ins = list(sp.producer_inputs[pid])
             want = [0 if a[sp.input_index[g]] <= 0 else
-                    int(round(min(float(a[sp.input_index[g]]), B) / B * max_r)) for g in ins]
+                    int(round(min(float(a[sp.input_index[g]]), edge) / B * max_r)) for g in ins]
             room = max(0, env.system.producing_agents[pid].headroom())
             if sum(want) > room:
                 want = list(_allocate_int(np.asarray(want, np.float64) / sum(want), room))
@@ -533,11 +536,14 @@ class Teacher:
         act = self._gate_actions[pid].copy()
         if self.mode == "kbuy":  # `k5_rf5x`'s own input quantities
             return act
+        from ..env.spaces import REPLENISH_SCALE_MAX
+
         sp = env.spec_
         max_r = max(1, sp.max_replenish[pid])
+        top = float(REPLENISH_SCALE_MAX) if sp.replenish_bound == "headroom" else 1.0  # ADR-0074: above one cap unit
         for g in sp.producer_inputs[pid]:
             q = plan.asks.get((pid, g), 0)
-            act[sp.input_index[g]] = min(1.0, q / max_r) * B if q > 0 else -B
+            act[sp.input_index[g]] = min(top, q / max_r) * B if q > 0 else -B
         return act
 
     def _units_for(self, plan: Plan, order: Any) -> tuple[dict[str, float], dict[str, float]]:

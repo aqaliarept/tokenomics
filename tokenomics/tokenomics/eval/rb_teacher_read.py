@@ -240,6 +240,26 @@ def make_teacher(arm: str, combo: str) -> Any:
 
 
 TWIN = "twin:" + DECIDING  # the deciding arm played without any probe, one world-episode per cell
+BOUND = "headroom"  # rebuild ruling 37 (ADR-0074): the read plays under the `headroom` replenishment bound, every job
+
+
+def uncapped(mj: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Ruling 37 step 2: the uncapped twin (`k5_rf5x_nocap`) of a `k5_rf5x` member's gate job; None for another
+    producer (the `random` producer at 42 keeps its meaning, ADR-0074)."""
+    from .baselines import K5_RF5X, K5_RF5X_NOCAP
+
+    if mj["producing"] != K5_RF5X:
+        return None
+    return dict(mj) | {"producing": K5_RF5X_NOCAP, "subject": f"{K5_RF5X_NOCAP}/{mj['ordering']}"}
+
+
+def read_members(size: int) -> tuple[str, ...]:
+    """The read's reference members: EXP-0156's (checked against its rows) and the uncapped twin of each `k5_rf5x`
+    member (ruling 37); R = the largest of all per world-episode."""
+    from .baselines import K5_RF5X, K5_RF5X_NOCAP
+
+    caps = pcr.members_for(size)
+    return caps + tuple(f"{K5_RF5X_NOCAP}/{m.split('/', 1)[1]}" for m in caps if m.split("/", 1)[0] == K5_RF5X)
 
 
 def jobs_for(s: Sequence[Mapping[str, Any]], horizon: int, combo: str, arms: Sequence[str] = ARMS) -> list[dict]:
@@ -253,15 +273,15 @@ def jobs_for(s: Sequence[Mapping[str, Any]], horizon: int, combo: str, arms: Seq
             "replicate": REPLICATE, "horizon": horizon}
         for arm in arms:
             out.append(meta | {"job_id": f"{arm}|{x['world']}|{x['episode']}", "kind": "teacher", "arm": arm,
-                               "entry": x["entry"], "combo": combo})
-        for mj in x["members"]:
+                               "entry": x["entry"], "combo": combo, "bound": BOUND})
+        for mj in list(x["members"]) + [u for u in map(uncapped, x["members"]) if u is not None]:
             out.append(meta | {"job_id": f"ref:{mj['subject']}|{x['world']}|{x['episode']}", "kind": "member",
-                               "arm": f"ref:{mj['subject']}", "member": mj})
+                               "arm": f"ref:{mj['subject']}", "member": mj, "bound": BOUND})
         cell = (int(x["size"]), cell_of(x["part"], x["regime"]))
         if DECIDING in arms and cell not in twinned:
             twinned.add(cell)
             out.append(meta | {"job_id": f"{TWIN}|{x['world']}|{x['episode']}", "kind": "twin", "arm": TWIN,
-                               "entry": x["entry"], "combo": combo})
+                               "entry": x["entry"], "combo": combo, "bound": BOUND})
     return out
 
 
@@ -374,7 +394,7 @@ def _row(job: Mapping[str, Any], st: Mapping[str, Any], units: float, seconds: f
         # ruling 31.3: capacity both ways (r_end in gate_row; r0_end, absolute capacity, investments applied,
         # restoration accept delay), reported, never deciding
         "capacity": capacity.cells(),
-        "seconds": round(seconds, 3)}
+        "seconds": round(seconds, 3)} | {k: st[k] for k in ("replenish_edge_asks", "replenish_edge_units") if k in st}
 
 
 @contextmanager
@@ -396,14 +416,37 @@ def _probed_policies(probe: Probe, capacity: Any) -> Iterator[None]:
         g._policies = orig
 
 
+@contextmanager
+def _bounded_world_rules(bound: str | None) -> Iterator[None]:
+    """`registry.with_world_rules` wrapped so the world the ceiling's job path builds carries the replenishment bound
+    (ADR-0074; restored in a `finally`); `plan_ceiling_read._play` itself is unchanged and looks the function up at
+    call time."""
+    from dataclasses import replace
+
+    from . import registry as reg
+
+    orig = reg.with_world_rules
+
+    def wrapped(*args: Any, **kwargs: Any) -> Any:
+        cfg = orig(*args, **kwargs)
+        return replace(cfg, replenish_bound=bound) if bound else cfg
+
+    reg.with_world_rules = wrapped
+    try:
+        yield
+    finally:
+        reg.with_world_rules = orig
+
+
 def _play_member(job: Mapping[str, Any]) -> dict[str, Any]:
-    """A reference member through the ceiling's job path (`plan_ceiling_read._play`), no chain solved."""
+    """A reference member through the ceiling's job path (`plan_ceiling_read._play`), no chain solved, under the
+    job's replenishment bound."""
     from .rb_teacher_grid import CapacityProbe
 
     pcr._init(int(job["horizon"]))
     probe, capacity = Probe(), CapacityProbe()
     t0 = time.perf_counter()
-    with _probed_policies(probe, capacity):
+    with _probed_policies(probe, capacity), _bounded_world_rules(job.get("bound")):
         obs, units, st = pcr._play(job["member"])
     del obs
     return _row(job, st, units, time.perf_counter() - t0, probe, capacity)
@@ -418,8 +461,9 @@ def _play_teacher(job: Mapping[str, Any]) -> dict[str, Any]:
     from .runner import run_episode
 
     pin_blas()
-    env = ri.make_env(ri._entry(job), int(job["episode"]), REPLICATE, int(job["horizon"]))
-    from .rb_teacher_grid import CapacityProbe
+    from .rb_teacher_grid import CapacityProbe, _env_for
+
+    env = _env_for(job)  # `rb_imitation.make_env` under the job's replenishment bound
 
     teacher = make_teacher(job["arm"], job["combo"])
     probe, capacity = Probe(), CapacityProbe()
@@ -450,7 +494,9 @@ def _play_twin(job: Mapping[str, Any]) -> dict[str, Any]:
     from .runner import run_episode
 
     pin_blas()
-    env = ri.make_env(ri._entry(job), int(job["episode"]), REPLICATE, int(job["horizon"]))
+    from .rb_teacher_grid import _env_for
+
+    env = _env_for(job)
     teacher = make_teacher(DECIDING, job["combo"])
     t0 = time.perf_counter()
     run_episode(env, teacher.producing, teacher.ordering, seed=int(job["episode"]), action_seed=None,
@@ -599,6 +645,11 @@ def _arm_stats(rs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         "held_mean": _mean([_num(r["gate_row"], "holding_units_per_cycle") for r in rs]),
         "consumer_rejection_mean": _mean([_num(r["gate_row"], "consumer_rejection_rate") for r in rs]),
         "investment_rejection_mean": _mean([_num(r["gate_row"], "investment_rejection_rate") for r in rs])}
+    if any("replenish_edge_asks" in r for r in rs):  # ADR-0074's watch: 0 expected, any other count named
+        out["edge"] = {"asks": sum(int(r.get("replenish_edge_asks") or 0) for r in rs),
+                       "units": sum(int(r.get("replenish_edge_units") or 0) for r in rs),
+                       "world_episodes": sorted(f"{r['world']}|{r['episode']}" for r in rs
+                                                if r.get("replenish_edge_asks"))}
     if all(r["kind"] == "teacher" for r in rs):
         cyc = sum(int(r["solve_cycles"]) for r in rs)
         msgs: dict[str, int] = {}
@@ -741,7 +792,7 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
     for key, arms in sorted(by_we.items()):
         members = {a[4:]: r for a, r in arms.items() if a.startswith("ref:")}
         size = next(iter(arms.values()))["size"]
-        if sorted(members) != sorted(pcr.members_for(size)):
+        if sorted(members) != sorted(read_members(size)):
             invalid.append(f"{key}: {len(members)} member rows")
             continue
         digests = {(r["demand_digest"], r["shock_digest"]) for r in members.values()}
@@ -755,6 +806,8 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
         c = ceiling.get(key, {})
         if check_neutral:
             for m, r in members.items():
+                if m not in pcr.members_for(size):  # the uncapped twins have no EXP-0156 row (ruling 37)
+                    continue
                 neutral["rows"] += 1
                 e = c.get(m)
                 diff = [f for f in ("units", "dead", "demand_digest", "shock_digest")
@@ -763,10 +816,13 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
                     neutral["differences"].append(f"{key} {m}: {diff}")
         best = r_member([dict(r, member=m) for m, r in members.items()])
         rm = best["member"]
+        # the ceiling's bounds are EXP-0156's, solved on the capped member that set R there (ruling 37: an uncapped
+        # member may set R now; the bounds stay the capped one's)
+        cm = r_member([dict(r, member=m) for m, r in members.items() if m in pcr.members_for(size)])["member"]
         # off the registered horizon the bounds (EXP-0156's, horizon 100) do not describe the play: none are read
-        bounds = (c.get(rm) or {}).get("bounds") if check_neutral and (c.get(rm) or {}).get("chain") else None
+        bounds = (c.get(cm) or {}).get("bounds") if check_neutral and (c.get(cm) or {}).get("chain") else None
         if bounds is None and check_neutral:
-            invalid.append(f"{key}: the member that sets R ({rm}) has no ceiling bounds")
+            invalid.append(f"{key}: the capped member that sets R there ({cm}) has no ceiling bounds")
         we_info[key] = {"R": float(best["units"]), "r_member": rm, "r_dead": bool(best["dead"]), "bounds": bounds,
                         "members": members, "arms": {a: r for a, r in arms.items() if not a.startswith("ref:")}}
     invalid += neutral["differences"] + twin_check["differences"]
@@ -916,7 +972,8 @@ def code_fingerprints() -> dict[str, str]:
     from . import rb_teacher
 
     return {"planner": _sha(Path(rb_teacher.__file__)),
-            "jobs": _src([ceiling_rows, _solved, sample, select, make_teacher, jobs_for, Probe, _row,
+            "jobs": _src([ceiling_rows, _solved, sample, select, make_teacher, jobs_for, Probe, _row, uncapped,
+                          read_members, _bounded_world_rules,
                           _probed_policies, _play_member, _play_teacher, play, pcr._entries, pcr.episodes_per_world,
                           pcr.jobs, pcr._play, pcr._init, ri.make_env, ri._entry, ri._job]),
             "readings": _src([r_member, cell_of, _we_size, _we_cell, _se, cell_reading, combine, _episode_row,
@@ -951,7 +1008,13 @@ def document(root: Path = REPO) -> dict[str, Any]:
                                "id among ties", "neutrality": ["units", "dead", "demand_digest", "shock_digest"],
                           "departure_from_notes": "notes/3.2.md section 2 names k5_rf5x x makeable_split and x MWWk; the "
                           "reference is EXP-0156's members exactly (MWW, unkeyed, at 12; plus random x makeable_split at "
-                          "42), so every replayed row can equal its EXP-0156 row (accepted by the superviser, 2026-12-02)"},
+                          "42), so every replayed row can equal its EXP-0156 row (accepted by the superviser, 2026-12-02)",
+                          "uncapped": {"members": {"12": list(read_members(12)), "42": list(read_members(42))},
+                                       "rule": "ruling 37: every job under the `headroom` replenishment bound (ADR-0074); "
+                                       "R = the largest of the capped members (checked against EXP-0156's rows) and "
+                                       "their uncapped twins (k5_rf5x_nocap) per world-episode; the ceiling's bounds stay "
+                                       "those of the capped member that sets R among the capped"},
+                          "replenish_bound": BOUND},
             "margins": MARGINS, "guard_margin": GUARD_MARGIN, "baseline_line": BASELINE_LINE,
             "unfunded_line": UNFUNDED_LINE, "block": BLOCK,
             "unfunded_measure": "a read-only probe of the fund step's grants (`last_budget_grants`): the input and "
