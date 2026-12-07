@@ -91,6 +91,11 @@ def test_the_jobs_and_their_classes() -> None:
     assert counts["42/V/invest:utilg"] == 6 and counts["42/panel/invest:utilg"] == 3
     assert not any(k.startswith("42/") and k.endswith(("rb_teacher", sb.TWIN_B)) for k in counts)
     assert counts["12/V/" + sb.TWIN_B] == 1 and counts["12/panel/" + sb.TWIN_B] == 1
+    assert counts["12/V/member"] == 64 and not any(k.startswith("42/") and k.endswith("/member") for k in counts)
+    m_rows, m_plan = sb.exp0160_members_42([j for j in js if j["kind"] == "teacher_b"])
+    assert len(m_rows) == len(m_plan) == 45  # EXP-0160's 42-producer member rows, by hash (DEVIATIONS)
+    plan = sb.size_plan(js, 0.0)
+    assert plan["phases"] == "12 then 42" and plan["to_director"]
     assert set(counts) <= set(sb.PRICES) | {k for k in counts if k.endswith("/member")}
     assert all(k in sb.PRICES for k in counts)
 

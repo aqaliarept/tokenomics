@@ -2,7 +2,9 @@
 attempt 2) on 3.2's frame, beside the pinned 3.2 read (`rb_teacher_read`, whose pre-registration stays untouched).
 
 - **Frame:** EXP-0160's world-episodes, rules, slots and R (`rb_teacher_read.sample` / `jobs_for`): V at 12 and the
-  shocked panel decide, 42 reported under `accept_slots`; R's members replayed with the capacity probe.
+  shocked panel decide, 42 reported under `accept_slots`; R's members replayed with the capacity probe at 12; **at 42
+  EXP-0160's member rows are read, by hash** (a deviation, `DEVIATIONS`). Every 12-producer job finishes before any
+  42-producer job starts, so a stop can cut only reported cells.
 - **Arms:** `invest:utilg` only, plus the present teacher (`rb_teacher`) replayed at 12, which must equal EXP-0160's
   rows (neutrality; it also fills the probe's later fields); at 42 its EXP-0160 rows are read, by hash. One twin of
   `invest:utilg` (no probe) per 12-producer cell (the probes change no play).
@@ -50,20 +52,30 @@ EXP0160_ROWS = ("experiments/EXP-0160-rb-teacher-read/artifacts/read/rows.jsonl"
                 "4b9ad40ecdbead7bf622f6b819c59b84ada194d11b7899aabfd0b7fa01016c49")
 EXP0162_READ = "experiments/EXP-0162-rb-teacher-invest/artifacts/attempt-2/teacher/invest2/invest2.json"
 PREREG = Path(__file__).resolve().parents[1] / "train" / "registry" / "rb_prereg_stageb_read_v1.json"
-PREREG_SHA256 = "9fdc44d80cfb60dc8efc1732bd35cc47c71e71272319ac7702098f4fcf31ab64"  # frozen for rebuild ruling 53 (the stage-B teacher's V read)
+PREREG_SHA256 = "06360d8c50a94e06db97b965e3abfdab344ffa58aaa4e5fb2e46e1e08b059fe7"  # frozen for rebuild ruling 53 (the stage-B teacher's V read; both deviations, the director 2026-12-07)
 TIMING_FIELDS = ("seconds", "solve", "measure")
 # DIAGNOSTICS 61's prices (seconds per job, the class's largest measured wall x 1.5, or the proxy for an untimed class)
 PRICES = {
     "12/V/invest:utilg": 34.05, "12/panel/invest:utilg": 34.05,  # EXP-0162 attempt 2: utilg 22.7 s max on 59 w-e
     "12/V/rb_teacher": 19.35, "12/panel/rb_teacher": 21.75,  # EXP-0160: 12.9 / 14.5 s max (16 / 12 w-e)
     "12/V/member": 7.35, "12/panel/member": 8.4,  # EXP-0160: 4.9 / 5.6 s max (64 / 48)
-    "42/V/member": 78.0, "42/panel/member": 30.0,  # EXP-0160: 52.0 / 20.0 s max (30 / 15)
     # untimed at 42: EXP-0160's present-teacher class max (891.1 / 104.0 s) x the utilg / present cost ratio measured at
     # 12 (attempt 2: 22.7 / 12.7 = 1.787) x 1.5 (the superviser's sizing note, 2026-12-07)
     "42/V/invest:utilg": 2389.0, "42/panel/invest:utilg": 278.8,
 }
 PRICES["12/V/" + TWIN_B] = PRICES["12/V/invest:utilg"]
 PRICES["12/panel/" + TWIN_B] = PRICES["12/panel/invest:utilg"]
+DEVIATIONS = {
+    "utilg_42_price": "DIAGNOSTICS 61 prices a class timed on fewer than three world-episodes at its largest timing x 30 "
+                      "(an LP-planner arm at 42); invest:utilg was never played at 42, so x 30 of EXP-0160's present "
+                      "teacher maxima gives about 47 vCPU-h, impossible inside stage 3. Priced instead at EXP-0160's "
+                      "present-teacher class max per part x the utilg / present cost ratio measured at 12 (EXP-0162 "
+                      "attempt 2: 22.7 / 12.7 = 1.787 on 59 world-episodes) x 1.5 (the superviser, 2026-12-07). 12 plays "
+                      "first; a stop at 42 cuts only reported cells, resumed from the measured maxima (DIAGNOSTICS 61).",
+    "members_42": "ruling 53 says R's members are replayed; at 42 EXP-0160's member rows are read by hash instead (the same "
+                  "commit's deterministic code, 45 jobs saved; the superviser, 2026-12-07). Neither those rows nor "
+                  "EXP-0160's present-teacher rows carry the 20-cycle projection (the capacity probe gained it after "
+                  "EXP-0160), so at 42 the projection is reported for invest:utilg alone, without a ratio."}
 SETUP_S = 145
 STOP_FACTOR = 1.5
 TYPES = {"ccx23": 4, "ccx33": 8}
@@ -98,8 +110,8 @@ def jobs_for(s: Sequence[Mapping[str, Any]], horizon: int, combo: str) -> list[d
         elif j["kind"] == "twin":
             if int(j["size"]) == 12:
                 out.append(j | {"job_id": f"{TWIN_B}|{key}", "kind": "twin_b", "arm": TWIN_B})
-        else:
-            out.append(j)
+        elif int(j["size"]) == 12 or horizon != tr.HORIZON:  # at 42 EXP-0160's member rows (DEVIATIONS); a dry run
+            out.append(j)  # off EXP-0160's horizon replays them
     return out
 
 
@@ -185,6 +197,15 @@ def exp0160_rows(root: Path = REPO) -> dict[str, Mapping[str, Any]]:
         if r["arm"] == PRESENT:
             out[f"{r['world']}|{r['episode']}"] = r
     return out
+
+
+def exp0160_members_42(plan: Sequence[Mapping[str, Any]], root: Path = REPO) -> tuple[list[dict], list[dict]]:
+    """EXP-0160's member rows (and their plan entries) for the 42-producer world-episodes this plan plays."""
+    want = {f"{j['world']}|{j['episode']}" for j in plan if j["kind"] == "teacher_b" and int(j["size"]) == 42}
+    rows = [r for r in tr._read(root / EXP0160_ROWS[0]) if r["arm"].startswith("ref:") and int(r["size"]) == 42
+            and f"{r['world']}|{r['episode']}" in want]
+    keys = ("job_id", "kind", "arm", "part", "size", "world", "episode", "regime", "family")
+    return rows, [{k: r[k] for k in keys} for r in rows]
 
 
 def _cap(r: Mapping[str, Any]) -> float | None:
@@ -288,9 +309,11 @@ def _sum(rows: Sequence[Mapping[str, Any]], field: str) -> dict[str, float]:
 
 
 def reported_b(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]],
-               read1: Mapping[str, Any]) -> dict[str, Any]:
+               read1: Mapping[str, Any], present: Mapping[str, Mapping[str, Any]] | None = None) -> dict[str, Any]:
     """Ruling 53's reported list beyond read 1's own: per cell, units against R at >= 1.05 / >= 1.10 per world,
-    working capacity against R's member in the gate's order and the projection 20 cycles past the end against it,
+    working capacity against R's member and against the present teacher (its replay at 12, EXP-0160's rows at 42) in
+    the gate's order, the projection 20 cycles past the end against R's member (at 12) and absolute beside the arm's own
+    working capacity at the end,
     restorations by source, orders wanted at a fraction and not placed, the investment share of the budget."""
     by: dict[str, dict[str, Mapping[str, Any]]] = {}
     for r in rows:
@@ -312,7 +335,12 @@ def reported_b(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, An
                     continue
                 b_rows.append(b)
                 rm = tr.r_member(members)
-                w = per_w.setdefault(k.split("|")[0], {"u": [], "cap": [], "proj": []})
+                w = per_w.setdefault(k.split("|")[0], {"u": [], "cap": [], "proj": [], "capp": [], "capp_raw": []})
+                p = (present or {}).get(k)
+                cp = _ratio(_cap(b), _cap(p)) if p is not None else None  # against the present teacher's cap_end
+                if cp is not None:
+                    w["capp"].append(min(1.0, cp))
+                    w["capp_raw"].append(cp)
                 w["u"].append(_ratio(float(b["units"]), float(rm["units"])) or 0.0)
                 c = _ratio(_cap(b), _cap(rm))
                 if c is not None:
@@ -324,12 +352,20 @@ def reported_b(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, An
             units = [fmean(v["u"]) for v in per_w.values()]
             caps = [fmean(v["cap"]) for v in per_w.values() if v["cap"]]
             projs = [fmean(v["proj"]) for v in per_w.values() if v["proj"]]
+            capp = [fmean(v["capp"]) for v in per_w.values() if v["capp"]]
+            capp_raw = [fmean(v["capp_raw"]) for v in per_w.values() if v["capp_raw"]]
+            own = [float((r.get("capacity") or {})["cap_projected_20"]) for r in b_rows
+                   if (r.get("capacity") or {}).get("cap_projected_20") is not None]
             spend = _sum(b_rows, "spend")
             out[f"{size}/{cell}"] = {
                 "worlds": len(units), "units_over_R_per_world": units,
                 "worlds_at_1_05": sum(u >= 1.05 for u in units), "worlds_at_1_10": sum(u >= 1.10 for u in units),
                 "working_capacity_over_R_gate_order": fmean(caps) if caps else None,
                 "projected_20_over_R": fmean(projs) if projs else None,
+                "projected_20_utilg_mean": fmean(own) if own else None,  # absolute (no ratio at 42: DEVIATIONS)
+                "cap_end_utilg_mean": fmean([_cap(r) for r in b_rows if _cap(r) is not None]) if b_rows else None,
+                "working_capacity_over_present": {"gate_order": fmean(capp) if capp else None,
+                                                  "plain_mean": fmean(capp_raw) if capp_raw else None},
                 "restore_sources": _sum(b_rows, "restore_sources"),
                 "wanted_not_placed": _sum(b_rows, "wanted_not_placed"), "placed": _sum(b_rows, "placed"),
                 "investment_share": spend["investment"] / spend["budget"] if spend.get("budget") else None,
@@ -368,6 +404,13 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
             invalid.append(f"{r['world']}|{r['episode']}: an upgrade completed past the sustainable max")
     if horizon == tr.HORIZON:
         invalid += neutral["differences"]
+    m42_rows, m42_plan = exp0160_members_42(plan, root) if horizon == tr.HORIZON else ([], [])
+    if {f"{j['world']}|{j['episode']}" for j in plan if j["kind"] == "teacher_b" and int(j["size"]) == 42} - \
+            {f"{r['world']}|{r['episode']}" for r in m42_rows}:
+        if horizon == tr.HORIZON:
+            invalid.append("a 42-producer world-episode has no EXP-0160 member rows")
+    seen |= {r["job_id"]: r for r in m42_rows}
+    plan = list(plan) + m42_plan
     rr, rp = _renamed(list(seen.values()), plan)
     ceiling, gb = tr.reading_inputs(rp, root)
     read1 = tr.reading(rr, rp, ceiling, gb, horizon)
@@ -385,7 +428,7 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
     return doc | {"read1_against_R": {k: read1[k] for k in ("reading", "licence", "secondary_rule", "cells", "deciding",
                                                              "twin", "neutrality") if k in read1},
                   "read1_reported": read1.get("reported"), "read2_against_present": read2, "death_clause": death,
-                  "who_labels_dagger": lab, "reported": reported_b(list(seen.values()), plan, read1),
+                  "who_labels_dagger": lab, "reported": reported_b(list(seen.values()), plan, read1, present_all),
                   "note": "read 1 is 3.2's pinned reading (rb_teacher_read.reading) with invest:utilg in the deciding "
                           "arm's place; its arm name `rb_teacher` there means invest:utilg"}
 
@@ -394,20 +437,24 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
 
 
 def size_plan(js: Sequence[Mapping[str, Any]], billed: float, type_: str = "ccx23") -> dict[str, Any]:
-    """DIAGNOSTICS 61: CPU-s = sum of the class prices; wall = max(CPU-s / workers, the longest job) + setup; billed =
-    wall x vCPU; the job's stop = 1.5 x max(CPU-s / workers, the longest job)."""
+    """DIAGNOSTICS 61: CPU-s = sum of the class prices; work per phase (12, then 42) = max(its CPU-s / workers, its
+    longest job); wall = the phases' work + setup; billed = wall x vCPU; the job's stop = 1.5 x the work."""
     missing = sorted({class_of(j) for j in js} - set(PRICES))
     if missing:
         return {"run": False, "reason": f"no price for {missing}"}
     w = TYPES[type_]
     cpu = sum(PRICES[class_of(j)] for j in js)
     longest = max(PRICES[class_of(j)] for j in js)
-    work = max(cpu / w, longest)
+    # two phases (12, then 42): each phase's work = max(its CPU-s / workers, its longest job)
+    work = sum(max(sum(PRICES[class_of(j)] for j in js if int(j["size"]) == z) / w,
+                   max(PRICES[class_of(j)] for j in js if int(j["size"]) == z))
+               for z in sorted({int(j["size"]) for j in js}))
     counts: dict[str, int] = {}
     for j in js:
         counts[class_of(j)] = counts.get(class_of(j), 0) + 1
     est = (work + SETUP_S) * w / 3600
     return {"run": True, "reason": None, "type": type_, "workers": w, "counts": counts, "cpu_s": round(cpu, 1),
+            "phases": "12 then 42",
             "longest_s": longest, "work_s": round(work, 1), "estimate_vcpu_h": round(est, 3),
             "stop_s": int(STOP_FACTOR * work), "billed_before": billed,
             "to_director": est > 5.0}
@@ -419,6 +466,7 @@ def code_fingerprints() -> dict[str, str]:
     return {"stage_b_teacher": _sha(Path(rb_teacher_invest.__file__)),
             "read_32": tr.code_fingerprints()["readings"], "jobs_32": tr.code_fingerprints()["jobs"],
             "this": tr._src([make_teacher_b, jobs_for, class_of, _play_teacher_b, _play_twin_b, play, exp0160_rows,
+                             exp0160_members_42, _run_pool,
                              _renamed, read_two, death_clause, labeller, reported_b, reading, size_plan])}
 
 
@@ -443,7 +491,9 @@ def document(root: Path = REPO) -> dict[str, Any]:
             "death_clause": "no death on any V world-episode, 12 or 42, that R's member or the present teacher survives",
             "labeller": "stage_b when read 1 licenses (teacher_ahead or secondary_rule), read 2 is not behind in either "
                         "12-producer cell, working capacity not lower in either, and the death clause holds; else present",
-            "prices": PRICES, "setup_s": SETUP_S, "stop_factor": STOP_FACTOR,
+            "prices": PRICES, "setup_s": SETUP_S, "stop_factor": STOP_FACTOR, "deviations": DEVIATIONS,
+            "order": "every 12-producer job finishes before any 42-producer job starts",
+            "members": "R's members replayed with the capacity probe at 12; at 42 EXP-0160's member rows by hash",
             "size_rule": "DIAGNOSTICS 61 (classes priced from their largest timing x 1.5; untimed utilg at 42 by the "
                          "present teacher's class max x the utilg / present cost ratio at 12 x 1.5)",
             "x86": True, "code_fingerprints": code_fingerprints()}
@@ -471,14 +521,15 @@ def _run_pool(js: Sequence[dict], workers: int, rows_path: Path) -> None:
     from concurrent.futures import as_completed
 
     done = {r["job_id"] for r in tr._read(rows_path)}
-    todo = sorted((j for j in js if j["job_id"] not in done), key=lambda j: j["size"])  # 12 first
-    if workers <= 1:
-        for j in todo:
-            tr._append_row(rows_path, play(j))
-        return
-    with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as ex:
-        for f in as_completed([ex.submit(play, j) for j in todo]):
-            tr._append_row(rows_path, f.result())
+    for size in sorted({int(j["size"]) for j in js}):  # every 12-producer job finishes before any 42 job starts
+        todo = [j for j in js if j["job_id"] not in done and int(j["size"]) == size]
+        if workers <= 1:
+            for j in todo:
+                tr._append_row(rows_path, play(j))
+            continue
+        with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as ex:
+            for f in as_completed([ex.submit(play, j) for j in todo]):
+                tr._append_row(rows_path, f.result())
 
 
 def run(out: Path, js: Sequence[dict], workers: int, horizon: int, dry_run: bool, pins: Mapping[str, Any]) -> int:

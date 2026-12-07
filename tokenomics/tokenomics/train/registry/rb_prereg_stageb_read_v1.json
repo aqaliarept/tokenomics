@@ -4,10 +4,14 @@
   "jobs_32": "4305f20de1ea47368a54f88ed7a1e0277f38ad6137030d50891e27e80d06ac94",
   "read_32": "1c7025039947c0ee61d877f5d3a6463b630a06d2467345d181fb98eecdd276b2",
   "stage_b_teacher": "6fd44c67f68f6fc630130b13df9cc4cb0834dd78222062efdca50aa867ac7a94",
-  "this": "f2c5417a88863e3de830aaa4c5e19451b542fe9e61e21ae61e6dd8f86f241b0f"
+  "this": "ae271d43b9dfc21e02c3d0572a3f3b16653ab69ab60a9c009d4cf088698441d1"
  },
  "combination": "forecast|mean|5|0.5",
  "death_clause": "no death on any V world-episode, 12 or 42, that R's member or the present teacher survives",
+ "deviations": {
+  "members_42": "ruling 53 says R's members are replayed; at 42 EXP-0160's member rows are read by hash instead (the same commit's deterministic code, 45 jobs saved; the superviser, 2026-12-07). Neither those rows nor EXP-0160's present-teacher rows carry the 20-cycle projection (the capacity probe gained it after EXP-0160), so at 42 the projection is reported for invest:utilg alone, without a ratio.",
+  "utilg_42_price": "DIAGNOSTICS 61 prices a class timed on fewer than three world-episodes at its largest timing x 30 (an LP-planner arm at 42); invest:utilg was never played at 42, so x 30 of EXP-0160's present teacher maxima gives about 47 vCPU-h, impossible inside stage 3. Priced instead at EXP-0160's present-teacher class max per part x the utilg / present cost ratio measured at 12 (EXP-0162 attempt 2: 22.7 / 12.7 = 1.787 on 59 world-episodes) x 1.5 (the superviser, 2026-12-07). 12 plays first; a stop at 42 cuts only reported cells, resumed from the measured maxima (DIAGNOSTICS 61)."
+ },
  "driver": "tokenomics.eval.rb_stageb_read",
  "format": "rb-prereg-stageb-read-v1",
  "horizon": 100,
@@ -23,6 +27,8 @@
   "rb_prereg_teacher_v1": "7e4b8116cc3c8edc6f4773db4e8b13fa0946cf221513b4ef0a88f54ed1819944"
  },
  "labeller": "stage_b when read 1 licenses (teacher_ahead or secondary_rule), read 2 is not behind in either 12-producer cell, working capacity not lower in either, and the death clause holds; else present",
+ "members": "R's members replayed with the capacity probe at 12; at 42 EXP-0160's member rows by hash",
+ "order": "every 12-producer job finishes before any 42-producer job starts",
  "present_teacher": "replayed at 12 (must equal EXP-0160's rows, timing fields and the capacity probe's later keys aside); at 42 EXP-0160's rows",
  "prices": {
   "12/V/invest:utilg": 34.05,
@@ -34,9 +40,7 @@
   "12/panel/rb_teacher": 21.75,
   "12/panel/twin:invest:utilg": 34.05,
   "42/V/invest:utilg": 2389.0,
-  "42/V/member": 78.0,
-  "42/panel/invest:utilg": 278.8,
-  "42/panel/member": 30.0
+  "42/panel/invest:utilg": 278.8
  },
  "read1": "3.2's pinned reading on the rows with invest:utilg in the deciding arm's place",
  "read2": {

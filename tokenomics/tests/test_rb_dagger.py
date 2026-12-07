@@ -107,5 +107,21 @@ def test_the_stage_b_teacher_labels_too() -> None:
     _ready()
     rec = dg.record_job(_job(0.5, teacher="invest"))
     assert rec["producer"] and rec["row"]["acted"]["producer"][0] > 0 and rec["row"]["acted"]["producer"][1] > 0
+    # the stage-B teacher's off-plan step fires under the mixture (student-routed bids at teacher-played accept turns):
+    # 298 seen, 170 accepted at horizon 12 when this was written
+    assert rec["row"]["offplan"]["seen"] > 0 and 0 < rec["row"]["offplan"]["accepted"] <= rec["row"]["offplan"]["seen"]
     with pytest.raises(ValueError):
         dg.make_teacher("visible", COMBO)
+
+
+def test_beta_one_with_the_stage_b_teacher_is_its_own_play() -> None:
+    """beta = 1 with the stage-B teacher (its plan's investments, the gate floor): the episode equals its own play (the
+    grid's `invest:utilg` arm), nothing off the plan."""
+    _ready()
+    from tokenomics.eval import rb_teacher_grid as gr
+
+    job = _job(1.0, teacher="invest")
+    rec = dg.record_job(job)
+    own = gr.play(dict(job, arm="invest:utilg|mean|5|0.5", combo="invest:utilg|mean|5|0.5"))
+    assert float(rec["row"]["fulfilled_units"]) == own["units"]
+    assert rec["row"]["offplan"]["seen"] == 0 and rec["row"]["acted"]["producer"][1] == 0
