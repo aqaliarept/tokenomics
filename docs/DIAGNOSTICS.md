@@ -2931,3 +2931,43 @@ accept slots (`accept_slots` 1,024 / 128 / 96, ADR-0075), which may add cost; no
   (the others within 1.4×), the members within 1.6×. A size step that uses this rule names it in its `sizes.json`.
 - **Every class runs above its price by a similar factor:** the host is slower than the timing host; compare the CPU
   model first (EXP-0155).
+
+## 62. A planning teacher that decides its own investments lets producers run down to system death
+
+**Problem in plain English.** Stage B's teacher (`eval/rb_teacher_invest.py`, EXP-0162) chooses restorations, upgrades
+and inventory expansions inside its 5-cycle plan. A unit of capacity is worth something to the plan only through the
+consumer orders it serves inside the window and through a terminal value (trailing utilisation × the capacity's value,
+capped at the forecast's last-cycle consumer need, notes/stage-b.md §3b). Nothing in the plan values **survival**: system
+death comes from a product becoming unmakeable (no declarer still holds its capacity, `System.is_dead`), and the raw
+products are also every producer's investment product, a use the plan's need (consumer-derived only) does not count. On
+light-demand worlds, and on producers whose capacity starts low, the plan's utilisation is near 0, the terminal value is
+0, no restoration is placed, the producer runs down to 0 and the economy dies. The present teacher survives the same
+worlds because its restorations come from the hand-written gate (`k5_rf5x`), independent of the plan. Seen 2026-12-07
+(EXP-0162): `invest:util` dead on 24 / 24 `sparse_wide` and 3 / 59 `ws_loaded` world-episodes of T (the present teacher on
+none), while ahead on T-hard 16 / 16; the dead plays placed 0–17 restoration toggles each.
+
+**Check:** a per-cycle trace of the plan on a dying world-episode (local, seconds): each producer's capacity, the plan's
+utilisation, terminal value per unit and §3b need, the restorations it places; at the death, the product that became
+unmakeable, its declarers, and what each declarer makes (consumer content, investment use).
+`sparse_wide-12-calm-000|900214905`: first to 0 is `p0_3` at t = 15 (started at 14; declares raw products 0 and 3, each
+in one consumer product and each every tier's investment product: product 3 is the restoration, upgrade and expansion of
+`p0_3` itself, `p1_3`, `p2_3`), §3b need 1.3–1.6 capacity units and utilisation 0 in its last 8 plan cycles, never
+restored; then `p1_3` (its restoration needs product 3) at t = 16, `p2_2` at 17; product 13 (an intermediate of consumer
+product 23, declarers `p1_2`, `p1_3`) unmakeable at t = 18. The present teacher keeps `p0_3` at 8 by t = 20.
+
+**Outcome branches.**
+- **The dying producer's plan utilisation is near 0 (light world, or capacity low from the start):** this entry's first
+  part. `sparse_wide-12-calm-000`; `ws_loaded` `shocked-266` / `shocked-263` (first to 0 start at capacity 1–4,
+  utilisation 0 at most cycles). In all of them the unmakeable product at the death is raw (0–3), every producer's
+  investment product, its four declarers at 0 and never restored.
+- **The dying producer's utilisation is 1 and its terminal value positive, yet no restoration is placed:** a second part,
+  **open**. `ws_loaded-12-calm-032`: `p0_1` at capacity 21 (t = 28), utilisation 1.0, terminal value 3.4 per unit, need
+  30.6, no restoration in any cycle; `p1_0` 148 → 0 at 21 per cycle, need ~41, never restored. The plan does not place a
+  restoration its own objective values. The discriminating check: solve that cycle's plan with the restoration column
+  forced on and off (infeasible or worse = supply / timing, a model fact; better = the column or the solve is wrong).
+- **Rebuild ruling 50 (the director, 2026-12-07):** the restoration toggle of `invest:util` / `invest:path` is the plan's
+  OR the present teacher's restoration gate in the same state (`k5_rf5x`'s, unchanged): never fewer restorations than
+  the present teacher; upgrades and expansions stay the plan's; no survival row (capacity > 0 is the condition, a horizon
+  would be a choice and would park light-world producers below R's run-down guard) and no utilisation floor. A pinned
+  reading of a planner that decides investments counts deaths on **every** world-episode it plays, not on the deciding
+  subset only (EXP-0162's `invest_read` checked T-hard only).
