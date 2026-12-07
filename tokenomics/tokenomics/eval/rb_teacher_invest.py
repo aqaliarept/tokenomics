@@ -5,7 +5,7 @@ its investments under today's rule (one unit of a kind per order, one open order
 A module of its own, not an edit of `rb_teacher.py`: that file is pinned whole by the teacher read's pre-registration
 (`rb_prereg_teacher_v1`, "planner"), which has run. `build_plan_invest` is `rb_teacher.build_plan` copied with stage B's
 rows (planned investment orders, working and max capacity as variables lifted by the investments made, the inventory
-limit by the expansions made, a budget row per producer and placement cycle, the terminal value on working capacity at
+limit by the expansions made, the terminal value on working capacity at
 the window's end); with `invest=None` it is the original's program (`tests/test_rb_teacher_invest.py` plays both and pins
 the original's source hash, so an edit there fails until the copy is checked). `InvestTeacher` is the forecast teacher
 with the plan's investments in place of the gates' toggles: `util` = the terminal value's path form x the producer's
@@ -48,11 +48,11 @@ class InvestPlan(Plan):
 
 @dataclass
 class InvestSpec:
-    """Stage B's inputs to the program: `budgets` ((producer, placement cycle) -> tokens; the budget set at t, the
-    trailing mean of its recorded budgets later; None = no budget-first mechanism, no budget row), `util` (producer ->
-    trailing utilisation in [0, 1]; 1 for the path form), `gamma` (the terminal value's discount)."""
+    """Stage B's inputs to the program: `util` (producer -> trailing utilisation in [0, 1]; 1 for the path form),
+    `gamma` (the terminal value's discount), `hold` (ruling 48's sustainable-max row). No budget row: the domain spreads
+    a producer's budget over whatever it asks under `spend_cutoff` (ADR-0066), so a budget is no cap on its asks
+    (notes/stage-b.md §2; the A/B on shocked-258: 8,662 units with a budget row, 26,669 without)."""
 
-    budgets: dict[tuple[str, int], float] | None
     util: dict[str, float]
     gamma: float
     hold: bool = True  # ruling 48: no upgrade whose completion takes ceil(d x max) past `restores` (False: `debt`)
@@ -171,7 +171,7 @@ def build_plan_invest(system: Any, horizon: int | None = None, gate_orders: Sequ
     (`kbuy`). `ask_cap` (buyer -> units): every ask of one input placed in one cycle is at most the env's
     `max_replenish` (decode caps each input's ask there, ADR-0025). `invest` (stage B): planned investment orders
     replace the gates, working capacity and max capacity become variables lifted by the investments made, the inventory
-    limit by the expansions made, a budget row per producer and placement cycle, and the terminal value on working
+    limit by the expansions made, and the terminal value on working
     capacity at the window's end (notes/stage-b.md; without it every row is today's)."""
     import time
 
@@ -389,17 +389,6 @@ def build_plan_invest(system: Any, horizon: int | None = None, gate_orders: Sequ
         if invest is not None and ex is not None:  # stage B: the limit grows by the expansions made before a
             terms += [(c, -float(ex.increases)) for tt in range(t, a) for c in made.get((b, "inventory_expansion", tt), [])]
         lp.le(terms, float(P[b].inventory_limit))
-    if invest is not None and invest.budgets is not None:  # stage B: tokens placed per producer and cycle <= its budget
-        for m, p in sorted(P.items()):
-            unit = float(p.replenish_cost_per_unit or 0.0)
-            for a in ask_cycles:
-                terms = [(c, float(spec.cost or 0)) for kind, spec, _r in _kinds(p) if spec is not None
-                         for c in inv_cols.get((m, kind, a), [])]
-                asks_a = [c for (bb, _i, _s, _tau), c in buy.items() if bb == m] if a == t else \
-                    [c for c, _tau in later_asks.get((m, a), [])]
-                terms += [(c, unit) for c in asks_a]
-                if terms and (m, a) in invest.budgets:
-                    lp.le(terms, float(invest.budgets[(m, a)]))
     plan = InvestPlan(cycle=t, variables=len(lp.cost), rows=len(lp.ub_rhs) + len(lp.eq_rhs),
                 known=frozenset(o.id for o in orders), gated={(g.buyer, g.product, g.id.rsplit(":", 1)[1]): g.id for g in gate_orders})
     if lp.cost:
@@ -457,35 +446,24 @@ class InvestTeacher(Teacher):
             raise ValueError(f"unknown stage B arm {invest!r}, {INVEST}")
         super().__init__(mode="forecast", rule=rule, horizon=horizon, w_forecast=w_forecast, gamma=gamma)
         self.invest = invest
-        self.budget_hist: dict[int, dict[str, float]] = {}  # cycle -> producer -> budget set at its start
         self.util_hist: dict[int, dict[str, float]] = {}  # cycle -> producer -> the plan's utilisation
         self.placed = {k: 0 for k in INVEST_KINDS}  # investment orders the plan placed, per kind (reported)
         self.check_blocked = 0  # ruling 48: upgrades the action check refused (the plan's row should leave none)
 
     def reset(self) -> None:
         super().reset()
-        self.budget_hist, self.util_hist = {}, {}
+        self.util_hist = {}
 
     def _record(self, system: Any) -> None:
         t = system.cycle_counter
         if self.history and t <= max(self.history):
-            self.budget_hist, self.util_hist = {}, {}
+            self.util_hist = {}
         super()._record(system)
 
     def _invest_spec(self, system: Any, t: int) -> InvestSpec:
-        """Stage B's inputs at t (ruling 42): each producer's budget set at the start of t (budget-first mechanisms),
-        later cycles at the trailing mean of its recorded budgets (TRAIL cycles); its trailing utilisation = the mean of
-        the plan's own utilisation over the last TRAIL cycles, 1 before any (the path form: 1 always)."""
-        budgets = None
-        if hasattr(system, "producer_budgets"):
-            now = {str(k): float(v) for k, v in system.producer_budgets().items()}
-            self.budget_hist[t] = now
-            seen = [self.budget_hist[c] for c in sorted(self.budget_hist) if c > t - TRAIL]
-            budgets = {}
-            for m in system.producing_agents:
-                mean = sum(h.get(str(m), 0.0) for h in seen) / len(seen)
-                for a in range(t, t + self.horizon + 1):
-                    budgets[(m, a)] = now.get(str(m), 0.0) if a == t else mean
+        """Stage B's inputs at t (ruling 42): each producer's trailing utilisation = the mean of the plan's own
+        utilisation over the last TRAIL cycles, 1 before any (the path form: 1 always); ruling 48's row for the held
+        arms. No budget (notes/stage-b.md §2)."""
         util: dict[str, float] = {}
         if self.invest in ("util", "debt"):
             past = [self.util_hist[c] for c in sorted(self.util_hist) if t - TRAIL <= c < t]
@@ -493,8 +471,7 @@ class InvestTeacher(Teacher):
                 util[m] = min(1.0, sum(h.get(m, 0.0) for h in past) / len(past)) if past else 1.0
         else:
             util = {m: 1.0 for m in system.producing_agents}
-        return InvestSpec(budgets=budgets, util=util, gamma=self.gamma, hold=self.invest != "debt")
-
+        return InvestSpec(util=util, gamma=self.gamma, hold=self.invest != "debt")
 
     def plan(self, env: Any) -> InvestPlan:
         key = (id(env.system), env.system.cycle_counter)

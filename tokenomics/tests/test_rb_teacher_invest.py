@@ -170,7 +170,7 @@ def _planned(demand: int, restores: int, util: float, hold: bool = True, **kw: i
     pytest.importorskip("scipy")
     sysm = _hand_world(demand, restores, **kw)
     pl = ti.build_plan_invest(sysm, 5, [], {("F", c): float(demand) for c in range(2, 7)}, 0.5, 0.9, None, None,
-                              ti.InvestSpec(budgets=None, util={"f": util, "s": 1.0}, gamma=0.9, hold=hold))
+                              ti.InvestSpec(util={"f": util, "s": 1.0}, gamma=0.9, hold=hold))
     assert pl.status == "optimal"
     window = {k[0]: v for k, v in list(pl.t_work.items()) + list(pl.later.items()) if k[0].startswith("inv:f:")}
     return pl.invest_now, window

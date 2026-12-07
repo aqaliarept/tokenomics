@@ -63,6 +63,15 @@ Per producer m, kind k ∈ {restoration, upgrade, inventory expansion} and windo
 - **The action:** the gates are replaced by the plan's `z` at t; nothing else in the planner changes (routing, accept,
   input asks).
 
+
+**The budget row is dropped (2026-12-07, the superviser's option (a), before any run).** It capped what a producer may
+ask at its budget (Σ investment costs + unit cost × asks ≤ budget). The domain has no such cap: under `spend_cutoff` a
+producer's budget is spread over whatever it asks in proportion to the funding targets (ADR-0066), so an ask past the
+budget is placed and funded proportionally, only bidding at a lower price; the present teacher's program has no budget
+row either. Measured on shocked-258 / 111619302 at horizon 100, `invest:util` with the row: 8,662 units; without it:
+26,669 (the present teacher 24,796 in EXP-0159 attempt 4). The investment share of the budget stays a reported cell per
+world. `InvestSpec` carries no budget.
+
 ## 3. The terminal value, and why
 
 **Proposal:** at the window's end each unit of working capacity is worth its **shadow value in delivered units times
