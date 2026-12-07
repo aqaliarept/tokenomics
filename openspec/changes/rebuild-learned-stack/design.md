@@ -983,3 +983,31 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       The arm's read also reports, per world, upgrades and restorations applied beside R's, the share of the
       producers' budgets spent on investments, and the working-capacity ratio. No code before the check above
       is read: if the room with capacity kept is small, stage B is not built.
+43. **The ceiling keeps its numbers with capacity kept; the reference is re-derived under the user's guard before
+    V is played** (2026-12-07).
+    - **Finding** (ruling 42's check, the seven worlds, local): with the row "every producer's working capacity
+      at the end ≥ 0.95 × R's" `C_all` is feasible everywhere and its units are identical to the last digit;
+      the run-down to zero was the solver's indifference. So ruling 41's evidence holds after all: under
+      today's one-unit rule the ceiling serves 97.6 to 99.2% of the units ordered with capacity kept, **5.1 to
+      16.0% above the uncapped teacher**, and sizes add 0.26 to 1.37%. It gets there with about 1,100 upgrades
+      and 1,070 restorations per world against R's 93 to 224 and 564 to 878, ending at 4.7 to 9.9 times R's
+      max capacity. Tokens are not priced in it.
+    - **What follows for the reference.** `k5_rf5x` drops every upgrade its plan chooses once the producer
+      would pass the sustainable max (`upgrade_cap`, rf4 / rf5; `eval/baselines.py:464-490`). That refusal was
+      added to keep r = current / max up, the statistic of the old run-down guard. The user's guard reads
+      working capacity (ruling 35), under which an upgrade past that point is not a fault, and the ceiling's
+      solutions upgrade five to ten times more. The strongest hand-written member under the new guard may be
+      one without the refusal, and neither R nor the teacher's investment gates have been tested without it.
+    - **Ruling: one check on T-hard before the teacher read is played.** On the 16 T-hard world-episodes under
+      `headroom`: `k5_rf5x_nocap` with the upgrade refusal off (the existing rf3 rule at k = 5, nothing else
+      changed), × `makeable_split` and × MWWk, beside attempt 4's rows. Reported per world: units against R and
+      against the teacher, working capacity at the end against R's, upgrades and restorations applied, deaths,
+      and in the present members' plays how many chosen upgrades the refusal dropped. A small worker; stage 3.
+      - If the member without the refusal is ahead of R on T-hard by 3 SE over worlds with working capacity
+        not lower and deaths not worse, it joins R (its own name in the glossary), the teacher plays its
+        gates, the grid is replayed on T-hard, and **3.2 is frozen again on that** before any V play.
+      - If it is not ahead, R and 3.2 stand as frozen (`274187a6`) and 3.2 launches.
+    - **3.2's launch waits for that check** (hours, not days). The accept check is not affected.
+    - **Stage B is worth building** (the director's answer to the superviser): 5 to 16% of room over the present
+      teacher for a stack that keeps its capacity. Its code comes after the check above, because the gates the
+      teacher starts from may change; ruling 42's answers on the terminal value, the budget and R stand.
