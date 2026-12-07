@@ -81,7 +81,8 @@
   readiness: the launcher matched the Tailscale hostname case-sensitively and Tailscale lowercases it (`worker-rbB-…` →
   `worker-rbb-…`); deleted after 10.2 min, nothing ran: **0.679** → stage 3 (billed **18.695**). Stage B ran at 057c9e56 (ccx23 179463758; EXP-0162): invest
   and its recompute complete (MATCH), `C_all` 6 of 7 worlds within its 300 s stop (`shocked-258` unsolved, `fin 11`);
-  worker life **1.163** → stage 3 (billed **19.858**).
+  worker life **1.163** → stage 3 (billed **19.858**). The ledger worker at 1ff4adf4 (ruling 50, 9 files; ccx23 179467847): **0.308** → stage 3
+  (billed **20.166**, before the 3.2 resume's worker).
 - **Ruling 38's accept-head check** → **stage 1**: its main part's stop fits 40 − billed (ruling 38; the director confirmed
   40, 2026-12-07), the 42 mode 39.5 − billed at its start; if `size42` misses its room by a little, the superviser may
   raise stage 1's share by up to 3 from stage 3 (the director, 2026-12-07): the worker waits up to 30 minutes for the
