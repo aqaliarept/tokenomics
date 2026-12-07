@@ -13,10 +13,13 @@ trailing utilisation (the arm that decides), `path` = the path form alone (repor
 
 Upgrades and degradation (the review of 03f51735): degradation is ceil(d x max capacity), so an upgrade adds d x
 `increases` of decay to every later cycle. The program sees it twice: in the window, an upgrade made at tt takes
-d x `increases` x (tau - tt - 1) off working capacity's bound at tau (the ceiling taken linear); beyond it, the upgrades'
-added decay that the spare restoration cannot cover erodes working capacity for good: an erosion variable, convex in the
-number of upgrades (`erosion_price`), priced as the capacity-cycles it removes (lambda gamma / (1 - gamma)^2 per unit,
-never cut). A restoration pays neither. The trailing utilisation is the plan's own work at t
+d x `increases` x (tau - tt - 1) off working capacity's bound at tau (the ceiling taken linear); beyond it, each planned
+upgrade pays `upgrade_charge` per unit of added max: the max-driven decay in excess of the geometric decay
+`capacity_value` already gives the added units, valued as `capacity_value` values capacity (so nothing is counted
+twice). A restoration pays neither. The terminal value counts end capacity only up to what the forecast's last cycle
+needs of the producer (`capacity_need`: its derived demand through the recipes, every declarer's share counted whole),
+so capacity no forecast demand will use is worth nothing at the window's end. The charge is a price, not a rule: past the sustainable max an upgrade is placed when
+the window's demand needs the capacity (tests (a) / (b) / (c)). The trailing utilisation is the plan's own work at t
 over the producer's free capacity (the domain records no worked capacity), a stand-in for ruling 42's "the producer's
 trailing utilisation"."""
 
@@ -78,6 +81,43 @@ def content_factors(system: Any) -> dict[str, float]:
     return best
 
 
+def content_by_final(system: Any) -> dict[str, dict[str, float]]:
+    """Per consumer product y, the units of each product one unit of y contains along the recipe paths (1 for y)."""
+    sheets: dict[str, Any] = {}
+    for p in system.producing_agents.values():
+        sheets.update(p.sheets)
+    used = {i for sh in sheets.values() for i in sh.inputs}
+    out: dict[str, dict[str, float]] = {}
+    for y in sorted(x for x in sheets if x not in used):
+        c = {y: 1.0}
+        frontier = [y]
+        while frontier:
+            x = frontier.pop()
+            for i, q in sheets[x].inputs.items():
+                c[i] = c.get(i, 0.0) + c[x] * float(q)
+                frontier.append(i)
+        out[y] = c
+    return out
+
+
+def capacity_need(system: Any, m: str, ctype: str, demand: Mapping[tuple[str, int], float]) -> float:
+    """The capacity of `ctype` the forecast's last cycle needs of `m`'s products (the derived demand of that cycle,
+    ADR-0067, times each product's capacity per unit; every declarer's share counted whole, an upper bound): the end
+    capacity the terminal value can count. notes/stage-b.md §3b."""
+    if not demand:
+        return 0.0
+    last = max(c for _x, c in demand)
+    per = content_by_final(system)
+    p = system.producing_agents[m]
+    need = 0.0
+    for x in p.produces:
+        if x not in p.sheets or not p.sheets[x].require.get(ctype, 0):
+            continue
+        dx = sum(q * per.get(y, {}).get(x, 0.0) for (y, c), q in demand.items() if c == last)
+        need += float(p.sheets[x].require[ctype]) * dx
+    return need
+
+
 def _lam_life(system: Any, m: str, ctype: str, gamma: float, content: Mapping[str, float]) -> tuple[float, float, int]:
     """(lambda, the life sum, ceil(1 / d)) of `capacity_value`."""
     p = system.producing_agents[m]
@@ -88,22 +128,17 @@ def _lam_life(system: Any, m: str, ctype: str, gamma: float, content: Mapping[st
     return lam, sum((gamma * (1.0 - d)) ** j for j in range(1, ell + 1)), ell
 
 
-def erosion_price(system: Any, m: str, ctype: str, gamma: float, content: Mapping[str, float]) -> tuple[float, float, float]:
-    """The review of 03f51735 (form (ii)): degradation is ceil(d x max capacity) (`ProducingAgent.degradation_for`), so
-    each upgrade adds d x `increases` of decay to every later cycle, for good. One restoration per cycle returns
-    `restores`; what the spare restoration (`restores` - d x max, at today's max) cannot cover erodes working capacity
-    every cycle, permanently: with U upgrades (planned and open) the erosion is E = max(0, d x `increases` x U -
-    max(0, spare)), convex in U (each upgrade uses up spare). Priced as the capacity-cycles it removes, valued as
-    `capacity_value` values capacity and never cut: lambda x sum_{j>=1} j gamma^j = lambda gamma / (1 - gamma)^2 per unit
-    of E (the ceiling taken linear). Returns (that price, d x `increases`, max(0, spare)); a restoration pays nothing."""
-    p = system.producing_agents[m]
-    up, rs = p.upgrade, p.restoration
-    if up is None or up.type != ctype:
-        return 0.0, 0.0, 0.0
-    lam, _life, _ell = _lam_life(system, m, ctype, gamma, content)
-    d = p.degradation / 100.0
-    spare = (float(rs.restores) if rs is not None and rs.type == ctype else 0.0) - d * float(p.max_capacities[ctype])
-    return lam * gamma / (1.0 - gamma) ** 2, d * float(up.increases), max(0.0, spare)
+def upgrade_charge(system: Any, m: str, ctype: str, gamma: float, content: Mapping[str, float]) -> float:
+    """The review of 03f51735 as the director corrected it (form (ii)), per unit of added max capacity. Degradation is
+    ceil(d x max) (`ProducingAgent.degradation_for`), so an upgrade's added max decays d x `increases` every later cycle,
+    whatever the added units do. `capacity_value` already values each unit of end capacity with its own geometric decay
+    ((1 - d)^j), the added units included; what it does not count is the excess of the max-driven decay over that:
+    after j cycles, per unit of added max, X_j = d j - (1 - (1 - d)^j) capacity units more are gone. The charge is those
+    capacity-cycles, valued as `capacity_value` values capacity over the same life: lambda x sum_{j=1..ell} gamma^j X_j
+    (the ceiling taken linear). A restoration adds no max and pays nothing. notes/stage-b.md §3a."""
+    lam, _life, ell = _lam_life(system, m, ctype, gamma, content)
+    d = system.producing_agents[m].degradation / 100.0
+    return lam * sum(gamma ** j * (d * j - (1.0 - (1.0 - d) ** j)) for j in range(1, ell + 1))
 
 
 def capacity_value(system: Any, m: str, ctype: str, gamma: float, content: Mapping[str, float]) -> float:
@@ -305,17 +340,18 @@ def build_plan_invest(system: Any, horizon: int | None = None, gate_orders: Sequ
                     if terms:
                         lp.le(terms + [(kc, -1.0)], -float(reserved.get(ctype, 0) if tau == t else 0))
                     k_end[(m, ctype)] = kc
-                lp.cost[k_end[(m, ctype)]] -= invest.util.get(m, 1.0) * capacity_value(system, m, ctype, invest.gamma,
-                                                                                        content)
-                if uspec is not None and uspec.type == ctype:  # form (ii): the upgrades' uncovered decay erodes for good
-                    price, per_up, spare = erosion_price(system, m, ctype, invest.gamma, content)
-                    ups = [(c, per_up) for (mm, kind, _a), cs in inv_cols.items() if mm == m and kind == "upgrade"
-                           for c in cs]
-                    n_open = sum(1 for o in opens if o.kind == "investment" and o.inv == "upgrade" and o.buyer == m
-                                 and not o.id.startswith("inv:"))
-                    if ups and price > 0:
-                        ec = lp.col(invest.util.get(m, 1.0) * price)
-                        lp.le(ups + [(ec, -1.0)], spare - per_up * n_open)
+                # the terminal value counts end capacity up to what the forecast's last cycle needs of m (§3b): an
+                # idle producer's added capacity is worth nothing at the window's end
+                vk = lp.col(-invest.util.get(m, 1.0) * capacity_value(system, m, ctype, invest.gamma, content))
+                lp.le([(vk, 1.0), (k_end[(m, ctype)], -1.0)], 0.0)
+                lp.le([(vk, 1.0)], capacity_need(system, m, ctype, demand or {}))
+                if uspec is not None and uspec.type == ctype:  # form (ii): each planned upgrade pays its added decay
+                    charge = invest.util.get(m, 1.0) * float(uspec.increases) * upgrade_charge(
+                        system, m, ctype, invest.gamma, content)
+                    for (mm, kind, _a), cs in inv_cols.items():
+                        if mm == m and kind == "upgrade":
+                            for c in cs:
+                                lp.cost[c] += charge
         for tau in (taus if invest is None else ()):
             for ctype, cap in sorted(p.capacities.items()):
                 avail = max(0.0, cap - (tau - t) * p.degradation_for(ctype)) - (reserved.get(ctype, 0) if tau == t else 0)

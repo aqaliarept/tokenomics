@@ -93,6 +93,41 @@ Why this form:
 5. **What it does not fix:** whether the fund can pay. That is the budget row in §2, and the read is in units with
    the working-capacity guard.
 
+### 3a. The upgrade's added decay (the review of 03f51735, as the director corrected it)
+
+Degradation is ceil(d × max capacity) (`ProducingAgent.degradation_for`), so an upgrade's added max decays d × `increases`
+every later cycle, whatever the added units do. The program counts it twice, once in each place:
+
+- **In the window:** an upgrade made at tt takes d × `increases` × (τ − tt − 1) off working capacity's bound at τ
+  (the ceiling taken linear).
+- **Beyond it**, in one formula, per unit:
+
+  value of a unit of end capacity = u × λ × Σ_{j=1..ℓ} (γ (1 − d))^j;
+  charge per unit of added max = u × λ × Σ_{j=1..ℓ} γ^j X_j, with X_j = d j − (1 − (1 − d)^j); ℓ = ⌈1/d⌉.
+
+  **Why nothing is counted twice:** the value already gives every unit of end capacity, the upgrade's included, its own
+  geometric decay ((1 − d)^j). The charge counts only the decay the added *max* causes beyond that: after j cycles the
+  max-driven decay has taken d j per unit of added max, the geometric decay 1 − (1 − d)^j, and X_j is the difference.
+  A restoration adds no max and pays nothing. The charge is a price, not the gate's refusal: past the sustainable max an
+  upgrade is placed when the window's demand needs the capacity and the supply allows it (`tests/test_rb_teacher_invest.py`
+  (a) / (b) / (c)).
+
+### 3b. Valued end capacity is capped by the forecast's need (a change found by test (a))
+
+With the value and the charge both proportional to u, an upgrade's net worth at the window's end is u × (value − charge)
+× `increases` > 0 whenever u > 0, so an idle producer still upgraded near the window's end. The terminal value therefore
+counts end capacity only up to what the forecast's last cycle needs of the producer: its derived demand through the
+recipes (ADR-0067), times each product's capacity per unit, with every declarer's share counted whole (an upper bound)
+(`capacity_need`). Capacity no forecast demand will use is worth nothing at the window's end. A producer whose products
+reach no consumer product (an investment-only supplier) gets no terminal value.
+
+### 3c. Recorded deviation: the utilisation stand-in
+
+The domain records no worked capacity, so u is the mean over the last 14 cycles of the plan's own work at t over the
+producer's free capacity (1 before any), not "the producer's trailing utilisation" of ruling 42. Accepted by the
+superviser as a recorded deviation (the plan-to-play translation loses under 3%, EXP-0159 attempt 3); named in
+EXP-0162's record beside the terminal value.
+
 ## 4. The reported arm and its promotion (ruling 41)
 
 - **Arm `rb_teacher_invest`** (the forecast planner + §2–3) on T: the grid's 16 T-hard world-episodes and all of T,

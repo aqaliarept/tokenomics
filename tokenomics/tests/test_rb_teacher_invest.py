@@ -141,19 +141,20 @@ def test_the_read_needs_all_three_clauses() -> None:
     assert np.isfinite(gr.invest_read(rows(50.0, 100), grid, doc)["d"])
 
 
-def _hand_world(demand: int, restores: int):  # type: ignore[no-untyped-def]
-    """A final producer f (capacity = max = 10, degradation 20%, so it decays 2 per cycle; restoration `restores`,
-    upgrade +5, one product F of one capacity unit) and a supplier s of the investment product X; one open consumer
-    order of `demand` units. With `restores` 2 f is at its sustainable max (100 x 2 / 20 = 10)."""
+
+def _hand_world(demand: int, restores: int, cap: int = 10, mx: int = 10, sup: int = 100):  # type: ignore[no-untyped-def]
+    """A final producer f (current `cap`, max `mx`, degradation 20%: 2 per cycle; restoration `restores`, upgrade +5,
+    one product F of one capacity unit) and a supplier s of the investment product X (`sup` capacity, one unit per X);
+    one open consumer order of `demand` units. With `restores` 2 and max 10 f is at its sustainable max (100 x 2 / 20)."""
     from types import SimpleNamespace as N
 
-    f = N(capacities={"c": 10}, max_capacities={"c": 10}, degradation=20, degradation_for=lambda ct: 2,
+    f = N(capacities={"c": cap}, max_capacities={"c": mx}, degradation=20, degradation_for=lambda ct: 2,
           restoration=N(require="X", restores=restores, type="c", cost=1),
           upgrade=N(require="X", increases=5, type="c", cost=1), inventory_expansion=None, restoration_running=False,
           upgrade_running=False, inventory_expansion_running=False, inventory={}, inventory_limit=0, headroom=lambda: 0,
           produces={"F"}, sheets={"F": N(require={"c": 1}, inputs={})}, reserved_capacity=lambda: {},
           replenish_cost_per_unit=0)
-    s = N(capacities={"c": 100}, max_capacities={"c": 100}, degradation=10, degradation_for=lambda ct: 10,
+    s = N(capacities={"c": sup}, max_capacities={"c": sup}, degradation=10, degradation_for=lambda ct: 0,
           restoration=None, upgrade=None, inventory_expansion=None, restoration_running=False, upgrade_running=False,
           inventory_expansion_running=False, inventory={}, inventory_limit=0, headroom=lambda: 0, produces={"X"},
           sheets={"X": N(require={"c": 1}, inputs={})}, reserved_capacity=lambda: {}, replenish_cost_per_unit=0)
@@ -162,30 +163,45 @@ def _hand_world(demand: int, restores: int):  # type: ignore[no-untyped-def]
     return N(cycle_counter=1, order_ttl=2, producing_agents={"f": f, "s": s}, orders={"c1": o})
 
 
-def _upgrades(demand: int, restores: int) -> dict:
+def _planned(demand: int, restores: int, util: float, **kw: int) -> tuple[set, dict]:
     pytest.importorskip("scipy")
-    sysm = _hand_world(demand, restores)
+    sysm = _hand_world(demand, restores, **kw)
     pl = ti.build_plan_invest(sysm, 5, [], {("F", c): float(demand) for c in range(2, 7)}, 0.5, 0.9, None, None,
-                              ti.InvestSpec(budgets=None, util={"f": 1.0, "s": 1.0}, gamma=0.9))
+                              ti.InvestSpec(budgets=None, util={"f": util, "s": 1.0}, gamma=0.9))
     assert pl.status == "optimal"
-    return {k: v for k, v in list(pl.t_work.items()) + list(pl.later.items()) if ":upgrade:" in k[0]}
+    window = {k[0]: v for k, v in list(pl.t_work.items()) + list(pl.later.items()) if k[0].startswith("inv:f:")}
+    return pl.invest_now, window
 
 
-def test_no_upgrade_at_the_sustainable_max_and_one_where_restoration_covers_its_decay() -> None:
-    """The review of 03f51735: at its sustainable max a producer's upgrade adds decay one restoration per cycle cannot
-    cover, so it erodes working capacity for good: the program plans none, whatever the demand. Below it (restores 4:
-    spare 2 per cycle covers two upgrades' added decay of 1 each) and with demand above the max, it plans upgrades, at
-    most two (the third would erode)."""
-    assert _upgrades(10, 2) == {} and _upgrades(16, 2) == {}
-    ups = _upgrades(16, 4)
-    assert 1 <= len(ups) <= 2 and min(int(k[0].rsplit(":", 1)[1]) for k in ups) <= 2
+def test_a_the_added_decay_is_charged_when_capacity_idles() -> None:
+    """(a), the director's correction of the review: at its sustainable max with capacity idle in the window (demand 4
+    of 10, utilisation 0.4) no upgrade is placed (the terminal value counts no capacity the forecast does not need, and
+    the upgrade's added decay is charged)."""
+    _now, window = _planned(4, 2, 0.4)
+    assert not any(":upgrade:" in k for k in window)
 
 
-def test_erosion_price_and_the_spare_restoration() -> None:
-    sysm = _hand_world(10, 2)
+def test_b_only_one_order_can_be_supplied_and_the_restoration_is_placed() -> None:
+    """(b): the supplier holds one investment unit per cycle and current capacity is below max (6 of 10, restores 5 =
+    the upgrade's +5): the restoration is placed now, not the upgrade."""
+    now, _window = _planned(10, 5, 1.0, cap=6, sup=1)
+    assert ("f", "restoration") in now and ("f", "upgrade") not in now
+
+
+def test_c_demand_needs_the_capacity_and_both_are_placed_past_the_sustainable_max() -> None:
+    """(c): at its sustainable max with demand 16 for capacity 10 and the supplier free, the program places both
+    restorations and an upgrade in the window, past the sustainable max (the charge is a price, not the gate's refusal)."""
+    _now, window = _planned(16, 2, 1.0)
+    assert any(":restoration:" in k and v > 0.5 for k, v in window.items())
+    assert any(":upgrade:" in k and v > 0.5 for k, v in window.items())
+
+
+def test_the_upgrade_charge_and_the_capacity_need() -> None:
+    sysm = _hand_world(16, 2)
     c = ti.content_factors(sysm)
-    price, per_up, spare = ti.erosion_price(sysm, "f", "c", 0.9, c)
-    assert price == pytest.approx(1.0 * 0.9 / 0.1 ** 2) and per_up == pytest.approx(1.0) and spare == 0.0
-    price, per_up, spare = ti.erosion_price(_hand_world(10, 4), "f", "c", 0.9, c)
-    assert spare == pytest.approx(2.0)
-    assert ti.erosion_price(sysm, "s", "c", 0.9, c) == (0.0, 0.0, 0.0)  # no upgrade spec: nothing to price
+    d, g = 0.2, 0.9
+    want = sum(g ** j * (d * j - (1 - (1 - d) ** j)) for j in range(1, 6))  # ell = ceil(1 / 0.2) = 5, lambda = 1
+    assert ti.upgrade_charge(sysm, "f", "c", g, c) == pytest.approx(want)
+    assert ti.upgrade_charge(sysm, "f", "c", g, c) < ti.capacity_value(sysm, "f", "c", g, c)  # a price below the value
+    assert ti.capacity_need(sysm, "f", "c", {("F", 5): 7.0, ("F", 6): 16.0}) == pytest.approx(16.0)
+    assert ti.capacity_need(sysm, "s", "c", {("F", 6): 16.0}) == pytest.approx(0.0)  # X is no consumer content
