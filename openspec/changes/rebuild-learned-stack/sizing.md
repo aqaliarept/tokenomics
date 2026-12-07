@@ -49,7 +49,9 @@
 - **The accept check's first launch** (server 179409110, stopped at `worker_check`, DIAGNOSTICS 55): 0.403 vCPU-h →
   **stage 1** (the superviser; billed **29.187**). The clean ledger worker at 2221bc09 (6 files; the 9d8cab6a attempt
   was stopped in its pin step, no server): 0.288 vCPU-h → **stage 1** (billed **29.475**); the relaunch's guard
-  40 − 29.475 = **10.525**.
+  40 − 29.475 = **10.525**. That relaunch (server 179420406, 12159260) refused at `worker_check` (DIAGNOSTICS 57: a VM
+  commit between its pin and its setup): 0.424 vCPU-h → **stage 1** (billed **29.899**); the next relaunch's guard
+  40 − 29.899 = **10.101**.
 - **The teacher read (3.2)** → **stage 3** (rulings 39, 41): the ledger worker at c5d78e51 (`test_rb_teacher_read.py`)
   0.225 vCPU-h. Stage 3 billed before the read: EXP-0159 attempts 1 0.342, 2 3.405, ceiling-1 0.632, 3 3.372, 4 2.350;
   ledger workers 0.700 + 0.974 + 0.225 = **12.000** of its 45. The read launches on a ccx13 (`launch_read.sh`), its
