@@ -2712,3 +2712,29 @@ is removed: ADR-0074's opt-in `replenishBound: headroom` bounds an input ask by 
 joint rule), `max_replenish` staying the action's unit; the hand-written reference gains `k5_rf5x_nocap` (R = the
 largest of the capped and uncapped members); the planner drops `ask_cap` under the setting; EXP-0159 attempt 4 replays
 the grid, the funnel and `future` at H 5 under it, with the K check of C_buy's purchases (`eval/c_buy_keys.py`).
+
+## 55. The VM's ledger verdict differs from a clean worker's: untracked data under a path a test names
+
+**Problem in plain English.**
+- A run's worker refuses at `worker_check` ("ledger not complete at HEAD") although `prelaunch.sh` passed on the VM
+  for the same commit, or the reverse: the VM lists test files as affected that a worker plays as green.
+- The affected-test selector (`scripts/suite/suite.py`) takes a test file's inputs from the modules it imports and the
+  repository paths they name, and counts **untracked files** under those paths as inputs (`Repo.dirty`). On the VM such
+  paths hold untracked data a worker never has: records pulled into an EXP directory before they are committed, a run's
+  `local/` records (EXP-0158 attempt 5: 9.6 GB under `attempt-5/run/imit/local`, which `train/rb_accept_check.py`
+  names). A test file played on the VM is then recorded with a digest no clean checkout reproduces.
+- Seen 2026-12-07: the accept-head check's worker (179409110) stopped at `worker_check` on `test_rb_accept_check.py`,
+  0.403 vCPU-h, after that file had been played on the VM; earlier, attempt 4's untracked pulled rows made the VM list
+  five EXP-0159 test files as affected while a worker played one.
+
+**Check:** run `scripts/suite/suite.py affected --why <test>` on the VM and look for untracked paths in the list; or
+compare `suite.py check` in the working tree with the same command in a clean worktree of HEAD
+(`GIT_LFS_SKIP_SMUDGE=1 git worktree add --detach <dir under /srv/research/scratch> HEAD`, `SUITE_ROOT=<dir>`).
+
+**Outcome branches.**
+- **The clean worktree's verdict differs from the working tree's:** this entry. Since 2026-12-07 `prelaunch.sh` runs
+  its check in a clean detached worktree of HEAD (under `/srv/research/scratch`, removed on exit), so the gate before a
+  worker sees what the worker sees (test: `scripts/suite/tests/test_suite_selector.py`). Until the selector counts only
+  git-tracked content (the fix rides with the next due `full`), a test file whose inputs include untracked data is
+  played on a clean worker, never on the VM.
+- **Both verdicts agree:** the files are affected for a tracked change; play them as usual.

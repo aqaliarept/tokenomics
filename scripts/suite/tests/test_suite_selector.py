@@ -377,3 +377,24 @@ def test_the_ledger_merge_keeps_what_is_green_here(tree: Path) -> None:
     merged = S.merge_ledger(r, other, now)
     assert merged["files"][a]["digest"] == now[a][0]  # kept: the other's digest is not the present one
     assert merged["files"][b]["passed"] == 7  # taken: present digest, later date
+
+
+def test_prelaunch_checks_a_clean_worktree_so_untracked_data_does_not_change_its_verdict(tree: Path,
+                                                                                        tmp_path_factory: pytest.TempPathFactory
+                                                                                        ) -> None:
+    """DIAGNOSTICS 55 (the director, 2026-12-07): an untracked file under a path a test names changes the working
+    tree's digests but not a clean checkout's; `prelaunch.sh` checks a clean detached worktree of HEAD, as a worker
+    does, so its verdict is the worker's. A tracked edit is still refused."""
+    script = Path(__file__).resolve().parents[1] / "prelaunch.sh"
+    scratch = tmp_path_factory.mktemp("scratch")
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tree), "SUITE_ROOT": str(tree), "SUITE_PYTHON": sys.executable,
+           "SUITE_SCRATCH": str(scratch)}
+    green_all(tree)
+    (tree / "experiments/EXP-0002-y/untracked.bin").write_text("data a worker never sees\n")
+    assert "test_dir" in affected(tree)  # the working tree's view: the untracked file moved test_dir's digest
+    out = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    assert "a clean worktree" in out.stdout and not list(scratch.iterdir())  # removed on exit
+    edit(tree, "tokenomics/tokenomics/b.py", "import tokenomics.c\nX = 2\n", commit=False)
+    out = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
+    assert out.returncode == 2 and "differs from HEAD" in out.stderr
