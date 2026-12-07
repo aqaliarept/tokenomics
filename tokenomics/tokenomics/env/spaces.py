@@ -191,6 +191,8 @@ class EnvSpec:
     ordering_decode: str = LOGITS_V1
     # The replenishment bound (ADR-0074): `max_replenish` (today) or `headroom`; from the configuration.
     replenish_bound: str = "max_replenish"
+    # The accept turn's slot counts (ruling 41): None = the domain's K_BID / K_RES / K_PEND; from the configuration.
+    accept_slots: tuple[int, int, int] | None = None
 
     @property
     def num_producers(self) -> int:
@@ -390,7 +392,7 @@ class EnvSpec:
 # silently moved every fingerprint (EXP-0006B pins 548120bd72921234); omitting it restores the
 # pre-M1 values.
 _OMIT_WHEN_UNSET = ("shocks", "demand_drift", "demand_pattern", "order_ttl", "fund_rule", "fund_mechanism",
-                    "partial_delivery", "replenish_bound")
+                    "partial_delivery", "replenish_bound", "accept_slots")
 _OMIT_CONSUMER_WHEN_EMPTY = ("schedule",)
 
 
@@ -563,4 +565,5 @@ def build_spec(
         producer_obs_version=producer_obs_version,
         ordering_decode=ordering_decode,
         replenish_bound=config.replenish_bound or "max_replenish",
+        accept_slots=config.accept_slots,
     )

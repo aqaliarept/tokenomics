@@ -32,7 +32,21 @@ BID_DIM = 8 + len(ORDER_KINDS)  # present, price, quantity, capacity, remaining 
 #                                 input cover, fits alone, order kind
 CLAIM_DIM = 6 + len(ORDER_KINDS)  # present, price, quantity, capacity, cycles waited, inputs, kind
 ACC_GLOBAL_DIM = 5  # capacity, max capacity, new-work budget, inventory units, inbound units
-ACCEPT_ACTION_DIM = 2 * K_BID + K_RES + K_PEND
+ACCEPT_ACTION_DIM = 2 * K_BID + K_RES + K_PEND  # the default slots' action (unset `accept_slots`)
+DEFAULT_SLOTS = (K_BID, K_RES, K_PEND)
+Slots = tuple[int, int, int]
+
+
+def accept_slots(spec: EnvSpec) -> Slots:
+    """The accept turn's slot counts (bids, reservations, pending): the world's `accept_slots` (rebuild ruling 41) or
+    the domain's K_BID / K_RES / K_PEND. A list that fits the default slots decodes the same under larger ones."""
+    s = getattr(spec, "accept_slots", None)
+    return DEFAULT_SLOTS if s is None else (int(s[0]), int(s[1]), int(s[2]))
+
+
+def accept_action_dim(slots: Slots = DEFAULT_SLOTS) -> int:
+    kb, kr, kp = slots
+    return 2 * kb + kr + kp
 
 
 def fund_slots(spec: EnvSpec) -> int:
@@ -50,12 +64,13 @@ def fund_action_space(spec: EnvSpec) -> spaces.Box:
 
 
 def accept_obs_space(spec: EnvSpec) -> spaces.Box:
-    n = K_BID * BID_DIM + (K_RES + K_PEND) * CLAIM_DIM + ACC_GLOBAL_DIM
+    kb, kr, kp = accept_slots(spec)
+    n = kb * BID_DIM + (kr + kp) * CLAIM_DIM + ACC_GLOBAL_DIM
     return spaces.Box(-np.inf, np.inf, (n,), np.float32)
 
 
 def accept_action_space(spec: EnvSpec) -> spaces.Box:
-    return spaces.Box(-B, B, (ACCEPT_ACTION_DIM,), np.float32)
+    return spaces.Box(-B, B, (accept_action_dim(accept_slots(spec)),), np.float32)
 
 
 # --- the fund turn ---
@@ -128,8 +143,9 @@ def _cover(p: ProducingAgent, bid: Bid) -> float:
 
 def encode_accept(spec: EnvSpec, p: ProducingAgent, lists: TurnLists) -> np.ndarray:
     budget = p._new_work_budget(lists)
-    bids = np.zeros((K_BID, BID_DIM), np.float32)
-    for i, b in enumerate(lists.bids[:K_BID]):
+    kb, kr, kp = accept_slots(spec)
+    bids = np.zeros((kb, BID_DIM), np.float32)
+    for i, b in enumerate(lists.bids[:kb]):
         life = -1.0 if b.remaining_ttl is None else float(b.remaining_ttl)
         bids[i] = [1.0, b.capacity_unit_price() / spec.price_ref, b.quantity / spec.inv_ref,
                    b.total_capacity() / spec.cap_ref, life, float(b.is_composite()), _cover(p, b),
@@ -147,17 +163,23 @@ def encode_accept(spec: EnvSpec, p: ProducingAgent, lists: TurnLists) -> np.ndar
                      sum(p.max_capacities.values()) / spec.cap_ref,
                      sum(budget.values()) / spec.cap_ref, p.inventory_units() / spec.inv_ref,
                      p.outstanding_inbound_units() / spec.inv_ref], np.float32)
-    return np.concatenate([bids.reshape(-1), claims(lists.reservations, K_RES).reshape(-1),
-                           claims(lists.pending, K_PEND).reshape(-1), glob])
+    return np.concatenate([bids.reshape(-1), claims(lists.reservations, kr).reshape(-1),
+                           claims(lists.pending, kp).reshape(-1), glob])
 
 
-def decode_accept(action: np.ndarray, lists: TurnLists) -> tuple[TurnDecision, int]:
+def decode_accept(action: np.ndarray, lists: TurnLists,
+                  slots: Slots = DEFAULT_SLOTS) -> tuple[TurnDecision, int]:
     """(the decision, how many bids / claims fell beyond the slots). Bids beyond K_BID are
     declined (ADR-0061 D4). Reservations beyond K_RES keep today's carried-first rule (ADR-0062
     §5): in default order, just below the lowest listed reservation and above every bid and pending
     claim (so the default decision stays exact, also at re-validation, where today drops the
-    cheapest first). Pending claims beyond K_PEND run last, in default order."""
+    cheapest first). Pending claims beyond K_PEND run last, in default order. `slots` = the env's counts (ruling 41;
+    K_BID / K_RES / K_PEND below name them); an action of another width is refused."""
+    K_BID, K_RES, K_PEND = slots
     a = np.asarray(action, dtype=np.float64).reshape(-1)
+    if a.size != accept_action_dim(slots):
+        raise ValueError(f"accept action of width {a.size}, the slots {slots} need {accept_action_dim(slots)} "
+                         "(an action encoded for other accept slots)")
     acc, bp = a[:K_BID], a[K_BID:2 * K_BID]
     rp, pp = a[2 * K_BID:2 * K_BID + K_RES], a[2 * K_BID + K_RES:]
     nb = len(lists.bids)
@@ -185,9 +207,10 @@ def decode_accept(action: np.ndarray, lists: TurnLists) -> tuple[TurnDecision, i
                         pri(pp, len(lists.pending), K_PEND)), beyond
 
 
-def encode_accept_action(d: TurnDecision) -> np.ndarray:
-    """A decision as the accept turn's action (slots beyond K dropped; unused slots -B)."""
-    out = np.full(ACCEPT_ACTION_DIM, -B, np.float32)
+def encode_accept_action(d: TurnDecision, slots: Slots = DEFAULT_SLOTS) -> np.ndarray:
+    """A decision as the accept turn's action (slots beyond K dropped; unused slots -B); `slots` as `decode_accept`."""
+    K_BID, K_RES, K_PEND = slots
+    out = np.full(accept_action_dim(slots), -B, np.float32)
     for i, (ok, pr) in enumerate(zip(d.accept[:K_BID], d.bid_priority[:K_BID])):
         out[i] = 1.0 if ok else -1.0
         out[K_BID + i] = pr
@@ -201,4 +224,4 @@ def encode_accept_action(d: TurnDecision) -> np.ndarray:
 def default_accept_policy(env: "TokenomicsAECEnv", agent: str) -> np.ndarray:
     """Today's auction and claim order as an accept-turn action (ADR-0062)."""
     p = env.system.producing_agents[env._role[agent][1]]
-    return encode_accept_action(p.default_turn_decision())
+    return encode_accept_action(p.default_turn_decision(), accept_slots(env.spec_))

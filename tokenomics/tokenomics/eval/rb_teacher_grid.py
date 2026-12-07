@@ -238,6 +238,8 @@ class LimitProbe:
     def __init__(self) -> None:
         self.cut = 0
         self.max_bids = 0
+        self.max_res = 0  # ruling 41: the largest carried-reservation and pending-claim lists at an accept turn
+        self.max_pend = 0
         self.made: dict[str, int] = {}
         self._sys: Any = None
         self._inner: Any = None
@@ -277,7 +279,10 @@ class LimitProbe:
     def accept(self, policy: Any) -> Any:
         def a(env: Any, agent: str) -> Any:
             pid = env._role[agent][1]
-            self.max_bids = max(self.max_bids, len(env.system.producing_agents[pid].bids))
+            lists = env.system.producing_agents[pid].turn_lists()
+            self.max_bids = max(self.max_bids, len(lists.bids))
+            self.max_res = max(self.max_res, len(lists.reservations))
+            self.max_pend = max(self.max_pend, len(lists.pending))
             return policy(env, agent)
         return a
 
@@ -308,6 +313,7 @@ class LimitProbe:
         small = sorted(pid for pid, m in self.max0.items() if m <= self.SMALL)
         made = sum(self.made.values())
         return {"headroom_cut_units": int(self.cut), "max_bid_list": int(self.max_bids),
+                "max_reservation_list": int(self.max_res), "max_pending_list": int(self.max_pend),
                 "turn_beyond_k": int(getattr(env, "turn_beyond_k", 0) or 0),
                 "near_sustainable_max": {"producers": len(near), "of": len(sys_.producing_agents)},
                 "small_at_reset": {"producers": len(small), "units_made_share":

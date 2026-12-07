@@ -491,9 +491,9 @@ class TokenomicsAECEnv(AECEnv):
             if agent == self._last_before_ordering:
                 self.system.start_ordering()
         elif role == "acc":
-            from .producer_turns import decode_accept
+            from .producer_turns import accept_slots, decode_accept
             decision, beyond = decode_accept(np.asarray(action),
-                                             self.system.producer_turn_lists(did))
+                                             self.system.producer_turn_lists(did), accept_slots(self.spec_))
             self.turn_beyond_k += beyond
             self.system.set_producer_turn(did, decision)
         else:

@@ -38,6 +38,10 @@ PARTIAL_DELIVERY_RULES = ("by_part",)
 # configured `max_replenish` stays the unit of the action's scale in both.
 DEFAULT_REPLENISH_BOUND = "max_replenish"
 REPLENISH_BOUNDS = ("max_replenish", "headroom")
+# The accept turn's slot counts (ADR-0062; rebuild ruling 41, add-sized-investments D12 as the form): bids, carried
+# reservations, pending claims. Unset = the domain's K_BID / K_RES / K_PEND (64 / 48 / 48), today's action; set, larger
+# counts only (a list that fits the default slots decodes the same). An action-encoding setting, not a world rule.
+DEFAULT_ACCEPT_SLOTS = (64, 48, 48)
 
 @dataclass(frozen=True)
 class ProcessSheet:
@@ -277,6 +281,9 @@ class Configuration:
     # Replenishment bound of a producing action (ADR-0074). None = `max_replenish`, today's encoding (omitted from digests
     # when unset; an explicit default is normalised to None by the loader); validated by `validate_replenish_bound`.
     replenish_bound: str | None = None
+    # Accept-turn slot counts (bids, reservations, pending; ruling 41). None = 64 / 48 / 48 (omitted from digests when
+    # unset; an explicit default is normalised to None by the loader); validated by `validate_accept_slots`.
+    accept_slots: tuple[int, int, int] | None = None
 
     def __post_init__(self) -> None:
         if self.order_ttl == DEFAULT_ORDER_TTL:
@@ -551,12 +558,22 @@ def load_config(path: str | Path) -> Configuration:
         partial_delivery=data.get("partialDelivery"),
         # optional top-level `replenishBound` (ADR-0074); absent or `max_replenish` -> today's encoding.
         replenish_bound=None if data.get("replenishBound") == DEFAULT_REPLENISH_BOUND else data.get("replenishBound"),
+        # optional top-level `acceptSlots` [bids, reservations, pending] (ruling 41); absent or the default -> unset.
+        accept_slots=_accept_slots(data.get("acceptSlots")),
     )
     cfg.validate()
     validate_fund_mechanism(cfg)
     validate_partial_delivery(cfg)
     validate_replenish_bound(cfg)
+    validate_accept_slots(cfg)
     return cfg
+
+
+def _accept_slots(raw: object) -> tuple[int, int, int] | None:
+    if raw is None:
+        return None
+    t = tuple(int(x) for x in raw)  # type: ignore[union-attr]
+    return None if t == DEFAULT_ACCEPT_SLOTS else t  # type: ignore[return-value]
 
 
 def validate_fund_mechanism(cfg: Configuration) -> None:
@@ -585,3 +602,18 @@ def validate_replenish_bound(cfg: Configuration) -> None:
     b = cfg.replenish_bound
     if b is not None and b not in REPLENISH_BOUNDS[1:]:
         raise ValueError(f"replenish bound must be one of {REPLENISH_BOUNDS} (the default stored unset), got {b!r}")
+
+
+def validate_accept_slots(cfg: Configuration) -> None:
+    """Ruling 41: three counts (bids, reservations, pending), each at least the default (64 / 48 / 48), so a list that
+    fits today's slots decodes the same; the default itself is stored unset so every digest holds. Kept out of
+    `Configuration.validate`, whose source pre-registration v33 hashes."""
+    s = cfg.accept_slots
+    if s is None:
+        return
+    if len(s) != 3 or any(not isinstance(x, int) for x in s):
+        raise ValueError(f"accept slots must be three integers (bids, reservations, pending), got {s!r}")
+    if s == DEFAULT_ACCEPT_SLOTS:
+        raise ValueError("accept slots equal to the default are stored unset (None)")
+    if any(x < d for x, d in zip(s, DEFAULT_ACCEPT_SLOTS)):
+        raise ValueError(f"accept slots must be at least {DEFAULT_ACCEPT_SLOTS}, got {s!r}")

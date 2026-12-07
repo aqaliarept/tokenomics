@@ -64,7 +64,8 @@ def config_to_dict(cfg: Configuration) -> dict:
     } | ({"shocks": shock_model_to_dict(cfg.shocks)} if cfg.shocks is not None else {}) \
       | ({"demandDrift": {"j": cfg.demand_drift.j}} if cfg.demand_drift is not None else {}) \
       | ({"demandPattern": asdict(cfg.demand_pattern)} if cfg.demand_pattern is not None else {}) \
-      | ({"replenishBound": cfg.replenish_bound} if cfg.replenish_bound is not None else {})  # ADR-0074
+      | ({"replenishBound": cfg.replenish_bound} if cfg.replenish_bound is not None else {}) \
+      | ({"acceptSlots": list(cfg.accept_slots)} if cfg.accept_slots is not None else {})  # ruling 41
 
 
 def _consumer_to_dict(c: ConsumerConfig) -> dict:

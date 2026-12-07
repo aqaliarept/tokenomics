@@ -317,7 +317,7 @@ def _jsonable(o: object) -> object:
 # optional field joins this tuple. `shocks` / `demand_drift` predate the pins and stay hashed
 # as null (task 4.4 review; tests/test_world_space.py pins EXP-0050's hashes).
 DIGEST_OMIT_WHEN_UNSET = ("demand_pattern", "order_ttl", "fund_rule", "fund_mechanism", "partial_delivery",
-                          "replenish_bound")  # ADR-0074
+                          "replenish_bound", "accept_slots")  # ADR-0074; ruling 41
 
 
 def config_digest(cfg: object) -> str:
