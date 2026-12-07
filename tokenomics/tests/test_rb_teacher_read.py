@@ -205,7 +205,7 @@ def test_tiny_dry_run_is_valid_and_recomputes(tmp_path: Path) -> None:
     assert tr.main(["--mode", "run", "--dry-run", "--worlds", "12:1", "--horizon", "12", "--workers", "1",
                     "--out-dir", str(out)]) == 0
     rows = [json.loads(x) for x in (out / "rows.jsonl").read_text().splitlines()]
-    assert sorted(r["arm"] for r in rows) == sorted([*tr.ARMS, *(f"ref:{m}" for m in M12)])
+    assert sorted(r["arm"] for r in rows) == sorted([*tr.ARMS, tr.TWIN, *(f"ref:{m}" for m in M12)])
     # the teacher's env (rb_imitation.make_env) and the gate's `_play` env give the same digests
     assert len({(r["demand_digest"], r["shock_digest"]) for r in rows}) == 1
     d = json.loads((out / "reading.json").read_text())
@@ -213,3 +213,27 @@ def test_tiny_dry_run_is_valid_and_recomputes(tmp_path: Path) -> None:
     assert d["reading"] == tr.UNDEFINED  # one world in one cell
     assert json.loads((out / "run.exit").read_text())["exit_code"] == 0
     assert tr.main(["--mode", "recompute", "--out-dir", str(out)]) == 0
+
+
+def test_the_twin_must_equal_the_probed_deciding_row() -> None:
+    """The deciding arm is played once more without any probe on the first world-episode of each (size, cell); a twin
+    that differs from its probed row (units, death, digests, the gate row) makes the read invalid."""
+    rows, plan, ceiling = synth([100.0, 110.0], PANEL_OK)
+    pr = next(r for r in rows if r["arm"] == "rb_teacher" and r["world"] == "v-0")
+    twin = {k: pr[k] for k in ("part", "size", "world", "episode", "regime", "family", "units", "dead",
+                               "demand_digest", "shock_digest", "gate_row", "seconds")} | {
+        "job_id": f"{tr.TWIN}|v-0|1000", "kind": "twin", "arm": tr.TWIN}
+    keys = ("job_id", "kind", "arm", "part", "size", "world", "episode", "regime", "family")
+    plan2 = plan + [{k: twin[k] for k in keys}]
+    d = tr.reading(rows + [twin], plan2, ceiling, {}, tr.HORIZON)
+    assert d["status"] == "valid" and d["twin"] == {"rows": 1, "differences": []}
+    d = tr.reading(rows + [twin | {"units": twin["units"] + 1}], plan2, ceiling, {}, tr.HORIZON)
+    assert d["status"] == "invalid" and any("twin" in x and "units" in x for x in d["invalid"])
+    # one twin per (size, cell) in the job plan
+    s = [{"part": "V", "size": 12, "world": f"v-{i}", "episode": i, "regime": "calm", "family": "ws_loaded",
+          "entry": {}, "members": []} for i in range(3)] + \
+        [{"part": "panel", "size": 12, "world": "p-0", "episode": 9, "regime": "shocked", "family": "ws_loaded",
+          "entry": {}, "members": []}]
+    js = tr.jobs_for(s, 12, "forecast|mean|8|0.5")
+    assert [j["world"] for j in js if j["kind"] == "twin"] == ["v-0", "p-0"]
+    assert all(tr.class_of(j) == f"12/{j['part']}/rb_teacher" for j in js if j["kind"] == "twin")

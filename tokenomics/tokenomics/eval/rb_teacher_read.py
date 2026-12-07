@@ -238,9 +238,15 @@ def make_teacher(arm: str, combo: str) -> Any:
                    gamma=GAMMA)
 
 
+TWIN = "twin:" + DECIDING  # the deciding arm played without any probe, one world-episode per cell
+
+
 def jobs_for(s: Sequence[Mapping[str, Any]], horizon: int, combo: str, arms: Sequence[str] = ARMS) -> list[dict]:
-    """Per world-episode one job per teacher arm and one per reference member (members are always played)."""
+    """Per world-episode one job per teacher arm and one per reference member (members are always played); and, on
+    the first world-episode of each (size, cell), the deciding arm once more without any probe (the twin: its row
+    must equal the probed row, so the probes change no play)."""
     out = []
+    twinned: set[tuple[int, str]] = set()
     for x in s:
         meta = {k: x[k] for k in ("part", "size", "world", "episode", "regime", "family")} | {
             "replicate": REPLICATE, "horizon": horizon}
@@ -250,12 +256,17 @@ def jobs_for(s: Sequence[Mapping[str, Any]], horizon: int, combo: str, arms: Seq
         for mj in x["members"]:
             out.append(meta | {"job_id": f"ref:{mj['subject']}|{x['world']}|{x['episode']}", "kind": "member",
                                "arm": f"ref:{mj['subject']}", "member": mj})
+        cell = (int(x["size"]), cell_of(x["part"], x["regime"]))
+        if DECIDING in arms and cell not in twinned:
+            twinned.add(cell)
+            out.append(meta | {"job_id": f"{TWIN}|{x['world']}|{x['episode']}", "kind": "twin", "arm": TWIN,
+                               "entry": x["entry"], "combo": combo})
     return out
 
 
 def class_of(job: Mapping[str, Any]) -> str:
     """A job's price class: size, part and arm (notes/3.2.md §5: one timed world-episode per (size, part))."""
-    return f"{job['size']}/{job['part']}/{job['arm']}"
+    return f"{job['size']}/{job['part']}/{DECIDING if job['arm'] == TWIN else job['arm']}"  # a twin costs its arm
 
 
 def plan_doc(js: Sequence[Mapping[str, Any]]) -> list[dict]:
@@ -429,10 +440,38 @@ def _play_teacher(job: Mapping[str, Any]) -> dict[str, Any]:
     return row
 
 
+def _play_twin(job: Mapping[str, Any]) -> dict[str, Any]:
+    """The deciding arm on the teacher's env with no probe attached (neither `Probe` nor `CapacityProbe`)."""
+    from ..env.producer_turns import default_fund_policy
+    from ..train import rb_imitation as ri
+    from .gate import row_from_stats, row_to_dict, with_order_counts
+    from .gate_cli import pin_blas
+    from .runner import run_episode
+
+    pin_blas()
+    env = ri.make_env(ri._entry(job), int(job["episode"]), REPLICATE, int(job["horizon"]))
+    teacher = make_teacher(DECIDING, job["combo"])
+    t0 = time.perf_counter()
+    run_episode(env, teacher.producing, teacher.ordering, seed=int(job["episode"]), action_seed=None,
+                fund_policy=default_fund_policy, accept_policy=teacher.accept)
+    st = env.episode_stats
+    u = st["consumer_fulfilled_units"]
+    gr = row_to_dict(with_order_counts(row_from_stats(job["world"], job["size"], job["regime"], job["episode"],
+                                                      DECIDING, REPLICATE, st), st))
+    return {k: job[k] for k in ("job_id", "kind", "arm", "part", "size", "world", "episode", "regime", "family")} | {
+        "units": float(sum(u.values()) if isinstance(u, dict) else u), "dead": bool(st["dead"]),
+        "demand_digest": st.get("demand_digest"), "shock_digest": st.get("shock_digest"), "gate_row": gr,
+        "seconds": round(time.perf_counter() - t0, 3)}
+
+
+TWIN_FIELDS = ("units", "dead", "demand_digest", "shock_digest", "gate_row")
+
+
 def play(job: dict) -> dict[str, Any]:
-    """One job's row (a teacher arm or a reference member); a timing job also carries its measures."""
+    """One job's row (a teacher arm, a reference member or the twin); a timing job also carries its measures."""
     meter = pcr._Meter() if job.get("measure") else None
-    row = _play_teacher(job) if job["kind"] == "teacher" else _play_member(job)
+    row = (_play_teacher(job) if job["kind"] == "teacher" else _play_twin(job) if job["kind"] == "twin"
+           else _play_member(job))
     if meter is not None:
         row["measure"] = meter.done()
     return row
@@ -651,8 +690,20 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
     if doubled:
         invalid.append(f"{doubled} doubled rows")
     by_we: dict[str, dict[str, Mapping[str, Any]]] = {}
+    twins: dict[str, Mapping[str, Any]] = {}
     for r in seen.values():
+        if r["arm"] == TWIN:
+            twins[f"{r['world']}|{r['episode']}"] = r
+            continue
         by_we.setdefault(f"{r['world']}|{r['episode']}", {})[r["arm"]] = r
+    twin_check = {"rows": len(twins), "differences": []}
+    for key, tw in sorted(twins.items()):  # the probes change no play: the twin equals the probed deciding row
+        pr = by_we.get(key, {}).get(DECIDING)
+        diff = ["missing probed row"] if pr is None else [
+            f for f in TWIN_FIELDS if (tw[f] if f != "gate_row" else {k: v for k, v in tw[f].items() if k != "subject"})
+            != (pr[f] if f != "gate_row" else {k: v for k, v in pr[f].items() if k != "subject"})]
+        if diff:
+            twin_check["differences"].append(f"{key} twin: {diff}")
     check_neutral = horizon == HORIZON
     neutral = {"checked": check_neutral, "rows": 0, "differences": []}
     if not check_neutral:  # EXP-0156's bounds and EXP-0154's baseline describe horizon 100: neither is read
@@ -690,9 +741,9 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
             invalid.append(f"{key}: the member that sets R ({rm}) has no ceiling bounds")
         we_info[key] = {"R": float(best["units"]), "r_member": rm, "r_dead": bool(best["dead"]), "bounds": bounds,
                         "members": members, "arms": {a: r for a, r in arms.items() if not a.startswith("ref:")}}
-    invalid += neutral["differences"]
+    invalid += neutral["differences"] + twin_check["differences"]
     doc: dict[str, Any] = {"format": FORMAT, "status": "invalid" if invalid else "valid", "invalid": invalid,
-                           "neutrality": neutral, "unplanned_rows": sum(r["job_id"] not in planned for r in rows)}
+                           "neutrality": neutral, "twin": twin_check, "unplanned_rows": sum(r["job_id"] not in planned for r in rows)}
     if invalid:
         return doc
     arm_list = [a for a in ARMS if any(j["arm"] == a for j in plan)]
