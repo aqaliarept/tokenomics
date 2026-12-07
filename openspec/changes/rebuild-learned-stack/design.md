@@ -1136,3 +1136,50 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       - **Records** (the implementer, with EXP-0161's `RESULT.md` and index row): the audit's A1 line in
         `docs/world-assumptions.md` gains the measured cost of passing the sustainable max without restoring
         more; DIAGNOSTICS 59 (the slots at 42) takes the counts and the three-world caveat.
+
+48. **Stage B: a max the producer cannot hold by restoration is not a matter of price; two arms measure it, and the
+    ceiling's investment room is re-read** (2026-12-07).
+    - **What the stage-B review found** (the superviser, 80b06f4a and after): degradation is ceil(d × max), a
+      restoration returns a fixed `restores`, one order at a time. Past the sustainable max (ceil(d × max) >
+      `restores`) every upgrade adds a decay of d × `increases` per cycle that restoration never returns, so
+      working capacity gains `increases` now and loses it again within about 1 / d cycles, and goes on losing.
+    - **Correction of ruling 43 and of the director's test (c).** `C_all` upgrades in almost every producer-cycle
+      in all three thirds of the episode (the stage-B note's table: 335 to 395 per third of about 396
+      producer-cycles) and ends with max capacity at 4.7 to 9.9 times R's and **working capacity at 11 to 20% of
+      its max** (R: 60 to 91%). Its gain is not an upgrade near the episode's end: it is upgrading faster than the
+      debt comes due, for 100 cycles. That economy cannot hold its working capacity by restoration after the
+      episode. So ruling 43's "5 to 16% of room for a stack that keeps its capacity" is established only for
+      capacity kept **at cycle 100**; the working-capacity guard (ruling 35) does not see the debt. Test (c)
+      cited `C_all` as evidence that an upgrade past the sustainable max is sound; it is sound inside a finite
+      episode only.
+    - **Why no price settles it.** Three charges were built in one evening and gave three answers in the same
+      hand case (the plain stream cut at the life: neutral; a lasting erosion at γ / (1 − γ)² against the
+      path-form value: never upgrade; the excess over the geometric decay: upgrade). With γ = 0.9 a consistent
+      price lets the debt pay at any rate under about 11% per cycle (the worlds' nominal rates are 3 to 7%),
+      because 20 cycles ahead weighs 0.12. Whether a stack may build what it cannot hold is a question about
+      what the gate measures, the user's; the teacher does not answer it with a discount factor.
+    - **Rulings for stage B's read (EXP-0162):**
+      - **the arms `invest:util` (all of T, the one `invest_read` reads) and `invest:path` (T-hard) place no
+        upgrade whose completion would take ceil(d × max) past `restores`** (the domain's own arithmetic, open
+        upgrade orders counted; the plan carries it as a row, the action as a check). A hard row, no charge
+        beyond the window. This is the steady-state condition of the domain, the same one rf5's refusal tests;
+        what the plan still decides is which upgrades below it, every restoration and every expansion. For
+        these arms the read's count of upgrades applied past the sustainable max must be 0, else the arm's
+        rows are invalid;
+      - **a third arm on T-hard, `invest:debt`:** `invest:util` without that row and without any charge beyond
+        the window. Test (c) is its test; tests (a) and (b) are the other arms'. It is reported, never
+        promoted by this read;
+      - kept from the review: the upgrade's added decay inside the window, the fix of the one-open-order row
+        (an order is open until it is made), and the cap of the valued end capacity at what the forecast's
+        last cycle needs of the producer (the note's 3b), in all three arms and named in the record;
+      - **every row of every arm, R's members and the present teacher included, carries** the summed working
+        capacity and max at the end, the summed excess decay per cycle Σ max(0, ceil(d × max) − `restores`),
+        and the **working capacity projected 20 cycles past the end under restoration alone** (closed form per
+        producer: min(max, max(0, K + 20 × (`restores` − ceil(d × max))))), with its ratio to R's member's;
+      - **on the same worker, `C_all` on the seven worlds with max capacity bounded by the sustainable max**
+        (per producer; the terminal row of ruling 42 kept): how much of the 5.1 to 16.0% is left. One world
+        locally first, as a check that the bound is feasible.
+    - **After the rows** the director puts to the user, with these numbers: whether units gained through
+      capacity that restoration cannot hold count, and if not, which statistic the gate's run-down guard adds
+      (the projection above is the candidate). `invest:util` is promoted, or not, by `invest_read` as pinned;
+      `invest:debt` becomes a candidate only on the user's answer.
