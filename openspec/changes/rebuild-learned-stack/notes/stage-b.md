@@ -64,7 +64,7 @@ Per producer m, kind k ∈ {restoration, upgrade, inventory expansion} and windo
   input asks).
 
 
-**The budget row is dropped (2026-12-07, the superviser's option (a), before any run).** It capped what a producer may
+**The budget row is dropped (2026-12-07, rebuild ruling 49, 754ff4d5: the superviser's option (a), before any run; ruling 42's row withdrawn; the same error as the planner cap behind EXP-0144's stop: a budget prices asks, it does not cap them, ADR-0066 / ADR-0068).** It capped what a producer may
 ask at its budget (Σ investment costs + unit cost × asks ≤ budget). The domain has no such cap: under `spend_cutoff` a
 producer's budget is spread over whatever it asks in proportion to the funding targets (ADR-0066), so an ask past the
 budget is placed and funded proportionally, only bidding at a lower price; the present teacher's program has no budget
