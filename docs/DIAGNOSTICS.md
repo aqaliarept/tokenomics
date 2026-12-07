@@ -2648,7 +2648,17 @@ member beside the units difference.
   whole orderer flat at 1.37 to epoch 5, then 11 → 46,000 with gates 0.06 → 1,070; checkpoint logits −5 × 10²⁶ (split)
   and 9 × 10¹¹ (whole); small store normal (orderer 1.22 → 0.35 in 144 steps).
 
+- **The per-step check that decides** (EXP-0158's `fit_trace.py`): replay the fit exactly with a per-step record
+  (loss per head, gradient norm per parameter group before the clip, the largest logit, non-finite values and jumps
+  with their batches' sample ids), as run and with one change each (the exploding network under its own clip; a lower
+  learning rate). EXP-0158: gradual growth, no single batch; the logits' spread within a slot is 2 × 10⁻⁷ of their size
+  (a common offset at float32's resolution); its own clip still diverges; lr 1e-3 does not.
+
 **Outcome branches.**
+- **The logits grow together (a common offset), gradually, and a lower learning rate stops it:** the loss is blind to
+  the offset (a softmax is shift-invariant) and float32 eventually rounds the options' differences away. Centre or
+  bound the logits, or slow the drift; a separate clip alone does not help (EXP-0158).
+- **One batch makes the jump:** a degenerate sample or mask; inspect the batch's sample ids.
 - **One head explodes and the others freeze or follow:** separate the heads' updates (an optimiser and clip per
   network or per head) and bound the exploding head (logits bounded, weight decay, a lower learning rate, label
   smoothing on near-one-hot labels); refit. The reading of the diverged fit is not a reading on imitation.

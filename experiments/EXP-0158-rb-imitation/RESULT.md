@@ -49,6 +49,33 @@ students' orderer losses grew without bound and, through the shared optimiser, f
     held-out losses; the split heads then freeze from epoch 3, the whole heads diverge from epoch 6–7.
   - The leftover `models_rb_imit_whole.pt.tmp` was byte-equal to the final checkpoint (an atomic write's temporary
     file pulled before its rename); deleted, not committed.
+- **The mechanism, confirmed (ruling 32's per-step check, `artifacts/fit-trace-1/`; ccx13 179336407 at ab743313,
+  1.180 vCPU-h, stage 1 now 17.17 of 32).** `notes/1.3-scripts/fit_trace.py` replays the fit exactly (its epoch means
+  equal attempt 4's curve to the third digit: split 0.155 / 0.0106 / 0.785 / 0.612 / 0.0873, then orderer 1.63e8;
+  whole epochs 1–8 likewise) with a per-step record.
+  - **Gradual, not one batch.** Split: the largest |orderer logit| per 1,000 steps grows 390 → 830 → 2,200 → 3,000 →
+    6,700 → … → 20,000 → 98,000 → 6.6e14 → 1.8e17; the loss stays at 0.6–1.0 while the logits are already 10³–10⁴ and
+    passes 10 only at epoch 2 step 4,108; no non-finite value, one orderer jump flag, after the blow-up. Whole: the
+    logits reach 3 × 10⁵ in epoch 3 while the loss sits at 1.37, then 10⁶–10¹⁰; the loss passes 10 at epoch 6 step
+    3,916, the gates at epoch 8.
+  - **A common offset the loss cannot see.** Cross-entropy over a softmax is unchanged when every option's logit shifts
+    by the same amount, so nothing pulls a common drift back. In the checkpoints the spread of a slot's logits is
+    2 × 10⁻⁷ of their size (split: |logit| 5.5e26, spread 1.1e20; whole 6.3e11 against 1.3e5): float32's resolution.
+    Once the offset is large enough, the options' differences are rounded away and the loss explodes.
+  - **(a) The orderer under its own clip: it still diverges** (epoch 2 orderer loss 4.8e7, the same logit curve). The
+    joint clip is not what drives the orderer's divergence. It does carry it to the other heads: in the whole fit the
+    orderer's gradient goes from 0.29 (median, epoch 6) to 1.85e4 (epoch 7) and 1.1e5 (epoch 8), the clipped total is
+    the orderer's, and the gates diverge one epoch later.
+  - **(b) lr 1e-3: no divergence.** The largest logit levels off at 300–400; the orderer loss is 0.78 / 0.75 in epochs
+    1 / 2; the other heads train normally.
+  - So the cause: **the orderer's logits drift by a common offset under Adam at lr 3 × 10⁻³ (the loss is blind to it),
+    until float32 loses their differences; the joint clip then hands the exploding gradient the whole update.** A fix
+    has to remove or bound the common offset (centred or bounded logits) or slow it (a lower learning rate); a
+    separate clip alone does not.
+  - Reported: the whole orderer's training loss is flat at 1.37 in epochs 1–5 (soft MWW labels: part of it is their
+    entropy; not decided here). The accept head's held-out loss is far above its training loss even before the
+    divergence (split 1.17 against 0.48, whole 0.56 against 0.29): T is mostly easy worlds, V at 12 hard ones (the
+    director's note, no action).
 - **Not yet decided (the director's):** the fix (a separate optimiser and clip per network or head, a bound on the
   orderer's logits, weight decay or a lower orderer learning rate, label smoothing on the split labels) and whether a
   discriminating fit (the same full-size fit with the orderer loss detached, and the orderer alone with its own clip)
