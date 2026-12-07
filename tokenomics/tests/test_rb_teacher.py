@@ -286,6 +286,20 @@ def test_the_grid_choice_takes_the_simplest_combination_within_3_se_of_the_best(
     doc = gr.choice(rows)
     assert doc["table"][near]["deaths"] == 1 and doc["chosen"] == best and "ruling 29" in doc["rule"]
 
+    # ruling 34 (the rule's last form): among the ties without a death, the most world-episodes ahead of R first, then
+    # the pinned order; here `mean,5,0.9` is ahead on 4 of 4 and `mean,5,0.5` on 3, both within 3 SE of the best
+    units = {f"ref:{o}": base for o in gr.REFS}
+    for rule, h, w in gr.GRID:
+        units[gr.combo_arm(rule, h, w)] = [u - 50 for u in base]
+    units[best] = [u + 10 for u in base]
+    units[gr.combo_arm("mean", 5, 0.5)] = [u + d for u, d in zip(base, (12.0, 11.0, 9.0, -1.0))]
+    units[gr.combo_arm("mean", 5, 0.9)] = [u + d for u, d in zip(base, (6.0, 12.0, 4.0, 10.0))]
+    doc = gr.choice(_grid_rows(units))
+    t = doc["table"]
+    assert t[gr.combo_arm("mean", 5, 0.5)]["ahead_of_R"] == 3 and t[gr.combo_arm("mean", 5, 0.9)]["ahead_of_R"] == 4
+    assert t[best]["ahead_of_R"] == 4 and t[gr.combo_arm("mean", 5, 0.5)]["ties_best"]
+    assert doc["chosen"] == gr.combo_arm("mean", 5, 0.9) and "ruling 34" in doc["rule"]
+
 
 def test_the_swap_table_flags_a_planner_decision_that_loses_under_equal_buying() -> None:
     from tokenomics.eval import rb_teacher_grid as gr

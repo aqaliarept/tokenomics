@@ -298,8 +298,9 @@ def play_funnel(job: dict) -> dict[str, Any]:
 
 
 def funnel_jobs(out: Path, horizon: int, n: int | None = None) -> list[dict]:
-    """Ruling 31.2, on the grid's T-hard world-episodes: the chosen setting and R's member, recorded."""
-    doc = json.loads((out / "grid" / "choice.json").read_text())
+    """Ruling 31.2, on the grid's T-hard world-episodes: the chosen setting and R's member, recorded (the choice the
+    run was planned from, `played_choice`, so a choice re-derived later leaves its rows the plan's)."""
+    doc = played_choice(out)
     rows = _read_sorted(out / "grid" / "rows.jsonl")
     keep = doc["kept_worlds"][:n] if n else doc["kept_worlds"]
     es = {e.id: e for e in t_worlds(12, None) + extension_worlds(out) if e.id in keep}
@@ -331,8 +332,12 @@ def funnel_read(rows: Sequence[Mapping[str, Any]], grid_rows: Sequence[Mapping[s
                 choice_doc: Mapping[str, Any], compare: bool = True) -> dict[str, Any]:
     """Per world (never pooled, ruling 31.2): the chosen setting's and R's member's funnel and capacity cells; each
     recorded play must equal its grid row (units, death, r_end, held), else `neutral` is False."""
+    # the decode counter (3360a37f) names its source only where the rows carry it: a funnel played before it (EXP-0159
+    # attempt 3, 548f3293) keeps the sources it was read with, so its recompute still matches
+    decoded = any("decode" in (r.get("funnel") or {}) for r in rows)
     out: dict[str, Any] = {"format": FORMAT + "-funnel", "chosen": choice_doc["chosen"], "worlds": {},
-                           "neutral": True, "problems": [], "sources": FUNNEL_SOURCES}
+                           "neutral": True, "problems": [],
+                           "sources": {k: v for k, v in FUNNEL_SOURCES.items() if k != "decode" or decoded}}
     for r in rows:
         inner = r["arm"].split(":", 1)[1]
         g = next((x for x in grid_rows if x["world"] == r["world"] and x["episode"] == r["episode"]
@@ -471,15 +476,18 @@ def _choice_on(rows: Sequence[Mapping[str, Any]], subset: str, kept: set) -> dic
         tie = a == best or (vs_best["se"] is not None and vs_best["mean"] >= -FLOOR_SE * vs_best["se"])
         table[a] = {"mean_units": mean[a], "vs_best": vs_best, "ties_best": tie, "vs_R": _paired(_by_we(rows, a), r),
                     "deaths": sum(1 for x in mine if x["dead"]),
+                    "ahead_of_R": sum(1 for k, u in _by_we(rows, a).items() if k in r and u > r[k]),
                     "held_mean": sum(float(x["held"] or 0) for x in mine) / len(mine),
                     "solve_s_mean": sum(float(x.get("solve_s") or 0) for x in mine) / len(mine),
                     "unsolved": sum(int(x.get("unsolved") or 0) for x in mine)}
     # ruling 29 (8e7be2f9, amended after EXP-0159's data; ruling 26's licence reads deaths): among the ties a setting
-    # with a dead episode loses to one without, then the pinned order
-    chosen = min((a for a in played if table[a]["ties_best"]), key=lambda a: (table[a]["deaths"] > 0, simplicity(a)))
+    # with a dead episode loses to one without; ruling 34 (81e46bd7, the rule's last form, never amended again): then
+    # the most world-episodes ahead of R; then the pinned order
+    chosen = min((a for a in played if table[a]["ties_best"]),
+                 key=lambda a: (table[a]["deaths"] > 0, -table[a]["ahead_of_R"], simplicity(a)))
     return {"format": FORMAT + "-choice", "rule": "highest mean units; within 3 SE of it (paired) ties; among ties "
-            "a setting with no dead episode before one with, then mean < periodic, then H 5 < 8, then w 0.5 < 0.9 "
-            "(ruling 29)", "best": best, "chosen": chosen,
+            "a setting with no dead episode before one with (ruling 29), then the most world-episodes ahead of R "
+            "(ruling 34), then mean < periodic, then H 5 < 8, then w 0.5 < 0.9", "best": best, "chosen": chosen,
             "R_mean": sum(r.values()) / len(r) if r else None, "world_episodes": len(r), "table": table,
             "subset": subset, "kept_worlds": sorted(kept)}
 
@@ -709,8 +717,9 @@ def r_member(rows: Sequence[Mapping[str, Any]], world: str, episode: int) -> dic
 
 def ceiling_jobs(out: Path, horizon: int, n: int | None = None) -> list[dict]:
     """Ruling 29 (B), on the grid's T-hard world-episodes: `rb_teacher_future` at H 5 and H 8 (the chosen
-    combination's rule and weight) and R's member observed for EXP-0156's chain (C_buy, C_all)."""
-    doc = json.loads((out / "grid" / "choice.json").read_text())
+    combination's rule and weight) and R's member observed for EXP-0156's chain (C_buy, C_all); the choice is the
+    one the run was planned from (`played_choice`)."""
+    doc = played_choice(out)
     _, rule, _h, w = doc["chosen"].split("|")
     rows = _read_sorted(out / "grid" / "rows.jsonl")
     keep = doc["kept_worlds"][:n] if n else doc["kept_worlds"]
@@ -835,11 +844,11 @@ def _derive(mode: str, out: Path) -> dict[str, Any]:
     if mode == "funnel":
         hz = [json.loads((out / m / "spec.json").read_text())["horizon"] for m in ("grid", "funnel")]
         return funnel_read(rows, _read_sorted(out / "grid" / "rows.jsonl"),
-                           json.loads((out / "grid" / "choice.json").read_text()), compare=hz[0] == hz[1])
+                           played_choice(out), compare=hz[0] == hz[1])
     if mode == "ceiling":
         hz = [json.loads((out / m / "spec.json").read_text())["horizon"] for m in ("grid", "ceiling")]
         return ceiling_read(rows, _read_sorted(out / "grid" / "rows.jsonl"),
-                            json.loads((out / "grid" / "choice.json").read_text()), compare=hz[0] == hz[1])
+                            played_choice(out), compare=hz[0] == hz[1])
     return timing_read(rows)
 
 

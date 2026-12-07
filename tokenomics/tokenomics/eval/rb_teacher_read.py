@@ -96,8 +96,9 @@ INPUTS = {  # path under the repository, sha256 (records that never change)
                       "252bbeced9a87b12d6d2362a4d71f5e57cb0f3e934597e0c4965d6acf47113d7"),
 }
 # EXP-0159's choice, pinned by the pre-registration when it freezes (ruling 29: the grid is replayed on T-hard and the
-# amended tie rule applied first if the planner changes; this path names the grid run whose choice is pinned)
-CHOICE = "experiments/EXP-0159-rb-teacher-grid/artifacts/attempt-2/teacher/grid/choice.json"
+# amended tie rule applied first if the planner changes; this path names the grid run whose choice is pinned: attempt
+# 3, the planner after rulings 29-31 at 67367ef1)
+CHOICE = "experiments/EXP-0159-rb-teacher-grid/artifacts/attempt-3/teacher/grid/choice.json"
 PARTS = (("V", "v_list", "v_rows"), ("panel", "panel_list", "panel_rows"))
 
 
