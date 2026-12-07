@@ -411,3 +411,8 @@ so the run stopped there, as pre-registered: no grid, no fallback to all of T. N
 
 **Files** (`artifacts/`): `host.json`, `stamps`, `job.exit` (14 `too_few_hard`), `worker_check.log`;
 `teacher/grid/{spec.json, rows.jsonl (R's 144 rows), hardness.json}`, `teacher/grid.exit` (4).
+
+
+## Note by rebuild rulings 44 / 45 (2026-12-07)
+
+The 42-producer timing rows were played on `rb_imitation.make_env` (producer turns, 64 accept slots) and carry no counter; no reading of this record rests on them.

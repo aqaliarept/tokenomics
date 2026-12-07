@@ -205,3 +205,8 @@ thirds of the raw level's budget unspent).
 Whatever it reads, two facts stand: the shares do move with prices (86 / 9 / 5 to 57 / 18 / 25 within about 20
 cycles, the intermediate input price from 1 to 5.6), and for the learned stack that movement adds nothing beyond
 every ask being funded (`matches_patch`).
+
+
+## Marked by rebuild rulings 44 / 45 (2026-12-07): possibly affected at 42 producers
+
+**The 64 accept slots declined at most 0.05% of `f40_v15`'s consumer units at 42 here; the reading stands.** At 42 (reported): `f40_v15` `lever` / `matches_patch` under both mechanisms. `f40_v15`: `beyond_k` > 0 on 2 / 98 rows; in those rows 2,111 consumer-bid units and 28,576 input-bid units were declined for any reason, at most 0.05% of its consumer units at 42. The accept turn of a producing agent (ADR-0062) had 64 bid slots when this record was played; the slot counts became a setting (`accept_slots`) only with rebuild ruling 41. Bids past the 64th are declined; carried reservations, pending claims and fund requests past their slots are only kept in default order. `beyond_k` (the env's `turn_beyond_k`) counts all of them together. The rows tell declined bids apart through the routing tracer's `trace_rejected_bid_units_*_declined`: for an arm on the default accept turn (`f40_def`), which declines nothing by policy, every declined bid unit is a bid past the slots, and an arm that declined no bid unit at all lost none past them; for `f40_v15`, whose learned accept head declines by policy too, the declined units in rows with `beyond_k` > 0 are an upper bound. The readings are not recomputed. 12-producer readings are not concerned, and the hand-written stack on the plain auction never plays the accept turn.

@@ -251,3 +251,8 @@ routing 29 per episode, coordinated 8); second-future forks gates 605 / accept t
   EXP-0058 `bar`, EXP-0052 reclassified `atlas_v2.json` and EXP-0110 `calibration.json`, byte copies of the tracked
   files. All were staged under `tokenomics/_pod_ckpts/` and `tokenomics/_pod_inputs/` and deleted after the pull.
 - Artifacts: `artifacts/timing.json`, `artifacts/sizes.json`, `artifacts/launch.log`.
+
+
+## Marked by rebuild rulings 44 / 45 (2026-12-07): unknown at 42 producers
+
+**The 64 accept slots' effect here cannot be read from the rows; the reading stands as run.** The 42-producer forks (`p42`, F40 + v15 on `op.turn_env`, reported only) ran under the accept turn's 64 slots, but the fork rows carry neither `beyond_k` nor the routing tracer's declines, so whether any was affected cannot be read from them. The record stands as run.

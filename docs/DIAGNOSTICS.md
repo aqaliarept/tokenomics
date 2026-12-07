@@ -2843,3 +2843,31 @@ rank.
   capacity they leave) before any further fit; rebuild ruling 46 moves the learned accept head to stage 4 with this.
 - **The errors do not concentrate there** (the head is wrong evenly, or near a constant): the head is limited by
   something else (list length, capacity, training signal); per-bid train against held-out tells underfit from overfit.
+
+## 59. A 42-producer stack under producer turns may be held back by the accept turn's 64 slots
+
+**Problem in plain English.**
+- Under producer turns (ADR-0062) the accept turn lists at most 64 bids, 48 carried reservations and 48 pending
+  claims per producer and cycle (`K_BID` / `K_RES` / `K_PEND`; a setting since rebuild ruling 41, `accept_slots`).
+  Bids past the 64th are declined; reservations, pending claims and fund requests past their slots are only kept in
+  default order. At 42 producers on loaded worlds under `headroom` the bid lists pass 64 by far (the slot timing
+  play's dry run: a `k5_rf5x_nocap` list of 183 on a 42-producer `ws_loaded` world, 1,713 past the slots in 12
+  cycles), so a stack under turns there can be held back while the hand-written stack on the plain auction is not.
+- The env's counter `beyond_k` (`turn_beyond_k`) adds all of these together, so it overstates the declined bids.
+
+**Check:** per row, the routing tracer's `trace_rejected_bid_units_{consumer,producer}_declined` beside `beyond_k`.
+For an arm on the default accept turn (`f40_def`), which declines nothing by policy, every declined bid unit is a bid
+past the slots; an arm with 0 declined units lost none; for a learned accept head (`f40_v15`) the declined units in
+rows with `beyond_k` > 0 are an upper bound.
+
+**Outcome branches.**
+- **The M6 records (EXP-0131, 0137, 0139–0144, 0146; rebuild rulings 44 / 45, 2026-12-07):** `beyond_k` was
+  reordered claims and fund requests, not declined bids. `f40_def` and `imit` declined 0 bid units at 42 (EXP-0131,
+  0137; counters up to 483 and 565); EXP-0142's `f40_def` declined 14 (TTL 2) and 55 (TTL 3) input-bid units over
+  48 rows each and no consumer-bid unit while its counter reached 14,602; `f40_v15`'s declines in rows with
+  `beyond_k` > 0 were at most 0.00–0.21% of its consumer units at 42 (EXP-0139 the largest). Every reading stands;
+  each record carries a mark with its numbers.
+- **Declined units material (the rebuild's loaded worlds under `headroom`):** raise the slots with `accept_slots`
+  (ADR-0075: 1,024 / 128 / 96 from the slot timing play, EXP-0161: the largest lists bids 433 at 42, reservations 49,
+  pending 11), keep 64 / 48 / 48 where a reading's neutrality against an earlier
+  record needs it (the teacher read at 12), and read 42-producer cells under turns only with the raised slots.
