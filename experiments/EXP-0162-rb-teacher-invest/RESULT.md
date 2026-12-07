@@ -1,4 +1,4 @@
-# EXP-0162: stage B, the teacher decides its own investments (rebuild rulings 41, 42, 46–49): `ahead` on T-hard as pinned, **not promoted** (deaths on the rest of T)
+# EXP-0162: stage B, the teacher decides its own investments (rebuild rulings 41, 42, 46–50): attempt 1 `ahead` on T-hard, not promoted (deaths on the rest of T); **attempt 2 (restoration floor, ruling 50) `ahead` on all four clauses**
 
 **Plain English.** Until now the forecast teacher planned production and input buying, while a hand-written rule (the
 gates of the reference planner `k5_rf5x`) decided its restorations, upgrades and inventory expansions. Stage B lets the
@@ -28,6 +28,60 @@ its units to the last digit, so the 5–16% investment room it showed is reachab
   4 vCPU; guard 3. Invest 21:43–21:51 (rc 0, stop 1,863 s), recompute MATCH (grid and invest), bounded `C_all`
   21:51–21:56 (6 of 7 worlds, `shocked-258` hit its 300 s stop; `job.exit` 11 `c_all_sust`). Rows:
   `artifacts/teacher/invest/` (`invest.json`, `rows.jsonl`, `spec.json`), `artifacts/c_all_sust/`.
+
+## Attempt 2 (rebuild ruling 50): the restoration floor — `ahead`
+
+**Plain English.** Attempt 1's teacher let producers on light worlds run down to death because its plan valued their
+capacity at nothing (DIAGNOSTICS 62). Ruling 50 gives it a floor: each producer's restoration is the plan's decision OR
+the present teacher's restoration gate in the same state, so it never restores less than today's teacher; upgrades and
+inventory expansions stay the plan's. The new reading, pinned before the run, needs four things: (a) more units than
+the present teacher on T-hard beyond 3 SE, (b) no less working capacity at the end there, (c) no death on any T
+world-episode the present teacher survives, (d) on each family of the rest of T, not behind by more than 3 SE.
+**All four hold.** On T-hard the floored teacher (`invest:utilg`) delivers 417 units more than the present teacher on
+average (+4.1% as the ratio of mean units, +4.8% as the mean of per-world ratios), ahead on all 16, ending with 1.66 ×
+its working capacity; nobody dies on any of the 83 world-episodes; on the rest of T it is level (`sparse_wide` −0.5
+units, `ws_loaded` +25). Under ruling 51 the stage-B teacher now gets its own read on V (ruling 41) and, if that holds,
+labels DAgger.
+
+- **Run:** ccx23 179470864 at c0f9a144 (`invest2` mode, its reading `invest2_read` pinned in the code), 22:48–23:01Z,
+  worker life **0.864** vCPU-h (stage 3, billed 22.450); AMD EPYC-Milan, 4 vCPU; guard 3. Invest2 rc 0 in 550 s (stop
+  1,823 s: DIAGNOSTICS 61's rule, every class priced at its largest attempt-1 timing × 1.5, 4,861 CPU-s; the light worlds
+  priced at the `ws_loaded` maximum, an upper bound since they were timed only while dying early); recompute MATCH (grid
+  and invest2). Rows: `artifacts/attempt-2/teacher/invest2/` (`invest2.json`, `rows.jsonl`, `spec.json`); 182 jobs.
+- **Validity:** neutral (every present-teacher replay equals its grid row on all 83), `invalid: []` (no floored row
+  completed an upgrade past the sustainable max).
+
+| clause | value | line | holds |
+|---|---|---|---|
+| (a) T-hard d = `utilg` − present | **+416.9** (SE 108.0), 16 / 16 ahead | > 323.9 (3 SE) | yes |
+| (b) T-hard working capacity at the end, utilg / present | plain mean 1.66 (capped 1.00) | ≥ 1 | yes |
+| (c) deaths where the present teacher survives | **0** of 83 | 0 | yes |
+| (d) rest `sparse_wide` (24) | −0.54 (SE 0.37) | ≥ −1.10 | yes |
+| (d) rest `ws_loaded` (43) | +25.3 (SE 9.0) | ≥ −27.1 | yes |
+
+- `invest:pathg` (reported, T-hard): +471.1 (SE 126.9).
+- Units on the rest of T, utilg / present: `sparse_wide` −0.1% (ratio of means; worst world 0.986), `ws_loaded` +0.8%
+  (worst 0.972). Working capacity at the end there: 1.58 × and 1.56 × the present teacher's (capped 1.00 / 0.995).
+
+**Reported per part and family** (sums over world-episodes; restoration toggles by source, applied investments against
+the present teacher's, investment orders the plan wanted at a fraction in (0, 0.5] and so never placed):
+
+| part | restoration toggles: plan alone / gate alone / both | applied, utilg / present: restoration, upgrade, inventory expansion | wanted, not placed: restoration, upgrade, expansion |
+|---|---|---|---|
+| T-hard `ws_loaded` (16) | 13,794 / 219 / 2,859 | 16,267 / 10,852; 3,559 / 2,807; 1,064 / 12,682 | 1,817; 1,729; 265 |
+| rest `sparse_wide` (24) | 475 / **3,804** / 93 | 4,359 / 3,488; 582 / 45; 84 / 19,108 | 3,190; 177; 4 |
+| rest `ws_loaded` (43) | 23,746 / 2,154 / 2,453 | 27,959 / 14,438; 3,612 / 2,603; 1,067 / 34,107 | 15,426; 5,448; 464 |
+
+- On the light worlds the gate supplies almost every restoration (3,804 of 4,372 toggles): the floor is what keeps them
+  alive, as DIAGNOSTICS 62 predicted. On the loaded worlds the plan restores more than the present teacher (16,267 and
+  27,959 against 10,852 and 14,438).
+- The plan expands inventory far less than the present teacher (84–1,067 against 12,682–34,107) and still matches or
+  beats its units: stock is free (ADR-0071), so the present teacher's expansions buy little here.
+- Wanted-but-not-placed fractions are large for restoration (the gate places many of those anyway) and for upgrades on
+  the loaded worlds (1,729 on T-hard, 5,448 on the rest). Clause (d) holds and the T-hard edge is kept, so carried
+  rounding (DIAGNOSTICS 62, the director's note) is not proposed.
+
+## Attempt 1
 
 ## The pinned reading (`rb_teacher_grid.invest_read`)
 
@@ -110,7 +164,7 @@ cannot hold its capacity after it. Dropped from attempt 2 (ruling 50).
   never restored, and the raw tier (every producer's investment product) dies. On `calm-032` the plan needs only a
   fraction of a restoration (below one half) to reach the capped terminal value, and fractions below 0.5 are never
   placed: a model fact that also bears on the upgrades and expansions the plan keeps.
-- **Next (rebuild ruling 50):** restoration = the plan's OR the present teacher's gate in the same state; upgrades and
+- **Next (rebuild ruling 50, done in attempt 2 above):** restoration = the plan's OR the present teacher's gate in the same state; upgrades and
   expansions the plan's; the sustainable-max row kept; no survival row, no utilisation floor. EXP-0162 attempt 2: the
   present teacher (replay), `invest:util` on all of T, `invest:path` on T-hard; `ahead` needs (a) T-hard d > 3 SE,
   (b) working capacity at the end not lower, (c) no death on any T world-episode the present teacher survives, (d) on the
