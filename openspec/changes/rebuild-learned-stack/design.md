@@ -1092,3 +1092,47 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         accurate per item and wrong where the rule binds; the check is whether the rule alone reproduces the
         label and whether the input carries the rule's quantity.
     - **Stage 1** has billed 36.38 of 40.
+
+47. **The upgrade refusal stays; the slot counts at 42 are 1,024 / 128 / 96; the teacher read is frozen again for
+    the slots only and launches** (2026-12-07).
+    - **Finding 1, ruling 43's check** (EXP-0161 `check`, a ccx23, 96 rows, recompute MATCH, neutrality: the 64
+      present members' rows equal attempt 4's; the director recomputed the reading from `rows.jsonl`): the member
+      without the upgrade refusal is **`not_ahead`**. Best of its two rows against R per world-episode on the 16
+      T-hard world-episodes: mean −279 units (−2.9%), SE 157; ahead on 0, equal on 5, behind on 11; working
+      capacity at the end 0.83 of R's member's (capped mean; under 0.95 on 10 of 16); no death on either side.
+      Like for like, the refusal off against on with the same orderer: −2.6% with `makeable_split` (4 ahead, 6
+      equal, 6 behind, the worst −2,075 units) and −10.4% with MWWk (13 of 16 behind, the worst −4,806); upgrades
+      applied +23% and +42%, **restorations applied unchanged** (11,708 against 11,720; 12,835 against 12,813),
+      working capacity at the end 0.81 and 0.75 of the member's with the refusal.
+    - **What it means.** Ruling 43 said the refusal "was added to keep r = current / max up". The rows say it
+      also protects units under today's rule: an upgrade raises max, degradation is a share of max, a restoration
+      returns a fixed number of units one order at a time (the audit's A1), and these members do not restore more
+      when they upgrade more, so absolute working capacity falls. The ceiling upgrades five to ten times more and
+      gains because it also restores and upgrades in almost every producer-cycle (an upgrade adds to current
+      capacity too) and chooses where; a gate that only lifts the refusal does neither. The room of ruling 43 (5
+      to 16% over the teacher) is in deciding upgrades and restorations together, which is stage B, not in a
+      looser hand-written gate.
+    - **Finding 2, the slot timing play** (EXP-0161 `slots`, horizon 100 under `headroom`, the uncapped
+      reference with both orderers and the teacher `forecast|mean|5|0.5`): at 12 producers (the 16 T-hard
+      world-episodes) the largest lists are 60 bids, 43 reservations, 11 pending claims, nothing past 64 / 48 /
+      48. At 42 (three worlds, one per family) the reference with `makeable_split` reaches **433 bids** in a
+      producer-cycle and 21,272 claims fall past today's slots (14,695 in one episode); with MWWk 85 bids, the
+      teacher 77; reservations up to 49, pending 5.
+    - **Rulings:**
+      - **R and the teacher's gates stand** as frozen in `274187a6`; the upgrade refusal stays in the reference
+        members and in the gates the teacher plays. No new member, no grid replay.
+      - **`accept_slots` = 1,024 / 128 / 96** (design D12's rule: twice the largest list, a power of two, the
+        floor for pending claims) for every 42-producer play under producer turns from here on. The sample
+        behind it is three worlds, so every row keeps the largest list and the count past the slots, and a
+        42-producer cell in which a bid list passes 1,024 is marked and its ratio not quoted.
+      - **3.2 is frozen again for that alone** (its 42 cells: R as in EXP-0156 on the plain env, the
+        turn-playing arms under these counts, reported; its 12 cells on 64 / 48 / 48 decide, ruling 45) and
+        launches: prelaunch, timing, size and the stop are the superviser's; the estimate comes to the director
+        only if it passes stage 3's room.
+      - **Stage B's code may start** (ruling 43 held it for this check): the gates it starts from did not
+        change. Its program already carries degradation on the max it chooses (the note's rows), which is the
+        mechanism above; its read reports restorations and upgrades applied and working capacity at the end
+        against R's, per world.
+      - **Records** (the implementer, with EXP-0161's `RESULT.md` and index row): the audit's A1 line in
+        `docs/world-assumptions.md` gains the measured cost of passing the sustainable max without restoring
+        more; DIAGNOSTICS 59 (the slots at 42) takes the counts and the three-world caveat.
