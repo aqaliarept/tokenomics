@@ -84,7 +84,7 @@ def test_beta_one_is_the_teachers_own_play() -> None:
     assert rec["row"]["offplan"]["seen"] == 0  # the teacher's own routing: nothing off the plan
     assert len(rec["producer"]) == 12 * 12 and rec["orderer"]
     f, y = rec["producer"][0]
-    assert set(y) == {"toggles", "replenish", "mask"}
+    assert set(y) == {"toggles", "replenish_u", "mask"} and f["product"].shape[1] == 18 + 3 + 15 + 1
 
 
 def test_beta_zero_is_the_base_stacks_own_play() -> None:

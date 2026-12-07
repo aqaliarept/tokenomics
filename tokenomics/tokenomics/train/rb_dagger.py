@@ -82,20 +82,14 @@ def mix_draw(job: dict, agent: str, cycle: int) -> float:
     return (int.from_bytes(digest[:8], "big") >> 11) / float(1 << 53)
 
 
-def replenish_label(env: Any, pid: str, action: Any, inputs: Any) -> dict[str, Any]:
-    """The producer's label from the teacher's action (the gates and the input fractions). Today stage 1's form
-    (`m6_imitation.producer_label`, fractions clipped to [0, 1]); the audit's C3 changes it once ruled (ruling 51 (c))."""
-    from .m6_imitation import producer_label
-
-    return producer_label(env, pid, action, inputs)
-
-
 def record_job(job: dict) -> dict[str, Any]:
     """One DAgger episode: the student drives, the teacher labels every producer and orderer decision at the states
     the mixture reaches; on a decision whose draw is below `beta` the teacher's action is played instead (and the
     producer's accept turn is then the teacher's, with the off-plan step; else the default turn, ruling 46). The
-    teacher's plan and routing are computed on every decision either way. Returns the records (stage 1's format:
-    producer (features, label), orderer (features, split shares)) and the episode row."""
+    teacher's plan and routing are computed on every decision either way. Returns the records in the student's format
+    (ruling 52: producer (`rb_student.producer_features`, `rb_student.replenish_label`: gates + u on the log scale),
+    orderer (`rb_student.orderer_features`, split shares)) and the episode row. beta = 0 and beta = 1 are round 0's two
+    drivers (the base stack, the teacher), whose records fit the normaliser (C2)."""
     import torch
 
     from ..env.producer_turns import default_accept_policy, default_fund_policy
@@ -103,6 +97,7 @@ def record_job(job: dict) -> dict[str, Any]:
     from ..eval.runner import run_episode
     from . import rb_imitation as ri
     from . import rb_nets as rn
+    from . import rb_student as st
 
     torch.set_num_threads(1)
     env = _env_for(job)
@@ -116,8 +111,8 @@ def record_job(job: dict) -> dict[str, Any]:
     def p(e: Any, agent: str) -> Any:
         pid = e._role[agent][1]
         t_act = teacher.producing(e, agent)
-        f = ri._features(e, pid, e.system.producer_entity_view(pid))
-        prod.append((rn.index_arrays(f, rn.PRODUCER_EDGES), replenish_label(e, pid, t_act, f["inputs"])))
+        f = st.producer_features(e, pid, e.system.producer_entity_view(pid))
+        prod.append((rn.index_arrays(f, rn.PRODUCER_EDGES), st.replenish_label(e, pid, t_act, f["inputs"])))
         if mix_draw(job, agent, e.system.cycle_counter) < beta:
             acted["producer"][0] += 1
             by_teacher.add((e.system.cycle_counter, pid))
@@ -127,7 +122,7 @@ def record_job(job: dict) -> dict[str, Any]:
 
     def o(e: Any, agent: str) -> Any:
         t_act = teacher.ordering(e, agent)  # also records the teacher's routing (the off-plan step reads it)
-        slots, f = ri._orderer_features(e, agent)
+        slots, f = st.orderer_features(e, agent)
         if f is not None:
             ys = ri._split_labels(e, slots, f, t_act)
             if any(len(y) > 1 for y in ys):
