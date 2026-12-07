@@ -897,3 +897,29 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       members the teacher is at 1.06 on calm and on shocked hard worlds; the gate asks 1.05 and 1.10 against
       the best of a larger roster, and a student sits at or below its teacher. The margins go to the user
       with the V read's numbers.
+40. **The user's decision: the size of an investment is the producer's choice; the teacher read waits for it**
+    (2026-12-07, by the ask tool).
+    - **Finding** (the audit's A1 and A6, with EXP-0159 attempt 4's rows): degradation is a share of max
+      capacity and one restoration returns a fixed amount, one order at a time, so a producer cannot hold a max
+      above 100 × `restores` / rate. On T-hard 3.5 (teacher), 4.0 and 6.4 (the uncapped members) of 12
+      producers end at or above 0.9 of it, up to 8 to 11 on the most loaded worlds; 0.8 to 1.7 on all of T.
+      `k5_rf5x` refuses an upgrade past it and the teacher plays its gates. Upgrade and expansion steps are
+      constants too, one order of each kind at a time. The hindsight ceiling puts as much room in free
+      investments as in buying (C_all − C_buy: +6% on the median T-hard world, +11% on the mean).
+    - **Decision (user):** restoration, upgrade and inventory expansion may each be ordered for several units
+      in a cycle, with the product and the tokens in proportion. Keeping a large producer in order costs in
+      proportion; there is no hidden ceiling on its size; an investment's size becomes an agent's decision.
+    - **How it is done:** its own OpenSpec change, written by the director (new domain code behind an opt-in
+      setting and an ADR, the action's encoding with a watched bound, a hand-written member that sizes its
+      investments so the reference is not held back, the teacher's program with investments as plan variables,
+      the ceiling restated). The rules of ruling 37 apply: off is byte-identical, records stay valid.
+    - **What it changes in this change's order:**
+      - **the teacher read (3.2) is not played now** (ruling 39's launch is withdrawn before any worker was
+        created): the reference, the teacher and the ceiling all change with the rule, DAgger would train a
+        student for a world about to change, and V is not played before the rules of this round are settled;
+      - EXP-0159's grid is replayed on T after the change, then 3.2, then stage 3b;
+      - the accept-head check (ruling 38) goes ahead: whether the networks can reproduce a hand-written
+        stack does not depend on the rule;
+      - the accept turn's slot counts (ruling 39) are raised in the same build;
+      - **the gate has one revision:** the working-capacity statistic, the `headroom` setting, the uncapped
+        and sized members, the slot counts. It is written after this change's rule is built.
