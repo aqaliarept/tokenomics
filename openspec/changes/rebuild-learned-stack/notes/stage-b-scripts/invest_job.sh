@@ -3,9 +3,9 @@
 # grid driver's `invest` mode, its reading pinned in `invest_read`) on one dedicated worker: worker_check, host facts,
 # then `invest` on EXP-0159 attempt 4's grid (its grid/ and extension/ copied by launch_invest.sh; `headroom`): on the
 # 16 T-hard world-episodes the present teacher (replayed, equal to its grid row), invest:util and invest:path, on the
-# rest of T invest:util; ruling 48: invest:debt on T-hard and R's members replayed (stop 1.5 x the estimate of 3,180
-# CPU-s from the measured 22.5 s per invest episode at horizon 100), then recompute (MATCH), then C_all on the seven worlds of the stage-B note with max capacity bounded by the
-# sustainable max (c_all_sust.py --sust, ruling 42's terminal row kept; stop 600 s). Last act: job.exit.
+# rest of T invest:util; ruling 48: invest:debt on T-hard and R's members replayed (stop 1.5 x the estimate of 4,968
+# CPU-s: DIAGNOSTICS 61's rule on three measured invest episodes at horizon 100, 22.5 / 23.4 / 21.1 s, the largest x 1.5), then recompute (MATCH), then C_all on the seven worlds of the stage-B note with max capacity bounded by the
+# sustainable max (c_all_sust.py --sust, ruling 42's terminal row kept; stop 300 s: 7 solves of up to 89 s in two waves, x 1.5). Last act: job.exit.
 TYPE=$1 CREATED=$2
 RDIR=/srv/research/tokenomics/runs/rbB
 W=/srv/research/tokenomics
@@ -23,7 +23,7 @@ stamp CHECK_END
 cd $W/tokenomics
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 SERVER_TYPE=$TYPE
 [ -f $O/grid/choice.json ] && [ -f $O/grid/spec.json ] && [ -f $O/extension/extension.json ] && [ ! -d $O/invest ] || fin 5 inputs
-S=$(python3 -c "print(int(1.5 * max(3180 / $N, 120)))")
+S=$(python3 -c "print(int(1.5 * max(4968 / $N, 120)))")
 stamp "INVEST_START stop_s=$S"
 timeout --kill-after=60 $S ../.venv/bin/python -u -m tokenomics.eval.rb_teacher_grid --out-dir $O --source-commit $C \
   --workers $N --replenish-bound headroom --mode invest > $RDIR/invest.log 2>&1
@@ -33,7 +33,7 @@ case $rc in 0) ;; 124|137) fin 6 invest_stop;; *) fin 7 invest;; esac
 stamp RECOMPUTE_END
 mkdir -p $RDIR/c_all_sust
 stamp CALL_START
-printf '%s\n' calm-021 calm-044 calm-069 shocked-307 calm-040 calm-010 shocked-258 | timeout --kill-after=60 600 \
+printf '%s\n' calm-021 calm-044 calm-069 shocked-307 calm-040 calm-010 shocked-258 | timeout --kill-after=60 300 \
   xargs -P $N -I{} sh -c "../.venv/bin/python -u /root/rbB/c_all_sust.py rb-t-ws_loaded-12-{} --sust > $RDIR/c_all_sust/{}.json 2> $RDIR/c_all_sust/{}.err"
 rc=$?; stamp "CALL_END rc=$rc"
 [ $rc = 0 ] || fin 11 c_all_sust
