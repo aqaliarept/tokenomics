@@ -179,8 +179,8 @@ class CapacityProbe:
                       sum(sum(m.values()) for m in self.max0.values()))
         self.cur: list[int] = []
         self.applied = {k: 0 for k in ("restoration", "upgrade", "inventory_expansion")}
-        # the review of stage B: upgrades applied while the producer was at or past its restoration-sustainable max
-        # (ceil(d x max) >= `restores`: one restoration per cycle no longer covers the decay, so the upgrade erodes)
+        # rebuild ruling 48: upgrades whose completion took ceil(d x max) past `restores` (restoration no longer covers
+        # the decay; the domain's own arithmetic, as `rb_teacher_invest.upgrades_held` and rf5's refusal test it)
         self.past_sustainable = 0
         self.placed: dict[str, int] = {}
         self.delay: dict[str, int] = {}
@@ -210,8 +210,9 @@ class CapacityProbe:
                 req = k["request"] if "request" in k else a[0]
                 self.applied[req.type.name.lower()] += 1
                 up, rs = _pa.upgrade, _pa.restoration
-                if req.type.name.lower() == "upgrade" and up is not None and rs is not None and rs.type == up.type \
-                        and _pa.degradation_for(up.type) >= rs.restores:
+                if req.type.name.lower() == "upgrade" and up is not None and math.ceil(
+                        _pa.degradation * (_pa.max_capacities[up.type] + up.increases) / 100) > (
+                        rs.restores if rs is not None and rs.type == up.type else 0):
                     self.past_sustainable += 1
                 return _ic(*a, **k)
 
@@ -227,12 +228,27 @@ class CapacityProbe:
                 per.append(sum(terms) / len(terms))
         return sum(per) / len(per) if per else None
 
+    def debt(self, cycles: int = 20) -> dict[str, int]:
+        """Rebuild ruling 48, every row: per producer and capacity type at the end, the excess decay max(0, ceil(d x max)
+        - `restores`) (0 restores without a restoration of the type), and the working capacity projected `cycles` past
+        the end under restoration alone, min(max, max(0, K + cycles x (`restores` - ceil(d x max)))); summed."""
+        ex = proj = 0
+        for p in self._sys.producing_agents.values():
+            rs = p.restoration
+            for ct, k in p.capacities.items():
+                r = rs.restores if rs is not None and rs.type == ct else 0
+                deg = p.degradation_for(ct)
+                ex += max(0, deg - r)
+                proj += min(p.max_capacities[ct], max(0, k + cycles * (r - deg)))
+        return {"excess_decay_end": int(ex), "cap_projected_20": int(proj)}
+
     def cells(self) -> dict[str, Any]:
         d = list(self.delay.values())
         return {"cap_reset": self.reset[0], "cap_max_reset": self.reset[1], "r0_end": self.r0(),
                 "cap_end": self.end[0], "cap_max_end": self.end[1],
                 "cap_mean": round(sum(self.cur) / len(self.cur), 3) if self.cur else None,
                 "applied": dict(self.applied), "upgrades_past_sustainable_max": int(self.past_sustainable),
+                **self.debt(),
                 "restoration_accept_delay": {"0": d.count(0), "1": d.count(1), "2": d.count(2),
                                              "more": sum(1 for x in d if x > 2),
                                              "never": len(self.placed) - len(d)}}
@@ -622,6 +638,7 @@ def play(job: dict) -> dict[str, Any]:
                                       else None}
     if teacher is not None and hasattr(teacher, "placed"):
         row["placed"] = dict(teacher.placed)
+        row["check_blocked"] = int(getattr(teacher, "check_blocked", 0))
     if obs is not None and arm.startswith("kcheck:"):  # ADR-0074: K never binds C_buy (the ceiling's chain stands)
         from .c_buy_keys import bought_by_key, k_check
         from ..env.spaces import REPLENISH_SCALE_MAX
@@ -1061,10 +1078,14 @@ def invest_jobs(out: Path, horizon: int, n: int | None = None) -> list[dict]:
     keep = doc["kept_worlds"][:n] if n else doc["kept_worlds"]
     es = t_worlds(12, None) + extension_worlds(out)
     util, path = f"{INVEST_ARM}util|{rule}|{h}|{w}", f"{INVEST_ARM}path|{rule}|{h}|{w}"
+    debt = f"{INVEST_ARM}debt|{rule}|{h}|{w}"  # ruling 48: T-hard only, reported, never promoted
     js = []
     for e in es:
         if e.id in keep:
-            js += [_job(e, horizon, a, a, grid_bound(out)) for a in (ch, util, path)]
+            js += [_job(e, horizon, a, a, grid_bound(out)) for a in (ch, util, path, debt)]
+            # ruling 48: R's members replayed too (their grid rows predate the end statistics), equal to their grid rows
+            js += [_job(e, horizon, r, bound=grid_bound(out)) for r in [f"ref:{o}" for o in REFS] +
+                   [f"ref:{NOCAP}{o}" for o in REFS]]
         elif n is None:
             js.append(_job(e, horizon, util, util, grid_bound(out)))
     return [j | {"spend": True} for j in js]
@@ -1078,7 +1099,11 @@ def invest_read(rows: Sequence[Mapping[str, Any]], grid_rows: Sequence[Mapping[s
     deaths not worse; else `not_ahead`. A promoted teacher gets its own read on V (ruling 41). `neutral`: each replayed
     present-teacher row equals its grid row. Reported per world: units of util, path, the present teacher and R;
     restorations and upgrades applied beside R's member's; the share of budgets granted to investments; working capacity
-    at the end against R's member's and the present teacher's; on the rest of T util / the present teacher."""
+    at the end against R's member's and the present teacher's; on the rest of T util / the present teacher.
+    Ruling 48: `invest:debt` (T-hard, reported, never promoted) beside them; every arm's and R's working capacity and max
+    at the end, excess decay and working capacity projected 20 cycles past the end under restoration alone, with its
+    ratio to R's member's; a `util` or `path` row with an upgrade completed past the sustainable max is invalid (the
+    read is then `invalid`)."""
     from statistics import fmean, stdev
 
     ch = choice_doc["chosen"]
@@ -1087,7 +1112,17 @@ def invest_read(rows: Sequence[Mapping[str, Any]], grid_rows: Sequence[Mapping[s
     for r in rows:
         by.setdefault((r["world"], r["episode"]), {})[r["arm"]] = r
     out: dict[str, Any] = {"format": FORMAT + "-invest", "chosen": ch, "worlds": {}, "rest_of_t": {}, "neutral": True,
-                           "problems": []}
+                           "problems": [], "invalid": []}
+
+    def end(r: Mapping[str, Any] | None, rr: Mapping[str, Any]) -> dict[str, Any] | None:
+        """Ruling 48's end statistics of a row, the projection's ratio to R's member's."""
+        if r is None:
+            return None
+        rep_, rrep = r.get("reported") or {}, rr.get("reported") or {}
+        return {"cap_end": rep_.get("cap_end"), "cap_max_end": rep_.get("cap_max_end"),
+                "excess_decay_end": rep_.get("excess_decay_end"), "cap_projected_20": rep_.get("cap_projected_20"),
+                "projected_over_R": ratio(rep_.get("cap_projected_20"), rrep.get("cap_projected_20")),
+                "upgrades_past_sustainable_max": rep_.get("upgrades_past_sustainable_max")}
 
     def grid(w: str, ep: int, arm: str) -> Mapping[str, Any] | None:
         return next((x for x in grid_rows if x["world"] == w and x["episode"] == ep and x["arm"] == arm), None)
@@ -1103,15 +1138,26 @@ def invest_read(rows: Sequence[Mapping[str, Any]], grid_rows: Sequence[Mapping[s
         util = next((r for a, r in arms.items() if a.startswith(f"{INVEST_ARM}util")), None)
         if util is None:
             continue
+        for a, r in arms.items():  # ruling 48: the held arms must not complete an upgrade past the sustainable max
+            if a.startswith((f"{INVEST_ARM}util", f"{INVEST_ARM}path")) and \
+                    int((r.get("reported") or {}).get("upgrades_past_sustainable_max") or 0) > 0:
+                out["invalid"].append(f"{w}|{ep} {a}: an upgrade completed past the sustainable max")
         present_grid = grid(w, ep, ch)
         if w in keep:
             pres = arms.get(ch)
             path = next((r for a, r in arms.items() if a.startswith(f"{INVEST_ARM}path")), None)
+            debt = next((r for a, r in arms.items() if a.startswith(f"{INVEST_ARM}debt")), None)
             if compare and (pres is None or present_grid is None or any(pres[k] != present_grid[k] for k in (
                     "units", "dead", "r_end", "held"))):
                 out["neutral"] = False
                 out["problems"].append(f"{w}|{ep}: the replayed present teacher differs from its grid row")
             rr = r_member(grid_rows, w, ep)
+            rr_play = arms.get(rr["arm"], rr)  # R's member as replayed here (the end statistics), its grid row else
+            for a, r in arms.items():
+                g = grid(w, ep, a) if a.startswith("ref:") else None
+                if compare and g is not None and any(r[k] != g[k] for k in ("units", "dead", "r_end", "held")):
+                    out["neutral"] = False
+                    out["problems"].append(f"{w}|{ep} {a}: the replayed member differs from its grid row")
             d = util["units"] - pres["units"] if pres else None
             c = ratio(cap(util), cap(pres))
             if d is not None:
@@ -1121,7 +1167,10 @@ def invest_read(rows: Sequence[Mapping[str, Any]], grid_rows: Sequence[Mapping[s
             deaths["util"] += bool(util["dead"])
             deaths["present"] += bool(pres and pres["dead"])
             out["worlds"][f"{w}|{ep}"] = {
-                "util": util["units"], "path": path and path["units"], "present": pres and pres["units"],
+                "util": util["units"], "path": path and path["units"], "debt": debt and debt["units"],
+                "present": pres and pres["units"],
+                "end": {"util": end(util, rr_play), "path": end(path, rr_play), "debt": end(debt, rr_play),
+                        "present": end(pres, rr_play), "R": end(rr_play, rr_play)},
                 "R": rr["units"], "r_member": rr["arm"], "d": d,
                 "upgrades_past_sustainable_max": {
                     "util": (util.get("reported") or {}).get("upgrades_past_sustainable_max"),
@@ -1135,11 +1184,12 @@ def invest_read(rows: Sequence[Mapping[str, Any]], grid_rows: Sequence[Mapping[s
                 "investment_share": {"util": (util.get("spend") or {}).get("investment_share"),
                                      "path": path and (path.get("spend") or {}).get("investment_share"),
                                      "present": pres and (pres.get("spend") or {}).get("investment_share")},
-                "cap_end_over_present": c, "cap_end_over_R": ratio(cap(util), cap(rr)),
+                "cap_end_over_present": c, "cap_end_over_R": ratio(cap(util), cap(rr_play)),
                 "placed": util.get("placed"), "dead": {"util": util["dead"], "present": pres and pres["dead"]}}
         else:
             out["rest_of_t"][f"{w}|{ep}"] = {"util": util["units"], "present": present_grid and present_grid["units"],
-                                             "ratio": ratio(util["units"], present_grid and present_grid["units"])}
+                                             "ratio": ratio(util["units"], present_grid and present_grid["units"]),
+                                             "end": end(util, r_member(grid_rows, w, ep))}
     n = len(ds)
     se = stdev(ds) / n ** 0.5 if n >= 2 else None
     d = fmean(ds) if ds else None
@@ -1149,7 +1199,7 @@ def invest_read(rows: Sequence[Mapping[str, Any]], grid_rows: Sequence[Mapping[s
                "working capacity not lower (plain mean of ratios >= 1)": cap_plain is not None and cap_plain >= 1.0,
                "deaths not worse": deaths["util"] <= deaths["present"]}
     rest = [v["ratio"] for v in out["rest_of_t"].values() if v["ratio"] is not None]
-    out |= {"reading": "ahead" if all(clauses.values()) else "not_ahead",
+    out |= {"reading": "invalid" if out["invalid"] else ("ahead" if all(clauses.values()) else "not_ahead"),
             "failing": [k for k, ok in clauses.items() if not ok], "world_episodes": n, "d": d, "se": se,
             "floor": FLOOR_SE * se if se is not None else None, "cap_end_over_present": {"plain_mean": cap_plain,
                                                                                          "capped_mean": cap_capped},
@@ -1502,6 +1552,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise ValueError(f"{len(missing)} jobs have no row, e.g. {missing[0]}")
         doc = _derive(a.mode, out) | ({"note_dry": "dry run: not a choice"} if a.dry_run else {})
         (d / READ_NAME[a.mode]).write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
+        if a.mode == "invest" and doc.get("invalid"):
+            raise ValueError(f"invest: invalid rows {doc['invalid'][:5]}")
         if a.mode in ("ceiling", "funnel", "future", "invest") and (not doc["neutral"] or doc["problems"]):
             raise ValueError(f"ceiling: {doc['problems'][:5]}")
         if a.mode == "grid" and "capped_neutrality" in doc and not doc["capped_neutrality"]["holds"]:

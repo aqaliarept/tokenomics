@@ -85,6 +85,9 @@ def test_the_teacher_decides_its_investments_with_every_cycle_solved(world: str)
         applied = row["reported"]["applied"]
         assert all(applied.get(k, 0) <= row["placed"][k] for k in ti.INVEST_KINDS)
         assert row["spend"]["cycles"] == 12 and 0.0 <= row["spend"]["investment_share"] <= 1.0
+        rep = row["reported"]  # ruling 48: the end statistics on every row; the held arms never pass the max
+        assert rep["upgrades_past_sustainable_max"] == 0 and row["check_blocked"] == 0
+        assert rep["cap_projected_20"] <= rep["cap_max_end"] and rep["excess_decay_end"] >= 0
 
 
 def test_unknown_arm_refused() -> None:
@@ -163,11 +166,11 @@ def _hand_world(demand: int, restores: int, cap: int = 10, mx: int = 10, sup: in
     return N(cycle_counter=1, order_ttl=2, producing_agents={"f": f, "s": s}, orders={"c1": o})
 
 
-def _planned(demand: int, restores: int, util: float, **kw: int) -> tuple[set, dict]:
+def _planned(demand: int, restores: int, util: float, hold: bool = True, **kw: int) -> tuple[set, dict]:
     pytest.importorskip("scipy")
     sysm = _hand_world(demand, restores, **kw)
     pl = ti.build_plan_invest(sysm, 5, [], {("F", c): float(demand) for c in range(2, 7)}, 0.5, 0.9, None, None,
-                              ti.InvestSpec(budgets=None, util={"f": util, "s": 1.0}, gamma=0.9))
+                              ti.InvestSpec(budgets=None, util={"f": util, "s": 1.0}, gamma=0.9, hold=hold))
     assert pl.status == "optimal"
     window = {k[0]: v for k, v in list(pl.t_work.items()) + list(pl.later.items()) if k[0].startswith("inv:f:")}
     return pl.invest_now, window
@@ -188,20 +191,44 @@ def test_b_only_one_order_can_be_supplied_and_the_restoration_is_placed() -> Non
     assert ("f", "restoration") in now and ("f", "upgrade") not in now
 
 
-def test_c_demand_needs_the_capacity_and_both_are_placed_past_the_sustainable_max() -> None:
-    """(c): at its sustainable max with demand 16 for capacity 10 and the supplier free, the program places both
-    restorations and an upgrade in the window, past the sustainable max (the charge is a price, not the gate's refusal)."""
-    _now, window = _planned(16, 2, 1.0)
+def test_c_the_debt_arm_places_both_past_the_sustainable_max_and_the_held_arms_do_not() -> None:
+    """(c), ruling 48: at its sustainable max with demand 16 for capacity 10 and the supplier free, `invest:debt` (no
+    sustainable-max row, no charge beyond the window) places restorations and an upgrade in the window, past the
+    sustainable max; the held arms (`util`, `path`) place no upgrade there, whatever the demand."""
+    _now, window = _planned(16, 2, 1.0, hold=False)
     assert any(":restoration:" in k and v > 0.5 for k, v in window.items())
     assert any(":upgrade:" in k and v > 0.5 for k, v in window.items())
+    _now, held = _planned(16, 2, 1.0)
+    assert not any(":upgrade:" in k and v > 1e-6 for k, v in held.items())
 
 
-def test_the_upgrade_charge_and_the_capacity_need() -> None:
+def test_upgrades_held_is_the_domains_arithmetic() -> None:
+    """ceil(d x (max + n x increases)) <= `restores`: at max 10, d 20%, +5 per upgrade, restores 2 none, restores 4 two
+    (max 20: ceil(4) = 4), restores 5 two (max 25 would give ceil(5) = 5, so three); open upgrades counted."""
+    assert ti.upgrades_held(_hand_world(10, 2).producing_agents["f"], "c") == 0
+    assert ti.upgrades_held(_hand_world(10, 4).producing_agents["f"], "c") == 2
+    assert ti.upgrades_held(_hand_world(10, 5).producing_agents["f"], "c") == 3
+    assert ti.upgrades_held(_hand_world(10, 4).producing_agents["f"], "c", n_open=1) == 1
+
+
+def test_the_capacity_need() -> None:
     sysm = _hand_world(16, 2)
-    c = ti.content_factors(sysm)
-    d, g = 0.2, 0.9
-    want = sum(g ** j * (d * j - (1 - (1 - d) ** j)) for j in range(1, 6))  # ell = ceil(1 / 0.2) = 5, lambda = 1
-    assert ti.upgrade_charge(sysm, "f", "c", g, c) == pytest.approx(want)
-    assert ti.upgrade_charge(sysm, "f", "c", g, c) < ti.capacity_value(sysm, "f", "c", g, c)  # a price below the value
     assert ti.capacity_need(sysm, "f", "c", {("F", 5): 7.0, ("F", 6): 16.0}) == pytest.approx(16.0)
     assert ti.capacity_need(sysm, "s", "c", {("F", 6): 16.0}) == pytest.approx(0.0)  # X is no consumer content
+
+
+
+def test_a_held_arm_with_an_upgrade_past_the_sustainable_max_makes_the_read_invalid() -> None:
+    ch = "forecast|mean|5|0.5"
+    doc = {"chosen": ch, "kept_worlds": ["w0", "w1"]}
+    grid = [{"world": f"w{i}", "episode": 1, "arm": ch, "units": 1000.0, "dead": False, "r_end": 1.0, "held": 1.0,
+             "reported": {"cap_end": 100}} for i in range(2)] + \
+        [{"world": f"w{i}", "episode": 1, "arm": "ref:makeable_split", "units": 900.0, "dead": False,
+          "reported": {"cap_end": 100, "cap_projected_20": 100}} for i in range(2)]
+    rows = [dict(g) for g in grid[:2]] + [
+        {"world": f"w{i}", "episode": 1, "arm": f"invest:util|{ch[9:]}", "units": 1100.0, "dead": False,
+         "reported": {"cap_end": 100, "cap_projected_20": 80, "upgrades_past_sustainable_max": i}} for i in range(2)]
+    d = gr.invest_read(rows, grid, doc)
+    assert d["reading"] == "invalid" and d["invalid"] == ["w1|1 invest:util|mean|5|0.5: an upgrade completed past the "
+                                                          "sustainable max"]
+    assert d["worlds"]["w0|1"]["end"]["util"]["projected_over_R"] == pytest.approx(0.8)

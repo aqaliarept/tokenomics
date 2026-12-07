@@ -11,17 +11,16 @@ the original's source hash, so an edit there fails until the copy is checked). `
 with the plan's investments in place of the gates' toggles: `util` = the terminal value's path form x the producer's
 trailing utilisation (the arm that decides), `path` = the path form alone (reported, T-hard only).
 
-Upgrades and degradation (the review of 03f51735): degradation is ceil(d x max capacity), so an upgrade adds d x
-`increases` of decay to every later cycle. The program sees it twice: in the window, an upgrade made at tt takes
-d x `increases` x (tau - tt - 1) off working capacity's bound at tau (the ceiling taken linear); beyond it, each planned
-upgrade pays `upgrade_charge` per unit of added max: the max-driven decay in excess of the geometric decay
-`capacity_value` already gives the added units, valued as `capacity_value` values capacity (so nothing is counted
-twice). A restoration pays neither. The terminal value counts end capacity only up to what the forecast's last cycle
-needs of the producer (`capacity_need`: its derived demand through the recipes, every declarer's share counted whole),
-so capacity no forecast demand will use is worth nothing at the window's end. The charge is a price, not a rule: past the sustainable max an upgrade is placed when
-the window's demand needs the capacity (tests (a) / (b) / (c)). The trailing utilisation is the plan's own work at t
-over the producer's free capacity (the domain records no worked capacity), a stand-in for ruling 42's "the producer's
-trailing utilisation"."""
+Upgrades and degradation (the review of 03f51735; ruling 48): degradation is ceil(d x max capacity), so an upgrade
+adds d x `increases` of decay to every later cycle. In the window an upgrade made at tt takes d x `increases` x (tau -
+tt - 1) off working capacity's bound at tau (the ceiling taken linear), in every arm. Past the sustainable max
+(ceil(d x max) > `restores`) that decay is a debt restoration never returns; ruling 48 settles it with a rule, not a
+price: `util` and `path` place no upgrade whose completion would take ceil(d x max) past `restores` (open upgrades
+counted; a plan row, and a check on the action, `check_blocked`), and `debt` (T-hard, reported, never promoted) has no
+such row. No arm pays a charge beyond the window. The terminal value counts end capacity only up to what the forecast's
+last cycle needs of the producer (`capacity_need`, notes/stage-b.md 3b). The trailing utilisation is the plan's own work
+at t over the producer's free capacity (the domain records no worked capacity), a stand-in for ruling 42's "the
+producer's trailing utilisation" (a recorded deviation)."""
 
 from __future__ import annotations
 
@@ -36,7 +35,7 @@ from ..env.spaces import ACTION_LOGIT_BOUND as B
 from .rb_teacher import (EPS_BUY, EPS_LATE, RECIPE_DEPTH, SOLVER, TRAIL, W_INVESTMENT, GateOrder, Plan, Teacher, _buyer,
                          _investment_kind, _Lp, _makers, _round_per_buyer, fix_investments, forecast, realised)
 
-INVEST = ("util", "path")
+INVEST = ("util", "path", "debt")  # ruling 48: `debt` = `util` without the sustainable-max row (T-hard, reported)
 INVEST_KINDS = ("restoration", "upgrade", "inventory_expansion")
 LIFE_MAX = 200  # cycles of a capacity unit's life at most (degradation below 0.5% per cycle)
 
@@ -56,6 +55,7 @@ class InvestSpec:
     budgets: dict[tuple[str, int], float] | None
     util: dict[str, float]
     gamma: float
+    hold: bool = True  # ruling 48: no upgrade whose completion takes ceil(d x max) past `restores` (False: `debt`)
 
 
 def content_factors(system: Any) -> dict[str, float]:
@@ -128,17 +128,19 @@ def _lam_life(system: Any, m: str, ctype: str, gamma: float, content: Mapping[st
     return lam, sum((gamma * (1.0 - d)) ** j for j in range(1, ell + 1)), ell
 
 
-def upgrade_charge(system: Any, m: str, ctype: str, gamma: float, content: Mapping[str, float]) -> float:
-    """The review of 03f51735 as the director corrected it (form (ii)), per unit of added max capacity. Degradation is
-    ceil(d x max) (`ProducingAgent.degradation_for`), so an upgrade's added max decays d x `increases` every later cycle,
-    whatever the added units do. `capacity_value` already values each unit of end capacity with its own geometric decay
-    ((1 - d)^j), the added units included; what it does not count is the excess of the max-driven decay over that:
-    after j cycles, per unit of added max, X_j = d j - (1 - (1 - d)^j) capacity units more are gone. The charge is those
-    capacity-cycles, valued as `capacity_value` values capacity over the same life: lambda x sum_{j=1..ell} gamma^j X_j
-    (the ceiling taken linear). A restoration adds no max and pays nothing. notes/stage-b.md §3a."""
-    lam, _life, ell = _lam_life(system, m, ctype, gamma, content)
-    d = system.producing_agents[m].degradation / 100.0
-    return lam * sum(gamma ** j * (d * j - (1.0 - (1.0 - d) ** j)) for j in range(1, ell + 1))
+def upgrades_held(p: Any, ctype: str, n_open: int = 0) -> int:
+    """Ruling 48: how many more upgrades `p` can complete before ceil(d x max) passes `restores` (the domain's own
+    arithmetic, `ProducingAgent.degradation_for`; `n_open` upgrade orders already open counted); 0 without a restoration
+    of the type."""
+    up, rs = p.upgrade, p.restoration
+    if up is None or up.type != ctype or rs is None or rs.type != ctype:
+        return 0
+    n = 0
+    while math.ceil(p.degradation * (p.max_capacities[ctype] + (n_open + n + 1) * up.increases) / 100) <= rs.restores:
+        n += 1
+        if n > 1000:
+            break
+    return n
 
 
 def capacity_value(system: Any, m: str, ctype: str, gamma: float, content: Mapping[str, float]) -> float:
@@ -345,13 +347,13 @@ def build_plan_invest(system: Any, horizon: int | None = None, gate_orders: Sequ
                 vk = lp.col(-invest.util.get(m, 1.0) * capacity_value(system, m, ctype, invest.gamma, content))
                 lp.le([(vk, 1.0), (k_end[(m, ctype)], -1.0)], 0.0)
                 lp.le([(vk, 1.0)], capacity_need(system, m, ctype, demand or {}))
-                if uspec is not None and uspec.type == ctype:  # form (ii): each planned upgrade pays its added decay
-                    charge = invest.util.get(m, 1.0) * float(uspec.increases) * upgrade_charge(
-                        system, m, ctype, invest.gamma, content)
-                    for (mm, kind, _a), cs in inv_cols.items():
-                        if mm == m and kind == "upgrade":
-                            for c in cs:
-                                lp.cost[c] += charge
+                if invest.hold and uspec is not None and uspec.type == ctype:  # ruling 48: the sustainable-max row
+                    ups = [(c, 1.0) for (mm, kind, _a), cs in inv_cols.items() if mm == m and kind == "upgrade"
+                           for c in cs]
+                    n_open = sum(1 for o in opens if o.kind == "investment" and o.inv == "upgrade" and o.buyer == m
+                                 and not o.id.startswith("inv:"))
+                    if ups:
+                        lp.le(ups, float(upgrades_held(p, ctype, n_open)))
         for tau in (taus if invest is None else ()):
             for ctype, cap in sorted(p.capacities.items()):
                 avail = max(0.0, cap - (tau - t) * p.degradation_for(ctype)) - (reserved.get(ctype, 0) if tau == t else 0)
@@ -458,6 +460,7 @@ class InvestTeacher(Teacher):
         self.budget_hist: dict[int, dict[str, float]] = {}  # cycle -> producer -> budget set at its start
         self.util_hist: dict[int, dict[str, float]] = {}  # cycle -> producer -> the plan's utilisation
         self.placed = {k: 0 for k in INVEST_KINDS}  # investment orders the plan placed, per kind (reported)
+        self.check_blocked = 0  # ruling 48: upgrades the action check refused (the plan's row should leave none)
 
     def reset(self) -> None:
         super().reset()
@@ -484,13 +487,13 @@ class InvestTeacher(Teacher):
                 for a in range(t, t + self.horizon + 1):
                     budgets[(m, a)] = now.get(str(m), 0.0) if a == t else mean
         util: dict[str, float] = {}
-        if self.invest == "util":
+        if self.invest in ("util", "debt"):
             past = [self.util_hist[c] for c in sorted(self.util_hist) if t - TRAIL <= c < t]
             for m in system.producing_agents:
                 util[m] = min(1.0, sum(h.get(m, 0.0) for h in past) / len(past)) if past else 1.0
         else:
             util = {m: 1.0 for m in system.producing_agents}
-        return InvestSpec(budgets=budgets, util=util, gamma=self.gamma)
+        return InvestSpec(budgets=budgets, util=util, gamma=self.gamma, hold=self.invest != "debt")
 
 
     def plan(self, env: Any) -> InvestPlan:
@@ -520,6 +523,12 @@ class InvestTeacher(Teacher):
         plan = self.plan(env)
         pid = env._role[agent][1]
         g = env.spec_.num_inputs
+        pa = env.system.producing_agents[pid]
         for j, kind in enumerate(INVEST_KINDS):  # the plan's investments replace the gates' toggles
-            act[g + j] = B if (pid, kind) in plan.invest_now else -B
+            on = (pid, kind) in plan.invest_now
+            if on and kind == "upgrade" and self.invest != "debt" and pa.upgrade is not None and \
+                    upgrades_held(pa, pa.upgrade.type) < 1:  # ruling 48's check on the action
+                on = False
+                self.check_blocked += 1
+            act[g + j] = B if on else -B
         return act

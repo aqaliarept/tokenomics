@@ -39,7 +39,7 @@ for i in $(seq 1 60); do IP=$(tailscale status | awk -v n=$NAME '$2==n && $0 !~ 
 [ -n "$IP" ] || { echo "never ready"; exit 9; }; echo $IP > ip
 bash scripts/setup_worker.sh $IP > setup.log 2>&1 || { echo "setup failed ($SP/setup.log)"; exit 9; }
 rm -rf "$SP/pin"
-ssh -n $SSHO root@$IP "mkdir -p /root/rbB /srv/research/tokenomics/runs/rbB/teacher" && rsync -a -e "ssh $SSHO" $ROOT/experiments/EXP-0159-rb-teacher-grid/artifacts/attempt-4/teacher/grid $ROOT/experiments/EXP-0159-rb-teacher-grid/artifacts/attempt-4/teacher/extension root@$IP:/srv/research/tokenomics/runs/rbB/teacher/ && scp -q $SSHO scripts/invest_job.sh root@$IP:/root/rbB/
+ssh -n $SSHO root@$IP "mkdir -p /root/rbB /srv/research/tokenomics/runs/rbB/teacher" && rsync -a -e "ssh $SSHO" $ROOT/experiments/EXP-0159-rb-teacher-grid/artifacts/attempt-4/teacher/grid $ROOT/experiments/EXP-0159-rb-teacher-grid/artifacts/attempt-4/teacher/extension root@$IP:/srv/research/tokenomics/runs/rbB/teacher/ && scp -q $SSHO scripts/invest_job.sh $ROOT/openspec/changes/rebuild-learned-stack/notes/stage-b-scripts/c_all_sust.py root@$IP:/root/rbB/
 ssh -n $SSHO root@$IP "setsid -f bash /root/rbB/invest_job.sh $TYPE $(cat created) > /var/log/job.log 2>&1 < /dev/null"
 setsid -f bash scripts/watchdog.sh "$ID" "$IP" /srv/research/tokenomics/runs/rbB "$TARGET" job.exit "$(cat created)" $V $(echo "${GUARD:?} - 0.2" | bc) "$SP/watchdog.log" > /dev/null 2>&1 < /dev/null
 trap - EXIT

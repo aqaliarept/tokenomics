@@ -95,6 +95,11 @@ Why this form:
 
 ### 3a. The upgrade's added decay (the review of 03f51735, as the director corrected it)
 
+> **Superseded by ruling 48 (31bd6ba3).** No arm pays a charge beyond the window: three charges gave three answers, and
+> whether a stack may build max capacity restoration cannot hold is the user's question, not a discount factor's. Kept:
+> the upgrade's added decay inside the window, the one-open-order fix and the cap of 3b, in every arm. The formula below
+> stays as the record of what f456c296 tried.
+
 Degradation is ceil(d × max capacity) (`ProducingAgent.degradation_for`), so an upgrade's added max decays d × `increases`
 every later cycle, whatever the added units do. The program counts it twice, once in each place:
 
@@ -127,6 +132,25 @@ The domain records no worked capacity, so u is the mean over the last 14 cycles 
 producer's free capacity (1 before any), not "the producer's trailing utilisation" of ruling 42. Accepted by the
 superviser as a recorded deviation (the plan-to-play translation loses under 3%, EXP-0159 attempt 3); named in
 EXP-0162's record beside the terminal value.
+
+### 3d. Ruling 48: the sustainable-max row, the debt arm and the projection
+
+- **`invest:util` (all of T, the arm `invest_read` reads) and `invest:path` (T-hard):** no upgrade whose completion
+  would take ceil(d × max) past `restores` (`upgrades_held`: the domain's own arithmetic, open upgrade orders counted).
+  A plan row, Σ planned upgrades ≤ `upgrades_held`, and a check on the action (`check_blocked`, 0 expected). What the
+  plan still decides: which upgrades below the sustainable max, every restoration and every expansion. Their rows are
+  invalid if the probe counts an upgrade completed past the sustainable max (the read is then `invalid`). Tests (a), (b).
+- **`invest:debt` (T-hard, reported, never promoted):** `invest:util` without that row and without any charge beyond the
+  window. Test (c): at the sustainable max with demand above the max it places restorations and an upgrade.
+- **Every row of every arm, R's members (replayed here) and the present teacher included:** the summed working capacity
+  and max at the end, the summed excess decay Σ max(0, ceil(d × max) − `restores`), and the working capacity projected
+  20 cycles past the end under restoration alone, Σ min(max, max(0, K + 20 × (`restores` − ceil(d × max)))), with its
+  ratio to R's member's (`CapacityProbe.debt`).
+- **`C_all` with max capacity bounded by the sustainable max** (per producer, the largest max with ceil(d × max) ≤
+  `restores`, never below its max at reset; ruling 42's terminal row kept; `stage-b-scripts/c_all_sust.py --sust`). The
+  local feasibility check on calm-021 (47 s, 0.54 GB): feasible, **6,707 units, the same as unbounded** (97.6% of the
+  ordered units), with 280 upgrades instead of 1,125, max capacity at the end 1.21 × R's and working capacity at the end
+  1,809 against R's 1,816. On this world none of the ceiling's room rests on upgrade debt. The other six on the worker.
 
 ## 4. The reported arm and its promotion (ruling 41)
 
