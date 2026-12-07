@@ -60,6 +60,7 @@ NOCAP = "nocap:"  # ADR-0074 (rebuild ruling 37): `ref:nocap:<orderer>` = `k5_rf
 RF3NOCAP = "rf3nocap:"  # rebuild ruling 43: `ref:rf3nocap:<orderer>` = `k5_rf3x_nocap` (no upgrade refusal) x the orderer
 HEADROOM = "headroom"
 FUTURE_H = 5  # ruling 37: `future` at H 5 under the setting; the ceiling's chain rows stand (not replayed)
+INVEST_ARM = "invest:"  # stage B (rulings 41, 42, 46, 47): `invest:util|<rule>|<H>|<w>` / `invest:path|...`
 HARD_MEMBER = "ref:makeable_split"  # ruling 24's addition: hardness = k5_rf5x x makeable_split's rejection rate
 HARD_MIN = 12  # at least this many T-hard worlds decide the grid; fewer: exit 4, no grid, no fallback
 TOO_FEW_HARD = 4
@@ -565,7 +566,12 @@ def play(job: dict) -> dict[str, Any]:
         kind = arm.split("|")[0]
         spec = (job["combo"] or arm).split("|")
         rule, h, w = (spec[1], int(spec[2]), float(spec[3])) if len(spec) == 4 else ("periodic", None, 0.5)
-        if kind == "swap":
+        if kind.startswith(INVEST_ARM):  # stage B: the teacher decides its investments (eval/rb_teacher_invest.py)
+            from .rb_teacher_invest import InvestTeacher
+
+            teacher = InvestTeacher(invest=kind[len(INVEST_ARM):], rule=rule, horizon=h, w_forecast=w, gamma=GAMMA)
+            p, o, a = teacher.producing, teacher.ordering, teacher.accept
+        elif kind == "swap":
             _, buy, route, acc = arm.split("|")
             teacher = Teacher(mode="forecast" if buy == "P" else "kbuy", rule=rule, horizon=h, w_forecast=w, gamma=GAMMA)
             p = teacher.producing
@@ -577,6 +583,9 @@ def play(job: dict) -> dict[str, Any]:
             p, o, a = teacher.producing, teacher.ordering, teacher.accept
     probe = CapacityProbe()
     probe.attach(env)
+    spend = None
+    if job.get("spend"):  # stage B's read: the share of producers' budgets granted to investment orders (read-only)
+        spend, o = _spend_probe(o)
     limits, cost = None, None
     if job.get("bound"):  # the director's audit of implicit limits (2026-12-07): reported on a `headroom` attempt
         limits = LimitProbe()
@@ -601,6 +610,11 @@ def play(job: dict) -> dict[str, Any]:
            "seconds": round(time.perf_counter() - t0, 3), "reported": probe.cells()} | _edge(st)
     if limits is not None:
         row["limits"] = limits.cells(env) | ({"cost_cap": cost} if cost is not None else {})
+    if spend is not None:
+        row["spend"] = dict(spend) | {"investment_share": spend["investment"] / spend["budget"] if spend["budget"]
+                                      else None}
+    if teacher is not None and hasattr(teacher, "placed"):
+        row["placed"] = dict(teacher.placed)
     if obs is not None and arm.startswith("kcheck:"):  # ADR-0074: K never binds C_buy (the ceiling's chain stands)
         from .c_buy_keys import bought_by_key, k_check
         from ..env.spaces import REPLENISH_SCALE_MAX
@@ -950,6 +964,8 @@ def jobs_for(mode: str, out: Path, n: int | None, horizon: int, n42: int, subset
         return funnel_jobs(out, horizon, n)
     if mode == "future":
         return future_jobs(out, horizon, n)
+    if mode == "invest":
+        return invest_jobs(out, horizon, n)
     doc = played_choice(out)
     ch = doc["chosen"]
     if ch is None:
@@ -1003,6 +1019,133 @@ def ceiling_jobs(out: Path, horizon: int, n: int | None = None) -> list[dict]:
         timed = json.loads(h32.read_text())["job_id"]
         js = [j for j in js if not j["arm"].startswith(f"future|{rule}|32|") or j["job_id"] == timed]
     return js
+
+
+def _spend_probe(policy: Any) -> tuple[dict[str, float], Any]:
+    """Stage B's read, reported: at each cycle's first ordering call the fund step has run; the budgets set for the
+    cycle (`producer_budgets`) and the tokens granted to investment orders and to input orders (`last_budget_grants`),
+    summed over the episode. Read-only; a system without a budget-first mechanism records nothing."""
+    acc = {"budget": 0.0, "investment": 0.0, "input": 0.0, "cycles": 0}
+    seen: set[tuple[int, int]] = set()
+
+    def o(env: Any, agent: str) -> Any:
+        sysm = env.system
+        key = (id(sysm), int(sysm.cycle_counter))
+        if key not in seen and hasattr(sysm, "producer_budgets"):
+            seen.add(key)
+            acc["cycles"] += 1
+            acc["budget"] += float(sum(sysm.producer_budgets().values()))
+            for oid, tok in (getattr(sysm, "last_budget_grants", None) or {}).items():
+                od = sysm.orders.get(oid)
+                if od is not None and od.kind() in ("investment", "replenishment"):
+                    acc["investment" if od.kind() == "investment" else "input"] += float(tok)
+        return policy(env, agent)
+
+    return acc, o
+
+
+def invest_jobs(out: Path, horizon: int, n: int | None = None) -> list[dict]:
+    """Stage B (rulings 42, 46, 47) on the grid's attempt: on the T-hard world-episodes the present teacher (the
+    chosen setting, replayed: its row must equal its grid row), `invest:util` and `invest:path` (the path form, reported,
+    T-hard only); on the rest of T `invest:util` (reported). Every job records the budget shares (`spend`)."""
+    doc = played_choice(out)
+    ch = doc["chosen"]
+    _, rule, h, w = ch.split("|")
+    keep = doc["kept_worlds"][:n] if n else doc["kept_worlds"]
+    es = t_worlds(12, None) + extension_worlds(out)
+    util, path = f"{INVEST_ARM}util|{rule}|{h}|{w}", f"{INVEST_ARM}path|{rule}|{h}|{w}"
+    js = []
+    for e in es:
+        if e.id in keep:
+            js += [_job(e, horizon, a, a, grid_bound(out)) for a in (ch, util, path)]
+        elif n is None:
+            js.append(_job(e, horizon, util, util, grid_bound(out)))
+    return [j | {"spend": True} for j in js]
+
+
+def invest_read(rows: Sequence[Mapping[str, Any]], grid_rows: Sequence[Mapping[str, Any]],
+                choice_doc: Mapping[str, Any], compare: bool = True) -> dict[str, Any]:
+    """Stage B's reading (ruling 41 item 3, ruling 42; pinned here before the run): on the T-hard world-episodes d =
+    `invest:util` - the present teacher per world; `ahead` when d > 3 SE over worlds, the working capacity at the end
+    not lower (the plain mean over worlds of util / present >= 1; the mean with each ratio capped at 1 reported) and
+    deaths not worse; else `not_ahead`. A promoted teacher gets its own read on V (ruling 41). `neutral`: each replayed
+    present-teacher row equals its grid row. Reported per world: units of util, path, the present teacher and R;
+    restorations and upgrades applied beside R's member's; the share of budgets granted to investments; working capacity
+    at the end against R's member's and the present teacher's; on the rest of T util / the present teacher."""
+    from statistics import fmean, stdev
+
+    ch = choice_doc["chosen"]
+    keep = set(choice_doc["kept_worlds"])
+    by: dict[tuple[str, int], dict[str, Mapping[str, Any]]] = {}
+    for r in rows:
+        by.setdefault((r["world"], r["episode"]), {})[r["arm"]] = r
+    out: dict[str, Any] = {"format": FORMAT + "-invest", "chosen": ch, "worlds": {}, "rest_of_t": {}, "neutral": True,
+                           "problems": []}
+
+    def grid(w: str, ep: int, arm: str) -> Mapping[str, Any] | None:
+        return next((x for x in grid_rows if x["world"] == w and x["episode"] == ep and x["arm"] == arm), None)
+
+    def cap(r: Mapping[str, Any] | None) -> float | None:
+        return (r.get("reported") or {}).get("cap_end") if r else None
+
+    def ratio(x: float | None, y: float | None) -> float | None:
+        return None if x is None or y is None else (1.0 if y == 0 else x / y)
+
+    ds, caps, deaths = [], [], {"util": 0, "present": 0}
+    for (w, ep), arms in sorted(by.items()):
+        util = next((r for a, r in arms.items() if a.startswith(f"{INVEST_ARM}util")), None)
+        if util is None:
+            continue
+        present_grid = grid(w, ep, ch)
+        if w in keep:
+            pres = arms.get(ch)
+            path = next((r for a, r in arms.items() if a.startswith(f"{INVEST_ARM}path")), None)
+            if compare and (pres is None or present_grid is None or any(pres[k] != present_grid[k] for k in (
+                    "units", "dead", "r_end", "held"))):
+                out["neutral"] = False
+                out["problems"].append(f"{w}|{ep}: the replayed present teacher differs from its grid row")
+            rr = r_member(grid_rows, w, ep)
+            d = util["units"] - pres["units"] if pres else None
+            c = ratio(cap(util), cap(pres))
+            if d is not None:
+                ds.append(d)
+            if c is not None:
+                caps.append(c)
+            deaths["util"] += bool(util["dead"])
+            deaths["present"] += bool(pres and pres["dead"])
+            out["worlds"][f"{w}|{ep}"] = {
+                "util": util["units"], "path": path and path["units"], "present": pres and pres["units"],
+                "R": rr["units"], "r_member": rr["arm"], "d": d,
+                "applied": {"util": (util.get("reported") or {}).get("applied"),
+                            "path": path and (path.get("reported") or {}).get("applied"),
+                            "present": pres and (pres.get("reported") or {}).get("applied"),
+                            "R": (rr.get("reported") or {}).get("applied")},
+                "investment_share": {"util": (util.get("spend") or {}).get("investment_share"),
+                                     "path": path and (path.get("spend") or {}).get("investment_share"),
+                                     "present": pres and (pres.get("spend") or {}).get("investment_share")},
+                "cap_end_over_present": c, "cap_end_over_R": ratio(cap(util), cap(rr)),
+                "placed": util.get("placed"), "dead": {"util": util["dead"], "present": pres and pres["dead"]}}
+        else:
+            out["rest_of_t"][f"{w}|{ep}"] = {"util": util["units"], "present": present_grid and present_grid["units"],
+                                             "ratio": ratio(util["units"], present_grid and present_grid["units"])}
+    n = len(ds)
+    se = stdev(ds) / n ** 0.5 if n >= 2 else None
+    d = fmean(ds) if ds else None
+    cap_plain = fmean(caps) if caps else None
+    cap_capped = fmean(min(1.0, c) for c in caps) if caps else None
+    clauses = {"d > 3 SE": se is not None and d > FLOOR_SE * se,
+               "working capacity not lower (plain mean of ratios >= 1)": cap_plain is not None and cap_plain >= 1.0,
+               "deaths not worse": deaths["util"] <= deaths["present"]}
+    rest = [v["ratio"] for v in out["rest_of_t"].values() if v["ratio"] is not None]
+    out |= {"reading": "ahead" if all(clauses.values()) else "not_ahead",
+            "failing": [k for k, ok in clauses.items() if not ok], "world_episodes": n, "d": d, "se": se,
+            "floor": FLOOR_SE * se if se is not None else None, "cap_end_over_present": {"plain_mean": cap_plain,
+                                                                                         "capped_mean": cap_capped},
+            "deaths": deaths, "worlds_ahead": sum(x > 0 for x in ds),
+            "rest_of_t_ratio_mean": fmean(rest) if rest else None,
+            "leads_to": "promoted (ruling 34's rule): its own read on V (ruling 41)" if all(clauses.values()) else
+                        "the present teacher stays (stage B reported)"}
+    return out
 
 
 def future_jobs(out: Path, horizon: int, n: int | None = None) -> list[dict]:
@@ -1182,11 +1325,14 @@ def _derive(mode: str, out: Path) -> dict[str, Any]:
                             played_choice(out), compare=hz[0] == hz[1])
     if mode == "future":
         return future_read(rows, _read_sorted(out / "grid" / "rows.jsonl"), played_choice(out))
+    if mode == "invest":
+        hz = [json.loads((out / m / "spec.json").read_text())["horizon"] for m in ("grid", "invest")]
+        return invest_read(rows, _read_sorted(out / "grid" / "rows.jsonl"), played_choice(out), compare=hz[0] == hz[1])
     return timing_read(rows)
 
 
 READ_NAME = {"grid": "choice.json", "swap": "swap.json", "timing": "timing.json", "ceiling": "ceiling.json",
-             "funnel": "funnel.json", "future": "future.json"}
+             "funnel": "funnel.json", "future": "future.json", "invest": "invest.json"}
 
 
 def _plan_problems(mode: str, out: Path) -> list[str]:
@@ -1231,7 +1377,7 @@ def _exit(out: Path | None, mode: str, code: int, error: str = "") -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
-    ap.add_argument("--mode", choices=("grid", "swap", "timing", "ceiling", "funnel", "future", "recompute"),
+    ap.add_argument("--mode", choices=("grid", "swap", "timing", "ceiling", "funnel", "future", "invest", "recompute"),
                     required=True)
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--workers", type=int, default=1, help="0 = every usable vCPU")
@@ -1344,13 +1490,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise ValueError(f"{len(missing)} jobs have no row, e.g. {missing[0]}")
         doc = _derive(a.mode, out) | ({"note_dry": "dry run: not a choice"} if a.dry_run else {})
         (d / READ_NAME[a.mode]).write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
-        if a.mode in ("ceiling", "funnel", "future") and (not doc["neutral"] or doc["problems"]):
+        if a.mode in ("ceiling", "funnel", "future", "invest") and (not doc["neutral"] or doc["problems"]):
             raise ValueError(f"ceiling: {doc['problems'][:5]}")
         if a.mode == "grid" and "capped_neutrality" in doc and not doc["capped_neutrality"]["holds"]:
             raise ValueError(f"the capped members moved under headroom: {doc['capped_neutrality']}")
         if a.mode == "swap" and not doc["K|R|R_equals_R_makeable_split"]["holds"]:
             raise ValueError(f"K|R|R differs from R's makeable_split rows: {doc['K|R|R_equals_R_makeable_split']}")
-        print(json.dumps({k: doc[k] for k in ("best", "chosen", "losing", "K|R|R_equals_R_makeable_split", "summary")
+        print(json.dumps({k: doc[k] for k in ("best", "chosen", "losing", "K|R|R_equals_R_makeable_split", "summary",
+                                              "reading", "failing", "d", "se", "cap_end_over_present")
                           if k in doc}, default=str)[:2000])
         _exit(out, a.mode, 0)
         return 0
