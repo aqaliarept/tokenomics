@@ -835,3 +835,26 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       re-derivation; written when the tree is quiet).
     - **Records:** `docs/world-assumptions.md` lists the cap as an assumption that was never stated and its
       removal; DIAGNOSTICS 54 names the decision.
+38. **Imitation attempt 5: the producer and orderer heads are faithful at 12; the accept head is refitted alone**
+    (2026-12-07).
+    - **Finding** (EXP-0158 `artifacts/attempt-5/run`, valid, recompute MATCH; the director read `fit.json` and
+      the monitor rows): no divergence, the slot-mean offset falls (0.67 → 0.21 split), played epochs 12 and 14.
+      On V at 12 each stack with the **default** accept turn is level with its teacher (split 4,575 against
+      4,641 units, consumer rejection 10.3% against 10.3%, r_end 0.74 against 0.74; whole −1 unit). With the
+      learned turn heads both stacks lose about 11 to 12% (−524, SE 168; −502, SE 173) and read `not_faithful`.
+      The accept head is the only head whose held-out loss does not fall (split 1.0 to 1.15 through every
+      epoch, above a coin's 0.69, while its training loss falls 0.80 → 0.45), and it is the head with the
+      audit's defect C1 (its normaliser never fitted, the clip at 5 on raw log values).
+    - **Ruling: one run that discriminates and, if the cause is confirmed, also reads.** The turn heads are
+      refitted alone on attempt 5's records, the trunks frozen at the played epochs:
+      - arm A as run (it must reproduce attempt 5's accept curve; that validates the harness);
+      - arm B with every normaliser fitted (C1 fixed).
+      **The line, stated now:** B's held-out accept loss at its chosen epoch is below 0.69 for the split stack
+      and at least 20% below A's for both stacks. If it holds, the same run plays B on V at 12 (both
+      replicates; the default-accept rows must equal attempt 5's, since the trunks are frozen), reads
+      `faithful` by the unchanged rule, and the pinned 42 mode follows for a faithful stack. If it does not
+      hold, no monitor is played and the curves come to the director: the cause is then the shift between T
+      and V or what the head is shown, not the normaliser.
+    - **Why not a full attempt 6:** the trunks are already faithful and frozen trunks keep them so; a full
+      refit costs about 9.5 vCPU-h to change one head.
+    - **Stage 1** has billed 28.26 of 40.
