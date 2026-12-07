@@ -1183,3 +1183,20 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       capacity that restoration cannot hold count, and if not, which statistic the gate's run-down guard adds
       (the projection above is the candidate). `invest:util` is promoted, or not, by `invest_read` as pinned;
       `invest:debt` becomes a candidate only on the user's answer.
+
+49. **Stage B's budget row is dropped: a budget prices a producer's asks, it does not cap them** (2026-12-07).
+    - **Finding** (the superviser's timing check, one horizon-100 `invest:util` episode on shocked-258, local, only
+      the row changed): with the row "investment costs + unit cost × asks ≤ the budget" the arm delivers 8,662
+      units; without it 26,669, against the present teacher's 24,796 and R's 23,725, with no upgrade past the
+      sustainable max, 51% of the budget on investments and working capacity at the end 8,229 (8,019 with the
+      row). The row cut input buying by about two thirds.
+    - **Cause:** the row was the stage-B note's §2, approved by ruling 42. It treats the budget as a cap on what a
+      producer may ask. Under `spend_cutoff` the budget is spread over all of a producer's asks by funding target
+      and an ask past it is still placed, at a lower price (ADR-0066); ADR-0068 says a configured cost never caps a
+      quantity. The same error as the planner cap behind EXP-0144's stop; the present teacher's program has no
+      such row.
+    - **Ruling:** the row is dropped in all three arms. Investments are bounded by the one-open-order rule, by
+      supply, and in `invest:util` / `invest:path` by the sustainable max (ruling 48). Tokens stay unpriced in the
+      program, as in the present teacher's; what that costs shows in the play, so the read keeps, per world, the
+      investment share of the budget beside the units. A cap on investments only, or a price on tokens, is not
+      built. Worst case about 2.7 vCPU-h on a ccx23, guard 3, stage 3.
