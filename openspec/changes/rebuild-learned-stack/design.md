@@ -1033,3 +1033,26 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         starts again only under the raised slots, with a new reference play at 42.
     - **For the gate's revision:** a learned stack plays its turn heads only under producer turns, so a
       candidate's report sets them, with the raised slots; the roster's rows under the plain auction stay.
+45. **Corrections to ruling 44, and the caveat on earlier 42-producer rows** (2026-12-07).
+    - **Corrected:** EXP-0156's 42 cells were played on the plain env (`plan_ceiling_read._play`), without
+      producer turns, so R's plays and the ceiling at 42 stand and carry no mark. The figure of 183 bids came
+      from a dry run of the reference under turns.
+    - **So the teacher read (3.2) keeps its 42 cells, reported:** R as in EXP-0156 (plain env, neutrality
+      checked), and the arms that need producer turns (the teacher's) under `accept_slots` with the counts the
+      timing play gives, so no bid of theirs is declined by a slot. Its 12-producer cells stay on 64 / 48 / 48
+      and decide.
+    - **The counter overstates:** `turn_beyond_k` also counts fund requests past the fund slots and
+      reservations or claims past their slots, which keep default order and are not declined; only bids past
+      64 are declined. A non-zero count means "possibly affected".
+    - **The caveat on earlier records** (the superviser's table of the committed rows, no replay), approved:
+      - "possibly affected at 42, with the counts" on EXP-0131, 0137, 0139, 0140, 0141, 0142, 0143, 0144 and
+        0146; where a learned stack under turns was ahead of the hand-written stack on the plain auction the
+        reading is conservative (the slots could only hold the learned stack back): EXP-0131, **EXP-0137's
+        `better` at 42**, EXP-0139's `holds`, EXP-0143's and EXP-0146's edges;
+      - two `parity` readings may understate the learned arm: EXP-0146 at TTL 4 and EXP-0137's `imit`;
+      - most exposed: EXP-0142 (`f40_def`, counts up to 14,602, reported only) and the deciding 42 cells of
+        EXP-0140 / 0141 (3 of 48 rows with a count, the largest 162);
+      - EXP-0133: unknown, its fork rows carry no counter; EXP-0159: its 42 timing rows ran under turns
+        without a counter and no reading rests on them; no mark on EXP-0119, 0147 and 0156.
+      Where a record's rows tell declined bids from reordered claims the caveat says which; otherwise it says
+      that they do not. Frozen records keep their readings; the caveat is added, nothing is recomputed.
