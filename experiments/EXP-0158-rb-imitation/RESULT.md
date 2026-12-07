@@ -13,8 +13,9 @@ whole budget alone), never the need of the higher-priced bids before it. The hea
 worlds, and its mistakes sit on exactly the bids that fit alone but lose to the bids ahead of them (13–31% wrong there,
 against 1–3% elsewhere); those bids are 12–16% of all bids on loaded worlds and almost none on sparse ones. More fitting
 cannot find a quantity the input does not carry. **The stage-1 base stack is the default-accept stack** (producer and
-orderer heads learned, turns by the domain's default policies); the learned accept head moves to stage 4 with this
-finding (ruling 46).
+orderer heads learned, turns by the domain's default policies): producer and orderer heads faithful at 12 under the
+default accept turn; the learned accept head not faithful: its input lacks the capacity left after the higher-priced
+bids. It moves to stage 4 with this finding (ruling 46, 5eb06e01).
 
 - **Run:** ccx23 179424236 at 5e028f70 (`rb_prereg_accept_check_v1` `1ac7c559`), after two launches stopped at
   `worker_check` (DIAGNOSTICS 55 and 57: 0.403 and 0.424 vCPU-h); estimate 4.439 vCPU-h, stop 6.658; worker life

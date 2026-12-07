@@ -2806,9 +2806,13 @@ both against the consumer units ordered (`plan_ceiling._all_consumer_orders`). A
   the pinned commit too (`git read-tree`), so a commit on the VM during a launch no longer reaches the worker.
 - **They are equal:** the ledger is not complete at the pinned commit for another reason; DIAGNOSTICS 55 first.
 
-## 58. A learned accept head is not faithful on loaded worlds: it lacks the default rule's prefix quantity
+## 58. A learned head that lacks the quantity its teacher's rule is stated in: accurate per item, wrong where the rule binds
 
 **Problem in plain English.**
+- A head can imitate a teacher whose decision is a rule (`if <quantity> then <action>`) well per item and still fail
+  where the rule binds, when its input does not carry the rule's quantity: it then guesses from correlates, which hold
+  where the rule rarely binds (short lists, sparse worlds) and break where it often does. The first case seen (below)
+  is the accept head; the same check applies to any imitated head whose teacher is a rule.
 - The default accept turn's label (`ProducingAgent.default_turn_decision`, `domain/producing_agent.py:523-539`) is a
   rule: the bids in price order, each accepted while it fits the capacity the earlier accepted ones leave. Whether a
   bid is taken depends on the cumulative need of the higher-priced bids before it. A learned accept head whose bid row
@@ -2822,7 +2826,9 @@ both against the consumer units ordered (`plan_ceiling._all_consumer_orders`). A
 - A per-decision loss (summed over the decision's bids) hides this: it scales with list length, so loaded worlds look
   far worse than they are per bid, and a line like 0.69 (ln 2 per bid) does not apply to it.
 
-**Check:** offline, from the records and the head's checkpoint
+**Check:** two questions, in order: does the teacher's rule alone, replayed from the recorded inputs, reproduce the
+label; and does the head's input carry the rule's quantity (read the feature code). For the accept head, offline, from
+the records and the head's checkpoint
 (`openspec/changes/rebuild-learned-stack/notes/1.3-scripts/accept_perbid.py`): per group (training and held-out), the
 per-bid BCE and accuracy beside a constant's; the rule replayed from each decision's bid rows (need and budget
 inverted from the row) against the label, and against the head's "fits alone" flag; the head's errors split on the
