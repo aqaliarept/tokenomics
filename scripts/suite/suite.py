@@ -7,8 +7,12 @@ whose source names its base name; a data file nobody names, of every module unde
 repository files outside the package named by a path literal (`experiments/…`, `openspec/…`, `scripts/…`, or the
 name of an experiment / change directory): the file, or every tracked file under a named directory; the environment
 (Python minor version, machine architecture, `pyproject.toml`, the lock file). The digest is the SHA-256 of the sorted
-(path, git blob id) pairs plus the environment; a file that differs from the index or is untracked is hashed from
-disk as git would. The rule errs towards more inputs.
+(path, git blob id) pairs plus the environment; a tracked file that differs from the index is hashed from disk as git
+would. Untracked files never enter a named directory's or package's inputs (DIAGNOSTICS 55: untracked data on one
+machine made its verdict differ from a clean checkout's); a file named by its own path, a test file or an imported
+module, is hashed from disk when untracked. A string that is a piece of a `Path(...) / "x" / "y"` chain names only
+what the chain names, never a whole experiment or change directory by its bare name (DIAGNOSTICS 55: a RESULT commit
+voided test files that read one subdirectory). The rule errs towards more inputs.
 
 Ledger (D3): `tokenomics/tests/suite_ledger.json`, per test file the digest that last passed, the commit, counts,
 seconds, host architecture and date. A test file is green when its digest equals its ledger digest; the ledger is
@@ -78,9 +82,10 @@ class Repo:
         return self._tracked
 
     def dirty(self) -> set[str]:
-        """Tracked files that differ on disk from the index, and untracked files (hashed from disk)."""
+        """Tracked files that differ on disk from the index (hashed from disk). Untracked files are not listed: they
+        never enter a named directory's or the package's data inputs (DIAGNOSTICS 55)."""
         if self._dirty is None:
-            fields = self.git("status", "--porcelain", "-z", "--untracked-files=all").split("\0")
+            fields = self.git("status", "--porcelain", "-z", "--untracked-files=no").split("\0")
             self._dirty = set()
             i = 0
             while i < len(fields):
@@ -261,7 +266,9 @@ def repo_inputs(repo: Repo, path: Path) -> set[str]:
     tops = {f.split("/")[1] for f in files if f.startswith("experiments/") and f.count("/") >= 2}
     tops |= {f.split("/")[2] for f in files if f.startswith("openspec/changes/") and f.count("/") >= 3}
     out: set[str] = set()
-    for s in _strings(tree) + _path_chains(tree):
+    chains = _path_chains(tree)
+    pieces = {x for c in chains for x in c.split("/")}  # a chain's pieces name only what the chain names
+    for s in _strings(tree) + chains:
         parts = [x for x in s.strip().split("/") if x not in ("", ".", "..")]
         for k in range(len(parts)):  # the literal or any tail of it that is a tracked path
             cand = "/".join(parts[k:])
@@ -271,7 +278,7 @@ def repo_inputs(repo: Repo, path: Path) -> set[str]:
             if cand in dirs and "/" in cand:  # a top-level directory alone ("experiments") is a chain's piece
                 out.update(f for f in files if f.startswith(cand + "/"))
                 break
-        if s in tops:
+        if s in tops and s not in pieces:
             out.update(f for f in files if f.startswith(f"experiments/{s}/") or f.startswith(f"openspec/changes/{s}/"))
     return out
 

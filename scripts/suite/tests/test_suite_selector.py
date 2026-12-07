@@ -47,6 +47,9 @@ FILES = {
     "docs/adr/0001.md": "a\n",
     "experiments/EXP-0001-x/artifacts/f.json": "1\n",
     "experiments/EXP-0002-y/RESULT.md": "r\n",
+    "tokenomics/tests/test_chain.py": "from pathlib import Path\nP = Path('x') / 'experiments' / 'EXP-0003-z' / 'artifacts' / 'a'\n",
+    "experiments/EXP-0003-z/RESULT.md": "r\n",
+    "experiments/EXP-0003-z/artifacts/a/f.json": "1\n",
 }
 
 
@@ -323,7 +326,8 @@ def test_review_1_only_the_lfs_inputs_of_the_files_to_play(tree: Path) -> None:
     now = S.digests(r)
     assert S.lfs_inputs(r, S.not_green(r, now), now) == set()  # test_a names no experiment file
     assert S.lfs_inputs(r, sorted(now), now) == {"experiments/EXP-0001-x/artifacts/f.json",
-                                                 "experiments/EXP-0002-y/RESULT.md"}
+                                                 "experiments/EXP-0002-y/RESULT.md",
+                                                 "experiments/EXP-0003-z/artifacts/a/f.json"}
 
 
 def test_review_2_names_are_unique_per_call_and_the_guard_deletes_by_id(tmp_path: Path) -> None:
@@ -391,10 +395,32 @@ def test_prelaunch_checks_a_clean_worktree_so_untracked_data_does_not_change_its
            "SUITE_SCRATCH": str(scratch)}
     green_all(tree)
     (tree / "experiments/EXP-0002-y/untracked.bin").write_text("data a worker never sees\n")
-    assert "test_dir" in affected(tree)  # the working tree's view: the untracked file moved test_dir's digest
+    assert affected(tree) == set()  # since the selector counts tracked content only, the working tree agrees too
     out = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
     assert "a clean worktree" in out.stdout and not list(scratch.iterdir())  # removed on exit
     edit(tree, "tokenomics/tokenomics/b.py", "import tokenomics.c\nX = 2\n", commit=False)
     out = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
     assert out.returncode == 2 and "differs from HEAD" in out.stderr
+
+
+def test_untracked_files_under_a_named_directory_do_not_count(tree: Path) -> None:
+    """DIAGNOSTICS 55: an untracked file under a directory a test names (pulled records, a run's local files) leaves its
+    digest unchanged, so the research VM and a clean checkout agree; a tracked edit there still counts."""
+    green_all(tree)
+    (tree / "experiments/EXP-0002-y/local").mkdir()
+    (tree / "experiments/EXP-0002-y/local/rows.csv").write_text("big\n")
+    (tree / "tokenomics/tokenomics/sub/new.sql").write_text("select 3;\n")
+    assert affected(tree) == set() and S.main(["check"], repo(tree)) == 0
+    edit(tree, "experiments/EXP-0002-y/RESULT.md", "s\n", commit=False)
+    assert affected(tree) == {"test_dir"}
+
+
+def test_a_chain_piece_is_not_a_bare_experiment_name(tree: Path) -> None:
+    """DIAGNOSTICS 55: `Path(...) / 'experiments' / 'EXP-0003-z' / 'artifacts' / 'a'` names that subdirectory only; a
+    RESULT commit of the experiment no longer voids the test, an edit under the named subdirectory still does."""
+    green_all(tree)
+    edit(tree, "experiments/EXP-0003-z/RESULT.md", "s\n")
+    assert affected(tree) == set()
+    edit(tree, "experiments/EXP-0003-z/artifacts/a/f.json", "2\n")
+    assert affected(tree) == {"test_chain"}

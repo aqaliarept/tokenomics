@@ -2746,6 +2746,15 @@ compare `suite.py check` in the working tree with the same command in a clean wo
   narrowing of those path literals (it would refreeze a pre-registration); the files are played on a clean worker. The
   selector fix rides with the next due `full`, together with the tracked-only digest: a named path narrowed to the
   files the module reads (or to the named file), never every file under its directory.
+- **Fixed in the selector (2026-12-07, played in the `full` at its commit):** `Repo.dirty()` lists tracked
+  modifications only (`git status --untracked-files=no`), so an untracked file never enters a named directory's or
+  the package's inputs (a file named by its own path, a test file or an imported module, still hashes from disk when
+  untracked); and a string that is a piece of a `Path(...) / "x" / "y"` chain names only what the chain names, never
+  a whole experiment or change directory by its bare name (the 462d66d2 case: `rb_imitation`'s
+  `REPO / "experiments" / "EXP-0159-rb-teacher-grid" / "artifacts" / "attempt-2" / "teacher"`). Tests:
+  `test_untracked_files_under_a_named_directory_do_not_count`, `test_a_chain_piece_is_not_a_bare_experiment_name`.
+  Before this fix, a `suite.py merge` run on the VM's working tree also kept a worker's entry out when untracked
+  data moved the VM's digest (seen at bc49ccc3); merges ran in a clean detached worktree of HEAD until then.
 
 ## 56. A teacher or a stack stays well below demand on worlds where producers sit at the sustainable max: is the investment size the limit?
 
