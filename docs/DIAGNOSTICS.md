@@ -2746,3 +2746,33 @@ compare `suite.py check` in the working tree with the same command in a clean wo
   narrowing of those path literals (it would refreeze a pre-registration); the files are played on a clean worker. The
   selector fix rides with the next due `full`, together with the tracked-only digest: a named path narrowed to the
   files the module reads (or to the named file), never every file under its directory.
+
+## 56. A teacher or a stack stays well below demand on worlds where producers sit at the sustainable max: is the investment size the limit?
+
+**Problem in plain English.**
+- Degradation takes a share of max capacity each cycle, and one restoration returns a fixed amount, one order of each
+  kind at a time. So a producer cannot hold a max capacity above 100 × `restores` / degradation % (the
+  restoration-sustainable max). On loaded worlds many producers end near it (EXP-0159 attempt 4: 8 to 11 of 12 on the
+  most loaded T-hard worlds for the uncapped members), and the teacher leaves 6 to 16% of the ordered units unserved.
+  The tempting reading is that the fixed investment size caps the economy, and that larger investments are needed.
+- Seen 2026-12-07 (rebuild-learned-stack ruling 40, then 41): a sizing rule was proposed and written
+  (`add-sized-investments`) on that reading, and parked once the check below was run.
+
+**Check:** solve the hindsight ceiling `C_all` (`eval/plan_ceiling.py`, `build(..., C_ALL)`) on the reference
+member's play twice: as defined (`y ≤ 1`, one unit of each investment kind per producer and cycle) and with that
+upper bound lifted (the `y` columns' `hi` set to None by label, as `add-sized-investments/notes/1.2.md` did), and set
+both against the consumer units ordered (`plan_ceiling._all_consumer_orders`). About 60 to 90 s and 0.6 GB per world at
+12 producers on the research VM.
+
+**Outcome branches.**
+- **`C_all` at `y ≤ 1` already serves nearly all demand, and lifting the bound adds little** (2026-12-07, seven T-hard
+  worlds, the four with most producers at the sustainable max among them: 97.6 to 99.2% of ordered units served,
+  +0.26 to +1.37% when lifted; table in `docs/world-assumptions.md` §3): the sustainable-max ceiling does not bind the
+  hindsight ceiling. The room the teacher leaves is in which investments are made and when, and in the chain's
+  coordination; the next step is a teacher that decides its investments under today's rule (ruling 41, stage B), not
+  larger investments.
+- **Lifting the bound adds materially, or `C_all` itself stays well below demand at `y ≤ 1`:** the size of an
+  investment binds the hindsight ceiling on these worlds; the parked sizing rule is the candidate (to the user, a
+  world rule).
+- **Caveat either way:** `C_all` relaxes the auction, tokens, order life and the one-open-order rule, so it cannot
+  show what more capacity would buy a real stack's imperfect coordination.

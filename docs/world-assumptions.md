@@ -53,11 +53,28 @@ share plus that refund. It is the only one; it is not a precedent for a producer
 |---|---|---|---|
 | Product an investment needs | restoration, upgrade and inventory expansion of a producer all need the same raw product; counted for restoration and upgrade | generator | eval/families.py:399-419 |
 | Who makes it | raw producers; a raw producer may be its own supplier (a third of all producers; counted); for an intermediate producer the product is also its recipe input (counted) | generator | eval/families.py:399, 408 |
-| Size and time | one unit per investment order; no build time (the effect applies when the order completes, possibly in the same cycle); one investment of each kind at a time | domain | domain/order.py:139-142; domain/system.py:861-866 |
+| Size and time | **a stated rule of the world since 2026-12-07 (rebuild ruling 41, the user's decision; the implicit-limits audit's A1 and A6): one unit of each investment kind per order, one open order per kind.** No build time (the effect applies when the order completes, possibly in the same cycle). Consequence: degradation is a share of max capacity and one restoration returns a fixed amount, so a producer cannot hold a max above 100 × `restores` / degradation % (the sustainable max). Why it stays: with this rule the hindsight ceiling `C_all` (R's capped play) serves 97.6 to 99.2% of the consumer units ordered on seven T-hard worlds, the four with most producers at the sustainable max among them; lifting the one-unit bound adds 0.26 to 1.37% (table below). A sizing rule is written and parked (`openspec/changes/add-sized-investments`) | domain | domain/order.py:139-142; domain/system.py:861-866 |
 | Costs | restoration 20 to 50, upgrade 20 to 50, expansion 20 to 40 tokens: constants per producer | generator | eval/families.py:405-419 |
 | Inventory | intermediate and final producers only (limit 20 to 40 units, then expandable); raw producers hold nothing and buy only investments; counted | generator | eval/families.py:410-420 |
 | What is held | bought inputs only; products are made to order, no finished stock | domain | domain/producing_agent.py:217-228 |
 | Degradation | 3 to 7% of max capacity per cycle before the heterogeneity lever (1 to 10% counted); capacity starts at max | generator / domain | eval/families.py:403 |
+
+**The one-unit rule against the hindsight ceiling** (2026-12-07, local solves of `C_all` on R's capped play; R and the
+teacher (`forecast|mean|5|0.5`) from EXP-0159 attempt 4 under `headroom`; shares of the consumer units ordered):
+
+| T-hard world | `C_all`, one unit per kind and cycle | lifted | gain | `C_all` / ordered (one unit / lifted) | teacher / ordered | R / ordered |
+|---|---|---|---|---|---|---|
+| calm-021 (A1) | 6,707 | 6,799 | +1.37% | 97.6% / 98.9% | 84.1% | 79.1% |
+| calm-044 (A1) | 8,590 | 8,663 | +0.86% | 98.1% / 99.0% | 90.7% | 85.6% |
+| calm-069 (A1) | 7,577 | 7,617 | +0.52% | 98.9% / 99.4% | 90.1% | 86.9% |
+| shocked-307 (A1) | 6,355 | 6,382 | +0.42% | 99.1% / 99.5% | 94.3% | 87.0% |
+| calm-040 | 17,635 | 17,737 | +0.58% | 98.9% / 99.5% | 92.9% | 84.3% |
+| calm-010 | 27,254 | 27,325 | +0.26% | 99.2% / 99.5% | 92.6% | 89.4% |
+| shocked-258 | 27,135 | 27,292 | +0.58% | 99.0% / 99.5% | 90.4% | 86.5% |
+
+The ceiling relaxes the auction, tokens, order life and the one-open-order rule, so it cannot show what more
+capacity would buy a real stack's imperfect coordination; what the teacher leaves is in which investments are made
+and when, and in the chain's coordination (rebuild ruling 41).
 
 ## 4. Demand
 
