@@ -2805,3 +2805,35 @@ both against the consumer units ordered (`plan_ceiling._all_consumer_orders`). A
   (`scripts/suite/worker/setup_worker.sh`, `rebuild-learned-stack/notes/2.2-scripts/setup_worker.sh`) set the index to
   the pinned commit too (`git read-tree`), so a commit on the VM during a launch no longer reaches the worker.
 - **They are equal:** the ledger is not complete at the pinned commit for another reason; DIAGNOSTICS 55 first.
+
+## 58. A learned accept head is not faithful on loaded worlds: it lacks the default rule's prefix quantity
+
+**Problem in plain English.**
+- The default accept turn's label (`ProducingAgent.default_turn_decision`, `domain/producing_agent.py:523-539`) is a
+  rule: the bids in price order, each accepted while it fits the capacity the earlier accepted ones leave. Whether a
+  bid is taken depends on the cumulative need of the higher-priced bids before it. A learned accept head whose bid row
+  carries only the bid's own need, a "fits alone" flag against the whole budget and the budget's total
+  (`train/m6_gnn.py:438`, `accept_features`), joined to the other rows by one soft attention layer
+  (`m6_gnn.py:694-699`), cannot form that price-ordered prefix sum exactly. On sparse worlds (short lists) it does not
+  matter; on loaded worlds (long lists) it does.
+- Seen 2026-12-07 (EXP-0158 attempt 5; rebuild rulings 38, 46): the stage-1 students lost 11–12% of units with their
+  learned accept head and were level with their teachers on the default accept turn; refitting the head with its
+  normaliser fitted moved its loss 1–2%.
+- A per-decision loss (summed over the decision's bids) hides this: it scales with list length, so loaded worlds look
+  far worse than they are per bid, and a line like 0.69 (ln 2 per bid) does not apply to it.
+
+**Check:** offline, from the records and the head's checkpoint
+(`openspec/changes/rebuild-learned-stack/notes/1.3-scripts/accept_perbid.py`): per group (training and held-out), the
+per-bid BCE and accuracy beside a constant's; the rule replayed from each decision's bid rows (need and budget
+inverted from the row) against the label, and against the head's "fits alone" flag; the head's errors split on the
+bids where rule and flag differ (fit alone, declined) against the rest; false accepts against false declines by price
+rank.
+
+**Outcome branches.**
+- **The rule reproduces the label, "fits alone" does not, and the head's errors sit on the bids where they differ**
+  (EXP-0158 attempt 5: rule 100% of bids; "fits alone" 84–88% on loaded groups; the head wrong on 13–31% of those
+  bids against 0–3% elsewhere; false declines at the top of the list, false accepts deeper, the error rising with the
+  rank): the head lacks the prefix quantity. Add it as an input (the cumulative need of the higher-priced bids, or the
+  capacity they leave) before any further fit; rebuild ruling 46 moves the learned accept head to stage 4 with this.
+- **The errors do not concentrate there** (the head is wrong evenly, or near a constant): the head is limited by
+  something else (list length, capacity, training signal); per-bid train against held-out tells underfit from overfit.
