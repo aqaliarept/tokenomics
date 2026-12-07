@@ -596,7 +596,7 @@ class Teacher:
 
     def accept(self, env: Any, agent: str) -> np.ndarray:
         from ..domain.producing_agent import TurnDecision
-        from ..env.producer_turns import encode_accept_action
+        from ..env.producer_turns import accept_slots, encode_accept_action
 
         plan = self.plan(env)
         pid = env._role[agent][1]
@@ -619,4 +619,4 @@ class Teacher:
             prio.append((B if inv else float(len(lists.bids) - j) / max(1, len(lists.bids)) * (B - 1)) if ok else -B)
         dec = TurnDecision(accept=tuple(accept), bid_priority=tuple(prio),
                            reservation_priority=tuple(d.reservation_priority), pending_priority=tuple(d.pending_priority))
-        return encode_accept_action(dec)
+        return encode_accept_action(dec, accept_slots(env.spec_))  # the env's slots (rebuild ruling 45)

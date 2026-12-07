@@ -91,13 +91,15 @@ class _Bounded:
     """A world entry whose configuration carries the replenishment bound (ADR-0074); `rb_imitation.make_env` (pinned)
     builds the env from it unchanged."""
 
-    def __init__(self, entry: Any, bound: str) -> None:
-        self._entry, self._bound = entry, bound
+    def __init__(self, entry: Any, bound: str | None, slots: Any = None) -> None:
+        self._entry, self._bound, self._slots = entry, bound, slots
 
     def config(self) -> Any:
         from dataclasses import replace
 
-        return replace(self._entry.config(), replenish_bound=self._bound)
+        cfg = replace(self._entry.config(), replenish_bound=self._bound) if self._bound else self._entry.config()
+        # the accept turn's slot counts (rebuild ruling 45), on jobs that carry them only
+        return replace(cfg, accept_slots=tuple(self._slots)) if self._slots else cfg
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._entry, name)
@@ -108,8 +110,9 @@ def _env_for(job: Mapping[str, Any]) -> Any:
     from ..train import rb_imitation as ri
 
     entry = ri._entry(job)
-    return ri.make_env(_Bounded(entry, job["bound"]) if job.get("bound") else entry, job["episode"], job["replicate"],
-                       job["horizon"])
+    wrap = job.get("bound") or job.get("slots")
+    return ri.make_env(_Bounded(entry, job.get("bound"), job.get("slots")) if wrap else entry, job["episode"],
+                       job["replicate"], job["horizon"])
 
 
 def _ref_policy(member: str) -> tuple[Any, str]:

@@ -5,7 +5,8 @@ The forecast planner (`rb_teacher`, EXP-0159's chosen combination, read from its
 against the reference R on every world-episode EXP-0156 attempt 3 solved, and nothing else, so every row has its C_buy
 and C_all: V at 12 producers (16 calm `ws_loaded` worlds, first episode; deciding), the panel at 12 (the gate's 4
 development shocked `ws_loaded` worlds, first 3 episodes; deciding), V at 42 (6 world-episodes) and the panel at 42
-(1 world x 3), both reported. Replicate 0, horizon 100, V's world rules. Nothing about the planner is chosen on these
+(1 world x 3), both reported; the teacher's arms at 42 play under the accept turn's raised slots (`ACCEPT_SLOTS`,
+rebuild rulings 44 / 45), R at 42 on the plain env as in EXP-0156, 12 on today's slots. Replicate 0, horizon 100, V's world rules. Nothing about the planner is chosen on these
 worlds (ruling 22(b)): its rule, H and weight come from EXP-0159's grid on T-hard (ruling 24).
 
 Arms: `rb_teacher` (deciding), `rb_teacher_visible`, `rb_teacher_kbuy`, `rb_teacher_future` (hidden information,
@@ -77,9 +78,17 @@ STOP_FACTOR = 1.5
 SETUP_S = 145
 LONG_42_S = 1200  # sizing.md: a 42-producer episode timed above 20 minutes cuts 42
 CUT_ORDER = ("42:rb_teacher_visible", "42:rb_teacher_kbuy", "42:rb_teacher_future", "42")  # only on cost; 12 never
+# Rebuild rulings 44 / 45: at 42 producers the accept turn's 64 slots cripple a stack under producer turns, so the
+# teacher's arms at 42 play under `accept_slots` with the slot timing play's counts (EXP-0161: the largest lists bids
+# 433, reservations 49, pending 11; 2 x, a power of two, floors 128 / 96 / 96). R at 42 is EXP-0156's members on the
+# plain env (no accept turn), unchanged. At 12 the slots stay today's 64 / 48 / 48 (the largest list there 60), so the
+# neutrality against EXP-0156 holds; 12 decides, 42 is reported.
+ACCEPT_SLOTS = {42: (1024, 128, 96)}
+ACCEPT_SLOTS_SOURCE = ("experiments/EXP-0161-rb-upgrade-cap-check/artifacts/slots/slots.json",
+                       "ecd4f3aeaeb89384ac232edb12d7ad6dbfe36d43cd8699c4af1508b6a77799d4")  # ADR-0075
 TIMING_FIELDS = ("seconds", "measure", "solve")  # left out when a filler is compared with its timed job
 PREREG = Path(__file__).resolve().parents[1] / "train" / "registry" / "rb_prereg_teacher_v1.json"
-PREREG_SHA256 = "274187a6b044a0663590aadf488b9d6c83f0aeac435e5cec3293e11927fe7d0c"  # frozen for rulings 39 / 41 (EXP-0159 attempt 4's choice under `headroom`)
+PREREG_SHA256 = "489a23045ab7b4affb18c7e11badad8f1bc15069aa144ff2332ff1b4a4ca1d3c"  # frozen for rulings 39 / 41 (EXP-0159 attempt 4's choice under `headroom`); refrozen for rulings 44 / 45 (the teacher's arms at 42 under `accept_slots`; 274187a6 never ran)
 
 REPO = Path(__file__).resolve().parents[3]
 _E156 = "experiments/EXP-0156-rb-v-ceiling"
@@ -270,9 +279,10 @@ def jobs_for(s: Sequence[Mapping[str, Any]], horizon: int, combo: str, arms: Seq
     for x in s:
         meta = {k: x[k] for k in ("part", "size", "world", "episode", "regime", "family")} | {
             "replicate": REPLICATE, "horizon": horizon}
+        slots = {"slots": list(ACCEPT_SLOTS[x["size"]])} if x["size"] in ACCEPT_SLOTS else {}
         for arm in arms:
             out.append(meta | {"job_id": f"{arm}|{x['world']}|{x['episode']}", "kind": "teacher", "arm": arm,
-                               "entry": x["entry"], "combo": combo, "bound": BOUND})
+                               "entry": x["entry"], "combo": combo, "bound": BOUND} | slots)
         for mj in list(x["members"]) + [u for u in map(uncapped, x["members"]) if u is not None]:
             out.append(meta | {"job_id": f"ref:{mj['subject']}|{x['world']}|{x['episode']}", "kind": "member",
                                "arm": f"ref:{mj['subject']}", "member": mj, "bound": BOUND})
@@ -280,7 +290,7 @@ def jobs_for(s: Sequence[Mapping[str, Any]], horizon: int, combo: str, arms: Seq
         if DECIDING in arms and cell not in twinned:
             twinned.add(cell)
             out.append(meta | {"job_id": f"{TWIN}|{x['world']}|{x['episode']}", "kind": "twin", "arm": TWIN,
-                               "entry": x["entry"], "combo": combo, "bound": BOUND})
+                               "entry": x["entry"], "combo": combo, "bound": BOUND} | slots)
     return out
 
 
@@ -306,24 +316,27 @@ class Probe:
         self.grants: dict[int, dict[str, int] | None] = {}
         self._roles: dict[str, str] | None = None
         self.max_bids = 0  # ruling 39: the largest bid list a producer held when its production started
-        self.past_slots = 0  # and the bids past the accept turn's slots (K_BID), summed over producer-cycles
+        self.past_slots = 0  # and the bids past the accept turn's slots (the env's), summed over producer-cycles
+        self.claims_past = 0  # ruling 44: carried reservations and pending claims past their slots, likewise
         self._wrapped: int | None = None
 
     def producing(self, base: Callable[[Any, str], Any]) -> Callable[[Any, str], Any]:
         def p(env: Any, agent: str) -> Any:
             self._budget(env.system)
-            self._bids(env.system)
+            self._bids(env.system, env.spec_)
             return base(env, agent)
         return p
 
-    def _bids(self, system: Any) -> None:
+    def _bids(self, system: Any, spec: Any = None) -> None:
         """Wraps each producer's `produce` once per system (the first producing call of the episode comes before any
         production) to read its bid list at entry: the cycle's routed bids on the plain auction and under producer
         turns alike (`ProducingAgent.bids` is cleared only inside `produce`). Read-only."""
         if self._wrapped == id(system):
             return
         self._wrapped = id(system)
-        from ..env.producer_turns import K_BID
+        from ..env.producer_turns import DEFAULT_SLOTS, accept_slots
+
+        k_bid, k_res, k_pend = accept_slots(spec) if spec is not None else DEFAULT_SLOTS
 
         for prod in system.producing_agents.values():
             inner = prod.produce
@@ -331,7 +344,8 @@ class Probe:
             def produce(*args: Any, _inner: Any = inner, _p: Any = prod, **kwargs: Any) -> Any:
                 n = len(_p.bids)
                 self.max_bids = max(self.max_bids, n)
-                self.past_slots += max(0, n - K_BID)
+                self.past_slots += max(0, n - k_bid)
+                self.claims_past += max(0, len(_p.reservations) - k_res) + max(0, len(_p.pending) - k_pend)
                 return _inner(*args, **kwargs)
 
             prod.produce = produce
@@ -403,7 +417,8 @@ class Probe:
                 "budget_cycles": sum(b is not None for b in self.budgets.values()),
                 "asks": asks if any(a is not None for a in self.grants.values()) else None,
                 "grant_cycles": sum(a is not None for a in self.grants.values()),
-                "max_bid_list": int(self.max_bids), "bids_past_slots": int(self.past_slots)}
+                "max_bid_list": int(self.max_bids), "bids_past_slots": int(self.past_slots),
+                "claims_past_slots": int(self.claims_past)}
 
 
 def _row(job: Mapping[str, Any], st: Mapping[str, Any], units: float, seconds: float,
@@ -673,6 +688,7 @@ def _arm_stats(rs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         # slots (K_BID; under producer turns the env's `turn_beyond_k` counts the bids and claims it did not encode)
         "bid_lists": {"max_bid_list": max(int(r["probe"].get("max_bid_list", 0)) for r in rs),
                       "bids_past_slots": sum(int(r["probe"].get("bids_past_slots", 0)) for r in rs),
+                      "claims_past_slots": sum(int(r["probe"].get("claims_past_slots", 0)) for r in rs),
                       "world_episodes_past_slots": sum(int(r["probe"].get("bids_past_slots", 0)) > 0 for r in rs)}}
     if any("replenish_edge_asks" in r for r in rs):  # ADR-0074's watch: 0 expected, any other count named
         out["edge"] = {"asks": sum(int(r.get("replenish_edge_asks") or 0) for r in rs),
@@ -1029,6 +1045,11 @@ def document(root: Path = REPO) -> dict[str, Any]:
                        "rule": "every world-episode EXP-0156 attempt 3 solved (ruling 22): V and the panel, 12 and 42",
                        "parts": {"V-12": "deciding (calm)", "panel-12": "deciding (shocked)", "V-42": "reported",
                                  "panel-42": "reported"}},
+            "accept_slots": {"teacher_arms": {str(k): list(v) for k, v in ACCEPT_SLOTS.items()}, "12": "64 / 48 / 48 "
+                             "(today's; neutrality against EXP-0156)",
+                             "source": {"path": ACCEPT_SLOTS_SOURCE[0], "sha256": ACCEPT_SLOTS_SOURCE[1]},
+                             "rule": "rebuild rulings 44 / 45: the teacher's arms at 42 under the slot timing play's "
+                             "counts; R at 42 on the plain env, unchanged"},
             "choice": {"path": CHOICE, "sha256": _sha(input_path("choice", root)), "combination": combination(root),
                        "gamma": GAMMA,
                        "chosen_on": "EXP-0159 attempt 4's grid on T-hard under `headroom` (ruling 24; rulings 29 and "

@@ -272,19 +272,20 @@ def test_probe_reads_the_bid_list_at_production_and_counts_past_the_slots() -> N
     K_BID are counted per producer-cycle; the wrapped call returns what the original returns."""
     from types import SimpleNamespace
 
-    from tokenomics.env.producer_turns import K_BID
+    from tokenomics.env.producer_turns import K_BID, K_RES
 
     class Prod:
-        def __init__(self, n: int) -> None:
+        def __init__(self, n: int, res: int = 0) -> None:
             self.bids = list(range(n))
+            self.reservations, self.pending = list(range(res)), []
 
         def produce(self, outage: bool = False) -> str:
             self.bids = []
             return "made"
 
-    a, b = Prod(3), Prod(K_BID + 5)
+    a, b = Prod(3), Prod(K_BID + 5, res=K_RES + 2)
     system = SimpleNamespace(producing_agents={"p1": a, "p2": b}, cycle_counter=1)
-    env = SimpleNamespace(system=system)
+    env = SimpleNamespace(system=system, spec_=SimpleNamespace(accept_slots=None))
     probe = tr.Probe()
     pol = probe.producing(lambda e, agent: "act")
     assert pol(env, "producer-p1") == "act" and pol(env, "producer-p2") == "act"  # wrapped once, not twice
@@ -294,3 +295,24 @@ def test_probe_reads_the_bid_list_at_production_and_counts_past_the_slots() -> N
     b.produce()
     s = probe.summary()
     assert (s["max_bid_list"], s["bids_past_slots"]) == (K_BID + 5, 7)
+    assert s["claims_past_slots"] == 4  # ruling 44: two producer-cycles of b with K_RES + 2 carried reservations
+    # under the env's raised slots (rulings 44 / 45) nothing is past them
+    c = Prod(K_BID + 5, res=K_RES + 2)
+    raised = tr.Probe()
+    raised.producing(lambda e, agent: "act")(SimpleNamespace(system=SimpleNamespace(producing_agents={"c": c},
+                                                                                    cycle_counter=1),
+                                                             spec_=SimpleNamespace(accept_slots=(1024, 128, 96))), "x")
+    c.produce()
+    assert (raised.past_slots, raised.claims_past) == (0, 0)
+
+
+def test_the_teacher_arms_at_42_carry_the_raised_slots_and_r_does_not() -> None:
+    """Rulings 44 / 45: at 42 the teacher's arms and the twin play under `ACCEPT_SLOTS[42]`; R's members (plain env)
+    and every 12-producer job carry no slots (today's 64 / 48 / 48)."""
+    s = [{"part": "V", "size": size, "world": f"w{size}", "episode": 1, "regime": "calm", "family": "ws_loaded",
+          "entry": {}, "members": [{"subject": "a/b", "producing": "a", "ordering": "b"}]} for size in (12, 42)]
+    js = tr.jobs_for(s, 12, "forecast|mean|5|0.5")
+    for j in js:
+        want = list(tr.ACCEPT_SLOTS[42]) if j["size"] == 42 and j["kind"] in ("teacher", "twin") else None
+        assert j.get("slots") == want, j["job_id"]
+    assert tr.ACCEPT_SLOTS[42] == (1024, 128, 96)
