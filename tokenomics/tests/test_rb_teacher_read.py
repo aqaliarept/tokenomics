@@ -31,6 +31,7 @@ def _row(arm: str, part: str, world: str, ep: int, units: float, dead: bool = Fa
          "episode": ep, "regime": regime, "family": "ws_loaded", "units": float(units), "dead": dead,
          "demand_digest": digest, "shock_digest": "sd",
          "gate_row": _gate_row(world, ep, arm, units, dead, regime), "seconds": 1.0,
+         "capacity": {"cap_end": 900.0 if kind == "teacher" else 1000.0},
          "probe": {"budget_blocks": {"0": {"final": 60, "raw": 40}}, "budget_cycles": 10,
                    "asks": {"input_asks": 10, "input_units": 100, "input_unfunded_asks": 1,
                             "input_unfunded_units": 2, "investment_asks": 3, "investment_unfunded_asks": 0},
@@ -80,6 +81,12 @@ def test_ahead() -> None:
     assert rep["share_of_room_buy_median"] == pytest.approx(100.0 / 200.0, rel=0.1)
     assert rep["guards"]["run_down"]["ratio"] == pytest.approx(1.0)
     assert rep["stats"]["unfunded_asks"]["unfunded_input_unit_share"] == pytest.approx(0.02)
+    # ruling 34.3 (reported): working capacity at the end and r_end over R's member's, capped mean over worlds
+    end = rep["end_capacity"]
+    assert end["working_capacity"]["capped_mean"] == pytest.approx(0.9)
+    assert end["working_capacity"]["worlds_below_margin"] == 4 and end["working_capacity"]["worlds"] == 4
+    assert end["r_end"]["capped_mean"] == pytest.approx(1.0) and end["r_end"]["margin"] == 0.95
+    assert rep["per_world"]["v-0"]["cap_end_ratio"] == pytest.approx(0.9)
 
 
 def test_short_and_level() -> None:

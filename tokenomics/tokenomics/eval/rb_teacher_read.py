@@ -632,6 +632,32 @@ def _arm_stats(rs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     return out
 
 
+def _end_ratios(arm: str, wk: Sequence[str], we_info: Mapping[str, Mapping[str, Any]]) -> dict[str, float | None]:
+    """Ruling 34.3 (reported, never deciding): per world, the mean over its episodes of the arm's working capacity at the
+    end (`capacity.cap_end`) over the R member's on the same world-episode, and of its r_end over the R member's; None
+    when a value is missing (a ratio over 0 is 1, as `gate.paired_world` reads it)."""
+
+    def ratio(x: float | None, y: float | None) -> float | None:
+        if x is None or y is None:
+            return None
+        return 1.0 if y == 0 else x / y
+
+    out: dict[str, float | None] = {}
+    for name, get in (("cap_end_ratio", lambda r: r.get("capacity", {}).get("cap_end")),
+                      ("r_end_ratio", lambda r: _num(r["gate_row"], "r_end"))):
+        v = [ratio(get(we_info[k]["arms"][arm]), get(we_info[k]["members"][we_info[k]["r_member"]])) for k in wk]
+        out[name] = fmean(v) if v and all(x is not None for x in v) else None  # type: ignore[arg-type]
+    return out
+
+
+def _capped_mean(v: Sequence[float | None]) -> dict[str, Any]:
+    """The equal-weight mean over worlds of min(1, ratio), beside the paired guard's margin 0.95 (ruling 34.3)."""
+    x = [min(1.0, a) for a in v if a is not None]
+    m = fmean(x) if x else None
+    return {"capped_mean": m, "margin": GUARD_MARGIN, "worlds": len(x),
+            "worlds_below_margin": sum(1 for a in v if a is not None and a < GUARD_MARGIN)}
+
+
 def _guards(eps_rows: Mapping[str, Mapping[int, Sequence[Any]]], size: int) -> dict[str, Any]:
     """The gate's guards as the gate reads them (ruling 26), the teacher (subject `candidate`) against the member that
     sets each world-episode's hindsight baseline (= R): `gate.paired_world`'s run-down and worst-fill ratios and the
@@ -806,6 +832,7 @@ def _reported(arm: str, keys: Sequence[str], we_info: Mapping[str, Mapping[str, 
         future = fmean(fut) if len(fut) == len(wk) else None
         gb = [gate_best.get(k, {}).get("units") for k in wk]
         base = fmean(gb) if gb and all(v is not None for v in gb) else None  # type: ignore[arg-type]
+        end = _end_ratios(arm, wk, we_info)
         table[w] = {
             "episodes": len(wk), "teacher": t, "R": r, "d": t - r, "ratio_to_R": t / r if r else None,
             "C_buy": c_buy, "C_all": c_all,
@@ -815,7 +842,7 @@ def _reported(arm: str, keys: Sequence[str], we_info: Mapping[str, Mapping[str, 
             "gates_leave_over_R": (c_all - c_buy) / r if c_all is not None and c_buy is not None and r else None,
             "future_minus_teacher": future - t if future is not None else None,
             "c_buy_minus_future": c_buy - future if future is not None and c_buy is not None else None,
-            "gate_baseline": base, "ratio_to_gate_baseline": t / base if base else None,
+            "gate_baseline": base, "ratio_to_gate_baseline": t / base if base else None, **end,
             "per_episode": {k.split("|")[1]: {"teacher": float(we_info[k]["arms"][arm]["units"]), "R": we_info[k]["R"],
                                               "r_member": we_info[k]["r_member"],
                                               "gate_baseline": gate_best.get(k, {}).get("units")} for k in wk}}
@@ -831,7 +858,11 @@ def _reported(arm: str, keys: Sequence[str], we_info: Mapping[str, Mapping[str, 
            "gates_leave_over_R_median": _median([x["gates_leave_over_R"] for x in tv]),
            "future_minus_teacher_mean": _mean([x["future_minus_teacher"] for x in tv]),
            "c_buy_minus_future_mean": _mean([x["c_buy_minus_future"] for x in tv]),
-           "guards": _guards(eps_rows, size), "per_world": table}
+           "guards": _guards(eps_rows, size),
+           # ruling 34.3, reported: the capped mean over worlds of the teacher's end capacity over R's member's
+           "end_capacity": {k: _capped_mean([x[f] for x in tv]) for k, f in
+                            (("working_capacity", "cap_end_ratio"), ("r_end", "r_end_ratio"))},
+           "per_world": table}
     if cell == "shocked":
         out["gate_baseline"] = {"line": BASELINE_LINE, "worlds_at_line": sum(
             x["ratio_to_gate_baseline"] is not None and x["ratio_to_gate_baseline"] >= BASELINE_LINE for x in tv),
@@ -886,7 +917,8 @@ def code_fingerprints() -> dict[str, str]:
                           pcr.jobs, pcr._play, pcr._init, ri.make_env, ri._entry, ri._job]),
             "readings": _src([r_member, cell_of, _we_size, _we_cell, _se, cell_reading, combine, _episode_row,
                               _roster, _full_share,
-                              _arm_stats, _guards, reading, _reported, gate_best, reading_inputs]),
+                              _arm_stats, _end_ratios, _capped_mean, _guards, reading, _reported, gate_best,
+                              reading_inputs]),
             "size_rule": _src([class_of, counts_of, cut_counts, size_plan]),
             "timing": _src([timing_run]),
             "runner": _src([run, _run_pool, _append_row, _heal, _read])}
