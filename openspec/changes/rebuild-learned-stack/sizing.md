@@ -87,7 +87,7 @@
   **1.420** → stage 3 (billed **21.586**). **EXP-0162 attempt 2** (ruling 50; ccx23 179470864 at c0f9a144, estimate 4,861 CPU-s, stop
   1,823 s): invest2 rc 0 in 550 s, recompute MATCH, reading `ahead`; worker life **0.864** → stage 3 (billed **22.450**). The ledger worker at 1b2097d1 (rulings 51 / 52: the off-plan accept, DAgger's
   core, the student; 3 files, 18 tests, the 42 neutrality replay included; ccx23 179473223): **0.223** → stage 3 (billed
-  **22.673**).
+  **22.673**). The ledger worker at cb506da5 (ruling 53's V read, 1 file; ccx23): **.171** → stage 3 (billed **22.844**).
 - **Ruling 38's accept-head check** → **stage 1**: its main part's stop fits 40 − billed (ruling 38; the director confirmed
   40, 2026-12-07), the 42 mode 39.5 − billed at its start; if `size42` misses its room by a little, the superviser may
   raise stage 1's share by up to 3 from stage 3 (the director, 2026-12-07): the worker waits up to 30 minutes for the
