@@ -2890,3 +2890,31 @@ exit as failure, and the server was deleted before it ran anything. Seen 2026-12
   `objects/tmp_objdir*` and accept rsync's 24; the tree is still proven byte-equal afterwards (the manifest check), and
   the index is set to the pinned commit (DIAGNOSTICS 57).
 - **Any other rsync failure:** the setup stops (exit 9) as before; read the log.
+
+## 61. A run stops at its size step's stop: one timing world-episode per class under-prices a heavy-tailed class
+
+**Problem in plain English.** A size rule that prices each (size, part, arm) class from the one world-episode its timing
+played assumes the classes are light-tailed. At 42 producers on V they are not: EXP-0160 (the teacher read, 3.2) priced
+the 42 / V classes from one light world-episode, the run hit its stop (`run_stop`, rc 124) with the 12-producer cells
+complete and 34 of 310 jobs missing, all at 42 (2026-12-07, ccx13 179450916, 2.571 vCPU-h).
+
+| class (42 / V) | price (one timing world-episode) | measured max | measured mean |
+|---|---|---|---|
+| `rb_teacher` | 84.7 s | 891 s | 382 s |
+| `rb_teacher_kbuy` | 34.8 s | 938 s | 362 s |
+| `rb_teacher_future` | 80.2 s | 677 s | 334 s |
+| R's members | 10–13 s | 34–49 s | 24–32 s |
+
+At 12 producers and at 42 / panel the prices held within about 1.1×. At 42 the teacher's arms played under the raised
+accept slots (`accept_slots` 1,024 / 128 / 96, ADR-0075), which may add cost; not separated.
+
+**Check:** the run's rows' seconds per class against `sizes.json`'s `timing.price_s` (max / price per class).
+
+**Outcome branches.**
+- **One class or a few run far above their price:** this entry. Price a class from its maximum over more than one
+  world-episode (the timing plays several per heavy class), or, when resuming a stopped run, size the remaining jobs
+  from the run's own recorded rows (the class maxima, not the means: the tail is the problem). EXP-0160's resume: the
+  pinned `sizes.json` reused unchanged (its sha is a `run.json` pin; it fixes 2 workers), the job script's stop set from
+  the recorded class maxima (34 jobs, 5,405 CPU-s, longest 938 s).
+- **Every class runs above its price by a similar factor:** the host is slower than the timing host; compare the CPU
+  model first (EXP-0155).
