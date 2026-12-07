@@ -2668,3 +2668,41 @@ member beside the units difference.
   length; compare a shorter schedule.
 - **The losses are stable and the student is still far below:** the fit is not the cause; look at the labels
   (DIAGNOSTICS 34: offline agreement versus closed-loop play) and the features.
+
+## 54. The hindsight ceiling's buying room above a planner is a cap the ceiling does not have
+
+**Problem in plain English.**
+- The hindsight plan ceiling (`eval/plan_ceiling.py`) says a world allows far more consumer units than a planner
+  teacher delivers, so the planner looks far from what is attainable, and the room is read as something the planner's
+  program misses (a forecast, a horizon, a constraint it gets wrong).
+- But every policy acts through the env's action encoding, and decode caps each input ask at the producer's
+  `max_replenish` (ADR-0025: the units of one input one buyer can order in one cycle). The planner's program carries
+  that cap (`rb_teacher.build_plan`'s `ask_cap`); the ceiling's `C_buy` and `C_all` do not, so they may buy several
+  times the cap of one input for one buyer in one cycle and make inputs far ahead.
+- Seen first in EXP-0159 attempt 3 (rebuild ruling 34): on calm-010, shocked-258 and calm-109, C_buy 21,522 / 22,257 /
+  16,762 against the teacher's 15,914 / 17,404 / 13,761, with the plays using about 20% of available capacity and stock
+  far below the inventory limits.
+
+**Check: the teacher's asks at the cap, then C_buy with the cap** (local, one episode per world, about 40 s, 0.4 GB;
+scripts in `openspec/changes/rebuild-learned-stack/notes/3.1-scripts/`):
+- `c_buy_cap_keys.py WORLD`: the teacher's input orders per (buyer, input, cycle) against `env.spec_.max_replenish`, and
+  C_buy's bought units per (buyer, input, cycle made), summed over suppliers, against the same cap. EXP-0159 attempt 3:
+  98% / 95% / 85% of the teacher's asks sit exactly at the cap (calm-010: 3,057 of 3,114, caps 8–14 units); C_buy is
+  above it on 1,271 of 1,566 keys on calm-010, with 27.5k of its 43k bought units above it.
+- `c_buy_capped.py WORLD`: C_buy solved as defined and again with one row per (buyer, input, cycle made) holding the
+  bought units at the buyer's cap. EXP-0159 attempt 3: capped 16,220 / 17,517 / 13,676 against the teacher's 15,914 /
+  17,404 / 13,761 (uncapped 21,522 / 22,257 / 16,762). The cap is cut per cycle the input is made, where the domain cuts
+  per cycle it is asked; the two agree in steady state (calm-109's capped bound sits 0.6% under the teacher).
+- `c_buy_trace.py WORLD OUT.json`: the per-cycle picture beside it (consumer units, assembly and input-making capacity
+  used against available, stock against the limit, inputs bought) for R's member, the planner and C_buy.
+
+**Outcome branches.**
+- **C_buy with the cap falls to the planner's units:** the room is the ceiling relaxing the action space's cap, not
+  something the planner misses. Whether the cap is a world rule (keep it, and add it to the ceiling's programs) or an
+  encoding limit (widen it, which changes every stack's action space) is a question about the emulation, for the user.
+  The planner needs no change and its grid no replay.
+- **C_buy with the cap stays well above the planner:** the cap is not the cause; compare the capped solution's
+  per-cycle buying and stock with the planner's plan (forecast horizon, the inventory rule at the ask, the lateness
+  penalty).
+- **The teacher's asks are not at the cap:** the cap does not bind for the planner; look at its program's other
+  constraints first.

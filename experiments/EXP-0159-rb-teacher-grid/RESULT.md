@@ -15,8 +15,8 @@ rejection rates and held stock (only the new `reported` fields were added), and 
 `makeable_split` on 16 of 16. Every teacher row changed, as it should. The funnel and the ceiling report `neutral: true`
 with no problem (each recorded play equals its unrecorded twin).
 
-**The grid: the teacher is now ahead of R on T-hard, and the settings still tie.** Chosen by ruling 29's rule
-`forecast|mean|5|0.5` (best `forecast|periodic|5|0.9`; all 8 within 3 SE of it; no death in any setting). Paired
+**The grid: the teacher is now ahead of R on T-hard, and the settings still tie.** Chosen as run by ruling 29's rule
+`forecast|mean|5|0.5` (re-derived under ruling 34 below: `mean|5|0.9`) (best `forecast|periodic|5|0.9`; all 8 within 3 SE of it; no death in any setting). Paired
 against R (the larger reference member per world-episode, 8,205 units on T-hard):
 
 | setting | units | t − R (SE) | held |
@@ -33,34 +33,42 @@ against R (the larger reference member per world-episode, 8,205 units on T-hard)
 In attempt 2 every setting was behind R (−28 to −181). On all of T (83 world-episodes) the chosen setting is +94
 (SE 33), 0 deaths. Consumer rejection on T-hard falls from R's 18.9% to 14.1%.
 
-**(C): run-down per world against R (T-hard, the chosen setting).** r_end = end capacity over the live maximum (it
-falls when upgrades raise the maximum); r0_end = end capacity over the maximum at reset (ruling 31.3, reported). Each
-ratio is the teacher's over R's member's on the same world-episode:
+**Ruling 34: the tie rule's last form, and the choice re-derived from the rows.** Chosen on T-hard before any V play
+and never amended again: the highest mean; ties within 3 SE; among ties no dead episode; then the most T-hard
+world-episodes ahead of R; then mean < periodic, H 5 < 8, w 0.5 < 0.9. On attempt 3's rows (no replay) the ties count
+16 / 16 world-episodes ahead of R for `mean|5|0.9` and `periodic|5|0.9`, 14 for `mean|8|0.5` and both `periodic|8`, 13
+for `mean|8|0.9` and `periodic|5|0.5`, 12 for `mean|5|0.5`; **the choice is `forecast|mean|5|0.9`** (+400 units over R,
+SE 112). `teacher/grid/choice.json` is re-derived (8790ebd4); the as-run choice (`mean|5|0.5`) is kept as
+`choice_as_run.json`, and the swap, funnel and ceiling stay records of it (`played_choice`). Recompute: MATCH on grid,
+swap, ceiling and funnel.
 
-| world | R member | (t − R)/R | r_end t / R | r0_end t / R |
-|---|---|---|---|---|
-| calm-009 | makeable_split | +0.059 | 0.989 | 1.000 |
-| calm-010 | makeable_split | -0.003 | 1.003 | 1.021 |
-| calm-021 | makeable_split | +0.090 | 1.002 | 1.000 |
-| calm-028 | makeable_split | +0.077 | 0.963 | 1.000 |
-| calm-040 | makeable_split | +0.165 | 0.913 | 1.000 |
-| calm-044 | mww_keyed | +0.087 | 1.008 | 1.000 |
-| calm-064 | makeable_split | -0.100 | 0.906 | 0.960 |
-| calm-069 | makeable_split | +0.055 | 0.954 | 1.000 |
-| calm-082 | makeable_split | +0.056 | 0.909 | 1.000 |
-| calm-098 | makeable_split | +0.072 | 0.874 | 1.000 |
-| calm-109 | makeable_split | +0.028 | 1.046 | 1.053 |
-| shocked-258 | makeable_split | -0.003 | 1.021 | 1.000 |
-| shocked-275 | makeable_split | -0.001 | 1.108 | 1.005 |
-| shocked-298 | makeable_split | +0.044 | 0.936 | 1.000 |
-| shocked-300 | makeable_split | +0.084 | 0.905 | 1.000 |
-| shocked-307 | makeable_split | +0.084 | 1.021 | 1.000 |
+**(C): capacity at the end per world against R (T-hard, `mean|5|0.9`).** Each ratio is the teacher's over R's member's
+on the same world-episode: working capacity at the end (`cap_end`), r_end = end capacity over the live maximum, r0_end =
+end capacity over the maximum at reset (ruling 31.3). r0_end reads about 1.00 for everyone (the maximum grows about 7×
+per episode in both stacks: 7.56× the teacher, 7.42× R), so it decides nothing; the useful columns are the first two.
 
-Mean of the ratios capped at 1, beside the paired guard's line 0.95: **r_end 0.959 (6 of 16 worlds below 0.95), r0_end
-0.998 (none below)**; on all of T r_end 0.964 (23 of 83 below), r0_end 0.994 (3 below). Measured at reset, the teacher's
-run-down is gone; the remaining r_end gap is the teacher's upgrades raising the maximum it is divided by. Which of the
-two measures the gate's run-down guard should read under upgrades is the problem-statement question kept for the user
-with these rows.
+| world | R member | (t − R)/R | working capacity at end t / R | r_end t / R | r0_end t / R |
+|---|---|---|---|---|---|
+| calm-009 | makeable_split | +0.062 | 0.976 | 0.965 | 1.000 |
+| calm-010 | makeable_split | +0.005 | 1.319 | 0.982 | 0.991 |
+| calm-021 | makeable_split | +0.036 | 0.928 | 0.994 | 1.000 |
+| calm-028 | makeable_split | +0.087 | 0.929 | 0.940 | 1.000 |
+| calm-040 | makeable_split | +0.164 | 1.222 | 0.899 | 1.000 |
+| calm-044 | mww_keyed | +0.088 | 0.904 | 1.045 | 1.000 |
+| calm-064 | makeable_split | +0.027 | 1.402 | 0.949 | 0.979 |
+| calm-069 | makeable_split | +0.051 | 0.961 | 0.939 | 1.000 |
+| calm-082 | makeable_split | +0.059 | 0.930 | 0.903 | 1.000 |
+| calm-098 | makeable_split | +0.071 | 0.910 | 0.904 | 1.000 |
+| calm-109 | makeable_split | +0.029 | 1.296 | 1.094 | 1.053 |
+| shocked-258 | makeable_split | +0.007 | 1.028 | 1.030 | 1.000 |
+| shocked-275 | makeable_split | +0.025 | 1.171 | 1.139 | 1.005 |
+| shocked-298 | makeable_split | +0.059 | 1.038 | 1.001 | 1.000 |
+| shocked-300 | makeable_split | +0.081 | 1.029 | 0.928 | 1.000 |
+| shocked-307 | makeable_split | +0.092 | 0.959 | 1.001 | 1.000 |
+
+Mean of the ratios capped at 1, beside the paired guard's line 0.95: **working capacity at the end 0.969 (5 of 16 worlds
+below 0.95), r_end 0.963 (7 below)**; r0_end 0.998. On all of T (83): working capacity 0.974 (18 below), r_end 0.967
+(22 below). The as-run choice `mean|5|0.5` read r_end 0.959 (6 below) and r0_end 0.998 on T-hard.
 
 **Swap: the teacher's strength is its buying; its accept and routing lose.** With every other decision fixed, the
 planner's accept decision loses to the reference's in every combination: −4,616 (SE 1,019; `P|R|P` vs `P|R|R`),
@@ -73,8 +81,37 @@ at H 5, 0.074 at H 8 (0.059 at 16 and 32). The planner with the true future − 
 (16 and 32). C_buy (buying with hindsight) − future: 0.025 (H 5), 0.017 (8), 0.015 (16), 0.014 (32). H 32's gate job
 took 30 s (limit 600 s), not dropped. The room above the teacher is in buying with hindsight, not in a better forecast.
 
-**Status.** `teacher/grid/choice.json` (attempt 3) names `forecast|mean|5|0.5`. The 3.2 freeze is prepared on it and
-waits for the director's schedule.
+**Ruling 34, item 2: what C_buy does that the planner cannot — the per-ask replenishment cap** (DIAGNOSTICS 54).
+Local, one episode on each of the three worlds where the ceiling sits furthest above the teacher, read-only (scripts
+in `openspec/changes/rebuild-learned-stack/notes/3.1-scripts/`: `c_buy_trace.py`, `c_buy_cap_keys.py`,
+`c_buy_capped.py`; 29–39 s and 0.39 GB per world). R's member is played with the plan observer, C_buy is solved with
+every column labelled, and `mean|5|0.9` is played with the same observer; both plays equal their grid rows.
+
+| world | R | teacher | C_buy | C_buy with the cap |
+|---|---|---|---|---|
+| calm-010 | 15,841 | 15,914 | 21,522 | 16,220 |
+| shocked-258 | 17,290 | 17,404 | 22,257 | 17,517 |
+| calm-109 | 13,371 | 13,761 | 16,762 | 13,676 |
+
+- Capacity is not what binds: the plays use about 20% of the available capacity, and C_buy (on R's own capacity path)
+  about 28–34%. Stock stays far below the inventory limits in all three.
+- C_buy buys about 1.3× the inputs and makes them ahead (mean input stock about 1,070 units per cycle against the
+  teacher's 134 on calm-010).
+- The teacher's asks are flat (340 per cycle from cycle 11 on calm-010) because **98% of them sit exactly at
+  `max_replenish`** (3,057 of 3,114 asks; 95% and 85% on the other two worlds). Decode caps each input ask at the
+  producer's `max_replenish` (8–14 units per input per cycle here, ADR-0025); the teacher's program carries the cap
+  (`ask_cap`), the ceiling does not. C_buy exceeds it on 1,271 of 1,566 (buyer, input, cycle) keys on calm-010, with
+  27.5k of its 43k bought units above it.
+- **Discriminating check:** with one row per (buyer, input, cycle made) holding the bought units at the cap, C_buy
+  falls to within 2% of the teacher on all three worlds (last column). The cap is cut per cycle made, where the domain
+  cuts per cycle asked; the two agree in steady state, so calm-109's capped bound sits 0.6% under the teacher.
+- **So the room C_buy shows above the planner here is the ceiling's relaxation of the action space's replenishment cap,
+  not something the planner's program misses.** The planner does not change, and its grid is not replayed. Whether the
+  cap is a world rule (keep it and add it to the ceiling) or an encoding limit (widen it) is a question about the
+  emulation; the superviser has sent it on for the user.
+
+**Status.** `teacher/grid/choice.json` names `forecast|mean|5|0.9` (ruling 34). The 3.2 read points at it and is not
+frozen: the director schedules the freeze after reading attempt 3.
 
 ## Attempt 2 (T-hard extended; grid, swap and timing played)
 
