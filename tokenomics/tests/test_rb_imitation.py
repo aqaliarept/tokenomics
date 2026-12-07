@@ -553,3 +553,99 @@ def test_ruling_28_the_allowances_are_launch_arguments_never_frozen_never_defaul
         im.monitor42(tmp_path, [], horizon=12, workers=1, billed=0.0, size_only=True, dry_run=True)
     rep = im.reported({}, {42: 0})
     assert rep["r_member"]["42"] == "k5_rf5x x MWW" and "far below R" in rep["r_member_note"]
+
+
+def test_ruling_32s_safeguards_the_schedule_the_played_epoch_and_the_divergence_stop() -> None:
+    """Provisional (ruling 32): lr 1e-3 -> 1e-4 geometric over the epochs; the played epoch = the lowest equal-weight
+    mean over heads of held-out / epoch-1 held-out, the earlier on a tie; the stop = a head's training loss above 10x
+    its epoch-1 value, or the largest orderer logit above 10x epoch 1's."""
+    from tokenomics.train import rb_imitation as im
+
+    assert im.epoch_lr(0, 20) == pytest.approx(1e-3) and im.epoch_lr(19, 20) == pytest.approx(1e-4)
+    assert im.epoch_lr(10, 21) == pytest.approx(10 ** -3.5)
+    held = [{"a": 1.0, "b": 2.0}, {"a": 0.5, "b": 2.0}, {"a": 0.4, "b": 1.2}, {"a": 0.5, "b": 2.0}]
+    assert im.played_epoch(held) == 2  # equal-weight means 1.0, 0.75, 0.5, 0.75
+    held[2] = {"a": 0.6, "b": 1.8}  # 0.75 at epochs 1, 2 and 3: the tie goes to the earliest
+    assert im.played_epoch(held) == 1
+    curve = [{"orderer": 0.8, "gates": 0.1}, {"orderer": 7.9, "gates": 0.1}]
+    assert im.diverged(curve, [100.0, 900.0]) is None
+    assert im.diverged(curve + [{"orderer": 8.1, "gates": 0.1}], [100.0, 900.0, 950.0])["heads"] == ["orderer"]
+    d = im.diverged(curve, [100.0, 1001.0])
+    assert d["orderer_logit"] and d["heads"] == [] and d["epoch"] == 2
+
+
+def test_a_diverged_fit_stops_and_keeps_its_last_epoch(tmp_path) -> None:
+    """The stop ends the fit at the epoch that crossed the line and reports it; without held-out curves the last
+    trained epoch is played."""
+    from tokenomics.train import rb_imitation as im
+
+    e = next(x for x in __import__("tokenomics.train.rb_worlds", fromlist=["x"]).train_list() if x.size == 12)
+    rec = im.record_job(im.jobs([e], [], 6)["record"][0])
+    pm, om, info = im.fit_store(im.MemoryStore(rec), epochs=4, batch=16, diverge_factor=1e-9)
+    assert info["diverged"] is not None and info["diverged"]["epoch"] == 2 and len(info["curve"]) == 2
+    assert info["played_epoch"] == 2 and len(info["epoch_lr"]) == 2
+
+
+def test_the_offset_penalty_gives_the_common_logit_offset_a_restoring_force() -> None:
+    """The director, after the fit trace (DIAGNOSTICS 53): the orderer's cross-entropy is blind to a term common to a
+    slot's options (its gradient on the output bias, which shifts every option alike, is 0); the offset penalty gives
+    that term a gradient towards 0. At initialisation the network is the same either way (the penalty changes only
+    the loss), so its decisions there are unchanged."""
+    import torch
+
+    from tokenomics.train import rb_imitation as im
+    from tokenomics.train import rb_nets as rn
+
+    e = next(x for x in __import__("tokenomics.train.rb_worlds", fromlist=["x"]).train_list() if x.size == 12)
+    rec = im.record_job(im.jobs([e], [], 6)["record"][0])
+    torch.manual_seed(0)
+    pm, om = rn.RbProducerNet(), rn.RbOrdererNet()
+    pm.add_turn_heads()
+    om.norm.fit([f for f, _ in rec["orderer"]])
+    with torch.no_grad():
+        om.out.bias.fill_(5.0)  # a common offset
+    batch = {"producer": [], "orderer": rec["orderer"][:32], "accept": []}
+    grads = {}
+    for pen in (0.0, 1e-3):
+        old = im.FIT["offset_penalty"]
+        im.FIT["offset_penalty"] = pen
+        try:
+            om.zero_grad()
+            im.losses_batched(pm, om, batch)["orderer"].backward()
+            grads[pen] = float(om.out.bias.grad)
+        finally:
+            im.FIT["offset_penalty"] = old
+    assert abs(grads[0.0]) < 1e-5 and grads[1e-3] > 1e-4  # blind without; pulled back (down from +5) with
+
+
+def test_ruling_33s_training_set_adds_the_t_hard_extension_disjoint_from_v() -> None:
+    """Ruling 33: imitation's T = T and the 11 kept worlds of EXP-0159's locked extension; none is in V (ids and
+    seeds); the job counts carry the T-hard record jobs for the size rule."""
+    from tokenomics.train import rb_imitation as im
+    from tokenomics.train import rb_worlds as rw
+
+    t, base = im.train_list(), rw.train_list()
+    base_ids = {x.id for x in base}
+    ext = [e for e in t if e.id not in base_ids]
+    assert len(ext) == 11 and all(e.id in im.T_HARD for e in ext) and len(t) == len(base) + 11
+    v = im.entries_of(im.REPO / "experiments" / "EXP-0156-rb-v-ceiling" / "artifacts" / "v_select" / "valid_worlds.json")
+    seeds = lambda es: {int(e.world_seed) for e in es} | {int(s) for e in es for s in e.episode_seeds}  # noqa: E731
+    assert not ({e.id for e in t} & {e.id for e in v}) and not (seeds(ext) & seeds(v))
+    js = im.jobs(t, [], 100, train_per_size={42: 0})
+    c = im.counts_of(js, 100)
+    assert sum(c["hard_records"].values()) == sum(1 for j in js["record"] if j["world"] in im.T_HARD) > 0
+
+
+def test_the_fit_reports_t_hard_and_the_rest_apart() -> None:
+    """Ruling 33: each epoch the fit evaluates the given groups (T-hard and a sample of the rest of T); the curves come
+    out per epoch and head, and the reported section carries them."""
+    from tokenomics.train import rb_imitation as im
+    from tokenomics.train import rb_worlds as rw
+
+    e = next(x for x in rw.train_list() if x.size == 12)
+    rec = im.record_job(im.jobs([e], [], 6)["record"][0])
+    st = im.MemoryStore(rec)
+    pm, om, info = im.fit_store(st, epochs=2, batch=16, train_eval={"hard": st, "rest": st})
+    assert len(info["train_eval_curve"]) == 2 and set(info["train_eval_curve"][0]) == {"hard", "rest"}
+    rep = im.reported({"rb_imit_split": info}, {42: 0})
+    assert rep["curves"]["rb_imit_split"]["train_hard"][1] == info["train_eval_curve"][1]["hard"]

@@ -21,6 +21,10 @@
   out of the frozen pre-registration (which pins the size rule's form: estimate from the timing, stop 1.5 ×, cuts
   and floors); a missing one is refused. Attempt 4's worker guard is 32 − 9.41 = 22.59 (the watchdog's 22.39).
   Unspent allowance returns to the reserve when stage 1 closes.
+- **After ruling 33** (5409f04d, 2026-12-07; EXP-0158 attempt 4's fit diverged, attempt 4 6.216 and ruling 32's fit
+  trace 1.180 vCPU-h): stage 1 32 → **35** (reserve 13.127 → **10.127**). Launch arguments: `--allowance-vcpu-h 30`
+  for the main run, `35` for the 42 mode. Stage 1 is billed **17.17** before attempt 5, so its worker's guard is
+  35 − 17.17 = **17.83** (the watchdog's 17.63).
 - **Ceiling read (stage 2) as booked** (rulings 20, 21): attempt 1's worker 13.99 vCPU-h → stage 1 (selection) and
   unassigned (the stopped read); attempt 2 (stopped at the proof) 0.79 → stage 2; attempt 3's timing worker (ccx23)
   → unassigned; the runs on a ccx13 → stage 2, re-sized before each part with billed = 0.79 + the ccx13's life.

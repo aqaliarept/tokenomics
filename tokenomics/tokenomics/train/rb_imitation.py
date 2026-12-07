@@ -51,13 +51,22 @@ from . import rb_nets as rn
 
 DRIVER = "tokenomics.train.rb_imitation"
 FORMAT = "rb-imitation-v1"
+DIVERGED = 5  # run(): a stack's fit stopped on the divergence check (ruling 32); no monitor is played
 TEACHER_PRODUCER = "entity_planner_buyahead_k5_rf5_ex"  # `k5_rf5x` (ruling 18)
 SPLIT, WHOLE = "split", "whole"
 STACKS = {"rb_imit_split": ("makeable_split", SPLIT), "rb_imit_whole": ("mww_keyed", WHOLE)}
 DEF = "_def"
 REPLICATES = (0, 1)
 HORIZON = 100
-FIT = {"epochs": 20, "batch": 64, "lr": 3e-3, "seed": 0, "clip": 1.0, "norm_decisions": 50_000}
+# Provisional (ruling 32, after EXP-0158 attempt 4's diverged fit; DIAGNOSTICS 53): lr 1e-3 decaying geometrically to
+# 1e-4 over the epochs, a checkpoint per epoch with the played one chosen on the held-out curves, a divergence stop.
+# The orderer's offset penalty (the director, after the fit trace): the cross-entropy over a slot's options is blind to a
+# term common to all of them, so nothing pulled the common offset back and it drifted until float32 lost the options'
+# differences. `offset_penalty` x (the slot's mean logit)^2, added per multi-option slot to the orderer's loss, gives
+# that offset a restoring force; one fixed coefficient, set once, never searched: at a mean of 0.03 (the
+# initialisation's) it adds 1e-6, at 30 it adds about 1, the size of the cross-entropy itself.
+FIT = {"epochs": 20, "batch": 64, "lr": 1e-3, "lr_end": 1e-4, "seed": 0, "clip": 1.0, "norm_decisions": 50_000,
+       "diverge_factor": 10.0, "offset_penalty": 1e-3}
 FLOOR_SE = 3.0
 FAITHFUL, NOT_FAITHFUL = "faithful", "not_faithful"
 SIZES = (12, 42)
@@ -67,12 +76,23 @@ R_MEMBER = {12: "k5_rf5x x makeable_split", 42: "k5_rf5x x MWW"}  # ruling 28.4:
 PLAN_TRAIN_42 = 0  # ruling 25: stage 1 trains on T's 12-producer worlds only
 PLAN_MONITOR_REPS_42 = ()  # ruling 27: the main run monitors V at 12 only; 42 is the second mode (`monitor42`)
 MONITOR42_REPS = (0,)  # ruling 27: the second mode plays V at 42 with one replicate, on the main run's checkpoints
+# Ruling 33: the 11 T-hard extension worlds (EXP-0159 attempt 2's locked extension, reserved as
+# `rb_train_extension`) join imitation's T as training worlds; the report splits T's curves into T-hard (R rejects at
+# least 10% on the first episode, EXP-0159's 16 kept worlds) and the rest.
+REPO = Path(__file__).resolve().parents[3]
+EXTENSION = REPO / "experiments" / "EXP-0159-rb-teacher-grid" / "artifacts" / "attempt-2" / "teacher"
+T_HARD = ("rb-t-ws_loaded-12-calm-009", "rb-t-ws_loaded-12-calm-010", "rb-t-ws_loaded-12-calm-021",
+          "rb-t-ws_loaded-12-calm-028", "rb-t-ws_loaded-12-calm-040", "rb-t-ws_loaded-12-calm-044",
+          "rb-t-ws_loaded-12-calm-064", "rb-t-ws_loaded-12-calm-069", "rb-t-ws_loaded-12-calm-082",
+          "rb-t-ws_loaded-12-calm-098", "rb-t-ws_loaded-12-calm-109", "rb-t-ws_loaded-12-shocked-258",
+          "rb-t-ws_loaded-12-shocked-275", "rb-t-ws_loaded-12-shocked-298", "rb-t-ws_loaded-12-shocked-300",
+          "rb-t-ws_loaded-12-shocked-307")
 HELDOUT_SIZE, HELDOUT_REPLICATE = 12, 0  # ruling 25: held-out = the teacher monitor jobs on V at 12, replicate 0
 STOP_FACTOR = 1.5
 KINDS = ("producer", "orderer", "accept")
 SETUP_S = 145
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_imitation_v1.json"
-PREREG_SHA256 = "ebb149ab46fffb563d5ad42069820b1ff07b7156f7d0f7f382ce2ee3bab81e17"
+PREREG_SHA256 = "18210b68aab7ad3d9f14e989bc60f54d75a1ad49da843435577a44a5398a6202"
 
 
 # --- worlds and envs ---
@@ -318,7 +338,8 @@ def losses(pm: rn.RbProducerNet, om: rn.RbOrdererNet, batch: Mapping[str, list])
     for f, ys in batch["orderer"]:
         for lg, y in zip(om(f), ys):
             if len(y) > 1:
-                out["orderer"] = out["orderer"] - (torch.from_numpy(y) * torch.log_softmax(lg, 0)).sum()
+                out["orderer"] = out["orderer"] - (torch.from_numpy(y) * torch.log_softmax(lg, 0)).sum() \
+                    + FIT["offset_penalty"] * lg.mean() ** 2
     for f, t, y in batch["accept"]:
         a, bp, cp = pm.accept_outputs(f, t)
         if a.shape[0]:
@@ -359,7 +380,10 @@ def losses_batched(pm: rn.RbProducerNet, om: rn.RbOrdererNet, batch: Mapping[str
             logp = logits - lse[groups]
             yt = torch.from_numpy(np.concatenate([np.asarray(y, np.float32) for y in ys if len(y)]))
             keep = torch.from_numpy(np.repeat([len(y) > 1 for y in ys], [len(y) for y in ys]))
-            out["orderer"] = -(yt * logp * keep).sum()
+            n_opt = torch.zeros(n_g).index_add(0, groups, torch.ones(logits.shape[0]))
+            mean = torch.zeros(n_g).index_add(0, groups, logits) / n_opt.clamp(min=1)
+            multi = torch.as_tensor([len(y) > 1 for y in ys])
+            out["orderer"] = -(yt * logp * keep).sum() + FIT["offset_penalty"] * (mean[multi] ** 2).sum()
     acc = batch["accept"]
     if acc:
         a, bp, cp, tb, tc = rn.accept_batch(pm, [f for f, _, _ in acc], [t for _, t, _ in acc])
@@ -428,8 +452,39 @@ class RecStore:
         self._fds = None
 
 
+def epoch_lr(epoch: int, epochs: int, lr: float = FIT["lr"], lr_end: float = FIT["lr_end"]) -> float:
+    """The learning rate of epoch `epoch` (0-based): geometric from `lr` to `lr_end` over the epochs."""
+    return lr if epochs <= 1 else lr * (lr_end / lr) ** (epoch / (epochs - 1))
+
+
+def diverged(curve: Sequence[Mapping[str, float]], max_logit: Sequence[float],
+             factor: float = FIT["diverge_factor"]) -> dict[str, Any] | None:
+    """The divergence stop (ruling 32): after an epoch, a head's mean training loss above `factor` x its first-epoch
+    value, or the epoch's largest |orderer logit| above `factor` x the first epoch's; None while neither."""
+    if len(curve) < 2:
+        return None
+    heads = [k for k, v in curve[-1].items() if curve[0].get(k, 0.0) > 0 and v > factor * curve[0][k]]
+    logit = bool(max_logit and max_logit[0] > 0 and max_logit[-1] > factor * max_logit[0])
+    if not heads and not logit:
+        return None
+    return {"epoch": len(curve), "heads": heads, "orderer_logit": logit,
+            "losses": dict(curve[-1]), "max_orderer_logit": max_logit[-1] if max_logit else None}
+
+
+def played_epoch(held: Sequence[Mapping[str, float]]) -> int:
+    """The played checkpoint (ruling 32, stated before the run): the epoch (0-based) with the lowest equal-weight mean
+    over heads of (held-out loss / that head's epoch-1 held-out loss), the earlier epoch on a tie; a head whose
+    epoch-1 loss is 0 counts 1."""
+    if not held:
+        return -1
+    heads = sorted(held[0])
+    score = [sum((h[k] / held[0][k]) if held[0][k] > 0 else 1.0 for k in heads) / len(heads) for h in held]
+    return min(range(len(score)), key=lambda e: (score[e], e))
+
+
 def fit_store(store: Any, epochs: int = FIT["epochs"], seed: int = FIT["seed"], lr: float = FIT["lr"],
-              batch: int = FIT["batch"], loss_fn: Any = None, heldout: Any = None
+              batch: int = FIT["batch"], loss_fn: Any = None, heldout: Any = None, lr_end: float = FIT["lr_end"],
+              diverge_factor: float = FIT["diverge_factor"], train_eval: Mapping[str, Any] | None = None
               ) -> tuple[rn.RbProducerNet, rn.RbOrdererNet, dict]:
     """Adam over shuffled minibatches (each kind in proportion), gradient-norm clip, the normalisers fitted first on a
     fixed stride of the samples; deterministic under its seed. The per-sample method exactly: one permutation per kind
@@ -451,10 +506,22 @@ def fit_store(store: Any, epochs: int = FIT["epochs"], seed: int = FIT["seed"], 
     params = list(pm.parameters()) + list(om.parameters())
     opt = torch.optim.Adam(params, lr=lr)
     rng = np.random.default_rng(seed)
-    curve = []
+    curve: list[dict[str, float]] = []
     n = max(store.count(k) for k in KINDS)
     steps = max(1, n // batch)
-    for _ in range(epochs):
+    seen = {"max": 0.0}
+    hook = om.out.register_forward_hook(
+        lambda m, i, o: seen.__setitem__("max", max(seen["max"], float(o.detach().abs().max()))) if o.numel() else None)
+    states: list[dict[str, Any]] = []
+    tev: list[dict[str, dict[str, float]]] = []
+    max_logit: list[float] = []
+    lrs: list[float] = []
+    stop = None
+    for ep in range(epochs):
+        lrs.append(epoch_lr(ep, epochs, lr, lr_end))
+        for grp in opt.param_groups:
+            grp["lr"] = lrs[-1]
+        seen["max"] = 0.0
         idx = {k: rng.permutation(store.count(k)) for k in KINDS}
         tot: dict[str, float] = {}
         for st in range(steps):
@@ -468,10 +535,27 @@ def fit_store(store: Any, epochs: int = FIT["epochs"], seed: int = FIT["seed"], 
             for k, v in ls.items():
                 tot[k] = tot.get(k, 0.0) + float(v.detach()) / steps
         curve.append(tot)
+        max_logit.append(seen["max"])
+        states.append({"producer": {k: v.detach().clone() for k, v in pm.state_dict().items()},
+                       "orderer": {k: v.detach().clone() for k, v in om.state_dict().items()}})
+        stop = diverged(curve, max_logit, diverge_factor)
+        if stop is not None:  # the divergence stop: the run reports and plays no monitor
+            break
+        seen_max = seen["max"]
         if heldout is not None:
             held.append(evaluate(pm, om, heldout, batch))
-    return pm, om, {"curve": curve, "steps_per_epoch": steps, "norm_picked": picked} | (
-        {"heldout_curve": held} if heldout is not None else {})
+        if train_eval:  # ruling 33: T-hard and the rest of T, apart
+            tev.append({k: evaluate(pm, om, s, batch) for k, s in train_eval.items()})
+        seen["max"] = seen_max
+    hook.remove()
+    pick = played_epoch(held) if heldout is not None and held and stop is None else len(states) - 1
+    pm.load_state_dict(states[pick]["producer"])
+    om.load_state_dict(states[pick]["orderer"])
+    return pm, om, {"curve": curve, "steps_per_epoch": steps, "norm_picked": picked, "epoch_lr": lrs,
+                    "max_orderer_logit": max_logit, "played_epoch": pick + 1, "diverged": stop,
+                    "played_rule": "lowest equal-weight mean over heads of held-out / epoch-1 held-out, earlier on a tie"
+                    } | ({"heldout_curve": held} if heldout is not None else {}) | (
+                        {"train_eval_curve": tev} if train_eval else {})
 
 
 def evaluate(pm: rn.RbProducerNet, om: rn.RbOrdererNet, store: Any, batch: int = FIT["batch"]) -> dict[str, float]:
@@ -561,11 +645,13 @@ def _fit_stack(task: tuple) -> dict[str, Any]:
     records (ruling 25): the per-epoch held-out loss per head and, after the fit, the input head's fidelity split."""
     stack, paths, epochs, mpath = task[:4]
     held_paths = task[4] if len(task) > 4 else []
+    groups = task[5] if len(task) > 5 else {}  # ruling 33: {"hard": paths, "rest": paths}, evaluated each epoch
     torch.set_num_threads(1)
     store = RecStore([Path(p) for p in paths])
     held = RecStore([Path(p) for p in held_paths]) if held_paths else None
+    tev = {k: RecStore([Path(p) for p in ps]) for k, ps in groups.items() if ps}
     try:
-        pm, om, info = fit_store(store, epochs=epochs, heldout=held)
+        pm, om, info = fit_store(store, epochs=epochs, heldout=held, train_eval=tev or None)
         if held is not None:
             info["input_fidelity"] = input_fidelity(pm, held)
             info["orderer_fidelity"] = orderer_fidelity(om, held)
@@ -573,6 +659,8 @@ def _fit_stack(task: tuple) -> dict[str, Any]:
         store.close()
         if held is not None:
             held.close()
+        for s in tev.values():
+            s.close()
     return info | {"models_sha256": save_models(Path(mpath), pm, om, publish=False)}
 
 
@@ -677,11 +765,11 @@ def code_fingerprints() -> dict[str, str]:
 
     return {"networks": hashlib.sha256(Path(rn.__file__).read_bytes()).hexdigest(),
             "recording": src([make_env, _turn_view, _features, _orderer_features, _split_labels, record_job]),
-            "policies": src([policies, play_job]), "fit": src([_pair_loss, losses, losses_batched, MemoryStore, RecStore, fit_store, evaluate, input_fidelity,
+            "policies": src([policies, play_job]), "fit": src([_pair_loss, losses, losses_batched, MemoryStore, RecStore, epoch_lr, diverged, played_epoch, fit_store, evaluate, input_fidelity,
                         orderer_fidelity, _fit_stack, fit_stacks, fit]),
             "reading": src([_share, reading, reported, flat_epoch, monitor42]), "size_rule": src([size_plan, kind_of, counts_of]),
             "timing": src([timing_run, _timing_fit, _reset_peak, _measured, _measured_record, _measured_play]),
-            "runner": src([run, _run_pool, _rec_path, _save_rec, _rec_counts, _rec_problems, _heal, _write_atomic,
+            "runner": src([run, train_list, _run_pool, _rec_path, _save_rec, _rec_counts, _rec_problems, _heal, _write_atomic,
                              _append_row, _read])}
 
 
@@ -702,12 +790,14 @@ def code_fingerprints() -> dict[str, str]:
 # Frozen again for ruling 28 (a16e4f49): the allowances out of the document (launch arguments: 27 for the main run,
 # 32 for the 42 mode), `reason` naming stop, room and billed whenever `run` is false, the member that sets R per size
 # named in the reported section. Method unchanged. No reading.
-REFROZEN = {"previous_sha256": "23c18ace50666f151314d2861e52d770c58facb9609b686fce4139cf0c1c11ff",
+# ebb149ab46ff was that freeze; its run (EXP-0158 attempt 4) diverged (DIAGNOSTICS 53). Frozen again for ruling 33
+# (5409f04d): the orderer's offset penalty, lr 1e-3 -> 1e-4, a checkpoint per epoch with the played epoch chosen on the
+# held-out curves, the divergence stop (no monitor after it), the 11 T-hard extension worlds in T, T-hard's curves apart.
+REFROZEN = {"previous_sha256": "ebb149ab46fffb563d5ad42069820b1ff07b7156f7d0f7f382ce2ee3bab81e17",
             "first_sha256": "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d",
-            "reason": "ruling 28: the allowances are launch arguments, out of the document; the size rule names stop, "
-                      "room and billed whenever it does not run; the member that sets R per size is named; on rulings "
-                      "25 and 27's plan (12-producer training, V at 12 in the main run, V at 42 the pinned second "
-                      "mode); method unchanged; no reading"}
+            "reason": "ruling 33: the fit's offset penalty, lr schedule, per-epoch checkpoints and played-epoch rule, the "
+                      "divergence stop, the T-hard extension in T, the T-hard / rest curves; the allowances stay launch "
+                      "arguments; no reading"}
 
 
 def document() -> dict[str, Any]:
@@ -721,6 +811,12 @@ def document() -> dict[str, Any]:
                           "cut_order": [], "floors": {"train_worlds_42": PLAN_TRAIN_42, "12": "never cut",
                                                       "42_mode": "whole or not at all"}},
             "r_member": {str(k): v for k, v in R_MEMBER.items()},
+            "train_extension": {"dir": str(EXTENSION.relative_to(REPO)), "sha256": hashlib.sha256(
+                (EXTENSION / "extension" / "extension.json").read_bytes()).hexdigest()},
+            "t_hard": list(T_HARD),
+            "played_epoch_rule": "lowest equal-weight mean over heads of held-out / epoch-1 held-out, earlier on a tie",
+            "divergence_stop": "a head's training loss above diverge_factor x its epoch-1 value, or the largest orderer "
+                               "logit above diverge_factor x epoch 1's; then no monitor",
             "plan": {"train_worlds_42": PLAN_TRAIN_42, "monitor_reps_42": list(PLAN_MONITOR_REPS_42),
                      "monitor42": {"replicates": list(MONITOR42_REPS),
                                    "plays": "stacks whose 12 part reads faithful, on the main run's checkpoints"},
@@ -774,6 +870,15 @@ def _job(e: Any, ep: int, r: int, horizon: int, stack: str, arm: str, models: st
             "episode": int(ep), "replicate": int(r), "horizon": horizon, "stack": stack, "arm": arm, "models": models}
 
 
+def train_list() -> list[Any]:
+    """Imitation's training worlds (ruling 33): T (`rb_worlds.train_list`) and the locked T-hard extension's kept
+    worlds, in that order; the extension read through its lock (`rb_teacher_grid.extension_worlds`)."""
+    from ..eval.rb_teacher_grid import extension_worlds
+    from . import rb_worlds as rw
+
+    return list(rw.train_list()) + list(extension_worlds(EXTENSION))
+
+
 def kind_of(job: Mapping[str, Any], phase: str) -> str:
     """A job's price class (2.2's lesson, ruling 20 applied to stage 1): phase, size, family and, for the monitor,
     whether a teacher or a learned network plays (`_def` arms are learned)."""
@@ -789,7 +894,13 @@ def counts_of(js: Mapping[str, list[dict]], horizon: int) -> dict[str, Any]:
         for j in js[phase]:
             k = kind_of(j, phase)
             jobs_n[k] = jobs_n.get(k, 0) + 1
-    return {"jobs": dict(sorted(jobs_n.items())), "42_worlds": len({j["world"] for j in js["record"] if j["size"] == 42})}
+    hard: dict[str, int] = {}
+    for j in js["record"]:
+        if j["world"] in T_HARD:
+            k = kind_of(j, "record")
+            hard[k] = hard.get(k, 0) + 1
+    return {"jobs": dict(sorted(jobs_n.items())), "42_worlds": len({j["world"] for j in js["record"] if j["size"] == 42}),
+            "hard_records": dict(sorted(hard.items()))}
 
 
 def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Any], billed: float, max_vcpu: int | None = None,
@@ -854,7 +965,10 @@ def size_plan(timing: Mapping[str, Any], counts: Mapping[str, Any], billed: floa
         held = sum(per_job.get(c.replace("monitor/", "record/"), 0) * n / len(REPLICATES) * FIT["epochs"]
                    * rate(c.replace("monitor/", "record/"), "heldout_s_per_decision")
                    for c, n in counts["jobs"].items() if c.startswith(f"monitor/{HELDOUT_SIZE}/") and c.endswith("/teacher"))
-        return train + len(STACKS) * picked(n42) * timing["load_s_per_decision"] + held
+        # ruling 33: each epoch also evaluates T-hard's records and an equal-sized sample of the rest of T
+        hard = sum(per_job[c] * n for c, n in counts.get("hard_records", {}).items()) * 2 * FIT["epochs"] * \
+            rate("record/12/ws_loaded/teacher", "heldout_s_per_decision")
+        return train + len(STACKS) * picked(n42) * timing["load_s_per_decision"] + held + hard
 
     largest_job = max((per_job[c] for c, n in counts["jobs"].items() if n and c.startswith("record/")), default=0)
 
@@ -1294,7 +1408,11 @@ def run(out: Path, train: Sequence[Any], valid: Sequence[Any], *, horizon: int, 
         bad = [x for p in held for x in _rec_problems(p)]
         if bad:
             raise ValueError(f"{len(bad)} held-out records do not match their index, e.g. {bad[0]}")
-        tasks.append((stack, [str(p) for p in paths], epochs, str(mpath), [str(p) for p in held]))
+        hard = [str(_rec_path(out, j)) for j in mine if j["world"] in T_HARD]
+        rest = [str(_rec_path(out, j)) for j in mine if j["world"] not in T_HARD and j["size"] == HELDOUT_SIZE]
+        rest = rest[::max(1, len(rest) // max(1, len(hard)))][:len(hard)] if hard else []  # an equal-sized sample
+        tasks.append((stack, [str(p) for p in paths], epochs, str(mpath), [str(p) for p in held],
+                      {"hard": hard, "rest": rest}))
         meta[stack] = {"decisions": decisions, "samples_sha256": digest}
     for stack, info in fit_stacks(tasks, workers).items():  # the stacks' fits in parallel (lever 1)
         mpath = Path(models[stack])
@@ -1303,6 +1421,13 @@ def run(out: Path, train: Sequence[Any], valid: Sequence[Any], *, horizon: int, 
         # merged as each stack finishes; the checkpoint moves into place only after fit.json names it
         _write_atomic(fitj, (json.dumps(fit_info, indent=1, sort_keys=True) + "\n").encode())
         mpath.with_name(mpath.name + ".tmp").replace(mpath)
+    fit_now = json.loads(fitj.read_text()) if fitj.exists() else {}
+    bad = {s: i["diverged"] for s, i in fit_now.items() if i.get("diverged")}
+    if bad:  # ruling 32: the curves are read before the monitor is paid for; a diverged fit plays no monitor
+        (out / "reading.json").write_text(json.dumps({"format": FORMAT, "status": "diverged", "diverged": bad},
+                                                     indent=1, sort_keys=True) + "\n")
+        log(json.dumps({"diverged": bad})[:2000])
+        return DIVERGED
     done = {r["job_id"] for r in _read(rows_path)}
     todo = [j | {"models": models[j["stack"]]} for j in js["monitor"] if j["job_id"] not in done]
     _run_pool(play_job, todo, workers, lambda j, r: _append_row(rows_path, r | {"job_id": j["job_id"]}))
@@ -1326,7 +1451,11 @@ def reported(fit_info: Mapping[str, Any], train_per_size: Mapping[int, int] | No
     return {"deciding": False,
             "note_42": None if trained_42 else
             "transfer reading: the networks saw no 42-producer world (ruling 25); the rule is unchanged",
-            "curves": {s: {"train": i.get("curve"), "heldout": i.get("heldout_curve")} for s, i in fit_info.items()},
+            "curves": {s: {"train": i.get("curve"), "heldout": i.get("heldout_curve"),
+                           # ruling 33: T-hard apart from the rest of T (an equal-sized sample), per epoch and head
+                           "train_hard": [e.get("hard") for e in i.get("train_eval_curve") or []] or None,
+                           "train_rest": [e.get("rest") for e in i.get("train_eval_curve") or []] or None}
+                       for s, i in fit_info.items()},
             "input_fidelity": {s: i.get("input_fidelity") for s, i in fit_info.items()},
             # the director (2026-12-02): the orderer head's curve and fidelity beside the others', for a later
             # decision on thinning routing decisions in a full-size fit
@@ -1506,14 +1635,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                     a.horizon != HORIZON or a.epochs != FIT["epochs"]:
                 raise ValueError("a real run needs v1 pinned and equal to the code, a 40-hex --source-commit, an x86 "
                                  f"host and no filter ({problems})")
-        from . import rb_worlds as rw
-
         valid = entries_of(Path(a.valid))
         if not a.dry_run and json.loads(Path(a.valid).read_text()).get("dry_run"):
             raise ValueError(f"{a.valid} is a dry run's V list")
         if a.valid_worlds:
             valid = valid[:a.valid_worlds]
-        train = rw.train_list()
+        train = train_list()  # ruling 33: T and the T-hard extension
         per = None
         if a.train_worlds:
             per = {int(s): int(n) for n, s in (x.split(":") for x in a.train_worlds.split(","))}

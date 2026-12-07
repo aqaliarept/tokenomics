@@ -89,6 +89,12 @@ students' orderer losses grew without bound and, through the shared optimiser, f
   slots 0.60 (split) / 0.51 (whole); input head error 0.066 / 0.357 after buy-ahead moves; held stock −68% / about
   −98% against the teacher.
 
+- **How the whole stack's orderer plays (ruling 33's note).** Its teacher (`mww_keyed`) draws a producer with
+  weights by makeable quantity. The student (`rb_imitation.policies`, `decode == WHOLE`) does the same, not an argmax:
+  it turns its logits into weights (`exp(z − max z)`) and draws one producer by `inverse_cdf` with MWWk's own keyed
+  uniform (`keyed_uniform(key, agent, cycle, k)`), then routes the whole order there. With attempt 4's diverged logits
+  (spread 1.3 × 10⁵ on a slot) the weights are one-hot, so its draw was in effect an argmax.
+
 **Files** (`artifacts/attempt-4/`): `host.json`, `stamps`, `job.exit`, the logs, `imit/{reading.json, RESULT.md,
 fit.json, run.json, sizes.json, timing.json, monitor_rows.jsonl, models_*.pt, *.exit}`. Not committed: the records
 `imit/local/` (8.4 GB, regenerable by the same run) and a stray `models_rb_imit_whole.pt.tmp` (an unfinished atomic

@@ -1,23 +1,27 @@
 {
  "code_fingerprints": {
-  "fit": "4e93ef0d16f51dc6cf630897b5cdeb749e23c090913bae68fc8cae88fb73e708",
+  "fit": "634fcf9f6fa52723031adbe3279c2cdc16e70e8779988c9a7041cc7e570d0e93",
   "networks": "797b62f90851669fef8ad6109267d00c116ea5eef6ac0cb66ae117737e6c5726",
   "policies": "1e83c9ccc6a08b064b0300d212f43dea7bed4f5c3936e2abcd5f0bc1af637fa6",
-  "reading": "6631c393d0568290294ab7a14b870673bd7352fbc27e6b64146a48138243a46a",
+  "reading": "29c7753f2b41cff6f2718f6467e135a2f7b6359ddc34924a03f8d68a7e48bff9",
   "recording": "aa55e1f28a5782238d78ec411c64e0d9dee39bde3b59b79852ada8519ba84eaa",
-  "runner": "b457fd9006fc1f1be8a796714b35ec92ee85ea430ed96521997edfbe6ffdcee0",
-  "size_rule": "61ea47455b1663bb1d5819b4eead07a5378f5589f71498fa3e85b99c01f051ef",
+  "runner": "775542faf8516abe7d018ddd0c72fa2d79b91bed702b25facc122bcf9cd4e811",
+  "size_rule": "33dd5ed9aeecbda07e1bbd7434f168f0f4781665f2446d83de0d9a9d11f7412b",
   "timing": "8c53c638c610cd4283e9c76d39f58b54437683e65565dff3c80fc848b6bbfabb"
  },
  "def_suffix": "_def",
+ "divergence_stop": "a head's training loss above diverge_factor x its epoch-1 value, or the largest orderer logit above diverge_factor x epoch 1's; then no monitor",
  "driver": "tokenomics.train.rb_imitation",
  "features": "v5",
  "fit": {
   "batch": 64,
   "clip": 1.0,
+  "diverge_factor": 10.0,
   "epochs": 20,
-  "lr": 0.003,
+  "lr": 0.001,
+  "lr_end": 0.0001,
   "norm_decisions": 50000,
+  "offset_penalty": 0.001,
   "seed": 0
  },
  "floor_se": 3.0,
@@ -37,14 +41,15 @@
   "monitor_reps_42": [],
   "train_worlds_42": 0
  },
+ "played_epoch_rule": "lowest equal-weight mean over heads of held-out / epoch-1 held-out, earlier on a tie",
  "r_member": {
   "12": "k5_rf5x x makeable_split",
   "42": "k5_rf5x x MWW"
  },
  "refrozen": {
   "first_sha256": "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d",
-  "previous_sha256": "23c18ace50666f151314d2861e52d770c58facb9609b686fce4139cf0c1c11ff",
-  "reason": "ruling 28: the allowances are launch arguments, out of the document; the size rule names stop, room and billed whenever it does not run; the member that sets R per size is named; on rulings 25 and 27's plan (12-producer training, V at 12 in the main run, V at 42 the pinned second mode); method unchanged; no reading"
+  "previous_sha256": "ebb149ab46fffb563d5ad42069820b1ff07b7156f7d0f7f382ce2ee3bab81e17",
+  "reason": "ruling 33: the fit's offset penalty, lr schedule, per-epoch checkpoints and played-epoch rule, the divergence stop, the T-hard extension in T, the T-hard / rest curves; the allowances stay launch arguments; no reading"
  },
  "replicates": [
   0,
@@ -83,6 +88,28 @@
    "whole"
   ]
  },
+ "t_hard": [
+  "rb-t-ws_loaded-12-calm-009",
+  "rb-t-ws_loaded-12-calm-010",
+  "rb-t-ws_loaded-12-calm-021",
+  "rb-t-ws_loaded-12-calm-028",
+  "rb-t-ws_loaded-12-calm-040",
+  "rb-t-ws_loaded-12-calm-044",
+  "rb-t-ws_loaded-12-calm-064",
+  "rb-t-ws_loaded-12-calm-069",
+  "rb-t-ws_loaded-12-calm-082",
+  "rb-t-ws_loaded-12-calm-098",
+  "rb-t-ws_loaded-12-calm-109",
+  "rb-t-ws_loaded-12-shocked-258",
+  "rb-t-ws_loaded-12-shocked-275",
+  "rb-t-ws_loaded-12-shocked-298",
+  "rb-t-ws_loaded-12-shocked-300",
+  "rb-t-ws_loaded-12-shocked-307"
+ ],
  "teacher_producer": "entity_planner_buyahead_k5_rf5_ex",
+ "train_extension": {
+  "dir": "experiments/EXP-0159-rb-teacher-grid/artifacts/attempt-2/teacher",
+  "sha256": "2bc2a9832d29f6406d917f063764d10f9e3cc4701b8656482228cbf9bf05a1c2"
+ },
  "x86": true
 }
