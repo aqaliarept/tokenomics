@@ -209,3 +209,36 @@ def test_the_uncapped_member_drops_the_fund_over_cost_cap() -> None:
                 env.step(ORDERING_BASELINES["even_split"](env, agent) if role == "order" else None)
         asked[name] = total
     assert asked[K5_RF5X] <= 0 < asked[K5_RF5X_NOCAP]
+
+
+def test_the_uncapped_member_decides_investments_as_the_capped_one_when_asks_do_not_bind() -> None:
+    """The superviser's fix after the review: the uncapped member lifts only the cuts on its asks (the per-ask cap and
+    the fund-over-cost cut); the cost stays set, so on the same state, where the capped member's asks hit neither cut,
+    its restoration, upgrade and expansion bits equal the capped member's."""
+    from tokenomics.eval.baselines import K5_RF5X, K5_RF5X_NOCAP, planner_funding_budget, producing_policy
+
+    env = TokenomicsAECEnv(config=_config("headroom"), horizon=30)
+    env.reset(seed=7)
+    capped, nocap = producing_policy(K5_RF5X), producing_policy(K5_RF5X_NOCAP)
+    compared = 0
+    for agent in env.agent_iter():
+        if env.terminations[agent] or env.truncations[agent]:
+            env.step(None)
+            continue
+        role, pid = env._role[agent]
+        if role != "prod":
+            env.step(ORDERING_BASELINES["even_split"](env, agent) if role == "order" else None)
+            continue
+        a, b = capped(env, agent), nocap(env, agent)
+        sp, g = env.spec_, env.spec_.num_inputs
+        view = env.system.producing_agents[pid].view()
+        q = decode_producing(sp, a, view).replenishments
+        unit = sp.producer_mechanics[pid].replenish_cost_per_unit
+        cost_room = int(float(planner_funding_budget(env.system, pid)) // float(unit)) if unit else None
+        binds = any(v >= sp.max_replenish[pid] for v in q.values()) or sum(q.values()) >= max(0, view.headroom) or \
+            (cost_room is not None and sum(q.values()) >= cost_room)
+        if not binds:
+            compared += 1
+            assert list(a[g:g + 3] > 0) == list(b[g:g + 3] > 0), (pid, a[g:], b[g:])
+        env.step(a)
+    assert compared > 0

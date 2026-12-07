@@ -14,6 +14,8 @@ restricts to the order's eligible producers and softmaxes.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, Callable
 
 import numpy as np
@@ -722,9 +724,8 @@ EXTRA_PRODUCING[K5_RF5X] = producing_expanding(EXTRA_PRODUCING["entity_planner_b
 
 
 class _NoCapSpec:
-    """The spec a capped planner reads, with one producer's `max_replenish` replaced by `limit` (ADR-0074) and its
-    `replenish_cost_per_unit` unset (the hidden cost cap, the audit's D1): the planner then caps its asks at the
-    inventory headroom alone. Only the planner reads it; the action is re-encoded against the
+    """The spec a capped planner reads, with one producer's `max_replenish` replaced by `limit` (ADR-0074): with the
+    fund-over-cost cut lifted (`_no_cost_cut`), the planner then caps its asks at the inventory headroom alone. Only the planner reads it; the action is re-encoded against the
     real spec's `max_replenish`, the scale's unit."""
 
     def __init__(self, spec: EnvSpec, pid: str, limit: int) -> None:
@@ -736,11 +737,6 @@ class _NoCapSpec:
             if m.get(self._pid, 0) > 0:  # a producer without a replenish unit asks nothing in either bound
                 m[self._pid] = max(m[self._pid], self._limit)
             return m
-        if name == "producer_mechanics":  # the audit's D1 (the director, 2026-12-07): no hidden cost cap either, so
-            # the planner's asks are min(short, room); a configured cost never caps a quantity (ADR-0068)
-            mech = dict(self._spec.producer_mechanics)
-            mech[self._pid] = replace(mech[self._pid], replenish_cost_per_unit=None)
-            return mech
         return getattr(self._spec, name)
 
 
@@ -752,6 +748,30 @@ class _NoCapEnv:
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._env, name)
+
+
+@contextmanager
+def _no_cost_cut() -> Iterator[None]:
+    """The audit's D1 (the director, 2026-12-07; the superviser's fix after the review): the planner's asks are cut to
+    int(funding budget // `replenish_cost_per_unit`) in `producer_planner._plan_replenishments`, a quantity cap ADR-0068
+    forbids. Within this context that function runs with no funding budget, so the cut is lifted for the asks only; the
+    cost stays set, and `plan_producer_command` still charges the asks to its budget before its upgrade and expansion
+    gates (the investments a capped and an uncapped member decide on the same state are the same). The pinned function
+    is called unchanged; `plan_producer_command` looks it up at call time; restored in a `finally`. For `k5_rf5x` this is
+    the only fund-over-cost cut on asks (`plan_reservations_first`'s own cut runs only in its blocked-first / kept-room
+    stages, which `k5_rf5x` leaves off)."""
+    from ..domain import producer_planner as pp
+
+    orig = pp._plan_replenishments
+
+    def wrapped(*args: Any, **kwargs: Any) -> Any:
+        return orig(*args, **(kwargs | {"funding_budget": None}))
+
+    pp._plan_replenishments = wrapped  # type: ignore[assignment]
+    try:
+        yield
+    finally:
+        pp._plan_replenishments = orig  # type: ignore[assignment]
 
 
 def producing_uncapped(base: Policy) -> Policy:
@@ -769,7 +789,8 @@ def producing_uncapped(base: Policy) -> Policy:
         _, pid = env._role[agent]
         limit = max(1, env.system.producing_agents[pid].headroom())
         wide = _NoCapSpec(env.spec_, pid, limit)
-        a = np.array(base(_NoCapEnv(env, wide), agent), dtype=np.float32, copy=True)
+        with _no_cost_cut():
+            a = np.array(base(_NoCapEnv(env, wide), agent), dtype=np.float32, copy=True)
         unit_wide = max(1, wide.max_replenish[pid])
         unit = max(1, env.spec_.max_replenish[pid])
         for prod in env.spec_.producer_inputs[pid]:

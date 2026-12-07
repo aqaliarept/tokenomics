@@ -57,7 +57,7 @@ def synth(calm_d: list[float], shocked_d: list[list[float]], t_dead: set[tuple[s
                 ceiling.setdefault(f"{w}|{ep}", {})[m] = {
                     "units": u, "dead": False, "demand_digest": "dd", "shock_digest": "sd", "chain": True,
                     "bounds": {"C_buy": r_units * 1.2, "C_all": r_units * 1.3}}
-            for m in tr.read_members(12)[2:]:  # ruling 37: the uncapped twins (no EXP-0156 row), below R here
+            for m in tr.read_members(12)[2:]:  # ruling 37: the uncapped members (no EXP-0156 row), below R here
                 rows.append(_row(f"ref:{m}", part, w, ep, r_units - 200))
     return rows, [{k: r[k] for k in ("job_id", "kind", "arm", "part", "size", "world", "episode", "regime",
                                      "family")} for r in rows], ceiling

@@ -244,7 +244,7 @@ BOUND = "headroom"  # rebuild ruling 37 (ADR-0074): the read plays under the `he
 
 
 def uncapped(mj: Mapping[str, Any]) -> dict[str, Any] | None:
-    """Ruling 37 step 2: the uncapped twin (`k5_rf5x_nocap`) of a `k5_rf5x` member's gate job; None for another
+    """Ruling 37 step 2: the uncapped member (`k5_rf5x_nocap`) beside a `k5_rf5x` member's gate job; None for another
     producer (the `random` producer at 42 keeps its meaning, ADR-0074)."""
     from .baselines import K5_RF5X, K5_RF5X_NOCAP
 
@@ -254,7 +254,7 @@ def uncapped(mj: Mapping[str, Any]) -> dict[str, Any] | None:
 
 
 def read_members(size: int) -> tuple[str, ...]:
-    """The read's reference members: EXP-0156's (checked against its rows) and the uncapped twin of each `k5_rf5x`
+    """The read's reference members: EXP-0156's (checked against its rows) and the uncapped member beside each `k5_rf5x`
     member (ruling 37); R = the largest of all per world-episode."""
     from .baselines import K5_RF5X, K5_RF5X_NOCAP
 
@@ -806,7 +806,7 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
         c = ceiling.get(key, {})
         if check_neutral:
             for m, r in members.items():
-                if m not in pcr.members_for(size):  # the uncapped twins have no EXP-0156 row (ruling 37)
+                if m not in pcr.members_for(size):  # the uncapped members have no EXP-0156 row (ruling 37)
                     continue
                 neutral["rows"] += 1
                 e = c.get(m)
@@ -1012,7 +1012,7 @@ def document(root: Path = REPO) -> dict[str, Any]:
                           "uncapped": {"members": {"12": list(read_members(12)), "42": list(read_members(42))},
                                        "rule": "ruling 37: every job under the `headroom` replenishment bound (ADR-0074); "
                                        "R = the largest of the capped members (checked against EXP-0156's rows) and "
-                                       "their uncapped twins (k5_rf5x_nocap) per world-episode; the ceiling's bounds stay "
+                                       "the uncapped members (k5_rf5x_nocap) beside them per world-episode; the ceiling's bounds stay "
                                        "those of the capped member that sets R among the capped"},
                           "replenish_bound": BOUND},
             "margins": MARGINS, "guard_margin": GUARD_MARGIN, "baseline_line": BASELINE_LINE,
