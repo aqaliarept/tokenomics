@@ -66,10 +66,15 @@ The present teacher dies on none of them. The dead plays placed 0–17 restorati
 - **`ws_loaded` `shocked-266`, `shocked-263`:** the first producers to 0 start the episode at capacity 1–4 with
   utilisation 0 at most cycles; at the death the raw products 0–3 are unmakeable, their four declarers at 0, never
   restored. Same cause.
-- **`ws_loaded-12-calm-032` (open):** the raw producers run to 0 **with utilisation 1.0 and a positive terminal value**
-  (`p0_1`: capacity 21 at t = 28, 3.4 per unit, need 30.6), yet the plan places no restoration in any cycle; `p1_0` runs
-  148 → 0 with need ~41. Here the plan does not place a restoration its own objective values; the discriminating check
-  (that cycle's plan with the restoration forced on and off) is DIAGNOSTICS 62's open branch.
+- **`ws_loaded-12-calm-032`:** the raw producers run to 0 while the plan values a restoration (`p0_1`: capacity 21 at
+  t = 28, §3b need 30.6; `p1_0` 148 → 0, need ~41), yet none is placed. The forced-column check (that cycle's program
+  free, with the restoration forced to 1 and to 0; scratch code) gives the same objective to the digit in all three
+  (−319.7185). The free solve makes 0.377 of the restoration (× 81 restores = 30.6, exactly the need); a whole one is
+  worth no more (the terminal value is capped at the need), and without it a fraction of an upgrade takes its place. The
+  plan places an investment only when it is planned above one half, so a restoration whose needed fraction is below 0.5
+  is never placed. A model fact (one-unit orders continuous in the program, the terminal value saturating at the need,
+  restoration and upgrade interchangeable), not a column bug; it also applies to the plan's upgrades and expansions.
+- The §3b need counts consumer demand only: a raw product's use as every tier's investment product gives it no need.
 
 ## The ceiling bounded by the sustainable max (corrects ruling 48)
 
@@ -102,8 +107,9 @@ cannot hold its capacity after it. Dropped from attempt 2 (ruling 50).
   present teacher survives; 27 such deaths. The pinned `invest_read` counted deaths on T-hard only: a pre-registration
   gap, closed in attempt 2's reading (DIAGNOSTICS 62's last branch).
 - **Cause:** the plan has no survival requirement. Light-world and low-capacity producers get a terminal value of 0, are
-  never restored, and the raw tier (every producer's investment product) dies. One world (`calm-032`) also shows
-  restorations not placed despite positive value: open.
+  never restored, and the raw tier (every producer's investment product) dies. On `calm-032` the plan needs only a
+  fraction of a restoration (below one half) to reach the capped terminal value, and fractions below 0.5 are never
+  placed: a model fact that also bears on the upgrades and expansions the plan keeps.
 - **Next (rebuild ruling 50):** restoration = the plan's OR the present teacher's gate in the same state; upgrades and
   expansions the plan's; the sustainable-max row kept; no survival row, no utilisation floor. EXP-0162 attempt 2: the
   present teacher (replay), `invest:util` on all of T, `invest:path` on T-hard; `ahead` needs (a) T-hard d > 3 SE,

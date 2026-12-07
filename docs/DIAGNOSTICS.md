@@ -2960,11 +2960,21 @@ product 23, declarers `p1_2`, `p1_3`) unmakeable at t = 18. The present teacher 
   part. `sparse_wide-12-calm-000`; `ws_loaded` `shocked-266` / `shocked-263` (first to 0 start at capacity 1–4,
   utilisation 0 at most cycles). In all of them the unmakeable product at the death is raw (0–3), every producer's
   investment product, its four declarers at 0 and never restored.
-- **The dying producer's utilisation is 1 and its terminal value positive, yet no restoration is placed:** a second part,
-  **open**. `ws_loaded-12-calm-032`: `p0_1` at capacity 21 (t = 28), utilisation 1.0, terminal value 3.4 per unit, need
-  30.6, no restoration in any cycle; `p1_0` 148 → 0 at 21 per cycle, need ~41, never restored. The plan does not place a
-  restoration its own objective values. The discriminating check: solve that cycle's plan with the restoration column
-  forced on and off (infeasible or worse = supply / timing, a model fact; better = the column or the solve is wrong).
+- **The plan values a restoration, yet never places it:** `ws_loaded-12-calm-032` (`p0_1` at capacity 21 at t = 28,
+  §3b need 30.6; `p1_0` 148 → 0, need ~41). The forced-column check (that cycle's program solved free, with the
+  restoration order's columns summed to 1 and to 0; scratch code, nothing in the tree): all three objectives equal to
+  the digit (t = 28: −319.7185 each; `p1_0` at t = 13: −218.1896 each), all feasible. The free solve makes **0.377** of
+  the restoration now (0.377 × 81 restores = 30.6 = the §3b need; `p1_0` at t = 13: 0.382, at t = 15: 0.241, `p0_1` at
+  t = 29: 0.354) and nothing later; forced to 1 the extra 0.62 is worth nothing (the terminal value is capped at the
+  need); forced to 0 a fraction of an **upgrade** takes its place (0.746 of `inv:p0_1:upgrade:28`; for `p1_0` a whole
+  upgrade + 0.035 of a later restoration). The plan places an investment only when its columns sum above **0.5**
+  (`build_plan_invest`), so a restoration whose needed fraction (need ÷ restores) is below one half is never placed,
+  cycle after cycle. Not a column or solver bug (forcing it on is never better), but a **model fact**: one-unit
+  investment orders are continuous in the program, the terminal value saturates at the §3b need, and the plan is
+  degenerate between restoration and upgrade. The same 0.5 rounding applies to the upgrades and expansions the plan keeps
+  under ruling 50.
+- **A fact about the valuation:** §3b's need (`capacity_need`) and the derived demand count consumer demand only. A raw
+  product that is every tier's investment product (restoration, upgrade and expansion) gets no need from that use.
 - **Rebuild ruling 50 (the director, 2026-12-07):** the restoration toggle of `invest:util` / `invest:path` is the plan's
   OR the present teacher's restoration gate in the same state (`k5_rf5x`'s, unchanged): never fewer restorations than
   the present teacher; upgrades and expansions stay the plan's; no survival row (capacity > 0 is the condition, a horizon
