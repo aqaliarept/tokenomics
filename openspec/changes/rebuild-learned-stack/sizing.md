@@ -37,6 +37,11 @@
   0.345, c5b32c05 0.355 = **0.700**. Stage 1 is then billed **18.769** with attempt 5's run part still to add; its run
   part was sized and guarded on 17.73 (before this booking), so its room is 1.039 vCPU-h smaller than its guard says
   (39.5 − 18.769 = 20.731 against the guard 21.77). The director may adjust.
+- **EXP-0158 attempt 5's run part** (server 179370529, ccx23, run commit e9e310cc; run rc 0, recompute MATCH, the 42
+  mode not started: no stack faithful at 12): life **9.487** vCPU-h (the watchdog's final life at deletion, 12:03:45Z;
+  9.393 was its life at the exit marker) → **stage 1** billed 18.769 + 9.487 = **28.256** of its 40.
+- **EXP-0159 attempt 4** (rebuild ruling 37) → **stage 3** (the superviser, 2026-12-07): estimate about 3.0 vCPU-h on a
+  ccx23, guard **4.5**, watchdog 4.3.
 - **Ceiling read (stage 2) as booked** (rulings 20, 21): attempt 1's worker 13.99 vCPU-h → stage 1 (selection) and
   unassigned (the stopped read); attempt 2 (stopped at the proof) 0.79 → stage 2; attempt 3's timing worker (ccx23)
   → unassigned; the runs on a ccx13 → stage 2, re-sized before each part with billed = 0.79 + the ccx13's life.
