@@ -6,7 +6,8 @@ cycle can keep up (the sustainable max). That refusal was built to keep the old 
 capacity) high; the user's guard now reads working capacity instead, so the director asked whether the reference is
 stronger without it. If it were, the teacher read (3.2) would be judging the teacher against a held-back reference.
 **It is not:** the same planner without the refusal (`k5_rf3x_nocap`) delivers 2.9% fewer units on the 16 T-hard
-world-episodes, ahead on none of them, and ends with 16% less working capacity. The refusal drops 1,360–2,523 chosen
+world-episodes, ahead on none of them, and ends with less working capacity (0.84 of R's as the plain mean of
+per-world ratios, 0.83 with each ratio capped at 1, the guard's form). The refusal drops 1,360–2,523 chosen
 upgrades per member over the 16 world-episodes, and those upgrades raise max capacity without raising what the producer
 can work. R and the frozen teacher read stand. **Second:** how long the accept turn's lists get, to set its slot counts
 (the turn lists 64 bids today). At 12 producers the longest bid list was 60; at 42 producers the uncapped reference with
@@ -21,18 +22,18 @@ makeable_split reached 433, so the counts are 1,024 bids, 128 reservations and 9
 V = the better of `k5_rf3x_nocap` x makeable_split / x MWWk per world-episode; R = the best of the four present members
 (attempt 4's R). Neutrality: 64 / 64 present rows equal attempt 4's (units, deaths, r_end, held).
 
-| reading | d = V − R (mean over 16) | SE | floor (3 SE) | ahead / level / behind | working capacity at the end, V / R | deaths V / R |
+| reading | d = V − R (mean over 16) | SE | floor (3 SE) | ahead / level / behind | working capacity at the end, V / R (plain mean of ratios; capped at 1) | deaths V / R |
 |---|---|---|---|---|---|---|
-| **`not_ahead`** (failing: d > 3 SE; working capacity not lower) | −279.3 (−2.9% of R) | 156.8 | 470.5 | 0 / 5 / 11 | 0.841 | 0 / 0 |
+| **`not_ahead`** (failing: d > 3 SE; working capacity not lower) | −279.3 (−2.9% of R) | 156.8 | 470.5 | 0 / 5 / 11 | 0.841; 0.834 | 0 / 0 |
 
-- Largest losses: shocked-258 −2,075, calm-044 −1,642 (working capacity 0.49 of R's), calm-040 −350. The teacher is
+- Largest losses: shocked-258 −2,075, calm-044 −1,642 (working capacity 0.49 of R's, its own ratio), calm-040 −350. The teacher is
   +800 above V on average.
 - Upgrades the refusal dropped (present members, 16 world-episodes): `k5_rf5x` x ms 1,410, x MWWk 1,360;
   `k5_rf5x_nocap` x ms 1,384, x MWWk 2,523. Upgrades applied: the variant 3,675 / 5,160 against the uncapped members'
   2,979 / 3,637.
 - **Like for like** (refusal off against on, the same orderer; the director's read of the rows, ruling 47):
 
-| orderer | units | upgrades applied | restorations applied | working capacity at the end (mean of ratios) |
+| orderer | units | upgrades applied | restorations applied | working capacity at the end (plain mean of ratios = capped at 1: no ratio above 1) |
 |---|---|---|---|---|
 | makeable_split | −2.6% | +23% | −0.1% | 0.81 |
 | MWWk | −10.4% | +42% | +0.2% | 0.75 |
