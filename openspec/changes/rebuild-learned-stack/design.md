@@ -696,3 +696,38 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       0.29). T is mostly easy worlds (5 of 48 `ws_loaded` 12 worlds are T-hard) and V at 12 is hard worlds, so
       the accept decisions V needs may be rare in T. Not acted on now.
     - **Stage 1** has billed about 15.9 of 32.
+33. **Attempt 5 of the imitation: the fit is repaired where the trace says, and the hard training worlds join
+    T** (2026-12-07).
+    - **Cause, diagnosed** (ruling 32's per-step replay, EXP-0158 `artifacts/fit-trace-1`, DIAGNOSTICS 53; the
+      replay equals attempt 4's curves): the orderer's logits of one slot drift together. Softmax
+      cross-entropy sees only their differences, so nothing pulls a shared offset back; under Adam at 3e-3 the
+      largest logit goes 390 → 98,000 → 1.8e17 (split) and reaches 3e5 by epoch 3 (whole), and when the spread
+      within a slot falls to float32's resolution of the offset (2e-7) the loss explodes, at epoch 2 (split)
+      and 6 (whole). The network is well scaled before training (largest logit 0.045). The orderer under its
+      own clip diverges on the same curve; the joint clip is what carries the damage to the other heads (the
+      producer's share of the clipped norm falls to 5e-5). At lr 1e-3 nothing diverges in the window but the
+      offset still stands at 300 to 400.
+    - **The fit of attempt 5:**
+      - **the offset is removed, not centred at the output** (centring values that still drift is the same
+        cancellation): a parametrisation in which no term shared by a slot's options enters the score, or a
+        penalty on each slot's mean logit with one coefficient fixed before the run. Proof before any worker:
+        on the local fit the largest logit stays flat from step 1, and the decisions at initialisation are
+        unchanged;
+      - lr 1e-3 decaying to 1e-4 over the 20 epochs;
+      - a checkpoint per epoch; the played checkpoint is the epoch with the lowest equal-weight mean over heads
+        of the held-out loss divided by that head's first-epoch held-out loss, the earlier epoch on a tie;
+      - the fit stops when a head's training loss passes ten times its first-epoch value or the largest
+        orderer logit passes ten times its first-epoch maximum; the run then reports and plays no monitor;
+      - the monitor starts only after the curves pass that stop.
+    - **The training set.** Counted from attempt 4's records: accept declines are 7.5% of labels in T outside
+      T-hard, 17% in T-hard and 16% in V's held-out records; restoration fires in 25%, 50% and 41%; the mean
+      input fraction is 0.21, 0.60 and 0.42. T is mostly easy worlds and V at 12 looks like T-hard, of which
+      T holds 5. **The 11 T-hard worlds of the extension (ruling 24) join imitation's T**: they are training
+      worlds, reserved as such. No weighting and no further mining now. Every epoch's training and held-out
+      losses are also reported for T-hard apart from the rest of T, so an under-fit on hard worlds is seen in
+      the curves; denser hard worlds or weights are decided from them.
+    - **Unchanged:** both stacks, 20 epochs at most, V at 12 with both replicates, the reading's rule, and the
+      42 mode after a stack reads `faithful` at 12 (ruling 27).
+    - **Budget.** Stage 1 has billed 17.17. Its allowance goes from 32 to 35 (reserve 13.127 → 10.127): the
+      main run's stop must fit 30 less what is billed, the 42 mode's stop 35 less what is billed (launch
+      arguments, ruling 28).
