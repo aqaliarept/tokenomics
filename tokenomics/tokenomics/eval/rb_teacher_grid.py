@@ -57,6 +57,7 @@ GAMMA = 0.9
 GRID = [(rule, h, w) for rule in ("mean", "periodic") for h in (5, 8) for w in (0.5, 0.9)]  # notes/3.1.md R4
 REFS = ("makeable_split", "mww_keyed")
 NOCAP = "nocap:"  # ADR-0074 (rebuild ruling 37): `ref:nocap:<orderer>` = `k5_rf5x_nocap` x the orderer, under `headroom`
+RF3NOCAP = "rf3nocap:"  # rebuild ruling 43: `ref:rf3nocap:<orderer>` = `k5_rf3x_nocap` (no upgrade refusal) x the orderer
 HEADROOM = "headroom"
 FUTURE_H = 5  # ruling 37: `future` at H 5 under the setting; the ceiling's chain rows stand (not replayed)
 HARD_MEMBER = "ref:makeable_split"  # ruling 24's addition: hardness = k5_rf5x x makeable_split's rejection rate
@@ -114,8 +115,10 @@ def _env_for(job: Mapping[str, Any]) -> Any:
 def _ref_policy(member: str) -> tuple[Any, str]:
     """`ref:<orderer>` -> (`k5_rf5x`, orderer); `ref:nocap:<orderer>` -> (`k5_rf5x_nocap`, orderer) (ADR-0074)."""
     from ..train import rb_imitation as ri
-    from .baselines import K5_RF5X_NOCAP, producing_policy
+    from .baselines import K5_RF3X_NOCAP, K5_RF5X_NOCAP, producing_policy
 
+    if member.startswith(RF3NOCAP):
+        return producing_policy(K5_RF3X_NOCAP), member[len(RF3NOCAP):]
     if member.startswith(NOCAP):
         return producing_policy(K5_RF5X_NOCAP), member[len(NOCAP):]
     return producing_policy(ri.TEACHER_PRODUCER), member
@@ -576,7 +579,7 @@ def play(job: dict) -> dict[str, Any]:
         limits = LimitProbe()
         limits.attach(env)
         a = limits.accept(a)
-        if arm.startswith("ref:") and not arm.startswith(f"ref:{NOCAP}"):  # how often the capped member's cost cap
+        if arm.startswith("ref:") and not arm.startswith((f"ref:{NOCAP}", f"ref:{RF3NOCAP}")):  # how often the capped member's cost cap
             p, cost = _cost_cap_counter(p)  # binds (ADR-0068 forbids it; k5_rf5x_nocap drops it)
     t0 = time.perf_counter()
     try:

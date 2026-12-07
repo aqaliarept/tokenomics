@@ -805,6 +805,13 @@ def producing_uncapped(base: Policy) -> Policy:
 
 K5_RF5X_NOCAP = "entity_planner_buyahead_k5_rf5_ex_nocap"  # `k5_rf5x_nocap` (ADR-0074; rebuild ruling 37)
 EXTRA_PRODUCING[K5_RF5X_NOCAP] = producing_uncapped(EXTRA_PRODUCING[K5_RF5X])
+# Rebuild ruling 43 (provisional name `k5_rf3x_nocap`): `k5_rf5x_nocap` with rf5's upgrade refusal off, i.e. the rf3 rule
+# at k = 5 (`upgrade_cap` False: an upgrade the plan chooses is never dropped at the sustainable max), the expansion
+# toggle and the uncapped asks as `k5_rf5x_nocap`; nothing else changed. The refusal kept r = current / max up, the old
+# run-down statistic; the user's guard reads working capacity now (ruling 35). A check's member, not a product.
+K5_RF3X_NOCAP = "entity_planner_buyahead_k5_rf3_ex_nocap"
+EXTRA_PRODUCING[K5_RF3X_NOCAP] = producing_uncapped(producing_expanding(
+    producing_entity_planner_buyahead_rf(5, blocked_first=False, keep_room=False)))
 
 
 def producing_policy(name: str) -> Policy:
