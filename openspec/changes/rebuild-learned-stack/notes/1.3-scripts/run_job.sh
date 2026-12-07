@@ -13,7 +13,7 @@ W=/srv/research/tokenomics
 C=__RUN_COMMIT__
 V=$W/experiments/EXP-0156-rb-v-ceiling/artifacts/v_select/valid_worlds.json
 O=$RDIR/imit
-A12=30 A42=35  # rulings 28, 33: the allowances (the main run's stop fits 30 - billed, the 42 mode's 35 - billed)
+A12=33.5 A42=39.5  # rulings 28, 33, 36: the allowances (the main run's stop fits 33.5 - billed, the 42 mode's 39.5 - billed)
 rm -f $RDIR/job.exit
 N=$(nproc)
 stamp(){ echo "$1 $(date -u +%FT%TZ) $(date +%s)" >> $RDIR/stamps; }
@@ -42,7 +42,7 @@ case $RRC in 0) ;; 5) fin 18 run_diverged;; 124|137) fin 8 run_stop;; *) fin 9 r
 ../.venv/bin/python -u -m tokenomics.train.rb_imitation --mode recompute --out-dir $O > $RDIR/recompute.log 2>&1 || fin 10 recompute_mismatch
 stamp RECOMPUTE_END
 # ruling 27: the 42 monitor, the pinned second mode, on this worker right after the main run when its stop fits the 42
-# allowance (35, ruling 33) less what is billed; it plays only the stacks whose 12 part reads faithful (none: exit 3 -> job.exit 15)
+# allowance (39.5, ruling 36) less what is billed; it plays only the stacks whose 12 part reads faithful (none: exit 3 -> job.exit 15)
 B=$(billed); stamp "SIZE42_START billed=$B"
 "${P[@]}" --mode size42 --billed-vcpu-h $B --allowance-vcpu-h $A42 > $RDIR/size42.log 2>&1
 S42=$?; stamp "SIZE42_END rc=$S42"

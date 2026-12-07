@@ -1,5 +1,5 @@
 #!/bin/bash
-# launch_run.sh — RUN_TYPE=ccx13 STAGE1_BASE=<8.56 + timing worker life> GUARD=<32 - STAGE1_BASE> ATTEMPT=attempt-4 bash launch_run.sh: rebuild 1.3 $ATTEMPT's run part on one dedicated worker: the tree pinned at HEAD with every LFS object this machine
+# launch_run.sh — RUN_TYPE=ccx23 STAGE1_BASE=17.73 GUARD=21.77 ATTEMPT=attempt-5 bash launch_run.sh (ruling 36: GUARD = 39.5 - STAGE1_BASE): rebuild 1.3 $ATTEMPT's run part on one dedicated worker: the tree pinned at HEAD with every LFS object this machine
 # holds (EXP-0156's traces and V's list among them), the venv from the shared lock, job.sh detached; a guard deletes the
 # server by ID at GUARD vCPU-h, the watchdog pulls into EXP-0158 artifacts/$ATTEMPT/run and deletes it on job.exit.
 # scripts/suite/prelaunch.sh must pass first (a clean tree, the ledger complete at HEAD). The token is read inside.
