@@ -65,6 +65,10 @@ bids. It moves to stage 4 with this finding (ruling 46, 5eb06e01).
 | whole, T-hard (train) | 86.2% | 13.8% | 28.1% | 3.1% |
 | whole, V `ws_loaded` | 87.6% | 12.4% | 31.1% | 3.0% |
 
+  These are the full pass (every record file of each group). Ruling 46 (5eb06e01) quotes a first pass on one record
+  file per group (split only): bids decided by the prefix 18.7–20.9% of loaded groups' bids and the head wrong on 9.5–20.2%
+  of them; the full pass gives 12–16% and 13–31% (both stacks). The finding is the same; the numbers here are the full
+  pass's.
 - **Where the head's wrong bids fall** (false accept = it takes a bid the teacher declines; false decline = the
   reverse; price rank 0 = the highest-priced bid of the decision; wrong share of the rank's bids):
 
