@@ -1,5 +1,5 @@
 #!/bin/bash
-# launch_cap.sh — RUN_TYPE=ccx23 GUARD=<vCPU-h backstop> bash launch_cap.sh: the upgrade refusal check (rebuild ruling 43) on one dedicated worker: the tree pinned at HEAD with
+# launch_cap.sh — RUN_TYPE=ccx23 GUARD=<vCPU-h backstop> bash launch_cap.sh: the upgrade refusal check (rebuild ruling 43) and the slot timing play (ruling 41 item 2, ruling 44) on one dedicated worker: the tree pinned at HEAD with
 # every LFS object this machine holds, the venv from the shared lock, job.sh detached; a guard deletes the server by ID
 # at GUARD vCPU-h, the watchdog pulls into EXP-0161-rb-upgrade-cap-check/artifacts (refused when it holds tracked files) and deletes it on job.exit.
 # scripts/suite/prelaunch.sh must pass first (a clean tree, the ledger complete at HEAD). The token is read inside.
