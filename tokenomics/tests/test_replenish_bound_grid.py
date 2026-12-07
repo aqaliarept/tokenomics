@@ -82,3 +82,22 @@ def test_the_k_check_reads_c_buys_purchases_from_the_pinned_program() -> None:
     kc = k_check(bought, env.spec_.max_replenish, 64)
     assert kc["keys"] == len(bought) and kc["over_k"] == 0 and kc["max_over_cap"] >= kc["p99_over_cap"]
     assert k_check({("b", 1, 1): 700.0}, {"b": 10}, 64)["over_k"] == 1
+
+
+def test_each_read_derives_under_the_rule_recorded_in_its_choice(tmp_path: Path) -> None:
+    """The superviser (2026-12-07): a choice.json carries its tie rule's version (absent = ruling 29's form), and the
+    recompute derives it under that rule, so a superseded record still gives MATCH."""
+    base = [100.0, 200.0, 300.0]
+    units = {"ref:makeable_split": base, "ref:mww_keyed": base}
+    for rule, h, w in gr.GRID:
+        units[gr.combo_arm(rule, h, w)] = [u + 10 for u in base]
+    r29, r34 = gr.choice(_rows(units), "all", gr.RULE_R29), gr.choice(_rows(units), "all", gr.RULE_R34)
+    assert "rule_version" not in r29 and "ahead_of_R" not in r29["table"][gr.combo_arm("mean", 5, 0.5)]
+    assert r34["rule_version"] == gr.RULE_R34 and r34["table"][gr.combo_arm("mean", 5, 0.5)]["ahead_of_R"] == 3
+    assert r29["rule"] == gr.RULE_TEXT[gr.RULE_R29] and "ruling 34" in r34["rule"]
+    (tmp_path / "grid").mkdir()
+    (tmp_path / "grid" / "spec.json").write_text(json.dumps({"t_subset": "all"}))
+    (tmp_path / "grid" / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in _rows(units)))
+    for doc in (r29, r34):
+        (tmp_path / "grid" / "choice.json").write_text(json.dumps(doc))
+        assert gr._derive("grid", tmp_path) == doc

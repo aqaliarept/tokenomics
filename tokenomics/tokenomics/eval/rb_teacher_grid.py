@@ -662,13 +662,22 @@ def capped_neutrality(rows: Sequence[Mapping[str, Any]], ref_rows: Sequence[Mapp
     return {"n": len(mine), "equal": len(mine) - len(diff), "differ": diff[:20], "holds": bool(mine) and not diff}
 
 
-def choice(rows: Sequence[Mapping[str, Any]], subset: str = "all") -> dict[str, Any]:
+RULE_R29, RULE_R34 = "r29", "r34"  # the tie rule's versions; a choice.json without `rule_version` was made under r29
+RULE_TEXT = {
+    RULE_R29: "highest mean units; within 3 SE of it (paired) ties; among ties a setting with no dead episode before "
+              "one with, then mean < periodic, then H 5 < 8, then w 0.5 < 0.9 (ruling 29)",
+    RULE_R34: "highest mean units; within 3 SE of it (paired) ties; among ties a setting with no dead episode before "
+              "one with (ruling 29), then the most world-episodes ahead of R (ruling 34), then mean < periodic, then "
+              "H 5 < 8, then w 0.5 < 0.9"}
+
+
+def choice(rows: Sequence[Mapping[str, Any]], subset: str = "all", rule: str = RULE_R34) -> dict[str, Any]:
     """notes/3.1.md R4's rule, from the grid's rows, on the worlds `subset` keeps; under `hard:` the same table on
     every world played is reported beside it, never deciding."""
     kept = set(kept_worlds(rows, subset))
-    decided = _choice_on([r for r in rows if r["world"] in kept], subset, kept)
+    decided = _choice_on([r for r in rows if r["world"] in kept], subset, kept, rule)
     if subset.startswith("hard:"):
-        decided["table_all_t"] = _choice_on(rows, "all", set(kept_worlds(rows, "all")))["table"]
+        decided["table_all_t"] = _choice_on(rows, "all", set(kept_worlds(rows, "all")), rule)["table"]
     return decided
 
 
@@ -682,7 +691,7 @@ def _edge_sum(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
                      "units": sum(int(x.get("replenish_edge_units") or 0) for x in rows), "world_episodes": hit}}
 
 
-def _choice_on(rows: Sequence[Mapping[str, Any]], subset: str, kept: set) -> dict[str, Any]:
+def _choice_on(rows: Sequence[Mapping[str, Any]], subset: str, kept: set, rule: str = RULE_R34) -> dict[str, Any]:
     # R = the largest reference member per world-episode: the two capped `k5_rf5x` members, and under `headroom` the two
     # uncapped ones (ADR-0074, rebuild ruling 37)
     ref_arms = sorted({x["arm"] for x in rows if x["arm"].startswith("ref:")})
@@ -704,7 +713,8 @@ def _choice_on(rows: Sequence[Mapping[str, Any]], subset: str, kept: set) -> dic
         tie = a == best or (vs_best["se"] is not None and vs_best["mean"] >= -FLOOR_SE * vs_best["se"])
         table[a] = {"mean_units": mean[a], "vs_best": vs_best, "ties_best": tie, "vs_R": _paired(_by_we(rows, a), r),
                     "deaths": sum(1 for x in mine if x["dead"]),
-                    "ahead_of_R": sum(1 for k, u in _by_we(rows, a).items() if k in r and u > r[k]),
+                    **({"ahead_of_R": sum(1 for k, u in _by_we(rows, a).items() if k in r and u > r[k])}
+                       if rule == RULE_R34 else {}),
                     "held_mean": sum(float(x["held"] or 0) for x in mine) / len(mine),
                     "solve_s_mean": sum(float(x.get("solve_s") or 0) for x in mine) / len(mine),
                     "unsolved": sum(int(x.get("unsolved") or 0) for x in mine)} | _edge_sum(mine)
@@ -712,13 +722,12 @@ def _choice_on(rows: Sequence[Mapping[str, Any]], subset: str, kept: set) -> dic
     # with a dead episode loses to one without; ruling 34 (81e46bd7, the rule's last form, never amended again): then
     # the most world-episodes ahead of R; then the pinned order
     chosen = min((a for a in played if table[a]["ties_best"]),
-                 key=lambda a: (table[a]["deaths"] > 0, -table[a]["ahead_of_R"], simplicity(a)))
-    return {"format": FORMAT + "-choice", "rule": "highest mean units; within 3 SE of it (paired) ties; among ties "
-            "a setting with no dead episode before one with (ruling 29), then the most world-episodes ahead of R "
-            "(ruling 34), then mean < periodic, then H 5 < 8, then w 0.5 < 0.9", "best": best, "chosen": chosen,
+                 key=lambda a: (table[a]["deaths"] > 0, -table[a].get("ahead_of_R", 0), simplicity(a)))
+    return {"format": FORMAT + "-choice", "rule": RULE_TEXT[rule], "best": best, "chosen": chosen,
             "R_mean": sum(r.values()) / len(r) if r else None, "world_episodes": len(r), "table": table,
             "subset": subset, "kept_worlds": sorted(kept)} | (_refs_table(rows, ref_arms, r) if any(
-                a.startswith(f"ref:{NOCAP}") for a in ref_arms) else {})
+                a.startswith(f"ref:{NOCAP}") for a in ref_arms) else {}) | (
+                {"rule_version": rule} if rule != RULE_R29 else {})
 
 
 def _refs_table(rows: Sequence[Mapping[str, Any]], ref_arms: Sequence[str], r: Mapping[str, float]) -> dict[str, Any]:
@@ -1141,7 +1150,11 @@ def _derive(mode: str, out: Path) -> dict[str, Any]:
     rows = _read_sorted(out / mode / "rows.jsonl")
     if mode == "grid":
         sp = json.loads((out / "grid" / "spec.json").read_text())
-        doc = choice(rows, sp["t_subset"])
+        # the rule the read was made under (recorded in its choice.json; absent = ruling 29's form), so a superseded
+        # record recomputes as recorded; a new read takes the current rule
+        old = out / "grid" / "choice.json"
+        rule = json.loads(old.read_text()).get("rule_version", RULE_R29) if old.exists() else RULE_R34
+        doc = choice(rows, sp["t_subset"], rule)
         if sp.get("neutral_ref"):  # ruling 37: the capped members unchanged under `headroom`
             doc["capped_neutrality"] = capped_neutrality(rows, _read_sorted(Path(sp["neutral_ref"])))
         return doc

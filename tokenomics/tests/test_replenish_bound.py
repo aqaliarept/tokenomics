@@ -172,3 +172,40 @@ def test_the_unset_setting_leaves_every_digest_and_the_registry_replay_unchanged
         loaded += 1
     if not loaded:
         pytest.skip("no packaged registry content here (git lfs pull)")
+
+
+def test_the_uncapped_member_drops_the_fund_over_cost_cap() -> None:
+    """The director's audit D1: the capped planner cuts its asks to int(fund // replenish_cost_per_unit); the uncapped
+    member does not (its asks are min(short, room)), while the capped member is unchanged."""
+    from tokenomics.eval.baselines import K5_RF5X, K5_RF5X_NOCAP, planner_funding_budget, producing_policy
+
+    base = _config("headroom")
+    # a unit cost so high that fund // cost is 1 unit: the capped planner may ask one unit a cycle at most
+    env0 = TokenomicsAECEnv(config=base, horizon=20)
+    env0.reset(seed=5)
+    fund = float(planner_funding_budget(env0.system, "p3")) or float(base.cycle_emission) / 2
+    cost = max(1, int(fund // 1.5))
+    cfg = dataclasses.replace(base, producer_configs=[
+        dataclasses.replace(p, replenish_cost_per_unit=cost) for p in base.producer_configs])
+    asked = {}
+    for name in (K5_RF5X, K5_RF5X_NOCAP):
+        env = TokenomicsAECEnv(config=cfg, horizon=20)
+        env.reset(seed=5)
+        pol, total, capped_room = producing_policy(name), 0, 0
+        for agent in env.agent_iter():
+            if env.terminations[agent] or env.truncations[agent]:
+                env.step(None)
+                continue
+            role, pid = env._role[agent]
+            if role == "prod":
+                a = pol(env, agent)
+                if env.spec_.producer_inputs[pid]:
+                    view = env.system.producing_agents[pid].view()
+                    q = sum(decode_producing(env.spec_, a, view).replenishments.values())
+                    cap = int(float(planner_funding_budget(env.system, pid)) // cost)
+                    total = max(total, q - cap)
+                env.step(a)
+            else:
+                env.step(ORDERING_BASELINES["even_split"](env, agent) if role == "order" else None)
+        asked[name] = total
+    assert asked[K5_RF5X] <= 0 < asked[K5_RF5X_NOCAP]
