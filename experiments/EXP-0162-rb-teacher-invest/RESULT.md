@@ -9,7 +9,7 @@ utilisation as 1; `invest:debt` drops ruling 48's sustainable-max limit on upgra
 plans its investments deliver more consumer units than the present teacher?
 
 **On the hard worlds, yes:** on the 16 T-hard world-episodes `invest:util` delivers 489 units more than the present
-teacher on average (+5.1%), ahead on all 16, with more working capacity at the end and no death. That is the pinned
+teacher on average (+4.8% as the ratio of mean units; +5.1% as the mean of per-world ratios), ahead on all 16, with more working capacity at the end and no death. That is the pinned
 reading's `ahead`. **But on the rest of T it kills the economy:** it dies on all 24 `sparse_wide` world-episodes and on
 3 of 43 other `ws_loaded` ones, worlds the present teacher survives. The cause (DIAGNOSTICS 62): nothing in the plan
 values survival. On a light world a producer's recent utilisation is near 0, so its capacity is worth 0 to the plan; it
@@ -34,11 +34,11 @@ its units to the last digit, so the 5–16% investment room it showed is reachab
 T-hard, 16 world-episodes, d = arm − the present teacher (`forecast|mean|5|0.5`, replayed: equal to its grid rows,
 `neutral`).
 
-| arm | d mean | SE | ahead / 16 | worst | relative | deaths | upgrades past the sustainable max |
+| arm | d mean | SE | ahead / 16 | worst | relative: ratio of means; mean of per-world ratios | deaths | upgrades past the sustainable max |
 |---|---|---|---|---|---|---|---|
-| **`invest:util`** (deciding) | **+489.2** | 121.7 (3 SE floor 365.1) | **16** | +118 | +5.1% | 0 | 0 |
-| `invest:path` (reported) | +379.1 | 134.0 | 15 | −621 | +4.8% | 0 | 0 |
-| `invest:debt` (reported, ruling 48) | −301.6 | 322.5 | 11 | −4,422 | −0.7% | 0 | 6,653 |
+| **`invest:util`** (deciding) | **+489.2** | 121.7 (3 SE floor 365.1) | **16** | +118 | +4.8%; +5.1% | 0 | 0 |
+| `invest:path` (reported) | +379.1 | 134.0 | 15 | −621 | +3.7%; +4.8% | 0 | 0 |
+| `invest:debt` (reported, ruling 48) | −301.6 | 322.5 | 11 | −4,422 | −3.0%; −0.7% | 0 | 6,653 |
 
 - Working capacity at the end, `util` / the present teacher: plain mean of ratios 1.71 (min 1.26), capped at 1: 1.00;
   20 cycles past the end under restoration alone: 1.32 (min 1.01).
