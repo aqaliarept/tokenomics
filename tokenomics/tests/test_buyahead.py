@@ -148,8 +148,9 @@ def test_supply_observer_runs_with_buyahead(tmp_path: Path) -> None:
 
 # The buy-ahead planners among the extra producers: every entry but the wrappers built on one (`k5_rf5x`, ADR-0071,
 # add-gate-v3 R10 ruling 1: a planner's action with the expansion toggle forced on; `k5_rf5x_nocap`, ADR-0074: that
-# action without the cuts on its asks); a wrapper records no k of its own.
-BUYAHEAD_ENTRIES = {n: p for n, p in b.EXTRA_PRODUCING.items() if n not in (b.K5_RF5X, b.K5_RF5X_NOCAP)}
+# action without the cuts on its asks; `k5_rf3x_nocap`, rebuild ruling 43: the same without the upgrade refusal); a
+# wrapper records no k of its own.
+BUYAHEAD_ENTRIES = {n: p for n, p in b.EXTRA_PRODUCING.items() if n not in (b.K5_RF5X, b.K5_RF5X_NOCAP, b.K5_RF3X_NOCAP)}
 
 
 def test_registered_k_values() -> None:  # buy-ahead entries without the rf parts
