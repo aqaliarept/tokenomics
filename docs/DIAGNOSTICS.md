@@ -2916,5 +2916,13 @@ accept slots (`accept_slots` 1,024 / 128 / 96, ADR-0075), which may add cost; no
   from the run's own recorded rows (the class maxima, not the means: the tail is the problem). EXP-0160's resume: the
   pinned `sizes.json` reused unchanged (its sha is a `run.json` pin; it fixes 2 workers), the job script's stop set from
   the recorded class maxima (34 jobs, 5,405 CPU-s, longest 938 s).
+  **The rule going forward, as a number (the director, 2026-12-07):** a class timed on fewer than three world-episodes
+  is priced at its largest timing × a factor: **× 30 for an LP-planner arm at 42 producers** (the teacher's arms, any
+  `rb_teacher*` / `invest:*`), **× 5 for an LP-planner arm at 12**, **× 4 for a hand-written member** (R's members,
+  `random`) at either size; a class timed on three or more world-episodes is priced at its largest timing × 1.5. How the
+  factors were picked: each is the largest spread (max ÷ min seconds over the world-episodes played) EXP-0160 measured
+  in its group, rounded up: at 42 / V the planner arms spread 3.4× (`visible`) to 28.1× (`kbuy`; the teacher 12.3×,
+  `future` 8.6×), the members 3.4× to 3.9×; at 12 the largest planner-arm miss was `kbuy` at 4.5× its one-world price
+  (the others within 1.4×), the members within 1.6×. A size step that uses this rule names it in its `sizes.json`.
 - **Every class runs above its price by a similar factor:** the host is slower than the timing host; compare the CPU
   model first (EXP-0155).
