@@ -45,7 +45,10 @@ swap, ceiling and funnel.
 **(C): capacity at the end per world against R (T-hard, `mean|5|0.9`).** Each ratio is the teacher's over R's member's
 on the same world-episode: working capacity at the end (`cap_end`), r_end = end capacity over the live maximum, r0_end =
 end capacity over the maximum at reset (ruling 31.3). r0_end reads about 1.00 for everyone (the maximum grows about 7×
-per episode in both stacks: 7.56× the teacher, 7.42× R), so it decides nothing; the useful columns are the first two.
+per episode in both stacks: 7.56× the teacher, 7.42× R), so it decides nothing. **Ruling 35 (the user's decision,
+fa9b323f): the gate's run-down guard reads working capacity at the end over the hindsight-baseline member's, in absolute
+units, at the margin 0.95; so the working-capacity column is the gate-relevant reading, and r_end's ratio (current /
+max) is reported beside it.**
 
 | world | R member | (t − R)/R | working capacity at end t / R | r_end t / R | r0_end t / R |
 |---|---|---|---|---|---|
@@ -66,8 +69,9 @@ per episode in both stacks: 7.56× the teacher, 7.42× R), so it decides nothing
 | shocked-300 | makeable_split | +0.081 | 1.029 | 0.928 | 1.000 |
 | shocked-307 | makeable_split | +0.092 | 0.959 | 1.001 | 1.000 |
 
-Mean of the ratios capped at 1, beside the paired guard's line 0.95: **working capacity at the end 0.969 (5 of 16 worlds
-below 0.95), r_end 0.963 (7 below)**; r0_end 0.998. On all of T (83): working capacity 0.974 (18 below), r_end 0.967
+Mean of the ratios capped at 1, beside the paired guard's line 0.95: **working capacity at the end (the gate's run-down
+reading, ruling 35) 0.969, above the line (5 of 16 worlds below 0.95)**; reported beside it, r_end 0.963 (7 below) and
+r0_end 0.998. On all of T (83): working capacity 0.974 (18 below), r_end 0.967
 (22 below). The as-run choice `mean|5|0.5` read r_end 0.959 (6 below) and r0_end 0.998 on T-hard.
 
 **Swap: the teacher's strength is its buying; its accept and routing lose.** With every other decision fixed, the

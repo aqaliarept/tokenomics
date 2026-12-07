@@ -86,6 +86,7 @@ def test_ahead() -> None:
     assert end["working_capacity"]["capped_mean"] == pytest.approx(0.9)
     assert end["working_capacity"]["worlds_below_margin"] == 4 and end["working_capacity"]["worlds"] == 4
     assert end["r_end"]["capped_mean"] == pytest.approx(1.0) and end["r_end"]["margin"] == 0.95
+    assert (end["working_capacity"]["role"], end["r_end"]["role"]) == ("gate_run_down_reading", "reported")  # ruling 35
     assert rep["per_world"]["v-0"]["cap_end_ratio"] == pytest.approx(0.9)
 
 

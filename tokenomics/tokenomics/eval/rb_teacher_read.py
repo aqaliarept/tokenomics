@@ -633,9 +633,10 @@ def _arm_stats(rs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 
 
 def _end_ratios(arm: str, wk: Sequence[str], we_info: Mapping[str, Mapping[str, Any]]) -> dict[str, float | None]:
-    """Ruling 34.3 (reported, never deciding): per world, the mean over its episodes of the arm's working capacity at the
-    end (`capacity.cap_end`) over the R member's on the same world-episode, and of its r_end over the R member's; None
-    when a value is missing (a ratio over 0 is 1, as `gate.paired_world` reads it)."""
+    """Ruling 34.3 (reported, never deciding the read): per world, the mean over its episodes of the arm's working
+    capacity at the end (`capacity.cap_end`, absolute units) over the R member's on the same world-episode, and of its
+    r_end over the R member's; None when a value is missing (a ratio over 0 is 1, as `gate.paired_world` reads it).
+    Ruling 35: the first is the gate's run-down reading (the user's decision), r_end's ratio is reported."""
 
     def ratio(x: float | None, y: float | None) -> float | None:
         if x is None or y is None:
@@ -859,9 +860,12 @@ def _reported(arm: str, keys: Sequence[str], we_info: Mapping[str, Mapping[str, 
            "future_minus_teacher_mean": _mean([x["future_minus_teacher"] for x in tv]),
            "c_buy_minus_future_mean": _mean([x["c_buy_minus_future"] for x in tv]),
            "guards": _guards(eps_rows, size),
-           # ruling 34.3, reported: the capped mean over worlds of the teacher's end capacity over R's member's
-           "end_capacity": {k: _capped_mean([x[f] for x in tv]) for k, f in
-                            (("working_capacity", "cap_end_ratio"), ("r_end", "r_end_ratio"))},
+           # ruling 34.3, reported (never deciding the read): the capped mean over worlds of the teacher's end capacity
+           # over R's member's; ruling 35 (the user's decision): the working capacity ratio is the gate's run-down
+           # reading, r_end's (current / max) a reported value beside it
+           "end_capacity": {k: _capped_mean([x[f] for x in tv]) | {"role": role} for k, f, role in
+                            (("working_capacity", "cap_end_ratio", "gate_run_down_reading"),
+                             ("r_end", "r_end_ratio", "reported"))},
            "per_world": table}
     if cell == "shocked":
         out["gate_baseline"] = {"line": BASELINE_LINE, "worlds_at_line": sum(
