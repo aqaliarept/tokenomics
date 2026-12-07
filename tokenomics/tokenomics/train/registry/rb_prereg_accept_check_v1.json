@@ -1,0 +1,38 @@
+{
+ "a_tolerance": 0.1,
+ "a_tolerance_reason": "with the trunks frozen at the played epochs, A's freshly trained turn heads cannot be bit-equal to attempt 5's head, trained jointly with a moving trunk; A within 10% of attempt 5's held-out accept loss validates the harness (accepted by the superviser, 2026-12-07), beside the exact reproduction of the played checkpoints' losses",
+ "arms": {
+  "A": "the turn heads' normaliser at the identity (attempt 5's fit)",
+  "B": "every normaliser fitted (C1's fix)"
+ },
+ "code_fingerprints": {
+  "fit": "63d5a9b1232de6c870a507bb86bcc01975b1c27d38899cbbe235664a2c1ac165",
+  "inputs": "a055a0b499c1767898dec5fc0eb43726446671e174dedc1d0e4b42ae98332329",
+  "line": "e88b77494c3b44ea750f6261b57c3cf981728ff51f55d03db60f937c99c3db6c",
+  "monitor": "84438249998eae65c18fb494360b7b3a19e72873c43736f452572fc0a6e60d56",
+  "size": "61a89f5459f5870018517f22572a9085ed63cc6f77e06d9ee5041bc6a9bf86ae"
+ },
+ "driver": "tokenomics.train.rb_accept_check",
+ "exact_tolerance": 1e-06,
+ "fit": {
+  "batch": 64,
+  "clip": 1.0,
+  "epochs": 20,
+  "lr": 0.001,
+  "lr_end": 0.0001,
+  "norm_decisions": 50000,
+  "seed": 0
+ },
+ "format": "rb-prereg-accept-check-v1",
+ "if_holds": "B plays V at 12, both replicates, with the default-accept arm (its rows must equal attempt 5's); faithful by rb_imitation's unchanged rule; the pinned 42 mode follows for a faithful stack (rb_imitation --mode size42 / monitor42 on this directory)",
+ "if_not": "no monitor; the curves: held-out accept by V's families, training accept on T-hard against the rest of T",
+ "line": {
+  "relative_at_most": 0.8,
+  "split_below": 0.69
+ },
+ "line_text": "B's held-out accept loss at its chosen epoch below 0.69 for rb_imit_split, and at most 0.8 x A's for both stacks; the harness valid (attempt 5's held-out losses reproduced exactly by the played checkpoints, A within 10% of attempt 5's held-out accept loss)",
+ "ruling": "rebuild-learned-stack ruling 38",
+ "source": "experiments/EXP-0158-rb-imitation/artifacts/attempt-5/run/imit",
+ "stop_factor": 1.5,
+ "trunks": "frozen at each stack's played epoch (attempt 5's checkpoints, by fit.json's sha256)"
+}
