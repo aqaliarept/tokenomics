@@ -46,6 +46,10 @@
   superviser). The ledger worker for ruling 38's check (at cae4adf6): 0.201 vCPU-h → **stage 1** (billed **28.457**).
 - **EXP-0159 attempt 4** ran: worker life **2.350** vCPU-h → stage 3.
 - **The ledger worker for the accept check** (at 0aa95591, 6 files): 0.327 vCPU-h → **stage 1** (billed **28.784**).
+- **The accept check's first launch** (server 179409110, stopped at `worker_check`, DIAGNOSTICS 55): 0.403 vCPU-h →
+  **stage 1** (the superviser; billed **29.187**). The clean ledger worker at 2221bc09 (6 files; the 9d8cab6a attempt
+  was stopped in its pin step, no server): 0.288 vCPU-h → **stage 1** (billed **29.475**); the relaunch's guard
+  40 − 29.475 = **10.525**.
 - **Ruling 38's accept-head check** → **stage 1**: its main part's stop fits 40 − billed (ruling 38; the director confirmed
   40, 2026-12-07), the 42 mode 39.5 − billed at its start; if `size42` misses its room by a little, the superviser may
   raise stage 1's share by up to 3 from stage 3 (the director, 2026-12-07): the worker waits up to 30 minutes for the
