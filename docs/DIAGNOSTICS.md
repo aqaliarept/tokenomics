@@ -2738,3 +2738,11 @@ compare `suite.py check` in the working tree with the same command in a clean wo
   git-tracked content (the fix rides with the next due `full`), a test file whose inputs include untracked data is
   played on a clean worker, never on the VM.
 - **Both verdicts agree:** the files are affected for a tracked change; play them as usual.
+- **Both verdicts agree, and the changed input is a record the test does not read (granularity):** a module that
+  names an EXP directory by its bare name, or a directory path, makes every tracked file under it an input of its
+  tests (`repo_inputs`). A record commit then voids test files that never read it: seen 2026-12-07, the attempt 4
+  `RESULT.md` commit (462d66d2, `experiments/EXP-0159-rb-teacher-grid/RESULT.md`) voided five test files, among them
+  `test_rb_accept_check.py`, through the whole-directory names in `rb_teacher_grid` / `rb_imitation`. No hand
+  narrowing of those path literals (it would refreeze a pre-registration); the files are played on a clean worker. The
+  selector fix rides with the next due `full`, together with the tracked-only digest: a named path narrowed to the
+  files the module reads (or to the named file), never every file under its directory.
