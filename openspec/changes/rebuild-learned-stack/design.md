@@ -1070,10 +1070,13 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         fits the whole new-work budget alone and the budget's total, **not what the higher-priced bids leave**
         (`train/m6_gnn.py:438` ff.); its rows meet in one soft-attention layer, which cannot form a
         price-ordered prefix sum against a budget;
-      - the errors sit where that quantity decides: bids that fit alone and are declined because higher bids
-        took the room are 18.7 to 20.9% of bids on the loaded groups, and the head is wrong on 9.5% (T-hard,
-        training) to 20.2% (V `ws_loaded`) of them against 1.4 to 2.8% on every other bid. In closed loop the
-        4 to 6.5% of wrong bids cost 11 to 12% of units.
+      - the errors sit where that quantity decides (figures of the full pass over the records, 1e9902b9; a
+        first one-file pass gave 18.7 to 20.9% and 9.5 to 20.2%): bids that fit alone and are declined because
+        higher bids took the room are 12 to 16% of bids on the loaded groups, and the head is wrong on 13 to
+        31% of them; the error rate rises with the bid's price rank (V `ws_loaded`, split stack: 1.2% at ranks
+        0 to 4, 5.0% at 5 to 14, 10.6% at 15 to 63; whole stack 4.5%, 10.2%, 29.2%). At the top of a list the
+        errors are mostly false declines, deeper mostly false accepts (54 to 60% of all errors). In closed
+        loop the 4 to 6.5% of wrong bids cost 11 to 12% of units.
     - **Rulings:**
       - **no further fit of the accept head in stage 1.** The base stack of stage 1 is the default-accept
         stack: producer and orderer heads learned, turns by the domain's default policies. At 12 it is level
