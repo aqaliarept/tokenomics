@@ -139,3 +139,53 @@ def test_the_read_needs_all_three_clauses() -> None:
     bad[0] = dict(bad[0], units=999.0)
     assert not gr.invest_read(bad, grid, doc)["neutral"]
     assert np.isfinite(gr.invest_read(rows(50.0, 100), grid, doc)["d"])
+
+
+def _hand_world(demand: int, restores: int):  # type: ignore[no-untyped-def]
+    """A final producer f (capacity = max = 10, degradation 20%, so it decays 2 per cycle; restoration `restores`,
+    upgrade +5, one product F of one capacity unit) and a supplier s of the investment product X; one open consumer
+    order of `demand` units. With `restores` 2 f is at its sustainable max (100 x 2 / 20 = 10)."""
+    from types import SimpleNamespace as N
+
+    f = N(capacities={"c": 10}, max_capacities={"c": 10}, degradation=20, degradation_for=lambda ct: 2,
+          restoration=N(require="X", restores=restores, type="c", cost=1),
+          upgrade=N(require="X", increases=5, type="c", cost=1), inventory_expansion=None, restoration_running=False,
+          upgrade_running=False, inventory_expansion_running=False, inventory={}, inventory_limit=0, headroom=lambda: 0,
+          produces={"F"}, sheets={"F": N(require={"c": 1}, inputs={})}, reserved_capacity=lambda: {},
+          replenish_cost_per_unit=0)
+    s = N(capacities={"c": 100}, max_capacities={"c": 100}, degradation=10, degradation_for=lambda ct: 10,
+          restoration=None, upgrade=None, inventory_expansion=None, restoration_running=False, upgrade_running=False,
+          inventory_expansion_running=False, inventory={}, inventory_limit=0, headroom=lambda: 0, produces={"X"},
+          sheets={"X": N(require={"c": 1}, inputs={})}, reserved_capacity=lambda: {}, replenish_cost_per_unit=0)
+    o = N(id="c1", product="F", funded=True, unresolved_quantity=lambda: demand, remaining_ttl=lambda: 1,
+          kind=lambda: "consumer", replenishment_request=None, investment_request=None)
+    return N(cycle_counter=1, order_ttl=2, producing_agents={"f": f, "s": s}, orders={"c1": o})
+
+
+def _upgrades(demand: int, restores: int) -> dict:
+    pytest.importorskip("scipy")
+    sysm = _hand_world(demand, restores)
+    pl = ti.build_plan_invest(sysm, 5, [], {("F", c): float(demand) for c in range(2, 7)}, 0.5, 0.9, None, None,
+                              ti.InvestSpec(budgets=None, util={"f": 1.0, "s": 1.0}, gamma=0.9))
+    assert pl.status == "optimal"
+    return {k: v for k, v in list(pl.t_work.items()) + list(pl.later.items()) if ":upgrade:" in k[0]}
+
+
+def test_no_upgrade_at_the_sustainable_max_and_one_where_restoration_covers_its_decay() -> None:
+    """The review of 03f51735: at its sustainable max a producer's upgrade adds decay one restoration per cycle cannot
+    cover, so it erodes working capacity for good: the program plans none, whatever the demand. Below it (restores 4:
+    spare 2 per cycle covers two upgrades' added decay of 1 each) and with demand above the max, it plans upgrades, at
+    most two (the third would erode)."""
+    assert _upgrades(10, 2) == {} and _upgrades(16, 2) == {}
+    ups = _upgrades(16, 4)
+    assert 1 <= len(ups) <= 2 and min(int(k[0].rsplit(":", 1)[1]) for k in ups) <= 2
+
+
+def test_erosion_price_and_the_spare_restoration() -> None:
+    sysm = _hand_world(10, 2)
+    c = ti.content_factors(sysm)
+    price, per_up, spare = ti.erosion_price(sysm, "f", "c", 0.9, c)
+    assert price == pytest.approx(1.0 * 0.9 / 0.1 ** 2) and per_up == pytest.approx(1.0) and spare == 0.0
+    price, per_up, spare = ti.erosion_price(_hand_world(10, 4), "f", "c", 0.9, c)
+    assert spare == pytest.approx(2.0)
+    assert ti.erosion_price(sysm, "s", "c", 0.9, c) == (0.0, 0.0, 0.0)  # no upgrade spec: nothing to price

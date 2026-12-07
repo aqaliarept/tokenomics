@@ -179,6 +179,9 @@ class CapacityProbe:
                       sum(sum(m.values()) for m in self.max0.values()))
         self.cur: list[int] = []
         self.applied = {k: 0 for k in ("restoration", "upgrade", "inventory_expansion")}
+        # the review of stage B: upgrades applied while the producer was at or past its restoration-sustainable max
+        # (ceil(d x max) >= `restores`: one restoration per cycle no longer covers the decay, so the upgrade erodes)
+        self.past_sustainable = 0
         self.placed: dict[str, int] = {}
         self.delay: dict[str, int] = {}
         self.end: tuple[int, int] = (0, 0)
@@ -203,9 +206,13 @@ class CapacityProbe:
         for pa in system.producing_agents.values():
             ic = pa.investment_completed
 
-            def investment_completed(*a: Any, _ic: Any = ic, **k: Any) -> Any:  # the domain's own signature
+            def investment_completed(*a: Any, _ic: Any = ic, _pa: Any = pa, **k: Any) -> Any:  # the domain's signature
                 req = k["request"] if "request" in k else a[0]
                 self.applied[req.type.name.lower()] += 1
+                up, rs = _pa.upgrade, _pa.restoration
+                if req.type.name.lower() == "upgrade" and up is not None and rs is not None and rs.type == up.type \
+                        and _pa.degradation_for(up.type) >= rs.restores:
+                    self.past_sustainable += 1
                 return _ic(*a, **k)
 
             pa.investment_completed = investment_completed  # type: ignore[method-assign]
@@ -225,7 +232,7 @@ class CapacityProbe:
         return {"cap_reset": self.reset[0], "cap_max_reset": self.reset[1], "r0_end": self.r0(),
                 "cap_end": self.end[0], "cap_max_end": self.end[1],
                 "cap_mean": round(sum(self.cur) / len(self.cur), 3) if self.cur else None,
-                "applied": dict(self.applied),
+                "applied": dict(self.applied), "upgrades_past_sustainable_max": int(self.past_sustainable),
                 "restoration_accept_delay": {"0": d.count(0), "1": d.count(1), "2": d.count(2),
                                              "more": sum(1 for x in d if x > 2),
                                              "never": len(self.placed) - len(d)}}
@@ -1116,6 +1123,11 @@ def invest_read(rows: Sequence[Mapping[str, Any]], grid_rows: Sequence[Mapping[s
             out["worlds"][f"{w}|{ep}"] = {
                 "util": util["units"], "path": path and path["units"], "present": pres and pres["units"],
                 "R": rr["units"], "r_member": rr["arm"], "d": d,
+                "upgrades_past_sustainable_max": {
+                    "util": (util.get("reported") or {}).get("upgrades_past_sustainable_max"),
+                    "path": path and (path.get("reported") or {}).get("upgrades_past_sustainable_max"),
+                    "present": pres and (pres.get("reported") or {}).get("upgrades_past_sustainable_max"),
+                    "R": (rr.get("reported") or {}).get("upgrades_past_sustainable_max")},
                 "applied": {"util": (util.get("reported") or {}).get("applied"),
                             "path": path and (path.get("reported") or {}).get("applied"),
                             "present": pres and (pres.get("reported") or {}).get("applied"),
