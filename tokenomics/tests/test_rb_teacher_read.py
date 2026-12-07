@@ -197,10 +197,23 @@ def test_size_needs_the_allowance(tmp_path: Path) -> None:
     assert marker["exit_code"] == 2 and "allowance" in marker["error"]
 
 
-def test_real_run_refused_without_the_pin(tmp_path: Path) -> None:
+def test_real_run_refused_without_the_pin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(tr, "PREREG_SHA256", "")
     out = tmp_path / "real"
     assert tr.main(["--mode", "run", "--out-dir", str(out), "--source-commit", "a" * 40]) == 2
     assert "not pinned" in json.loads((out / "run.exit").read_text())["error"]
+
+
+def test_pinned_prereg_matches_the_code_and_a_real_run_needs_sizes(tmp_path: Path) -> None:
+    """Rulings 39 / 41: v1 is frozen on EXP-0159 attempt 4's choice (`forecast|mean|5|0.5`, `headroom`); the pinned
+    file equals the code's document, and a real run still refuses without the size step's sizes.json."""
+    if tr.input_problems() or not tr.input_path("choice").read_bytes().startswith(b"{"):
+        pytest.skip("inputs are not present (git lfs pull)")
+    assert tr.PREREG_SHA256 and tr.prereg_problems() == []
+    assert tr.combination() == "forecast|mean|5|0.5" and "attempt-4" in tr.CHOICE
+    out = tmp_path / "real"
+    assert tr.main(["--mode", "run", "--out-dir", str(out), "--source-commit", "a" * 40]) == 2
+    assert "sizes" in json.loads((out / "run.exit").read_text())["error"]
 
 
 # --- one tiny real dry run (horizon 12, one 12-producer world, every arm plus R) ---
@@ -219,9 +232,13 @@ def test_tiny_dry_run_is_valid_and_recomputes(tmp_path: Path) -> None:
     assert all(r.get("replenish_edge_asks") == 0 for r in rows if r["arm"] != tr.TWIN)  # ADR-0074: never at the edge
     # the teacher's env (rb_imitation.make_env) and the gate's `_play` env give the same digests
     assert len({(r["demand_digest"], r["shock_digest"]) for r in rows}) == 1
+    # ruling 39: every probed row carries the largest bid list and the bids past the slots (the twin carries no probe)
+    assert all(r["probe"]["max_bid_list"] > 0 and r["probe"]["bids_past_slots"] >= 0 for r in rows if r["arm"] != tr.TWIN)
     d = json.loads((out / "reading.json").read_text())
     assert d["status"] == "valid" and d["invalid"] == [] and d["note_dry"]
     assert d["reading"] == tr.UNDEFINED  # one world in one cell
+    stats = d["reported"]["12/calm"]["arms"]["rb_teacher"]["stats"]
+    assert stats["bid_lists"]["max_bid_list"] > 0 and "share_of_room_note" in d["reported"]["12/calm"]["arms"]["rb_teacher"]
     assert json.loads((out / "run.exit").read_text())["exit_code"] == 0
     assert tr.main(["--mode", "recompute", "--out-dir", str(out)]) == 0
 
@@ -248,3 +265,32 @@ def test_the_twin_must_equal_the_probed_deciding_row() -> None:
     js = tr.jobs_for(s, 12, "forecast|mean|8|0.5")
     assert [j["world"] for j in js if j["kind"] == "twin"] == ["v-0", "p-0"]
     assert all(tr.class_of(j) == f"12/{j['part']}/rb_teacher" for j in js if j["kind"] == "twin")
+
+
+def test_probe_reads_the_bid_list_at_production_and_counts_past_the_slots() -> None:
+    """Ruling 39: the probe wraps each producer's `produce` once per system and reads its bid list at entry; bids past
+    K_BID are counted per producer-cycle; the wrapped call returns what the original returns."""
+    from types import SimpleNamespace
+
+    from tokenomics.env.producer_turns import K_BID
+
+    class Prod:
+        def __init__(self, n: int) -> None:
+            self.bids = list(range(n))
+
+        def produce(self, outage: bool = False) -> str:
+            self.bids = []
+            return "made"
+
+    a, b = Prod(3), Prod(K_BID + 5)
+    system = SimpleNamespace(producing_agents={"p1": a, "p2": b}, cycle_counter=1)
+    env = SimpleNamespace(system=system)
+    probe = tr.Probe()
+    pol = probe.producing(lambda e, agent: "act")
+    assert pol(env, "producer-p1") == "act" and pol(env, "producer-p2") == "act"  # wrapped once, not twice
+    assert a.produce() == "made" and b.produce() == "made"
+    assert (probe.max_bids, probe.past_slots) == (K_BID + 5, 5)
+    b.bids = list(range(K_BID + 2))
+    b.produce()
+    s = probe.summary()
+    assert (s["max_bid_list"], s["bids_past_slots"]) == (K_BID + 5, 7)

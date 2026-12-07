@@ -79,7 +79,7 @@ LONG_42_S = 1200  # sizing.md: a 42-producer episode timed above 20 minutes cuts
 CUT_ORDER = ("42:rb_teacher_visible", "42:rb_teacher_kbuy", "42:rb_teacher_future", "42")  # only on cost; 12 never
 TIMING_FIELDS = ("seconds", "measure", "solve")  # left out when a filler is compared with its timed job
 PREREG = Path(__file__).resolve().parents[1] / "train" / "registry" / "rb_prereg_teacher_v1.json"
-PREREG_SHA256 = ""  # frozen after ruling 29's checks (a later ruling decides the pinned combination)
+PREREG_SHA256 = "274187a6b044a0663590aadf488b9d6c83f0aeac435e5cec3293e11927fe7d0c"  # frozen for rulings 39 / 41 (EXP-0159 attempt 4's choice under `headroom`)
 
 REPO = Path(__file__).resolve().parents[3]
 _E156 = "experiments/EXP-0156-rb-v-ceiling"
@@ -95,10 +95,9 @@ INPUTS = {  # path under the repository, sha256 (records that never change)
     "gate_episodes": ("experiments/EXP-0154-gate-v3-screen/artifacts/screen/episodes.csv",
                       "252bbeced9a87b12d6d2362a4d71f5e57cb0f3e934597e0c4965d6acf47113d7"),
 }
-# EXP-0159's choice, pinned by the pre-registration when it freezes (ruling 29: the grid is replayed on T-hard and the
-# amended tie rule applied first if the planner changes; this path names the grid run whose choice is pinned: attempt
-# 3, the planner after rulings 29-31 at 67367ef1)
-CHOICE = "experiments/EXP-0159-rb-teacher-grid/artifacts/attempt-3/teacher/grid/choice.json"
+# EXP-0159's choice, pinned by the pre-registration when it freezes: attempt 4, the grid under `headroom` (rulings 37,
+# 39, 41: `forecast|mean|5|0.5`, R with the uncapped members)
+CHOICE = "experiments/EXP-0159-rb-teacher-grid/artifacts/attempt-4/teacher/grid/choice.json"
 PARTS = (("V", "v_list", "v_rows"), ("panel", "panel_list", "panel_rows"))
 
 
@@ -306,12 +305,36 @@ class Probe:
         self.budgets: dict[int, dict[str, int] | None] = {}
         self.grants: dict[int, dict[str, int] | None] = {}
         self._roles: dict[str, str] | None = None
+        self.max_bids = 0  # ruling 39: the largest bid list a producer held when its production started
+        self.past_slots = 0  # and the bids past the accept turn's slots (K_BID), summed over producer-cycles
+        self._wrapped: int | None = None
 
     def producing(self, base: Callable[[Any, str], Any]) -> Callable[[Any, str], Any]:
         def p(env: Any, agent: str) -> Any:
             self._budget(env.system)
+            self._bids(env.system)
             return base(env, agent)
         return p
+
+    def _bids(self, system: Any) -> None:
+        """Wraps each producer's `produce` once per system (the first producing call of the episode comes before any
+        production) to read its bid list at entry: the cycle's routed bids on the plain auction and under producer
+        turns alike (`ProducingAgent.bids` is cleared only inside `produce`). Read-only."""
+        if self._wrapped == id(system):
+            return
+        self._wrapped = id(system)
+        from ..env.producer_turns import K_BID
+
+        for prod in system.producing_agents.values():
+            inner = prod.produce
+
+            def produce(*args: Any, _inner: Any = inner, _p: Any = prod, **kwargs: Any) -> Any:
+                n = len(_p.bids)
+                self.max_bids = max(self.max_bids, n)
+                self.past_slots += max(0, n - K_BID)
+                return _inner(*args, **kwargs)
+
+            prod.produce = produce
 
     def ordering(self, base: Callable[[Any, str], Any]) -> Callable[[Any, str], Any]:
         def o(env: Any, agent: str) -> Any:
@@ -379,7 +402,8 @@ class Probe:
         return {"budget_blocks": blocks if any(b is not None for b in self.budgets.values()) else None,
                 "budget_cycles": sum(b is not None for b in self.budgets.values()),
                 "asks": asks if any(a is not None for a in self.grants.values()) else None,
-                "grant_cycles": sum(a is not None for a in self.grants.values())}
+                "grant_cycles": sum(a is not None for a in self.grants.values()),
+                "max_bid_list": int(self.max_bids), "bids_past_slots": int(self.past_slots)}
 
 
 def _row(job: Mapping[str, Any], st: Mapping[str, Any], units: float, seconds: float,
@@ -644,7 +668,12 @@ def _arm_stats(rs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         "worst_fill_mean": _mean([worst_fill_statistic([_episode_row(r, "x")]) for r in rs]),
         "held_mean": _mean([_num(r["gate_row"], "holding_units_per_cycle") for r in rs]),
         "consumer_rejection_mean": _mean([_num(r["gate_row"], "consumer_rejection_rate") for r in rs]),
-        "investment_rejection_mean": _mean([_num(r["gate_row"], "investment_rejection_rate") for r in rs])}
+        "investment_rejection_mean": _mean([_num(r["gate_row"], "investment_rejection_rate") for r in rs]),
+        # ruling 39, reported: the largest bid list at a producer's production and the bids past the accept turn's
+        # slots (K_BID; under producer turns the env's `turn_beyond_k` counts the bids and claims it did not encode)
+        "bid_lists": {"max_bid_list": max(int(r["probe"].get("max_bid_list", 0)) for r in rs),
+                      "bids_past_slots": sum(int(r["probe"].get("bids_past_slots", 0)) for r in rs),
+                      "world_episodes_past_slots": sum(int(r["probe"].get("bids_past_slots", 0)) > 0 for r in rs)}}
     if any("replenish_edge_asks" in r for r in rs):  # ADR-0074's watch: 0 expected, any other count named
         out["edge"] = {"asks": sum(int(r.get("replenish_edge_asks") or 0) for r in rs),
                        "units": sum(int(r.get("replenish_edge_units") or 0) for r in rs),
@@ -908,6 +937,9 @@ def _reported(arm: str, keys: Sequence[str], we_info: Mapping[str, Mapping[str, 
     tv = list(table.values())
     out = {"cell": cell, "hidden_information": arm in HIDDEN_INFORMATION, "worlds": len(table),
            "stats": _arm_stats([we_info[k]["arms"][arm] for k in ks]),
+           "share_of_room_note": "ruling 39: EXP-0156's bounds hold the capped member's capacity path (C_buy) and "
+                                 "were solved on the capped member's play; under `headroom` R and the teacher can "
+                                 "exceed them, so a share above 1 is not an error",
            "share_of_room_buy_median": _median([x["share_of_room_buy"] for x in tv]),
            "share_of_room_all_median": _median([x["share_of_room_all"] for x in tv]),
            "margin_count": {"margin": MARGINS[regime], "worlds_reaching": sum(x["reaches_margin"] for x in tv),
@@ -999,8 +1031,9 @@ def document(root: Path = REPO) -> dict[str, Any]:
                                  "panel-42": "reported"}},
             "choice": {"path": CHOICE, "sha256": _sha(input_path("choice", root)), "combination": combination(root),
                        "gamma": GAMMA,
-                       "chosen_on": "EXP-0159's grid on T-hard (ruling 24, ruling 29's tie rule); nothing about the "
-                                    "planner is chosen on V or the panel (ruling 22(b))"},
+                       "chosen_on": "EXP-0159 attempt 4's grid on T-hard under `headroom` (ruling 24; rulings 29 and "
+                                    "34's tie rule, choice.json rule_version r34; rulings 37, 39, 41); nothing about "
+                                    "the planner is chosen on V or the panel (ruling 22(b))"},
             "arms": {a: ARM_MODES[a] for a in ARMS}, "deciding_arm": DECIDING,
             "hidden_information": list(HIDDEN_INFORMATION),
             "reference": {"members": {"12": list(pcr.members_for(12)), "42": list(pcr.members_for(42))},

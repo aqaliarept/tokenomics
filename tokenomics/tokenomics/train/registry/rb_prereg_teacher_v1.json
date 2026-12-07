@@ -1,0 +1,436 @@
+{
+ "arms": {
+  "rb_teacher": "forecast",
+  "rb_teacher_future": "future",
+  "rb_teacher_kbuy": "kbuy",
+  "rb_teacher_visible": "visible"
+ },
+ "baseline_line": 1.1,
+ "block": 10,
+ "choice": {
+  "chosen_on": "EXP-0159 attempt 4's grid on T-hard under `headroom` (ruling 24; rulings 29 and 34's tie rule, choice.json rule_version r34; rulings 37, 39, 41); nothing about the planner is chosen on V or the panel (ruling 22(b))",
+  "combination": "forecast|mean|5|0.5",
+  "gamma": 0.9,
+  "path": "experiments/EXP-0159-rb-teacher-grid/artifacts/attempt-4/teacher/grid/choice.json",
+  "sha256": "1845a64d97bb975f530f40207248ff6c3aa9c60901122f4fdd8798aeb42952b0"
+ },
+ "code_fingerprints": {
+  "jobs": "ccd78b51d172185d1a97caee86284dbcac782334b3aa97129f9b4025fa4ff17d",
+  "planner": "bbea1d3e3ae0af1d26a709de9499697c41be6107bfffe8e0fcbbeab0faafbae5",
+  "readings": "d831d09a3f690ecd009aab778b9653fbc1aaa1398a14ab9e161ee17c25761edb",
+  "runner": "dcde492b4f529567aa2fe401e847b504505618041268ad00e2e89fca955eafde",
+  "size_rule": "7ebf22c41219175388d1d09257f9e923defaee822b7bdfe4404698acc05f1ab5",
+  "timing": "b4b81051acee992fd7907a5d0ece94db40b27794921f02048d068942c090075d"
+ },
+ "deciding_arm": "rb_teacher",
+ "driver": "tokenomics.eval.rb_teacher_read",
+ "format": "rb-prereg-teacher-v1",
+ "guard_margin": 0.95,
+ "hidden_information": [
+  "rb_teacher_future"
+ ],
+ "horizon": 100,
+ "inputs": {
+  "gate_episodes": {
+   "path": "experiments/EXP-0154-gate-v3-screen/artifacts/screen/episodes.csv",
+   "sha256": "252bbeced9a87b12d6d2362a4d71f5e57cb0f3e934597e0c4965d6acf47113d7"
+  },
+  "panel_list": {
+   "path": "experiments/EXP-0156-rb-v-ceiling/panel/panel_list.json",
+   "sha256": "469c8e13ebf53137e248355dd035a4cdf58d61c6e7238899d7408ed295992f36"
+  },
+  "panel_rows": {
+   "path": "experiments/EXP-0156-rb-v-ceiling/artifacts/attempt-3/run/panel/rows.jsonl",
+   "sha256": "6008a6ce3eb1ac4a1044a9e7972eef53c05f6f8c683d8278ce1f3f84083c192c"
+  },
+  "v_list": {
+   "path": "experiments/EXP-0156-rb-v-ceiling/artifacts/v_select/valid_worlds.json",
+   "sha256": "59ff4926af938002a13e01f76d5677e74f64a8fe6ee65725f5c3cb24a6372d54"
+  },
+  "v_rows": {
+   "path": "experiments/EXP-0156-rb-v-ceiling/artifacts/attempt-3/run/v/rows.jsonl",
+   "sha256": "a05d319b9f893015448656fd01022894f53248f1b008327c6a61df8fe25b0d5b"
+  }
+ },
+ "margins": {
+  "calm": 1.05,
+  "shocked": 1.1
+ },
+ "readings": {
+  "ahead": "d > 3 SE over worlds and the teacher's death share <= R's",
+  "floor_se": 3.0,
+  "level": "otherwise",
+  "licences": [
+   "teacher_ahead",
+   "secondary_rule",
+   "none"
+  ],
+  "read": "teacher_ahead when both 12 cells read it; teacher_short when either does; else teacher_level",
+  "secondary_rule": {
+   "panel_world_episodes": 12,
+   "panel_world_episodes_min": 10,
+   "panel_worlds": 4
+  },
+  "short": "d < -3 SE or deaths worse",
+  "undefined": "a cell with fewer than 2 worlds",
+  "unit": "world (a panel world = the mean of its 3 episodes)"
+ },
+ "reference": {
+  "R": "the largest member units per world-episode; the member that sets R = the smallest id among ties",
+  "departure_from_notes": "notes/3.2.md section 2 names k5_rf5x x makeable_split and x MWWk; the reference is EXP-0156's members exactly (MWW, unkeyed, at 12; plus random x makeable_split at 42), so every replayed row can equal its EXP-0156 row (accepted by the superviser, 2026-12-02)",
+  "members": {
+   "12": [
+    "entity_planner_buyahead_k5_rf5_ex/makeable_split",
+    "entity_planner_buyahead_k5_rf5_ex/makeable_weighted_whole"
+   ],
+   "42": [
+    "entity_planner_buyahead_k5_rf5_ex/makeable_split",
+    "entity_planner_buyahead_k5_rf5_ex/makeable_weighted_whole",
+    "random/makeable_split"
+   ]
+  },
+  "neutrality": [
+   "units",
+   "dead",
+   "demand_digest",
+   "shock_digest"
+  ],
+  "replenish_bound": "headroom",
+  "uncapped": {
+   "members": {
+    "12": [
+     "entity_planner_buyahead_k5_rf5_ex/makeable_split",
+     "entity_planner_buyahead_k5_rf5_ex/makeable_weighted_whole",
+     "entity_planner_buyahead_k5_rf5_ex_nocap/makeable_split",
+     "entity_planner_buyahead_k5_rf5_ex_nocap/makeable_weighted_whole"
+    ],
+    "42": [
+     "entity_planner_buyahead_k5_rf5_ex/makeable_split",
+     "entity_planner_buyahead_k5_rf5_ex/makeable_weighted_whole",
+     "random/makeable_split",
+     "entity_planner_buyahead_k5_rf5_ex_nocap/makeable_split",
+     "entity_planner_buyahead_k5_rf5_ex_nocap/makeable_weighted_whole"
+    ]
+   },
+   "rule": "ruling 37: every job under the `headroom` replenishment bound (ADR-0074); R = the largest of the capped members (checked against EXP-0156's rows) and the uncapped members (k5_rf5x_nocap) beside them per world-episode; the ceiling's bounds stay those of the capped member that sets R among the capped"
+  }
+ },
+ "replicate": 0,
+ "rules": [
+  "spend_cutoff",
+  "by_part",
+  "ttl 2",
+  "producer_turns (teacher arms)",
+  "market_view (teacher arms)"
+ ],
+ "sample": {
+  "parts": {
+   "V-12": "deciding (calm)",
+   "V-42": "reported",
+   "panel-12": "deciding (shocked)",
+   "panel-42": "reported"
+  },
+  "rule": "every world-episode EXP-0156 attempt 3 solved (ruling 22): V and the panel, 12 and 42",
+  "sha256": "667d831633cba859462494db6020c4785d07f6c0f47b54aad3b0d38b573c7c05",
+  "world_episodes": [
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-003",
+    837406687,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-007",
+    1971473523,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-020",
+    451129306,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-027",
+    1809669635,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-032",
+    2144444400,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-036",
+    1185448769,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-042",
+    231910628,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-059",
+    1978989997,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-064",
+    1186685740,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-065",
+    2096652506,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-073",
+    1744651445,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-075",
+    1072513994,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-078",
+    1165910724,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-082",
+    516114041,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-091",
+    1941406846,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-110",
+    1502913207,
+    "calm"
+   ],
+   [
+    "V",
+    42,
+    "rb-v-ws_loaded-42-calm-004",
+    1654544087,
+    "calm"
+   ],
+   [
+    "V",
+    42,
+    "rb-v-ws_loaded-42-calm-005",
+    1661611085,
+    "calm"
+   ],
+   [
+    "V",
+    42,
+    "rb-v-ws_wide-42-calm-001",
+    953654830,
+    "calm"
+   ],
+   [
+    "V",
+    42,
+    "rb-v-ws_wide-42-calm-005",
+    1791322632,
+    "calm"
+   ],
+   [
+    "V",
+    42,
+    "rb-v-ws_wide-42-shocked-259",
+    1739696983,
+    "shocked"
+   ],
+   [
+    "V",
+    42,
+    "rb-v-ws_wide-42-shocked-271",
+    377524273,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-00",
+    1974989228,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-00",
+    1140914463,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-00",
+    1211699923,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-01",
+    1472267852,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-01",
+    829894955,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-01",
+    1617870724,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-02",
+    1869160593,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-02",
+    1905194965,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-02",
+    1074510354,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-03",
+    422331614,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-03",
+    256918537,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-03",
+    178714161,
+    "shocked"
+   ],
+   [
+    "panel",
+    42,
+    "dev-ws_loaded-42-shocked-00",
+    652186053,
+    "shocked"
+   ],
+   [
+    "panel",
+    42,
+    "dev-ws_loaded-42-shocked-00",
+    533770213,
+    "shocked"
+   ],
+   [
+    "panel",
+    42,
+    "dev-ws_loaded-42-shocked-00",
+    1778699018,
+    "shocked"
+   ]
+  ]
+ },
+ "size_decides": 12,
+ "size_rule": {
+  "allowance": "a launch argument (--allowance-vcpu-h), recorded in sizes.json / run.json (ruling 28)",
+  "billed": "wall x vCPU, the cheapest dedicated ccx type within the load width and memory",
+  "ccx_ram_gb": {
+   "ccx13": 8,
+   "ccx23": 16,
+   "ccx33": 32,
+   "ccx43": 64,
+   "ccx53": 128,
+   "ccx63": 192
+  },
+  "ccx_types": {
+   "ccx13": 2,
+   "ccx23": 4,
+   "ccx33": 8,
+   "ccx43": 16,
+   "ccx53": 32,
+   "ccx63": 48
+  },
+  "cut_order": [
+   "42:rb_teacher_visible",
+   "42:rb_teacher_kbuy",
+   "42:rb_teacher_future",
+   "42"
+  ],
+  "floor": "12 producers never cut",
+  "long_42_s": 1200,
+  "price": "per class (size, part, arm) the largest measured wall",
+  "ram_margin": 0.85,
+  "runs_if": "stop <= allowance - billed",
+  "setup_s": 145,
+  "stop_factor": 1.5,
+  "timing": "one world-episode per (size, part), every arm and R's members, under load; idle slots play copies of the 12-producer rb_teacher timing job, each equal to it",
+  "wall": "max(CPU / W, longest job) + setup"
+ },
+ "unfunded_line": 0.05,
+ "unfunded_measure": "a read-only probe of the fund step's grants (`last_budget_grants`): the input and investment asks placed in a cycle and those granted 0, which expire unfunded. Ruling 9 names planned asks; only placed asks can expire (the plan's later asks are never placed), so the measure counts placed asks (the superviser, 2026-12-02)",
+ "x86": true
+}
