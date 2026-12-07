@@ -787,3 +787,16 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       min(1, ·), 1 when the reference's is 0; world = mean over episodes; cell = equal-weight mean ≥ 0.95, gate
       and guard cells apart; an unmeasurable candidate fails closed. It is needed before the development
       report, not before stage 3.
+36. **Attempt 5's size step: the allowance moves again, from stage 3's share** (2026-12-07).
+    - **Finding** (EXP-0158 `artifacts/attempt-5/size.log`): estimate 9.36 vCPU-h, stop 14.04, room 12.34
+      (30 less 17.656 billed); exit 3, nothing trained; stage 1 billed 17.73 after the timing worker. The fit is
+      priced at 14,903 CPU-s for 1.59 million decisions (the 11 T-hard worlds added); attempt 4's run came in at
+      about 0.7 of its estimate. The refusal reached the director 2.5 hours late: the superviser's message was
+      not delivered.
+    - **Ruling:** the main run's stop must fit 33.5 less what is billed, the 42 mode's stop 39.5 less what is
+      billed; stage 1's allowance goes from 35 to 40, taken from stage 3's 50 (now 45; it has billed about 9
+      and its DAgger is not licensed yet). The reserve stays 10.127. The plan is unchanged. The timing of
+      attempt 5 is reused when the driver accepts it under the unchanged pin, so no third timing is paid for.
+    - **From now on a size refusal on a stop within 20% of its room is the superviser's to resolve** by
+      raising the launch allowance inside the stage's share and telling the director after; only a larger gap
+      or a stage's share itself comes to the director first.
