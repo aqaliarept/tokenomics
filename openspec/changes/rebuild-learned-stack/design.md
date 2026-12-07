@@ -731,3 +731,39 @@ proposed (CLAUDE.md, "Root cause before next strategy").
     - **Budget.** Stage 1 has billed 17.17. Its allowance goes from 32 to 35 (reserve 13.127 → 10.127): the
       main run's stop must fit 30 less what is billed, the 42 mode's stop 35 less what is billed (launch
       arguments, ruling 28).
+34. **The fixed planner is ahead of R on T-hard; the tie rule's last form; one diagnosis before the V read**
+    (2026-12-07).
+    - **Finding** (EXP-0159 attempt 3, valid, recompute MATCH; the director's re-derivation from
+      `artifacts/attempt-3/teacher/{grid,ceiling,funnel}/rows.jsonl`), ratios to R per world on the 16 T-hard
+      world-episodes:
+      - every setting is ahead in the mean (+263 to +417 units; mean ratio 1.050 to 1.061, median 1.058 to
+        1.062; 8 to 10 worlds at 1.05 or above; no death). `mean|5|0.9` and `periodic|5|0.9` are ahead on 16 of
+        16 (+400 ± 112 and +417 ± 122); `mean|5|0.5` on 12 of 16 (+263 ± 162, 0.90 on `calm-064`);
+      - **the horizon is not the limit either:** `rb_teacher_future` reads 1.058, 1.057, 1.064 and 1.059 at
+        H 5, 8, 16 and 32;
+      - **on the typical worlds the planner now takes 0.75 to 1.1 of the room to C_buy** (10 worlds); on
+        `calm-010`, `shocked-258` and `calm-109` (C_buy 1.25 to 1.36) it takes 0.01 to 0.12, and 0.2 to 0.4 on
+        `calm-064`, `shocked-275` and `calm-021`;
+      - **the plan's translation loses nothing:** the planner's input units are funded 100%, accepted 97 to
+        100% and delivered 89 to 99% (R's: accepted 68 to 99%, delivered 62 to 97%); in the three large-room
+        worlds both stacks' inputs are accepted and delivered at 95 to 100%. Nothing is clipped at decoding;
+      - in those three worlds the ceiling's own chain puts the room in its buying step (C_route 1.015 to 1.02,
+        C_buy 1.25 to 1.36) while neither stack asks for more inputs and every ask is served.
+    - **Capacity** (`mean|5|0.9` against R's member): r_end capped ratio 0.963 (7 worlds below 0.95); working
+      capacity at the end over R's 0.969 capped (mean 1.063; 5 worlds at 0.90 to 0.93, the large worlds at 1.2
+      to 1.4). The max capacity grows about 7 times over an episode in both stacks, so the ratio against the
+      max at reset (ruling 31's r0) reads 1.00 for everyone and decides nothing. The measure goes to the user
+      with these numbers.
+    - **The tie rule, its last form (chosen on T-hard, before any V play):** highest mean units; settings
+      within 3 SE of it tie; among ties no dead episode first, then the most T-hard world-episodes ahead of R,
+      then mean before periodic, H 5 before 8, w 0.5 before 0.9. On attempt 3's rows: `forecast|mean|5|0.9`.
+      Reason: a teacher is copied decision by decision, and the read's licence is a 3 SE rule over worlds; a
+      setting that trails R on four worlds is the worse teacher among equals. The rule is not amended again.
+    - **Before the 3.2 freeze, one diagnosis on T (local, single-episode):** on `calm-010`, `shocked-258` and
+      `calm-109`, what C_buy's solution does that the planner's play does not: per cycle the consumer units
+      made, the assembly and the input-making capacity used against available, the stock against the inventory
+      limit, the inputs asked. It names the constraint the planner's program has and the ceiling lacks (or the
+      ceiling's relaxation that no play can reach). If the planner changes, the grid is replayed; V is played
+      once.
+    - **3.2's reported cells add** the working capacity at the end over R's member's (capped mean per cell),
+      beside r_end's ratio.
