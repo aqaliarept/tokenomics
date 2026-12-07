@@ -1,0 +1,319 @@
+{
+ "arm": "invest:utilg",
+ "code_fingerprints": {
+  "jobs_32": "4305f20de1ea47368a54f88ed7a1e0277f38ad6137030d50891e27e80d06ac94",
+  "read_32": "1c7025039947c0ee61d877f5d3a6463b630a06d2467345d181fb98eecdd276b2",
+  "stage_b_teacher": "6fd44c67f68f6fc630130b13df9cc4cb0834dd78222062efdca50aa867ac7a94",
+  "this": "f2c5417a88863e3de830aaa4c5e19451b542fe9e61e21ae61e6dd8f86f241b0f"
+ },
+ "combination": "forecast|mean|5|0.5",
+ "death_clause": "no death on any V world-episode, 12 or 42, that R's member or the present teacher survives",
+ "driver": "tokenomics.eval.rb_stageb_read",
+ "format": "rb-prereg-stageb-read-v1",
+ "horizon": 100,
+ "inputs": {
+  "exp0160_rows": {
+   "path": "experiments/EXP-0160-rb-teacher-read/artifacts/read/rows.jsonl",
+   "sha256": "4b9ad40ecdbead7bf622f6b819c59b84ada194d11b7899aabfd0b7fa01016c49"
+  },
+  "exp0162_attempt2_read": {
+   "path": "experiments/EXP-0162-rb-teacher-invest/artifacts/attempt-2/teacher/invest2/invest2.json",
+   "sha256": "fdaf58e30ff8133e8e2ba1a578f195967dc7910564056cabaf0282b02205621f"
+  },
+  "rb_prereg_teacher_v1": "7e4b8116cc3c8edc6f4773db4e8b13fa0946cf221513b4ef0a88f54ed1819944"
+ },
+ "labeller": "stage_b when read 1 licenses (teacher_ahead or secondary_rule), read 2 is not behind in either 12-producer cell, working capacity not lower in either, and the death clause holds; else present",
+ "present_teacher": "replayed at 12 (must equal EXP-0160's rows, timing fields and the capacity probe's later keys aside); at 42 EXP-0160's rows",
+ "prices": {
+  "12/V/invest:utilg": 34.05,
+  "12/V/member": 7.35,
+  "12/V/rb_teacher": 19.35,
+  "12/V/twin:invest:utilg": 34.05,
+  "12/panel/invest:utilg": 34.05,
+  "12/panel/member": 8.4,
+  "12/panel/rb_teacher": 21.75,
+  "12/panel/twin:invest:utilg": 34.05,
+  "42/V/invest:utilg": 2389.0,
+  "42/V/member": 78.0,
+  "42/panel/invest:utilg": 278.8,
+  "42/panel/member": 30.0
+ },
+ "read1": "3.2's pinned reading on the rows with invest:utilg in the deciding arm's place",
+ "read2": {
+  "floor_se": 3.0,
+  "labels": "ahead d > 3 SE / behind d < -3 SE / level / undefined below 2 worlds",
+  "unit": "world (a panel world = the mean of its 3 episodes)",
+  "working_capacity": "per world-episode utilg / present cap_end; not lower = the plain mean over worlds of the per-world mean >= 1; the gate's order (each capped first) beside"
+ },
+ "ruling": "rebuild ruling 53 (ruling 41)",
+ "sample": {
+  "sha256": "667d831633cba859462494db6020c4785d07f6c0f47b54aad3b0d38b573c7c05",
+  "world_episodes": [
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-003",
+    837406687,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-007",
+    1971473523,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-020",
+    451129306,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-027",
+    1809669635,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-032",
+    2144444400,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-036",
+    1185448769,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-042",
+    231910628,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-059",
+    1978989997,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-064",
+    1186685740,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-065",
+    2096652506,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-073",
+    1744651445,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-075",
+    1072513994,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-078",
+    1165910724,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-082",
+    516114041,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-091",
+    1941406846,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-110",
+    1502913207,
+    "calm"
+   ],
+   [
+    "V",
+    42,
+    "rb-v-ws_loaded-42-calm-004",
+    1654544087,
+    "calm"
+   ],
+   [
+    "V",
+    42,
+    "rb-v-ws_loaded-42-calm-005",
+    1661611085,
+    "calm"
+   ],
+   [
+    "V",
+    42,
+    "rb-v-ws_wide-42-calm-001",
+    953654830,
+    "calm"
+   ],
+   [
+    "V",
+    42,
+    "rb-v-ws_wide-42-calm-005",
+    1791322632,
+    "calm"
+   ],
+   [
+    "V",
+    42,
+    "rb-v-ws_wide-42-shocked-259",
+    1739696983,
+    "shocked"
+   ],
+   [
+    "V",
+    42,
+    "rb-v-ws_wide-42-shocked-271",
+    377524273,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-00",
+    1974989228,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-00",
+    1140914463,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-00",
+    1211699923,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-01",
+    1472267852,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-01",
+    829894955,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-01",
+    1617870724,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-02",
+    1869160593,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-02",
+    1905194965,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-02",
+    1074510354,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-03",
+    422331614,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-03",
+    256918537,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-03",
+    178714161,
+    "shocked"
+   ],
+   [
+    "panel",
+    42,
+    "dev-ws_loaded-42-shocked-00",
+    652186053,
+    "shocked"
+   ],
+   [
+    "panel",
+    42,
+    "dev-ws_loaded-42-shocked-00",
+    533770213,
+    "shocked"
+   ],
+   [
+    "panel",
+    42,
+    "dev-ws_loaded-42-shocked-00",
+    1778699018,
+    "shocked"
+   ]
+  ]
+ },
+ "setup_s": 145,
+ "size_rule": "DIAGNOSTICS 61 (classes priced from their largest timing x 1.5; untimed utilg at 42 by the present teacher's class max x the utilg / present cost ratio at 12 x 1.5)",
+ "stop_factor": 1.5,
+ "teacher": "rb_teacher_invest.InvestTeacher(invest='util', floor=True) at the 3.2 combination",
+ "twins": "one invest:utilg twin per 12-producer cell (3.2's twin rule; none at 42)",
+ "x86": true
+}
