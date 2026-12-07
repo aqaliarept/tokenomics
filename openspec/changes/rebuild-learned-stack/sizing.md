@@ -58,6 +58,10 @@
   size step on allowance 12.000 + 7.8 = **19.8** with billed = 12.000 + its worker's life, so it refuses when its stop
   plus the worker's life would pass the watchdog; guard **8** (the superviser's stop authority), watchdog 7.8 (the
   run's own stop is sizes.json's, 1.5 × the timing's estimate).
+- **The unconditional full at 2ea4ac67** (the selector fix, the slot-count setting, ruling 43's member; ccx23 179429127):
+  **0.994** vCPU-h → **stage 3** (billed **12.994**). 154 files passed, `test_buyahead` failed (the new wrapper not
+  excluded; fixed 93ba290a, played on the VM; ledger 488bdc1c). Ruling 43 / 44's combined worker (the upgrade refusal
+  check + the slot timing play) → stage 3, guard 3; the 3.2 read's base is re-stated before its launch.
 - **Ruling 38's accept-head check** → **stage 1**: its main part's stop fits 40 − billed (ruling 38; the director confirmed
   40, 2026-12-07), the 42 mode 39.5 − billed at its start; if `size42` misses its room by a little, the superviser may
   raise stage 1's share by up to 3 from stage 3 (the director, 2026-12-07): the worker waits up to 30 minutes for the
