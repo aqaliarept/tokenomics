@@ -666,3 +666,33 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       would be a new parameter version of the frozen v3 set with the reference members' statistic replayed
       (about 3 vCPU-h for the development split). No gate code changes before the answer; the teacher read
       reports both readings.
+32. **EXP-0158 attempt 4 measures a diverged fit, not imitation; the cause is found before any next attempt**
+    (2026-12-07).
+    - **Finding** (the director's read of `artifacts/attempt-4/imit/fit.json` and `monitor_rows.jsonl`): both
+      stacks read `not_faithful` at 12 (split 1,461 units against the reference's 4,641, 12 of 96 dead; whole 0
+      units in 96 of 96 episodes with no stock held at all), and the per-epoch curves say why:
+      - **split:** the orderer's training loss goes 0.78 → 1.6e8 → 2.3e12 → 1.6e19 from epoch 2; from epoch 3
+        every other head's training and held-out loss is constant to four digits. The weights stopped moving
+        under an orderer loss that had run away;
+      - **whole:** every head improves to epoch 5 (the orderer flat at 1.37, as a drawn target allows), then
+        every head diverges from epoch 6 to 8 (gates 0.07 → 1,066, orderer 1.37 → 46,333);
+      - the fit is Adam at a constant 3e-3, one global gradient clip at 1.0, 20 epochs, and **the last epoch's
+        weights are the ones played**. The best held-out epochs were 1 to 3 (split) and 4 to 7 (whole).
+      The monitor rows are valid rows of unusable networks. The 42 mode did not start, as ruled.
+    - **Ruling: no reading of imitation from this run, and no next attempt until the mechanism is named**
+      (CLAUDE.md, root cause first). The discriminating check: the split fit replayed through epoch 2 with a
+      per-step record (loss per head, gradient norm per head before the clip, the largest orderer logit, the
+      first non-finite value and its batch's sample ids), and the same for the whole fit around its departure.
+      It separates a degenerate sample or mask (one batch, a jump) from an unstable optimisation (growth over
+      many steps). On a worker; stage 1.
+    - **Required of the next attempt whatever the mechanism:**
+      - a checkpoint per epoch, and the played checkpoint chosen by a rule on the held-out curves stated before
+        the run;
+      - a divergence stop: the fit ends when a head's training loss passes ten times its first-epoch value, and
+        the run reports it instead of playing the monitor;
+      - the curves are read before the monitor is paid for.
+    - **A second observation, held until the first is fixed:** before any divergence the accept head's held-out
+      loss is far above its training loss (split 1.17 against 0.48, above a coin's 0.69; whole 0.56 against
+      0.29). T is mostly easy worlds (5 of 48 `ws_loaded` 12 worlds are T-hard) and V at 12 is hard worlds, so
+      the accept decisions V needs may be rare in T. Not acted on now.
+    - **Stage 1** has billed about 15.9 of 32.
