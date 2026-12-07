@@ -1,5 +1,81 @@
 # EXP-0159: the forecast planner's T runs (rebuild-learned-stack 3.1, rulings 23 and 24)
 
+## Attempt 3 (the planner after rulings 29–31: grid, swap, funnel and ceiling played again)
+
+**Plain English.** Attempt 2 found the forecast planner level with the hand-written reference on the hard training
+worlds and running its capacity down, because it deferred investments to an order's last cycle (ruling 29's
+diagnosis). Ruling 30 fixed that (investments at their earliest cycle, the asks' lateness tie-break; 67367ef1), and
+attempt 3 played the whole teacher check again at that code on the same 16 T-hard worlds and all of T: the 8-setting
+grid, the swap table, the funnel and the ceiling (horizons 5 / 8 / 16 / 32). Worker `ccx23`, exit 0, recompute MATCH on
+all four parts, worker deleted, 3.372 vCPU-h.
+
+**Neutrality.** Every row the fix must not touch is unchanged: the 166 reference grid rows (`ref:makeable_split`,
+`ref:mww_keyed`, 83 world-episodes each) and the 16 `K|R|R` swap rows equal attempt 2's on units, death, r_end,
+rejection rates and held stock (only the new `reported` fields were added), and `K|R|R` still equals R's
+`makeable_split` on 16 of 16. Every teacher row changed, as it should. The funnel and the ceiling report `neutral: true`
+with no problem (each recorded play equals its unrecorded twin).
+
+**The grid: the teacher is now ahead of R on T-hard, and the settings still tie.** Chosen by ruling 29's rule
+`forecast|mean|5|0.5` (best `forecast|periodic|5|0.9`; all 8 within 3 SE of it; no death in any setting). Paired
+against R (the larger reference member per world-episode, 8,205 units on T-hard):
+
+| setting | units | t − R (SE) | held |
+|---|---|---|---|
+| mean,5,0.5 (chosen) | 8,468 | +263 (162) | 323 |
+| mean,5,0.9 | 8,605 | +400 (112) | 332 |
+| mean,8,0.5 | 8,556 | +351 (121) | 438 |
+| mean,8,0.9 | 8,574 | +369 (120) | 441 |
+| periodic,5,0.5 | 8,554 | +349 (129) | 331 |
+| periodic,5,0.9 | 8,622 | +417 (122) | 337 |
+| periodic,8,0.5 | 8,534 | +329 (137) | 439 |
+| periodic,8,0.9 | 8,571 | +366 (122) | 441 |
+
+In attempt 2 every setting was behind R (−28 to −181). On all of T (83 world-episodes) the chosen setting is +94
+(SE 33), 0 deaths. Consumer rejection on T-hard falls from R's 18.9% to 14.1%.
+
+**(C): run-down per world against R (T-hard, the chosen setting).** r_end = end capacity over the live maximum (it
+falls when upgrades raise the maximum); r0_end = end capacity over the maximum at reset (ruling 31.3, reported). Each
+ratio is the teacher's over R's member's on the same world-episode:
+
+| world | R member | (t − R)/R | r_end t / R | r0_end t / R |
+|---|---|---|---|---|
+| calm-009 | makeable_split | +0.059 | 0.989 | 1.000 |
+| calm-010 | makeable_split | -0.003 | 1.003 | 1.021 |
+| calm-021 | makeable_split | +0.090 | 1.002 | 1.000 |
+| calm-028 | makeable_split | +0.077 | 0.963 | 1.000 |
+| calm-040 | makeable_split | +0.165 | 0.913 | 1.000 |
+| calm-044 | mww_keyed | +0.087 | 1.008 | 1.000 |
+| calm-064 | makeable_split | -0.100 | 0.906 | 0.960 |
+| calm-069 | makeable_split | +0.055 | 0.954 | 1.000 |
+| calm-082 | makeable_split | +0.056 | 0.909 | 1.000 |
+| calm-098 | makeable_split | +0.072 | 0.874 | 1.000 |
+| calm-109 | makeable_split | +0.028 | 1.046 | 1.053 |
+| shocked-258 | makeable_split | -0.003 | 1.021 | 1.000 |
+| shocked-275 | makeable_split | -0.001 | 1.108 | 1.005 |
+| shocked-298 | makeable_split | +0.044 | 0.936 | 1.000 |
+| shocked-300 | makeable_split | +0.084 | 0.905 | 1.000 |
+| shocked-307 | makeable_split | +0.084 | 1.021 | 1.000 |
+
+Mean of the ratios capped at 1, beside the paired guard's line 0.95: **r_end 0.959 (6 of 16 worlds below 0.95), r0_end
+0.998 (none below)**; on all of T r_end 0.964 (23 of 83 below), r0_end 0.994 (3 below). Measured at reset, the teacher's
+run-down is gone; the remaining r_end gap is the teacher's upgrades raising the maximum it is divided by. Which of the
+two measures the gate's run-down guard should read under upgrades is the problem-statement question kept for the user
+with these rows.
+
+**Swap: the teacher's strength is its buying; its accept and routing lose.** With every other decision fixed, the
+planner's accept decision loses to the reference's in every combination: −4,616 (SE 1,019; `P|R|P` vs `P|R|R`),
+−2,814 (633; `K|P|P` vs `K|P|R`), −8,135 (1,259; `K|R|P` vs `K|R|R`); with the reference's buying its routing loses
+too, −1,208 (338; `K|P|R` vs `K|R|R`). Stage 3 takes buying (and investments) from the teacher, not its accept or
+routing decisions.
+
+**Ceiling: the forecast is not the limit** (medians over the 16 T-hard worlds, shares of R's units). Teacher − R: 0.059
+at H 5, 0.074 at H 8 (0.059 at 16 and 32). The planner with the true future − the teacher: 0.003 (H 5), 0.002 (8), 0.006
+(16 and 32). C_buy (buying with hindsight) − future: 0.025 (H 5), 0.017 (8), 0.015 (16), 0.014 (32). H 32's gate job
+took 30 s (limit 600 s), not dropped. The room above the teacher is in buying with hindsight, not in a better forecast.
+
+**Status.** `teacher/grid/choice.json` (attempt 3) names `forecast|mean|5|0.5`. The 3.2 freeze is prepared on it and
+waits for the director's schedule.
+
 ## Attempt 2 (T-hard extended; grid, swap and timing played)
 
 **Plain English.** The forecast planner (the teacher that plans production and buying on a forecast of consumer
