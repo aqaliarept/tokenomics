@@ -1056,3 +1056,36 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         without a counter and no reading rests on them; no mark on EXP-0119, 0147 and 0156.
       Where a record's rows tell declined bids from reordered claims the caveat says which; otherwise it says
       that they do not. Frozen records keep their readings; the caveat is added, nothing is recomputed.
+46. **The learned accept head lacks the one quantity its teacher decides on; stage 1's base is the default-accept
+    stack** (2026-12-07).
+    - **Finding** (EXP-0158 `attempt-5-accept`, ruling 38's check, and the per-bid diagnostic from the records):
+      - the check reads `does_not_hold`: with the turn heads' normaliser fitted (the audit's C1) the held-out
+        accept loss moves 1 to 2% (split 1.029 → 1.005, whole 0.521 → 0.515) against a line of 0.8 × arm A;
+        arm A reproduced attempt 5 exactly. That loss is summed over a decision's bids, so the line's 0.69
+        clause was stated against a sum and only the relative clause reads;
+      - per bid the head is accurate (93 to 96% on the loaded groups against 83% for the common label), not
+        overfitted (held-out close to training) and not held back by the slots (6 of 34,633 decisions pass 64);
+      - **the default turn's rule reproduces the label on 100.0% of bids in every group:** price order, a bid
+        accepted while it fits what the earlier accepted ones leave. The head's bid row carries whether the bid
+        fits the whole new-work budget alone and the budget's total, **not what the higher-priced bids leave**
+        (`train/m6_gnn.py:438` ff.); its rows meet in one soft-attention layer, which cannot form a
+        price-ordered prefix sum against a budget;
+      - the errors sit where that quantity decides: bids that fit alone and are declined because higher bids
+        took the room are 18.7 to 20.9% of bids on the loaded groups, and the head is wrong on 9.5% (T-hard,
+        training) to 20.2% (V `ws_loaded`) of them against 1.4 to 2.8% on every other bid. In closed loop the
+        4 to 6.5% of wrong bids cost 11 to 12% of units.
+    - **Rulings:**
+      - **no further fit of the accept head in stage 1.** The base stack of stage 1 is the default-accept
+        stack: producer and orderer heads learned, turns by the domain's default policies. At 12 it is level
+        with its teacher on units, deaths, working capacity and full orders (attempt 5). The record reads
+        "producer and orderer heads faithful at 12 under the default accept turn; the learned accept head not
+        faithful: its input lacks the capacity left after the higher-priced bids";
+      - **the learned accept head moves to stage 4** with two changes decided now: the bid row gains the
+        capacity left after the higher-priced bids (or their cumulative need), and the head learns a correction
+        on top of the default decision, so it is exact at initialisation;
+      - **the 42 transfer read** is for the default-accept stacks, under `accept_slots`; its allowance comes
+        from stage 4's share, the estimate to the director first;
+      - a DIAGNOSTICS entry: a learned head that lacks the quantity its teacher's rule is stated in is
+        accurate per item and wrong where the rule binds; the check is whether the rule alone reproduces the
+        label and whether the input carries the rule's quantity.
+    - **Stage 1** has billed 36.38 of 40.
