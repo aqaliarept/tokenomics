@@ -37,6 +37,10 @@ from .rb_teacher import (EPS_BUY, EPS_LATE, RECIPE_DEPTH, SOLVER, TRAIL, W_INVES
 
 INVEST = ("util", "path", "debt")  # ruling 48: `debt` = `util` without the sustainable-max row (T-hard, reported)
 INVEST_KINDS = ("restoration", "upgrade", "inventory_expansion")
+# rebuild ruling 50: the floored arms (EXP-0162 attempt 2): the restoration toggle is the plan's OR the present
+# teacher's restoration gate in the same state (`k5_rf5x`'s), so the teacher never restores less than today's
+FLOORED = {"utilg": "util", "pathg": "path"}
+WANTED_MAX = 0.5  # the plan places an investment planned above one half; (0, WANTED_MAX] = wanted, not placed
 LIFE_MAX = 200  # cycles of a capacity unit's life at most (degradation below 0.5% per cycle)
 
 
@@ -44,6 +48,7 @@ LIFE_MAX = 200  # cycles of a capacity unit's life at most (degradation below 0.
 class InvestPlan(Plan):
     invest_now: set[tuple[str, str]] = field(default_factory=set)  # (producer, kind) placed at t
     util: dict[str, float] = field(default_factory=dict)  # producer -> planned work at t over its capacity
+    invest_frac: dict[tuple[str, str], float] = field(default_factory=dict)  # (producer, kind) -> planned at t
 
 
 @dataclass
@@ -417,6 +422,8 @@ def build_plan_invest(system: Any, horizon: int | None = None, gate_orders: Sequ
                     d[(b, i, s)] = d.get((b, i, s), 0.0) + float(x[c])
             if invest is not None:  # stage B: the investments placed now (rounded: placed when planned above one half)
                 for (m, kind, a), cs in inv_cols.items():
+                    if a == t:  # ruling 50's report: the fraction planned now (placed above one half)
+                        plan.invest_frac[(m, kind)] = sum(float(x[c]) for c in cs)
                     if a == t and sum(float(x[c]) for c in cs) > 0.5:
                         plan.invest_now.add((m, kind))
                         spec = dict((k, sp) for k, sp, _r in _kinds(P[m]))[kind]
@@ -441,14 +448,19 @@ class InvestTeacher(Teacher):
     accept and input asks as the forecast teacher's. Budgets recorded at each cycle's first producer turn."""
 
     def __init__(self, invest: str = "util", rule: str = "mean", horizon: int | None = None, w_forecast: float = 0.5,
-                 gamma: float = 0.9) -> None:
+                 gamma: float = 0.9, floor: bool = False) -> None:
         if invest not in INVEST:
             raise ValueError(f"unknown stage B arm {invest!r}, {INVEST}")
+        if floor and invest == "debt":
+            raise ValueError("ruling 50 floors `util` and `path` only")
         super().__init__(mode="forecast", rule=rule, horizon=horizon, w_forecast=w_forecast, gamma=gamma)
         self.invest = invest
         self.util_hist: dict[int, dict[str, float]] = {}  # cycle -> producer -> the plan's utilisation
         self.placed = {k: 0 for k in INVEST_KINDS}  # investment orders the plan placed, per kind (reported)
         self.check_blocked = 0  # ruling 48: upgrades the action check refused (the plan's row should leave none)
+        self.floor = floor  # ruling 50: restoration = the plan's OR the present teacher's gate
+        self.restore_src = {"plan": 0, "gate": 0, "both": 0}  # restoration toggles on, by source (floored arms)
+        self.wanted = {k: 0 for k in INVEST_KINDS}  # investment orders planned at t in (0, 0.5]: wanted, not placed
 
     def reset(self) -> None:
         super().reset()
@@ -489,6 +501,9 @@ class InvestTeacher(Teacher):
             self.util_hist[t] = dict(self._plan.util)
             for _m, kind in self._plan.invest_now:
                 self.placed[kind] += 1
+            for (_m, kind), f in self._plan.invest_frac.items():
+                if 1e-7 < f <= WANTED_MAX:
+                    self.wanted[kind] += 1
             self._key = key
             self.solves.append({"cycle": self._plan.cycle, "status": self._plan.status, "seconds": self._plan.seconds,
                                 "variables": self._plan.variables, "rows": self._plan.rows})
@@ -507,5 +522,11 @@ class InvestTeacher(Teacher):
                     upgrades_held(pa, pa.upgrade.type) < 1:  # ruling 48's check on the action
                 on = False
                 self.check_blocked += 1
+            if kind == "restoration" and self.floor:  # ruling 50: never fewer restorations than the present teacher
+                gate = pa.restoration is not None and not pa.restoration_running and \
+                    float(self._gate_actions[pid][g + j]) > 0
+                if on or gate:
+                    self.restore_src["both" if on and gate else ("plan" if on else "gate")] += 1
+                on = on or gate
             act[g + j] = B if on else -B
         return act

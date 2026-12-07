@@ -232,3 +232,103 @@ def test_a_held_arm_with_an_upgrade_past_the_sustainable_max_makes_the_read_inva
     assert d["reading"] == "invalid" and d["invalid"] == ["w1|1 invest:util|mean|5|0.5: an upgrade completed past the "
                                                           "sustainable max"]
     assert d["worlds"]["w0|1"]["end"]["util"]["projected_over_R"] == pytest.approx(0.8)
+
+
+def test_ruling_50_the_floor_keeps_the_light_world_alive() -> None:
+    """Ruling 50 (DIAGNOSTICS 62): on `sparse_wide-12-calm-000` `invest:util` dies by t = 18 (EXP-0162, `p0_3` never
+    restored); with the restoration floor (`utilg`) the play stays alive at horizon 20, the gate restores where the plan
+    does not, and `p0_3` gets restored."""
+    pytest.importorskip("scipy")
+    if not _have_att4():
+        pytest.skip("EXP-0159 attempt 4's records are not present (git lfs pull)")
+    from tokenomics.env.producer_turns import default_fund_policy
+    from tokenomics.eval.runner import run_episode
+
+    world = "rb-t-sparse_wide-12-calm-000"
+    job = _job(world, "invest:utilg|mean|5|0.5", horizon=20)
+    env = gr._env_for(job)
+    t = ti.InvestTeacher(invest="util", rule="mean", horizon=5, w_forecast=0.5, gamma=gr.GAMMA, floor=True)
+    restored: list[int] = []
+    orig = t.producing
+
+    def producing(env_, agent):  # type: ignore[no-untyped-def]
+        act = orig(env_, agent)
+        if env_._role[agent][1] == "p0_3" and act[env_.spec_.num_inputs] > 0:
+            restored.append(env_.system.cycle_counter)
+        return act
+
+    run_episode(env, producing, t.ordering, seed=job["episode"], action_seed=None, fund_policy=default_fund_policy,
+                accept_policy=t.accept)
+    assert not env.episode_stats["dead"] and env.system.cycle_counter >= 20
+    assert t.restore_src["gate"] > 0 and restored
+    row = gr.play(job)  # the driver's arm name reaches the same teacher
+    assert not row["dead"] and row["restore_sources"]["gate"] > 0 and set(row["wanted_not_placed"]) == set(ti.INVEST_KINDS)
+
+
+def test_the_floor_is_for_util_and_path_only() -> None:
+    with pytest.raises(ValueError):
+        ti.InvestTeacher(invest="debt", floor=True)
+    assert ti.FLOORED == {"utilg": "util", "pathg": "path"}
+
+
+def _rows2(ch: str, fam_d: dict[str, list[float]], hard: int = 3, dead_util: tuple[str, ...] = (),
+           cap: int = 100, past: int = 0) -> tuple[list[dict], list[dict], dict]:
+    """Attempt 2's rows: `hard` T-hard worlds (family ws_loaded, d = +100 + i) and per rest family its d list."""
+    grid, rows, keep = [], [], []
+    tail = ch[9:]
+    worlds = [(f"h{i}", "ws_loaded", 100.0 + i) for i in range(hard)] + \
+        [(f"{f}{i}", f, d) for f, ds in fam_d.items() for i, d in enumerate(ds)]
+    for w, fam, d in worlds:
+        if w.startswith("h"):
+            keep.append(w)
+        p = {"world": w, "episode": 1, "arm": ch, "family": fam, "units": 1000.0, "dead": False, "r_end": 1.0,
+             "held": 1.0, "reported": {"cap_end": 100, "applied": {"restoration": 3}}}
+        grid.append(p)
+        rows.append(dict(p))
+        rows.append({"world": w, "episode": 1, "arm": f"invest:utilg|{tail}", "family": fam, "units": 1000.0 + d,
+                     "dead": w in dead_util, "reported": {"cap_end": cap, "applied": {"restoration": 4},
+                                                          "upgrades_past_sustainable_max": past},
+                     "restore_sources": {"plan": 1, "gate": 2, "both": 1},
+                     "wanted_not_placed": {"restoration": 1, "upgrade": 2, "inventory_expansion": 0}})
+    return rows, grid, {"chosen": ch, "kept_worlds": keep}
+
+
+def test_attempt_2_reads_all_four_clauses() -> None:
+    ch = "forecast|mean|5|0.5"
+    ok = {"sparse_wide": [-5.0, 5.0, 0.0], "ws_loaded": [1.0, -1.0, 2.0]}
+    doc = gr.invest2_read(*_rows2(ch, ok))
+    assert doc["reading"] == "ahead" and doc["neutral"] and not doc["problems"], doc["failing"]
+    assert doc["parts"]["rest:sparse_wide"]["restore_sources"] == {"plan": 3, "gate": 6, "both": 3}
+    assert doc["parts"]["hard:ws_loaded"]["wanted_not_placed"]["utilg"]["upgrade"] == 6
+    assert doc["parts"]["rest:ws_loaded"]["applied"] == {"utilg": {"restoration": 12}, "present": {"restoration": 9}}
+    assert doc["clauses"]["(a) T-hard d > 3 SE"] and doc["world_episodes_hard"] == 3
+    # (b) lower working capacity at the end
+    assert "(b) T-hard working capacity at the end not lower" in gr.invest2_read(*_rows2(ch, ok, cap=90))["failing"]
+    # (c) a death where the present teacher survives, on the rest of T
+    c = gr.invest2_read(*_rows2(ch, ok, dead_util=("sparse_wide1",)))
+    assert c["failing"] == ["(c) no death where the present teacher survives"] and c["killed"] == ["sparse_wide1|1"]
+    # (d) a rest family clearly behind
+    d = gr.invest2_read(*_rows2(ch, {"sparse_wide": [-400.0, -410.0, -405.0], "ws_loaded": [1.0, -1.0, 2.0]}))
+    assert d["failing"] == ["(d) rest:sparse_wide: d not below -3 SE"]
+    # (d) undefined with one world-episode
+    assert "(d) rest:sparse_wide: d not below -3 SE" in gr.invest2_read(*_rows2(ch, {"sparse_wide": [5.0]}))["failing"]
+    # invalid: an upgrade past the sustainable max
+    assert gr.invest2_read(*_rows2(ch, ok, past=1))["reading"] == "invalid"
+    # neutrality: a replayed present-teacher row differing from its grid row
+    rows, grid, docw = _rows2(ch, ok)
+    rows[0] = dict(rows[0], units=999.0)
+    assert not gr.invest2_read(rows, grid, docw)["neutral"]
+
+
+def test_attempt_2_jobs() -> None:
+    if not _have_att4():
+        pytest.skip("EXP-0159 attempt 4's records are not present (git lfs pull)")
+    js = gr.jobs_for("invest2", ATT4, None, 100, 0)
+    keep = set(gr.played_choice(ATT4)["kept_worlds"])
+    arms = {}
+    for j in js:
+        arms.setdefault(j["world"] in keep, set()).add(j["arm"].split("|")[0])
+        assert j["spend"]
+    assert arms[True] == {"forecast", "invest:utilg", "invest:pathg"} and arms[False] == {"forecast", "invest:utilg"}
+    assert len(js) == 3 * len([w for w in {j["world"] for j in js} if w in keep]) + \
+        2 * len([w for w in {j["world"] for j in js} if w not in keep])
