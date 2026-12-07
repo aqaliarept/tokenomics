@@ -954,3 +954,32 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       4. **The gate's single revision** no longer waits: the working-capacity statistic (ruling 35), `headroom`
          with the `k5_rf5x_nocap` members (ruling 37), the slot counts. The director writes it once 3.2 is
          launched.
+42. **A correction to ruling 41's evidence; the ceiling for investments is solved again with capacity kept; stage
+    B's answers** (2026-12-07).
+    - **Finding** (`notes/stage-b.md`, the same seven worlds, `C_all` on R's capped play): the ceiling reaches its
+      97.6 to 99.2% by upgrading and restoring almost every producer almost every cycle (about 1,100 upgrades of
+      1,200 producer-cycles against the gates' 93 to 214), ends with 4.7 to 10 times R's max capacity, and
+      leaves the raw and intermediate producers at **zero working capacity at the end** on all seven worlds
+      (R keeps 846 to 1,750). It pays no tokens for investments and capacity has no value to it after the
+      horizon. Every such play fails the working-capacity guard the user chose (ruling 35).
+    - **What is corrected.** Ruling 41 said the capacity today's rule can sustain is enough for nearly all
+      demand. `C_all` does not sustain capacity; it spends it. So its 98 to 99% neither shows that today's rule
+      is enough nor that sizes are worthless, and `C_all − C_buy` overstates the room in investments on two
+      counts (truncation at the horizon, free investments). The user's decision to park the sizing rule
+      stands (nothing is built) and the user is told that its evidence was weaker than stated.
+    - **The check that settles both questions** (local, minutes): `C_all` with one more row, the working
+      capacity of every producer at the episode's end at or above 0.95 of R's (the guard's own reference),
+      solved with one unit per kind per cycle and with the size bound lifted, on the seven worlds; beside
+      `C_buy`, R and the uncapped teacher. It gives the room in investments a stack that keeps its capacity
+      could reach, and what sizes add to it. Its numbers go to the user.
+    - **Stage B, the director's answers to the note's three questions:**
+      1. *The terminal value.* The path form, **times the producer's trailing utilisation** (the share of its
+         capacity worked over the window the forecast uses, at most 1). The plays work about 20% of capacity
+         (ruling 34's diagnosis), so a unit of idle capacity serves nothing and the plain path form would buy
+         capacity nobody uses. No weight is chosen on data. The plain path form is a second, reported arm on
+         T-hard only; a weight chosen on T (the note's (b)) only on the director's go.
+      2. *Later cycles' budget:* the trailing mean.
+      3. *R keeps `k5_rf5x`'s gates; only the teacher decides investments:* agreed.
+      The arm's read also reports, per world, upgrades and restorations applied beside R's, the share of the
+      producers' budgets spent on investments, and the working-capacity ratio. No code before the check above
+      is read: if the room with capacity kept is small, stage B is not built.
