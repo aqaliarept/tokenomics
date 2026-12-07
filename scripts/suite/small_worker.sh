@@ -30,7 +30,8 @@ while read -r f; do
   [ -n "$f" ] || continue
   oid=$(git show "$C:$f" | awk '/^oid sha256:/ {sub("sha256:", "", $2); print $2}')
   obj=$(git rev-parse --git-common-dir)/lfs/objects/${oid:0:2}/${oid:2:2}/$oid
-  if [ -n "$oid" ] && [ -f "$obj" ]; then cp "$obj" "$SP/pin/$f"; else echo "$f" >> "$SP/lfs_missing"; missing=$((missing+1)); fi
+  if [ -z "$oid" ]; then continue  # committed as an ordinary file (not a pointer): git archive already holds its content
+  elif [ -f "$obj" ]; then cp "$obj" "$SP/pin/$f"; else echo "$f" >> "$SP/lfs_missing"; missing=$((missing+1)); fi
 done < "$SP/lfs_needed"
 if [ $missing -gt 0 ]; then
   echo "[small_worker] REFUSED: $missing LFS input(s) have no object on this machine (no automatic pull):" >&2

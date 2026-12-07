@@ -140,6 +140,36 @@ investment kind); with the investment fix and the asks' lateness tie-break (6736
   calm-010 (−2.5%).
 - **Attempt 3 plays both pieces together** (67367ef1); its rows measure their sum, not each piece.
 
+**Planned against placed, and units clipped between them (the director, after the review).** A local read-only
+trace of `rb_teacher` (`forecast|mean|8|0.5` at 67367ef1, the code attempt 3 plays, plus the decode counter of
+3360a37f), one seed, horizon 100, on all 16 T-hard world-episodes: input units **planned** (the program's asks of each
+cycle), **placed** (the event record's `order_placed`), and the units clipped on the way, counted at the action's
+encode and decode (a read-only wrapper on `aec_env.decode_producing`): asks above `max_replenish` and units the decode's
+headroom rule cut. Raw producers buy nothing.
+
+| world | units | intermediate: planned = placed | final: planned = placed | clipped: over max_replenish / headroom |
+|---|---|---|---|---|
+| calm-010 | 15,309 | 15,986 = 15,986 | 15,594 = 15,594 | 0 / 0 |
+| shocked-258 | 17,442 | 19,479 = 19,479 | 17,846 = 17,846 | 0 / 0 |
+| calm-109 | 13,798 | 14,834 = 14,834 | 14,662 = 14,662 | 0 / 0 |
+| calm-009 | 4,783 | 5,306 = 5,306 | 5,467 = 5,467 | 0 / 0 |
+| calm-021 | 6,025 | 6,865 = 6,865 | 6,857 = 6,857 | 0 / 0 |
+| calm-028 | 2,638 | 3,018 = 3,018 | 3,079 = 3,079 | 0 / 0 |
+| calm-040 | 13,982 | 14,977 = 14,977 | 14,553 = 14,553 | 0 / 0 |
+| calm-044 | 7,882 | 8,863 = 8,863 | 9,137 = 9,137 | 0 / 0 |
+| calm-064 | 13,872 | 14,778 = 14,778 | 14,646 = 14,646 | 0 / 0 |
+| calm-069 | 6,897 | 7,837 = 7,837 | 8,040 = 8,040 | 0 / 0 |
+| calm-082 | 4,606 | 5,411 = 5,411 | 5,176 = 5,176 | 0 / 0 |
+| calm-098 | 2,960 | 3,417 = 3,417 | 3,323 = 3,323 | 0 / 0 |
+| shocked-275 | 12,640 | 13,261 = 13,261 | 13,563 = 13,563 | 0 / 0 |
+| shocked-298 | 4,539 | 5,050 = 5,050 | 5,306 = 5,306 | 0 / 0 |
+| shocked-300 | 3,475 | 4,018 = 4,018 | 4,102 = 4,102 | 0 / 0 |
+| shocked-307 | 6,052 | 6,771 = 6,771 | 6,917 = 6,917 | 0 / 0 |
+
+**Placed = planned on every world and level, and nothing is clipped at decode.** Planned − placed = clipped = 0
+everywhere, so nothing goes elsewhere. The 3.2 pre-registration may say "placed = planned" citing this table. Attempt
+3's funnel (launched at 548f3293, before the decode counter) carries planned and placed but not the clipped columns.
+
 **Seconds per episode** (ccx23, under load, horizon 100):
 - 12 producers (grid, 83 world-episodes each): chosen combination mean 9.1 s (max 22.2), H 8 about 12.5–13 s (max 43),
   the reference members about 2.8 s.
