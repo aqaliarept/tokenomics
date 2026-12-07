@@ -2981,3 +2981,9 @@ product 23, declarers `p1_2`, `p1_3`) unmakeable at t = 18. The present teacher 
   would be a choice and would park light-world producers below R's run-down guard) and no utilisation floor. A pinned
   reading of a planner that decides investments counts deaths on **every** world-episode it plays, not on the deciding
   subset only (EXP-0162's `invest_read` checked T-hard only).
+- **If attempt 2's rows show the dropped fractions cost units** (clause (d) failing on a family, or `invest:util`'s
+  T-hard edge shrinking): the fix to propose is **carried rounding** (the director, 2026-12-07): per producer and kind
+  the wanted fraction accumulates over cycles, an order is placed when the sum passes 1 and the sum then drops by 1 (a
+  0.377 want places about once in three cycles); never a lower placement threshold. Built only after those rows.
+  §3b's consumer-only need stays as recorded: under the gate's floor it no longer decides survival, and attempt 2's
+  per-family tables show any cost in units.
