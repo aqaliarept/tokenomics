@@ -1,4 +1,72 @@
-# EXP-0158: stage 1 imitation (rebuild-learned-stack 1.3) — attempts 1–3 stopped at the size step; attempt 4: fit diverged; attempt 5: a healthy fit, not faithful at 12 (the learned accept head; its input normaliser never fitted)
+# EXP-0158: stage 1 imitation (rebuild-learned-stack 1.3) — attempts 1–3 stopped at the size step; attempt 4: fit diverged; attempt 5: a healthy fit, not faithful at 12 (the learned accept head lacks the cumulative need its teacher decides on; the stage-1 base is the default-accept stack)
+
+## Attempt 5's accept check (rulings 38, 46): `does_not_hold`; the accept head lacks the quantity its teacher decides on
+
+**Plain English.** The stage-1 student's learned accept head (which bids a producer takes) cost 11–12% of units at 12
+producers, while the same students on the default accept turn were level with their teachers. Ruling 38 asked whether
+the head's unfitted input normaliser (the audit's C1) was the cause: it refit the turn heads alone on attempt 5's
+records, as run (arm A) and with every normaliser fitted (arm B). **The normaliser is not the cause**: fitting it moves
+the held-out accept loss by 1–2%. A per-bid diagnostic then found the cause. The teacher's accept label is a simple
+rule: take the bids in price order, each while it still fits the capacity the earlier accepted ones leave. That rule
+reproduces the label on every bid, but the head's input describes each bid alone (its own need, whether it fits the
+whole budget alone), never the need of the higher-priced bids before it. The head is right on 93–96% of bids on loaded
+worlds, and its mistakes sit on exactly the bids that fit alone but lose to the bids ahead of them (13–31% wrong there,
+against 1–3% elsewhere); those bids are 12–16% of all bids on loaded worlds and almost none on sparse ones. More fitting
+cannot find a quantity the input does not carry. **The stage-1 base stack is the default-accept stack** (producer and
+orderer heads learned, turns by the domain's default policies); the learned accept head moves to stage 4 with this
+finding (ruling 46).
+
+- **Run:** ccx23 179424236 at 5e028f70 (`rb_prereg_accept_check_v1` `1ac7c559`), after two launches stopped at
+  `worker_check` (DIAGNOSTICS 55 and 57: 0.403 and 0.424 vCPU-h); estimate 4.439 vCPU-h, stop 6.658; worker life
+  **6.483** (stage 1 billed 36.382 of 40). `job.exit` 4 `line_does_not_hold`; the 42 mode never started (the
+  run ended at the line; ruling 44 had cut it in any case). Rows: `artifacts/attempt-5-accept/check/` (`line.json`,
+  `fits.json` with the curves, the four models).
+- **The line** (pinned): B's held-out accept loss below 0.69 (split) **and** at most 0.8 × A (both stacks).
+
+| stack | A (as run) | B (normalisers fitted) | B / A | harness: A against attempt 5 |
+|---|---|---|---|---|
+| split | 1.029 | 1.005 | 0.977 | 1.029 / 1.074, exact, within 10% |
+| whole | 0.521 | 0.515 | 0.987 | 0.521 / 0.533, exact, within 10% |
+
+  The reading stands on the relative clause. **The 0.69 clause was stated against a per-decision sum:** the accept
+  loss is summed over a decision's bids and divided by the number of decisions (`rb_imitation.losses`), so it scales
+  with list length (2.5 bids per decision on `sparse_wide`, 13–15 on loaded worlds) and 0.69 (ln 2 per bid) does not
+  apply to it. In `fits.json`'s `group_curve`, `t_hard` / `t_rest` are training-sample losses, only the `v_*` groups
+  held out.
+- **Per bid** (the superviser's diagnostic, arm A's models on the check's groups, offline;
+  `openspec/changes/rebuild-learned-stack/notes/1.3-scripts/accept_perbid.py`, about 45 s and 0.3 GB per stack on the
+  research VM):
+
+| stack / group | per-bid BCE | a constant's | accuracy | majority's | declined labels | bids / decision | decisions past the slots |
+|---|---|---|---|---|---|---|---|
+| split, T-hard (train) | 0.084 | 0.456 | 96.3% | 83.0% | 17.0% | 14.9 | 6 of 34,633 |
+| split, T-rest (train) | 0.045 | 0.262 | 98.0% | 92.7% | 7.3% | 6.2 | 0 |
+| split, V `ws_loaded` (held out) | 0.114 | 0.433 | 95.3% | 84.4% | 15.6% | 12.9 | 0 |
+| split, V `sparse_wide` (held out) | 0.002 | 0.009 | 99.9% | 99.9% | 0.1% | 2.5 | 0 |
+| whole, T-hard (train) | 0.141 | 0.455 | 93.5% | 83.1% | 16.9% | 5.4 | 0 |
+| whole, V `ws_loaded` (held out) | 0.145 | 0.435 | 93.5% | 84.3% | 15.7% | 5.1 | 0 |
+
+  Not the slots (6 decisions past them in all), not overfitting (train ≈ held-out per bid), not underfitting to a
+  constant (about 4× below its BCE).
+- **The rule and the head's input** (ruling 46): the label is `ProducingAgent.default_turn_decision`
+  (`domain/producing_agent.py:523-539`): bids in price order, each accepted while it fits what the earlier accepted
+  ones leave. Replayed from each decision's bid rows (one capacity type per producer; the row's log1p need and budget
+  inverted), **it reproduces the label on 100.0% of bids in every group, both stacks.** The head's bid row
+  (`train/m6_gnn.py:438`, `accept_features`) carries the bid's own need, a "fits alone" flag against the whole new-work
+  budget and the budget's total, never the need of the higher-priced bids; rows meet only in one soft attention layer
+  (`TurnHeads.accept_out`, `m6_gnn.py:694-699`), which cannot form a price-ordered prefix sum exactly.
+
+| stack / group | "fits alone" reproduces the label | bids decided by the prefix (fit alone, declined) | head wrong on those | head wrong on the rest |
+|---|---|---|---|---|
+| split, T-hard (train) | 84.1% | 16.0% | 12.6% | 2.0% |
+| split, V `ws_loaded` | 85.6% | 14.4% | 18.9% | 2.3% |
+| split, V `sparse_wide` | 99.9% | 0.1% | 61% (31 bids) | 0.02% |
+| whole, T-hard (train) | 86.2% | 13.8% | 28.1% | 3.1% |
+| whole, V `ws_loaded` | 87.6% | 12.4% | 31.1% | 3.0% |
+
+- **Next (ruling 46):** no further fit of the accept head in stage 1; the stage-1 base is the default-accept stack; the
+  learned accept head goes to stage 4, where its form is decided with this finding (the cumulative need of the
+  higher-priced bids, or the budget they leave, as an input).
 
 ## Attempt 5 (rulings 33–36): a healthy fit, `not_faithful` at 12; the gap is the learned accept head
 
