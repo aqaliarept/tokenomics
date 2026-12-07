@@ -41,8 +41,43 @@ forecast is still not the limit.
 - **The audit's cells** (reported, never deciding): the capped member's hidden cost cap lies below its headroom on
   86,465 of 132,800 producer-cycles (65%) but binds 0 times; the headroom rule cut 0 units; the largest bid list 64,
   `turn_beyond_k` 4 in all; small producers (max ≤ 10 at reset) 1.65 per world-episode, making 9.4% of the units.
-- **Status:** the 3.2 read (`rb_teacher_read`, under `headroom`, R over capped and uncapped members) is not yet frozen;
-  the director schedules it after reading this attempt.
+- **By regime, the chosen setting over R** (rebuild ruling 39, the director's numbers from the rows): calm **1.057**
+  (7 of 11 worlds at or above the calm margin 1.05), shocked **1.059** (0 of 5 at or above the shocked margin 1.10).
+- **What the cap was worth where it bound** (R, capped → uncapped): calm-010 15,841 → 24,550; shocked-258 17,290 →
+  23,725; calm-109 13,371 → 16,375; calm-040 12,151 → 15,032. On T's 43 easy `ws_loaded` worlds the uncapped member is
+  0.9% below the capped one.
+- **Working capacity at the end over R's member** (the gate's run-down reading, ruling 35): capped mean **0.952**, 8 of
+  16 worlds below 0.95. **This sits at the line of the user's guard.** The teacher fires fewer upgrades than the
+  uncapped member on most loaded worlds and holds about 0.4 of its stock.
+- **Producers at the old sustainable max (A1, for the user's questions):** per world-episode, how many of the 12
+  producers end with their restoration type's max capacity ≥ 0.9 × (100 × `restores` / degradation %)
+  (`LimitProbe.near_sustainable_max`, from the grid's rows):
+
+| T-hard world | teacher `mean,5,0.5` | `k5_rf5x` × ms | `k5_rf5x_nocap` × ms | `k5_rf5x` × MWWk | `k5_rf5x_nocap` × MWWk |
+|---|---|---|---|---|---|
+| calm-009 | 2 | 2 | 3 | 3 | 6 |
+| calm-010 | 3 | 2 | 2 | 2 | 5 |
+| calm-021 | 8 | 8 | 8 | 8 | 11 |
+| calm-028 | 0 | 0 | 0 | 0 | 3 |
+| calm-040 | 4 | 0 | 5 | 1 | 6 |
+| calm-044 | 6 | 8 | 8 | 6 | 9 |
+| calm-064 | 0 | 0 | 0 | 0 | 0 |
+| calm-069 | 6 | 5 | 7 | 6 | 10 |
+| calm-082 | 4 | 4 | 4 | 4 | 8 |
+| calm-098 | 0 | 1 | 2 | 1 | 5 |
+| calm-109 | 3 | 0 | 1 | 0 | 1 |
+| shocked-258 | 4 | 4 | 6 | 4 | 10 |
+| shocked-275 | 5 | 3 | 5 | 4 | 7 |
+| shocked-298 | 1 | 1 | 1 | 1 | 4 |
+| shocked-300 | 6 | 4 | 6 | 5 | 8 |
+| shocked-307 | 4 | 5 | 6 | 5 | 10 |
+| T-hard mean | 3.50 | 2.94 | 4.00 | 3.12 | 6.44 |
+| all 83 T world-episodes, mean | 0.82 | 0.76 | 1.00 | 0.80 | 1.73 |
+
+  (ms = makeable_split.) A producer cannot hold a max above 100 × `restores` / rate with one fixed-size restoration a
+  cycle; the user then made an investment's size the producer's choice (rebuild ruling 40, `add-sized-investments`).
+- **Status:** the 3.2 read is held (rebuild ruling 40 withdrew ruling 39's freeze): it waits for `add-sized-investments`
+  and EXP-0159's grid replayed under the sizing rule.
 
 ## Attempt 3 (the planner after rulings 29–31: grid, swap, funnel and ceiling played again)
 
