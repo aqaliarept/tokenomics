@@ -1252,3 +1252,44 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       both, upgrades and expansions against the present teacher's, working capacity at the end. If (d) fails on
       a light family that table says which kind is missing, and it is diagnosed before anything else is taken
       from the gates. A promoted arm gets its own read on V (ruling 41).
+
+51. **The teacher read (EXP-0160): `teacher_level`, licensed by the secondary rule; stage 3b's teacher is chosen
+    after EXP-0162 attempt 2, and its code starts now** (2026-12-07).
+    - **Read from the rows by the director** (310 of 310 rows, recompute MATCH, neutrality against EXP-0156 on 83
+      rows, the twin equal; a first worker hit its time stop with every 12-producer job done, the 34 missing
+      42-producer jobs were resumed on the same out-dir, pins unchanged; the stop came from pricing a class by
+      one timing world-episode):
+      - **12 producers, calm (V, 16 worlds):** `rb_teacher` − R = +387 units, 3 SE 269, ahead on 15 of 16:
+        `teacher_ahead`. Per world the ratio to R is 1.049 in the mean (median 1.051, 0.997 to 1.077); 8 of 16
+        worlds at 1.05 or above;
+      - **12 producers, shocked (the panel, 4 worlds × 3 episodes):** +670, 3 SE 833: `teacher_level`; ahead on
+        4 of 4 worlds and 11 of 12 world-episodes, deaths not worse, so ruling 26's secondary rule holds and is
+        the licence. Per world 1.070 in the mean (median 1.054, 1.001 to 1.170); 1 of 4 at 1.10 or above;
+      - **working capacity at the end against R's member** (ruling 35's statistic, line 0.95): calm 0.975 (4 of
+        16 worlds under the line); shocked 0.952 with the world's mean ratio capped, **0.942 with each
+        world-episode capped first, the gate's order** (3 of 4 worlds under);
+      - **share of the ceiling's room:** median 0.86 / 0.73 of `C_buy`'s and 0.49 / 0.47 of `C_all`'s (calm /
+        shocked). `rb_teacher_future` is level with it; `rb_teacher_visible` and `rb_teacher_kbuy` are far short
+        (−2,800 to −6,600 units, `kbuy` with deaths);
+      - **42 producers, reported** (teacher arms under `accept_slots` 1,024 / 128 / 96, no list past them, the
+        longest 75; R on the plain env): ahead on units (calm +1,433 on 4 worlds, per world 1.09; V shocked
+        +4,586 on 2 worlds, 1.22; the panel's one world 1.10) **with working capacity at the end 0.89 and 0.83
+        of R's**: at 42 the teacher takes units while it runs capacity down;
+      - the panel's ratio to the gate's hindsight baseline (1.03 to 1.45) is against the frozen v3 screen,
+        played under the per-ask cap; ruling 39 superseded that baseline, so the ratio to R is the one read.
+    - **Ruling on stage 3b (ruling 26: a licence is not a promise of budget).** Licensed; not launched yet.
+      Against R the present teacher is at about 1.05 in both regimes where the gate asks 1.05 and 1.10 against
+      a wider roster, it holds about half of the ceiling's room, and its working capacity is at the guard's
+      line on the shocked panel and under it at 42; a student sits at or below its teacher. Stage B's arm added
+      4.8% on T-hard with working capacity 1.71 × (ruling 50). DAgger's compute is spent once, so **its teacher
+      is chosen after EXP-0162 attempt 2**: the stage-B teacher if it reads `ahead` under ruling 50's clauses
+      (after its own read on V, ruling 41), else the present teacher.
+    - **DAgger's code starts now, whichever teacher labels** (task 3.3): (a) the accept turn for bids off the
+      plan (planned bids first, then the default auction's order on the capacity left), a module beside the
+      pinned `rb_teacher.py` with a drift guard, shown neutral on EXP-0160's rows; (b) the base stack is stage
+      1's default-accept stack, the learned accept head stays out of 3b (ruling 46); (c) the audit's C2 and C3
+      before any fit, each as a note to the director first; (d) the driver and its pre-registration, the sizing
+      estimate to the director before the freeze, with the cost of the v6 student (ruling 24) entering at 3b or
+      after.
+    - **To the user:** the read is reported now; the gate's margins (1.05 / 1.10) are put to them once, with
+      the stage-B teacher's numbers on V and the gate revision's new baseline, not twice.
