@@ -1326,3 +1326,43 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       topology counts as log1p plus a share of producers are part of `v6`, not a version of their own; new
       columns start at zero weight (ruling 24), the replaced count columns' weights are dropped and named. The
       note of (d) gives the cost; it does not reopen the choice.
+
+53. **EXP-0162 attempt 2 reads `ahead`; the stage-B teacher gets its read on V, and that read decides who labels
+    DAgger** (2026-12-07).
+    - **Read from the rows by the director** (182 rows, recompute MATCH, every replay of the present teacher
+      equal; 0.864 vCPU-h), ruling 50's four clauses for `invest:utilg` (the plan's investments with the
+      restoration floor from the gate) against the present teacher:
+      - (a) T-hard: +417 units per world-episode, SE 108, line 324; ahead on 16 of 16 (the least +114); 1.048
+        as the mean of ratios;
+      - (b) T-hard working capacity at the end 1.66 × (the least 1.44); projected 20 cycles past the end 1.29 ×
+        (the least 1.08); no upgrade past the sustainable max anywhere;
+      - (c) no death on any of T's 83 world-episodes;
+      - (d) the rest of T: `sparse_wide` −0.5 units (SE 0.4, line −1.1), `ws_loaded` +25 (SE 9).
+      Against R on T-hard the arm is at 1.108 per world (the present teacher 1.057): 15 of 16 worlds at 1.05 or
+      above, 9 of 16 at 1.10 or above. On `sparse_wide` the gate places 3,804 of 4,372 restorations: the floor
+      is what keeps the light worlds alive. `invest:pathg` is level with it on T-hard (+471, 16 of 16). The arm
+      makes far fewer inventory expansions than the gates (1,067 against 34,107 on the loaded rest of T).
+    - **Carried rounding is not built** (the note to the superviser after ruling 50): 5,448 upgrades and 15,426
+      restorations were wanted at a fraction and not placed on the loaded rest of T, clause (d) holds and the
+      T-hard edge is kept. It stays recorded in DIAGNOSTICS 62 as the next thing to try if a later read is short.
+    - **Ruling: the stage-B teacher's read on V** (ruling 41), on 3.2's frame and frozen before any play:
+      - worlds, rules, slots and R as EXP-0160 (V at 12 and the shocked panel decide; 42 reported under
+        `accept_slots`; R's members replayed with the capacity probe);
+      - arms: `invest:utilg` only. The present teacher's rows are EXP-0160's, by hash; at 12 it is replayed for
+        neutrality and for the probe's new fields, at 42 its recorded rows are used;
+      - **read 1, against R:** 3.2's labels per 12-producer cell and its secondary rule for the panel;
+      - **read 2, against the present teacher**, paired per world in each 12-producer cell: `ahead` / `level` /
+        `behind` by 3 SE over worlds, with working capacity at the end beside it;
+      - **the death clause:** no death on any V world-episode, 12 or 42, that R's member or the present teacher
+        survives;
+      - **who labels DAgger, pinned:** the stage-B teacher when read 1 licenses it (as 3.2's rule), read 2 is
+        not `behind` in either cell, its working capacity at the end is not lower than the present teacher's
+        in either cell, and the death clause holds. Otherwise the present teacher labels, and the failing
+        clause is named;
+      - reported: worlds at 1.05 / 1.10 or above against R, the share of `C_buy`'s and `C_all`'s room, working
+        capacity against R's member in the gate's order (each world-episode capped first), the projection 20
+        cycles past the end, restorations by source, orders wanted at a fraction and not placed, the
+        investment share of the budget, full orders and worst fill, and the 42 cells;
+      - sized under DIAGNOSTICS 61's rule (a class priced from at least three timed world-episodes); stage 3;
+        the estimate to the director only above 5 vCPU-h.
+    - **Stage 3** has billed 22.450 of 45.
