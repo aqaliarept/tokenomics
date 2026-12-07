@@ -146,10 +146,14 @@ The rule's adoption is the user's decision already; the read does not gate it. A
 
 ### D12. The accept turn's slot counts
 
-A setting of the world set (`turn_slots`: bids, reservations, pending claims), unset = 64 / 48 / 48. New world
-sets raise it; the implementer's note (task 1.2) proposes the counts from the largest lists seen (64 at 12
-producers under `headroom`; a measured figure at 42 from a timing play) with a margin, and says what the change
-does to the accept action's shape and to a learned accept head. The count past the slots and the largest list are
+A setting of the world set (`accept_slots`: bids, reservations, pending claims), unset = 64 / 48 / 48 and out of
+every digest. Set, the counts live on the env's spec and are read by the accept turn's decode, encode, spaces and
+counter; the accept action is 2 × bids + reservations + pending wide, and a decision made under smaller slots
+means the same whenever its lists fit. The learned turn heads are set-based (one row per bid or claim, no slot
+count in the network), so checkpoints load and play unchanged; `m6_fork_audit` (pinned) stays on today's
+constants. **The counts (director, 2026-12-07):** per kind, twice the largest list seen over a timing play of the
+reference and the teacher at 12 and at 42 producers under `headroom` (task 1.2), rounded up to a power of two,
+never below 128 / 96 / 96, pinned in the ADR note. The count past the slots and the largest list are
 in every row. The default accept policy stays exact for every list that fits.
 
 ### D13. Records
@@ -188,6 +192,7 @@ Rollback: the settings stay unset; nothing else changes.
 
 ## Open Questions
 
-- The exact counts of `turn_slots` and the exact form of the size components come from task 1.2's note and need
-  the director's approval before code; they do not change the specs or the task list.
+- The exact form of the size components comes from task 1.2's note and needs the director's approval before
+  code; the slot counts follow D12's rule from that note's timing play. Neither changes the specs or the task
+  list.
 - Whether stage B of the teacher is worth building is decided after the T read and the grid's replay.
