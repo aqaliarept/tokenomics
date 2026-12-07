@@ -24,7 +24,9 @@ bash "$ROOT"/scripts/suite/worker/check_target.sh "$SP/out"  # the watchdog targ
 mkdir -p "$SP/pin" "$SP/scripts" "$SP/out"
 cd "$ROOT"
 OMP_NUM_THREADS=1 ./.venv/bin/python scripts/suite/suite.py lfs-inputs --of "$MODE" > "$SP/lfs_needed"
-git archive "$C" | tar -x -C "$SP/pin"
+# LFS smudge off: git archive runs the smudge filter, which would write every LFS object this machine holds into the pin
+# (5.6 GB of 23 GB before it was stopped, 2026-12-07); the pin holds pointers, the loop below copies only the inputs'.
+git -c filter.lfs.smudge= -c filter.lfs.process= -c filter.lfs.required=false archive "$C" | tar -x -C "$SP/pin"
 missing=0
 while read -r f; do
   [ -n "$f" ] || continue
