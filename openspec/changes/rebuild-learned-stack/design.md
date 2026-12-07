@@ -1366,3 +1366,35 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       - sized under DIAGNOSTICS 61's rule (a class priced from at least three timed world-episodes); stage 3;
         the estimate to the director only above 5 vCPU-h.
     - **Stage 3** has billed 22.450 of 45.
+
+54. **DAgger's plan (3b): two rounds pinned, a third by a pinned rule, fits on a pinned sample** (2026-12-07; the
+    note `notes/3.3d.md`, nothing frozen yet).
+    - **The cost facts:** a rollout with the stage-B teacher labelling takes 39.8 s per world-episode (the present
+      teacher 12.8 s); a fit is about 8 × 10⁻⁴ s per decision and epoch on one thread while three cores idle.
+      Three rounds on all records cost about 38 vCPU-h, three on a 600 k sample about 18, two on that sample
+      about 14; stage 3 has about 17 left after EXP-0163.
+    - **Rulings:**
+      - **round 0:** stage 1's 107 training worlds at 12, one episode each, two drivers (the base stack with its
+        old head; the teacher). **The teacher-driven records are training data** (DAgger's first iterate, and
+        stage 1 imitated another teacher). The normaliser as ruling 52;
+      - **rounds 1 and 2 pinned,** β 0.5 then 0, the previous student driving, records aggregated;
+      - **a third round (β 0) by a rule pinned before the run,** not by a look: with c_r = (student of round r −
+        base stack) / (teacher − base stack) on V at 12, pooled units, it is played when c_2 < 0.9 and
+        c_2 − c_1 ≥ 0.1 (not there yet, still closing). If the teacher is not ahead of the base stack by 3 SE the
+        closure is undefined and no third round is played. It is charged to the reserve, up to 5 vCPU-h. No
+        other continuation;
+      - **the fit's sample:** 600 k decisions per fit, drawn by the fixed stride from the aggregate, with the
+        count per record kind pinned; producer records are not thinned while the aggregate holds fewer than 300
+        k of them (the replenish head is new and the producer's decisions are where the teacher's edge is);
+      - **epochs:** 4, then 2 more at a time while the held-out loss fell by more than 1% over the last epoch, at
+        most 8; the held-out curve, the clip share per column and the upper-edge predictions in every fit's
+        record. A fit that stops at 8 still falling is named;
+      - **before the freeze, two measurements:** a fit timed with torch threads = the worker's vCPU, and the
+        cost again with the labeller EXP-0163 names. The stop is sized from them for the 8-epoch case. If the
+        sized total passes stage 3's room, the superviser brings it; otherwise freeze and launch;
+      - **the reading** stays the design's: `rb_dagger` is `better` when the last round's student is above the
+        base stack by 3 SE at 12 with no guard worse; the closure, the 42 transfer cells under `accept_slots`
+        and the per-round monitors are reported.
+    - **`v6`:** as ruled, at 3b, no extra run. Corrected from the note: no count column is dropped (the three
+      counts were already log1p'd in `v5`; their saturation at 42 was the scale, which C2 fixes); `v6` adds a
+      share column beside each.
