@@ -1,4 +1,52 @@
-# EXP-0158: stage 1 imitation (rebuild-learned-stack 1.3) — attempts 1–3 stopped at the size step; attempt 4: fit diverged / stack non-functional; not an imitation reading
+# EXP-0158: stage 1 imitation (rebuild-learned-stack 1.3) — attempts 1–3 stopped at the size step; attempt 4: fit diverged; attempt 5: a healthy fit, not faithful at 12 (the learned accept head; its input normaliser never fitted)
+
+## Attempt 5 (rulings 33–36): a healthy fit, `not_faithful` at 12; the gap is the learned accept head
+
+**Plain English.** Attempt 5 trained the two students again with ruling 33's safeguards (the orderer's offset penalty,
+a decaying learning rate, a checkpoint per epoch with the played one chosen on held-out losses, a divergence stop) and
+with the 11 T-hard extension worlds in the training set, then played them on V's 24 worlds at 12 producers beside their
+teachers. **The training is now healthy**: no divergence stop fired, the orderer's common logit offset fell steadily,
+and every head but one improved on held-out data. **Neither student is faithful at 12**: both deliver 11–12% fewer
+units than their teacher, with a lower share of orders delivered in full (and, for the whole stack, more deaths). But
+the same students played with the **default accept turn** (the auction's own accept and order) instead of their learned
+accept head are **level with their teachers**. So the producer and orderer heads copy the teacher faithfully; the loss
+sits in the learned accept head, the one head whose held-out loss does not fall. That head reads its inputs through its
+own normaliser, which the fit never fitted (the director's implicit-limits audit, C1): it stayed the identity with a
+clip at 5, and on V's held-out decisions 55% of bid rows had a clipped input, chiefly the producer's remaining capacity
+budget (clipped on 41–51% of bid rows) and the bid's tokens (6–21%). The fix (the normaliser fitted, 9ec7c4f7) came
+after this run. Ruling 38's check refits the turn heads alone, with and without the fix, on these records.
+
+- **Run:** timing on a ccx23 (0.562 vCPU-h; the size step refused at the first allowance, ruling 36 raised stage 1 to
+  40), the run part on ccx23 179370529 at run commit e9e310cc, pre-registration `8e15240a…`, the timing reused (same pin,
+  type, CPU model; the imitation code unchanged since 80c85575); estimate 9.361 vCPU-h, stop 14.041, worker life 9.487
+  (stage 1 billed 28.256 of 40). Run rc 0, recompute MATCH. The 42 mode did not start (job.exit 15): no stack reads
+  faithful at 12.
+- **Reading at 12** (24 V worlds, both replicates; the stack against its own teacher, EXP-0137's rule, 3 SE):
+
+| arm | units vs teacher | full-order share | guards worse |
+|---|---|---|---|
+| `rb_imit_split` | −524 (SE 168, −11.4%), loses | −0.086, loses | full-order share |
+| `rb_imit_split_def` (default accept turn) | −11 (SE 18), level | +0.000, level | none |
+| `rb_imit_whole` | −502 (SE 173, −11.8%), level by the 3 SE rule | −0.052, loses | deaths, full-order share |
+| `rb_imit_whole_def` | −1 (SE 10), level | −0.001, level | none |
+
+- **The fit (ruling 33's safeguards, `fit.json`):** played epochs 12 (split) and 14 (whole); no divergence stop. The
+  median |slot mean logit| fell 0.67 → 0.21 (split) and 0.067 → 0.003 (whole); the largest logit stayed about flat
+  (81 → 86, 10 → 15; reported only).
+- **Curves** (train / held-out, epoch 1 → 20; T-hard against the rest of T):
+  - **split, accept:** train 0.80 → 0.45; held-out 1.12 → 1.14 (flat from epoch 9); T-hard 2.01 → 1.19 against the
+    rest 0.40 → 0.27.
+  - **whole, accept:** train 0.40 → 0.32; held-out 0.54 → 0.54 (flat from epoch 2).
+  - **gates, inputs, priority** fall on held-out (split gates 0.113 → 0.046, inputs 0.009 → 0.004); the orderer's
+    held-out loss is about flat (split 0.85 → 0.84, whole 1.40).
+  - **Fidelity:** input MAE where the teacher's fraction moved 0.040 / 0.027 (split / whole); orderer top-1 0.82 / 0.94.
+- **C1 confirmed on the checkpoints** (attempts 4 and 5, both stacks): the turn heads' normaliser has centre 0 and scale
+  1 on every fund, bid and claim column, clip 5, no log1p. On V's held-out records (local, read-only): bid rows with a
+  clipped cell 55.5% (split) / 55.3% (whole); column 7 (remaining capacity budget for new work, log1p) clipped on 51% /
+  41% of bid rows, column 8 (tokens, log1p) on 6% / 21%, column 0 (price) 1.0% / 2.5%; claim rows 0.1% / 0.3%.
+- **Not shown here:** that fitting the normaliser closes the gap. Ruling 38's accept-head check decides it.
+- **Records:** attempt 5's records (7.6 GB) and V's held-out records (2.0 GB) are kept on the research VM
+  (`artifacts/attempt-5/run/imit/local/`, untracked) for ruling 38.
 
 ## Attempt 4 (rulings 25, 27, 28): fit diverged / stack non-functional; not an imitation reading
 
