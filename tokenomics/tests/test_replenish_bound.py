@@ -5,6 +5,7 @@ watched, no decoded command ever exceeds the headroom, and the `random` producer
 from __future__ import annotations
 
 import dataclasses
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -151,3 +152,23 @@ def test_capped_member_rows_unchanged_under_headroom_and_the_uncapped_member_ask
             else:
                 env.step(ORDERING_BASELINES["even_split"](env, agent) if role == "order" else None)
     assert above > 0 and through > 0
+
+
+def test_the_unset_setting_leaves_every_digest_and_the_registry_replay_unchanged() -> None:
+    """The director, 2026-12-07: with the setting unset `config_digest` is today's (the registry's replay check reads
+    it), and the packaged registries still load (their recorded config sha256 replay); set, the digest moves."""
+    from tokenomics.eval import registry as reg
+    from tokenomics.eval.routing_audit import config_digest
+
+    cfg = _config()
+    assert config_digest(cfg) == config_digest(dataclasses.replace(cfg, replenish_bound=None))
+    assert config_digest(dataclasses.replace(cfg, replenish_bound="headroom")) != config_digest(cfg)
+    loaded = 0
+    for name in ("REGISTRY_V2", "REGISTRY_V3"):
+        path = getattr(reg, name, None)
+        if path is None or not Path(path).exists() or Path(path).read_bytes()[:40].startswith(b"version https://git-lfs"):
+            continue
+        reg.load_registry(path)  # runs `check_replay`: every recorded config sha256 replays
+        loaded += 1
+    if not loaded:
+        pytest.skip("no packaged registry content here (git lfs pull)")

@@ -711,3 +711,27 @@ def test_a_sharpening_orderer_does_not_stop_and_an_offset_drift_does() -> None:
     drift = [epoch(o, 0.5) for o in (1.0, 4.0, 12.0)]
     d = im.diverged(curve, [o for o, _ in drift])
     assert d is not None and d["slot_offset"] and d["heads"] == [] and d["epoch"] == 3
+
+
+def test_every_feature_norm_in_the_stack_is_fitted() -> None:
+    """The director's audit C1 (2026-12-07): the turn heads carry their own `FeatureNorm`, which the fit left at the
+    identity (centre 0, scale 1, clip 5). After `fit_store` every normaliser block that has rows in the records is
+    fitted, the turn heads' included."""
+    from tokenomics.train import rb_imitation as im
+    from tokenomics.train import rb_worlds as rw
+    from tokenomics.train.m6_gnn import FeatureNorm
+
+    e = next(x for x in rw.train_list() if x.size == 12)
+    st = im.MemoryStore(im.record_job(im.jobs([e], [], 12)["record"][0]))
+    pm, om, _ = im.fit_store(st, epochs=1, batch=16)
+    norms = [(n, m) for net in (pm, om) for n, m in net.named_modules() if isinstance(m, FeatureNorm)]
+    assert any(n.startswith("turn") for n, _ in norms)
+    acc = st.get("accept", range(st.count("accept")))
+    for name, m in norms:
+        for k in m.blocks:
+            identity = bool((getattr(m, f"c_{k}") == 0).all()) and bool((getattr(m, f"s_{k}") == 1).all())
+            if name.startswith("turn"):
+                has_rows = any(t.get(k) is not None and t[k].shape[0] for _, t, _ in acc)
+            else:
+                has_rows = True
+            assert not (has_rows and identity), f"{name}.{k} is not fitted"

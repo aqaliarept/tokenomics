@@ -224,6 +224,125 @@ class CapacityProbe:
                                              "never": len(self.placed) - len(d)}}
 
 
+class LimitProbe:
+    """The director's audit of implicit limits (2026-12-07), reported per world-episode and arm on a `headroom` attempt,
+    never deciding: units the joint headroom rule cut from decoded asks; the largest bid list a producer saw at its
+    accept turn, and the bids past the turn's slots (`turn_beyond_k`); the producers whose max capacity at the end
+    reached 0.9 x the restoration-sustainable max (100 x `restores` / degradation %); the producers with max capacity
+    <= 10 at reset and their share of the units made. Read-only: it wraps decode (the module attribute, restored by
+    `close`), the accept policy and each producer's `produce` for the episode, and changes no state."""
+
+    SMALL = 10  # max capacity at reset at most this: a "small" producer (the audit's cell d)
+    NEAR = 0.9  # the share of the sustainable max that counts as reaching it (cell c)
+
+    def __init__(self) -> None:
+        self.cut = 0
+        self.max_bids = 0
+        self.made: dict[str, int] = {}
+        self._sys: Any = None
+        self._inner: Any = None
+
+    def attach(self, env: Any) -> None:
+        from ..env import aec_env as ae
+
+        inner_reset = env.reset
+
+        def reset(*args: Any, **kwargs: Any) -> Any:
+            out = inner_reset(*args, **kwargs)
+            self._system(env.system)
+            return out
+
+        env.reset = reset
+        self._inner = ae.decode_producing
+
+        def decode(spec: Any, action: Any, view: Any) -> Any:
+            cmd = self._inner(spec, action, view)
+            raw = np.asarray(action, dtype=np.float64)
+            edge = replenish_edge(spec)
+            want = sum(0 if raw[spec.input_index[x]] <= 0 else
+                       int(round(min(float(raw[spec.input_index[x]]), edge) / BOUND * spec.max_replenish[view.id]))
+                       for x in spec.producer_inputs[view.id])
+            self.cut += want - sum(cmd.replenishments.values())
+            return cmd
+
+        ae.decode_producing = decode
+
+    def close(self) -> None:
+        from ..env import aec_env as ae
+
+        if self._inner is not None:
+            ae.decode_producing = self._inner
+            self._inner = None
+
+    def accept(self, policy: Any) -> Any:
+        def a(env: Any, agent: str) -> Any:
+            pid = env._role[agent][1]
+            self.max_bids = max(self.max_bids, len(env.system.producing_agents[pid].bids))
+            return policy(env, agent)
+        return a
+
+    def _system(self, system: Any) -> None:
+        self._sys = system
+        self.max0 = {pid: sum(p.max_capacities.values()) for pid, p in system.producing_agents.items()}
+        self.made = {pid: 0 for pid in system.producing_agents}
+        for pid, p in system.producing_agents.items():
+            inner = p.produce
+
+            def produce(*args: Any, _inner: Any = inner, _pid: str = pid, **kwargs: Any) -> Any:
+                res = _inner(*args, **kwargs)
+                self.made[_pid] += sum(int(b.quantity) for b in res.completed)
+                return res
+
+            p.produce = produce
+
+    def cells(self, env: Any) -> dict[str, Any]:
+        sys_ = self._sys
+        near = []
+        for pid, p in sys_.producing_agents.items():
+            r = p.restoration
+            if r is None or not p.degradation:
+                continue
+            sustain = 100.0 * float(r.restores) / float(p.degradation)
+            if float(p.max_capacities.get(r.type, 0)) >= self.NEAR * sustain:
+                near.append(pid)
+        small = sorted(pid for pid, m in self.max0.items() if m <= self.SMALL)
+        made = sum(self.made.values())
+        return {"headroom_cut_units": int(self.cut), "max_bid_list": int(self.max_bids),
+                "turn_beyond_k": int(getattr(env, "turn_beyond_k", 0) or 0),
+                "near_sustainable_max": {"producers": len(near), "of": len(sys_.producing_agents)},
+                "small_at_reset": {"producers": len(small), "units_made_share":
+                                   (sum(self.made[p] for p in small) / made) if made else None}}
+
+
+def _cost_cap_counter(policy: Any) -> tuple[Any, dict[str, int]]:
+    """The audit's D1, reported: per producer-cycle of a capped planner, whether its hidden cost cap (the planner's
+    headroom cut to int(funding budget // `replenish_cost_per_unit`), `producer_planner._plan_replenishments`) lies below
+    the inventory headroom (`below_headroom`) and whether its decoded asks then reach it (`binds`)."""
+    from .baselines import planner_funding_budget
+
+    c = {"producer_cycles": 0, "below_headroom": 0, "binds": 0}
+
+    def p(env: Any, agent: str) -> Any:
+        act = policy(env, agent)
+        pid = env._role[agent][1]
+        unit = env.spec_.producer_mechanics[pid].replenish_cost_per_unit
+        if env.spec_.producer_inputs[pid]:
+            c["producer_cycles"] += 1
+            room = max(0, env.system.producing_agents[pid].headroom())
+            if unit:
+                cap = int(float(planner_funding_budget(env.system, pid)) // float(unit))
+                if cap < room:
+                    c["below_headroom"] += 1
+                    raw = np.asarray(act, dtype=np.float64)
+                    asked = sum(0 if raw[env.spec_.input_index[x]] <= 0 else int(round(
+                        min(float(raw[env.spec_.input_index[x]]), replenish_edge(env.spec_)) / BOUND
+                        * env.spec_.max_replenish[pid])) for x in env.spec_.producer_inputs[pid])
+                    c["binds"] += int(asked >= cap)
+        return act
+
+    return p, c
+
+
 def funnel_cells(env: Any, planned: Mapping[str, int] | None) -> dict[str, Any]:
     """Ruling 31.2, from the episode's event record (`env.event_log`, read-only): per recipe level of the buying
     producer (`fund_trace.producer_roles`) the input units planned (the teacher's asks of each cycle, None for a
@@ -446,8 +565,20 @@ def play(job: dict) -> dict[str, Any]:
             p, o, a = teacher.producing, teacher.ordering, teacher.accept
     probe = CapacityProbe()
     probe.attach(env)
+    limits, cost = None, None
+    if job.get("bound"):  # the director's audit of implicit limits (2026-12-07): reported on a `headroom` attempt
+        limits = LimitProbe()
+        limits.attach(env)
+        a = limits.accept(a)
+        if arm.startswith("ref:") and not arm.startswith(f"ref:{NOCAP}"):  # how often the capped member's cost cap
+            p, cost = _cost_cap_counter(p)  # binds (ADR-0068 forbids it; k5_rf5x_nocap drops it)
     t0 = time.perf_counter()
-    run_episode(env, p, o, seed=job["episode"], action_seed=None, fund_policy=default_fund_policy, accept_policy=a)
+    try:
+        run_episode(env, p, o, seed=job["episode"], action_seed=None, fund_policy=default_fund_policy,
+                    accept_policy=a)
+    finally:
+        if limits is not None:
+            limits.close()
     st = env.episode_stats
     u = st["consumer_fulfilled_units"]
     row = {"job_id": job["job_id"], "arm": arm, "world": job["world"], "size": job["size"], "family": job["family"],
@@ -456,6 +587,8 @@ def play(job: dict) -> dict[str, Any]:
            "consumer_rejection_rate": st.get("consumer_rejection_rate"),
            "investment_rejection_rate": st.get("investment_rejection_rate"),
            "seconds": round(time.perf_counter() - t0, 3), "reported": probe.cells()} | _edge(st)
+    if limits is not None:
+        row["limits"] = limits.cells(env) | ({"cost_cap": cost} if cost is not None else {})
     if obs is not None and arm.startswith("kcheck:"):  # ADR-0074: K never binds C_buy (the ceiling's chain stands)
         from .c_buy_keys import bought_by_key, k_check
         from ..env.spaces import REPLENISH_SCALE_MAX

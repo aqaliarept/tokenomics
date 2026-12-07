@@ -92,7 +92,7 @@ STOP_FACTOR = 1.5
 KINDS = ("producer", "orderer", "accept")
 SETUP_S = 145
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_imitation_v1.json"
-PREREG_SHA256 = "8e15240a48cecfa6c43bb67a2ef42d68802c4ff568eac1d426760dc677cb997b"
+PREREG_SHA256 = "4bb413ba6609d719eb82ca7590dffcd2cf9915b37cbacfd0d4dc8388659248b9"
 
 
 # --- worlds and envs ---
@@ -529,6 +529,15 @@ def fit_store(store: Any, epochs: int = FIT["epochs"], seed: int = FIT["seed"], 
         picked += len(sub)
         net.norm.fit([f for f, _ in sub])
         del sub
+    # the turn heads' own normaliser (`TurnHeads.norm`), fitted on the accept turns' bid and claim rows as M6 fits it
+    # (`m6_turn_imitation`); left at the identity it clipped every raw column at 5 (the director's audit C1, 2026-12-07)
+    n_a = store.count("accept")
+    if pm.turn is not None and n_a:
+        sub = store.get("accept", range(0, n_a, max(1, n_a // FIT["norm_decisions"])))
+        picked += len(sub)
+        blank = {k: np.zeros((0, v), np.float32) for k, v in pm.turn.dims.items()}
+        pm.turn.norm.fit([{**blank, **{k: t[k] for k in pm.turn.dims if k in t}} for _, t, _ in sub])
+        del sub
     params = list(pm.parameters()) + list(om.parameters())
     opt = torch.optim.Adam(params, lr=lr)
     rng = np.random.default_rng(seed)
@@ -834,12 +843,15 @@ def code_fingerprints() -> dict[str, str]:
 # held-out curves, the divergence stop (no monitor after it; its logit clause reads the median |slot mean logit|, the
 # director's change: the largest logit carries the learned spread), the 11 T-hard extension worlds in T, T-hard's curves
 # apart. 18210b68 (9cd1970f) was frozen before that change and never ran.
-REFROZEN = {"previous_sha256": "ebb149ab46fffb563d5ad42069820b1ff07b7156f7d0f7f382ce2ee3bab81e17",
+# 8e15240a was ruling 33's freeze, played by EXP-0158 attempt 5 (run commit e9e310cc). Frozen again for the director's
+# audit of implicit limits (C1, 2026-12-07): the turn heads' FeatureNorm is now fitted on the accept turns' rows; it
+# stayed the identity in attempts 4 and 5, so their accept heads read raw columns clipped at 5.
+REFROZEN = {"previous_sha256": "8e15240a48cecfa6c43bb67a2ef42d68802c4ff568eac1d426760dc677cb997b",
             "first_sha256": "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d",
-            "reason": "ruling 33: the fit's offset penalty, lr schedule, per-epoch checkpoints and played-epoch rule, the "
-                      "divergence stop on a head's loss or the median |slot mean logit| (the largest logit and the "
-                      "within-slot spread reported), the T-hard extension in T, the T-hard / rest curves; the allowances "
-                      "stay launch arguments; no reading; 18210b68 (9cd1970f) never ran"}
+            "earlier": {"ebb149ab46fffb563d5ad42069820b1ff07b7156f7d0f7f382ce2ee3bab81e17": "attempt 4 (diverged)",
+                        "8e15240a48cecfa6c43bb67a2ef42d68802c4ff568eac1d426760dc677cb997b": "attempt 5 (ruling 33)"},
+            "reason": "the implicit-limits audit C1: the turn heads' normaliser fitted on the accept turns' bid and "
+                      "claim rows (it was the identity); ruling 33's fit unchanged otherwise; no reading"}
 
 
 def document() -> dict[str, Any]:

@@ -722,8 +722,9 @@ EXTRA_PRODUCING[K5_RF5X] = producing_expanding(EXTRA_PRODUCING["entity_planner_b
 
 
 class _NoCapSpec:
-    """The spec a capped planner reads, with one producer's `max_replenish` replaced by `limit` (ADR-0074): the planner
-    then caps its asks at the inventory headroom alone. Only the planner reads it; the action is re-encoded against the
+    """The spec a capped planner reads, with one producer's `max_replenish` replaced by `limit` (ADR-0074) and its
+    `replenish_cost_per_unit` unset (the hidden cost cap, the audit's D1): the planner then caps its asks at the
+    inventory headroom alone. Only the planner reads it; the action is re-encoded against the
     real spec's `max_replenish`, the scale's unit."""
 
     def __init__(self, spec: EnvSpec, pid: str, limit: int) -> None:
@@ -735,6 +736,11 @@ class _NoCapSpec:
             if m.get(self._pid, 0) > 0:  # a producer without a replenish unit asks nothing in either bound
                 m[self._pid] = max(m[self._pid], self._limit)
             return m
+        if name == "producer_mechanics":  # the audit's D1 (the director, 2026-12-07): no hidden cost cap either, so
+            # the planner's asks are min(short, room); a configured cost never caps a quantity (ADR-0068)
+            mech = dict(self._spec.producer_mechanics)
+            mech[self._pid] = replace(mech[self._pid], replenish_cost_per_unit=None)
+            return mech
         return getattr(self._spec, name)
 
 

@@ -1,6 +1,6 @@
 {
  "code_fingerprints": {
-  "fit": "faed25931494c9373e9e0ce78aafcfda754df4228ed8d295a505ede1dbf95333",
+  "fit": "eb823a33163d0d1685323ef36d0eecd27f98c5518649708dad23f64c788e0c62",
   "networks": "797b62f90851669fef8ad6109267d00c116ea5eef6ac0cb66ae117737e6c5726",
   "policies": "1e83c9ccc6a08b064b0300d212f43dea7bed4f5c3936e2abcd5f0bc1af637fa6",
   "reading": "e42010646e8952d0b7cc341cb7600183f0e220abe007bf88051e087d78d532fb",
@@ -47,9 +47,13 @@
   "42": "k5_rf5x x MWW"
  },
  "refrozen": {
+  "earlier": {
+   "8e15240a48cecfa6c43bb67a2ef42d68802c4ff568eac1d426760dc677cb997b": "attempt 5 (ruling 33)",
+   "ebb149ab46fffb563d5ad42069820b1ff07b7156f7d0f7f382ce2ee3bab81e17": "attempt 4 (diverged)"
+  },
   "first_sha256": "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d",
-  "previous_sha256": "ebb149ab46fffb563d5ad42069820b1ff07b7156f7d0f7f382ce2ee3bab81e17",
-  "reason": "ruling 33: the fit's offset penalty, lr schedule, per-epoch checkpoints and played-epoch rule, the divergence stop on a head's loss or the median |slot mean logit| (the largest logit and the within-slot spread reported), the T-hard extension in T, the T-hard / rest curves; the allowances stay launch arguments; no reading; 18210b68 (9cd1970f) never ran"
+  "previous_sha256": "8e15240a48cecfa6c43bb67a2ef42d68802c4ff568eac1d426760dc677cb997b",
+  "reason": "the implicit-limits audit C1: the turn heads' normaliser fitted on the accept turns' bid and claim rows (it was the identity); ruling 33's fit unchanged otherwise; no reading"
  },
  "replicates": [
   0,
