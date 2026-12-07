@@ -30,7 +30,13 @@
   10.127. Launch arguments: `--allowance-vcpu-h 33.5` for the main run, `39.5` for the 42 mode. Stage 1 is billed
   **17.73** (17.17 + 0.562) before attempt 5's run part, which reuses attempt 5's timing (pin `8e15240a`, ccx23, the
   imitation code unchanged since 80c85575) and re-sizes with billed = 17.73 + its worker's life; guard 39.5 − 17.73 =
-  **21.77** (the watchdog's 21.57). The ledger workers of the suite (about 0.35 vCPU-h each) are not booked to stage 1.
+  **21.77** (the watchdog's 21.57).
+- **The suite's ledger workers, booked by the change whose commit they played** (the superviser, 2026-12-07; small
+  ccx23 workers, `scripts/suite/small_worker.sh run`): attempt 5 → **stage 1**: 9cd1970f 0.356 (superseded by the stop
+  change before it merged), 20a007c2 0.347, 0c47e960 0.336 = **1.039**; rulings 34 / 35 and 3.2 → **stage 3**: 60144a13
+  0.345, c5b32c05 0.355 = **0.700**. Stage 1 is then billed **18.769** with attempt 5's run part still to add; its run
+  part was sized and guarded on 17.73 (before this booking), so its room is 1.039 vCPU-h smaller than its guard says
+  (39.5 − 18.769 = 20.731 against the guard 21.77). The director may adjust.
 - **Ceiling read (stage 2) as booked** (rulings 20, 21): attempt 1's worker 13.99 vCPU-h → stage 1 (selection) and
   unassigned (the stopped read); attempt 2 (stopped at the proof) 0.79 → stage 2; attempt 3's timing worker (ccx23)
   → unassigned; the runs on a ccx13 → stage 2, re-sized before each part with billed = 0.79 + the ccx13's life.
