@@ -65,7 +65,9 @@
   **0.994** vCPU-h → **stage 3** (billed **12.994**). 154 files passed, `test_buyahead` failed (the new wrapper not
   excluded; fixed 93ba290a, played on the VM; ledger 488bdc1c). Ruling 43 / 44's combined worker (the upgrade refusal
   check + the slot timing play) → stage 3, guard 3: ran on ccx23 179437294 at 4e6f029a, worker life **0.796** (stage 3
-  billed **13.790**; EXP-0161). The 3.2 read's base is re-stated before its launch.
+  billed **13.790**; EXP-0161). The ledger worker at f02edc14 (the 3.2 refreeze; ccx23 179439567): **0.322** → stage 3
+  (billed **14.112**); `test_rb_teacher_read` at 112f2d5a+ played on the VM. 3.2 launches on a ccx13 with STAGE3_BASE
+  14.112 and GUARD 8.
 - **Ruling 38's accept-head check** → **stage 1**: its main part's stop fits 40 − billed (ruling 38; the director confirmed
   40, 2026-12-07), the 42 mode 39.5 − billed at its start; if `size42` misses its room by a little, the superviser may
   raise stage 1's share by up to 3 from stage 3 (the director, 2026-12-07): the worker waits up to 30 minutes for the
