@@ -800,3 +800,38 @@ proposed (CLAUDE.md, "Root cause before next strategy").
     - **From now on a size refusal on a stop within 20% of its room is the superviser's to resolve** by
       raising the launch allowance inside the stage's share and telling the director after; only a larger gap
       or a stage's share itself comes to the director first.
+37. **The user's decision: the per-ask replenishment cap is an action limit and is removed** (2026-12-07, by the
+    ask tool).
+    - **Finding** (ruling 34's diagnosis; EXP-0159 RESULT and DIAGNOSTICS 54, scripts `notes/3.1-scripts/
+      c_buy_trace.py`, `c_buy_cap_keys.py`, `c_buy_capped.py`; local, one episode per world): on `calm-010`,
+      `shocked-258` and `calm-109` the teacher's input asks sit at the producer's `max_replenish` on 98%, 95% and
+      85% of asks. The env's decode and the hand-written planner cap one input ask there; the domain does not
+      check it; the planner's program carries it as `ask_cap`; the hindsight ceiling has no such cap and buys
+      about 1.3 times the inputs. C_buy solved again with the cap: 16,220 / 17,517 / 13,676 against the
+      teacher's 15,914 / 17,404 / 13,761 and C_buy's 21,522 / 22,257 / 16,762. Capacity (about 20% used) and
+      the inventory limits do not bind. The cap is drawn once per producer (8 to 14 units, times the world's
+      quantity scale) and does not grow while capacity grows about 7 times per episode.
+    - **Decision (user):** `max_replenish` is the scale of an action, not a rule of the economy. An input ask is
+      limited by the room in the buyer's inventory, by its budget and by its suppliers, and by nothing else.
+    - **How it is built (the director's rules for it):**
+      - an opt-in setting, off by default, every existing path byte-identical when off, with its own ADR; the
+        configured value stays the unit of the action's scale, so a record made under the cap means the same
+        ask (EXP-0158's records and fits stay valid); under the setting an action may ask above it, up to the
+        inventory headroom. Any bound the encoding still needs must not bind in the ceiling's solutions on
+        T-hard (checked);
+      - **the reference grows with it:** `k5_rf5x` without the cap is a new hand-written member (its own name,
+        in the glossary). R becomes the largest of the capped and the uncapped members' units per world-episode,
+        on T and in the teacher read; the frozen roster's members keep their rows (a neutrality sample shows
+        the setting does not move a capped member);
+      - **the teacher's program drops `ask_cap`** under the setting; the grid is replayed on T (EXP-0159
+        attempt 4: the four reference members, the eight settings, the tie rule of ruling 34 unchanged, the
+        `future` arm at H 5, the funnel; the ceiling's rows stand, it never had the cap);
+      - **the teacher read (3.2)** is frozen after that replay, with R as above (the uncapped members played on
+        its world-episodes; the capped ones still checked against EXP-0156's rows);
+      - **the imitation (attempt 5) runs as planned:** its question (can the networks reproduce a hand-written
+        stack at all) does not depend on the cap.
+    - **The gate** gets the uncapped member in its roster and the setting on its worlds in the same revision as
+      ruling 35's run-down statistic (add-gate-v3: one ruling, one partial screen of the new members, the
+      re-derivation; written when the tree is quiet).
+    - **Records:** `docs/world-assumptions.md` lists the cap as an assumption that was never stated and its
+      removal; DIAGNOSTICS 54 names the decision.
