@@ -46,6 +46,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 FORMAT = "rb-teacher-grid-v1"
 HORIZON = 100
 GAMMA = 0.9
@@ -233,6 +235,7 @@ def play_funnel(job: dict) -> dict[str, Any]:
     probe = CapacityProbe()
     probe.attach(env)
     planned: dict[str, int] | None = None
+    clipped: dict[str, dict[str, int]] = {}  # the director's addition: units clipped between plan and order
     if inner.startswith("ref:"):
         p, o, a = producing_policy(ri.TEACHER_PRODUCER), ordering_policy(inner[4:]), default_accept_policy
     else:
@@ -249,11 +252,41 @@ def play_funnel(job: dict) -> dict[str, Any]:
                 roles = {str(k): v for k, v in producer_roles(en.system).items()}
                 for (b, _i), u in plan.asks.items():
                     planned[roles[str(b)]] = planned.get(roles[str(b)], 0) + int(u)
+                    over = max(0, int(u) - int(en.spec_.max_replenish[b]))  # the encode's min(1, q / max_r)
+                    if over:
+                        c = clipped.setdefault(roles[str(b)], {"decoded": 0, "headroom_cut": 0, "raw_above_bound": 0})
+                        c["over_max_replenish"] = c.get("over_max_replenish", 0) + over
             return teacher.producing(en, agent)
 
         o, a = teacher.ordering, teacher.accept
+    from ..env import aec_env as ae
+    from ..env.spaces import ACTION_LOGIT_BOUND as BOUND
+    from .fund_trace import producer_roles
+
+    inner = ae.decode_producing
+
+    def decode(spec: Any, action: Any, view: Any) -> Any:  # the director's addition: read at the decode step
+        cmd = inner(spec, action, view)
+        raw = np.asarray(action, dtype=np.float64)[:spec.num_inputs]
+        max_r = spec.max_replenish[view.id]
+        want = [0 if raw[spec.input_index[x]] <= 0 else
+                int(round(min(float(raw[spec.input_index[x]]), BOUND) / BOUND * max_r))
+                for x in spec.producer_inputs[view.id]]  # after the max_replenish clip, before the headroom rule
+        cap_hit = sum(1 for x in spec.producer_inputs[view.id] if raw[spec.input_index[x]] > BOUND)
+        role = producer_roles(env.system)[view.id]
+        c = clipped.setdefault(role, {"decoded": 0, "headroom_cut": 0, "raw_above_bound": 0})
+        c["decoded"] += sum(want)
+        c["headroom_cut"] += sum(want) - sum(cmd.replenishments.values())
+        c["raw_above_bound"] += cap_hit
+        return cmd
+
+    ae.decode_producing = decode
     t0 = time.perf_counter()
-    run_episode(env, p, o, seed=job["episode"], action_seed=None, fund_policy=default_fund_policy, accept_policy=a)
+    try:
+        run_episode(env, p, o, seed=job["episode"], action_seed=None, fund_policy=default_fund_policy,
+                    accept_policy=a)
+    finally:
+        ae.decode_producing = inner
     st = env.episode_stats
     u = st["consumer_fulfilled_units"]
     return {"job_id": job["job_id"], "arm": job["arm"], "world": job["world"], "size": job["size"],
@@ -261,7 +294,7 @@ def play_funnel(job: dict) -> dict[str, Any]:
             "units": float(sum(u.values()) if isinstance(u, dict) else u), "dead": bool(st["dead"]),
             "r_end": st.get("r_end"), "held": st.get("holding_units_per_cycle"),
             "seconds": round(time.perf_counter() - t0, 3), "reported": probe.cells(),
-            "funnel": funnel_cells(env, planned)}
+            "funnel": funnel_cells(env, planned) | {"decode": clipped}}
 
 
 def funnel_jobs(out: Path, horizon: int, n: int | None = None) -> list[dict]:
@@ -286,6 +319,9 @@ FUNNEL_SOURCES = {
     "delivered": "the event record: `delivery` rows of input orders (units)",
     "investments": "the event record: `order_placed` (placed), `bid_outcome` accepted (accepted, once per order), "
                    "`investment_applied` (applied), by investment kind",
+    "decode": "read at the action's encode and decode (a read-only wrapper on `aec_env.decode_producing`): units the plan "
+              "asked above `max_replenish` (`over_max_replenish`), units the decode produced before the headroom rule "
+              "(`decoded`) and the units the headroom rule cut (`headroom_cut`), by the buyer's recipe level",
     "capacity": "`CapacityProbe` (read-only): r0_end, capacity and max at reset and at the end, investments applied",
     "twin": "every recorded play is checked against the same episode unrecorded: its grid row (units, death, r_end, "
             "held), one per world, so one per cell"}

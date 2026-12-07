@@ -122,6 +122,24 @@ expire (DIAGNOSTICS 51). The calm-082 collapse is DIAGNOSTICS 52.
   - On `calm-040`, C_buy is below the future arm (−0.03 / −0.06). C_buy holds investments at R's, and the planner's
     extra upgrades beat that bound (C_all − C_buy 0.37 there).
 
+**The two planner fixes, attributed (the director, after the review of 8c7bf183).** Three states of the chosen
+setting (`rb_teacher`, `forecast|mean|8|0.5`), local, one seed, horizon 100: as run in attempt 2 (before ruling 30's
+fix, 588ee304); with the investment fix only (ruling 30's earliest-cycle investments and the review's gate key by
+investment kind); with the investment fix and the asks' lateness tie-break (67367ef1, what attempt 3 plays).
+
+| world | units: as run / investment fix / + asks' tie-break | r_end | restorations accepted at placement | input asks accepted at placement |
+|---|---|---|---|---|
+| calm-082 | 2,158 / 4,602 / 4,606 | 0.340 / 0.621 / 0.629 | 27 of 369 / 682 of 682 / 700 of 700 | 448 / 611 / 1,049 of about 1,000–1,500 |
+| calm-009 | 4,657 / 4,702 / 4,783 | 0.633 / 0.637 / 0.667 | 563 of 564 / 584 of 585 / 598 of 599 | 682 / 702 / 1,239 of about 1,550 |
+| calm-010 | 15,577 / 15,698 / 15,309 | 0.763 / 0.760 / 0.805 | 512 of 527 / 541 of 541 / 524 of 524 | 2,290 / 2,286 / 2,728 of about 3,050 |
+
+- The as-run row reproduces attempt 2's grid rows exactly (2,158, 4,657, 15,577).
+- The investment fix carries calm-082's recovery (2,158 → 4,602) and changes the other two worlds by less than 3%.
+- The asks' tie-break moves input asks to acceptance at placement on every world (calm-009 682 → 1,239; calm-010
+  2,286 → 2,728) and raises r_end, but its effect on units differs in sign: +81 on calm-009, +4 on calm-082, −389 on
+  calm-010 (−2.5%).
+- **Attempt 3 plays both pieces together** (67367ef1); its rows measure their sum, not each piece.
+
 **Seconds per episode** (ccx23, under load, horizon 100):
 - 12 producers (grid, 83 world-episodes each): chosen combination mean 9.1 s (max 22.2), H 8 about 12.5–13 s (max 43),
   the reference members about 2.8 s.
