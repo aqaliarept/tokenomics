@@ -1,5 +1,9 @@
 # Tasks
 
+> **Parked 2026-12-07 (rebuild-learned-stack ruling 41): no task below is started.** Group 1's three notes exist
+> (`notes/1.1.md`, `1.2.md`, `1.3.md`) and were answered; the slot counts of 1.2 and 3.2 are built under
+> rebuild-learned-stack.
+
 Local budget (probed 2026-12-01): 2 cores, about 3.8 GB RAM; `/tmp` is a 1.9 GB tmpfs, large temporary files go
 under `/var/tmp`. Shared by superviser + implementer + reviewer.
 Classes: local | local-exclusive | remote:<profile>.

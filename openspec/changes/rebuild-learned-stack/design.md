@@ -923,3 +923,34 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       - the accept turn's slot counts (ruling 39) are raised in the same build;
       - **the gate has one revision:** the working-capacity statistic, the `headroom` setting, the uncapped
         and sized members, the slot counts. It is written after this change's rule is built.
+41. **The user parks the sizing rule; the teacher read is played now; investments become the teacher's decision
+    under today's rule** (2026-12-07, by the ask tool; it replaces ruling 40's order of work).
+    - **Finding** (add-sized-investments `notes/1.2.md` and the superviser's table of 2026-12-07, local solves of
+      `C_all` on R's capped play): with one unit of each investment kind per cycle the hindsight ceiling serves
+      97.6 to 99.2% of the consumer units ordered on seven T-hard worlds, the four with most producers at the
+      sustainable max among them (`calm-021`, `calm-044`, `calm-069`, `shocked-307`); lifting the size bound
+      adds 0.26 to 1.37%. On the same worlds the uncapped teacher serves 84.1 to 94.3% and R 79.1 to 89.4%. The
+      capacity today's rule can sustain is enough for nearly all demand; what the teacher leaves is in which
+      investments are made and when, and in the chain's coordination. The director had offered `C_all − C_buy`
+      to the user as an argument for sizes; it is reachable under today's rule, and the user was told so.
+      A caveat the ceiling cannot show: it relaxes the auction, tokens, order life and the one-open-order rule,
+      so more capacity could still cover a real stack's imperfect coordination.
+    - **Decision (user):** the sizing rule is parked. `add-sized-investments` stays as written and is not built.
+      "One unit of each investment kind per order, one open order per kind" is recorded as a stated rule of the
+      world (`docs/world-assumptions.md`, the audit's A1 and A6), so it is no longer implicit.
+    - **The order of work now:**
+      1. **The teacher read (3.2) is frozen and played** as ruling 39 said: `forecast|mean|5|0.5` under
+         `headroom`, R with the uncapped members, the working-capacity cell, the bid lists and counts past the
+         slots per arm and size. Its 12-producer cells decide; the 42 cells are reported.
+      2. **The accept turn's slot counts** are built here as a code task (the form and the counts' rule of
+         add-sized-investments D12; the timing play of its note 1.2): before DAgger's records, any deciding
+         read at 42 and the gate's revision.
+      3. **The teacher decides investments (stage B), under today's rule:** which of restoration, upgrade and
+         inventory expansion a producer orders and when become variables of the planner's program, one unit
+         each, with a value for capacity at the horizon's end. First a note to the director (the terminal
+         value and why), then a reported arm on T, promoted by ruling 34's rule only if it is ahead of the
+         present teacher on T-hard with working capacity not lower. A promoted teacher gets its own read on V;
+         a second pre-registered read of a teacher chosen on T is not tuning on V.
+      4. **The gate's single revision** no longer waits: the working-capacity statistic (ruling 35), `headroom`
+         with the `k5_rf5x_nocap` members (ruling 37), the slot counts. The director writes it once 3.2 is
+         launched.

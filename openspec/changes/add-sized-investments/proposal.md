@@ -1,5 +1,12 @@
 # Proposal
 
+> **Status: parked by the user, 2026-12-07** (rebuild-learned-stack ruling 41). Nothing of this change is built.
+> The hindsight ceiling under today's rule (one unit of each investment kind per cycle) already serves 97.6 to
+> 99.2% of the units ordered on seven T-hard worlds, the four with most producers at the sustainable max among
+> them; lifting the size bound adds 0.26 to 1.37% (notes/1.2.md and the superviser's table of 2026-12-07). The
+> accept turn's slot counts (design D12) are built under rebuild-learned-stack instead. The artifacts stay as
+> written for the day the rule is wanted.
+
 ## Why
 
 A producing agent's investments come in one fixed size: one restoration returns a constant number of capacity
