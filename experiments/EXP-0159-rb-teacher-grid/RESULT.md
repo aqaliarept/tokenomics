@@ -1,5 +1,49 @@
 # EXP-0159: the forecast planner's T runs (rebuild-learned-stack 3.1, rulings 23 and 24)
 
+## Attempt 4 (rebuild ruling 37: `max_replenish` removed as an action limit; grid, funnel and `future` under `headroom`)
+
+**Plain English.** DIAGNOSTICS 54 found that the hindsight ceiling's room above the planner was the env's per-ask
+replenishment cap (`max_replenish`, 8–14 units of one input per ask), which the planner obeyed and the ceiling did not.
+The user ruled it an action limit, not a world rule, so it is removed under the opt-in `headroom` replenishment bound
+(ADR-0074): an ask is then limited by the buyer's inventory room, its budget and its suppliers. Attempt 4 played the
+whole teacher check again under that setting on the same T worlds: four reference members (the capped `k5_rf5x` and the
+uncapped `k5_rf5x_nocap`, each with makeable_split and MWWk; R = the largest per world-episode), the 8 planner settings
+without `ask_cap`, the funnel, `rb_teacher_future` at H 5, and the K check (whether the new action bound, 64 ×
+`max_replenish`, ever binds the ceiling's purchases). **Removing the cap lifts the hand-written reference by about 18%
+on the hard worlds, and the planner without it stays clearly ahead of that stronger reference (+5.4–5.8%, ahead on 16 of
+16, no death), reaching about 99% of the hindsight buying ceiling.** No ask ever reached the action bound, and the
+forecast is still not the limit.
+
+- **Run:** ccx23 179392532 at 104d9299, every job under `headroom`; exit 0, recompute MATCH (grid, funnel, future);
+  worker life 2.350 vCPU-h (stage 3; estimate about 3.0, guard 4.5).
+- **Neutrality:** the 166 capped reference rows (`ref:makeable_split`, `ref:mww_keyed` on 83 world-episodes) equal
+  attempt 3's on units, death, r_end, held and both rejection rates (`capped_neutrality`); the funnel's and `future`'s
+  recorded plays equal their grid rows.
+
+| member / setting (16 T-hard world-episodes) | mean units | vs R (SE) | ahead of R | deaths |
+|---|---|---|---|---|
+| `k5_rf5x` × makeable_split | 8,146 | | sets R on 7 | 0 |
+| `k5_rf5x` × MWWk | 7,511 | | sets R on 0 | 0 |
+| `k5_rf5x_nocap` × makeable_split | 9,586 | | sets R on 9 | 0 |
+| `k5_rf5x_nocap` × MWWk | 8,187 | | sets R on 0 | 0 |
+| R | 9,614 (8,205 under the cap) | | | |
+| teacher, all 8 settings | 10,128 – 10,175 | +514 to +562 (94–125) | 16 / 16 | 0 |
+
+- **Choice (ruling 34's rule):** all 8 settings tie and every one is ahead on 16 of 16, so the pinned order picks
+  **`forecast|mean|5|0.5`** (+520, SE 98).
+- **`future` at H 5:** future − teacher over R, mean +0.09%, median −0.18% (16): the forecast is not the limit.
+- **K check** (ADR-0074; `eval/c_buy_keys.py` on the 16 T-hard C_buy solutions): the largest purchase for one (buyer,
+  input, cycle) is 20.9 × `max_replenish` (per world 7.0–20.9 ×), **no purchase above K = 64**. **Edge asks** (raw at
+  the box's edge): **0** on every row of every arm.
+- **Teacher against C_buy** (C_buy on R's capped member's play, the ceiling's chain as it stands): median 0.992, mean
+  1.026; above 1 on calm-010 (1.18), calm-040 (1.26), shocked-258 (1.11), calm-109 (1.02), where the teacher's own
+  investments give it capacity the capped member's path (which C_buy holds) does not have.
+- **The audit's cells** (reported, never deciding): the capped member's hidden cost cap lies below its headroom on
+  86,465 of 132,800 producer-cycles (65%) but binds 0 times; the headroom rule cut 0 units; the largest bid list 64,
+  `turn_beyond_k` 4 in all; small producers (max ≤ 10 at reset) 1.65 per world-episode, making 9.4% of the units.
+- **Status:** the 3.2 read (`rb_teacher_read`, under `headroom`, R over capped and uncapped members) is not yet frozen;
+  the director schedules it after reading this attempt.
+
 ## Attempt 3 (the planner after rulings 29–31: grid, swap, funnel and ceiling played again)
 
 **Plain English.** Attempt 2 found the forecast planner level with the hand-written reference on the hard training
