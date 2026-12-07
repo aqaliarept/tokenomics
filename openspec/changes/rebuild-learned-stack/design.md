@@ -1011,3 +1011,25 @@ proposed (CLAUDE.md, "Root cause before next strategy").
     - **Stage B is worth building** (the director's answer to the superviser): 5 to 16% of room over the present
       teacher for a stack that keeps its capacity. Its code comes after the check above, because the gates the
       teacher starts from may change; ruling 42's answers on the terminal value, the budget and R stand.
+44. **At 42 producers the accept turn's slots decline most bids: no 42-producer play under producer turns is read
+    until the slots are raised** (2026-12-07).
+    - **Finding** (the superviser's dry run with the slot setting, af0b3f0c, horizon 12): at 42 producers the
+      reference's bid list of a producer-cycle reaches 183 and 1,713 bids fall past today's 64 slots in 12
+      cycles (the teacher's list reaches 77). At 12 producers the lists stay near 64. Under producer turns a bid
+      past the slots is declined for every stack, the default accept policy included (the audit's A4).
+    - **What it invalidates:** every 42-producer row played under producer turns so far: EXP-0156's 42 cells
+      (R's plays and the ceiling built on them, and the 42 ratios quoted from them), EXP-0159's 42 timing rows,
+      and any 42 monitor of the imitation. Their records say so. The gate's v3 screen (EXP-0154) is not
+      touched: the gate harness, the pre-screen and the registry play the plain auction (no `producer_turns`
+      in them or in `worlds_v3.json`).
+    - **Rulings:**
+      - the imitation's 42 mode does not play in the running accept check (no allowance is raised for it); the
+        42 transfer read waits for `accept_slots`;
+      - **the teacher read (3.2) plays its 12-producer cells only**; its 42 cells are cut by this ruling, not on
+        cost. At 12 it keeps 64 / 48 / 48, so its neutrality check against EXP-0156's rows holds, and reports
+        the count past the slots per arm;
+      - the slot timing play shares the small worker of ruling 43's check;
+      - 42-producer work under producer turns (a ceiling, a teacher read, DAgger's records, the transfer read)
+        starts again only under the raised slots, with a new reference play at 42.
+    - **For the gate's revision:** a learned stack plays its turn heads only under producer turns, so a
+      candidate's report sets them, with the raised slots; the roster's rows under the plain auction stay.
