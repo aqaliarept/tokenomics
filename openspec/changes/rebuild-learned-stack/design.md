@@ -1200,3 +1200,55 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       program, as in the present teacher's; what that costs shows in the play, so the read keeps, per world, the
       investment share of the budget beside the units. A cap on investments only, or a price on tokens, is not
       built. Worst case about 2.7 vCPU-h on a ccx23, guard 3, stage 3.
+
+50. **EXP-0162 read: stage B is ahead on T-hard and kills the light worlds; the ceiling does not need the debt; the
+    fix is a restoration floor from the gate** (2026-12-07).
+    - **Read from the rows by the director** (EXP-0162, a ccx23, 195 rows, recompute MATCH; 1.163 vCPU-h):
+      - **T-hard (16 world-episodes), as pinned `ahead`:** `invest:util` − the present teacher = +489 units
+        (+4.8%), ahead on 16 of 16, 3 SE 365; `invest:path` +379 (15 of 16); no death; no upgrade past the
+        sustainable max. Working capacity at the end 1.71 × the present teacher's (the least 1.27), projected 20
+        cycles past the end under restoration alone 1.32 × (the least 1.01). It restores in almost every
+        producer-cycle (about 1,010 restorations per world against 690) and upgrades about 20% more;
+      - **`invest:debt`** (no sustainable-max row): −302 units against the present teacher (11 ahead, 5 behind,
+        the worst −4,422), 6,653 upgrades past the sustainable max, max at the end 2.6 × `invest:util`'s, excess
+        decay 10,256 units per cycle over the 16 worlds, projected working capacity 0.67 × the present teacher's
+        (0.07 at worst). In closed loop the debt does not pay;
+      - **the rest of T:** 24 of 24 `sparse_wide` world-episodes end in system death at 0.11 to 0.23 of the
+        present teacher's units, and 3 of 59 `ws_loaded`; the other `ws_loaded` worlds sit at a median 1.01. The
+        dead plays place 0 to 9 restorations in an episode. `invest_read` as pinned reads deaths on T-hard only;
+        its `ahead` stands as computed and **the arm is not promoted**.
+    - **Correction of ruling 48's finding.** `C_all` with max capacity bounded by the sustainable max (ruling
+      42's terminal row kept) serves the same units to the last digit on all six worlds solved (27,253.5 / 6,706.9
+      / 17,634.9 / 8,589.6 / 7,577.3 / 6,355.2; `shocked-258` timed out at 300 s), with max at the end 0.7 to
+      3.5 × R's instead of 4.7 to 9.9 ×. The debt in the unbounded solution was the solver's indifference, as
+      the run-down to zero was (ruling 43). So the 5.1 to 16.0% over the present teacher is reachable without
+      it, and `invest:util` is already within 1.8 to 3.3% of that ceiling on these six worlds. The question
+      "do units gained through capacity that restoration cannot hold count" is not put to the user now: nothing
+      needs the debt and no arm gains by it. The projection 20 cycles past the end goes into the gate revision
+      as a reported statistic, so a stack that builds debt is seen.
+    - **Cause of the deaths, diagnosed** (the superviser's trace, `sparse_wide-12-calm-000`, horizon 20, beside
+      the present teacher; DIAGNOSTICS 62): nothing in stage B's program values survival. Capacity earns only
+      through demand served in the window or forecast at its end; under light demand utilisation is 0 to 0.2
+      and the terminal value (utilisation × the path form, capped at the forecast's need) is near 0, so the plan
+      places 1 restoration in 17 cycles, capacity falls about 6 a cycle on every producer, `p0_3` reaches 0 at
+      t = 15, three more by t = 17, system death at t = 18. The present teacher lives because its gate restores
+      whatever the plan values. T-hard did not show it: utilisation there is high.
+    - **Ruling: the restoration floor from the gate.** In `invest:util` and `invest:path` the restoration toggle
+      is the plan's OR the present teacher's restoration gate in the same state (`k5_rf5x`'s, unchanged): never
+      fewer restorations than the present teacher. Upgrades and expansions stay the plan's, the sustainable-max
+      row stays, nothing else changes.
+      - *Rejected, a survival row* (working capacity at the window's end ≥ its decay over ceil(TTL + depth)
+        cycles): the exact domain condition for survival is capacity > 0 and the horizon is a choice, so it is
+        not derived as ruling 48's row is; and it holds a light-world producer far under what R holds, while the
+        user's guard reads working capacity at the end against R's member (ruling 35). A value form fails too:
+        a producer of an investment-only product has no consumer-derived value at all.
+      - *Rejected, a floor on the utilisation stand-in:* arbitrary, and it inflates upgrades.
+    - **The re-read (EXP-0162 attempt 2, stage 3, guard 3):** the present teacher (replay), `invest:util` on all
+      of T, `invest:path` on T-hard; `invest:debt` and the bounded `C_all` are not played again. The reading is
+      frozen again before the run; `ahead` needs all of: (a) T-hard, util − present > 3 SE over worlds; (b)
+      T-hard, working capacity at the end not lower; (c) **no death on any of T's 83 world-episodes that the
+      present teacher survives**; (d) **on the rest of T, per family, util − present not below −3 SE over
+      worlds** (paired). Reported per family: restorations placed by the plan alone, by the gate alone and by
+      both, upgrades and expansions against the present teacher's, working capacity at the end. If (d) fails on
+      a light family that table says which kind is missing, and it is diagnosed before anything else is taken
+      from the gates. A promoted arm gets its own read on V (ruling 41).
