@@ -42,6 +42,18 @@ R=(../.venv/bin/python -u -m tokenomics.train.rb_imitation --valid $V --out-dir 
 B=$(billed); stamp "SIZE42_START billed=$B"
 "${R[@]}" --mode size42 --billed-vcpu-h $B --allowance-vcpu-h $A42 > $RDIR/size42.log 2>&1
 S42=$?; stamp "SIZE42_END rc=$S42"
+# the director (2026-12-07): when size42 misses its room by a little the superviser may raise stage 1's share by up to 3
+# from stage 3; the worker then waits up to 30 minutes for the raised allowance (a number written by the VM to
+# $RDIR/allowance42) instead of ending, and re-sizes with it; no stack faithful at 12 (the log says so) ends at once
+if [ $S42 = 3 ] && ! grep -q "no stack reads faithful" $RDIR/size42.log; then
+  stamp "SIZE42_REFUSED waiting for allowance42"
+  for i in $(seq 1 60); do [ -s $RDIR/allowance42 ] && break; sleep 30; done
+  if [ -s $RDIR/allowance42 ]; then
+    A42=$(cat $RDIR/allowance42); B=$(billed); stamp "SIZE42_START billed=$B allowance=$A42"
+    "${R[@]}" --mode size42 --billed-vcpu-h $B --allowance-vcpu-h $A42 > $RDIR/size42.log 2>&1
+    S42=$?; stamp "SIZE42_END rc=$S42"
+  fi
+fi
 [ $S42 = 0 ] || fin 15 monitor42_not_started
 STOP42=$(python3 -c "import json; print(json.load(open('$O/sizes42.json'))['stop_s'])")
 stamp "MONITOR42_START stop_s=$STOP42"

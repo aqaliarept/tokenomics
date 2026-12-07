@@ -42,6 +42,12 @@
   9.393 was its life at the exit marker) → **stage 1** billed 18.769 + 9.487 = **28.256** of its 40.
 - **EXP-0159 attempt 4** (rebuild ruling 37) → **stage 3** (the superviser, 2026-12-07): estimate about 3.0 vCPU-h on a
   ccx23, guard **4.5**, watchdog 4.3.
+- **The suite's ledger worker at 80dbb9ec** (ruling 37's build and its review fix): 0.974 vCPU-h → **stage 3** (the
+  superviser). The ledger worker for ruling 38's check (at cae4adf6) → **stage 1**, booked with its life when it ends.
+- **Ruling 38's accept-head check** → **stage 1**: its main part's stop fits 40 − billed (ruling 38; the director confirmed
+  40, 2026-12-07), the 42 mode 39.5 − billed at its start; if `size42` misses its room by a little, the superviser may
+  raise stage 1's share by up to 3 from stage 3 (the director, 2026-12-07): the worker waits up to 30 minutes for the
+  raised allowance instead of ending (`accept_job.sh`).
 - **Ceiling read (stage 2) as booked** (rulings 20, 21): attempt 1's worker 13.99 vCPU-h → stage 1 (selection) and
   unassigned (the stopped read); attempt 2 (stopped at the proof) 0.79 → stage 2; attempt 3's timing worker (ccx23)
   → unassigned; the runs on a ccx13 → stage 2, re-sized before each part with billed = 0.79 + the ccx13's life.
