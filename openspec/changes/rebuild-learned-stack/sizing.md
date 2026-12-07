@@ -77,7 +77,9 @@
   (`run_stop`, rc 124) with the 12-producer cells complete and 34 of 310 jobs missing, all at 42 (the timing priced
   each 42 class from one light world-episode: the 42 / V teacher at 85 s, measured up to 891 s). The ledger worker at
   ba69f006 failed in setup (DIAGNOSTICS 60, server 179456146): about **0.108** → stage 3. Stage 3 billed **17.710**. The ledger worker at 993950bb (9 files; ccx23 179460578): **0.306** → stage 3 (billed
-  **18.016**).
+  **18.016**). Stage B's first launch (at 9e1029c1, ccx23 179461846) never got past
+  readiness: the launcher matched the Tailscale hostname case-sensitively and Tailscale lowercases it (`worker-rbB-…` →
+  `worker-rbb-…`); deleted after 10.2 min, nothing ran: **0.679** → stage 3 (billed **18.695**).
 - **Ruling 38's accept-head check** → **stage 1**: its main part's stop fits 40 − billed (ruling 38; the director confirmed
   40, 2026-12-07), the 42 mode 39.5 − billed at its start; if `size42` misses its room by a little, the superviser may
   raise stage 1's share by up to 3 from stage 3 (the director, 2026-12-07): the worker waits up to 30 minutes for the

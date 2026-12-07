@@ -12,7 +12,8 @@ TARGET=$ROOT/experiments/EXP-0162-rb-teacher-invest/artifacts
 bash $ROOT/scripts/suite/worker/check_target.sh "$TARGET"  # no git-tracked file in the watchdog target (exit 3)
 C=$(git -C $ROOT rev-parse HEAD)
 export SP=/srv/research/scratch/rbB-${C:0:8}  # the large disk, never the root disk's /var/tmp
-NAME=worker-rbB-${C:0:8}-$(date +%s)
+# lowercase name: Tailscale lowercases hostnames and the readiness match is exact
+NAME=worker-rbb-${C:0:8}-$(date +%s)
 rm -rf "$SP" && mkdir -p "$SP/pin" "$SP/scripts" "$SP/out"
 cd $ROOT && git -c filter.lfs.smudge= -c filter.lfs.process= -c filter.lfs.required=false archive "$C" | tar -x -C "$SP/pin"
 git lfs ls-files -n "$C" > "$SP/lfs_files"; miss=0
