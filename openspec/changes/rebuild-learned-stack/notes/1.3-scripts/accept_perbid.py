@@ -63,6 +63,8 @@ def group_stats(pm: rn.RbProducerNet, store: ri.RecStore, batch: int = 256) -> d
     dec = {"all": 0, "past": 0, "within": 0}
     rule = {"bids": 0, "rule_match": 0, "fits_alone_match": 0, "cumulative_declines": 0}
     head_err = {"cumulative_decline": [0, 0], "other": [0, 0]}  # [bids, head wrong]
+    RANKS = ((0, 4), (5, 14), (15, 63), (64, 10 ** 9))  # price rank (0 = the highest-priced bid of the decision)
+    wrong = {"false_accept": [0] * len(RANKS), "false_decline": [0] * len(RANKS), "bids": [0] * len(RANKS)}
     n = store.count("accept")
     with torch.no_grad():
         for i0 in range(0, n, batch):
@@ -82,6 +84,13 @@ def group_stats(pm: rn.RbProducerNet, store: ri.RecStore, batch: int = 256) -> d
             for key, m in (("cumulative_decline", cum), ("other", ~cum)):
                 head_err[key][0] += int(m.sum())
                 head_err[key][1] += int((m & (ok == 0)).sum())
+            pred = (a > 0).numpy()
+            rank = np.concatenate([np.arange(len(s_[2]["acc"])) for s_ in samples])
+            for ri_, (lo, hi) in enumerate(RANKS):
+                m = (rank >= lo) & (rank <= hi)
+                wrong["bids"][ri_] += int(m.sum())
+                wrong["false_accept"][ri_] += int((m & pred & (yy == 0)).sum())
+                wrong["false_decline"][ri_] += int((m & ~pred & (yy == 1)).sum())
             off = 0
             for _, _, lab in samples:
                 k = len(lab["acc"])
@@ -109,6 +118,12 @@ def group_stats(pm: rn.RbProducerNet, store: ri.RecStore, batch: int = 256) -> d
                    "cumulative_decline_share": rule["cumulative_declines"] / b}
     out["head_errors"] = {k: {"bids": n, "head_wrong": w, "error_rate": w / n if n else None}
                           for k, (n, w) in head_err.items()}
+    out["wrong_by_rank"] = {f"{lo}-{hi if hi < 10 ** 9 else 'end'}": {
+        "bids": wrong["bids"][i], "false_accept": wrong["false_accept"][i], "false_decline": wrong["false_decline"][i]}
+        for i, (lo, hi) in enumerate(RANKS)}
+    fa, fd = sum(wrong["false_accept"]), sum(wrong["false_decline"])
+    out["wrong_split"] = {"false_accept": fa, "false_decline": fd,
+                          "false_accept_share": fa / (fa + fd) if fa + fd else None}
     return out
 
 

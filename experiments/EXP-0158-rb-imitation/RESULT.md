@@ -64,6 +64,20 @@ finding (ruling 46).
 | whole, T-hard (train) | 86.2% | 13.8% | 28.1% | 3.1% |
 | whole, V `ws_loaded` | 87.6% | 12.4% | 31.1% | 3.0% |
 
+- **Where the head's wrong bids fall** (false accept = it takes a bid the teacher declines; false decline = the
+  reverse; price rank 0 = the highest-priced bid of the decision; wrong share of the rank's bids):
+
+| stack / group | false accepts / false declines (accept share) | ranks 0–4 | ranks 5–14 | ranks 15–63 |
+|---|---|---|---|---|
+| split, T-hard (train) | 10,433 / 8,731 (54%) | 1.1% (414 / 1,469) | 3.8% (4,218 / 4,343) | 7.0% (5,801 / 2,919) |
+| split, V `ws_loaded` | 11,860 / 8,668 (58%) | 1.2% (538 / 1,352) | 5.0% (5,378 / 4,412) | 10.6% (5,944 / 2,904) |
+| whole, T-hard (train) | 7,189 / 4,908 (59%) | 4.7% (2,535 / 3,583) | 9.9% (4,103 / 1,244) | 22.8% (551 / 81) |
+| whole, V `ws_loaded` | 6,522 / 4,415 (60%) | 4.5% (2,284 / 3,166) | 10.2% (3,379 / 1,181) | 29.2% (859 / 68) |
+
+  The link to units: at the top of the list the mistakes are mostly **false declines** (high-priced bids the teacher
+  takes, dropped); deeper in the list they are mostly **false accepts** (bids the higher-priced ones had already left
+  no room for, taken), and the error rate grows with the rank, as the missing cumulative need predicts. A false accept
+  that cannot be made fails later or displaces work; a false decline loses a paying bid outright.
 - **Next (ruling 46):** no further fit of the accept head in stage 1; the stage-1 base is the default-accept stack; the
   learned accept head goes to stage 4, where its form is decided with this finding (the cumulative need of the
   higher-priced bids, or the budget they leave, as an input).
