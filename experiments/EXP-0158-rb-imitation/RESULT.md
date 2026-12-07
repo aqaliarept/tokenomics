@@ -63,9 +63,14 @@ students' orderer losses grew without bound and, through the shared optimiser, f
     2 × 10⁻⁷ of their size (split: |logit| 5.5e26, spread 1.1e20; whole 6.3e11 against 1.3e5): float32's resolution.
     Once the offset is large enough, the options' differences are rounded away and the loss explodes.
   - **(a) The orderer under its own clip: it still diverges** (epoch 2 orderer loss 4.8e7, the same logit curve). The
-    joint clip is not what drives the orderer's divergence. It does carry it to the other heads: in the whole fit the
-    orderer's gradient goes from 0.29 (median, epoch 6) to 1.85e4 (epoch 7) and 1.1e5 (epoch 8), the clipped total is
-    the orderer's, and the gates diverge one epoch later.
+    joint clip is not what drives the orderer's divergence. It does carry it to the other heads. Before the departure
+    the producer's gradients make about 0.7 of the clipped norm (median per half-epoch: split epoch 1–2, whole epochs
+    5–6); once the orderer's gradient explodes (whole: 0.15 → 106 → 1.1e4 → 3.5e4 → 7e4 → 1.9e5 across epochs 6–8;
+    split: 1e5 in epoch 2's second half) the producer's share falls to 1e-2, then 2e-4 to 5e-5 (whole) and 4e-6
+    (split). The producer is then updated by a near-zero clipped gradient: the split heads freeze to the third digit
+    from epoch 3, and the whole gates loss rises from 0.03 to 0.09 (epoch 7) and 0.73 (epoch 8's second half), the
+    gates' own gradient growing from 0.19 to 3.7 (that Adam's per-parameter scaling makes such tiny steps noisy is
+    the plausible link, not measured).
   - **(b) lr 1e-3: no divergence.** The largest logit levels off at 300–400; the orderer loss is 0.78 / 0.75 in epochs
     1 / 2; the other heads train normally.
   - So the cause: **the orderer's logits drift by a common offset under Adam at lr 3 × 10⁻³ (the loss is blind to it),
