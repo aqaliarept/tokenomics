@@ -10,7 +10,7 @@ bash $ROOT/scripts/suite/prelaunch.sh
 TARGET=$ROOT/experiments/EXP-0158-rb-imitation/artifacts/attempt-5-accept
 bash $ROOT/scripts/suite/worker/check_target.sh "$TARGET"  # no git-tracked file in the watchdog target (exit 3)
 C=$(git -C $ROOT rev-parse HEAD)
-export SP=/var/tmp/rb13a-${C:0:8}
+export SP=/srv/research/scratch/rb13a-${C:0:8}  # the large disk, never the root disk's /var/tmp
 NAME=worker-rb13a-${C:0:8}-$(date +%s)
 rm -rf "$SP" && mkdir -p "$SP/pin" "$SP/scripts" "$SP/out"
 cd $ROOT && git archive "$C" | tar -x -C "$SP/pin"

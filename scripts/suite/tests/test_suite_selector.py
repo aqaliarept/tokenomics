@@ -331,7 +331,7 @@ def test_review_2_names_are_unique_per_call_and_the_guard_deletes_by_id(tmp_path
     b = _sh(SUITE_DIR / "small_worker.sh", "run", "--dry-names").stdout.split()
     c = _sh(SUITE_DIR / "small_worker.sh", "full", "--dry-names").stdout.split()
     assert a[0] != b[0] and a[1] != b[1] and "-run-" in a[0] and "-full-" in c[0]
-    assert a[0].startswith("worker-sw-") and a[1].startswith("/var/tmp/sw-")
+    assert a[0].startswith("worker-sw-") and a[1].startswith("/srv/research/scratch/sw-")
     fake = tmp_path / "hcloud"
     calls = tmp_path / "calls"
     fake.write_text(f"#!/bin/bash\necho \"$@\" >> {calls}\n[ \"$2\" = describe ] && exit ${{GONE:-0}}\nexit 0\n")

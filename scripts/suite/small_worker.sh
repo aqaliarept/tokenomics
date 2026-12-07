@@ -18,7 +18,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 C=$(git -C "$ROOT" rev-parse HEAD)
 STAMP=$(date +%s%N | cut -c1-13)
 NAME=worker-sw-${C:0:8}-$MODE-$STAMP
-export SP=/var/tmp/sw-${C:0:8}-$MODE-$STAMP
+export SP=${SUITE_SCRATCH:-/srv/research/scratch}/sw-${C:0:8}-$MODE-$STAMP  # the large disk (/srv/research), never the root disk's /var/tmp
 if [ "${2:-}" = --dry-names ]; then echo "$NAME $SP"; exit 0; fi
 bash "$ROOT"/scripts/suite/worker/check_target.sh "$SP/out"  # the watchdog target (outside the repo: passes)
 mkdir -p "$SP/pin" "$SP/scripts" "$SP/out"
