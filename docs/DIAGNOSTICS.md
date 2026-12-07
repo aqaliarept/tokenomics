@@ -2776,3 +2776,23 @@ both against the consumer units ordered (`plan_ceiling._all_consumer_orders`). A
   world rule).
 - **Caveat either way:** `C_all` relaxes the auction, tokens, order life and the one-open-order rule, so it cannot
   show what more capacity would buy a real stack's imperfect coordination.
+
+## 57. A run's worker refuses at `worker_check` although `prelaunch.sh` passed: a commit between the pin and the setup
+
+**Problem in plain English.**
+- A launch pins its tree from HEAD (`git archive`), then, minutes later, `setup_worker.sh` rsyncs the VM's live `.git`
+  to the worker and points the worker's HEAD back at the pinned commit (`update-ref`). The index came with the live
+  `.git`, so when the VM committed in between, the worker's index held the later commit's blob ids while its tree and
+  ledger were the pinned commit's. The selector reads blob ids from the index (`git ls-files -s`), so a test file
+  whose input changed in that later commit reads as not green, and `worker_check` refuses.
+- Seen 2026-12-07: the accept-head check's relaunch at 12159260 (server 179420406, 0.424 vCPU-h) refused on
+  `test_rb_teacher_read.py`; `rb_teacher_read.py` was committed (c5d78e51) during its pin step.
+
+**Check:** compare the worker's `git rev-parse HEAD` and `git write-tree` with the pinned commit's tree
+(`git rev-parse <commit>^{tree}`); or read the commit times on the VM against the launch's pin and setup times.
+
+**Outcome branches.**
+- **The index's tree differs from the pinned commit's:** this entry. Since 2026-12-07 both setup scripts
+  (`scripts/suite/worker/setup_worker.sh`, `rebuild-learned-stack/notes/2.2-scripts/setup_worker.sh`) set the index to
+  the pinned commit too (`git read-tree`), so a commit on the VM during a launch no longer reaches the worker.
+- **They are equal:** the ledger is not complete at the pinned commit for another reason; DIAGNOSTICS 55 first.

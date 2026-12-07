@@ -16,7 +16,9 @@ rsync -a --delete --exclude /.venv/ --exclude /runs/ --exclude /.git/ --exclude 
 rsync -a --delete --exclude /lfs/ -e "$SSH" /srv/research/tokenomics/.git/ $R:$W/.git/ || exit 9
 echo "synced in $(( $(date +%s) - t0 )) s"
 $SSH $R "git config --global --add safe.directory $W" </dev/null
-$SSH $R "cd $W && git update-ref --no-deref HEAD __RUN_COMMIT__" </dev/null  # the synced .git carries the VM's later HEAD
+# the synced .git carries the VM's later HEAD and index: both are set to the pinned commit (the selector reads blob ids
+# from the index; a commit on the VM between the pin and this sync made worker_check refuse, DIAGNOSTICS 57)
+$SSH $R "cd $W && git update-ref --no-deref HEAD __RUN_COMMIT__ && git read-tree __RUN_COMMIT__" </dev/null || exit 8
 MAN="cd $W && find . -type f -not -path './.git/*' -not -path './.venv/*' -not -path './runs/*' -not -path './tokenomics/tokenomics.egg-info/*' | LC_ALL=C sort | xargs -d '\n' sha256sum"
 $SSH $R "$MAN" </dev/null > $SP/manifest.worker.pre; cmp -s $SP/manifest $SP/manifest.worker.pre || { echo "manifest differs pre-install"; diff $SP/manifest $SP/manifest.worker.pre | head; exit 8; }
 echo "tree equal pre-install ($(wc -l < $SP/manifest) files)"
