@@ -88,7 +88,7 @@ ACCEPT_SLOTS_SOURCE = ("experiments/EXP-0161-rb-upgrade-cap-check/artifacts/slot
                        "ecd4f3aeaeb89384ac232edb12d7ad6dbfe36d43cd8699c4af1508b6a77799d4")  # ADR-0075
 TIMING_FIELDS = ("seconds", "measure", "solve")  # left out when a filler is compared with its timed job
 PREREG = Path(__file__).resolve().parents[1] / "train" / "registry" / "rb_prereg_teacher_v1.json"
-PREREG_SHA256 = "489a23045ab7b4affb18c7e11badad8f1bc15069aa144ff2332ff1b4a4ca1d3c"  # frozen for rulings 39 / 41 (EXP-0159 attempt 4's choice under `headroom`); refrozen for rulings 44 / 45 (the teacher's arms at 42 under `accept_slots`; 274187a6 never ran)
+PREREG_SHA256 = "7e4b8116cc3c8edc6f4773db4e8b13fa0946cf221513b4ef0a88f54ed1819944"  # frozen for rulings 39 / 41; refrozen for rulings 44 / 45 / 47 (the teacher's arms at 42 under `accept_slots`, a 42 cell past them marked; 274187a6 and 489a2304 never ran)
 
 REPO = Path(__file__).resolve().parents[3]
 _E156 = "experiments/EXP-0156-rb-v-ceiling"
@@ -898,6 +898,18 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
                        "r_dead": we_info[k]["r_dead"]} for k in ks]
                 cells[ck][arm] = cell_reading(we)
                 rep["arms"][arm] = _reported(arm, ks, we_info, regime, size, cell, gate_best)
+            if size in ACCEPT_SLOTS:  # ruling 47: a 42 cell whose bid list passed the raised slots is marked, no ratio
+                over = sorted({k for k in keys for r in we_info[k]["arms"].values()
+                               if int((r.get("probe") or {}).get("max_bid_list", 0)) > ACCEPT_SLOTS[size][0]})
+                rep["slots_exceeded"] = {"slots": list(ACCEPT_SLOTS[size]), "world_episodes": over}
+                if over:
+                    rep["ratios_not_quoted"] = "a bid list passed the raised slots (rebuild ruling 47)"
+                    for a in rep["arms"].values():
+                        for w in a["per_world"].values():
+                            for f in ("ratio_to_R", "share_of_room_buy", "share_of_room_all", "ratio_to_gate_baseline"):
+                                w[f] = None
+                        for f in ("share_of_room_buy_median", "share_of_room_all_median"):
+                            a[f] = None
             reported[ck] = rep
     doc["cells"] = cells
     dec = {c: cells.get(f"{SIZE_DECIDES}/{c}", {}).get(DECIDING) for c in ("calm", "shocked")}

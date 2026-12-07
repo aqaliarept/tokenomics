@@ -30,7 +30,17 @@ V = the better of `k5_rf3x_nocap` x makeable_split / x MWWk per world-episode; R
 - Upgrades the refusal dropped (present members, 16 world-episodes): `k5_rf5x` x ms 1,410, x MWWk 1,360;
   `k5_rf5x_nocap` x ms 1,384, x MWWk 2,523. Upgrades applied: the variant 3,675 / 5,160 against the uncapped members'
   2,979 / 3,637.
-- **Leads to (ruling 43):** R and 3.2 stand as frozen; 3.2 is refrozen for rulings 44 / 45 only.
+- **Like for like** (refusal off against on, the same orderer; the director's read of the rows, ruling 47):
+
+| orderer | units | upgrades applied | restorations applied | working capacity at the end (mean of ratios) |
+|---|---|---|---|---|
+| makeable_split | −2.6% | +23% | −0.1% | 0.81 |
+| MWWk | −10.4% | +42% | +0.2% | 0.75 |
+
+  So the refusal protects units under today's fixed restoration: past the sustainable max an upgrade raises max
+  capacity but not what the producer can keep working, and it costs supply.
+- **Leads to (rulings 43, 47):** R and the teacher's gates stand as frozen; no new member, no grid replay; 3.2 is
+  refrozen for the slots only (rulings 44 / 45 / 47).
 
 ## The slot timing play (`eval/accept_slots_timing.py`)
 

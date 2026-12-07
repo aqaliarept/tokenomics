@@ -316,3 +316,28 @@ def test_the_teacher_arms_at_42_carry_the_raised_slots_and_r_does_not() -> None:
         want = list(tr.ACCEPT_SLOTS[42]) if j["size"] == 42 and j["kind"] in ("teacher", "twin") else None
         assert j.get("slots") == want, j["job_id"]
     assert tr.ACCEPT_SLOTS[42] == (1024, 128, 96)
+
+
+
+def test_a_42_cell_whose_bid_list_passes_the_raised_slots_is_marked_without_ratios() -> None:
+    """Ruling 47: every row keeps its largest list; a 42 cell where a bid list passes the raised slots (1,024) is
+    marked and its ratios are not quoted."""
+    rows, plan, ceiling = synth([100.0, 110.0], PANEL_OK)
+    for r in rows:
+        r["size"] = 42
+        r["probe"] = dict(r["probe"], max_bid_list=1100 if r["world"] == "v-0" and r["arm"] == "rb_teacher" else 70)
+    plan = [dict(p, size=42) for p in plan]
+    members = list(tr.read_members(42))
+    ceil42 = {}
+    for k, v in ceiling.items():
+        ceil42[k] = {m: dict(next(iter(v.values()))) for m in pcr.members_for(42)}
+    rows2 = [r for r in rows if not r["arm"].startswith("ref:")]
+    for r in [r for r in rows if r["arm"] == f"ref:{SPLIT}"]:
+        for m in members:
+            rows2.append(dict(r, arm=f"ref:{m}", job_id=f"ref:{m}|{r['world']}|{r['episode']}"))
+    plan2 = [{k: r[k] for k in ("job_id", "kind", "arm", "part", "size", "world", "episode", "regime", "family")}
+             for r in rows2]
+    d = tr.reading(rows2, plan2, ceil42, {}, tr.HORIZON)
+    rep = d["reported"]["42/calm"]
+    assert rep["slots_exceeded"]["world_episodes"] == ["v-0|1000"] and "ratios_not_quoted" in rep
+    assert all(w["ratio_to_R"] is None for a in rep["arms"].values() for w in a["per_world"].values())

@@ -2869,5 +2869,7 @@ rows with `beyond_k` > 0 are an upper bound.
   each record carries a mark with its numbers.
 - **Declined units material (the rebuild's loaded worlds under `headroom`):** raise the slots with `accept_slots`
   (ADR-0075: 1,024 / 128 / 96 from the slot timing play, EXP-0161: the largest lists bids 433 at 42, reservations 49,
-  pending 11), keep 64 / 48 / 48 where a reading's neutrality against an earlier
+  pending 11). **Caveat:** the 42-producer sample of the timing play is three worlds (one calm T world per family), so
+  every 42-producer row under turns keeps its largest list and its count past the slots, and a 42 cell where a bid list
+  passes 1,024 is marked and its ratio not quoted (rebuild ruling 47; the teacher read does so)., keep 64 / 48 / 48 where a reading's neutrality against an earlier
   record needs it (the teacher read at 12), and read 42-producer cells under turns only with the raised slots.
