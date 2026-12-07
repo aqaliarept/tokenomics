@@ -1,15 +1,15 @@
 #!/bin/bash
-# read_job.sh TYPE CREATED_EPOCH STAGE3_BASE — the teacher read (rebuild-learned-stack 3.2; rulings 39, 41; pre-registration
+# read_job.sh TYPE CREATED_EPOCH STAGE3_BASE ALLOWANCE — the teacher read (rebuild-learned-stack 3.2; rulings 39, 41; pre-registration
 # rb_prereg_teacher_v1 274187a6) on one dedicated worker: worker_check, host facts, then timing (one world-episode per
 # (size, part), every arm and member, under load; stop 4,800 s: eight 42-producer teacher jobs on 2 vCPU) -> size (billed = STAGE3_BASE + this worker's life so
-# far; allowance 45 = stage 3's share after ruling 36; exit 3 = no run) -> run (its stop = sizes.json's stop_s, 1.5 x the
+# far; allowance = STAGE3_BASE + the watchdog's stop (the superviser, 2026-12-07: guard 8, watchdog 7.8), so the
+# size step refuses when its stop plus this worker's life would pass the watchdog; exit 3 = no run) -> run (its stop = sizes.json's stop_s, 1.5 x the
 # estimate's wall) -> recompute (MATCH). A step's failure ends the job. Last act: job.exit.
-TYPE=$1 CREATED=$2 BASE=$3
+TYPE=$1 CREATED=$2 BASE=$3 ALLOW=$4
 RDIR=/srv/research/tokenomics/runs/rb32
 W=/srv/research/tokenomics
 C=__RUN_COMMIT__
 O=$RDIR/read
-ALLOW=45
 mkdir -p $O; rm -f $RDIR/job.exit
 N=$(nproc)
 case $TYPE in ccx13) V=2;; ccx23) V=4;; ccx33) V=8;; ccx43) V=16;; ccx53) V=32;; ccx63) V=48;; *) V=0;; esac

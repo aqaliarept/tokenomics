@@ -53,8 +53,9 @@
 - **The teacher read (3.2)** → **stage 3** (rulings 39, 41): the ledger worker at c5d78e51 (`test_rb_teacher_read.py`)
   0.225 vCPU-h. Stage 3 billed before the read: EXP-0159 attempts 1 0.342, 2 3.405, ceiling-1 0.632, 3 3.372, 4 2.350;
   ledger workers 0.700 + 0.974 + 0.225 = **12.000** of its 45. The read launches on a ccx13 (`launch_read.sh`), its
-  size step on allowance 45 with billed = 12.000 + its worker's life; guard 45 − 12.000 = **33.000** (the run's own stop
-  is sizes.json's, 1.5 × the timing's estimate).
+  size step on allowance 12.000 + 7.8 = **19.8** with billed = 12.000 + its worker's life, so it refuses when its stop
+  plus the worker's life would pass the watchdog; guard **8** (the superviser's stop authority), watchdog 7.8 (the
+  run's own stop is sizes.json's, 1.5 × the timing's estimate).
 - **Ruling 38's accept-head check** → **stage 1**: its main part's stop fits 40 − billed (ruling 38; the director confirmed
   40, 2026-12-07), the 42 mode 39.5 − billed at its start; if `size42` misses its room by a little, the superviser may
   raise stage 1's share by up to 3 from stage 3 (the director, 2026-12-07): the worker waits up to 30 minutes for the
