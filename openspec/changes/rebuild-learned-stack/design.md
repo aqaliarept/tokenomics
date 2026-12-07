@@ -858,3 +858,42 @@ proposed (CLAUDE.md, "Root cause before next strategy").
     - **Why not a full attempt 6:** the trunks are already faithful and frozen trunks keep them so; a full
       refit costs about 9.5 vCPU-h to change one head.
     - **Stage 1** has billed 28.26 of 40.
+39. **The uncapped replay: the reference rises 17%, the teacher stays 5 to 6% ahead; the teacher read is
+    scheduled** (2026-12-07).
+    - **Finding** (EXP-0159 attempt 4, valid, recompute MATCH; the director's re-derivation from
+      `artifacts/attempt-4/teacher/grid/rows.jsonl`), T-hard, 16 world-episodes:
+      - **the cap was worth 17% of the hand-written stack's units** (R 8,205 → 9,614; `k5_rf5x_nocap` ×
+        `makeable_split` sets R on 9 worlds) and far more where it bound: `calm-010` 15,841 → 24,550,
+        `shocked-258` 17,290 → 23,725, `calm-109` 13,371 → 16,375, `calm-040` 12,151 → 15,032. The 166 capped
+        rows equal attempt 3's. On T's 43 easy `ws_loaded` worlds the uncapped member is 0.9% below the capped
+        one;
+      - **every teacher setting is ahead of the new R on 16 of 16** (+514 to +562 units, 4.5 to 5.5 SE; mean
+        ratio 1.057 to 1.060, the lowest world 1.03; no death). By regime for the chosen setting: calm 1.057
+        (7 of 11 worlds at 1.05 or above), shocked 1.059 (none of 5 at 1.10). All of T: +143 ± 29, ahead on 73
+        of 83;
+      - the tie rule of ruling 34 names `forecast|mean|5|0.5` (all eight tie and all are ahead on 16);
+      - `future` − teacher is +0.09% of R: the forecast is still not the limit;
+      - **working capacity at the end over R's member: capped mean 0.952, 8 of 16 worlds below 0.95** (0.87 to
+        0.94); the teacher fires fewer upgrades than the uncapped member on most loaded worlds and holds 0.4
+        of its stock. It is at the line of the guard the user chose (ruling 35);
+      - the audit's cells: the headroom rule cuts 0 units; no ask at the box's edge (largest one-cycle
+        purchase in the ceiling's solutions 20.9 × `max_replenish`); the capped member's cost cap binds 0
+        times; **the largest bid list is 64, the accept turn's slot count, with 4 bids past it in all**;
+        producers with max ≤ 10 at reset are 1.65 per world and make 9.4% of the units.
+    - **Ruling: the teacher read (3.2) is frozen and played now,** on `forecast|mean|5|0.5` under the
+      `headroom` setting, R as ruling 37 says. Added to its reported cells: per arm and size the largest bid
+      list and the count past the slots; the hindsight ceiling's shares carry a note that EXP-0156's bounds
+      hold the capped member's capacity path, so a share above 1 is not an error. Stage 3; the superviser
+      launches inside its stop rule.
+    - **The accept turn's slot counts are raised before anything at 42 producers decides** (an opt-in setting
+      beside `replenish_bound`, the default unchanged): at 12 producers the lists already reach 64. It comes
+      before DAgger's records, the 42 transfer read under the setting and the gate's revision. The 42 cells of
+      the teacher read are reported with their counts past the slots.
+    - **For the gate's revision (director's text, after 3.2 is launched):** the working-capacity statistic
+      (ruling 35), the `headroom` setting with `k5_rf5x_nocap` members in the roster (ruling 37), and the slot
+      counts. The uncapped member lifts the hindsight baseline on loaded worlds by tens of percent, so the
+      frozen v3 screen's baselines there are superseded.
+    - **What the teacher's numbers say about the gate's margins:** against the best of four hand-written
+      members the teacher is at 1.06 on calm and on shocked hard worlds; the gate asks 1.05 and 1.10 against
+      the best of a larger roster, and a student sits at or below its teacher. The margins go to the user
+      with the V read's numbers.
