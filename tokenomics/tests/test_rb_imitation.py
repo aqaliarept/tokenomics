@@ -690,3 +690,24 @@ def test_the_slot_probe_reads_training_steps_only_and_both_loss_forms_agree() ->
     assert im.slot_stats([]) == (0.0, 0.0)
     im.evaluate(pm, om, st)
     assert im._SLOT_PROBE is None
+
+
+def test_a_sharpening_orderer_does_not_stop_and_an_offset_drift_does() -> None:
+    """The director's change to the stop (ruling 33): per epoch the slots' mean logits and spreads go through
+    `slot_stats` into `diverged`. An orderer that sharpens (within-slot spread x20, slot means flat around 1, so the
+    largest logit grows far beyond 10x) is not stopped; a common offset that drifts (slot means x12, spread flat) is."""
+    from tokenomics.train import rb_imitation as im
+
+    rng = np.random.default_rng(0)
+    curve = [{"orderer": 1.0, "gates": 0.5}] * 3
+
+    def epoch(offset: float, spread: float) -> tuple[float, float]:
+        means = offset * rng.choice([-1.0, 1.0], 400) * rng.uniform(0.9, 1.1, 400)
+        return im.slot_stats([(means, spread * rng.uniform(0.9, 1.1, 400))])
+
+    sharp = [epoch(1.0, s) for s in (0.5, 4.0, 10.0)]
+    assert sharp[-1][1] > 10 * sharp[0][1] and max(o for o, _ in sharp) < 1.2
+    assert im.diverged(curve, [o for o, _ in sharp]) is None
+    drift = [epoch(o, 0.5) for o in (1.0, 4.0, 12.0)]
+    d = im.diverged(curve, [o for o, _ in drift])
+    assert d is not None and d["slot_offset"] and d["heads"] == [] and d["epoch"] == 3
