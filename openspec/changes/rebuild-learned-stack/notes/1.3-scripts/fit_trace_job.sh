@@ -1,9 +1,11 @@
 #!/bin/bash
 # fit_trace_job.sh TYPE CREATED_EPOCH — rebuild ruling 32's discriminating check on one dedicated worker: worker_check,
-# host facts, then fit_trace.py (the exact replay of attempt 4's fit with a per-step record) for rb_imit_split through
-# epoch 2, then rb_imit_whole through epoch 8, one at a time (a fit holds about 5 GB), each under its stop (1.5 x the
-# smoke's 0.17 s per step: split 2 x 5,656 steps, whole 8 x 5,278). Inputs: attempt 4's records, sizes.json and
-# run.json, rsync'd to $IN by launch_fit_trace.sh (outside the pulled directory). Last act: job.exit.
+# host facts, then fit_trace.py (the exact replay of attempt 4's fit with a per-step record), one fit at a time (a fit
+# holds about 5 GB): rb_imit_split epochs 1-2 as run; the same window with the orderer under its own clip (ablation a);
+# the same window at lr 1e-3 (ablation b); rb_imit_whole epochs 1-8 as run. Each under its stop: 1.5 x its steps x
+# 0.07 s (attempt 4's measured fit rate on a ccx, 0.058 s per step, plus the record): split 11,312 steps -> 1,200 s,
+# whole 42,224 -> 4,450 s. Inputs: attempt 4's records, sizes.json and run.json, rsync'd to $IN by
+# launch_fit_trace.sh (outside the pulled directory). Last act: job.exit.
 TYPE=$1 CREATED=$2
 RDIR=/srv/research/tokenomics/runs/rb13t
 IN=/srv/research/tokenomics/runs/rb13t_in/imit
@@ -22,11 +24,14 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 [ -f $IN/run.json ] && [ -f $IN/sizes.json ] && [ -d $IN/local/rec ] || fin 5 inputs
 F=(../.venv/bin/python -u ../openspec/changes/rebuild-learned-stack/notes/1.3-scripts/fit_trace.py --out-dir $IN
    --valid ../experiments/EXP-0156-rb-v-ceiling/artifacts/v_select/valid_worlds.json)
-for ph in rb_imit_split:2:6:2900 rb_imit_whole:8:7:10800; do
-  IFS=: read s ep code stop <<< "$ph"
-  stamp "${s^^}_START stop_s=$stop"
-  timeout --kill-after=60 $stop "${F[@]}" --stack $s --epochs $ep --trace-out $RDIR/trace_$s.jsonl.gz > $RDIR/$s.log 2>&1
-  rc=$?; stamp "${s^^}_END rc=$rc"
-  case $rc in 0) ;; 124|137) fin $code ${s}_stop;; *) fin $code $s;; esac
+for ph in split_as_run:rb_imit_split:2:joint:as_run:6:1200 split_own_clip:rb_imit_split:2:per_network:as_run:7:1200 \
+          split_lr1e-3:rb_imit_split:2:joint:1e-3:8:1200 whole_as_run:rb_imit_whole:8:joint:as_run:9:4450; do
+  IFS=: read name s ep clip lr code stop <<< "$ph"
+  LR=(); [ "$lr" = as_run ] || LR=(--lr $lr)
+  stamp "${name^^}_START stop_s=$stop"
+  timeout --kill-after=60 $stop "${F[@]}" --stack $s --epochs $ep --clip $clip "${LR[@]}" \
+    --trace-out $RDIR/trace_$name.jsonl.gz > $RDIR/$name.log 2>&1
+  rc=$?; stamp "${name^^}_END rc=$rc"
+  case $rc in 0) ;; 124|137) fin $code ${name}_stop;; *) fin $code $name;; esac
 done
 fin 0 done

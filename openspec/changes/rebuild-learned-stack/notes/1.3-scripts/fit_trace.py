@@ -6,7 +6,9 @@ loop, seeds, store order and normaliser) on attempt 4's records, with a per-step
 - the largest |orderer logit| of the step's batch (a forward hook on the orderer's output layer);
 - the first non-finite loss or gradient, and every step where a head's loss jumps above 10x its previous step's, with
   the batch's sample ids per kind.
-Epoch means are written too, to check the replay against attempt 4's `fit.json` curve. Reads, never writes, the run
+Epoch means are written too, to check the replay against attempt 4's `fit.json` curve. Two ablations (the director's
+ruling 32 addition, evidence for the cause only, never the next attempt's design): `--clip per_network` clips the
+orderer's parameters under their own norm (the producer's as run, by its own), `--lr` replaces the learning rate. Reads, never writes, the run
 directory; writes `--trace-out`. Usage (on a worker, from tokenomics/):
   python ../openspec/changes/rebuild-learned-stack/notes/1.3-scripts/fit_trace.py --out-dir RUN --valid V \
       --stack rb_imit_split --epochs 2 --trace-out T.jsonl.gz
@@ -51,6 +53,8 @@ def main() -> int:
     ap.add_argument("--epochs", type=int, required=True)
     ap.add_argument("--trace-out", required=True)
     ap.add_argument("--dry-records", type=int, default=0, help="smoke: the first n records only, no digest check")
+    ap.add_argument("--clip", choices=("joint", "per_network"), default="joint", help="joint = as run")
+    ap.add_argument("--lr", type=float, default=None, help="default: as run (FIT lr)")
     a = ap.parse_args()
     torch.set_num_threads(1)
     out = Path(a.out_dir)
@@ -73,7 +77,9 @@ def main() -> int:
         net.norm.fit([f for f, _ in sub])
         del sub
     params = list(pm.parameters()) + list(om.parameters())
-    opt = torch.optim.Adam(params, lr=ri.FIT["lr"])
+    lr = ri.FIT["lr"] if a.lr is None else a.lr
+    opt = torch.optim.Adam(params, lr=lr)
+    p_params, o_params = list(pm.parameters()), list(om.parameters())
     rng = np.random.default_rng(ri.FIT["seed"])
     n = max(store.count(k) for k in ri.KINDS)
     steps = max(1, n // ri.FIT["batch"])
@@ -86,7 +92,8 @@ def main() -> int:
     prev: dict[str, float] = {}
     t0 = time.perf_counter()
     with gzip.open(a.trace_out, "wt") as fh:
-        fh.write(json.dumps({"stack": a.stack, "records": len(paths), "samples_sha256": digest, "steps": steps,
+        fh.write(json.dumps({"stack": a.stack, "clip": a.clip, "lr": lr, "records": len(paths), "samples_sha256": digest,
+                             "steps": steps,
                              "counts": {k: store.count(k) for k in ri.KINDS}}) + "\n")
         for ep in range(a.epochs):
             idx = {k: rng.permutation(store.count(k)) for k in ri.KINDS}
@@ -101,7 +108,11 @@ def main() -> int:
                 loss.backward()
                 gn = {g: float(torch.sqrt(sum((p.grad.detach() ** 2).sum() for p in ps if p.grad is not None)))
                       for g, ps in groups.items()}
-                total = float(torch.nn.utils.clip_grad_norm_(params, ri.FIT["clip"]))
+                if a.clip == "joint":
+                    total = float(torch.nn.utils.clip_grad_norm_(params, ri.FIT["clip"]))
+                else:  # ablation (a): each network under its own clip
+                    total = float(math.hypot(float(torch.nn.utils.clip_grad_norm_(p_params, ri.FIT["clip"])),
+                                             float(torch.nn.utils.clip_grad_norm_(o_params, ri.FIT["clip"]))))
                 opt.step()
                 lv = {k: float(v.detach()) for k, v in ls.items()}
                 for k, v in lv.items():

@@ -1,5 +1,5 @@
 #!/bin/bash
-# launch_fit_trace.sh — RUN_TYPE=ccx13 GUARD=6.2 TRACE=fit-trace-1 bash launch_fit_trace.sh: rebuild ruling 32's fit trace (attempt 4's records) on one dedicated worker: the tree pinned at HEAD with every LFS object this machine
+# launch_fit_trace.sh — RUN_TYPE=ccx13 GUARD=5.0 TRACE=fit-trace-1 bash launch_fit_trace.sh: rebuild ruling 32's fit trace (attempt 4's records) on one dedicated worker: the tree pinned at HEAD with every LFS object this machine
 # holds (EXP-0156's traces and V's list among them), the venv from the shared lock, job.sh detached; a guard deletes the
 # server by ID at GUARD vCPU-h, the watchdog pulls into EXP-0158 artifacts/$TRACE and deletes it on job.exit.
 # scripts/suite/prelaunch.sh must pass first (a clean tree, the ledger complete at HEAD). The token is read inside.
