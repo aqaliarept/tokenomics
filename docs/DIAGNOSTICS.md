@@ -2610,6 +2610,13 @@ member beside the units difference.
   level (DIAGNOSTICS 43).
 - **Capacity level with R's and units still behind:** the run-down is not the cause; look at routing and buying
   (DIAGNOSTICS 50, 51).
+- **The same defect in another window (the review of 8c7bf183):** the program's new asks cost a flat `EPS_BUY`
+  wherever in their window the supplier makes them, so an ask planned at the window's end is declined by the supplier's
+  accept turn at placement. Asks now carry the lateness tie-break the other work carries (`EPS_LATE × (τ − t)`):
+  `rb_teacher` (`mean|8|0.5`) input asks accepted at placement 620 → 1,049 of about 1,500 (`calm-082`) and 665 → 1,239
+  (`calm-009`). A second defect, restoration and upgrade of one product in one cycle sharing one plan (the gate orders
+  keyed by buyer and product only), is fixed by keying them by kind. Check every window where work is fixed and
+  nothing values being early: investments (fixed), asks (tie-break), consumer and open input work (tie-break already).
 - **r_end below R's member, with restorations accepted at placement and more upgrades applied:** not lost capacity.
   r = current / max, and upgrades raise max, so the ratio falls while absolute capacity is equal or higher (EXP-0159
   `calm-064`: end capacity 6,601 / 9,124 against R's 4,607 / 5,444). Compare absolute current capacity, or r against

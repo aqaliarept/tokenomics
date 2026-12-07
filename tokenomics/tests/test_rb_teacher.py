@@ -486,3 +486,26 @@ def test_r0_end_holds_the_denominator_at_reset_and_the_funnel_reads_the_record()
         assert rep["r0_end"] >= rec["r_end"] - 1e-12
     for v in fun["levels"].values():
         assert v["planned"] is None and v["funded"] <= v["asked"] and v["delivered"] <= v["asked"]
+
+
+def test_restoration_and_upgrade_of_one_product_keep_their_own_plans() -> None:
+    """The review of 8c7bf183: k5_rf5x can fire restoration and upgrade for one producer in one cycle, both buying the
+    same product; each gate order keeps its own plan (keyed by kind), so the restoration reads its own fixed cycle."""
+    from types import SimpleNamespace as NS
+
+    from tokenomics.domain.requests import InvestmentType
+    from tokenomics.eval import rb_teacher as rt
+
+    plan = rt.Plan(cycle=5, t_work={("gate:p1:restoration", "s0"): 1.0}, later={("gate:p1:upgrade", "s0"): 1.0},
+                   gated={("p1", "r", "restoration"): "gate:p1:restoration", ("p1", "r", "upgrade"): "gate:p1:upgrade"})
+
+    def order(kind: InvestmentType) -> NS:
+        req = NS(producer_id="p1", type=kind)
+        return NS(id=f"o-{kind.name}", product="r", investment_request=req, replenishment_request=None,
+                  kind=lambda: "investment")
+
+    t = rt.Teacher(mode="forecast", rule="mean", horizon=5)
+    now, later = t._units_for(plan, order(InvestmentType.RESTORATION))
+    assert now == {"s0": 1.0} and later == {}
+    now, later = t._units_for(plan, order(InvestmentType.UPGRADE))
+    assert now == {} and later == {"s0": 1.0}

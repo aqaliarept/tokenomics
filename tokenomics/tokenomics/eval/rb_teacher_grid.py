@@ -141,13 +141,16 @@ class CapacityProbe:
         for pa in system.producing_agents.values():
             ic = pa.investment_completed
 
-            def investment_completed(req: Any, *a: Any, _ic: Any = ic, **k: Any) -> Any:
+            def investment_completed(*a: Any, _ic: Any = ic, **k: Any) -> Any:  # the domain's own signature
+                req = k["request"] if "request" in k else a[0]
                 self.applied[req.type.name.lower()] += 1
-                return _ic(req, *a, **k)
+                return _ic(*a, **k)
 
             pa.investment_completed = investment_completed  # type: ignore[method-assign]
 
     def r0(self) -> float | None:
+        """`r0_end`: the mean over producers of each producer's mean over its capacity types of min(1, current / max
+        at reset); in today's one-type worlds it equals the mean over (producer, type) pairs."""
         per = []
         for pid, p in self._sys.producing_agents.items():
             terms = [min(1.0, p.capacities[ct] / m) for ct, m in self.max0[pid].items() if m > 0]

@@ -71,7 +71,8 @@ class Plan:
     buy_later: dict[tuple[str, str, str], float] = field(default_factory=dict)
     asks: dict[tuple[str, str], int] = field(default_factory=dict)  # (buyer, input) -> integer units asked now
     known: frozenset[str] = frozenset()  # the order ids open when the program was built
-    gated: dict[tuple[str, str], str] = field(default_factory=dict)  # (buyer, product) -> the gate's pseudo-order id
+    # (buyer, product, investment kind) -> the gate's pseudo-order id: restoration and upgrade can need one product
+    gated: dict[tuple[str, str, str], str] = field(default_factory=dict)
     status: str = "optimal"
     variables: int = 0
     rows: int = 0
@@ -309,7 +310,7 @@ def build_plan(system: Any, horizon: int | None = None, gate_orders: Sequence[Ga
                     for tau in taus:
                         if tau < a or tau > a + ttl or (a == t and demand is None and tau > t + hp):
                             continue
-                        c = lp.col(EPS_BUY)
+                        c = lp.col(EPS_BUY + EPS_LATE * (tau - t))  # the review: early asks valued as work is
                         per_cycle.setdefault(a, []).append(c)
                         if a == t:
                             buy[(b, i, s, tau)] = c
@@ -368,7 +369,7 @@ def build_plan(system: Any, horizon: int | None = None, gate_orders: Sequence[Ga
         terms += [(c, 1.0) for c, placed, tau in inflow.get(b, []) if placed <= a and tau >= a]
         lp.le(terms, float(P[b].inventory_limit))
     plan = Plan(cycle=t, variables=len(lp.cost), rows=len(lp.ub_rhs) + len(lp.eq_rhs),
-                known=frozenset(o.id for o in orders), gated={(g.buyer, g.product): g.id for g in gate_orders})
+                known=frozenset(o.id for o in orders), gated={(g.buyer, g.product, g.id.rsplit(":", 1)[1]): g.id for g in gate_orders})
     if lp.cost:
         n = len(lp.cost)
 
@@ -543,7 +544,7 @@ class Teacher:
         """(units worked at t, units worked later) per producer for an order this cycle. A new input order (placed in
         this cycle, unknown to the program) reads the plan's asks by (buyer, input)."""
         if order.kind() == "investment" and order.id not in plan.known:
-            gid = plan.gated.get((_buyer(order), order.product))
+            gid = plan.gated.get((_buyer(order), order.product, _investment_kind(order)))
             now = {m: v for (oid, m), v in plan.t_work.items() if oid == gid}
             later = {m: v for (oid, m), v in plan.later.items() if oid == gid}
             return now, later
@@ -568,7 +569,7 @@ class Teacher:
                 continue
             order = env.system.orders[oid]
             if oid not in plan.known and order.kind() == "investment" and \
-                    (order.investment_request.producer_id, order.product) not in plan.gated:
+                    (order.investment_request.producer_id, order.product, _investment_kind(order)) not in plan.gated:
                 # an investment order the program never saw: `makeable_split`'s routing
                 if base is None:
                     base = np.asarray(self.unplanned_router(env, agent), np.float32).reshape(mat.shape)
@@ -600,7 +601,7 @@ class Teacher:
         for j, bid in enumerate(lists.bids):
             order = env.system.orders.get(bid.order_id)
             if order is None or (order.id not in plan.known and order.kind() == "investment"
-                                 and (_buyer(order), order.product) not in plan.gated):
+                                 and (_buyer(order), order.product, _investment_kind(order)) not in plan.gated):
                 ok = bool(d.accept[j])
             else:
                 now, later = self._units_for(plan, order)
