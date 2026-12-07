@@ -2873,3 +2873,20 @@ rows with `beyond_k` > 0 are an upper bound.
   every 42-producer row under turns keeps its largest list and its count past the slots, and a 42 cell where a bid list
   passes 1,024 is marked and its ratio not quoted (rebuild ruling 47; the teacher read does so)., keep 64 / 48 / 48 where a reading's neutrality against an earlier
   record needs it (the teacher read at 12), and read 42-producer cells under turns only with the raised slots.
+
+## 60. A worker's setup fails on the `.git` sync: a temporary object directory vanished during the copy
+
+**Problem in plain English.** A worker's setup rsyncs the research VM's live `.git`. A git operation running on the VM
+at the same time (T3's checkpoints write `.git/objects/tmp_objdir-t3-checkpoint-*` and remove them) can drop a file
+between rsync's listing and its copy; rsync then exits 24 ("some files vanished"), the setup script treated any non-zero
+exit as failure, and the server was deleted before it ran anything. Seen 2026-12-07: the ledger worker at ba69f006
+(server 179456146, about 0.11 vCPU-h).
+
+**Check:** the setup log's last lines (`file has vanished: ".../tmp_objdir-..."`, `rsync warning: ... (code 24)`).
+
+**Outcome branches.**
+- **The vanished file is a temporary object directory:** this entry. Since 2026-12-07 both setup scripts
+  (`scripts/suite/worker/setup_worker.sh`, `rebuild-learned-stack/notes/2.2-scripts/setup_worker.sh`) exclude
+  `objects/tmp_objdir*` and accept rsync's 24; the tree is still proven byte-equal afterwards (the manifest check), and
+  the index is set to the pinned commit (DIAGNOSTICS 57).
+- **Any other rsync failure:** the setup stops (exit 9) as before; read the log.

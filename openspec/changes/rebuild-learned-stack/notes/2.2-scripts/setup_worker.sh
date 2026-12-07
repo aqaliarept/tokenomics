@@ -13,7 +13,10 @@ R="root@$IP"
 $SSH $R 'uname -m' </dev/null | grep -qx x86_64 || { echo "not x86"; exit 8; }
 t0=$(date +%s)
 rsync -a --delete --exclude /.venv/ --exclude /runs/ --exclude /.git/ --exclude /tokenomics/tokenomics.egg-info/ -e "$SSH" $SP/pin/ $R:$W/ || exit 9
-rsync -a --delete --exclude /lfs/ -e "$SSH" /srv/research/tokenomics/.git/ $R:$W/.git/ || exit 9
+# a git operation on the VM can drop a temporary object directory while this copies (T3's checkpoints write
+# .git/objects/tmp_objdir-*): those are excluded, and rsync's 24 (a source file vanished) is not a failure (DIAGNOSTICS 60)
+rsync -a --delete --exclude /lfs/ --exclude 'objects/tmp_objdir*' -e "$SSH" /srv/research/tokenomics/.git/ $R:$W/.git/
+rc=$?; [ $rc = 0 ] || [ $rc = 24 ] || exit 9
 echo "synced in $(( $(date +%s) - t0 )) s"
 $SSH $R "git config --global --add safe.directory $W" </dev/null
 # the synced .git carries the VM's later HEAD and index: both are set to the pinned commit (the selector reads blob ids
