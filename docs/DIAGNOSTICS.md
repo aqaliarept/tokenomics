@@ -2890,6 +2890,11 @@ exit as failure, and the server was deleted before it ran anything. Seen 2026-12
   `objects/tmp_objdir*` and accept rsync's 24; the tree is still proven byte-equal afterwards (the manifest check), and
   the index is set to the pinned commit (DIAGNOSTICS 57).
 - **Any other rsync failure:** the setup stops (exit 9) as before; read the log.
+- **The launcher prints `never ready` though the node is on the tailnet** (`tailscale status` lists it, not offline):
+  the worker name has an uppercase letter. Tailscale lowercases hostnames and the launchers match the name exactly
+  (`$2==n`), so the readiness loop never sees the node and the EXIT trap deletes it. Seen 2026-12-07: stage B's first
+  launch (`worker-rbB-…`, ccx23 179461846, 0.679 vCPU-h, nothing ran). **Worker names are lowercase** (fixed in
+  `stage-b-scripts/launch_invest.sh`, 057c9e56; every other launcher already was).
 
 ## 61. A run stops at its size step's stop: one timing world-episode per class under-prices a heavy-tailed class
 
