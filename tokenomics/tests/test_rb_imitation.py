@@ -558,7 +558,7 @@ def test_ruling_28_the_allowances_are_launch_arguments_never_frozen_never_defaul
 def test_ruling_32s_safeguards_the_schedule_the_played_epoch_and_the_divergence_stop() -> None:
     """Provisional (ruling 32): lr 1e-3 -> 1e-4 geometric over the epochs; the played epoch = the lowest equal-weight
     mean over heads of held-out / epoch-1 held-out, the earlier on a tie; the stop = a head's training loss above 10x
-    its epoch-1 value, or the largest orderer logit above 10x epoch 1's."""
+    its epoch-1 value, or the median |slot mean logit| above 10x epoch 1's (the director's change with ruling 33)."""
     from tokenomics.train import rb_imitation as im
 
     assert im.epoch_lr(0, 20) == pytest.approx(1e-3) and im.epoch_lr(19, 20) == pytest.approx(1e-4)
@@ -568,10 +568,10 @@ def test_ruling_32s_safeguards_the_schedule_the_played_epoch_and_the_divergence_
     held[2] = {"a": 0.6, "b": 1.8}  # 0.75 at epochs 1, 2 and 3: the tie goes to the earliest
     assert im.played_epoch(held) == 1
     curve = [{"orderer": 0.8, "gates": 0.1}, {"orderer": 7.9, "gates": 0.1}]
-    assert im.diverged(curve, [100.0, 900.0]) is None
-    assert im.diverged(curve + [{"orderer": 8.1, "gates": 0.1}], [100.0, 900.0, 950.0])["heads"] == ["orderer"]
-    d = im.diverged(curve, [100.0, 1001.0])
-    assert d["orderer_logit"] and d["heads"] == [] and d["epoch"] == 2
+    assert im.diverged(curve, [1.0, 9.0]) is None
+    assert im.diverged(curve + [{"orderer": 8.1, "gates": 0.1}], [1.0, 9.0, 9.5])["heads"] == ["orderer"]
+    d = im.diverged(curve, [1.0, 10.01])
+    assert d["slot_offset"] and d["heads"] == [] and d["epoch"] == 2 and d["slot_offset_median"] == 10.01
 
 
 def test_a_diverged_fit_stops_and_keeps_its_last_epoch(tmp_path) -> None:
@@ -584,6 +584,9 @@ def test_a_diverged_fit_stops_and_keeps_its_last_epoch(tmp_path) -> None:
     pm, om, info = im.fit_store(im.MemoryStore(rec), epochs=4, batch=16, diverge_factor=1e-9)
     assert info["diverged"] is not None and info["diverged"]["epoch"] == 2 and len(info["curve"]) == 2
     assert info["played_epoch"] == 2 and len(info["epoch_lr"]) == 2
+    r = im.diverged_reading({"rb_imit_split": info, "rb_imit_whole": info | {"diverged": None}}, {42: 0})
+    assert r["status"] == "diverged" and list(r["diverged"]) == ["rb_imit_split"]
+    assert r["reported"]["curves"]["rb_imit_split"]["slot_offset_median"] == info["slot_offset_median"]
 
 
 def test_the_offset_penalty_gives_the_common_logit_offset_a_restoring_force() -> None:
@@ -649,3 +652,41 @@ def test_the_fit_reports_t_hard_and_the_rest_apart() -> None:
     assert len(info["train_eval_curve"]) == 2 and set(info["train_eval_curve"][0]) == {"hard", "rest"}
     rep = im.reported({"rb_imit_split": info}, {42: 0})
     assert rep["curves"]["rb_imit_split"]["train_hard"][1] == info["train_eval_curve"][1]["hard"]
+    c = rep["curves"]["rb_imit_split"]
+    assert len(info["slot_offset_median"]) == len(info["slot_spread_median"]) == len(info["max_orderer_logit"]) == 2
+    assert c["slot_offset_median"] == info["slot_offset_median"] and c["slot_spread_median"][0] > 0
+
+
+def test_the_slot_probe_reads_training_steps_only_and_both_loss_forms_agree() -> None:
+    """The director's change to the stop (ruling 33): the stop reads the median |slot mean logit| over the multi-option
+    orderer slots of the training steps; the per-sample and batched losses record the same slots (means and spreads
+    within 1e-5), and nothing is recorded outside a fit's training steps (held-out and training-set evaluations)."""
+    import torch
+
+    from tokenomics.train import rb_imitation as im
+    from tokenomics.train import rb_nets as rn
+    from tokenomics.train import rb_worlds as rw
+
+    e = next(x for x in rw.train_list() if x.size == 12)
+    st = im.MemoryStore(im.record_job(im.jobs([e], [], 6)["record"][0]))
+    torch.manual_seed(0)
+    pm, om = rn.RbProducerNet(), rn.RbOrdererNet()
+    pm.add_turn_heads()
+    b = {k: st.get(k, range(st.count(k))) for k in im.KINDS}
+    got = []
+    for fn in (im.losses, im.losses_batched):
+        probe: list = []
+        im._SLOT_PROBE = probe
+        try:
+            fn(pm, om, b)
+        finally:
+            im._SLOT_PROBE = None
+        got.append((np.concatenate([a for a, _ in probe]), np.concatenate([s for _, s in probe])))
+    assert got[0][0].size > 0 and got[0][0].shape == got[1][0].shape
+    assert np.allclose(got[0][0], got[1][0], atol=1e-5) and np.allclose(got[0][1], got[1][1], atol=1e-5)
+    assert (got[0][1] >= 0).all()
+    off, spr = im.slot_stats([got[1]])
+    assert off == pytest.approx(float(np.median(np.abs(got[1][0])))) and spr == pytest.approx(float(np.median(got[1][1])))
+    assert im.slot_stats([]) == (0.0, 0.0)
+    im.evaluate(pm, om, st)
+    assert im._SLOT_PROBE is None

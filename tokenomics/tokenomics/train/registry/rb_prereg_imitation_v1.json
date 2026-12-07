@@ -1,16 +1,16 @@
 {
  "code_fingerprints": {
-  "fit": "634fcf9f6fa52723031adbe3279c2cdc16e70e8779988c9a7041cc7e570d0e93",
+  "fit": "faed25931494c9373e9e0ce78aafcfda754df4228ed8d295a505ede1dbf95333",
   "networks": "797b62f90851669fef8ad6109267d00c116ea5eef6ac0cb66ae117737e6c5726",
   "policies": "1e83c9ccc6a08b064b0300d212f43dea7bed4f5c3936e2abcd5f0bc1af637fa6",
-  "reading": "29c7753f2b41cff6f2718f6467e135a2f7b6359ddc34924a03f8d68a7e48bff9",
+  "reading": "e42010646e8952d0b7cc341cb7600183f0e220abe007bf88051e087d78d532fb",
   "recording": "aa55e1f28a5782238d78ec411c64e0d9dee39bde3b59b79852ada8519ba84eaa",
-  "runner": "775542faf8516abe7d018ddd0c72fa2d79b91bed702b25facc122bcf9cd4e811",
+  "runner": "c7728b06342b38e2ef8efca4e2b761c5688ef307b36e7e249583c253c027edeb",
   "size_rule": "33dd5ed9aeecbda07e1bbd7434f168f0f4781665f2446d83de0d9a9d11f7412b",
   "timing": "8c53c638c610cd4283e9c76d39f58b54437683e65565dff3c80fc848b6bbfabb"
  },
  "def_suffix": "_def",
- "divergence_stop": "a head's training loss above diverge_factor x its epoch-1 value, or the largest orderer logit above diverge_factor x epoch 1's; then no monitor",
+ "divergence_stop": "a head's training loss above diverge_factor x its epoch-1 value, or the median |slot mean logit| over the multi-option orderer slots of the epoch's training steps above diverge_factor x epoch 1's; then no monitor. The largest orderer logit and the median within-slot spread (max - min) are reported per epoch, never stopping",
  "driver": "tokenomics.train.rb_imitation",
  "features": "v5",
  "fit": {
@@ -49,7 +49,7 @@
  "refrozen": {
   "first_sha256": "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d",
   "previous_sha256": "ebb149ab46fffb563d5ad42069820b1ff07b7156f7d0f7f382ce2ee3bab81e17",
-  "reason": "ruling 33: the fit's offset penalty, lr schedule, per-epoch checkpoints and played-epoch rule, the divergence stop, the T-hard extension in T, the T-hard / rest curves; the allowances stay launch arguments; no reading"
+  "reason": "ruling 33: the fit's offset penalty, lr schedule, per-epoch checkpoints and played-epoch rule, the divergence stop on a head's loss or the median |slot mean logit| (the largest logit and the within-slot spread reported), the T-hard extension in T, the T-hard / rest curves; the allowances stay launch arguments; no reading; 18210b68 (9cd1970f) never ran"
  },
  "replicates": [
   0,

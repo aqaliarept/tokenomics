@@ -92,7 +92,7 @@ STOP_FACTOR = 1.5
 KINDS = ("producer", "orderer", "accept")
 SETUP_S = 145
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_imitation_v1.json"
-PREREG_SHA256 = "18210b68aab7ad3d9f14e989bc60f54d75a1ad49da843435577a44a5398a6202"
+PREREG_SHA256 = "8e15240a48cecfa6c43bb67a2ef42d68802c4ff568eac1d426760dc677cb997b"
 
 
 # --- worlds and envs ---
@@ -326,6 +326,24 @@ def _pair_loss(score: torch.Tensor, y: np.ndarray) -> torch.Tensor:
     return (torch.nn.functional.softplus(score.unsqueeze(0) - score.unsqueeze(1)) * m).sum() / m.sum()
 
 
+# ruling 33 (the director's change to the stop): while a fit's training steps run, the loss functions append each
+# multi-option orderer slot's mean logit and within-slot spread (max - min) here; None otherwise (held-out and
+# training-set evaluations are not read).
+_SLOT_PROBE: list[tuple[np.ndarray, np.ndarray]] | None = None
+
+
+def slot_stats(probe: Sequence[tuple[np.ndarray, np.ndarray]]) -> tuple[float, float]:
+    """The epoch's median |slot mean logit| and median within-slot spread over every multi-option orderer slot its
+    training steps saw; (0, 0) without one."""
+    if not probe:
+        return 0.0, 0.0
+    means = np.concatenate([a for a, _ in probe])
+    spreads = np.concatenate([b for _, b in probe])
+    if not means.size:
+        return 0.0, 0.0
+    return float(np.median(np.abs(means))), float(np.median(spreads))
+
+
 def losses(pm: rn.RbProducerNet, om: rn.RbOrdererNet, batch: Mapping[str, list]) -> dict[str, torch.Tensor]:
     out = {k: torch.zeros(()) for k in ("gates", "inputs", "orderer", "accept", "priority")}
     for f, y in batch["producer"]:
@@ -340,6 +358,9 @@ def losses(pm: rn.RbProducerNet, om: rn.RbOrdererNet, batch: Mapping[str, list])
             if len(y) > 1:
                 out["orderer"] = out["orderer"] - (torch.from_numpy(y) * torch.log_softmax(lg, 0)).sum() \
                     + FIT["offset_penalty"] * lg.mean() ** 2
+                if _SLOT_PROBE is not None:
+                    d = lg.detach()
+                    _SLOT_PROBE.append((np.array([float(d.mean())]), np.array([float(d.max() - d.min())])))
     for f, t, y in batch["accept"]:
         a, bp, cp = pm.accept_outputs(f, t)
         if a.shape[0]:
@@ -384,6 +405,9 @@ def losses_batched(pm: rn.RbProducerNet, om: rn.RbOrdererNet, batch: Mapping[str
             mean = torch.zeros(n_g).index_add(0, groups, logits) / n_opt.clamp(min=1)
             multi = torch.as_tensor([len(y) > 1 for y in ys])
             out["orderer"] = -(yt * logp * keep).sum() + FIT["offset_penalty"] * (mean[multi] ** 2).sum()
+            if _SLOT_PROBE is not None:
+                spread = (m - torch.full((n_g,), torch.inf).scatter_reduce(0, groups, logits.detach(), "amin"))
+                _SLOT_PROBE.append((mean.detach()[multi].numpy().copy(), spread[multi].numpy().copy()))
     acc = batch["accept"]
     if acc:
         a, bp, cp, tb, tc = rn.accept_batch(pm, [f for f, _, _ in acc], [t for _, t, _ in acc])
@@ -457,18 +481,20 @@ def epoch_lr(epoch: int, epochs: int, lr: float = FIT["lr"], lr_end: float = FIT
     return lr if epochs <= 1 else lr * (lr_end / lr) ** (epoch / (epochs - 1))
 
 
-def diverged(curve: Sequence[Mapping[str, float]], max_logit: Sequence[float],
+def diverged(curve: Sequence[Mapping[str, float]], slot_offset: Sequence[float],
              factor: float = FIT["diverge_factor"]) -> dict[str, Any] | None:
-    """The divergence stop (ruling 32): after an epoch, a head's mean training loss above `factor` x its first-epoch
-    value, or the epoch's largest |orderer logit| above `factor` x the first epoch's; None while neither."""
+    """The divergence stop (ruling 32; the logit clause as the director changed it with ruling 33): after an epoch, a
+    head's mean training loss above `factor` x its first-epoch value, or the epoch's median |slot mean logit| (over
+    the multi-option orderer slots of its training steps) above `factor` x the first epoch's; None while neither. The
+    largest logit and the within-slot spread are reported, never stopping (they carry the learned spread)."""
     if len(curve) < 2:
         return None
     heads = [k for k, v in curve[-1].items() if curve[0].get(k, 0.0) > 0 and v > factor * curve[0][k]]
-    logit = bool(max_logit and max_logit[0] > 0 and max_logit[-1] > factor * max_logit[0])
-    if not heads and not logit:
+    offset = bool(slot_offset and slot_offset[0] > 0 and slot_offset[-1] > factor * slot_offset[0])
+    if not heads and not offset:
         return None
-    return {"epoch": len(curve), "heads": heads, "orderer_logit": logit,
-            "losses": dict(curve[-1]), "max_orderer_logit": max_logit[-1] if max_logit else None}
+    return {"epoch": len(curve), "heads": heads, "slot_offset": offset,
+            "losses": dict(curve[-1]), "slot_offset_median": slot_offset[-1] if slot_offset else None}
 
 
 def played_epoch(held: Sequence[Mapping[str, float]]) -> int:
@@ -515,6 +541,9 @@ def fit_store(store: Any, epochs: int = FIT["epochs"], seed: int = FIT["seed"], 
     states: list[dict[str, Any]] = []
     tev: list[dict[str, dict[str, float]]] = []
     max_logit: list[float] = []
+    offsets: list[float] = []
+    spreads: list[float] = []
+    global _SLOT_PROBE
     lrs: list[float] = []
     stop = None
     for ep in range(epochs):
@@ -524,9 +553,14 @@ def fit_store(store: Any, epochs: int = FIT["epochs"], seed: int = FIT["seed"], 
         seen["max"] = 0.0
         idx = {k: rng.permutation(store.count(k)) for k in KINDS}
         tot: dict[str, float] = {}
+        probe: list[tuple[np.ndarray, np.ndarray]] = []
         for st in range(steps):
             b = {k: store.get(k, idx[k][st * len(idx[k]) // steps:(st + 1) * len(idx[k]) // steps]) for k in KINDS}
-            ls = loss_fn(pm, om, b)
+            _SLOT_PROBE = probe
+            try:
+                ls = loss_fn(pm, om, b)
+            finally:
+                _SLOT_PROBE = None
             loss = sum(ls.values())
             opt.zero_grad()
             loss.backward()
@@ -536,9 +570,13 @@ def fit_store(store: Any, epochs: int = FIT["epochs"], seed: int = FIT["seed"], 
                 tot[k] = tot.get(k, 0.0) + float(v.detach()) / steps
         curve.append(tot)
         max_logit.append(seen["max"])
+        off, spr = slot_stats(probe)
+        del probe
+        offsets.append(off)
+        spreads.append(spr)
         states.append({"producer": {k: v.detach().clone() for k, v in pm.state_dict().items()},
                        "orderer": {k: v.detach().clone() for k, v in om.state_dict().items()}})
-        stop = diverged(curve, max_logit, diverge_factor)
+        stop = diverged(curve, offsets, diverge_factor)
         if stop is not None:  # the divergence stop: the run reports and plays no monitor
             break
         seen_max = seen["max"]
@@ -552,7 +590,8 @@ def fit_store(store: Any, epochs: int = FIT["epochs"], seed: int = FIT["seed"], 
     pm.load_state_dict(states[pick]["producer"])
     om.load_state_dict(states[pick]["orderer"])
     return pm, om, {"curve": curve, "steps_per_epoch": steps, "norm_picked": picked, "epoch_lr": lrs,
-                    "max_orderer_logit": max_logit, "played_epoch": pick + 1, "diverged": stop,
+                    "max_orderer_logit": max_logit, "slot_offset_median": offsets, "slot_spread_median": spreads,
+                    "played_epoch": pick + 1, "diverged": stop,
                     "played_rule": "lowest equal-weight mean over heads of held-out / epoch-1 held-out, earlier on a tie"
                     } | ({"heldout_curve": held} if heldout is not None else {}) | (
                         {"train_eval_curve": tev} if train_eval else {})
@@ -765,9 +804,9 @@ def code_fingerprints() -> dict[str, str]:
 
     return {"networks": hashlib.sha256(Path(rn.__file__).read_bytes()).hexdigest(),
             "recording": src([make_env, _turn_view, _features, _orderer_features, _split_labels, record_job]),
-            "policies": src([policies, play_job]), "fit": src([_pair_loss, losses, losses_batched, MemoryStore, RecStore, epoch_lr, diverged, played_epoch, fit_store, evaluate, input_fidelity,
+            "policies": src([policies, play_job]), "fit": src([_pair_loss, losses, losses_batched, MemoryStore, RecStore, epoch_lr, slot_stats, diverged, played_epoch, fit_store, evaluate, input_fidelity,
                         orderer_fidelity, _fit_stack, fit_stacks, fit]),
-            "reading": src([_share, reading, reported, flat_epoch, monitor42]), "size_rule": src([size_plan, kind_of, counts_of]),
+            "reading": src([_share, reading, diverged_reading, reported, flat_epoch, monitor42]), "size_rule": src([size_plan, kind_of, counts_of]),
             "timing": src([timing_run, _timing_fit, _reset_peak, _measured, _measured_record, _measured_play]),
             "runner": src([run, train_list, _run_pool, _rec_path, _save_rec, _rec_counts, _rec_problems, _heal, _write_atomic,
                              _append_row, _read])}
@@ -792,12 +831,15 @@ def code_fingerprints() -> dict[str, str]:
 # named in the reported section. Method unchanged. No reading.
 # ebb149ab46ff was that freeze; its run (EXP-0158 attempt 4) diverged (DIAGNOSTICS 53). Frozen again for ruling 33
 # (5409f04d): the orderer's offset penalty, lr 1e-3 -> 1e-4, a checkpoint per epoch with the played epoch chosen on the
-# held-out curves, the divergence stop (no monitor after it), the 11 T-hard extension worlds in T, T-hard's curves apart.
+# held-out curves, the divergence stop (no monitor after it; its logit clause reads the median |slot mean logit|, the
+# director's change: the largest logit carries the learned spread), the 11 T-hard extension worlds in T, T-hard's curves
+# apart. 18210b68 (9cd1970f) was frozen before that change and never ran.
 REFROZEN = {"previous_sha256": "ebb149ab46fffb563d5ad42069820b1ff07b7156f7d0f7f382ce2ee3bab81e17",
             "first_sha256": "8a02987e687b57ba260f2dfd024101157f94908cdc29ffef82dfe417730f240d",
             "reason": "ruling 33: the fit's offset penalty, lr schedule, per-epoch checkpoints and played-epoch rule, the "
-                      "divergence stop, the T-hard extension in T, the T-hard / rest curves; the allowances stay launch "
-                      "arguments; no reading"}
+                      "divergence stop on a head's loss or the median |slot mean logit| (the largest logit and the "
+                      "within-slot spread reported), the T-hard extension in T, the T-hard / rest curves; the allowances "
+                      "stay launch arguments; no reading; 18210b68 (9cd1970f) never ran"}
 
 
 def document() -> dict[str, Any]:
@@ -815,8 +857,10 @@ def document() -> dict[str, Any]:
                 (EXTENSION / "extension" / "extension.json").read_bytes()).hexdigest()},
             "t_hard": list(T_HARD),
             "played_epoch_rule": "lowest equal-weight mean over heads of held-out / epoch-1 held-out, earlier on a tie",
-            "divergence_stop": "a head's training loss above diverge_factor x its epoch-1 value, or the largest orderer "
-                               "logit above diverge_factor x epoch 1's; then no monitor",
+            "divergence_stop": "a head's training loss above diverge_factor x its epoch-1 value, or the median |slot mean "
+                               "logit| over the multi-option orderer slots of the epoch's training steps above "
+                               "diverge_factor x epoch 1's; then no monitor. The largest orderer logit and the median "
+                               "within-slot spread (max - min) are reported per epoch, never stopping",
             "plan": {"train_worlds_42": PLAN_TRAIN_42, "monitor_reps_42": list(PLAN_MONITOR_REPS_42),
                      "monitor42": {"replicates": list(MONITOR42_REPS),
                                    "plays": "stacks whose 12 part reads faithful, on the main run's checkpoints"},
@@ -1424,7 +1468,7 @@ def run(out: Path, train: Sequence[Any], valid: Sequence[Any], *, horizon: int, 
     fit_now = json.loads(fitj.read_text()) if fitj.exists() else {}
     bad = {s: i["diverged"] for s, i in fit_now.items() if i.get("diverged")}
     if bad:  # ruling 32: the curves are read before the monitor is paid for; a diverged fit plays no monitor
-        (out / "reading.json").write_text(json.dumps({"format": FORMAT, "status": "diverged", "diverged": bad},
+        (out / "reading.json").write_text(json.dumps(diverged_reading(fit_now, train_per_size),
                                                      indent=1, sort_keys=True) + "\n")
         log(json.dumps({"diverged": bad})[:2000])
         return DIVERGED
@@ -1443,6 +1487,14 @@ def run(out: Path, train: Sequence[Any], valid: Sequence[Any], *, horizon: int, 
     return 0
 
 
+def diverged_reading(fit_info: Mapping[str, Any], train_per_size: Mapping[int, int] | None) -> dict[str, Any]:
+    """The reading of a run whose fit stopped on the divergence check (ruling 32): no monitor, no reading of units;
+    the stacks that diverged with the clause that fired, and the curves (`reported`) the stop was read on."""
+    return {"format": FORMAT, "status": "diverged",
+            "diverged": {s: i["diverged"] for s, i in fit_info.items() if i.get("diverged")},
+            "reported": reported(fit_info, train_per_size)}
+
+
 def reported(fit_info: Mapping[str, Any], train_per_size: Mapping[int, int] | None) -> dict[str, Any]:
     """Ruling 25's reported section, never deciding: per stack the training and held-out loss per head and epoch, the
     input head's fidelity split by whether k5_rf5x's buy-ahead moved; and the note that at 42 the reading is a transfer
@@ -1454,7 +1506,11 @@ def reported(fit_info: Mapping[str, Any], train_per_size: Mapping[int, int] | No
             "curves": {s: {"train": i.get("curve"), "heldout": i.get("heldout_curve"),
                            # ruling 33: T-hard apart from the rest of T (an equal-sized sample), per epoch and head
                            "train_hard": [e.get("hard") for e in i.get("train_eval_curve") or []] or None,
-                           "train_rest": [e.get("rest") for e in i.get("train_eval_curve") or []] or None}
+                           "train_rest": [e.get("rest") for e in i.get("train_eval_curve") or []] or None,
+                           # the director's change to the stop: the stop reads the slot offset; these two never stop
+                           "slot_offset_median": i.get("slot_offset_median"),
+                           "max_orderer_logit": i.get("max_orderer_logit"),
+                           "slot_spread_median": i.get("slot_spread_median")}
                        for s, i in fit_info.items()},
             "input_fidelity": {s: i.get("input_fidelity") for s, i in fit_info.items()},
             # the director (2026-12-02): the orderer head's curve and fidelity beside the others', for a later
@@ -1612,12 +1668,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise ValueError(f"{a.mode} needs --allowance-vcpu-h (ruling 28: never defaulted)")
         if a.mode == "recompute":
             old = json.loads((out / "reading.json").read_text())
-            rows = sorted(_read(out / "monitor_rows.jsonl"), key=lambda r: r["job_id"])
-            new = reading(rows, list(SIZES)) | (
-                {"note_dry": old["note_dry"]} if "note_dry" in old else {})
             tps = {int(k): v for k, v in json.loads((out / "run.json").read_text())["pins"]["train_per_size"].items()}
-            new["reported"] = reported(json.loads((out / "fit.json").read_text()) if (out / "fit.json").exists()
-                                       else {}, tps)
+            fit_doc = json.loads((out / "fit.json").read_text()) if (out / "fit.json").exists() else {}
+            if any(i.get("diverged") for i in fit_doc.values()):  # ruling 32: no monitor; the stop re-derived
+                new = diverged_reading(fit_doc, tps)
+            else:
+                rows = sorted(_read(out / "monitor_rows.jsonl"), key=lambda r: r["job_id"])
+                new = reading(rows, list(SIZES)) | (
+                    {"note_dry": old["note_dry"]} if "note_dry" in old else {})
+                new["reported"] = reported(fit_doc, tps)
             code = 0 if json.dumps(new, sort_keys=True) == json.dumps(old, sort_keys=True) else 2
             fitj = out / "fit.json"
             for stack, info in (json.loads(fitj.read_text()) if fitj.exists() else {}).items():
