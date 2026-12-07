@@ -30,6 +30,22 @@ students' orderer losses grew without bound and, through the shared optimiser, f
   - So the cause named: **the orderer head's logits grow without bound (cross-entropy against near-one-hot split
     labels and soft MWW labels, Adam at lr 3 × 10⁻³, no bound on the logits), and the joint gradient clip lets that
     head take over the whole update.** DIAGNOSTICS 53 has the check and the branches.
+- **How the divergence produces the readings (local traces of the checkpoints, one V world at 12, horizon 20, beside
+  the teacher):**
+  - **`rb_imit_whole` delivers 0 units because it never buys an input.** Its input head outputs exactly 0 on every
+    decision checked (60 of 60 sampled training decisions; the teacher's labels are positive on 9%), so the producer
+    turn places no input order and no composite is ever made. Its routing is not the cause (the decoded producer
+    agrees with MWWk's on 553 of 675 order rows), and it keeps investing (266 investments completed in 20 cycles).
+  - **`rb_imit_split`'s orderer routes uniformly.** Its logits (about −5 × 10²⁶) are clipped to −B at decode, so every
+    one of its 1,456 order rows is all −B, a uniform split, whatever the teacher would do; inputs are bought (1,672
+    against 2,374 action units) but only 15 input orders completed against the teacher's 99.
+  - **The split orderer's held-out NLL of 10¹⁹ is not a log of zero.** No slot has a masked or zero-probability
+    teacher option: the logits are finite and their differences are about 10²⁰, so the log-softmax of the teacher's
+    option is about −10¹⁹–10²⁰.
+  - **The heads did learn before the divergence:** epoch 1 (split) and epochs 1–5 (whole) are normal on training and
+    held-out losses; the split heads then freeze from epoch 3, the whole heads diverge from epoch 6–7.
+  - The leftover `models_rb_imit_whole.pt.tmp` was byte-equal to the final checkpoint (an atomic write's temporary
+    file pulled before its rename); deleted, not committed.
 - **Not yet decided (the director's):** the fix (a separate optimiser and clip per network or head, a bound on the
   orderer's logits, weight decay or a lower orderer learning rate, label smoothing on the split labels) and whether a
   discriminating fit (the same full-size fit with the orderer loss detached, and the orderer alone with its own clip)
