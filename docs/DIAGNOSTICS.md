@@ -2635,8 +2635,8 @@ member beside the units difference.
 - Fit a small store (2 records, a few epochs) with the same code: normal there means the divergence needs the full
   run's steps.
 - Trace the checkpoint against its teacher on one state set (local, horizon ≤ 20): saturated heads show as constant
-  outputs (EXP-0158: the whole stack's input head exactly 0 on every decision, so it buys nothing and delivers 0
-  units; the split orderer's logits clipped to −B at decode on every row, so it routes uniformly).
+  outputs (EXP-0158: the whole stack's input head exactly 0 on every decision, pre-sigmoid logits −7,800 to −19,000,
+  gradient 0, so it buys nothing and delivers 0 units, default accept too; the split orderer's logits clipped to −B at decode on every row, so it routes uniformly).
 - EXP-0158 attempt 4: split orderer 0.79 → 1.6 × 10⁸ at epoch 2 → 1.6 × 10¹⁹, the other heads frozen from epoch 3;
   whole orderer flat at 1.37 to epoch 5, then 11 → 46,000 with gates 0.06 → 1,070; checkpoint logits −5 × 10²⁶ (split)
   and 9 × 10¹¹ (whole); small store normal (orderer 1.22 → 0.35 in 144 steps).

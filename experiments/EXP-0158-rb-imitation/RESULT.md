@@ -1,6 +1,6 @@
-# EXP-0158: stage 1 imitation (rebuild-learned-stack 1.3) — attempts 1–3 stopped at the size step; attempt 4 ran, its fit diverged: not an imitation reading
+# EXP-0158: stage 1 imitation (rebuild-learned-stack 1.3) — attempts 1–3 stopped at the size step; attempt 4: fit diverged / stack non-functional; not an imitation reading
 
-## Attempt 4 (rulings 25, 27, 28): the fit diverged — not a reading on imitation
+## Attempt 4 (rulings 25, 27, 28): fit diverged / stack non-functional; not an imitation reading
 
 **Plain English.** Stage 1 trains two student stacks (`rb_imit_split`, `rb_imit_whole`) to copy the hand-written
 `k5_rf5x` stacks. Attempt 4 trained them on the 12-producer training worlds and played them on V's 24 worlds at 12
@@ -34,7 +34,10 @@ students' orderer losses grew without bound and, through the shared optimiser, f
   the teacher):**
   - **`rb_imit_whole` delivers 0 units because it never buys an input.** Its input head outputs exactly 0 on every
     decision checked (60 of 60 sampled training decisions; the teacher's labels are positive on 9%), so the producer
-    turn places no input order and no composite is ever made. Its routing is not the cause (the decoded producer
+    turn places no input order and no composite is ever made: exactly 0 units in all 96 episodes, its `_def` arm
+    (default accept) too, so the accept turn is not the cause. The head's pre-sigmoid logits are −7,800 to −19,000
+    (the diverged weights): the sigmoid is exactly 0 in float32 and its gradient is 0, so once there the head can never
+    recover. Its routing is not the cause (the decoded producer
     agrees with MWWk's on 553 of 675 order rows), and it keeps investing (266 investments completed in 20 cycles).
   - **`rb_imit_split`'s orderer routes uniformly.** Its logits (about −5 × 10²⁶) are clipped to −B at decode, so every
     one of its 1,456 order rows is all −B, a uniform split, whatever the teacher would do; inputs are bought (1,672
