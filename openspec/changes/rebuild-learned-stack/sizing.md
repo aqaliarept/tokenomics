@@ -68,6 +68,9 @@
   billed **13.790**; EXP-0161). The ledger worker at f02edc14 (the 3.2 refreeze; ccx23 179439567): **0.322** → stage 3
   (billed **14.112**); `test_rb_teacher_read` at 112f2d5a+ played on the VM. 3.2 launches on a ccx13 with STAGE3_BASE
   14.112 and GUARD 8.
+- **Stage B's ledger worker** (at 03f51735, 9 files; ccx23 179452713): **0.338** → stage 3 (billed **14.450**, before 3.2's
+  worker). Stage B's read on T (`notes/stage-b-scripts/`, EXP-0162) → stage 3: estimate about 2,400 CPU-s, about 1 vCPU-h
+  on a ccx23; GUARD 3.
 - **Ruling 38's accept-head check** → **stage 1**: its main part's stop fits 40 − billed (ruling 38; the director confirmed
   40, 2026-12-07), the 42 mode 39.5 − billed at its start; if `size42` misses its room by a little, the superviser may
   raise stage 1's share by up to 3 from stage 3 (the director, 2026-12-07): the worker waits up to 30 minutes for the
