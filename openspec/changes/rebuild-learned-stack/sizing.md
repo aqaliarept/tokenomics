@@ -79,7 +79,9 @@
   ba69f006 failed in setup (DIAGNOSTICS 60, server 179456146): about **0.108** → stage 3. Stage 3 billed **17.710**. The ledger worker at 993950bb (9 files; ccx23 179460578): **0.306** → stage 3 (billed
   **18.016**). Stage B's first launch (at 9e1029c1, ccx23 179461846) never got past
   readiness: the launcher matched the Tailscale hostname case-sensitively and Tailscale lowercases it (`worker-rbB-…` →
-  `worker-rbb-…`); deleted after 10.2 min, nothing ran: **0.679** → stage 3 (billed **18.695**).
+  `worker-rbb-…`); deleted after 10.2 min, nothing ran: **0.679** → stage 3 (billed **18.695**). Stage B ran at 057c9e56 (ccx23 179463758; EXP-0162): invest
+  and its recompute complete (MATCH), `C_all` 6 of 7 worlds within its 300 s stop (`shocked-258` unsolved, `fin 11`);
+  worker life **1.163** → stage 3 (billed **19.858**).
 - **Ruling 38's accept-head check** → **stage 1**: its main part's stop fits 40 − billed (ruling 38; the director confirmed
   40, 2026-12-07), the 42 mode 39.5 − billed at its start; if `size42` misses its room by a little, the superviser may
   raise stage 1's share by up to 3 from stage 3 (the director, 2026-12-07): the worker waits up to 30 minutes for the
