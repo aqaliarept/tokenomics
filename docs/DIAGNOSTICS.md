@@ -2614,3 +2614,35 @@ member beside the units difference.
   r = current / max, and upgrades raise max, so the ratio falls while absolute capacity is equal or higher (EXP-0159
   `calm-064`: end capacity 6,601 / 9,124 against R's 4,607 / 5,444). Compare absolute current capacity, or r against
   the starting max, before reading run-down. The gate's run-down guard reads the ratio.
+
+## 53. An imitation fit diverges: one head's loss explodes and the others freeze
+
+**Problem in plain English.**
+- A student trained to copy a teacher reads far below it, but the cause is the training, not the imitation: one head's
+  loss grows by many orders of magnitude while the others stop moving.
+- In the rebuild's stage 1 fit (`train/rb_imitation.fit_store`) the orderer head's cross-entropy against the teacher's
+  split shares (near one-hot) or MWW weights has no bound on the logits; with Adam at lr 3 × 10⁻³ its weights grow and
+  the message-passing rounds compound them, so the logits reach 10¹¹–10²⁶.
+- The gradient is clipped over both networks together, so the exploding head takes the whole norm: the other heads'
+  updates shrink to nothing (their losses frozen to the third digit) or, with Adam's step normalisation, turn into
+  noise (their losses diverge too).
+
+**Check: the per-epoch curves, then the checkpoint's outputs** (local, seconds):
+- `reading.json` `reported.curves` (training and held-out loss per head and epoch): find the epoch where one head's
+  loss leaves its range and whether the others freeze (identical values) or follow.
+- Load the final checkpoint and one record: per-sample losses, the largest logits, the largest weights, the normaliser
+  scales. Bounded inputs with astronomical logits mean the weights grew, not the data.
+- Fit a small store (2 records, a few epochs) with the same code: normal there means the divergence needs the full
+  run's steps.
+- EXP-0158 attempt 4: split orderer 0.79 → 1.6 × 10⁸ at epoch 2 → 1.6 × 10¹⁹, the other heads frozen from epoch 3;
+  whole orderer flat at 1.37 to epoch 5, then 11 → 46,000 with gates 0.06 → 1,070; checkpoint logits −5 × 10²⁶ (split)
+  and 9 × 10¹¹ (whole); small store normal (orderer 1.22 → 0.35 in 144 steps).
+
+**Outcome branches.**
+- **One head explodes and the others freeze or follow:** separate the heads' updates (an optimiser and clip per
+  network or per head) and bound the exploding head (logits bounded, weight decay, a lower learning rate, label
+  smoothing on near-one-hot labels); refit. The reading of the diverged fit is not a reading on imitation.
+- **Every head drifts slowly together, no single explosion:** the learning rate or the clip is too loose for the run's
+  length; compare a shorter schedule.
+- **The losses are stable and the student is still far below:** the fit is not the cause; look at the labels
+  (DIAGNOSTICS 34: offline agreement versus closed-loop play) and the features.

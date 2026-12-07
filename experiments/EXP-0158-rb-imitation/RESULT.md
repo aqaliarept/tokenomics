@@ -1,4 +1,59 @@
-# EXP-0158: stage 1 imitation, attempt 1 (rebuild-learned-stack 1.3) — stopped at the size step, not a reading
+# EXP-0158: stage 1 imitation (rebuild-learned-stack 1.3) — attempts 1–3 stopped at the size step; attempt 4 ran, its fit diverged: not an imitation reading
+
+## Attempt 4 (rulings 25, 27, 28): the fit diverged — not a reading on imitation
+
+**Plain English.** Stage 1 trains two student stacks (`rb_imit_split`, `rb_imit_whole`) to copy the hand-written
+`k5_rf5x` stacks. Attempt 4 trained them on the 12-producer training worlds and played them on V's 24 worlds at 12
+producers beside their teachers. Both read `not_faithful`: the split student delivers 68% fewer units than its teacher
+(−3,125 of 4,586, SE 771), with more deaths, more starvation and a 40-point lower full-order share; the whole student
+is also far below. **This says nothing yet about whether imitation can work: the training itself blew up.** The
+students' orderer losses grew without bound and, through the shared optimiser, froze or wrecked the other heads.
+
+- **Run:** ccx23 178649205, run commit a3c4c5d0, pre-registration `ebb149ab…` (ruling 28: allowances 27 / 32 as launch
+  arguments). Timing 10:47–10:53Z, size `run` (estimate 7.75, stop 11.63, room 16.66), run 10:53–12:16Z (rc 0,
+  recompute MATCH), the 42 mode not started (no stack faithful at 12; `size42` exit 3, job.exit 15). Worker life
+  6.216 vCPU-h; **stage 1 billed 15.99 of 32**.
+- **The diagnosis (from `reading.json` `reported.curves`, the per-epoch training and held-out losses, and a local
+  per-sample check on the pulled records and checkpoints):**
+  - `rb_imit_split`: epoch 1 is normal (orderer 0.79, gates 0.16). In **epoch 2 the orderer loss jumps to 1.6 × 10⁸**
+    and grows to 1.6 × 10¹⁹ by epoch 9. From epoch 3 on every other head is **frozen to the third digit** (gates
+    0.0838, inputs 0.00586, accept 0.479, priority 0.0703): the gradient is clipped over both networks jointly
+    (`clip_grad_norm_` over producer + orderer parameters), so the exploding orderer gradient takes the whole norm.
+  - `rb_imit_whole`: the orderer loss sits at 1.37 (epochs 1–5), then **diverges from epoch 6–7** (11, 57, 264 …
+    46,000), and the gates loss follows (0.06 → 500–1,070).
+  - **The checkpoints' orderer logits are astronomical:** split about −5 × 10²⁶ on every option (differences of
+    10²⁰), whole about 9 × 10¹¹; a whole-stack gate logit reaches 33,000. The inputs are bounded (the normaliser
+    clamps every column), the largest weights are 50 (split orderer) and 12 (whole producer): the growth compounds
+    through the message-passing rounds.
+  - **A small store trains normally** (local, 2 records, 3 epochs, 144 steps: orderer 1.22 → 0.35, max logit 34, max
+    weight 1.04): the divergence comes later, at the full run's scale (about 3,000 steps per epoch).
+  - So the cause named: **the orderer head's logits grow without bound (cross-entropy against near-one-hot split
+    labels and soft MWW labels, Adam at lr 3 × 10⁻³, no bound on the logits), and the joint gradient clip lets that
+    head take over the whole update.** DIAGNOSTICS 53 has the check and the branches.
+- **Not yet decided (the director's):** the fix (a separate optimiser and clip per network or head, a bound on the
+  orderer's logits, weight decay or a lower orderer learning rate, label smoothing on the split labels) and whether a
+  discriminating fit (the same full-size fit with the orderer loss detached, and the orderer alone with its own clip)
+  runs on a worker first. The fit is fingerprinted: a fix refreezes the pre-registration.
+- **Reported numbers (never deciding, and not meaningful while the fit diverges):** orderer top-1 agreement on held-out
+  slots 0.60 (split) / 0.51 (whole); input head error 0.066 / 0.357 after buy-ahead moves; held stock −68% / about
+  −98% against the teacher.
+
+**Files** (`artifacts/attempt-4/`): `host.json`, `stamps`, `job.exit`, the logs, `imit/{reading.json, RESULT.md,
+fit.json, run.json, sizes.json, timing.json, monitor_rows.jsonl, models_*.pt, *.exit}`. Not committed: the records
+`imit/local/` (8.4 GB, regenerable by the same run) and a stray `models_rb_imit_whole.pt.tmp` (an unfinished atomic
+write; the final checkpoint matches `fit.json`'s SHA-256).
+
+## Attempts 2 and 3 (rulings 25, 27): stopped at the size step
+
+- **Attempt 2** (ccx23, 09:01–09:08Z 2026-12-02): estimate 10.48, stop 15.73 against 18 − 8.52 billed: `run: false`.
+  The size model blended the 42-producer jobs' compute rates into the 12 classes and counted the parent's memory
+  twice; both fixed before attempt 3.
+- **Attempt 3** (ccx23 178644382, 10:11–10:21Z): estimate 9.68, stop 14.51 against 18 − 9.28 = 8.72: `run: false`,
+  `reason` null (a defect, fixed by ruling 28 with the allowances as launch arguments). Worker life 0.845.
+- Their timing artifacts are in `artifacts/attempt-2/`, `artifacts/attempt-3/` (records `imit/local/` not
+  committed).
+
+## Attempt 1
 
 **Plain English.** Stage 1 trains two networks to imitate the hand-written `k5_rf5x` stacks. Before the run, a timing
 step on one worker measures what each kind of job costs and a size step decides whether the whole run fits the
