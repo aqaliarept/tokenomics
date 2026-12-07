@@ -1293,3 +1293,36 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       after.
     - **To the user:** the read is reported now; the gate's margins (1.05 / 1.10) are put to them once, with
       the stage-B teacher's numbers on V and the gate revision's new baseline, not twice.
+
+52. **Before any DAgger fit: the replenish head on a log scale, the normalisers refitted, `v6` at 3b** (2026-12-07;
+    the audit's C3 and C2, the superviser's two measured notes).
+    - **Findings.** *C3:* the student's ask is a sigmoid of the fraction of `max_replenish` (at most 1 ×) and
+      stage 1's labels were clipped to [0, 1]; under `headroom` 78% of the teacher's positive asks and 71% of
+      its input units at 12 are above 1 × (median 2.4 ×, p90 6.6 ×; `calm-036`), 23% of asks at 42. Input buying
+      is the teacher's edge, so the head as built can learn at most 29% of it. *C2:* with the normalisers fitted
+      on stage 1's records (`k5_rf5x` under the cap) 51 of 227 columns sit at the ± 5 clip on at least 1% of
+      rows and 19 on at least 10% (zero-inflated counts and latencies whose IQR was near 0: rejected quantity
+      50%, latency 39%, demand pressure 33%, lost-on-price and late 30 to 33%); at 42 four topology counts
+      (declarers, input and slot suppliers, eligible producers) are at the clip on every row.
+    - **C3, as proposed:** the head predicts u = log1p(q / `max_replenish`) in [0, log1p(64)], labels on the
+      same scale, Huber loss, the last replenish layer re-initialised and the trunk kept; a test that a teacher
+      label decoded by the env reproduces its ask. Added: round 0 is driven by the base stack unchanged (its
+      old head), the new head enters with the first fit; predictions at the upper edge are counted in every
+      fit and play (ADR-0074's watch). The plain sigmoid × 64 is not taken (coarse under 3 ×, where most asks
+      are).
+    - **C2:**
+      1. the normalisers are fitted once, before the first fit, on round-0 records that hold **both drivers'
+         states** under `headroom`: episodes the base stack drives and episodes the teacher drives on T, equal
+         weight. A normaliser fitted on a timid driver alone would clip again as the student moves toward the
+         teacher. Then frozen for every round;
+      2. scale = max(IQR, (p99 − median) / 5, (median − p1) / 5), with a floor for a constant column;
+      3. the first layer is folded for the new scales so the base stack's outputs are unchanged on rows where
+         the old clip did not bind (a test); where it did bind the function changes, which is the point;
+      4. every fit and every monitor (12 and 42) reports the clip share per column, training and held-out; a
+         column above 5% held-out is named, and a refit after round 0 only on the director's go.
+    - **`v6` enters at 3b, not after.** Ruling 24 already says the student reads `v6`; the teacher's asks are
+      computed from the 14-cycle series of placed consumer demand, and a student without that series lacks the
+      quantity its teacher's rule is stated in (DIAGNOSTICS 58's check, answered before the fit this time). The
+      topology counts as log1p plus a share of producers are part of `v6`, not a version of their own; new
+      columns start at zero weight (ruling 24), the replaced count columns' weights are dropped and named. The
+      note of (d) gives the cost; it does not reopen the choice.
