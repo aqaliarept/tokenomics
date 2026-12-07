@@ -2652,7 +2652,9 @@ member beside the units difference.
   (loss per head, gradient norm per parameter group before the clip, the largest logit, non-finite values and jumps
   with their batches' sample ids), as run and with one change each (the exploding network under its own clip; a lower
   learning rate). EXP-0158: gradual growth, no single batch; the logits' spread within a slot is 2 × 10⁻⁷ of their size
-  (a common offset at float32's resolution); its own clip still diverges; lr 1e-3 does not.
+  (a common offset at float32's resolution); its own clip still diverges; lr 1e-3 does not. The producer's share of
+  the jointly clipped norm falls from about 0.7 to 1e-4–4e-6 once the orderer explodes: the other heads freeze (split)
+  or drift (whole's gates, one epoch later).
 
 **Outcome branches.**
 - **The logits grow together (a common offset), gradually, and a lower learning rate stops it:** the loss is blind to
