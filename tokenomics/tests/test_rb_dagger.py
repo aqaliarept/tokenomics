@@ -125,3 +125,85 @@ def test_beta_one_with_the_stage_b_teacher_is_its_own_play() -> None:
     own = gr.play(dict(job, arm="invest:utilg|mean|5|0.5", combo="invest:utilg|mean|5|0.5"))
     assert float(rec["row"]["fulfilled_units"]) == own["units"]
     assert rec["row"]["offplan"]["seen"] == 0 and rec["row"]["acted"]["producer"][1] == 0
+
+
+# --- ruling 54: plan C's driver ---
+
+
+def test_stride_and_the_per_kind_sample(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    assert dg.stride(5, 10) == [0, 1, 2, 3, 4] and dg.stride(10, 4) == [0, 2, 5, 7]
+    files = []
+    for i, w in enumerate(("a", "b", "c")):
+        p = tmp_path / f"{w}.pkl.gz"
+        dg.save_records(p, {"producer": [("f", {"i": i * 100 + k}) for k in range(40)],
+                            "orderer": [("f", {"i": k}) for k in range(10)]})
+        files.append((w, p))
+    old = dict(dg.SAMPLE)
+    try:
+        dg.SAMPLE.update(producer=30, orderer=100)
+        train, hold, counts = dg.aggregate(files, {"a"})
+    finally:
+        dg.SAMPLE.update(old)
+    assert counts["train"] == {"producer": 80, "orderer": 20} and counts["held"] == {"producer": 40, "orderer": 10}
+    assert len(train["producer"]) == 30 and len(train["orderer"]) == 20  # thinned by stride / kept whole
+    assert train["producer"][0][1]["i"] == 100  # world a is held out
+    assert dg.aggregate(files, {"a"})[0]["producer"] == dg.aggregate(files, {"a"})[0]["producer"]  # deterministic
+
+
+def _mrow(units: float, dead: bool = False, cap: float = 100.0, world: str = "w", ep: int = 1) -> dict:
+    return {"world": world, "episode": ep, "units": units, "dead": dead, "capacity": {"cap_end": cap}, "size": 12,
+            "part": "V", "regime": "calm",
+            "gate_row": {"orders_placed": "10", "orders_full": "9", "consumer_fill_rate": '{"c0": 0.9, "c1": 0.8}'}}
+
+
+def test_paired_reads_units_and_guards() -> None:
+    keys = [f"w{i}|1" for i in range(5)]
+    base = {k: _mrow(1000, world=k[:2]) for k in keys}
+    stud = {k: _mrow(1100 + i, world=k[:2]) for i, k in enumerate(keys)}
+    r = dg.paired(stud, base, keys)
+    assert r["label"] == "better" and not r["any_guard_worse"] and r["worlds"] == 5
+    worse = {k: dict(v, capacity={"cap_end": 50.0 + i}) for i, (k, v) in enumerate(stud.items())}
+    assert dg.paired(worse, base, keys)["guards"]["cap_end"]["worse"]
+    died = dict(stud) | {keys[0]: dict(stud[keys[0]], dead=True)}
+    assert dg.paired(died, base, keys)["guards"]["dead"]["worse"]  # more deaths than the base stack
+
+
+def test_closure_and_the_round3_rule() -> None:
+    keys = [f"w{i}|1" for i in range(5)]
+    base = {k: _mrow(1000, world=k[:2]) for k in keys}
+    teacher = {k: _mrow(1200 + i, world=k[:2]) for i, k in enumerate(keys)}
+    stud = {k: _mrow(1100 + i / 2, world=k[:2]) for i, k in enumerate(keys)}
+    c = dg.closure(stud, base, teacher, keys)
+    assert c["defined"] and 0.45 < c["c"] < 0.55
+    level = {k: _mrow(1000 + (1 if i % 2 else -1), world=k[:2]) for i, k in enumerate(keys)}
+    assert not dg.closure(stud, base, level, keys)["defined"]
+    assert dg.round3_due({"defined": True, "c": 0.5}, {"defined": True, "c": 0.7})["play"]
+    assert not dg.round3_due({"defined": True, "c": 0.65}, {"defined": True, "c": 0.7})["play"]  # gain < 0.1
+    assert not dg.round3_due({"defined": True, "c": 0.7}, {"defined": True, "c": 0.95})["play"]  # c_2 >= 0.9
+    assert not dg.round3_due({"defined": False, "c": None}, {"defined": True, "c": 0.5})["play"]
+
+
+def test_the_size_prices_by_diagnostics_61() -> None:
+    old = dict(dg.TIMED)
+    try:
+        dg.TIMED.update(record=1, monitor=1)
+        one = dg.size_plan("present", 83, {12: 28, 42: 9}, 4, 27.9)
+        dg.TIMED.update(record=3, monitor=3)
+        three = dg.size_plan("present", 83, {12: 28, 42: 9}, 4, 27.9)
+    finally:
+        dg.TIMED.update(old)
+    assert one["factors"]["record"] == 5.0 and one["factors"]["monitor"] == 4.0 and three["factors"]["record"] == 1.5
+    assert three["estimate_vcpu_h"] < one["estimate_vcpu_h"]
+    assert three["fit_s"] == round(3 * sum(dg.SAMPLE.values()) * dg.EPOCHS["max"] * dg.FIT_S_PER_DECISION_EPOCH)
+
+
+def test_a_dry_run_of_plan_c_and_its_recompute(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    _ready()
+    out = tmp_path / "dry"
+    assert dg.main(["--mode", "run", "--dry-run", "--teacher", "present", "--train-worlds", "2", "--monitor-worlds",
+                    "V-12:1", "--episodes", "1", "--horizon", "12", "--workers", "1", "--out-dir", str(out),
+                    "--records-dir", str(tmp_path / "recs")]) == 0
+    assert (out / "reading.json").exists() and sorted(p.name for p in (out / "models").glob("*.pt")) == \
+        ["s0.pt", "s1.pt", "s2.pt"]
+    assert not (out / "records").exists() and any((tmp_path / "recs").rglob("*.pkl.gz"))
+    assert dg.main(["--mode", "recompute", "--out-dir", str(out)]) == 0

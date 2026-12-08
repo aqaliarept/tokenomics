@@ -63,14 +63,14 @@ def make_teacher(kind: str, combo: str) -> Any:
 
 
 def student(models: str | None, root: Path = REPO) -> tuple[Any, Any, Any]:
-    """The driving stack: the base stack (round 0) or a round's fitted models, always on the default accept turn
-    (ruling 46)."""
+    """The driving stack: the base stack (round 0, its old head) or a round's fitted student (`rb_student`'s nets and
+    policies), always on the default accept turn (ruling 46)."""
     if models is None:
         return base_stack(root)
-    from . import rb_imitation as ri
+    from . import rb_student as st
 
-    pm, om = ri.load_models(models)
-    return ri.policies(pm, om, BASE_DECODE, default_accept=True)
+    sp, so = load_student(models)
+    return st.policies(sp, so)
 
 
 def mix_draw(job: dict, agent: str, cycle: int) -> float:
@@ -493,3 +493,473 @@ def round3_due(c1: Mapping[str, Any], c2: Mapping[str, Any]) -> dict[str, Any]:
     play = c2["c"] < ROUND3["closure_below"] and c2["c"] - c1["c"] >= ROUND3["closure_gain_at_least"]
     return {"play": bool(play), "c1": c1["c"], "c2": c2["c"],
             "why": "c_2 < 0.9 and c_2 - c_1 >= 0.1" if play else "the rule does not hold"}
+
+
+# --- the teacher's V rows (closure), the prices, the run, the reading, the pre-registration ---
+
+DRIVER = "tokenomics.train.rb_dagger"
+# the labeller's rows on V (by hash; no replay): `present` = EXP-0160's `rb_teacher`, `invest` = EXP-0163's `invest:utilg`
+TEACHER_ROWS = {
+    "present": ("experiments/EXP-0160-rb-teacher-read/artifacts/read/rows.jsonl", "rb_teacher",
+                "4b9ad40ecdbead7bf622f6b819c59b84ada194d11b7899aabfd0b7fa01016c49"),
+    "invest": ("experiments/EXP-0163-rb-stageb-v-read/artifacts/read/rows.jsonl", "invest:utilg", ""),
+}
+TEACHER = ""  # pinned from EXP-0163's labeller rule before the freeze (ruling 54)
+FIT_S_PER_DECISION_EPOCH = 2.7e-4  # the lean fit, measured (held-out pass included; b772b1a1's smoke: 2.57e-4)
+# measured seconds per horizon-100 episode (the research VM), priced x 1.5 (DIAGNOSTICS 61: classes timed on fewer than
+# three world-episodes are priced in the size step from these with the rule's factor, named in sizes.json)
+RECORD_S = {"present": {"student": 24.8, "teacher": 12.8}, "invest": {"student": 39.8, "teacher": 25.5}}
+MONITOR_S = {12: 14.7, 42: 58.4}  # the base stack on one V world-episode at horizon 100 (the research VM)
+# DIAGNOSTICS 61: a class timed on fewer than three world-episodes is priced at its largest timing x a factor (x 5 for
+# an LP-planner arm at 12: the teacher labels every rollout; x 4 otherwise, as a hand-written member's); x 1.5 from three
+TIMED = {"record": 1, "monitor": 1}  # world-episodes timed per class so far
+
+
+def price_factor(kind: str) -> float:
+    if TIMED[kind] >= 3:
+        return STOP_FACTOR
+    return 5.0 if kind == "record" else 4.0
+SETUP_S = 145
+STOP_FACTOR = 1.5
+WORKERS = {"ccx23": 4, "ccx33": 8}
+PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_dagger_v1.json"
+PREREG_SHA256 = ""
+
+
+def teacher_rows(teacher: str, root: Path = REPO) -> dict[str, Mapping[str, Any]]:
+    import json
+
+    path, arm, sha = TEACHER_ROWS[teacher]
+    p = root / path
+    if sha and hashlib.sha256(p.read_bytes()).hexdigest() != sha:
+        raise ValueError(f"{p}: not the pinned teacher rows")
+    out = {}
+    for line in p.read_text().splitlines():
+        r = json.loads(line)
+        if r["arm"] == arm:
+            out[f"{r['world']}|{r['episode']}"] = r
+    return out
+
+
+RECORDS: dict[str, Path | None] = {"dir": None}  # the records' directory (`--records-dir`; default <out>/records)
+
+
+def _rec_path(out: Path, job: Mapping[str, Any]) -> Path:
+    """A rollout's record file: under `--records-dir` when set (outside the directory the watchdog pulls: the records
+    are rebuilt by replaying, never committed), else <out>/records."""
+    safe = job["job_id"].replace("|", "_").replace(":", "_")
+    base = RECORDS["dir"] or (out / "records")
+    return Path(base) / f"r{job['round']}" / f"{safe}.pkl.gz"
+
+
+def record_and_save(args: tuple[dict, str, str | None]) -> dict[str, Any]:
+    """A worker's rollout: `record_job`, the records saved by the worker itself (only the row travels back)."""
+    job, out, rec_dir = args
+    RECORDS["dir"] = Path(rec_dir) if rec_dir else None
+    rec = record_job(job)
+    save_records(_rec_path(Path(out), job), rec)
+    return rec["row"] | {"records": {"producer": len(rec["producer"]), "orderer": len(rec["orderer"])}}
+
+
+def _pool(fn: Any, items: Sequence[Any], workers: int) -> list:
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+    from multiprocessing import get_context
+
+    if workers <= 1:
+        return [fn(x) for x in items]
+    with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as ex:
+        return [f.result() for f in as_completed([ex.submit(fn, x) for x in items])]
+
+
+def _append(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
+    import json
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as fh:
+        for r in rows:
+            fh.write(json.dumps(r, sort_keys=True) + "\n")
+
+
+def _read(path: Path) -> list[dict]:
+    import json
+
+    return [json.loads(x) for x in path.read_text().splitlines() if x.strip()] if path.exists() else []
+
+
+def rollouts(out: Path, round_: int, beta: float, teacher: str, combo: str, models: str | None, workers: int,
+             n: int | None, horizon: int) -> list[tuple[str, Path]]:
+    """One round's rollouts (resumable: a job whose record file exists is not played again)."""
+    js = train_jobs(round_, beta, teacher, combo, models, n, horizon)
+    todo = [j for j in js if not _rec_path(out, j).exists()]
+    rows = _pool(record_and_save, [(j, str(out), str(RECORDS["dir"]) if RECORDS["dir"] else None) for j in todo],
+                 workers)
+    _append(out / "rollout_rows.jsonl", rows)
+    return [(j["world"], _rec_path(out, j)) for j in js]
+
+
+def monitor(out: Path, tag: str, models: str | None, workers: int, spec: str | None, episodes: int | None,
+            horizon: int) -> dict[str, Mapping[str, Any]]:
+    """A stack on the monitor jobs (resumable per job); rows by world-episode."""
+    path = out / "monitor" / f"{tag}.jsonl"
+    done = {r["job_id"] for r in _read(path)}
+    js = [j | {"models": models, "stack": tag, "job_id": f"{tag}|{_key(j)}"} for j in monitor_jobs(spec, episodes, horizon)]
+    _append(path, _pool(play_monitor, [j for j in js if j["job_id"] not in done], workers))
+    return {f"{r['world']}|{r['episode']}": r for r in _read(path)}
+
+
+def _v12(rows: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    return sorted(k for k, r in rows.items() if int(r["size"]) == 12 and r["part"] == "V")
+
+
+def round_reading(stud: Mapping[str, Mapping[str, Any]], base: Mapping[str, Mapping[str, Any]],
+                  teacher: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    """One student's monitor read: V at 12 against the base stack (paired, deciding for `better`), its closure to the
+    teacher, the panel at 12 and each 42 cell reported."""
+    from ..eval import rb_teacher_read as tr
+
+    v12 = _v12(base)
+    cells: dict[str, Any] = {}
+    for size in (12, 42):
+        for cell in tr.CELLS:
+            ks = sorted(k for k, r in base.items() if int(r["size"]) == size and tr.cell_of(r["part"], r["regime"]) == cell)
+            if ks:
+                cells[f"{size}/{cell}"] = paired(stud, base, ks)
+    edge = {"n": sum(r["edge"]["n"] for r in stud.values()), "at_edge": sum(r["edge"]["at_edge"] for r in stud.values())}
+    return {"v12": paired(stud, base, v12), "closure": closure(stud, base, teacher, v12), "cells": cells,
+            "edge": edge, "deaths": sum(bool(r["dead"]) for r in stud.values())}
+
+
+def final_reading(rounds: Mapping[str, Mapping[str, Any]], last: str, r3: Mapping[str, Any]) -> dict[str, Any]:
+    """D8.4 / ruling 54: `better` when the last round's student is above the base stack by 3 SE at 12 (V, paired per
+    world) with no guard worse; else `parity` / `short` as read; the closure, the 42 cells and every round reported."""
+    v = rounds[last]["v12"]
+    label = "better" if v["label"] == "better" and not v["any_guard_worse"] else (
+        "parity" if v["label"] in ("better", "parity") else v["label"])
+    return {"reading": label, "last_round": last, "v12": v, "closure": rounds[last]["closure"],
+            "guard_worse": [g for g, x in v["guards"].items() if x["worse"]], "round3": dict(r3),
+            "rounds": dict(rounds)}
+
+
+def size_plan(teacher: str, n_train: int, n_monitor: dict[int, int], workers: int, billed: float,
+              fit_decisions: int = sum(SAMPLE.values())) -> dict[str, Any]:
+    """Plan C's cost, sized for the 8-epoch case (ruling 54): rollouts (round 0: both drivers; rounds 1, 2: the
+    student's price) / workers, three serial fits of `fit_decisions` x 8 epochs, five monitor passes (the base stack
+    and three students; 12 and 42) / workers, setup; billed = wall x vCPU; stop = 1.5 x the wall. Round 3 is sized
+    apart (the reserve, at most `ROUND3["reserve_vcpu_h"]`)."""
+    rs = RECORD_S[teacher]
+    fr, fm = price_factor("record"), price_factor("monitor")
+    roll = n_train * (rs["student"] + rs["teacher"]) * fr + 2 * n_train * rs["student"] * fr
+    mon = 4 * sum(n_monitor[z] * MONITOR_S[z] * fm for z in n_monitor)  # base + students 0, 1, 2
+    fit = 3 * fit_decisions * EPOCHS["max"] * FIT_S_PER_DECISION_EPOCH
+    wall = roll / workers + fit + mon / workers + SETUP_S
+    est = wall * workers / 3600
+    r3_wall = n_train * rs["student"] * fr / workers + fit_decisions * EPOCHS["max"] * FIT_S_PER_DECISION_EPOCH \
+        + sum(n_monitor[z] * MONITOR_S[z] * fm for z in n_monitor) / workers
+    return {"teacher": teacher, "workers": workers, "factors": {"record": fr, "monitor": fm, "timed": dict(TIMED)},
+            "rollout_cpu_s": round(roll), "monitor_cpu_s": round(mon),
+            "fit_s": round(fit), "wall_s": round(wall), "estimate_vcpu_h": round(est, 3),
+            "stop_s": int(STOP_FACTOR * (wall - SETUP_S)), "billed_before": billed,
+            "round3_estimate_vcpu_h": round(r3_wall * workers / 3600, 3),
+            "round3_fits_reserve": r3_wall * workers / 3600 <= ROUND3["reserve_vcpu_h"],
+            "room_vcpu_h": round(45.0 - billed, 3), "fits_stage3": est <= 45.0 - billed}
+
+
+def _fit_round(out: Path, r: int, warm: str | None, files: Sequence[tuple[str, Path]], r0: Sequence[tuple[str, Path]]
+               ) -> str:
+    """Student s<r>: from the round-0 normaliser fit (r = 0) or warm from s<r-1>; fitted on the aggregate (resumable:
+    an existing model and fit record are kept)."""
+    import json
+
+    mp, fp = out / "models" / f"s{r}.pt", out / "fits" / f"s{r}.json"
+    if mp.exists() and fp.exists():
+        return str(mp)
+    held = heldout_worlds([{"world": w} for w, _ in files])
+    if warm is None:
+        r0d = {"base": {"producer": [], "orderer": []}, "teacher": {"producer": [], "orderer": []}}
+        for w, p in r0:
+            d = "teacher" if "b1.0" in p.name else "base"
+            rec = load_records(p)
+            for k in ("producer", "orderer"):
+                r0d[d][k] += rec[k]
+        sp, so, norm = new_student(r0d)
+        del r0d
+    else:
+        sp, so = load_student(warm)
+        norm = None
+    train, hold, counts = aggregate(files, held)
+    fr = fit_student(sp, so, train, hold) | {"counts": counts, "normaliser": norm, "warm": warm}
+    from . import rb_student as st
+
+    fr["clip_train"] = st.clip_report(sp.norm, [f for f, _ in train["producer"]])
+    fr["clip_heldout"] = st.clip_report(sp.norm, [f for f, _ in hold["producer"]])
+    fr["clip_orderer_heldout"] = st.clip_report(so.norm, [f for f, _ in hold["orderer"]])
+    fr["models_sha256"] = save_student(mp, sp, so)
+    fp.parent.mkdir(parents=True, exist_ok=True)
+    fp.write_text(json.dumps(fr, indent=1, sort_keys=True, default=str) + "\n")
+    return str(mp)
+
+
+def run(out: Path, teacher: str, workers: int, n: int | None = None, spec: str | None = None,
+        episodes: int | None = None, horizon: int = HORIZON, root: Path = REPO) -> dict[str, Any]:
+    """Plan C (ruling 54), resumable phase by phase on the same `out`: the base stack's monitor; round 0 (both
+    drivers); s0; round 1 (beta 0.5, s0 drives); s1; round 2 (beta 0, s1); s2; the round-3 rule (beta 0, s2 -> s3 when
+    it holds); the reading."""
+    import json
+
+    from ..eval import rb_teacher_read as tr
+
+    combo = tr.combination(root)
+    tea = teacher_rows(teacher, root) if horizon == HORIZON else {}
+    base = monitor(out, "base", None, workers, spec, episodes, horizon)
+    r0 = rollouts(out, 0, 0.0, teacher, combo, None, workers, n, horizon) + \
+        rollouts(out, 0, 1.0, teacher, combo, None, workers, n, horizon)
+    files = list(r0)
+    m = _fit_round(out, 0, None, files, r0)
+    reads = {"s0": round_reading(monitor(out, "s0", m, workers, spec, episodes, horizon), base, tea)}
+    for r in (1, 2):
+        files += rollouts(out, r, BETAS[r], teacher, combo, m, workers, n, horizon)
+        m = _fit_round(out, r, m, files, r0)
+        reads[f"s{r}"] = round_reading(monitor(out, f"s{r}", m, workers, spec, episodes, horizon), base, tea)
+    r3 = round3_due(reads["s1"]["closure"], reads["s2"]["closure"])
+    last = "s2"
+    if r3["play"]:  # charged to the reserve (ruling 54)
+        files += rollouts(out, 3, BETAS[3], teacher, combo, m, workers, n, horizon)
+        m = _fit_round(out, 3, m, files, r0)
+        reads["s3"] = round_reading(monitor(out, "s3", m, workers, spec, episodes, horizon), base, tea)
+        last = "s3"
+    doc = {"format": FORMAT, "teacher": teacher, **final_reading(reads, last, r3)}
+    (out / "reading.json").write_text(json.dumps(doc, indent=1, sort_keys=True, default=str) + "\n")
+    return doc
+
+
+TIMING_N = 3  # world-episodes timed per class (DIAGNOSTICS 61: x 1.5 from three)
+
+
+def timing(out: Path, teacher: str, workers: int, horizon: int = HORIZON) -> dict[str, Any]:
+    """The classes' prices from three world-episodes each, on the run's own worker before the size step (3.2's
+    pattern): rollouts with the base stack driving and with the teacher driving (the first three training worlds), and
+    the base stack's monitor play at 12 and at 42 (the first three V world-episodes of each size). Price = the class's
+    largest wall. The timed rows are not reading rows."""
+    import json
+    import time
+
+    from ..eval import rb_teacher_read as tr
+
+    combo = tr.combination()
+
+    def timed(fn: Any, x: Any) -> float:
+        t0 = time.perf_counter()
+        fn(x)
+        return time.perf_counter() - t0
+
+    jobs: list[tuple[str, Any, Any]] = []
+    for drv, beta in (("student", 0.0), ("teacher", 1.0)):
+        for j in train_jobs(0, beta, teacher, combo, None, TIMING_N, horizon):
+            jobs.append((f"record/{drv}", record_job, j))
+    mj = monitor_jobs(None, None, horizon)
+    for z in (12, 42):
+        for j in [x for x in mj if int(x["size"]) == z and x["part"] == "V"][:TIMING_N]:
+            jobs.append((f"monitor/{z}", play_monitor, j | {"stack": "base"}))
+    secs = _pool(_timed_one, [(c, fn.__name__, j) for c, fn, j in jobs], workers)
+    by: dict[str, list[float]] = {}
+    for c, s_ in secs:
+        by.setdefault(c, []).append(s_)
+    doc = {"format": FORMAT + "-timing", "teacher": teacher, "timed": {c: len(v) for c, v in by.items()},
+           "seconds": by, "price_s": {c: max(v) for c, v in by.items()}}
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "timing.json").write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
+    return doc
+
+
+def _timed_one(args: tuple[str, str, dict]) -> tuple[str, float]:
+    import time
+
+    c, name, j = args
+    fn = {"record_job": record_job, "play_monitor": play_monitor}[name]
+    t0 = time.perf_counter()
+    fn(j)
+    return c, time.perf_counter() - t0
+
+
+def apply_timing(doc: Mapping[str, Any]) -> None:
+    """The size step's prices from a timing (`timing`): the measured class maxima and how many were timed."""
+    p = doc["price_s"]
+    RECORD_S[doc["teacher"]] = {"student": p["record/student"], "teacher": p["record/teacher"]}
+    MONITOR_S.update({12: p["monitor/12"], 42: p["monitor/42"]})
+    TIMED.update(record=min(doc["timed"]["record/student"], doc["timed"]["record/teacher"]),
+                 monitor=min(doc["timed"]["monitor/12"], doc["timed"]["monitor/42"]))
+
+
+def recompute(out: Path, root: Path = REPO) -> int:
+    """The reading rebuilt from the monitor rows (the fits' records are their own): MATCH 0 / MISMATCH 2."""
+    import json
+
+    old = json.loads((out / "reading.json").read_text())
+    rj = json.loads((out / "run.json").read_text())
+    tea = teacher_rows(old["teacher"], root) if rj["pins"]["horizon"] == HORIZON else {}
+    rows = {p.stem: {f"{r['world']}|{r['episode']}": r for r in _read(p)} for p in sorted((out / "monitor").glob("*.jsonl"))}
+    base = rows.pop("base")
+    reads = {k: round_reading(v, base, tea) for k, v in sorted(rows.items())}
+    r3 = round3_due(reads["s1"]["closure"], reads["s2"]["closure"])
+    last = "s3" if "s3" in reads else "s2"
+    new = {"format": FORMAT, "teacher": old["teacher"], **final_reading(reads, last, r3)}
+    same = json.dumps(new, sort_keys=True, default=str) == json.dumps(old, sort_keys=True, default=str)
+    print("MATCH" if same else "MISMATCH")
+    return 0 if same else 2
+
+
+def code_fingerprints() -> dict[str, str]:
+    import inspect
+
+    from . import rb_student as st
+
+    def src(fns: Sequence[Any]) -> str:
+        return hashlib.sha256("".join(inspect.getsource(f) for f in fns).encode()).hexdigest()
+
+    from ..eval import rb_teacher_offplan as op
+
+    return {"student": hashlib.sha256(Path(st.__file__).read_bytes()).hexdigest(),
+            "offplan": hashlib.sha256(Path(op.__file__).read_bytes()).hexdigest(),
+            "driver": src([base_models_path, base_stack, make_teacher, student, mix_draw, record_job, train_jobs,
+                           heldout_worlds, stride, aggregate, fit_student, new_student, monitor_jobs, play_monitor,
+                           load_student, _worst_fill, _metric, paired, closure, round3_due, round_reading,
+                           final_reading, size_plan, _fit_round, run, recompute])}
+
+
+def document(root: Path = REPO) -> dict[str, Any]:
+    from . import rb_student as st
+
+    path, arm, sha = TEACHER_ROWS.get(TEACHER, ("", "", ""))
+    return {"format": "rb-prereg-dagger-v1", "driver": DRIVER, "ruling": "rebuild ruling 54 (plan C), rulings 51-53",
+            "teacher": TEACHER, "teacher_rows": {"path": path, "arm": arm, "sha256": sha},
+            "base_stack": {"path": BASE_MODELS, "sha256": BASE_MODELS_SHA256, "decode": BASE_DECODE,
+                           "accept": "the domain's default accept turn (ruling 46)"},
+            "rounds": {"0": "107 stage-1 training worlds at 12, episode 0, two drivers (beta 0: the base stack with "
+                            "its old head; beta 1: the teacher); both drivers' records are training data",
+                       "betas": BETAS, "round3": ROUND3},
+            "sample": SAMPLE, "heldout_every": HELDOUT_EVERY, "epochs": EPOCHS, "huber_delta": st.HUBER_DELTA,
+            "fold_max_ratio": st.FOLD_MAX_RATIO, "head_init": "zero weights, bias = the mean round-0 label u",
+            "normaliser": "fitted once on round 0's two drivers at equal weight (deterministic stride), frozen",
+            "reading": {"floor_se": FLOOR_SE, "deciding": "V at 12, paired per world against the base stack",
+                        "better": "d > 3 SE and no guard worse", "guards": list(GUARD_KEYS),
+                        "closure": "(student - base) / (teacher - base), pooled units on V at 12; undefined unless the "
+                                   "teacher is ahead of the base stack by 3 SE"},
+            "fit_s_per_decision_epoch": FIT_S_PER_DECISION_EPOCH, "record_s": RECORD_S, "monitor_s": MONITOR_S,
+            "x86": True, "code_fingerprints": code_fingerprints()}
+
+
+def prereg_problems(root: Path = REPO) -> list[str]:
+    import json
+
+    if not PREREG_SHA256:
+        return [f"{PREREG.name} is not pinned"]
+    raw = PREREG.read_bytes()
+    out = [] if hashlib.sha256(raw).hexdigest() == PREREG_SHA256 else [f"{PREREG.name}: not the pinned sha256"]
+    doc, want = json.loads(raw), document(root)
+    return out + [f"{PREREG.name}: {k} differs from the code" for k in sorted(set(doc) | set(want))
+                  if doc.get(k) != want.get(k)]
+
+
+def freeze() -> str:
+    import json
+
+    text = json.dumps(document(), indent=1, sort_keys=True) + "\n"
+    PREREG.write_text(text)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    import argparse
+    import json
+    import os
+    import platform
+    import sys
+    import traceback
+
+    ap = argparse.ArgumentParser(description="DAgger stage 3b (rebuild ruling 54)", allow_abbrev=False)
+    ap.add_argument("--mode", choices=("timing", "size", "run", "recompute", "freeze"), required=True)
+    ap.add_argument("--out-dir")
+    ap.add_argument("--workers", type=int, default=1)
+    ap.add_argument("--source-commit")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--teacher", choices=TEACHERS, help="dry run only; a real run uses the pinned TEACHER")
+    ap.add_argument("--train-worlds", type=int, help="dry run: the first n training worlds")
+    ap.add_argument("--monitor-worlds", help="dry run: monitor filter, e.g. V-12:1")
+    ap.add_argument("--episodes", type=int)
+    ap.add_argument("--horizon", type=int, default=HORIZON)
+    ap.add_argument("--billed-vcpu-h", type=float, default=0.0)
+    ap.add_argument("--records-dir", help="run: where the rollouts' records go (outside the pulled directory)")
+    a = ap.parse_args(argv)
+    if a.records_dir:
+        RECORDS["dir"] = Path(a.records_dir)
+    if a.mode == "freeze":
+        print(freeze())
+        return 0
+    out = Path(a.out_dir) if a.out_dir else None
+
+    def exit_(code: int, err: str = "") -> int:
+        if out is not None:
+            out.mkdir(parents=True, exist_ok=True)
+            (out / f"{a.mode}.exit").write_text(json.dumps({"exit_code": code, "error": err,
+                                                            "host": platform.node()}) + "\n")
+        return code
+
+    try:
+        if out is None:
+            raise ValueError("--out-dir is required")
+        if a.mode == "recompute":
+            return exit_(recompute(out))
+        teacher = a.teacher if a.dry_run and a.teacher else TEACHER
+        if not a.dry_run:
+            problems = prereg_problems()
+            if a.train_worlds or a.monitor_worlds or a.episodes or a.horizon != HORIZON or a.teacher:
+                problems.append("a filter needs --dry-run")
+            if a.mode == "run" and (not a.source_commit or len(a.source_commit) != 40):
+                problems.append("a real run needs a 40-hex --source-commit")
+            if platform.machine() not in ("x86_64", "AMD64"):
+                problems.append("a real run needs an x86 host")
+            if problems:
+                raise ValueError("; ".join(problems))
+        if not teacher:
+            raise ValueError("no teacher: pin TEACHER from EXP-0163's labeller (or --teacher on a dry run)")
+        n_train = len(train_jobs(0, 0.0, teacher, "forecast|mean|5|0.5", None, a.train_worlds, a.horizon))
+        mj = monitor_jobs(a.monitor_worlds, a.episodes, a.horizon)
+        n_mon = {12: sum(int(j["size"]) == 12 for j in mj), 42: sum(int(j["size"]) == 42 for j in mj)}
+        if a.mode == "timing":
+            doc = timing(out, teacher, a.workers or (os.cpu_count() or 1), a.horizon)
+            print(json.dumps({"price_s": doc["price_s"], "timed": doc["timed"]}))
+            return exit_(0)
+        if a.mode == "size":
+            tp = out / "timing.json"
+            if tp.exists():
+                apply_timing(json.loads(tp.read_text()))
+            elif not a.dry_run:
+                raise ValueError("a real size needs the run worker's timing.json (--mode timing first)")
+            plan = size_plan(teacher, n_train, n_mon, a.workers or 4, a.billed_vcpu_h) | {
+                "prereg_sha256": PREREG_SHA256, "dry_run": a.dry_run}
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "sizes.json").write_text(json.dumps(plan, indent=1, sort_keys=True) + "\n")
+            print(json.dumps(plan))
+            return exit_(0 if plan["fits_stage3"] else 3)
+        workers = a.workers or (os.cpu_count() or 1)
+        pins = {"prereg_sha256": PREREG_SHA256, "source_commit": a.source_commit, "dry_run": a.dry_run,
+                "horizon": a.horizon, "teacher": teacher, "filters": {"train_worlds": a.train_worlds,
+                "monitor_worlds": a.monitor_worlds, "episodes": a.episodes}}
+        out.mkdir(parents=True, exist_ok=True)
+        rj = out / "run.json"
+        if rj.exists() and json.loads(rj.read_text())["pins"] != pins:
+            raise ValueError(f"{out} holds a run with other pins; refusing to resume")
+        rj.write_text(json.dumps({"format": FORMAT, "pins": pins}, indent=1, sort_keys=True) + "\n")
+        doc = run(out, teacher, workers, a.train_worlds, a.monitor_worlds, a.episodes, a.horizon)
+        print(json.dumps({k: doc[k] for k in ("reading", "last_round", "guard_worse", "round3")}, default=str))
+        return exit_(0)
+    except ValueError as exc:
+        print(f"[rb_dagger] refused: {exc}", file=sys.stderr)
+        return exit_(2, str(exc))
+    except Exception:  # noqa: BLE001 - the watchdog needs a marker
+        exit_(1, traceback.format_exc()[-2000:])
+        raise
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
