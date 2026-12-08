@@ -92,7 +92,7 @@ SETUP_S = T.SETUP_S
 STOP_FACTOR = T.STOP_FACTOR
 TYPES = T.TYPES
 PREREG = Path(__file__).resolve().parents[1] / "train" / "registry" / "rb_prereg_expansion42_v1.json"
-PREREG_SHA256 = ""
+PREREG_SHA256 = "25bf489fd05197626453e31309baf06bee5aad52cd96b0df70759ba8e1c63da9"
 
 
 def _sha(p: Path) -> str:

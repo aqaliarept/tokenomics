@@ -1,0 +1,82 @@
+{
+ "allowance_vcpu_h": 1.6,
+ "arms": [
+  "own",
+  "reactive",
+  "neutral"
+ ],
+ "count_columns": {
+  "orderer.global[8]": [
+   "eligible_producer_count",
+   "producers eligible for the order's product (`rb_student.ORDERER_SHARE`, raw count, slog1p in the norm); its share appended"
+  ],
+  "producer.input[28]": [
+   "suppliers",
+   "producers declaring the input product (`m6_gnn.V5_ECONOMY_COLS`, raw count, log1p); its share of the producers is appended (`rb_student.SHARE_COLS`)"
+  ],
+  "producer.product[19]": [
+   "declarers",
+   "producers declaring the product (`m6_gnn.V5_PRODUCT_COLS`, raw count, log1p); its share appended (`rb_student.SHARE_COLS`)"
+  ]
+ },
+ "dataset": "EXP-0171-expansion42",
+ "driver": "tokenomics.eval.rb_expansion42_probe",
+ "fit_size": 12,
+ "format": "rb-prereg-expansion42-v1",
+ "inputs": {
+  "experiments/EXP-0166-rb-receipts-v-read/artifacts/run/read/rows.jsonl": "c58d8ff5147a1d0f8da5a46b23e78ad2c1ee79e576fccae52b62a88a27555e2e",
+  "experiments/EXP-0166-rb-receipts-v-read/artifacts/run42/read/rows.jsonl": "49284db692c8c7154469e9f23d2502243f725a91e2c8fcb495e0132a7c6f84e8",
+  "experiments/EXP-0169-rb-dagger-level/artifacts/amend2/read/models/s2.pt": "1176097e4b0002bc52ef5d3195c3adb324fc1bbb2ed98a7d4f09e7615e18d277",
+  "experiments/EXP-0170-rb-transfer42/artifacts/run/read/rows.jsonl": "91862a2c5ef7c2de153e4dffbba2cfd863114938c2e0f824abf67650b38edace"
+ },
+ "labeller_manifest": {
+  "experiments/EXP-0166-rb-receipts-v-read/artifacts/run42/events/manifest.json": "d258007bb642d9e11a8082abcea93a41f4f10f744038d1defba605bf74da33bc"
+ },
+ "line": 0.95,
+ "method": "EXP-0171: the expansion probe at 42 (rebuild ruling 71): play only, events recorded. It separates the expansion head\nfrom the rest of the candidate stack `s2` at 42 producers, where EXP-0170 found it never expands its inventory limit.\n\n**Arms** on EXP-0170's nine 42-producer world-episodes (`rb_transfer42_read.jobs`, the same jobs, world rules and\naccept slots), each playing EXP-0169's `s2` through amendment 2's own-state heads with the `acc:exp` decode:\n- `own`: unchanged, the neutrality check, on **one world-episode chosen to fit the allowance** (`OWN_WORLD_EPISODES`:\n  `ws_loaded` calm-004, the cheapest, on the same ccx23 type as EXP-0170; both arms on all nine would need a guard of\n  1.55 against 1.0). Its row must equal EXP-0170's `s2` row (units, death), else the run is `invalid`;\n- `reactive`: the expansion bit set to 1 when the producer's own wanted asks were cut by its inventory headroom in the\n  previous cycle (ruling 67's diagnostic arm, `rb_level_probe`'s rule), the other bits and every quantity as `s2`\n  decides them. No planner is needed. Every arm counts the action components that differ from `s2`'s own beyond the\n  bit; it is zero by construction (only the bit is written) and kept as a guard.\n\n- `neutral` (the director's addition): `s2` unchanged but for the three raw counts of producers in its inputs, shown at\n  the size it was fitted on: producer `input[28]` `suppliers`, `product[19]` `declarers`, orderer `global[8]`\n  `eligible_producer_count`, each x 12 / the world's number of producers (`NEUTRAL_COLUMNS`; after the size-free shares\n  are computed, which stay as they are; every other column, the heads and the decode as in `own`).\n\n**The readings (pre-stated, each on its own):** **`expansion`** when the `reactive` arm reaches at least `LINE` (0.95)\nof R's units on at least `MIN_WORLD_EPISODES` (7) of the 9 world-episodes (R = EXP-0166's best member per\nworld-episode, as EXP-0170), else **`more_than_expansion`**; **`inputs`** when the `neutral` arm does, else\n**`not_inputs`**. What follows (stated before play): `inputs` -> the raw counts leave the inputs (the shares stay) and\nthe fit is repeated on the kept records before any 42-producer world enters DAgger; `expansion` without `inputs` -> the\nexpansion head is taught at 42; neither -> the level and orderer heads are read at 42. Validity (a miss = `invalid`, exit 2): one row per planned play, the `own` rows equal\nto EXP-0170's, digests equal to the present teacher's row (EXP-0166), the dataset verifies, the replay exact.\n\n**Reported, never deciding** (from the same plays and the labeller's own recorded 42 plays):\n- per world-episode and arm: units against R, the base stack (EXP-0170) and the labeller; the guards; expansions; the\n  inventory limit at the end;\n- the student's wanted asks (before decode fits them into the headroom) against what passed, by producer tier, from\n  the play's intent;\n- its level L-hat against the labeller's by tier: the student's mean L-hat where it wants a positive ask, over all\n  such decisions and over the unbound ones only (the labeller's selection: decoded asks below the headroom); the\n  labeller's level recovered from its own recorded plays (`level_from_asks.sql` on EXP-0166's 42-producer dataset,\n  verified first against its committed manifest `LABELLER42_MANIFEST`, a miss = `invalid`; ask + position where the ask\n  is positive and the producer-cycle is not `bound`). The labeller's level is an integer (`q:level` asks\n  ceil(L) - position): it sits about half a unit above a continuous L-hat of the same plan;\n- the three input columns past the clip on 90-95% of decisions at 42 (producer `input[28]` `suppliers`,\n  `product[19]` `declarers`, orderer `global[8]` `eligible_producer_count`): their definitions and their mean value in\n  the 12- and the 42-producer worlds' configurations (counts of producers: they grow with the economy's size).\n",
+ "min_world_episodes": 7,
+ "module_sha256": {
+  "rb_transfer42_read": "0dd6ae8a7732850d1d3a36ab15fc697d2a4b6778812a1d6a7b084e9d2353cdf2"
+ },
+ "neutral_columns": {
+  "orderer": [
+   [
+    "global",
+    8,
+    false
+   ]
+  ],
+  "producer": [
+   [
+    "input",
+    28,
+    true
+   ],
+   [
+    "product",
+    19,
+    true
+   ]
+  ]
+ },
+ "own_world_episodes": [
+  "rb-v-ws_loaded-42-calm-004|1654544087"
+ ],
+ "pins": {
+  "rb_dagger_level_amend2": "8d0e7336765e4df99d005f4373bf46e74aa846ccae5d68e8f5b94e2960564364",
+  "rb_transfer42_read": "f5feb8ce787f9fb809af25f889e609d0ee35337cc5fa9604e804b27c8f0f9c47"
+ },
+ "readings": {
+  "neutral": [
+   "inputs",
+   "not_inputs"
+  ],
+  "reactive": [
+   "expansion",
+   "more_than_expansion"
+  ]
+ },
+ "ruling": "rebuild ruling 71 (the director)",
+ "source_sha256": "7eaa6bcdd100557cbdbec75dd305e1c2267f538c39fbb0efc0bf2a87532288ce",
+ "x86": true
+}
