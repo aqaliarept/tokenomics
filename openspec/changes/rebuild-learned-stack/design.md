@@ -2148,3 +2148,46 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       copy's centre and robust scale come from all the records of the fit (ruling 52's `robust_scale`), it
       enters at zero weight, and the scale trigger stays. Named properties of the accumulator: in β-mixed
       rollouts it advances only on student-acted decisions; a fire the domain gates off still uses its unit.
+
+69. **The decode gate fails for every pair; the expansion head has no signal on states the student itself
+    makes cramped; those states are what DAgger's next round labels, so the rounds proceed and the gate moves
+    behind the first student fitted on student-driven states** (2026-12-08).
+    - **Checked from the files** (`/srv/research/dagger-records/EXP-0169/amend/`: `job.exit` 3 at
+      `stopped:gate_fails`, recompute MATCH, the eight `t50` plays equal to the recorded gate rows, no death in
+      24 plays; 0.592 vCPU-h, stage 3 billed 43.758, room 7.79):
+      - **no (form, decode) pair passes.** The best is form A with the accumulator on the expansion bit:
+        0.987 / 1.059 / 0.518 / 0.850 of the base stack on `calm-082` / `calm-003` / `calm-007` / `calm-020`
+        (sum 18,275 units; `t50` 15,148). The accumulator adds 11 to 21% of units and fires 1 to 10 expansions
+        an episode, against 48 to 68 under the labeller's bit;
+      - **on the students' own states the labeller says "expand" on 759 to 781 of 1,200 decisions on
+        `calm-007` and `calm-020`** (nearly every decision of a producer that buys inputs) and on 340 to 664 on
+        the two controls, while the head's probability there is 0.002 to 0.011 whether the labeller wants the
+        expansion or not.
+    - **What this says.** The head's ranking (AUC 0.925) was read on teacher-driven states. Round 0 holds no
+      cramped state: the base stack's limits are enormous and the labeller keeps its own ahead of its need. The
+      state "my asks are cut again and again" exists only under the student's driving, and there the labeller's
+      label is plain and frequent. This is the shift DAgger's rounds exist to close. **My gate behind round 0
+      was right to keep a broken first student from being read as a result and wrong as a stop of the
+      procedure:** it stopped the run before the round that supplies these labels. A rate decode cannot repair
+      a probability that does not move.
+    - **Not taken:** a fit on the gate plays' labels (three of the four gate worlds are V worlds and the fourth
+      is held out: the validation read would be spent on training); the reactive rule in the policy (a hand
+      rule; it stays the probe's measured fact, 1.004 to 1.089).
+    - **Rulings (amendment 2 of EXP-0169's pre-registration, named as such, frozen before play):**
+      - **round 1 on T** with the first student in the pair with the largest sum of units, **form A with
+        `acc:exp`**, β 0.5, ruling 54's plan C; labels and intent recorded;
+      - **the second student** is fitted warm from it on rounds 0 and 1. **The toggles' head gets two own-state
+        inputs**, computed in the forward pass from recorded columns and the student's own level head
+        (detached): the signed margin (headroom − Σ wanted asks) / `max_replenish` and the fill after its asks
+        (held + inbound + Σ wanted asks) / limit, at zero weight, the start checked as an equality of decisions
+        with the first student. "Cut last cycle" is not added (round 0's records do not hold it). The copies'
+        two triggers as ruling 68;
+      - **the gate moves behind the second student and asks whether the procedure converges:** it plays the
+        four gate worlds under `acc:exp`; round 2 (β 0) follows when its sum of units over the four exceeds the
+        first student's 18,275, else stop and to the director. The 0.97 line is reported for it, not deciding;
+      - **the reading is the students' read on V at 12** (the second and the third student; the base stack, R
+        and the labeller as recorded), reported with and without the three V worlds the gate has used; closure
+        against the labeller by ruling 54's definition;
+      - **size:** rounds 1 and 2, two fits, the gate's four plays and the V read from measured seconds; the
+        guard inside stage 3's 7.79, and up to 2.0 of the reserve (3.61 left) may cover it. No third round in
+        this run.
