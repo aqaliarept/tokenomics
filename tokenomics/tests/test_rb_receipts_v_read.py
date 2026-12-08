@@ -19,7 +19,7 @@ def _row(world: str, ep: int, arm: str, units: float, dead: bool = False, size: 
 
 
 def _plan(keys: list[tuple[str, int, int, str, str]]) -> list[dict]:
-    return [{"job_id": f"{rv.STAGE_B}|{w}|{e}", "kind": "teacher_b", "arm": rv.STAGE_B, "world": w, "episode": e,
+    return [{"job_id": f"{rv.PRESENT}|{w}|{e}", "kind": "teacher", "arm": rv.PRESENT, "world": w, "episode": e,
              "size": z, "part": p, "regime": g, "signal": rv.RECEIPTS} for w, e, z, p, g in keys]
 
 
@@ -54,7 +54,8 @@ def test_jobs_carry_the_signal_and_the_cutoff_sample(sample: list[dict]) -> None
     twins = [j for j in rec if j["kind"] in ("twin", "twin_b")]
     assert len(twins) == 4 and all(int(j["size"]) == 12 for j in twins)
     teachers = {(j["arm"], int(j["size"])) for j in rec if j["kind"] in ("teacher", "teacher_b")}
-    assert teachers == {(a, z) for a in (rv.PRESENT, rv.STAGE_B) for z in (12, 42)}
+    assert teachers == {(rv.PRESENT, 12), (rv.PRESENT, 42), (rv.STAGE_B, 12)}  # stage B at 42 cut (option (a))
+    assert {int(j["size"]) for j in rec if j["arm"].startswith("ref:")} == {12, 42}
     assert len({j["job_id"] for j in js}) == len(js)
 
 
@@ -80,7 +81,7 @@ def test_the_tripwire_fires_on_r_or_the_present_teacher_losing_at_12() -> None:
 
 
 def test_the_tripwire_fires_on_a_death_of_r_or_the_present_teacher_only() -> None:
-    plan = _plan([(f"w{i}", 1, 42, "V", "calm") for i in range(2)])
+    plan = [j | {"arm": rv.PRESENT, "kind": "teacher"} for j in _plan([(f"w{i}", 1, 42, "V", "calm") for i in range(2)])]
     cut = _stacks({s: [1000.0, 1000.0] for s in rv.STACKS}, {"stage_b": [False, True]})
     rec = _stacks({s: [1000.0, 1000.0] for s in rv.STACKS}, {"stage_b": [True, True]})
     w = rv.tripwire(rec, cut, plan)

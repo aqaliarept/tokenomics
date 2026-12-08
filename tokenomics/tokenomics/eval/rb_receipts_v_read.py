@@ -88,6 +88,12 @@ ALLOWANCE = 9.0  # ruling 57: the reserve's free 5.6 + 3.4 moved from stage 4
 SETUP_S = 145
 STOP_FACTOR = 1.5
 TYPES = {"ccx23": 4, "ccx33": 8}
+CUT = {"42:stage_b": "the stage-B teacher's nine 42-producer plays are cut (the director, option (a)): they become their "
+                     "own step, run only if this read names the stage-B teacher labeller and before it labels "
+                     "anything; that step reads its 42 death clause and working capacity, priced from EXP-0163's "
+                     "measured plays, and goes to the director above 6 vCPU-h"}
+DEATH_SCOPE = ("the labeller's death clause covers the stage-B teacher at 12 producers only until its 42 step (CUT); "
+               "R and the present teacher play 12 and 42, so the tripwire is whole")
 DEVIATIONS = {
     "read1_neutrality": "3.2's pinned reading checks R's members against EXP-0156's rows and reads the room measures "
                         "from EXP-0156's bounds; both were recorded under spend_cutoff, so under receipts neither is "
@@ -132,8 +138,9 @@ def jobs_for(s: Sequence[Mapping[str, Any]], horizon: int, combo: str, signal: s
     out = []
     for j in tr.jobs_for(s, horizon, combo, (PRESENT,)):
         if j["kind"] == "teacher":
-            out.append(_with_signal(j | {"job_id": f"{STAGE_B}|{_key(j)}", "kind": "teacher_b", "arm": STAGE_B},
-                                    SIGNAL))
+            if int(j["size"]) == 12:  # CUT: stage B at 42 is its own step (run only if this read names it labeller)
+                out.append(_with_signal(j | {"job_id": f"{STAGE_B}|{_key(j)}", "kind": "teacher_b", "arm": STAGE_B},
+                                        SIGNAL))
             out.append(_with_signal(j, SIGNAL))
         elif j["kind"] == "twin":
             if int(j["size"]) == 12:
@@ -299,7 +306,7 @@ def paired(rec: Mapping[str, Mapping[str, Any]], cut: Mapping[str, Mapping[str, 
 def tripwire(rec: Mapping[str, Mapping[str, Mapping[str, Any]]], cut: Mapping[str, Mapping[str, Mapping[str, Any]]],
              plan: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Reading 1 (module docstring)."""
-    info = {_key(j): j for j in plan if j["kind"] == "teacher_b" and j["signal"] != RECORDED}
+    info = {_key(j): j for j in plan if j["arm"] == PRESENT and j["signal"] != RECORDED}  # every V world-episode
     cells: dict[str, Any] = {}
     for size in (12, 42):
         for cell in tr.CELLS:
@@ -405,7 +412,7 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
     present = rec["present"]
     read2 = sb.read_two(rec["stage_b"], present, rec_plan)
     death = sb.death_clause([r for r in rec_rows if r["kind"] not in ("twin", "twin_b")], present, rec_plan)
-    lab = sb.labeller(read1["stage_b"], read2, death)
+    lab = sb.labeller(read1["stage_b"], read2, death) | {"death_clause_scope": DEATH_SCOPE}
     # reported: ruling 53's list per teacher (the present teacher read by the same function in the stage-B arm's place)
     pres_rows = [dict(r, arm=STAGE_B) if r["arm"] == PRESENT else r for r in rec_rows
                  if r["arm"] not in (STAGE_B, sb.TWIN_B, tr.TWIN)]
@@ -533,7 +540,8 @@ def document(root: Path = REPO, signal: str | None = None) -> dict[str, Any]:
             "reported": ["EXP-0165's fund tables per size and stack (both signals where played)",
                          "per teacher: worlds at >= 1.05 / >= 1.10 x R, working capacity in the gate's order, the "
                          "20-cycle projection (rb_stageb_read.reported_b)", "3.2's reported cells", "the 42 cells"],
-            "deviations": DEVIATIONS, "allowance_vcpu_h": ALLOWANCE, "setup_s": SETUP_S, "stop_factor": STOP_FACTOR,
+            "deviations": DEVIATIONS, "cut": CUT, "death_clause_scope": DEATH_SCOPE, "allowance_vcpu_h": ALLOWANCE,
+            "setup_s": SETUP_S, "stop_factor": STOP_FACTOR,
             "prices": prices(root), "order": "every 12-producer job finishes before any 42-producer job starts",
             "x86": True, "code_fingerprints": code_fingerprints()}
 

@@ -1,4 +1,4 @@
-# ADR-0076: The fund's share signal of new world sets follows receipts (form open)
+# ADR-0076: The fund's share signal of new world sets follows receipts (refinement pending EXP-0167)
 
 **Status:** draft. The user adopted receipts on 2026-12-08 ("Принять выручку"; rebuild-learned-stack ruling 57), then
 proposed a refinement the same day (ruling 58): a producer's share shrinks with the part of its past budget it did not
