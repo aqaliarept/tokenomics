@@ -1783,3 +1783,39 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       59.2's allowance is 4.0, sized from measured seconds (59.1's embedding 557 s, EXP-0164's fits 195 to
       466 s), stop 1.5 × the estimate, the machine chosen by the measured memory; at least 12 stays for the one
       DAgger run under the final fund signal.
+
+63. **EXP-0166 read: the tripwire does not fire, variant A stands; the stage-B teacher labels DAgger**
+    (2026-12-08).
+    - **Read by the director from the rows and the events** (`/srv/research/event-data/EXP-0166-rb-receipts-v-read/run/`:
+      `read/rows.jsonl`, 238 rows; exit 0, recompute MATCH, `invalid: []`; the event dataset equals its manifest;
+      2.046 vCPU-h + the ledger worker's 1.140 = 3.19 of the 9 from stage 4; R = the best member per
+      world-episode):
+      - **the tripwire** (each stack under `spend_receipts` + `fund_use = asked` against its recorded
+        `spend_cutoff` rows of EXP-0160 / EXP-0163): R +0.3 units (3 SE 47) calm and −12 (54) shocked at 12,
+        the present teacher −2.4 (34) and +61 (226); ratios 0.999 to 1.004; at 42 R 1.004 to 1.023, the present
+        teacher 0.998 to 1.003. No death of R or of a teacher (the one death is the `random` member at 42
+        shocked). **Nothing goes back to the user; the adoption of ruling 61 stands;**
+      - **the stage-B teacher against R at 12:** calm **+664 units (SE 135, 16 of 16 worlds, ratio 1.089, every
+        world ≥ 1.05, 6 ≥ 1.10)**, shocked panel **+1,676 (SE 373, 4 of 4, ratio 1.122)**: `teacher_ahead` in
+        both cells. Under `spend_cutoff` the calm cell was level because of two lost worlds (ruling 55); those
+        two are now 1.36 × and 1.19 × their cut-off rows, the rest unchanged (median 1.002): DIAGNOSTICS 64's
+        loop was the whole of that loss;
+      - **the stage-B teacher against the present teacher:** calm +281 (SE 57, 16 of 16, `ahead`), shocked +933
+        (SE 389, 4 of 4, `level`); working capacity never lower (1.73 to 1.80 × by the plain mean);
+      - the present teacher against R: +384 (SE 88) calm, +743 (SE 329) shocked; ratio 1.051 / 1.054; its
+        working capacity 0.963 / 0.961 of R's (the line is 0.95);
+      - **from the events:** the share of the fund granted to no ask on V at 12 is 4.8% for the stage-B
+        teacher, 10.1% for the present teacher, 6.4 to 8.5% for R's members (T under A: 21.9 / 10.8 / 9.4%);
+        the input units granted nothing are 29 of 674 k for the stage-B teacher (18,561 of 78 k on its two
+        cut-off sample plays).
+    - **Rulings:**
+      - **ruling 53's rule names the stage-B teacher** (`invest:utilg`) as DAgger's labeller, all six clauses
+        holding; the run plays under the world rules of new world sets, variant A included;
+      - **its nine 42-producer plays are the next step of EXP-0166** (the death clause at 42 and the reported
+        ratios against the R and present-teacher rows already played): priced from EXP-0163's measured plays
+        (10,360 CPU-s, the longest 3,003 s: about 3.5 vCPU-h on a ccx23), guard by the size rule, from the 5.81
+        left of EXP-0166's 9; a death there comes back to the director before the DAgger freeze;
+      - **the student's form waits for 59.2** (ruling 62); the DAgger pre-registration is written after its
+        closed-loop check, with the records and events kept and the driver tables in the record;
+      - the gate revision for add-gate-v3 takes the fund signal with these numbers (the director, when the tree
+        is quiet).
