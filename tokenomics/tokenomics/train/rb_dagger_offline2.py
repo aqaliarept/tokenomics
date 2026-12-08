@@ -3,34 +3,58 @@
 linear readout of it), `timing` (the need is learnt, the cycle of the teacher's batch is not), `plan` (the ask is not a
 function of what a producer sees), and `gap` (a fit tracks in sample by cell and not held out). Offline on 59.1's kept
 records (no regeneration); nothing pinned is edited: 59.1's driver (`rb_dagger_offline`, pre-registration d1c57f5f) and
-EXP-0164's (`rb_dagger`) run by import, `rb_dagger.fit_student` copied for arm E with a drift guard (`COPIED`).
+EXP-0164's (`rb_dagger`) run by import; `rb_dagger.fit_student` and `rb_student_v2.from_base` copied for arm E with a
+drift guard (`COPIED`).
 
 0. **Inputs, checked before anything is read (a miss stops, exit 4):** 59.1's records against its
-   `records_manifest.json`, its event dataset against its `dataset_manifest.json`, its `rollouts.jsonl` and
-   `offline.json` by SHA-256, EXP-0164's models against their fit records.
-1. **Series keys from the event record:** a producer record is one producing decision, in play order; record i of an
-   episode is row i of `producer_command` ordered by (cycle, seq), so a masked input row is keyed (episode, producer,
-   input product, cycle). Checked: the counts per episode equal, every replenishment order placed in the episode is for
-   an (owner, product) its aligned records list; on the teacher-driven held-out episodes the share of input rows whose
-   label in units (round(expm1(u) x `max_replenish`)) equals the units placed is reported.
-2. **In-sample rows by cell (row 1):** s2's training sample (`rb_dagger.aggregate`, as the run drew it) split by family
+   `records_manifest.json`, its event dataset against its `dataset_manifest.json`, its `rollouts.jsonl` by SHA-256,
+   EXP-0164's models against their fit records.
+1. **The labels as a driver table** (`label_decision`, events-first rule): every producer record of every regenerated
+   rollout and V state is one producing decision in play order, so record i of an episode is row i of
+   `producer_command` ordered by (cycle, seq). One row per producing decision: the driver's action (the recorded
+   command: 3 toggles, the replenish units keyed by input product), the label's (the teacher's toggles, its u and its
+   units round(expm1(u) x `max_replenish`) keyed by input product), `acted_by` (`teacher` when `rb_dagger.mix_draw` <
+   the round's beta, else the driving model: `base`, `s0`, `s1`, `s2`). Written as a **sibling dataset**
+   (`LABELS_DATASET`, the same `episode_id`s; `EXP-0164-regen` is never modified) with its own manifest, verified.
+   **Checks (a miss stops):** the record counts per episode equal the decision counts; on every record of every driver
+   the record's input products equal, in order, the recipe inputs of row i's producer (from the stored world:
+   `domain/producer_view._input_products`); on every teacher-acted decision the recorded command is the label decoded
+   (decode gates a toggle off when its investment is running or unconfigured, scales replenish units down to headroom):
+   no toggle on in the command and off in the label, no input unit above the label's, and the units equal the label's
+   on at least `UNITS_EQUAL_LINE` (0.99) of these decisions (the rest scaled down, each counted).
+2. **M1 and M2** refitted on s2's frozen trunk exactly as 59.1 (`rb_dagger_offline.fit_m1` / `fit_logit` on s2's
+   training sample) and **checked against 59.1 right away** (biases and every held-out cell's loss and constant,
+   relative 1e-6; a miss stops before arm E's fit); saved (`models/m1_m2.npz`).
+3. **In-sample rows by cell (row 1):** s2's training sample (`rb_dagger.aggregate`, as the run drew it) split by family
    x driver (the stride's job-order index gives each sampled record its rollout), each cell against its own best
-   constant, for the head as run, M1, M2 (59.1's fits, refitted and checked equal to 59.1's to 1e-6, saved) and arm E.
-3. **Window rows (row 2):** on every held-out cell and V, per series, non-overlapping windows of k = 1, 2, 4, 8 cycles
-   ((cycle - 1) // k), the window's label and prediction **means** (the sum over k: k = 1 is the row itself and the loss
-   keeps the form the line was set on), M1's loss (mean(mu - y log mu), mu floored at exp(-20) as M1's clamp) of every
-   arm's played mean against the cell's best constant (the mean of the window means). The rows are a query
-   (`WINDOW_SQL`) over the input rows written as Parquet (`ask_rows.parquet`).
-4. **Arm E, the next run's student as it would be fitted:** `rb_student_v2.from_base` (copies chosen on every round-0
-   record), **the start checked as an equality** before any fit (gates and u on every held-out producer record, the
-   orderer on the first `ORDERER_CHECK` held-out orderer records, ruling 60's tolerances); the replenish loss M1's on y
-   = q / `max_replenish` through the head's log form (eta = log(expm1(u)), u clamped as eta >= -20, <= the head's edge),
-   the trunk free, the gates and the orderer as run; s2's training sample; `rb_dagger.fit_student`'s schedule (4 epochs,
-   +2 while the held-out score falls by more than 1%, at most 8; the played epoch by the held-out curve). Rows 1 and 2.
-5. **The closed loop (ruling 59's check; not a reading, it decides the next fit's form):** on the swap's three V-12 calm
-   world-episodes, events recorded, arms the base stack, (c) s2's gates and orderer with the base stack's replenish
-   quantities, s2 with M1's head, s2 with M2's head (probability x size), E. The base stack's units must equal
-   EXP-0164's monitor rows (else exit 4); the present teacher's EXP-0160 rows beside them where they exist.
+   constant, for the head as run, M1, M2 and arm E.
+4. **Window rows (row 2):** on every held-out cell and V, per series (episode x producer x input product),
+   non-overlapping windows of k = 1, 2, 4, 8 cycles ((cycle - 1) // k), the window's label and prediction **means**
+   (k = 1 is the row itself, so the loss keeps the form the line was set on); **a partial window (a series' end or a gap)
+   weighs the same as a full one.** Every arm's loss in M1's form (mean(mu - y log mu), mu floored at exp(-20) as M1's
+   clamp) against the cell's best constant (the mean of the window means) decides; the Poisson deviance ratio is
+   reported beside it, never deciding. The rows are a query (`WINDOW_SQL`) joining the predictions (`ask_rows.parquet`,
+   keyed) with the labels (`label_decision`, unnested by input product); every prediction row must find its label and
+   the joined label must equal the embedded one.
+5. **Arm E, the next run's student as it would be fitted:** ruling 60's v2 student from the base stack, its copies
+   chosen on every round-0 record (round 0 read twice, counting then filling preallocated float32 blocks; the copies'
+   robust scales one block at a time), **the start checked as an equality** before any fit (gates and u on every
+   held-out producer record, the orderer on the first `ORDERER_CHECK` held-out orderer records, ruling 60's
+   tolerances). The replenish loss is M1's on y = q / `max_replenish` as a **deviance** (mu - y eta - (y - y log y), >= 0,
+   M1's gradient) through the head's log form eta = log(expm1(u)), **continued linearly (slope 1 in eta) beyond u's
+   clamp** (eta in M1's [-20, 8], u at most the head's edge), so a row below the floor keeps M1's eta-gradient (mu - y);
+   the share of rows beyond the clamp is reported at the start and at the played epoch. The trunk free, the gates and
+   the orderer as run; s2's training sample; `rb_dagger.fit_student`'s schedule (4 epochs, +2 while the held-out score
+   falls by more than 1%, at most 8; the played epoch by the held-out curve). Rows 1 and 2; saved (`models/e.pt`).
+6. **The closed loop (ruling 59's check; not a reading, it decides the next fit's form):** on the swap's three V-12 calm
+   world-episodes, events recorded (dataset `LOOP_DATASET`, finished with its manifest, verified, one replay per arm
+   exact), arms the base stack, (c) s2's gates and orderer with the base stack's replenish quantities, s2 with M1's
+   head, s2 with M2's head (probability x size), E. The base stack's units must equal EXP-0164's monitor rows (else
+   exit 4).
+
+**Named deviations:** the present teacher's units beside the closed loop come from EXP-0160's read rows (EXP-0164
+recorded no teacher monitor rows); window rows are left out on the training cells (the strided training sample holds no
+whole series).
 
 **The pre-stated reading** (`reading`): the cells are `ws_loaded/base` and `ws_loaded/teacher` held out; a model tracks
 when its loss ratio is at most 0.70 (59.1's line); a cell with fewer than 1,000 ask decisions decides nothing (then
@@ -68,6 +92,8 @@ OFF = REPO / "experiments" / "EXP-0164-rb-dagger" / "artifacts" / "offline"  # 5
 EXP0160_ROWS = REPO / "experiments" / "EXP-0160-rb-teacher-read" / "artifacts" / "read" / "rows.jsonl"
 RECORDS = Path("/srv/research/dagger-records/EXP-0164/run/off")  # 59.1's run directory (records/, rollouts.jsonl)
 DATASET_DIR = Path("/srv/research/event-data/EXP-0164-regen")
+LABELS_DATASET = "EXP-0164-labels"  # the sibling dataset of `label_decision` rows (same episode ids)
+LABEL_SEGMENT_JOBS = 32
 LINE = rbo.LINE  # 0.30: tracks when the loss ratio is at most 0.70
 THIN = rbo.THIN
 WINDOWS = (1, 2, 4, 8)
@@ -77,12 +103,15 @@ ETA_MIN, ETA_MAX = -20.0, 8.0  # M1's clamp (rb_dagger_offline.fit_m1)
 ORDERER_CHECK = 5000
 LOOP_DATASET = "EXP-0164-loop"
 LOOP_ARMS = ("base", "c", "s2_m1", "s2_m2", "e")
-# sizing (measured): 59.1's checks phase (round 0 loaded, s0's aggregate + refit, s2's aggregate) bounds the round-0 pass
-# + s2's aggregate; 59.1's measurement phase is one embedding pass (train + held + V) with M1 / M2's fits; s2's fit;
-# EXP-0164's monitor price + 59.1's recording cost per closed-loop episode; 59.1 resume's worker life minus its job
-# (setup + staging the records and the dataset)
-AGGREGATE_S = 514.5
+# sizing (measured): 59.1's checks phase loaded 1,162 records files (round 0 once, s0's aggregate and s2's aggregate twice
+# each) and refitted s0 for one epoch in 514.5 s: a file load at most 514.5 / 1,162 s (LOAD_S); this run's loads are
+# counted (`loads`); 59.1's measurement phase is one embedding pass (train + held + V) with M1 / M2's fits (EMBED_S);
+# s2's fit x E's measured ratio; EXP-0164's monitor price + 59.1's recording cost per closed-loop episode; 59.1 resume's
+# worker life minus its job (setup + staging)
+LOAD_S = 514.5 / 1162
 EMBED_S = 42.7
+EMBED_PASSES = 5  # s2 on the producer sample, s2 on the held-out cells, E's start check, s2 again and E for row 1 (E on
+# the held-out cells rides in the last)
 FIT_S = 466.3
 FIT_RATIO = 1.192  # E's fit seconds over s2's form's (rb_dagger.fit_student), same 2-world sample, 2 epochs, best of 2 each
 # (notes/off2-scripts/fit_ratio.py on the research VM, 2026-12-08: v1 9.67 / 8.75 s, E 10.74 / 10.42 s)
@@ -90,28 +119,74 @@ LOOP_EPISODE_S = 13.174836935000002 + rbo.RECORD_S
 SETUP_S = 214
 STOP_FACTOR = 1.5
 TYPES = {"ccx23": 4, "ccx33": 8}
+MEMORY_GB = {"ccx23": 16.0, "ccx33": 32.0}
+MEMORY_USE = 0.85  # a machine is chosen only when the estimated peak is at most this share of its memory (GiB)
+# memory (notes/off2-scripts/mem_probe.py on the research VM, 2026-12-08; 59.1's method, on fractions): resident bytes
+# with the models loaded; round 0's two-pass blocks and copies per round-0 record (6 + 6 files: 9,187 B, 12 + 12 files:
+# 8,807 B; the larger taken); a held records list against 59.1's 18.3 / 7.7 KB per producer / orderer record (3 and 6
+# files per driver: x1.159 and x1.129; the larger taken); s2's embedding with M1 / M2's fits per masked input row
+# (4 teacher files, 12,800 rows: 4,031 B)
+MEM = {"base": 243941376.0, "round0_per_record": 9187.14, "producer_record": 18.3e3 * 1.159,
+       "orderer_record": 7.7e3 * 1.159, "train_row": 4030.72}
+S2_COUNTS = {"producer_train": 300000, "producer_held": 43200, "orderer_train": 300000, "orderer_held": 89441}  # fits/s2
+ROUND0_RECORDS = 199200 + 463401  # fits/s0.json: train + held, producer + orderer
+TRAIN_ROWS = 687182  # 59.1's training cell: masked input rows of s2's training sample
+FILES = {"jobs": 335, "s2": 332, "round0": 166, "held": 36, "v": 3}  # rollouts (incl. V), s2's files, round 0's, held, V
 ALLOWANCE = 4.0  # rebuild ruling 62, from stage 3
-COPIED = {"rb_dagger.fit_student": "60fc018ad5caf2304d21f40a2ea8a97923d67220f4fc9a5e0e0a5905564ad349"}
+COPIED = {"rb_dagger.fit_student": "60fc018ad5caf2304d21f40a2ea8a97923d67220f4fc9a5e0e0a5905564ad349",
+          "rb_student_v2.from_base": "a27599647ff49e53a8fb829a3b01b7eb427c1ffedbfa28f5a9f9057693b0e09e"}
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_dagger_offline2_v1.json"
 PREREG_SHA256 = ""
 
 WINDOW_SQL = """
-WITH w AS (
+WITH lab AS (
+    SELECT episode_id, cycle, agent AS producer, k::INTEGER AS product,
+           exp((label_action::JSON -> 'replenish_u' ->> k)::DOUBLE) - 1 AS y
+    FROM read_parquet($labels), unnest(json_keys(label_action::JSON -> 'replenish_u')) AS t(k)
+    WHERE role = 'producer'
+),
+r AS (
+    SELECT a.*, lab.y FROM read_parquet($rows) a
+    JOIN lab USING (episode_id, cycle, producer, product)
+),
+w AS (
     SELECT cell, episode_id, producer, product, (cycle - 1) // $k AS win,
            avg(y) AS y, avg(mu_as_run) AS as_run, avg(mu_m1) AS m1, avg(mu_m2) AS m2, avg(mu_e) AS e
-    FROM read_parquet($path)
+    FROM r
     GROUP BY cell, episode_id, producer, product, (cycle - 1) // $k
 ),
-c AS (SELECT cell, avg(y) AS m FROM w GROUP BY cell)
-SELECT w.cell, count(*) AS windows, any_value(c.m) AS constant_mean,
-       avg(c.m - w.y * ln(greatest(c.m, exp(-20)))) AS constant_loss,
-       avg(w.as_run - w.y * ln(greatest(w.as_run, exp(-20)))) AS as_run,
-       avg(w.m1 - w.y * ln(greatest(w.m1, exp(-20)))) AS m1,
-       avg(w.m2 - w.y * ln(greatest(w.m2, exp(-20)))) AS m2,
-       avg(w.e - w.y * ln(greatest(w.e, exp(-20)))) AS e
-FROM w JOIN c USING (cell)
-GROUP BY w.cell
-ORDER BY w.cell
+c AS (SELECT cell, avg(y) AS m FROM w GROUP BY cell),
+d AS (
+    SELECT w.*, c.m,
+           CASE WHEN w.y > 0 THEN w.y * ln(w.y) ELSE 0 END AS ylogy
+    FROM w JOIN c USING (cell)
+)
+SELECT cell, count(*) AS windows, any_value(m) AS constant_mean,
+       avg(m - y * ln(greatest(m, exp(-20)))) AS constant_loss,
+       avg(as_run - y * ln(greatest(as_run, exp(-20)))) AS as_run,
+       avg(m1 - y * ln(greatest(m1, exp(-20)))) AS m1,
+       avg(m2 - y * ln(greatest(m2, exp(-20)))) AS m2,
+       avg(e - y * ln(greatest(e, exp(-20)))) AS e,
+       avg(2 * (ylogy - y * ln(greatest(m, exp(-20))) - y + m)) AS constant_deviance,
+       avg(2 * (ylogy - y * ln(greatest(as_run, exp(-20))) - y + as_run)) AS dev_as_run,
+       avg(2 * (ylogy - y * ln(greatest(m1, exp(-20))) - y + m1)) AS dev_m1,
+       avg(2 * (ylogy - y * ln(greatest(m2, exp(-20))) - y + m2)) AS dev_m2,
+       avg(2 * (ylogy - y * ln(greatest(e, exp(-20))) - y + e)) AS dev_e
+FROM d
+GROUP BY cell
+ORDER BY cell
+"""
+
+JOIN_CHECK_SQL = """
+WITH lab AS (
+    SELECT episode_id, cycle, agent AS producer, k::INTEGER AS product,
+           exp((label_action::JSON -> 'replenish_u' ->> k)::DOUBLE) - 1 AS y
+    FROM read_parquet($labels), unnest(json_keys(label_action::JSON -> 'replenish_u')) AS t(k)
+    WHERE role = 'producer'
+)
+SELECT count(*) AS rows, count(lab.y) AS joined,
+       max(abs(lab.y - a.y_check) / greatest(1.0, abs(a.y_check))) AS max_rel_diff
+FROM read_parquet($rows) a LEFT JOIN lab USING (episode_id, cycle, producer, product)
 """
 
 
@@ -124,9 +199,11 @@ def _src_sha(obj: Any) -> str:
 
 
 def copied_problems() -> list[str]:
-    got = _src_sha(dg.fit_student)
-    want = COPIED["rb_dagger.fit_student"]
-    return [] if got == want else [f"rb_dagger.fit_student changed since it was copied ({want[:12]} -> {got[:12]})"]
+    from . import rb_student_v2 as v2
+
+    objs = {"rb_dagger.fit_student": dg.fit_student, "rb_student_v2.from_base": v2.from_base}
+    return [f"{n} changed since it was copied ({h[:12]} -> {_src_sha(objs[n])[:12]})"
+            for n, h in COPIED.items() if _src_sha(objs[n]) != h]
 
 
 def peak_rss() -> int:
@@ -151,7 +228,7 @@ def input_problems(root: Path, dataset_dir: Path) -> list[str]:
     return out
 
 
-# --- 1. keys ---
+# --- 1. the labels as a driver table ---
 
 
 def labelled_files(js: Sequence[Mapping[str, Any]], rdir: Path) -> list[tuple[str, Path, str]]:
@@ -162,66 +239,165 @@ def labelled_files(js: Sequence[Mapping[str, Any]], rdir: Path) -> list[tuple[st
     return out
 
 
-def producer_order(dataset_dir: Path, episode_ids: Sequence[int]) -> dict[int, list[tuple[int, str]]]:
-    """Per episode the producing decisions in play order: (cycle, producer) of `producer_command` by (cycle, seq)."""
+def _connect(dataset_dir: Path) -> Any:
     from ..eval.events import store
 
     con = store.connect()
     con.execute("SET threads = 1")
     store.attach_views(con, str(dataset_dir))
+    return con
+
+
+def commands(dataset_dir: Path, episode_ids: Sequence[int]) -> dict[int, list[tuple]]:
+    """Per episode the producing decisions in play order: (cycle, seq, producer, 3 toggles, replenish units by product)
+    of `producer_command` by (cycle, seq)."""
+    con = _connect(dataset_dir)
     ids = ",".join(str(int(e)) for e in episode_ids)
-    rows = con.execute(f"SELECT episode_id, cycle, producer FROM producer_command WHERE episode_id IN ({ids}) "
+    rows = con.execute("SELECT episode_id, cycle, seq, producer, do_restoration, do_upgrade, do_inventory_expansion, "
+                       f"replenishments FROM producer_command WHERE episode_id IN ({ids}) "
                        "ORDER BY episode_id, cycle, seq").fetchall()
-    out: dict[int, list[tuple[int, str]]] = {int(e): [] for e in episode_ids}
-    for e, c, p in rows:
-        out[int(e)].append((int(c), str(p)))
+    out: dict[int, list[tuple]] = {int(e): [] for e in episode_ids}
+    for e, c, s, p, t0, t1, t2, rep in rows:
+        units = {int(g): int(q) for g, q in json.loads(rep or "[]")}
+        out[int(e)].append((int(c), int(s), str(p), (bool(t0), bool(t1), bool(t2)), units))
     return out
 
 
-def placed(dataset_dir: Path, episode_ids: Sequence[int]) -> dict[int, dict[tuple[int, str, int], int]]:
-    """Per episode the replenishment units placed per (cycle, owner, product)."""
-    from ..eval.events import store
+def recipe_inputs(dataset_dir: Path, episode_ids: Sequence[int]) -> dict[int, dict[str, list[int]]]:
+    """Per episode, each producer's input products from its stored world (`producer_view._input_products`)."""
+    from ..domain import producer_view as pv
+    from ..eval.events.world import config_from_json
 
-    con = store.connect()
-    con.execute("SET threads = 1")
-    store.attach_views(con, str(dataset_dir))
+    con = _connect(dataset_dir)
     ids = ",".join(str(int(e)) for e in episode_ids)
-    rows = con.execute("SELECT episode_id, cycle, owner, product, sum(quantity) FROM order_placed WHERE kind = "
-                       f"'replenishment' AND episode_id IN ({ids}) GROUP BY ALL").fetchall()
-    out: dict[int, dict[tuple[int, str, int], int]] = {int(e): {} for e in episode_ids}
-    for e, c, o, p, q in rows:
-        out[int(e)][(int(c), str(o), int(p))] = int(q)
+    rows = con.execute("SELECT e.episode_id, w.config FROM episodes e JOIN world_config w USING (config_digest) "
+                       f"WHERE e.episode_id IN ({ids})").fetchall()
+    out: dict[int, dict[str, list[int]]] = {}
+    cache: dict[str, dict[str, list[int]]] = {}
+    for e, text in rows:
+        if text not in cache:
+            cfg = config_from_json(text)
+            sheets = {s.product: s for s in cfg.process_sheets}
+            cache[text] = {p.id: [int(x) for x in pv._input_products(p, sheets)] for p in cfg.producer_configs}
+        out[int(e)] = cache[text]
     return out
 
 
-def keys_for(records: Sequence[tuple[Any, Any]], order: Sequence[tuple[int, str]]) -> list[tuple[int, str, int]]:
+def driver_tag(job: Mapping[str, Any]) -> str:
+    return Path(str(job["models"])).stem if job.get("models") else "base"
+
+
+UNITS_EQUAL_LINE = 0.99  # teacher-acted decisions whose label units equal the recorded command's, at least this share
+
+
+def label_rows(job: Mapping[str, Any], records: Sequence[tuple[Any, Any]], maxr: Sequence[float],
+               cmds: Sequence[tuple], inputs: Mapping[str, list[int]]) -> tuple[list[dict], dict[str, int]]:
+    """One `label_decision` row per producing decision, and the episode's identity checks. The recorded command is
+    the decoded action (`env/decode.decode_producing`): decode gates a toggle off when its investment is running or
+    unconfigured, and scales the replenish units down to the producer's headroom (largest remainder); so on a
+    teacher-acted decision a toggle on in the label and off in the command is `toggle_gated`, units at or below the
+    label's on every input with a smaller total are `units_scaled` (both explained), anything else a miss."""
+    keys = ("count", "inputs", "teacher_acted", "toggle_gated", "toggle_miss", "units_equal", "units_scaled",
+            "units_miss")
+    miss = {k: 0 for k in keys}
+    if len(records) != len(cmds):
+        return [], miss | {"count": 1}
+    beta, tag = float(job["beta"]), driver_tag(job)
+    rows = []
+    for i, ((f, y), (c, s, pid, tog, units)) in enumerate(zip(records, cmds)):
+        if [int(x) for x in f["inputs"]] != inputs.get(pid):
+            miss["inputs"] += 1
+        m = np.flatnonzero(np.asarray(y["mask"]) > 0)
+        u = {str(int(f["inputs"][j])): float(y["replenish_u"][j]) for j in m}
+        lu = {g: int(round(float(np.expm1(v)) * float(maxr[i]))) for g, v in u.items()}
+        ltog = [bool(t > 0.5) for t in np.asarray(y["toggles"]).tolist()]
+        acted = "teacher" if dg.mix_draw(dict(job), f"prod_{pid}", c) < beta else tag
+        if acted == "teacher":
+            miss["teacher_acted"] += 1
+            if any(ct and not lt for lt, ct in zip(ltog, tog)):
+                miss["toggle_miss"] += 1
+            elif tuple(ltog) != tuple(tog):
+                miss["toggle_gated"] += 1
+            cu = {str(g): q for g, q in units.items()}
+            if any(g not in lu for g in cu):
+                miss["units_miss"] += 1
+            elif all(cu.get(g, 0) == q for g, q in lu.items()):
+                miss["units_equal"] += 1
+            elif all(cu.get(g, 0) <= q for g, q in lu.items()) and sum(cu.values()) < sum(lu.values()):
+                miss["units_scaled"] += 1
+            else:
+                miss["units_miss"] += 1
+        rows.append({"cycle": c, "seq": s, "agent": pid, "role": "producer",
+                     "driver_action": json.dumps({"toggles": list(tog), "replenish_units":
+                                                  {str(g): q for g, q in sorted(units.items())}}, sort_keys=True),
+                     "label_action": json.dumps({"toggles": ltog, "replenish_u": u, "replenish_units": lu},
+                                                sort_keys=True),
+                     "acted_by": acted})
+    return rows, miss
+
+
+def label_pass(jobs: Sequence[Mapping[str, Any]], rolls: Mapping[str, Mapping[str, Any]], rdir: Path,
+               dataset_dir: Path, out: Path, source_commit: str) -> tuple[list[str], dict[str, Any]]:
+    """Every rollout's `label_decision` rows into the sibling dataset `<out>/labels` (segments of
+    `LABEL_SEGMENT_JOBS` jobs, the driver tables' Parquet layout), its manifest written and verified; the checks."""
+    import gc
+
+    from ..eval.events import driver_tables, store
+
+    eids = [int(rolls[j["job_id"]]["es_episode_id"]) for j in jobs]
+    cmds = commands(dataset_dir, eids)
+    inputs = recipe_inputs(dataset_dir, eids)
+    con = store.connect()
+    dest = out / "labels"
+    tot = {"count": 0, "inputs": 0, "teacher_acted": 0, "toggle_gated": 0, "toggle_miss": 0, "units_equal": 0,
+           "units_scaled": 0, "units_miss": 0, "rows": 0}
+    seg = 0
+    for start in range(0, len(jobs), LABEL_SEGMENT_JOBS):
+        work = out / "labels_work" / f"seg_{seg:04d}"
+        work.mkdir(parents=True, exist_ok=True)
+        w = store.SegmentWriter(work)
+        for j, eid in zip(jobs[start:start + LABEL_SEGMENT_JOBS], eids[start:start + LABEL_SEGMENT_JOBS]):
+            p = rbo.rec_path(rdir, j)
+            rec = dg.load_records(p)["producer"]
+            mr = np.load(p.with_suffix("").with_suffix(".maxr.npy")).tolist()
+            rows, miss = label_rows(j, rec, mr, cmds[eid], inputs.get(eid, {}))
+            for k, v in miss.items():
+                tot[k] += v
+            tot["rows"] += len(rows)
+            driver_tables.write(w, eid, {"label_decision": rows})
+            del rec, rows
+        w.close()
+        driver_tables.convert(work, dest, con, seg)
+        for f in work.glob("*"):
+            f.unlink()
+        work.rmdir()
+        seg += 1
+        gc.collect()
+    man = driver_tables.build_manifest(con, dest, source_commit=source_commit, name=LABELS_DATASET)
+    (out / "labels_manifest.json").write_text(store.manifest_text(man))
+    problems = [f"labels dataset: {x}" for x in store.verify(con, dest, man)]
+    for k in ("count", "inputs", "toggle_miss", "units_miss"):
+        if tot[k]:
+            problems.append(f"label pass: {tot[k]} {k} (line: 0)")
+    share = tot["units_equal"] / tot["teacher_acted"] if tot["teacher_acted"] else None
+    if share is not None and share < UNITS_EQUAL_LINE:
+        problems.append(f"label pass: teacher-acted units equal on {share:.4f} of decisions (line {UNITS_EQUAL_LINE})")
+    return problems, tot | {"episodes": len(jobs), "units_equal_share": share,
+                            "manifest_sha256": store.manifest_sha256(man)}
+
+
+def keys_for(records: Sequence[tuple[Any, Any]], cmds: Sequence[tuple]) -> list[tuple[int, str, int]]:
     """(cycle, producer, input product) of every masked input row, in `embed`'s order."""
-    if len(records) != len(order):
-        raise ValueError(f"{len(records)} producer records against {len(order)} producing decisions")
+    if len(records) != len(cmds):
+        raise ValueError(f"{len(records)} producer records against {len(cmds)} producing decisions")
     out = []
-    for (f, y), (c, p) in zip(records, order):
+    for (f, y), cmd in zip(records, cmds):
         for j in np.flatnonzero(np.asarray(y["mask"]) > 0):
-            out.append((c, p, int(f["inputs"][j])))
+            out.append((cmd[0], cmd[2], int(f["inputs"][j])))
     return out
 
 
-def alignment(records: Sequence[tuple[Any, Any]], order: Sequence[tuple[int, str]],
-              units: Mapping[tuple[int, str, int], int], maxr: Sequence[float], teacher: bool) -> dict[str, Any]:
-    """The alignment's checks on one episode: every placed (owner, product) listed by its aligned records; on a
-    teacher-driven episode the share of labelled input rows whose units equal the units placed."""
-    listed = {(p, int(x)) for (f, _), (_c, p) in zip(records, order) for x in f["inputs"]}
-    stray = sorted({(o, pr) for (_c, o, pr) in units} - listed)
-    eq = n = 0
-    if teacher:
-        for i, ((f, y), (c, p)) in enumerate(zip(records, order)):
-            for j in np.flatnonzero(np.asarray(y["mask"]) > 0):
-                lab = int(round(float(np.expm1(y["replenish_u"][j])) * float(maxr[i])))
-                n += 1
-                eq += int(lab == units.get((c, p, int(f["inputs"][j])), 0))
-    return {"stray": [list(s) for s in stray[:5]], "n_stray": len(stray), "label_rows": n, "label_equal": eq}
-
-
-# --- 2-3. rows ---
+# --- 3-4. rows ---
 
 
 def train_tags(files: Sequence[tuple[str, Path, str]], n_of: Mapping[str, Mapping[str, int]],
@@ -239,6 +415,23 @@ def train_tags(files: Sequence[tuple[str, Path, str]], n_of: Mapping[str, Mappin
     return out
 
 
+def train_producer_sample(files: Sequence[tuple[str, Path, str]], n_of: Mapping[str, Mapping[str, int]],
+                          held: set[str]) -> list:
+    """s2's producer training sample alone, as `rb_dagger.aggregate` draws it (the same stride over the job-order index
+    of the training files' producer records), one file at a time and no orderer record kept."""
+    tot = sum(int(n_of[str(p)]["producer"]) for w, p, _d in files if w not in held)
+    pick = set(dg.stride(tot, dg.SAMPLE["producer"]))
+    out, at = [], 0
+    for w, p, _d in files:
+        if w in held:
+            continue
+        for x in dg.load_records(p)["producer"]:
+            if at in pick:
+                out.append(x)
+            at += 1
+    return out
+
+
 def cell_of(world: str, driver: str) -> str:
     return "V/v_s2" if driver == "v_s2" else f"{rbo.family_of(world)}/{driver}"
 
@@ -250,12 +443,15 @@ def mu_of(u: np.ndarray) -> np.ndarray:
     return np.expm1(np.clip(u, 0.0, st.U_MAX))
 
 
-def eta_of_u(u: np.ndarray) -> np.ndarray:
-    """E's eta = log(expm1(u)) with u clamped so eta stays in M1's [-20, 8] (and u at most the head's edge)."""
+def _u_bounds() -> tuple[float, float]:
     from . import rb_student as st
 
-    lo = math.log1p(math.exp(ETA_MIN))
-    hi = min(st.U_MAX, math.log1p(math.exp(ETA_MAX)))
+    return math.log1p(math.exp(ETA_MIN)), min(st.U_MAX, math.log1p(math.exp(ETA_MAX)))
+
+
+def eta_of_u(u: np.ndarray) -> np.ndarray:
+    """E's eta for the reading: log(expm1(u)) with u clamped so eta stays in M1's [-20, 8] (u at most the head's edge)."""
+    lo, hi = _u_bounds()
     return np.log(np.expm1(np.clip(u, lo, hi)))
 
 
@@ -269,7 +465,7 @@ def m1_constant(y: np.ndarray) -> float:
 
 
 def e_stats(e: Mapping[str, np.ndarray], u_e: np.ndarray) -> dict[str, Any]:
-    """Arm E on one cell, in M1's form (its training loss) against the cell's constant."""
+    """Arm E on one cell, in M1's form against the cell's constant."""
     y, mr = e["y"], e["maxr"]
     if not len(y):
         return {"rows": 0}
@@ -295,24 +491,17 @@ def poisson_form(e: Mapping[str, np.ndarray], mus: Mapping[str, np.ndarray]) -> 
     return out
 
 
-def cell_table(e: Mapping[str, np.ndarray], u_e: np.ndarray, models: Mapping[str, Any]) -> dict[str, Any]:
-    """59.1's statistics (as run, M1, M2; `rb_dagger_offline.cell_stats`) + arm E + every arm in M1's form."""
-    out = rbo.cell_stats(e, models)
-    if not out.get("rows"):
-        return out
-    out["e"] = e_stats(e, u_e)
-    out["m1_form"] = poisson_form(e, played_mus(e, u_e, models))
-    return out
-
-
-def played_mus(e: Mapping[str, np.ndarray], u_e: np.ndarray, models: Mapping[str, Any]) -> dict[str, np.ndarray]:
+def played_mus(e: Mapping[str, np.ndarray], u_e: np.ndarray | None, models: Mapping[str, Any]) -> dict[str, np.ndarray]:
     x = e["x"]
     w1, b1 = models["m1"]
     wl, bl = models["m2_logit"]
     ws, bs = models["m2_size"]
     p = 1 / (1 + np.exp(-np.clip(x @ wl + bl, -40, 40)))
-    return {"as_run": mu_of(e["u_run"]), "m1": np.exp(np.clip(x @ w1 + b1, ETA_MIN, ETA_MAX)),
-            "m2": p * np.exp(np.clip(x @ ws + bs, ETA_MIN, ETA_MAX)), "e": mu_of(u_e)}
+    out = {"as_run": mu_of(e["u_run"]), "m1": np.exp(np.clip(x @ w1 + b1, ETA_MIN, ETA_MAX)),
+           "m2": p * np.exp(np.clip(x @ ws + bs, ETA_MIN, ETA_MAX))}
+    if u_e is not None:
+        out["e"] = mu_of(u_e)
+    return out
 
 
 def e_u(sp: Any, records: Sequence[tuple[Any, Any]], batch: int = 512) -> np.ndarray:
@@ -333,62 +522,88 @@ def e_u(sp: Any, records: Sequence[tuple[Any, Any]], batch: int = 512) -> np.nda
     return np.concatenate(us) if us else np.zeros(0, np.float32)
 
 
+def clamp_share(u: np.ndarray) -> float:
+    lo, hi = _u_bounds()
+    return float(((u < lo) | (u > hi)).mean()) if len(u) else 0.0
+
+
+ROW_COLS = ("cell", "episode_id", "producer", "product", "cycle", "y_check", "mu_as_run", "mu_m1", "mu_m2", "mu_e")
+
+
 def write_rows(path: Path, rows: Mapping[str, np.ndarray]) -> str:
-    """The input rows as Parquet (through a CSV DuckDB reads; floats at 9 significant digits, float32 exact)."""
+    """The prediction rows as Parquet (through a CSV DuckDB reads; floats at 17 significant digits, exact); `y_check`
+    is the embedded label, used only to check the join with `label_decision`. The key columns stay Python values (an
+    episode id above 2^63 does not survive a numpy array)."""
     import duckdb
 
     csv = path.with_suffix(".csv")
-    cols = ("cell", "episode_id", "producer", "product", "cycle", "y", "mu_as_run", "mu_m1", "mu_m2", "mu_e")
     with csv.open("w") as fh:
-        fh.write(",".join(cols) + "\n")
-        for i in range(len(rows["y"])):
+        fh.write(",".join(ROW_COLS) + "\n")
+        for i in range(len(rows["y_check"])):
             fh.write(",".join([str(rows["cell"][i]), str(int(rows["episode_id"][i])), str(rows["producer"][i]),
                                str(int(rows["product"][i])), str(int(rows["cycle"][i]))]
-                              + [f"{float(rows[c][i]):.9g}" for c in cols[5:]]) + "\n")
+                              + [f"{float(rows[c][i]):.17g}" for c in ROW_COLS[5:]]) + "\n")
     con = duckdb.connect()
     con.execute("SET threads = 1")
-    con.execute(f"COPY (SELECT * FROM read_csv('{csv}', header = true, columns = {{'cell': 'VARCHAR', "
-                "'episode_id': 'UBIGINT', 'producer': 'VARCHAR', 'product': 'INTEGER', 'cycle': 'INTEGER', "
-                "'y': 'DOUBLE', 'mu_as_run': 'DOUBLE', 'mu_m1': 'DOUBLE', 'mu_m2': 'DOUBLE', 'mu_e': 'DOUBLE'}) "
+    types = {"cell": "VARCHAR", "episode_id": "UBIGINT", "producer": "VARCHAR", "product": "INTEGER", "cycle": "INTEGER"}
+    cols = ", ".join(f"'{c}': '{types.get(c, 'DOUBLE')}'" for c in ROW_COLS)
+    con.execute(f"COPY (SELECT * FROM read_csv('{csv}', header = true, columns = {{{cols}}}) "
                 f"ORDER BY cell, episode_id, producer, product, cycle) TO '{path}' (FORMAT parquet, COMPRESSION zstd)")
     csv.unlink()
     return _sha(path)
 
 
-def window_rows(path: Path) -> dict[str, dict[str, Any]]:
-    """Row 2 per cell and k: every arm's loss ratio against the cell's constant (`WINDOW_SQL`)."""
+def _labels_glob(labels_dir: Path) -> str:
+    return str(labels_dir / "label_decision" / "*.parquet")
+
+
+def join_check(rows: Path, labels_dir: Path) -> dict[str, Any]:
+    import duckdb
+
+    con = duckdb.connect()
+    con.execute("SET threads = 1")
+    n, j, d = con.execute(JOIN_CHECK_SQL, {"rows": str(rows), "labels": _labels_glob(labels_dir)}).fetchone()
+    return {"rows": int(n), "joined": int(j), "max_rel_diff": float(d) if d is not None else None}
+
+
+def window_rows(rows: Path, labels_dir: Path) -> dict[str, dict[str, Any]]:
+    """Row 2 per cell and k: every arm's loss ratio against the cell's constant (`WINDOW_SQL`), M1's form deciding,
+    the Poisson deviance ratio beside it."""
     import duckdb
 
     con = duckdb.connect()
     con.execute("SET threads = 1")
     out: dict[str, dict[str, Any]] = {}
     for k in WINDOWS:
-        cur = con.execute(WINDOW_SQL, {"k": k, "path": str(path)})
+        cur = con.execute(WINDOW_SQL, {"k": k, "rows": str(rows), "labels": _labels_glob(labels_dir)})
         cols = [d[0] for d in cur.description]
         for r in cur.fetchall():
             d = dict(zip(cols, r))
-            const = float(d["constant_loss"])
+            const, cdev = float(d["constant_loss"]), float(d["constant_deviance"])
             out.setdefault(d["cell"], {})[str(k)] = {
-                "windows": int(d["windows"]), "constant_loss": const,
+                "windows": int(d["windows"]), "constant_loss": const, "constant_deviance": cdev,
                 **{a: {"loss": float(d[a]), "loss_ratio": float(d[a]) / const if const > 0 else None,
-                       "tracks": bool(const > 0 and float(d[a]) <= (1 - LINE) * const)}
+                       "tracks": bool(const > 0 and float(d[a]) <= (1 - LINE) * const),
+                       "deviance_ratio": float(d[f"dev_{a}"]) / cdev if cdev > 0 else None}
                    for a in ("as_run", "m1", "m2", "e")}}
     return out
 
 
-# --- 4. arm E ---
+# --- 5. arm E ---
 
 
 def poisson_inputs(u: Any, yu: Any, mask: Any) -> Any:
-    """M1's loss through the head's log form: y = expm1(label u), eta = log(expm1(u)) (u clamped as `eta_of_u`)."""
+    """M1's loss as a deviance through the head's log form: y = expm1(label u); eta = log(expm1(u)) within u's clamp,
+    continued with slope 1 beyond it (a row below the floor keeps M1's eta-gradient mu - y); loss = mu - y eta - (y -
+    y log y) >= 0 (its saturated term), summed over the masked rows."""
     import torch
 
-    from . import rb_student as st
-
-    lo = math.log1p(math.exp(ETA_MIN))
-    hi = min(st.U_MAX, math.log1p(math.exp(ETA_MAX)))
-    eta = torch.log(torch.expm1(u.clamp(lo, hi)))
-    return ((torch.exp(eta) - torch.expm1(yu) * eta) * mask).sum()
+    lo, hi = _u_bounds()
+    uc = u.clamp(lo, hi)
+    eta = torch.log(torch.expm1(uc)) + (u - uc)
+    y = torch.expm1(yu)
+    sat = torch.where(y > 0, y - y * torch.log(y.clamp_min(1e-30)), torch.zeros_like(y))
+    return ((torch.exp(eta) - y * eta - sat) * mask).sum()
 
 
 def e_trunk_max(sp: Any, fs: Sequence[dict[str, Any]]) -> float:
@@ -405,7 +620,7 @@ def e_trunk_max(sp: Any, fs: Sequence[dict[str, Any]]) -> float:
 
 
 def fit_e(sp: Any, so: Any, train: Mapping[str, list], held: Mapping[str, list], seed: int = 0) -> dict:
-    """`rb_dagger.fit_student` (copied, `COPIED`) with the v2 student's losses, the replenish loss M1's
+    """`rb_dagger.fit_student` (copied, `COPIED`) with the v2 student's losses, the replenish loss M1's deviance
     (`poisson_inputs`) and the v2 trunk's divergence probe; the schedule, the stops and the played epoch unchanged."""
     import torch
 
@@ -496,24 +711,90 @@ def fit_e(sp: Any, so: Any, train: Mapping[str, list], held: Mapping[str, list],
 
 def round0_blocks(files: Sequence[tuple[str, Path, str]], pblocks: Sequence[str], oblocks: Sequence[str]
                   ) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray]]:
-    """Every round-0 record's feature blocks, concatenated per block (`choose_copies` reads only these rows; one file
-    at a time, so round 0 is never held whole)."""
+    """Every round-0 record's feature blocks as one preallocated float32 array per block and kind: a counting pass,
+    then a filling pass (one file at a time; no per-record object is kept)."""
     import gc
 
-    acc: dict[str, dict[str, list]] = {"producer": {k: [] for k in pblocks}, "orderer": {k: [] for k in oblocks}}
-    for _w, p, d in files:
-        if d not in ("base", "teacher"):
-            continue
+    r0 = [p for _w, p, d in files if d in ("base", "teacher")]
+    want = {"producer": list(pblocks), "orderer": list(oblocks)}
+    shape: dict[str, dict[str, list[int]]] = {k: {} for k in want}
+
+    def blocks(kind: str, f: Mapping[str, Any]) -> Any:
+        for k in want[kind]:
+            a = f.get(k)
+            if isinstance(a, np.ndarray) and a.ndim == 2 and a.shape[0]:
+                yield k, a
+
+    for p in r0:
         rec = dg.load_records(p)
-        for kind in ("producer", "orderer"):
+        for kind in want:
             for f, _ in rec[kind]:
-                for k in acc[kind]:
-                    if k in f and isinstance(f[k], np.ndarray) and f[k].ndim == 2 and f[k].shape[0]:
-                        acc[kind][k].append(f[k])
+                for k, a in blocks(kind, f):
+                    s = shape[kind].setdefault(k, [0, a.shape[1]])
+                    s[0] += a.shape[0]
         del rec
         gc.collect()
-    cat = {kind: {k: np.concatenate(v, 0) for k, v in b.items() if v} for kind, b in acc.items()}
-    return cat["producer"], cat["orderer"]
+    out = {kind: {k: np.empty((n, w), np.float32) for k, (n, w) in shape[kind].items()} for kind in want}
+    at = {kind: {k: 0 for k in shape[kind]} for kind in want}
+    for p in r0:
+        rec = dg.load_records(p)
+        for kind in want:
+            for f, _ in rec[kind]:
+                for k, a in blocks(kind, f):
+                    out[kind][k][at[kind][k]:at[kind][k] + a.shape[0]] = a
+                    at[kind][k] += a.shape[0]
+        del rec
+        gc.collect()
+    return out["producer"], out["orderer"]
+
+
+def copies_by_block(norm: Any, blocks: dict[str, np.ndarray]) -> tuple[dict[str, list[int]], dict[str, Any]]:
+    """`rb_student_v2.choose_copies` one block at a time (its float64 transform of one block alive at once); each
+    block's array freed after it is read."""
+    import gc
+
+    from . import rb_student_v2 as v2
+
+    copies: dict[str, list[int]] = {}
+    stats: dict[str, Any] = {}
+    for k in list(blocks):
+        c, s = v2.choose_copies(norm, [{k: blocks[k]}])
+        copies |= c
+        stats |= s
+        del blocks[k]
+        gc.collect()
+    return copies, stats
+
+
+def e_start(pm: Any, om: Any, files: Sequence[tuple[str, Path, str]]) -> tuple[Any, Any, dict[str, Any]]:
+    """`rb_student_v2.from_base` (copied, `COPIED`) with the copies chosen block by block on round 0's blocks."""
+    import gc
+
+    import torch
+
+    from . import rb_student as st
+    from . import rb_student_v2 as v2
+
+    sp1, so1 = st.from_base(pm, om)
+    pb, ob = round0_blocks(files, list(sp1.norm.blocks), list(so1.norm.blocks))
+    mem = {"round0_blocks": peak_rss(), "round0_bytes": int(sum(a.nbytes for a in pb.values())
+                                                             + sum(a.nbytes for a in ob.values()))}
+    pc, pstats = copies_by_block(sp1.norm, pb)
+    oc, ostats = copies_by_block(so1.norm, ob)
+    del pb, ob
+    gc.collect()
+    sp = v2.StudentV2Producer(pm.hidden, pm.rounds, pc)
+    if sp1.turn is not None:
+        sp.add_turn_heads(**sp1.turn.config())
+    state = v2._state_with_copies(sp1, pc, pstats)
+    state["replenish_delta.weight"] = torch.zeros_like(sp.replenish_delta.weight)
+    state["replenish_delta.bias"] = torch.zeros_like(sp.replenish_delta.bias)
+    sp.load_state_dict(state)
+    so = v2.StudentV2Orderer(om.hidden, len(om.upd), oc)
+    so.load_state_dict(v2._state_with_copies(so1, oc, ostats))
+    rec = {"producer": {"copies": pc, **({"stats": pstats} if pstats else {})},
+           "orderer": {"copies": oc, **({"stats": ostats} if ostats else {})}}
+    return sp, so, rec | {"memory": mem | {"copies": peak_rss()}}
 
 
 def start_check(sp: Any, so: Any, held: Mapping[str, list], batch: int = 512) -> dict[str, Any]:
@@ -521,10 +802,9 @@ def start_check(sp: Any, so: Any, held: Mapping[str, list], batch: int = 512) ->
     the orderer's logits equal on the first `ORDERER_CHECK` orderer records (the tests' tolerances)."""
     import torch
 
+    from . import rb_imitation as ri
     from . import rb_student as st
     from . import rb_student_v2 as v2
-
-    from . import rb_imitation as ri
 
     pm, om = ri.load_models(str(dg.base_models_path()))
     sp1, so1 = st.from_base(pm, om)
@@ -549,7 +829,7 @@ def start_check(sp: Any, so: Any, held: Mapping[str, list], batch: int = 512) ->
             "tolerances": {"gates": 1e-5, "u": 1e-6, "orderer": 5e-5}}
 
 
-# --- 5. the closed loop ---
+# --- 6. the closed loop ---
 
 
 def _linear_u_class() -> Any:
@@ -657,11 +937,15 @@ def load_linear(path: Path) -> dict[str, Any]:
     return {k: (d[f"{k}_w"], float(d[f"{k}_b"])) for k in ("m1", "m2_logit", "m2_size")}
 
 
-def closed_loop(out: Path, e_path: str, workers: int, horizon: int) -> tuple[list[dict], list[str]]:
+def closed_loop(out: Path, e_path: str, workers: int, horizon: int, source_commit: str
+                ) -> tuple[list[dict], list[str], dict[str, Any]]:
+    """Every arm on the three worlds, recorded; the dataset finished (manifest), verified, one replay per arm exact;
+    the base stack's units against EXP-0164's monitor rows."""
     from concurrent.futures import ProcessPoolExecutor
     from multiprocessing import get_context
 
     from ..eval.events import rb_record as rr
+    from ..eval.events import replay, store
 
     vjs = rbo.v_jobs(horizon)
     args = [(j, arm, str(out), e_path) for j in vjs for arm in LOOP_ARMS]
@@ -672,7 +956,22 @@ def closed_loop(out: Path, e_path: str, workers: int, horizon: int) -> tuple[lis
             rows = list(ex.map(play_loop, args))
     segs = rr.Segments(out / "loop", LOOP_DATASET)
     segs.close([(int(r["es_episode_id"]), Path(r["es_work"])) for r in rows])
-    problems = []
+    man = segs.finish(source_commit)
+    con = store.connect()
+    data = out / "loop" / "dataset"
+    problems = [f"loop dataset: {x}" for x in store.verify(con, data, man)]
+    store.attach_views(con, str(data))
+    replays = []
+    for arm in LOOP_ARMS:
+        r = next(x for x in rows if x["arm"] == arm)
+        eid = int(r["es_episode_id"])
+        tables = replay.load_tables(con, eid)
+        replayed, row = replay.replay_episode(tables)
+        bad = replay.compare_rows({t: store.read_table(con, t, eid) for t in replay.ev.TABLES}, replayed)
+        diff = replay.compare_episode_row(tables["episodes"][0]["row"], row)
+        replays.append({"arm": arm, "world": r["world"], "exact": not bad and not diff})
+        if bad or diff:
+            problems.append(f"loop replay of {arm} on {r['world']} differs")
     if horizon == dg.HORIZON:
         mon = {(r["world"], int(r["episode"])): float(r["units"])
                for r in map(json.loads, (EXP / "monitor" / "base.jsonl").read_text().splitlines())}
@@ -680,12 +979,13 @@ def closed_loop(out: Path, e_path: str, workers: int, horizon: int) -> tuple[lis
             if r["arm"] == "base" and mon.get((r["world"], r["episode"])) != r["units"]:
                 problems.append(f"loop: the base stack's units on {r['world']} {r['units']} != EXP-0164's "
                                 f"{mon.get((r['world'], r['episode']))}")
-    return rows, problems
+    return rows, problems, {"manifest_sha256": store.manifest_sha256(man), "replays": replays,
+                            "episodes": len(rows)}
 
 
 def loop_reading(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     base = {(r["world"], r["episode"]): r["units"] for r in rows if r["arm"] == "base"}
-    per = {}
+    per: dict[str, dict[str, Any]] = {}
     for r in rows:
         b = base.get((r["world"], r["episode"]))
         per.setdefault(r["arm"], {})[r["world"]] = {"units": r["units"], "full_share": r["full_share"],
@@ -730,7 +1030,9 @@ def reading(insample: Mapping[str, Any], held: Mapping[str, Any], windows: Mappi
         label = "plan"
     return {"label": label, "cells": list(READ_CELLS), "line": LINE,
             "m1_in_sample_tracks": dict(zip(READ_CELLS, m1_in)), "m1_held_out_tracks": dict(zip(READ_CELLS, m1_out)),
-            "e_k1_tracks": dict(zip(READ_CELLS, e1)), "e_k4_tracks": dict(zip(READ_CELLS, e4))}
+            "e_k1_tracks": dict(zip(READ_CELLS, e1)), "e_k4_tracks": dict(zip(READ_CELLS, e4)),
+            "deviance_ratio_reported": {c: {k: windows[c][k]["e"]["deviance_ratio"] for k in windows[c]}
+                                        for c in READ_CELLS}}
 
 
 # --- the run ---
@@ -740,10 +1042,10 @@ def reproduction(table: Mapping[str, Any], models: Mapping[str, Any]) -> list[st
     """M1 / M2 refitted equal to 59.1's (biases and every held-out cell's loss and constant, relative 1e-6)."""
     ref = json.loads((OFF / "offline.json").read_text())
     out = []
+    got = {"m1_bias": models["m1"][1], "m2_logit_bias": models["m2_logit"][1], "m2_size_bias": models["m2_size"][1]}
     for k, v in ref["models"].items():
-        got = {"m1_bias": models["m1"][1], "m2_logit_bias": models["m2_logit"][1], "m2_size_bias": models["m2_size"][1]}[k]
-        if not rbo._close(float(got), float(v)):
-            out.append(f"59.1 reproduction: {k} {got} != {v}")
+        if not rbo._close(float(got[k]), float(v)):
+            out.append(f"59.1 reproduction: {k} {got[k]} != {v}")
     for cell, d in ref["table"].items():
         if cell == "train":
             continue
@@ -761,16 +1063,14 @@ def run(out: Path, root: Path, dataset_dir: Path, workers: int, n: int | None, h
 
     import torch
 
-    from ..eval.events import rb_record as rr
     from . import rb_imitation as ri
-    from . import rb_student_v2 as v2
 
     torch.set_num_threads(1)
     out.mkdir(parents=True, exist_ok=True)
     stamps, mem = {"start": time.time()}, {}
     rdir = root / "records"
     problems = [] if dry else input_problems(root, dataset_dir)
-    problems += copied_problems() + v2.copied_problems()
+    problems += copied_problems()
     doc: dict[str, Any] = {"format": FORMAT, "dry_run": dry, "source_commit": source_commit}
 
     def stop(ps: list[str]) -> int:
@@ -788,133 +1088,151 @@ def run(out: Path, root: Path, dataset_dir: Path, workers: int, n: int | None, h
     files = labelled_files(js, rdir)
     n_of = {str(rbo.rec_path(rdir, j)): rolls[j["job_id"]]["row"]["records"] for j in js + vjs}
     held_w = dg.heldout_worlds([{"world": j["world"]} for j in js])
-    # 4a. the start: copies chosen on every round-0 record, one file at a time
+    # 1. the labels as a driver table (every rollout and V state), the identity checks
+    lp, labels = label_pass(list(js) + list(vjs), rolls, rdir, dataset_dir, out, source_commit)
+    doc["labels"] = labels
+    mem["labels"] = peak_rss()
+    stamps["labels"] = time.time()
+    if lp:
+        return stop(lp)
+    # 5a. arm E's start: copies on round 0, block by block
     pm, om = ri.load_models(str(dg.base_models_path()))
-    from . import rb_student as st
-
-    sp1, so1 = st.from_base(pm, om)
-    pb, ob = round0_blocks(files, list(sp1.norm.blocks), list(so1.norm.blocks))
-    esp, eso, copies = v2.from_base(pm, om, [pb], [ob])
-    del pb, ob, sp1, so1
-    gc.collect()
-    mem["round0_blocks"] = peak_rss()
+    esp, eso, copies = e_start(pm, om, files)
+    mem |= copies.pop("memory")
     stamps["start_built"] = time.time()
-    # s2's aggregate, as the run drew it, with every sampled record's rollout
+    # 2. s2's producer training sample (as `aggregate` draws it), s2's embedding, M1 / M2 refitted and saved
     s2_files = [(w, p) for w, p, _ in files]
-    train, hold, counts = dg.aggregate(s2_files, held_w)
-    fit2 = json.loads((EXP / "fits" / "s2.json").read_text())
-    if not dry and json.loads(json.dumps(counts)) != fit2["counts"]:
-        return stop([f"s2 aggregate counts {counts} != recorded {fit2['counts']}"])
+    train_p = train_producer_sample(files, n_of, held_w)
     tags = train_tags(files, n_of, held_w)
-    if len(tags) != len(train["producer"]):
-        return stop([f"{len(tags)} training tags against {len(train['producer'])} sampled records"])
-    mem["s2_aggregate"] = peak_rss()
-    stamps["aggregated"] = time.time()
-    sc = start_check(esp, eso, hold)
-    if not sc["equal"]:
-        doc["start_check"] = sc
-        return stop([f"arm E's start differs from the base stack: {sc}"])
-    stamps["start_checked"] = time.time()
-    # 2. s2's embedding of its training sample; M1 / M2 refitted (59.1's fits), saved
+    if len(tags) != len(train_p):
+        return stop([f"{len(tags)} training tags against {len(train_p)} sampled records"])
     sp2, _ = dg.load_student(str(rbo.models_path("s2")))
     sp2.eval()
-    tmaxr = rbo.train_maxr(s2_files, len(train["producer"]))
-    tr_e = rbo.embed(sp2, train["producer"], tmaxr)
+    tmaxr = rbo.train_maxr(s2_files, len(train_p))
+    tr_e = rbo.embed(sp2, train_p, tmaxr)
     w1, b1 = rbo.fit_m1(tr_e["x"], tr_e["y"])
     pos = tr_e["y"] > 0
     wl, bl = rbo.fit_logit(tr_e["x"], pos.astype(np.float32))
     ws, bs = rbo.fit_m1(tr_e["x"][pos], tr_e["y"][pos])
     models = {"m1": (w1, b1), "m2_logit": (wl, bl), "m2_size": (ws, bs)}
     lin_sha = save_linear(out / "models" / "m1_m2.npz", models)
-    row_tags = np.repeat(np.arange(len(tags)), [int((np.asarray(y["mask"]) > 0).sum()) for _, y in train["producer"]])
-    del pos
+    del pos, tr_e, train_p
     gc.collect()
-    mem["m1_m2"] = peak_rss()
+    mem["producer_sample"] = peak_rss()
     stamps["m1_m2"] = time.time()
-    # 4b. arm E fitted on s2's training sample, saved
+    held_jobs = [j for j in js if j["world"] in held_w] + list(vjs)
+    eids = {j["job_id"]: int(rolls[j["job_id"]]["es_episode_id"]) for j in held_jobs}
+    cmds = commands(dataset_dir, list(eids.values()))
+    by_cell: dict[str, dict[str, list]] = {}
+    for j in held_jobs:
+        c = by_cell.setdefault(cell_of(j["world"], j["driver"]), {"jobs": [], "keys": [], "eid": []})
+        c["jobs"].append(j)
+
+    def cell_records(c: str, keys: bool = False) -> tuple[list, list]:
+        recs, mr = [], []
+        for j in by_cell[c]["jobs"]:
+            p = rbo.rec_path(rdir, j)
+            r = dg.load_records(p)["producer"]
+            if keys:
+                ks = keys_for(r, cmds[eids[j["job_id"]]])
+                by_cell[c]["keys"] += ks
+                by_cell[c]["eid"] += [eids[j["job_id"]]] * len(ks)
+            recs += r
+            mr += np.load(p.with_suffix("").with_suffix(".maxr.npy")).tolist()
+        return recs, mr
+
+    heldt: dict[str, Any] = {}
+    held_e: dict[str, dict[str, np.ndarray]] = {}
+    for c in sorted(by_cell):
+        recs, mr = cell_records(c, keys=True)
+        held_e[c] = rbo.embed(sp2, recs, mr)
+        heldt[c] = rbo.cell_stats(held_e[c], models)
+        del recs
+    rep = [] if dry else reproduction(heldt, models)
+    stamps["reproduced"] = time.time()
+    if rep:
+        return stop(rep)
+    gc.collect()
+    # 5b. s2's aggregate, as the run drew it; arm E's start check; E fitted, saved
+    train, hold, counts = dg.aggregate(s2_files, held_w)
+    fit2 = json.loads((EXP / "fits" / "s2.json").read_text())
+    if not dry and json.loads(json.dumps(counts)) != fit2["counts"]:
+        return stop([f"s2 aggregate counts {counts} != recorded {fit2['counts']}"])
+    if len(train["producer"]) != len(tags):
+        return stop([f"s2's aggregate sampled {len(train['producer'])} producer records, the producer sample {len(tags)}"])
+    stamps["aggregated"] = time.time()
+    sc = start_check(esp, eso, hold)
+    doc["start_check"] = sc
+    if not sc["equal"]:
+        return stop([f"arm E's start differs from the base stack: {sc}"])
+    stamps["start_checked"] = time.time()
+    clamp = {"start": clamp_share(e_u(esp, train["producer"][:20000]))}
     fr = fit_e(esp, eso, train, hold)
     esp.eval()
     eso.eval()
     e_path = out / "models" / "e.pt"
-    e_sha = v2.save(e_path, esp, eso)
-    mem["fit_e"] = peak_rss()
+    e_sha = v2_save(e_path, esp, eso)
+    mem["aggregate_and_fit"] = peak_rss()
     stamps["fit_e"] = time.time()
-    # row 1: in sample by cell
-    u_tr = e_u(esp, train["producer"])
-    insample: dict[str, Any] = {}
+    # row 1: in sample by cell (the orderer and held-out records freed first)
+    train_p = train["producer"]
+    del train, hold
+    gc.collect()
+    tr_e = rbo.embed(sp2, train_p, tmaxr)
+    u_tr = e_u(esp, train_p)
+    clamp["played_epoch"] = clamp_share(u_tr)
+    row_tags = np.repeat(np.arange(len(tags)), [int((np.asarray(y["mask"]) > 0).sum()) for _, y in train_p])
     cells = np.array([cell_of(*tags[i]) for i in row_tags]) if len(row_tags) else np.zeros(0, str)
+    insample: dict[str, Any] = {}
     for c in sorted(set(cells.tolist())):
         m = cells == c
         sub = {k: v[m] for k, v in tr_e.items()}
         insample[c] = cell_table(sub, u_tr[m], models)
-    del tr_e, u_tr, cells, train
+    mem["row1"] = peak_rss()
+    del tr_e, u_tr, cells, train_p
     gc.collect()
     stamps["row1"] = time.time()
-    # held-out cells and V with series keys from the event record
-    held_jobs = [j for j in js if j["world"] in held_w] + list(vjs)
-    eids = {j["job_id"]: int(rolls[j["job_id"]]["es_episode_id"]) for j in held_jobs}
-    order = producer_order(dataset_dir, list(eids.values()))
-    units = placed(dataset_dir, list(eids.values()))
-    align: dict[str, Any] = {"stray": 0, "label_rows": 0, "label_equal": 0, "episodes": len(held_jobs)}
-    by_cell: dict[str, dict[str, list]] = {}
-    for j in held_jobs:
-        p = rbo.rec_path(rdir, j)
-        rec = dg.load_records(p)["producer"]
-        mr = np.load(p.with_suffix("").with_suffix(".maxr.npy")).tolist()
-        eid = eids[j["job_id"]]
-        try:
-            ks = keys_for(rec, order[eid])
-        except ValueError as exc:
-            return stop([f"alignment of {j['job_id']}: {exc}"])
-        a = alignment(rec, order[eid], units[eid], mr, j["driver"] == "teacher")
-        align["stray"] += a["n_stray"]
-        align["label_rows"] += a["label_rows"]
-        align["label_equal"] += a["label_equal"]
-        c = by_cell.setdefault(cell_of(j["world"], j["driver"]), {"rec": [], "maxr": [], "keys": [], "eid": []})
-        c["rec"] += rec
-        c["maxr"] += mr
-        c["keys"] += ks
-        c["eid"] += [eid] * len(ks)
-    align["label_equal_share"] = align["label_equal"] / align["label_rows"] if align["label_rows"] else None
-    if align["stray"]:
-        return stop([f"alignment: {align['stray']} placed (owner, product) pairs not listed by their records"])
-    heldt: dict[str, Any] = {}
-    cols: dict[str, list] = {k: [] for k in ("cell", "episode_id", "producer", "product", "cycle", "y", "mu_as_run",
-                                             "mu_m1", "mu_m2", "mu_e")}
-    for c, d in sorted(by_cell.items()):
-        e = rbo.embed(sp2, d["rec"], d["maxr"])
-        ue = e_u(esp, d["rec"])
-        if len(ue) != len(e["y"]) or len(d["keys"]) != len(e["y"]):
-            return stop([f"{c}: {len(e['y'])} rows, {len(ue)} E outputs, {len(d['keys'])} keys"])
+    # row 2: the held-out cells and V with E, the prediction rows keyed by series
+    cols: dict[str, list] = {k: [] for k in ROW_COLS}
+    for c in sorted(by_cell):
+        recs, _mr = cell_records(c)
+        ue = e_u(esp, recs)
+        e = held_e[c]
+        if len(ue) != len(e["y"]) or len(by_cell[c]["keys"]) != len(e["y"]):
+            return stop([f"{c}: {len(e['y'])} rows, {len(ue)} E outputs, {len(by_cell[c]['keys'])} keys"])
         heldt[c] = cell_table(e, ue, models)
         mus = played_mus(e, ue, models)
         cols["cell"] += [c] * len(e["y"])
-        cols["episode_id"] += d["eid"]
-        cols["cycle"] += [k[0] for k in d["keys"]]
-        cols["producer"] += [k[1] for k in d["keys"]]
-        cols["product"] += [k[2] for k in d["keys"]]
-        cols["y"] += e["y"].tolist()
+        cols["episode_id"] += by_cell[c]["eid"]
+        cols["cycle"] += [k[0] for k in by_cell[c]["keys"]]
+        cols["producer"] += [k[1] for k in by_cell[c]["keys"]]
+        cols["product"] += [k[2] for k in by_cell[c]["keys"]]
+        cols["y_check"] += e["y"].tolist()
         for a_ in ("as_run", "m1", "m2", "e"):
             cols[f"mu_{a_}"] += mus[a_].tolist()
-    del by_cell
+        del recs
+    del held_e, by_cell
     gc.collect()
-    rows_sha = write_rows(out / "ask_rows.parquet", {k: np.asarray(v) for k, v in cols.items()})
-    windows = window_rows(out / "ask_rows.parquet")
+    rows_path = out / "ask_rows.parquet"
+    rows_sha = write_rows(rows_path, {k: (v if k in ROW_COLS[:5] else np.asarray(v)) for k, v in cols.items()})
+    jc = join_check(rows_path, out / "labels")
+    if jc["joined"] != jc["rows"] or jc["max_rel_diff"] is None or jc["max_rel_diff"] > 1e-6:
+        return stop([f"the prediction rows do not join their labels: {jc}"])
+    windows = window_rows(rows_path, out / "labels")
     mem["rows"] = peak_rss()
     stamps["row2"] = time.time()
-    rep = [] if dry else reproduction(heldt, models)
-    # 5. the closed loop
-    loop_rows, lp = closed_loop(out, str(e_path), workers, loop_horizon or horizon)
+    # 6. the closed loop
+    loop_rows, lp2, loop_data = closed_loop(out, str(e_path), workers, loop_horizon or horizon, source_commit)
     stamps["loop"] = time.time()
-    problems = rep + lp
-    doc.update({"start_check": sc, "copies": copies, "fit_e": fr, "alignment": align, "in_sample": insample,
-                "held_out": heldt, "windows": windows, "loop": {"rows": loop_rows, **loop_reading(loop_rows)},
+    doc.update({"copies": copies, "fit_e": fr, "clamp_share": clamp, "in_sample": insample,
+                "held_out": heldt, "join_check": jc, "windows": windows,
+                "loop": {"rows": loop_rows, "dataset": loop_data, **loop_reading(loop_rows)},
                 "models": {"m1_m2_npz_sha256": lin_sha, "e_pt_sha256": e_sha,
                            "m1_bias": b1, "m2_logit_bias": bl, "m2_size_bias": bs},
                 "ask_rows_parquet_sha256": rows_sha, "peak_rss_bytes": mem | {"end": peak_rss()},
                 "seconds": {k: round(v - stamps["start"], 1) for k, v in stamps.items()}})
-    if problems:
-        return stop(problems)
+    if lp2:
+        return stop(lp2)
     doc["reading"] = reading(insample, heldt, windows)
     doc["status"] = "valid"
     (out / "offline2.json").write_text(json.dumps(doc, indent=1, sort_keys=True, default=str) + "\n")
@@ -922,19 +1240,60 @@ def run(out: Path, root: Path, dataset_dir: Path, workers: int, n: int | None, h
     return 0
 
 
+def v2_save(path: Path, sp: Any, so: Any) -> str:
+    from . import rb_student_v2 as v2
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return v2.save(path, sp, so)
+
+
+def cell_table(e: Mapping[str, np.ndarray], u_e: np.ndarray, models: Mapping[str, Any]) -> dict[str, Any]:
+    """59.1's statistics (as run, M1, M2; `rb_dagger_offline.cell_stats`) + arm E + every arm in M1's form."""
+    out = rbo.cell_stats(e, models)
+    if not out.get("rows"):
+        return out
+    out["e"] = e_stats(e, u_e)
+    out["m1_form"] = poisson_form(e, played_mus(e, u_e, models))
+    return out
+
+
+def memory_estimate() -> dict[str, Any]:
+    """The run's peak resident memory per step, bytes, from the measured costs (`MEM`): round 0's pass; the producer
+    sample with s2's embedding (M1 / M2 and the 59.1 check); s2's whole aggregate through E's fit; row 1 (the training
+    producer records with s2's embedding, the orderer records and the held-out records freed)."""
+    b, c = MEM["base"], S2_COUNTS
+    steps = {"round0": b + MEM["round0_per_record"] * ROUND0_RECORDS,
+             "producer_sample": b + MEM["producer_record"] * c["producer_train"] + MEM["train_row"] * TRAIN_ROWS,
+             "aggregate_and_fit": b + MEM["producer_record"] * (c["producer_train"] + c["producer_held"])
+             + MEM["orderer_record"] * (c["orderer_train"] + c["orderer_held"]),
+             "row1": b + MEM["producer_record"] * c["producer_train"] + MEM["train_row"] * TRAIN_ROWS}
+    return {f"{k}_bytes": int(v) for k, v in steps.items()} | {"peak_bytes": int(max(steps.values()))}
+
+
+def loads() -> int:
+    """Records-file loads: the label pass (every rollout), round 0 twice, the producer sample (s2's training files),
+    s2's aggregate (twice), the held-out and V files twice."""
+    f = FILES
+    return f["jobs"] + 2 * f["round0"] + (f["s2"] - f["held"]) + 2 * f["s2"] + 2 * (f["held"] + f["v"])
+
+
 def size_plan(type_: str = "ccx23", fit_ratio: float = FIT_RATIO) -> dict[str, Any]:
-    """Arithmetic on measured seconds (module constants): round 0 + s2's aggregate, two embedding passes and the start
-    check (one pass each), E's fit at s2's fit x the measured v2 / v1 ratio per epoch, the closed loop over the workers;
-    setup and staging as 59.1's resume measured them."""
+    """Arithmetic on measured seconds (module constants): the file loads, the embedding passes, E's fit at s2's fit x
+    the measured ratio, the closed loop over the workers; setup and staging as 59.1's resume measured them; the
+    machine's memory against the measured estimate."""
     w = TYPES[type_]
     loop = [LOOP_EPISODE_S] * (3 * len(LOOP_ARMS))
-    serial = AGGREGATE_S + 3 * EMBED_S + FIT_S * fit_ratio
+    serial = loads() * LOAD_S + EMBED_PASSES * EMBED_S + FIT_S * fit_ratio
     work = serial + max(sum(loop) / w, max(loop))
     est = (work + SETUP_S) * w / 3600
-    ok = STOP_FACTOR * est <= ALLOWANCE
-    return {"run": ok, "type": type_, "workers": w, "fit_ratio": round(fit_ratio, 3), "serial_s": round(serial),
-            "loop_cpu_s": round(sum(loop)), "work_s": round(work), "estimate_vcpu_h": round(est, 3),
-            "guard_vcpu_h": round(STOP_FACTOR * est, 2), "stop_s": int(STOP_FACTOR * work), "allowance": ALLOWANCE}
+    mem = memory_estimate()
+    fits = mem["peak_bytes"] <= MEMORY_USE * MEMORY_GB[type_] * 2 ** 30
+    ok = STOP_FACTOR * est <= ALLOWANCE and fits
+    return {"run": ok, "type": type_, "workers": w, "fit_ratio": round(fit_ratio, 3), "loads": loads(),
+            "serial_s": round(serial), "loop_cpu_s": round(sum(loop)), "work_s": round(work),
+            "estimate_vcpu_h": round(est, 3), "guard_vcpu_h": round(STOP_FACTOR * est, 2),
+            "stop_s": int(STOP_FACTOR * work), "allowance": ALLOWANCE,
+            "memory": mem | {"machine_gib": MEMORY_GB[type_], "use_line": MEMORY_USE, "fits": fits}}
 
 
 def document() -> dict[str, Any]:
@@ -947,11 +1306,20 @@ def document() -> dict[str, Any]:
     return {"format": "rb-prereg-dagger-offline2-v1", "driver": DRIVER, "ruling": "rebuild ruling 62 (the director)",
             "method": __doc__, "reading_rule": reading.__doc__, "line": LINE, "thin": THIN, "windows": list(WINDOWS),
             "read_cells": list(READ_CELLS), "close": CLOSE, "loop_arms": list(LOOP_ARMS), "eta": [ETA_MIN, ETA_MAX],
-            "orderer_check": ORDERER_CHECK, "inputs": inputs, "offline_59_1_prereg": rbo.PREREG_SHA256,
+            "orderer_check": ORDERER_CHECK, "labels_dataset": LABELS_DATASET, "loop_dataset": LOOP_DATASET,
+            "deviations": ["the present teacher's units beside the closed loop come from EXP-0160's read rows: EXP-0164 "
+                           "recorded no teacher monitor rows",
+                           "window rows are left out on the training cells: the strided training sample holds no whole "
+                           "series",
+                           "a partial window (a series' end or a gap) weighs the same as a full one",
+                           "the Poisson deviance ratio is reported beside the deciding M1-form ratio, never deciding"],
+            "inputs": inputs, "offline_59_1_prereg": rbo.PREREG_SHA256,
             "exp0164_prereg": dg.PREREG_SHA256, "allowance_vcpu_h": ALLOWANCE, "setup_s": SETUP_S,
-            "stop_factor": STOP_FACTOR, "measured": {"aggregate_s": AGGREGATE_S, "embed_s": EMBED_S, "fit_s": FIT_S, "fit_ratio": FIT_RATIO,
-                                                     "loop_episode_s": LOOP_EPISODE_S},
-            "x86": True, "copied": COPIED, "source_sha256": hashlib.sha256(body.encode()).hexdigest()}
+            "stop_factor": STOP_FACTOR, "measured": {"load_s": LOAD_S, "embed_s": EMBED_S, "embed_passes": EMBED_PASSES,
+                                                     "fit_s": FIT_S, "fit_ratio": FIT_RATIO, "files": FILES,
+                                                     "loop_episode_s": LOOP_EPISODE_S, "memory": MEM},
+            "memory_use_line": MEMORY_USE, "x86": True, "copied": COPIED,
+            "source_sha256": hashlib.sha256(body.encode()).hexdigest()}
 
 
 def prereg_problems() -> list[str]:

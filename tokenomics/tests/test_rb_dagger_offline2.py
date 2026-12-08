@@ -38,17 +38,15 @@ def test_train_tags_follow_the_aggregate(tmp_path: Path, monkeypatch: pytest.Mon
     assert [(f["w"], f["d"]) for f, _ in train["producer"]] == tags and len(tags) == 7
 
 
-def test_series_keys_from_the_event_record(tmp_path: Path) -> None:
-    """A teacher-driven DAgger episode recorded: record i is producing decision i; every placed ask is listed by its
-    aligned record, and the teacher's labels in units equal what it placed."""
+def _recorded_job(tmp_path: Path, beta: float) -> tuple[dict, dict, list, Path, int]:
+    """One DAgger episode recorded at horizon 8 with its records and `max_replenish` side, as 59.1 kept them."""
     from tokenomics.eval import rb_teacher_read as tr
     from tokenomics.eval.events import rb_record as rr
     from tokenomics.eval.events import record as erec
-
-    j = dg.train_jobs(0, 1.0, dg.TEACHER, tr.combination(), None, 1, 8)[0]
-    side: list[float] = []
     from tokenomics.train import rb_student as st
 
+    j = dg.train_jobs(0, beta, dg.TEACHER, tr.combination(), None, 1, 8)[0]
+    side: list[float] = []
     orig = st.replenish_label
 
     def label(env: Any, pid: str, action: Any, inputs: Any) -> Any:
@@ -69,54 +67,171 @@ def test_series_keys_from_the_event_record(tmp_path: Path) -> None:
     segs = rr.Segments(tmp_path, "o2-test")
     segs.close([(eid, tmp_path / "work" / str(eid))])
     segs.finish("0" * 40)
-    order = o2.producer_order(tmp_path / "dataset", [eid])[eid]
-    units = o2.placed(tmp_path / "dataset", [eid])[eid]
-    keys = o2.keys_for(rec["producer"], order)
+    return j, rec, side, tmp_path / "dataset", eid
+
+
+@pytest.mark.parametrize("beta", [1.0, 0.0])
+def test_label_rows_are_keyed_by_the_event_record(tmp_path: Path, beta: float) -> None:
+    """Record i is producing decision i: the record's inputs equal its producer's recipe inputs on every record; on a
+    teacher-acted decision the label's toggles and units equal the recorded command; the keys follow `embed`'s order."""
+    j, rec, side, data, eid = _recorded_job(tmp_path, beta)
+    cmds = o2.commands(data, [eid])[eid]
+    inputs = o2.recipe_inputs(data, [eid])[eid]
+    rows, miss = o2.label_rows(j, rec["producer"], side, cmds, inputs)
+    assert len(rows) == len(rec["producer"]) and miss["count"] == 0 and miss["inputs"] == 0
+    assert miss["toggle_miss"] == 0 and miss["units_miss"] == 0
+    assert miss["teacher_acted"] == (len(rows) if beta == 1.0 else 0)
+    if beta == 1.0:
+        assert miss["units_equal"] / miss["teacher_acted"] >= o2.UNITS_EQUAL_LINE
+    assert {r["acted_by"] for r in rows} == ({"teacher"} if beta == 1.0 else {"base"})
+    keys = o2.keys_for(rec["producer"], cmds)
     assert len(keys) == sum(int((np.asarray(y["mask"]) > 0).sum()) for _, y in rec["producer"])
-    a = o2.alignment(rec["producer"], order, units, side, True)
-    assert a["n_stray"] == 0 and a["label_rows"] > 50
-    assert a["label_equal"] / a["label_rows"] > 0.95, a
+    bad = list(cmds)
+    bad[3] = (bad[3][0], bad[3][1], "nobody", bad[3][3], bad[3][4])
+    assert o2.label_rows(j, rec["producer"], side, bad, inputs)[1]["inputs"] >= 1
     with pytest.raises(ValueError):
-        o2.keys_for(rec["producer"][:-1], order)
+        o2.keys_for(rec["producer"][:-1], cmds)
 
 
-def test_the_window_query_equals_numpy(tmp_path: Path) -> None:
+def test_the_label_pass_writes_a_sibling_dataset_a_query_joins(tmp_path: Path) -> None:
+    """The sibling dataset (driver tables only, the same episode ids) verifies against its manifest and the store
+    CLI's query reads it beside its episode dataset."""
+    import json
+
+    from tokenomics.eval.events.__main__ import main
+    from tokenomics.train import rb_dagger_offline as rbo
+
+    j, rec, side, data, eid = _recorded_job(tmp_path / "ep", 1.0)
+    rdir = tmp_path / "rec"
+    dg.save_records(rbo.rec_path(rdir, j), rec)
+    np.save(rbo.rec_path(rdir, j).with_suffix("").with_suffix(".maxr.npy"), np.asarray(side, np.float32))
+    out = tmp_path / "out"
+    out.mkdir()
+    problems, tot = o2.label_pass([j], {j["job_id"]: {"es_episode_id": str(eid)}}, rdir, data, out, "0" * 40)
+    assert problems == [] and tot["rows"] == len(rec["producer"])
+    (tmp_path / "ep.manifest.json").write_text((tmp_path / "ep" / "manifest.json").read_text())
+    man = json.loads((out / "labels_manifest.json").read_text())
+    assert {f["path"].split("/")[0] for f in man["files"]} == {"label_decision"}
+    sql = tmp_path / "q.sql"
+    sql.write_text("SELECT count(*) FROM label_decision l JOIN producer_command c USING (episode_id, cycle, seq);\n")
+    res = tmp_path / "res.json"
+    assert main(["query", "--sql", str(sql), "--dataset", str(data), "--dataset", str(out / "labels"),
+                 "--manifest", str(tmp_path / "ep.manifest.json"), "--manifest", str(out / "labels_manifest.json"),
+                 "--out", str(res)]) == 0
+    assert json.loads(res.read_text())["rows"] == [[len(rec["producer"])]]
+
+
+def test_round0_blocks_and_copies_by_block_equal_choose_copies(tmp_path: Path) -> None:
+    from tokenomics.train import rb_imitation as ri
+    from tokenomics.train import rb_student as st
+    from tokenomics.train import rb_student_v2 as v2
+
+    j, rec, _side, _data, _eid = _recorded_job(tmp_path, 1.0)
+    p = tmp_path / "r0.pkl.gz"
+    dg.save_records(p, rec)
+    pm, om = ri.load_models(str(dg.base_models_path()))
+    sp1, so1 = st.from_base(pm, om)
+    pb, ob = o2.round0_blocks([("w", p, "teacher")], list(sp1.norm.blocks), list(so1.norm.blocks))
+    assert all(a.dtype == np.float32 for a in list(pb.values()) + list(ob.values()))
+    want_p = v2.choose_copies(sp1.norm, [f for f, _ in rec["producer"]])
+    want_o = v2.choose_copies(so1.norm, [f for f, _ in rec["orderer"]])
+    assert o2.copies_by_block(sp1.norm, pb) == want_p and o2.copies_by_block(so1.norm, ob) == want_o
+
+
+def test_the_window_query_joins_the_labels_and_equals_numpy(tmp_path: Path) -> None:
+    """Predictions in `ask_rows.parquet`, labels in a `label_decision` sibling dataset: the join is complete, the
+    labels equal the embedded ones, and every window statistic equals numpy's (M1's form and the deviance)."""
+    import json
+
+    from tokenomics.eval.events import driver_tables, store
+
     rng = np.random.default_rng(1)
-    n = 400
-    rows = {"cell": np.array(["ws_loaded/base"] * 200 + ["V/v_s2"] * 200), "episode_id": np.repeat([1, 2], 200),
-            "producer": np.tile(np.repeat(["p0", "p1"], 100), 2), "product": np.tile(np.repeat([0, 1], 50), 4),
-            "cycle": np.tile(np.arange(1, 51), 8)}
-    for c in ("y", "mu_as_run", "mu_m1", "mu_m2", "mu_e"):
-        rows[c] = np.where(rng.random(n) < 0.6, 0.0, rng.gamma(1.0, 0.5, n)).astype(np.float32).astype(np.float64)
+    big = 2 ** 63 + 12345  # episode ids are unsigned 64-bit
+    keys = [(e, p, q, c) for e in (1, big) for p in ("p0", "p1") for c in range(1, 51) for q in (0, 1)]
+    n = len(keys)
+    y = np.where(rng.random(n) < 0.6, 0.0, rng.gamma(1.0, 0.5, n)).astype(np.float32)
+    u = np.log1p(y.astype(np.float64))
+    rows = {"cell": np.array(["ws_loaded/base" if k[0] == 1 else "V/v_s2" for k in keys]),
+            "episode_id": [k[0] for k in keys], "producer": [k[1] for k in keys],
+            "product": [k[2] for k in keys], "cycle": [k[3] for k in keys],
+            "y_check": np.expm1(u)}
+    for c in ("mu_as_run", "mu_m1", "mu_m2", "mu_e"):
+        rows[c] = np.where(rng.random(n) < 0.3, 0.0, rng.gamma(1.0, 0.5, n))
     path = tmp_path / "rows.parquet"
     o2.write_rows(path, rows)
-    got = o2.window_rows(path)
+    lab = tmp_path / "labels"
+    work = tmp_path / "w"
+    w = store.SegmentWriter(work)
+    for e in (1, big):
+        dec: dict = {}
+        for i, k in enumerate(keys):
+            if k[0] == e:
+                dec.setdefault((k[3], k[1]), {})[str(k[2])] = float(u[i])
+        w.write("label_decision", e, [{"cycle": c, "seq": 0, "agent": p, "role": "producer", "driver_action": "{}",
+                                       "label_action": json.dumps({"replenish_u": v}), "acted_by": "teacher"}
+                                      for (c, p), v in sorted(dec.items())])
+    w.close()
+    driver_tables.convert(work, lab, store.connect(), 0)
+    jc = o2.join_check(path, lab)
+    assert jc["rows"] == jc["joined"] == n and jc["max_rel_diff"] < 1e-9
+    got = o2.window_rows(path, lab)
     for cell in ("ws_loaded/base", "V/v_s2"):
         m = rows["cell"] == cell
+        sel = np.flatnonzero(m)
         for k in o2.WINDOWS:
-            key = np.array([f"{e}|{p}|{q}|{(c - 1) // k}" for e, p, q, c in
-                            zip(rows["episode_id"][m], rows["producer"][m], rows["product"][m], rows["cycle"][m])])
-            u, inv = np.unique(key, return_inverse=True)
-            wm = {c: np.bincount(inv, rows[c][m]) / np.bincount(inv) for c in ("y", "mu_e", "mu_as_run")}
-            mean = wm["y"].mean()
-            const = float((mean - wm["y"] * math.log(mean)).mean())
+            key = np.array([f"{rows['episode_id'][i]}|{rows['producer'][i]}|{rows['product'][i]}|"
+                            f"{(rows['cycle'][i] - 1) // k}" for i in sel])
+            uq, inv = np.unique(key, return_inverse=True)
+            yy = np.bincount(inv, rows["y_check"][m]) / np.bincount(inv)
+            mean = yy.mean()
+            const = float((mean - yy * math.log(mean)).mean())
+            ylogy = np.where(yy > 0, yy * np.log(np.where(yy > 0, yy, 1.0)), 0.0)
+            cdev = float((2 * (ylogy - yy * math.log(mean) - yy + mean)).mean())
             for arm in ("e", "as_run"):
-                mu = np.maximum(wm[f"mu_{arm}"], math.exp(-20))
-                loss = float((mu - wm["y"] * np.log(mu)).mean())
+                mu = np.maximum(np.bincount(inv, rows[f"mu_{arm}"][m]) / np.bincount(inv), math.exp(-20))
+                loss = float((mu - yy * np.log(mu)).mean())
+                dev = float((2 * (ylogy - yy * np.log(mu) - yy + mu)).mean())
                 assert got[cell][str(k)][arm]["loss"] == pytest.approx(loss, rel=1e-9)
-                assert got[cell][str(k)]["constant_loss"] == pytest.approx(const, rel=1e-9)
-            assert got[cell][str(k)]["windows"] == len(u)
+                assert got[cell][str(k)][arm]["deviance_ratio"] == pytest.approx(dev / cdev, rel=1e-9)
+            assert got[cell][str(k)]["constant_loss"] == pytest.approx(const, rel=1e-9)
+            assert got[cell][str(k)]["windows"] == len(uq)
 
 
-def test_arm_e_loss_is_m1s_form() -> None:
+def test_arm_e_loss_is_m1s_deviance_and_keeps_its_gradient() -> None:
     rng = np.random.default_rng(2)
-    u = torch.from_numpy(rng.uniform(-0.5, 4.0, 300).astype(np.float32))
-    yu = torch.from_numpy(np.log1p(rng.gamma(1.0, 0.5, 300)).astype(np.float32))
+    u = torch.from_numpy(rng.uniform(0.01, 4.0, 300).astype(np.float32))
+    yu = torch.from_numpy(np.log1p(rng.gamma(1.0, 0.5, 300) * (rng.random(300) < 0.5)).astype(np.float32))
     mask = torch.ones(300)
     got = float(o2.poisson_inputs(u, yu, mask)) / 300
-    eta = o2.eta_of_u(u.numpy().astype(np.float64))
-    assert got == pytest.approx(o2.m1_loss(np.expm1(yu.numpy().astype(np.float64)), eta), rel=1e-4)
-    assert np.all(eta >= o2.ETA_MIN - 1e-6)
+    y = np.expm1(yu.numpy().astype(np.float64))
+    sat = float(np.where(y > 0, y - y * np.log(np.where(y > 0, y, 1.0)), 0.0).mean())
+    assert got == pytest.approx(o2.m1_loss(y, o2.eta_of_u(u.numpy().astype(np.float64))) - sat, rel=1e-4, abs=1e-6)
+    assert got >= 0  # a deviance
+    low = torch.tensor([-0.5, 1e-12, 0.3], requires_grad=True)  # two rows below the floor
+    lab = torch.tensor([float(np.log1p(2.0)), 0.0, float(np.log1p(0.5))])
+    o2.poisson_inputs(low, lab, torch.ones(3)).backward()
+    g = low.grad.numpy()
+    assert np.all(np.isfinite(g)) and g[0] < 0 and abs(g[0]) <= 2.0 + 1e-6  # M1's eta-gradient mu - y below the floor
+    assert o2.clamp_share(np.array([-1.0, 0.5, 10.0])) == pytest.approx(2 / 3)
+
+
+def test_the_producer_sample_is_the_aggregates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(dg.SAMPLE, "producer", 7)
+    files, n_of = [], {}
+    for i, (w, d, n) in enumerate([("a", "base", 3), ("b", "base", 4), ("a", "teacher", 5), ("c", "r1", 6)]):
+        p = tmp_path / f"f{i}.pkl.gz"
+        dg.save_records(p, {"producer": [({"w": w, "i": k}, None) for k in range(n)], "orderer": [({"o": k}, None)
+                                                                                                    for k in range(2)]})
+        files.append((w, p, d))
+        n_of[str(p)] = {"producer": n, "orderer": 2}
+    train, _h, _ = dg.aggregate([(w, p) for w, p, _ in files], {"b"})
+    assert o2.train_producer_sample(files, n_of, {"b"}) == train["producer"]
+
+
+def test_the_memory_estimate_fits_the_machine() -> None:
+    plan = o2.size_plan("ccx23")
+    assert plan["memory"]["fits"] and plan["memory"]["peak_bytes"] == plan["memory"]["aggregate_and_fit_bytes"]
+    assert plan["loads"] == 335 + 2 * 166 + (332 - 36) + 2 * 332 + 2 * 39
 
 
 def test_the_linear_heads_play_what_the_table_reads() -> None:
@@ -137,7 +252,7 @@ def _cell(tracks_m1: bool, rows: int = 5000) -> dict:
 
 
 def _win(e1: bool, e4: bool) -> dict:
-    return {"1": {"e": {"tracks": e1}}, "4": {"e": {"tracks": e4}}}
+    return {"1": {"e": {"tracks": e1, "deviance_ratio": 0.9}}, "4": {"e": {"tracks": e4, "deviance_ratio": 0.8}}}
 
 
 def test_the_reading_rule() -> None:

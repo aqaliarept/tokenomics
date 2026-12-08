@@ -114,15 +114,22 @@ def attach_views(con: Any, roots: Path | str | Iterable[Path | str]) -> list[str
     return attached
 
 
+def _has_episode_tables(con: Any, root: Path | str) -> bool:
+    """A dataset root (or a glob over roots) with episode tables; a sibling dataset of driver tables only has none."""
+    return bool(con.execute(f"SELECT count(*) FROM glob('{str(root).rstrip('/')}/episodes/*.parquet')").fetchone()[0])
+
+
 @contextlib.contextmanager
-def with_driver_views() -> Iterator[None]:
+def with_driver_views(siblings: Sequence[Path | str] = ()) -> Iterator[None]:
     """Inside the block `store.attach_views` also attaches the driver tables (for `store.run_query`, whose code is
-    pinned: it looks the function up at call time)."""
+    pinned: it looks the function up at call time), over its roots and `siblings`: datasets of driver tables only, keyed
+    by the same `episode_id`s as an episode dataset of the query."""
     orig = store.attach_views
 
     def both(con: Any, roots: Any) -> None:
         orig(con, roots)
-        attach_views(con, roots)
+        rs = [roots] if isinstance(roots, (str, Path)) else list(roots)
+        attach_views(con, rs + [str(r) for r in siblings])
 
     store.attach_views = both  # type: ignore[assignment]
     try:
@@ -131,7 +138,28 @@ def with_driver_views() -> Iterator[None]:
         store.attach_views = orig  # type: ignore[assignment]
 
 
+def _has_episode_tables(con: Any, root: Path | str) -> bool:
+    """A dataset root with episode tables; a sibling dataset of driver tables only has none."""
+    return bool(con.execute(f"SELECT count(*) FROM glob('{str(root).rstrip('/')}/episodes/*.parquet')").fetchone()[0])
+
+
 def run_query(con: Any, sql_file: Path, datasets: Any, manifests: Any) -> dict[str, Any]:
-    """`store.run_query` with the driver tables' views (the store CLI's `query`)."""
-    with with_driver_views():
-        return store.run_query(con, sql_file, datasets, manifests)
+    """`store.run_query` with the driver tables' views (the store CLI's `query`). A dataset of driver tables only (a
+    sibling: no episode tables) is verified against its manifest and joins through its views; the episode datasets
+    and their manifests go to `store.run_query` as before; the result names the siblings' manifests too."""
+    roots = [datasets] if isinstance(datasets, (str, Path)) else list(datasets)
+    mans = [manifests] if isinstance(manifests, Mapping) else list(manifests)
+    if len(roots) != len(mans):
+        raise ValueError(f"{len(roots)} datasets but {len(mans)} manifests")
+    pairs = list(zip(roots, mans))
+    sib = [(r, m) for r, m in pairs if not _has_episode_tables(con, r)]
+    eps = [(r, m) for r, m in pairs if _has_episode_tables(con, r)]
+    for r, m in sib:
+        bad = store.verify(con, r, m)
+        if bad:
+            raise ValueError(f"the driver dataset {r} differs from its manifest: {bad[:3]}")
+    with with_driver_views([r for r, _ in sib]):
+        res = store.run_query(con, sql_file, [r for r, _ in eps], [m for _, m in eps])
+    if sib:
+        res["driver_manifests_sha256"] = {str(m.get("dataset") or r): store.manifest_sha256(m) for r, m in sib}
+    return res
