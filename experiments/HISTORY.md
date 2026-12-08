@@ -2064,4 +2064,9 @@ after the pilot).
   at 12 (closure 0.96), is ahead of R by 3 SE and level with the base stack by the 3 SE rule (2.8 SE; the labeller
   itself is at 2.97 SE). **The lesson: a gate behind round 0 judges a student on states it was never labelled on; the
   procedure is read after the rounds that label them.**
+- **The transfer to 42 (EXP-0170, ruling 70).** The candidate trained at 12 only does not hold at 42: on 8 of 9
+  world-episodes it never expands its inventory limit (asks bound on 76% of producer-cycles; inputs past the
+  normaliser's clip on up to 95% of decisions) and delivers 0.11–0.69 of R; on the one it expands, 1.045. The
+  pre-stated label reads `transfers` because the 3 SE floor over 4 calm worlds is too wide to call it (−1.6 SE). The
+  12-only training leaves the 42-producer states unlabelled, the same shift the rounds closed at 12.
 

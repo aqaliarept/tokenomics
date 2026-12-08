@@ -3166,6 +3166,11 @@ weight at the start), fires 15–36 expansions an episode and reaches 0.995–1.
 worlds. **Outcome branch:** a learned toggle that never fires on the student's own states, while the teacher's label
 there is frequent, is a distribution shift. Run the round that labels those states before refitting or re-deciding the
 head.
+**At 42 (EXP-0170):** the same failure on a size the student never saw: the expansion head fires 0–1 times on 8 of 9
+world-episodes, the limit stays at its start, and several inputs sit past the normaliser's clip on 33–95% of decisions
+(against 0–16% at 12). **Check for a size transfer:** the clip shares at the new size against the training size, and the
+limits and expansions per stack from the record, before reading a transfer label (a 3 SE floor over a handful of worlds
+can pass a collapse).
 
 **Outcome branches.**
 - **The student before any fit already far under the reference:** check what the fit starts from first (a head's
