@@ -2,8 +2,9 @@
 # dagger_job.sh TYPE CREATED_EPOCH STAGE3_BASE — DAgger stage 3b (rebuild ruling 54, plan C; pre-registration
 # rb_prereg_dagger_v1) on one dedicated worker: worker_check, host facts, then timing (three world-episodes per class:
 # rollouts with each driver, the base stack's monitor at 12 and 42; DIAGNOSTICS 61's x 1.5 from three) -> size (exit 3
-# when the 8-epoch plan passes stage 3's room) -> run (its stop = sizes.json's stop_s; the records outside the pulled
-# directory) -> recompute (MATCH). Last act: job.exit.
+# when the 8-epoch plan passes stage 3's room) -> run rounds 0-2 (its stop = sizes.json's stop_s; the records outside the
+# pulled directory) -> round 3 only when the rule fired (its own stop, round3_stop_s; booked to the reserve, the stamps
+# ROUND3_START / ROUND3_END) -> recompute (MATCH). Last act: job.exit.
 TYPE=$1 CREATED=$2 BASE=$3
 RDIR=/srv/research/tokenomics/runs/rbdg
 RECS=/srv/research/tokenomics/runs/rbdg-records
@@ -34,6 +35,15 @@ stamp "RUN_START stop_s=$S"
 timeout --kill-after=60 $S "${P[@]}" --mode run --source-commit $C --records-dir $RECS > $RDIR/run.log 2>&1
 rc=$?; stamp "RUN_END rc=$rc"
 case $rc in 0) ;; 124|137) fin 8 run_stop;; 2) fin 2 refused;; *) fin 8 run;; esac
+# round 3 (ruling 54): only when the pinned closure rule fired; its own stop; its worker time booked to the reserve
+R3=$(python3 -c "import json; r=json.load(open('$O/reading.json')).get('round3') or {}; print(1 if r.get('pending') else 0)")
+if [ "$R3" = 1 ]; then
+  S3=$(python3 -c "import json; print(int(json.load(open('$O/sizes.json'))['round3_stop_s']))")
+  stamp "ROUND3_START stop_s=$S3"
+  timeout --kill-after=60 $S3 "${P[@]}" --mode run --round3 --source-commit $C --records-dir $RECS > $RDIR/round3.log 2>&1
+  rc=$?; stamp "ROUND3_END rc=$rc"
+  case $rc in 0) ;; 124|137) fin 9 round3_stop;; *) fin 9 round3;; esac
+fi
 "${P[@]}" --mode recompute > $RDIR/recompute.log 2>&1 || fin 10 recompute_mismatch
 stamp RECOMPUTE_END
 fin 0 done

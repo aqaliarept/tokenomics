@@ -687,7 +687,7 @@ def size_plan(teacher: str, n_train: int, n_monitor: dict[int, int], workers: in
             "rollout_cpu_s": round(roll), "monitor_cpu_s": round(mon),
             "fit_s": round(fit), "wall_s": round(wall), "estimate_vcpu_h": round(est, 3),
             "stop_s": int(STOP_FACTOR * (wall - SETUP_S)), "billed_before": billed,
-            "round3_estimate_vcpu_h": round(r3_wall * workers / 3600, 3),
+            "round3_estimate_vcpu_h": round(r3_wall * workers / 3600, 3), "round3_stop_s": int(STOP_FACTOR * r3_wall),
             "round3_fits_reserve": r3_wall * workers / 3600 <= ROUND3["reserve_vcpu_h"],
             "room_vcpu_h": round(45.0 - billed, 3), "fits_stage3": est <= 45.0 - billed}
 
@@ -744,7 +744,7 @@ def _stop_doc(out: Path, teacher: str, r: int, stop: Mapping[str, Any], reads: M
 
 
 def run(out: Path, teacher: str, workers: int, n: int | None = None, spec: str | None = None,
-        episodes: int | None = None, horizon: int = HORIZON, root: Path = REPO) -> dict[str, Any]:
+        episodes: int | None = None, horizon: int = HORIZON, root: Path = REPO, round3: bool = False) -> dict[str, Any]:
     """Plan C (ruling 54), resumable phase by phase on the same `out`: the base stack's monitor; round 0 (both
     drivers); s0; round 1 (beta 0.5, s0 drives); s1; round 2 (beta 0, s1); s2; the round-3 rule (beta 0, s2 -> s3 when
     it holds); the reading."""
@@ -770,7 +770,9 @@ def run(out: Path, teacher: str, workers: int, n: int | None = None, spec: str |
         reads[f"s{r}"] = round_reading(monitor(out, f"s{r}", m, workers, spec, episodes, horizon), base, tea)
     r3 = round3_due(reads["s1"]["closure"], reads["s2"]["closure"])
     last = "s2"
-    if r3["play"]:  # charged to the reserve (ruling 54)
+    if r3["play"] and not round3:  # round 3 is the job's second step, under its own stop, booked to the reserve
+        r3 = dict(r3) | {"pending": True}
+    elif r3["play"]:  # charged to the reserve (ruling 54)
         files += rollouts(out, 3, BETAS[3], teacher, combo, m, workers, n, horizon)
         m = _fit_round(out, 3, m, files, r0)
         if _diverged(out, 3):
@@ -856,6 +858,8 @@ def recompute(out: Path, root: Path = REPO) -> int:
     reads = {k: round_reading(v, base, tea) for k, v in sorted(rows.items())}
     r3 = round3_due(reads["s1"]["closure"], reads["s2"]["closure"])
     last = "s3" if "s3" in reads else "s2"
+    if r3["play"] and last == "s2":
+        r3 = dict(r3) | {"pending": True}
     new = {"format": FORMAT, "teacher": old["teacher"], **final_reading(reads, last, r3)}
     same = json.dumps(new, sort_keys=True, default=str) == json.dumps(old, sort_keys=True, default=str)
     print("MATCH" if same else "MISMATCH")
@@ -971,6 +975,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--horizon", type=int, default=HORIZON)
     ap.add_argument("--billed-vcpu-h", type=float, default=0.0)
     ap.add_argument("--records-dir", help="run: where the rollouts' records go (outside the pulled directory)")
+    ap.add_argument("--round3", action="store_true", help="run: play round 3 when the rule fired (the job's second "
+                    "step, its own stop, booked to the reserve); without it a due round 3 is recorded as pending")
     a = ap.parse_args(argv)
     if a.records_dir:
         RECORDS["dir"] = Path(a.records_dir)
@@ -1032,7 +1038,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if rj.exists() and json.loads(rj.read_text())["pins"] != pins:
             raise ValueError(f"{out} holds a run with other pins; refusing to resume")
         rj.write_text(json.dumps({"format": FORMAT, "pins": pins}, indent=1, sort_keys=True) + "\n")
-        doc = run(out, teacher, workers, a.train_worlds, a.monitor_worlds, a.episodes, a.horizon)
+        doc = run(out, teacher, workers, a.train_worlds, a.monitor_worlds, a.episodes, a.horizon, round3=a.round3)
         print(json.dumps({k: doc.get(k) for k in ("reading", "last_round", "guard_worse", "round3", "stop")},
                          default=str))
         return exit_(0)
