@@ -23,8 +23,9 @@ funded input orders' unresolved units (the ceil is deliberate: a wanted unit is 
 next solve corrects an overshoot). Investment products stay as planned; the plan's asks and production come from the
 same solve through `eval/rb_teacher_plan_copy.py` (the pinned extraction copied beside, drift-guarded), which every
 stage-B play here (the reference included) uses: the reference's equality with EXP-0167 checks the copy too. Reported
-for every arm from the events (`eval/events/analyses/replenish_by_tier.sql` over this run's dataset): input units asked
-and delivered by tier, the share of producer-cycles with an ask, the mean and the largest order. **Reading (pre-stated,
+for every arm from the events (`eval/events/analyses/replenish_by_tier.sql` and `stock_and_fill.sql` over this run's
+dataset): input units asked and delivered by tier, the share of producer-cycles with an ask, the mean and the largest
+order; the mean stock per producer-cycle and the consumer fill. **Reading (pre-stated,
 rebuild ruling 64):** per arm, paired per world
 against `invest:utilg` and against R, floor 3 SE over worlds; an arm **keeps** when it is `level` with `invest:utilg`
 and ahead of R by 3 SE; the share of the edge over R it keeps (sum(arm - R) / sum(stage B - R)) reported. `q:ref` keeps
@@ -524,9 +525,10 @@ def run(out: Path, js: Sequence[dict], workers: int, events: Path, source_commit
 
 
 def buying(dataset: Path) -> dict[str, Any]:
-    """Every arm's input buying by tier from the events (`replenish_by_tier.sql`): per check, arm and tier the units
-    asked and delivered and the delivered share summed over its world-episodes, the share of producer-cycles with an
-    ask (mean over world-episodes), the mean order (asked / orders) and the largest order. Reported, never deciding."""
+    """Every arm's input buying by tier from the events (`replenish_by_tier.sql`): per arm and tier the units asked and
+    delivered and the delivered share summed over its world-episodes, the share of producer-cycles with an ask (mean
+    over world-episodes), the mean order (asked / orders) and the largest order; and per arm the mean stock per
+    producer-cycle and the consumer fill (`stock_and_fill.sql`). Reported, never deciding."""
     from .events import store
 
     con = store.connect()
@@ -544,9 +546,22 @@ def buying(dataset: Path) -> dict[str, Any]:
         a["delivered"] += int(r["delivered"])
         a["ask_cycle_share"].append(float(r["ask_cycle_share"] or 0.0))
         a["max_order"] = max(a["max_order"], int(r["max_order"] or 0))
-    return {k: v | {"ask_cycle_share": fmean(v["ask_cycle_share"]) if v["ask_cycle_share"] else None,
-                    "delivered_share": v["delivered"] / v["asked"] if v["asked"] else None,
-                    "mean_order": v["asked"] / v["orders"] if v["orders"] else None} for k, v in sorted(acc.items())}
+    out = {k: v | {"ask_cycle_share": fmean(v["ask_cycle_share"]) if v["ask_cycle_share"] else None,
+                   "delivered_share": v["delivered"] / v["asked"] if v["asked"] else None,
+                   "mean_order": v["asked"] / v["orders"] if v["orders"] else None} for k, v in sorted(acc.items())}
+    cur = con.execute((Path(store.__file__).parent / "analyses" / "stock_and_fill.sql").read_text())
+    cols = [d[0] for d in cur.description]
+    sf: dict[str, dict[str, Any]] = {}
+    for r in (dict(zip(cols, x)) for x in cur.fetchall()):
+        a = sf.setdefault(str(r["arm"]), {"world_episodes": 0, "mean_stock": [], "ordered": 0, "delivered": 0})
+        a["world_episodes"] += 1
+        a["mean_stock"].append(float(r["mean_stock"]))
+        a["ordered"] += int(r["ordered"] or 0)
+        a["delivered"] += int(r["delivered"] or 0)
+    for v in sf.values():
+        v["mean_stock"] = fmean(v["mean_stock"])
+        v["fill"] = v["delivered"] / v["ordered"] if v["ordered"] else None
+    return {"by_tier": out, "stock_and_fill": dict(sorted(sf.items()))}
 
 
 def recompute(out: Path) -> int:

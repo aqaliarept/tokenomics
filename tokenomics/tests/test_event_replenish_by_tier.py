@@ -1,5 +1,6 @@
-"""`replenish_by_tier.sql` (rebuild ruling 64): input buying by chain tier per arm and world equals a Python reading of
-the recorded orders, with each producer's tier from `fund_trace.producer_roles` on the live system."""
+"""`replenish_by_tier.sql` and `stock_and_fill.sql` (rebuild ruling 64): input buying by chain tier, and stock and
+consumer fill, per arm and world equal a Python reading of the recorded orders and snapshots, each producer's tier from
+`fund_trace.producer_roles` on the live system."""
 
 from __future__ import annotations
 
@@ -54,7 +55,7 @@ def _python(env: Any) -> dict[str, dict[str, Any]]:
 def played(tmp_path_factory: pytest.TempPathFactory) -> dict:
     out = tmp_path_factory.mktemp("tier")
     segs = rr.Segments(out, "tier-test")
-    want, done = {}, []
+    want, done, sf = {}, [], {}
     for arm, world, seed, regime, policy in CASES:
         cfg = replace(record.world_config(seed, regime=regime), fund_mechanism="spend_receipts")
         env = TokenomicsAECEnv(config=cfg, horizon=HORIZON)
@@ -66,11 +67,12 @@ def played(tmp_path_factory: pytest.TempPathFactory) -> dict:
                                                                   horizon=HORIZON, seconds=0.0))
         done.append((eid, out / "work" / str(eid)))
         want[(arm, world)] = _python(env)
+        sf[(arm, world)] = _stock_fill(env)
     segs.close(done)
     segs.finish("0" * 40)
     con = store.connect()
     store.attach_views(con, str(out / "dataset"))
-    return {"con": con, "want": want}
+    return {"con": con, "want": want, "stock_fill": sf}
 
 
 def test_replenish_by_tier_equals_the_recorded_orders(played: dict) -> None:
@@ -91,3 +93,37 @@ def test_replenish_by_tier_equals_the_recorded_orders(played: dict) -> None:
             n += w["orders"]
     assert n > 20  # the equality is not all zero
     assert {k[2] for k in got} == {"raw", "intermediate", "final"}
+
+
+def _stock_fill(env: Any) -> dict[str, Any]:
+    states, stock, ordered, delivered = [], {}, 0, 0
+    for cyc in env.event_log:
+        for row in cyc:
+            n = type(row).__name__
+            if n == "ProducerStateRow":
+                states.append((int(row.cycle), str(row.producer), int(row.inventory_limit)))
+            elif n == "ProducerStockRow":
+                k = (int(row.cycle), str(row.producer))
+                stock[k] = stock.get(k, 0) + int(row.quantity)
+            elif n == "OrderResolvedRow" and row.kind == "consumer":
+                ordered += int(row.quantity)
+                delivered += int(row.completed_qty)
+    held = [stock.get((c, p), 0) for c, p, _ in states]
+    lim = [(stock.get((c, p), 0), l) for c, p, l in states if l > 0]
+    return {"mean_stock": sum(held) / len(held), "mean_limit": sum(l for *_, l in states) / len(states),
+            "at_limit_share": (sum(s >= 0.95 * l for s, l in lim) / len(lim)) if lim else None,
+            "ordered": ordered, "delivered": delivered}
+
+
+def test_stock_and_fill_equals_the_recorded_snapshots(played: dict, tmp_path_factory: pytest.TempPathFactory) -> None:
+    cur = played["con"].execute((AN / "stock_and_fill.sql").read_text())
+    cols = [d[0] for d in cur.description]
+    got = {(r["arm"], r["world"]): r for r in (dict(zip(cols, x)) for x in cur.fetchall())}
+    for key, w in played["stock_fill"].items():
+        g = got[key]
+        assert float(g["mean_stock"]) == pytest.approx(w["mean_stock"]) and float(g["mean_limit"]) == pytest.approx(
+            w["mean_limit"])
+        assert (None if g["at_limit_share"] is None else float(g["at_limit_share"])) == (
+            None if w["at_limit_share"] is None else pytest.approx(w["at_limit_share"]))
+        assert (int(g["ordered"]), int(g["delivered"])) == (w["ordered"], w["delivered"]) and w["ordered"] > 0
+        assert float(g["fill"]) == pytest.approx(w["delivered"] / w["ordered"])
