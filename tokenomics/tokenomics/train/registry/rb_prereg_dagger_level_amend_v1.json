@@ -1,0 +1,65 @@
+{
+ "acc_bits": {
+  "acc:all": [
+   0,
+   1,
+   2
+  ],
+  "acc:exp": [
+   2
+  ],
+  "t50": []
+ },
+ "acc_start": 0.5,
+ "amends": {
+  "prereg": "rb_prereg_dagger_level_v1.json",
+  "sha256": "264a8d4d7cb4fa4445dcaf8a20acdd5cb2e53172ace8a9b98cf3255c4ab045b6"
+ },
+ "betas": {
+  "1": 0.5,
+  "2": 0.0,
+  "3": 0.0
+ },
+ "clip_line": 0.1,
+ "copy_loads": 3,
+ "dataset": "EXP-0169-amend",
+ "decodes": [
+  "t50",
+  "acc:exp",
+  "acc:all"
+ ],
+ "driver": "tokenomics.train.rb_dagger_level_amend",
+ "format": "rb-prereg-dagger-level-amend-v1",
+ "gate_extra": "rb-t-ws_loaded-12-calm-082",
+ "gate_line": 0.97,
+ "kept": {
+  "models/s0A.pt": "90307da30b79cf32e3a3138f0ff9aeaa5d79ec2d096364cc71c11f62b8ff38a9",
+  "models/s0B.pt": "dd9f1bbca1063538b78e42357f3d14091748ca0ea9657ea12fac4d1a44a82414",
+  "plays/base_gate.jsonl": "4602e02f497be6197f8a1681f177699092815925e488d13aa1a049836c16f408",
+  "plays/base_v12.jsonl": "1a23e138997bd4b6a38d8b0a7ef53043ec30a169e794f56d1ff661a913b5f148",
+  "plays/gate_s0A.jsonl": "4c59f4efd8280747037cc72c7b42d61ab981eb2f6095ee5e3529618c0e7e900e",
+  "plays/gate_s0B.jsonl": "aea550f5c7e3be7834a935131745236c2e2865876ab12402a4290e8e0d31d98a",
+  "plays/labeller_v12.jsonl": "99cff420f8c1a207829924d7813f2df9ad7ba293cb33a8fbe1640ddb7ec1bb88",
+  "rollout_rows.jsonl": "288930931f2e01a2b29298cbac03e9a5aa2a9482c259baacd6fee6e3fc2756d0"
+ },
+ "method": "EXP-0169's amendment (rebuild ruling 68): an amendment of the pre-registration `rb_prereg_dagger_level_v1`, named as\nsuch. The gate's line (0.97 of the base stack) and worlds (the swap's three V-12 calm world-episodes and `calm-082`)\nare unchanged; the decode of the producer's toggles and its order of preference are added before they are played.\n\n**The toggle decodes** (the director's three, ruling 68), played with the kept first students (s0A, s0B), no fit:\n`t50` = every toggle at the threshold 0.5 (the logit > 0, as run); `acc:exp` = the inventory-expansion bit by an\naccumulator, the other two at 0.5; `acc:all` = all three bits by the accumulator. The accumulator: per producer and\nbit A starts at 0.5; each decision A <- A + p (the head's probability); when A >= 1 the bit fires and A <- A - 1. It\nis deterministic, keeps the expected count of the head's own probabilities, holds no knowledge of the domain, resets\nat each episode (a decode object per play; a cycle below the last one seen also resets it) and survives a deepcopy.\n\n**Phase 1's gate, read again** on these plays (the four gate worlds, both forms, events recorded): a (form, decode)\npasses at >= 0.97 of the base stack on all four; the rounds take the passing pair with the largest sum of units, a\npair within 1% of that sum with a simpler decode taking its place (`t50`, then `acc:exp`, then `acc:all`). The base\nstack's rows are EXP-0169's (`plays/base_v12.jsonl`, `plays/base_gate.jsonl`, by hash). Validity: the `t50` plays equal\nEXP-0169's recorded gate rows (units, death). None passes -> stop (exit 3): the expansion head is to be refitted with\nown-state features (the director's).\n\n**Every student play records** the student's pre-decode intent (`decision_intent`:\nper producing decision the wanted asks before decode fits them into the inventory headroom, L-hat per input, p per\ntoggle, the bits fired and the accumulator after); the gate's plays and every rollout also the labeller's labels on\nthe student's states (`label_decision`, `acted_by` = `student` on the gate's plays: its toggles and level L, as\n`record_job` labels); the V read's plays only when `V_LABELS` (off: with them the read does not fit stage 3).\n\n**Phase 2 resumes on the kept round-0 records and models** with the chosen pair (ruling 54's plan C, `rb_dagger.BETAS`\nrounds 1 and 2): round 1's rollouts with the chosen decode; at s1's fit the copies are chosen again on round 0 plus\nround 1's records (`rb_student_v2.choose_copies` on the base normaliser, the scale trigger) and, for the producer, a\ncolumn beyond the clip on more than 0.10 of round 1's student-acted records (the second trigger, ruling 68; centre and\nrobust scale from all the fit's records); the new columns are added to the warm model at zero weight (its function\nunchanged; the copies it has kept); s2 warm from s1. The accumulator advances only on student-acted decisions in the\nbeta-mixed rollouts; a fire the domain gates off (an expansion already running) still uses its unit. Then the students' read on V\nat 12 (`rb_dagger.round_reading` / `final_reading`) against the base stack, R and the labeller (EXP-0169's phase-0\nrows). The third round is sized apart (ruling 66). If the size's guard passes stage 3's room, the V read is cut to the\nfirst and the last student (s1 not read; the round-3 closure then undetermined).\n",
+ "module_sha256": {
+  "driver_schema": "75b433dc9e4e5ef399990aeffb95adbc3bf6126a8f5a4272065087618803d226",
+  "rb_dagger": "031d3beecf00c4ec59ce7e4bfd5ddad4806487337671f5509ae5a8619b4c8c2f",
+  "rb_dagger_level": "61a9d8251588e2e9f0f9c92394e40fca8c12e645d34ee0c6a02dda835468e3ff"
+ },
+ "price": {
+  "gate_labelled": 31.0,
+  "rollout_t": 22.462,
+  "v12_labelled": 43.766342542,
+  "v12_plain": 19.208342541999997
+ },
+ "round0_records_digest": "516c8c5dd6bdce1e7e980ac3ccd2c18f0d231fc850a22a403358140d71185824",
+ "ruling": "rebuild ruling 68 (the director): an amendment of rb_prereg_dagger_level_v1, named as such; the gate's line and worlds unchanged; the decode arms and their order of preference added before they are played",
+ "source_sha256": "0a63f5718ba03a0f8b93620cfa1f35f972a6219228ef40fe6e341c4bb39d118d",
+ "stage3_vcpu_h": 51.549,
+ "stop_factor": 1.5,
+ "tie": 0.01,
+ "v_labels": false,
+ "x86": true
+}

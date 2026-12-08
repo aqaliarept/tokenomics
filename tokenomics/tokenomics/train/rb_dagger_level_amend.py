@@ -76,7 +76,7 @@ CLIP_LINE = 0.10  # ruling 68's second trigger: a column beyond the clip on more
 STAGE3_VCPU_H = 51.549  # stage 3's share (billed 42.869 and room 8.68 when ruling 68 was given); room = this - billed
 STOP_FACTOR = L.STOP_FACTOR
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_dagger_level_amend_v1.json"
-PREREG_SHA256 = ""
+PREREG_SHA256 = "76d6e08ac0c74910e04229c39b5bee16ff09d381ab770aa941a828a9b7ebcfc3"
 RECORDS_DIR = Path("/srv/research/dagger-records/EXP-0169/run/read/records/r0")  # where freeze reads round 0's records
 
 
