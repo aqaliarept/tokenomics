@@ -1722,3 +1722,64 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         (the events-first rule);
       - the variants B and C stay in the code as diagnostic values and are named so.
     - **The reserve** has 2.21 left after EXP-0165 and EXP-0167; EXP-0166's 2.1 from it stands.
+
+62. **59.1 read by the director: `family` stands as pre-stated, but "does not carry" and "the inputs" are not
+    shown; three causes stay open and one offline measurement with ruling 59's closed-loop check decides**
+    (2026-12-08).
+    - **Checked from the files** (`experiments/EXP-0164-rb-dagger/artifacts/offline/offline.json`, `run.exit`):
+      exit 0, `valid`, the s0 refit equal to the recorded first epoch, 5 of 5 replays exact, peak memory 12.6 GB.
+    - **What the table supports.** On every held-out loaded cell, whoever drives, the head as run, M1 and M2 are
+      2 to 24% below the cell's best constant (the line is 30%): not `driver`, not `split`. M1 / M2 bring asked /
+      labels to 0.96–1.16 on the teacher- and student-driven cells (1.7–2.6 on the base-driven cell, 96% zeros;
+      0.81–0.82 on V). Ask-or-not AUC 0.70–0.84 there.
+    - **What it does not support; RESULT part 6 and DIAGNOSTICS 65 are corrected:**
+      - *"what the head learns does not carry from the training worlds"*: the training row (0.57) is pooled over
+        families and drivers against one constant (label mean 0.39 pooled; 0.03 to 0.33 by held-out cell), so it
+        counts the variance between cells, which a held-out cell's own constant absorbs. No in-sample row by
+        cell exists. A readout of a few hundred weights on 687 k rows cannot overfit by that much;
+      - *"the inputs do not carry the teacher's ask"*: M1 and M2 are **linear readouts** (`fit_m1`, `fit_logit`:
+        w, b by L-BFGS) of **s2's frozen trunk**, a trunk fitted under the median-seeking loss from the
+        disturbed start (ruling 60). Shown: a linear readout of that trunk is flat. The observation (`v6`) is not
+        tested.
+    - **A query over the recorded events (the director; dataset `EXP-0164-regen`, T at 12, cycles ≥ 3, series =
+      episode × producer × input product):** on its own states the present teacher asks in 34% of a series'
+      cycles (median), the ask's lag-1 autocorrelation is **−0.13**, the size given an ask is median 6 / p90 26 /
+      p99 76 (`ws_loaded`); the base stack on its own states: 45%, **+0.19**, 8 / 13 / 14. `sparse_wide`: 33%,
+      −0.06, 2 / 4 / 6 against 27%, +0.06, 1 / 5 / 10. **The teacher buys in batches whose timing alternates.**
+      A per-decision fit can be bounded by that timing whatever the inputs hold. The query is committed as
+      `eval/events/analyses/ask_batches.sql` with a test (the implementer; the director's scratch script is the
+      specification).
+    - **Three causes, three different responses:** `trunk` (the frozen trunk and the linear readout: fit end to
+      end with M1), `timing` (the need is learnt, the cycle of the batch is not: judged in closed loop, the label
+      smoothed if it costs units), `plan` (the ask is not a function of what a producer sees: an observation
+      question for the user, or a decentralised labeller). And `gap` if the in-sample rows by cell track.
+    - **Ruling: measurement 59.2**, offline on the kept records (no regeneration), a module beside the pinned
+      `rb_dagger_offline.py`, pre-registered, every fitted model saved (59.1 kept none):
+      1. **in-sample rows by cell:** the training sample split by family × driver, each against its own cell's
+         constant, for the head as run, M1 and M2;
+      2. **window rows:** per series, non-overlapping windows of k = 1, 2, 4, 8 cycles, the loss ratio of the
+         window sums against the cell's constant, every arm and cell (series keys from the records; if they do
+         not hold them, the labels are written as the driver table `label_decision`, already listed, and the
+         rows become a query);
+      3. **arm E, the next run's student as it would be fitted:** `rb_student_v2.from_base` (the start checked
+         as an equality before any fit), the replenish loss M1's Poisson deviance on q / `max_replenish`
+         through the head's log form, the trunk free, the other heads' losses as run, on s2's training sample,
+         4 to 8 epochs by the held-out curve; rows 1 and 2 for it;
+      4. **then ruling 59's closed-loop check on the swap's three worlds, on the same worker** (not a reading;
+         events recorded): s2 with M1's head, s2 with M2's head (probability × size), arm E, the base stack and
+         the swap's arm (c); the present teacher's EXP-0164 rows beside them.
+    - **Pre-stated reading** (the loaded held-out cells under the base stack's and the teacher's driving, line
+      0.70, as 59.1's verdict): `gap` = linear M1 tracks in sample by cell and not held out; else `trunk` = arm
+      E tracks at k = 1 on both cells; else `timing` = arm E tracks at k = 4 on both; else `plan`.
+      **The closed loop decides the next fit's form:** arm E within 3% of the base stack's units on all three
+      worlds → the next DAgger pre-registration takes ruling 60's student with M1 end to end, whatever the
+      offline label. Not within 3%: under `timing` the director gets a label-smoothing proposal (the plan's mean
+      ask over the lead window) with the check that a teacher playing smoothed asks keeps its units on T-hard;
+      under `plan` the observation question goes to the user with these numbers; under `gap` or `trunk` it comes
+      back to the director with the fit's curves.
+    - **Caveat named:** the labels are the present teacher's under `spend_cutoff`; the labeller of the real run
+      is named by EXP-0166 under the new fund rule. Both are the same forecast planner in input buying.
+    - **Budget:** stage 2's unspent 6.55 moves into stage 3 now (stage 3 = 51.55, billed 35.36, room 16.19).
+      59.2's allowance is 4.0, sized from measured seconds (59.1's embedding 557 s, EXP-0164's fits 195 to
+      466 s), stop 1.5 × the estimate, the machine chosen by the measured memory; at least 12 stays for the one
+      DAgger run under the final fund signal.
