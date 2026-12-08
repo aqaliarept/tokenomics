@@ -1595,10 +1595,11 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       labels ask**: its median matches the teacher's but its response is nearly flat (the teacher's 0.13 / 0.29 /
       0.48 / 0.85 by bin against 0.13 / 0.14 / 0.17 / 0.23), and its loss is 9 to 15% under a constant's.
       Under-bought inputs starve assembly, orders arrive incomplete.
-    - **Cause, two parts:** (1) the teacher's asks are lumpy (92% of its ask decisions are zero; the base stack's own head
-      outputs zero on 46% of the same states, which is the head's output and not a count of `k5_rf5x`'s labels;
-      mean 4.1, median 1.0, p90 12) and come from a 5-cycle program over every producer's
-      work, which the student's inputs carry only in part; (2) **the Huber loss with δ 0.1 on the log scale is
+    - **Cause, two parts:** (1) the teacher's labels are zero-inflated and right-skewed on every driver measured (zero on 92% of
+      ask decisions on states the base stack drives, `calm-003`, where the base head asks 6.4 times what the
+      teacher would; zero on 43 to 46% on states the last student drives, where stocks run low; mean 4.1,
+      median 1.0, p90 12; not yet measured on states the teacher drives) and come from a 5-cycle program over
+      every producer's work, which the student's inputs carry only in part; (2) **the Huber loss with δ 0.1 on the log scale is
       close to an absolute loss, so the head settles on the conditional median of what it cannot predict,**
       which is near zero. **Ruling 52's C3 approved that loss; it was wrong for this target.** The log scale
       and the range to 64 × stand (no prediction at the edge).
@@ -1619,8 +1620,9 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         student's inputs and a lumpy student is possible (a threshold play of M2 is then tried in the same
         check); under 0.75 it is not, a decentralised student buys the mean, and what of a plan a producer
         could be shown is a question about observations for the user, noted and not built;
-      - the same label statistics (share of zero asks, mean, median, p90) for the stage-B teacher from one
-        teacher-driven T world-episode, since it is the labeller that matters next;
+      - the same label statistics (share of zero asks, mean, median, p90) for the stage-B teacher and for the
+        present teacher from one teacher-driven T world-episode each: the stage-B teacher is the labeller that
+        matters next, and no share has been measured on a teacher's own states;
       - **no further DAgger run with the present teacher:** it is level with the base stack, so a working head
         has nothing to close. Stage 3's remaining room (about 13) is kept for one DAgger run under the final
         fund signal with the labeller EXP-0166 names; if that is the present teacher, the superviser brings it
