@@ -47,8 +47,15 @@ typical (median) quantity, so it buys about 45% of what the teacher buys.
 
 - No divergence stop (stage 1's or the trunk's). s0's normaliser refit restarted 32 producer columns (product 19,
   input 5, global 3, slot 3, capacity 1, supplier 1) and 8 orderer columns by the capped-fold rule; the replenish head's
-  bias 0.125. Held-out clip shares above 5%: none, but s2's `product[10]` at 5.5%.
-- **The orderer's held-out loss rises from the first epoch in every fit**, while the gates' and the inputs' fall.
+  bias 0.125. Held-out clip shares above 5%: none, but s2's `product[10]` at 5.5%. (Where: each fit record
+  `fits/s<k>.json` holds `clip_heldout` (producer) and `clip_orderer_heldout` (orderer), each with `blocks` = every
+  column's share of held-out values strictly beyond the clip, and `above` = the columns over 5%; `above` is `[]` in s0
+  and s1 because no column passes 5%, not because the report is empty; `clip_train` is the same on the training
+  records, where s2's `product[10]` is at 6.7%.)
+- **The orderer's held-out loss rises from the first epoch in every fit**, while the gates' and the inputs' fall. In
+  play it costs little: the head swap below puts s2's orderer under the base producer at 0–9% below the base stack
+  ((b): −3.8%, −0.1%, −8.7%), against 32–58% for s2's replenish head. A second, smaller loss, not the cause of
+  `short`; why the orderer's held-out loss rises is not diagnosed.
 
 ## Why it is short (diagnosis after the run, not a reading; DIAGNOSTICS 65)
 
