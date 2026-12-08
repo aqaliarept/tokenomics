@@ -3153,6 +3153,12 @@ producer's own wanted asks were cut last cycle) both first students reach 0.998�
 gate worlds; the gate head ranks expansion states (AUC 0.92) but its probability on them averages 0.15 and reaches 0.5
 on 11% (a label on in 0.3–0.8% of rows). **Check for a rare learned toggle:** the toggle's placed count in play against
 the teacher's, its probability on held-out positives (mean, share at 0.5), and a play with that bit swapped in.
+**A rate decode is not enough when the head is flat on the student's own states (ruling 68's amendment):** the
+accumulator (fire at the predicted rate) lifts units 11–21% but fires 1–10 expansions an episode; on the students'
+states the labeller says "expand" on 28–65% of decisions while the head's probability is 0.002–0.011 either way (ranking
+was read on teacher-driven states only). **Check before choosing a decode:** the head's probability on the labeller's
+positives and negatives *on the student-driven states* (`label_decision` joined with `decision_intent`), not only on
+teacher-driven held-out records.
 
 **Outcome branches.**
 - **The student before any fit already far under the reference:** check what the fit starts from first (a head's

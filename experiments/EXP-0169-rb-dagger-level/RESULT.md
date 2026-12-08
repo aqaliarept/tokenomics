@@ -194,6 +194,65 @@ The sibling table `level_probe` (12,800 rows, keyed by `EXP-0169-level`'s episod
 Outputs are in `artifacts/probe/`. The play-side clip table was computed from the `level_probe` rows, because the run's
 offline reading was not handed the probe rows.
 
+## The amendment: the toggle decode (rebuild ruling 68)
+
+**Plain English.** The probe showed the students' expansion head ranks expansion states offline (AUC 0.92) but its
+probability almost never reaches 0.5, so the threshold never fires. The director's amendment to this experiment's
+pre-registration (`rb_prereg_dagger_level_amend_v1` 76d6e08a, amending v1 264a8d4d; the gate's line and worlds
+unchanged) tried firing the bit at the rate the head predicts instead.
+
+**The accumulator.** Per producer and bit, A starts at 0.5. Each decision adds the head's probability, and when A
+reaches 1 the bit fires and A drops by 1. Two of its properties are named: in the β-mixed rollouts it advances only on
+student-acted decisions, and a fire the domain gates off (an expansion already running) still uses its unit.
+
+**What was played.** Each kept first student played the gate's four worlds under three decodes, with nothing refitted:
+- `t50`: the threshold, as run;
+- `acc:exp`: the accumulator on the expansion bit only;
+- `acc:all`: the accumulator on all three bits.
+
+A pair needed 0.97 of the base stack on all four worlds. Every play recorded the student's pre-decode intent
+(`decision_intent`) and the labeller's labels on its states (`label_decision`).
+
+**Result: a valid stop at the gate (`gate_fails`); no pair passes.**
+
+| pair | calm-082 | calm-003 | calm-007 | calm-020 |
+|---|---|---|---|---|
+| A:t50 | 0.989 | 1.052 | 0.326 | 0.622 |
+| A:acc:exp | 0.987 | 1.059 | 0.518 | 0.850 |
+| A:acc:all | 0.949 | 1.023 | 0.559 | 0.744 |
+| B:t50 | 0.940 | 1.008 | 0.402 | 0.657 |
+| B:acc:exp | 0.965 | 1.002 | 0.558 | 0.672 |
+| B:acc:all | 0.955 | 0.987 | 0.555 | 0.605 |
+
+- The `t50` plays equal the recorded gate rows (validity), and nothing died.
+- The accumulator adds 11–21% to the units but fires only 1–10 expansions an episode, against 48–68 when the
+  labeller's bit was swapped in (the probe).
+
+**Why.** On the students' own states the labeller says "expand" on 28–65% of decisions (about two-thirds on calm-007
+and calm-020). The expansion head's probability there is 0.002–0.011 whether or not the labeller wants an expansion:
+
+| world | mean p where the labeller says expand | mean p where it doesn't |
+|---|---|---|
+| calm-007, s0A | 0.0042 | 0.0056 |
+| calm-020, s0A | 0.0102 | 0.0031 |
+
+The head does not see the need on the states the student itself makes cramped. The AUC of 0.92 was read on teacher-driven
+T states. A rate decode cannot repair a probability that does not move with the need.
+
+**Next:** ruling 68's "none passes" branch. Refitting the expansion head with own-state features at zero weight (the
+signed margin of its wanted asks against its headroom, the fill after its asks, "cut last cycle") is the director's
+decision.
+
+**Run.**
+- `train/rb_dagger_level_amend.py` at abcb0e6c on ccx23 179607212.
+- Size: estimate 5.04, guard 7.55, room 8.383 after its ledger worker (0.297).
+- Gate 279 s, rc 3; recompute MATCH.
+- Worker life **0.592** → stage 3.
+
+**Events.** Dataset **`EXP-0169-amend`** (24 episodes, with the driver tables `label_decision` and `decision_intent`)
+at `/srv/research/event-data/EXP-0169-rb-dagger-level/amend/events/dataset`; verify MATCH. Manifest:
+`artifacts/amend/events/manifest.json` (sha256 689ad257…). Outputs in `artifacts/amend/`.
+
 ## Run
 
 - Pre-registration `rb_prereg_dagger_level_v1` **264a8d4d** (frozen at b5ca5c93, the label = ceil(L − 1e-7), ruling 66
@@ -228,4 +287,6 @@ and base stack on V, the gate plays). `artifacts/run/`: `job.exit`, `stamps`, `h
   expansion bit learned a label that is on 0.4–2.7% of the time.
 - **The level probe confirms it:** with only the expansion bit replaced, by the labeller's or by a reactive "cut last
   cycle" rule, both forms reach 0.998–1.089 of the base stack on all four gate worlds.
-- **Next:** the director's (rulings 66–67).
+- **A rate decode of the expansion bit does not pass the gate** (ruling 68's amendment): on the students' own states
+  the head's probability does not move with the labeller's "expand", so the accumulator fires 1–10 times an episode.
+- **Next:** the director's (ruling 68's "none passes" branch: the expansion head with own-state features).
