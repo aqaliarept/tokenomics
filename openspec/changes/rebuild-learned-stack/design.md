@@ -2191,3 +2191,51 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       - **size:** rounds 1 and 2, two fits, the gate's four plays and the V read from measured seconds; the
         guard inside stage 3's 7.79, and up to 2.0 of the reserve (3.61 left) may cover it. No third round in
         this run.
+
+70. **EXP-0169 read: the third student is ahead of R in both cells on V at 12 and within 1.1% of its teacher;
+    no third round; the next read is the transfer to 42** (2026-12-08).
+    - **Read by the director from the rows** (`/srv/research/dagger-records/EXP-0169/amend2/`: exit 0,
+      recompute MATCH, `valid`, no death in any play; 3.281 vCPU-h, stage 3 billed 47.039, room 4.51;
+      references: the base stack's and the labeller's phase-0 plays, R = the best member per world-episode of
+      EXP-0166's rows; every stack under the world rules of new world sets):
+      - **the gate behind the second student:** 23,763 units against the first student's 18,275; 1.048 / 1.078
+        / 0.995 / 1.005 of the base stack on the four gate worlds, 15 to 36 expansions an episode;
+      - **the third student `s2` against R:** calm **+561 units (SE 125, 16 of 16 worlds, ratio 1.075)**,
+        shocked panel **+1,471 (SE 338, 4 of 4, ratio 1.107)**: ahead by more than 4 SE in both cells;
+      - **against the labeller:** 0.989 of its units (calm −94, SE 16; shocked −161, SE 41; behind in every
+        world by about 1%); pooled closure of the labeller's lead over the base stack 0.958 (the second
+        student 0.628);
+      - **against the base stack:** +1,483 (SE 525, 16 of 16) calm and +4,510 (SE 1,635, 4 of 4) shocked,
+        ratios 1.225 and 1.420, ahead on 28 of 28 world-episodes; 2.8 SE in both cells because the gain grows
+        with the world, so the pre-registered label is `parity` and ruling 54's closure is undefined (the
+        labeller's own lead over the base stack is 2.97 SE);
+      - **the guards, `s2` / R's member / the labeller:** orders delivered in full 0.952 / 0.891 / 0.969 calm
+        and 0.938 / 0.826 / 0.959 shocked; the worst-served consumer's fill 0.943 / 0.853 / 0.960 and 0.918 /
+        0.763 / 0.940; working capacity at the end 1.84 × R's (never under it, the least 1.29 ×) and 1.04 to
+        1.08 × the labeller's; held stock 458 / 963 / 395 units a cycle calm and 849 / 1,818 / 743 shocked
+        (half of R's: no hoarding).
+    - **What this says.** A stack whose producer and orderer are learnt (default accept) delivers 7.5% and
+      10.7% more units than the best hand-written member in hindsight on validation worlds at 12 producers,
+      with every guard better than R's. Each round closed more of the labeller's lead (0.63, then 0.96): the
+      labels on the student's own states were what the first student lacked. Limits named: 12 producers
+      only; 20 worlds; three of the 16 calm worlds were used by the gate (without them +1,659 against the base
+      stack, 13 of 13); not a gate report (gate v3 predates these world rules); the accept turn is the
+      default rule.
+    - **Rulings:**
+      - **no third round now:** the student is 1.1% short of its labeller, and the rule that would call the
+        round is undefined; the room goes to the transfer read. `s2` with `acc:exp` is the rebuild's
+        candidate stack until a later student replaces it;
+      - **the transfer read at 42** (ruling 25: training at 12 only): `s2` and the base stack on the nine
+        42-producer world-episodes of EXP-0166 (V calm 4 worlds, V shocked 2, the panel world's 3 episodes),
+        under the same world rules with `accept_slots` 1,024 / 128 / 96, against the recorded rows of R, the
+        present teacher and `invest:utilg`. Pre-stated: **`transfers`** when no play dies and `s2` is not
+        behind R by the 3 SE floor in the V calm cell; the shocked cells have one or two worlds and are
+        reported. Reported beside it: ratios to R, to the labeller and to the base stack, the guards above,
+        bids past the slots, and the columns beyond the clip at 42 against 12 (the students have never seen
+        42). Events recorded if the size step keeps them inside the guard, named either way. Allowance 2.5
+        from stage 3's 4.51;
+      - **then the gate path:** the director writes the one gate revision (the uncapped reference members and
+        `headroom`, the working-capacity guard, the accept slots and producer turns in a candidate's report,
+        the fund signal). One question in it is the user's: the stage-B teacher is now the strongest known
+        policy and by the standing rule belongs in the next roster, which would set the hindsight baseline at
+        the candidate's own teacher; it is put to him with these numbers and the 42 read.
