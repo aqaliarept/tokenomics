@@ -1,7 +1,9 @@
-# ADR-0076: The fund's share signal of new world sets is receipts (`spend_receipts`)
+# ADR-0076: The fund's share signal of new world sets follows receipts (form open)
 
-**Status:** accepted by the user on 2026-12-08 ("Принять выручку"; rebuild-learned-stack ruling 57). Amends ADR-0068
-point 1 for the share signal only.
+**Status:** draft. The user adopted receipts on 2026-12-08 ("Принять выручку"; rebuild-learned-stack ruling 57), then
+proposed a refinement the same day (ruling 58): a producer's share shrinks with the part of its past budget it did not
+use. **Which form is the signal is open** until both readings of the refinement are read on T beside plain receipts
+(EXP-0167); V is played once, under the final form (EXP-0166, held). Amends ADR-0068 point 1 for the share signal only.
 
 ## Context
 
@@ -31,8 +33,12 @@ present teacher and the stage-B teacher in every cell (all of T, T-hard, each fa
 
 ## Decision
 
-1. **The fund's share signal of new world sets is receipts:** `fund_mechanism = spend_receipts`. ADR-0066's
-   definition is unchanged (floor 0.10, average 0.5; `domain/budget_first.py`), nothing is tuned.
+1. **The fund's share signal of new world sets follows receipts:** `fund_mechanism = spend_receipts`, ADR-0066's
+   definition (floor 0.10, average 0.5; `domain/budget_first.py`), nothing tuned; **or one of its two use-factor
+   forms** (ruling 58, `domain/budget_used.py`, diagnostic until chosen): r_i is multiplied by a use factor u_i, the
+   average (factor 0.5, from 1, unchanged where the budget is 0) of the part of its budget the producer used in a
+   cycle: `asked` = 1 with any ask, else 0; `need` = min(1, its asks' summed funding targets / its budget). With u = 1
+   both are plain receipts. **Open: plain, `asked` or `need`**, the user's choice on EXP-0167's rows.
 2. **ADR-0068 stands otherwise:** budgets set at the start of the cycle and spent whole over the producer's asks; a
    budget prices a producer's orders and a configured cost never caps a quantity; the hand-written planners are handed
    the whole fund.
@@ -41,7 +47,7 @@ present teacher and the stage-B teacher in every cell (all of T, T-hard, each fa
    signals are never compared without naming the signal.
 4. **The rebuild's worlds T and V play under `spend_receipts` from ruling 57 on**, through new pre-registrations; no
    pinned driver with data is edited.
-5. **A tripwire (the user's condition):** the first play under the rule is the teachers' read on V at 12 and 42
+5. **A tripwire (the user's condition):** the first play under the chosen form is the teachers' read on V at 12 and 42
    producers (EXP-0166). If R or the present teacher `loses` units in a 12-producer cell (below −3 SE against their
    recorded `spend_cutoff` rows), or a death appears under receipts where the cut-off play survived, the decision goes
    back to the user before anything else is built on the rule.

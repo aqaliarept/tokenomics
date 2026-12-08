@@ -94,7 +94,7 @@ and when, and in the chain's coordination (rebuild ruling 41).
 | Split | half to the fund, half to the consumers in equal shares | domain | domain/system.py:711-717 |
 | No accumulation | a principle, see section 0: the fund is reset every cycle; a producer keeps nothing of what it is paid | domain | domain/system.py:712; domain/order.py:129-136 |
 | Input cost | `replenish_cost_per_unit` 2 to 6 tokens, a constant per producer | generator | eval/families.py:417 |
-| Fund share signal | new world sets (from the rebuild's T and V on): `spend_receipts`, each producer's budget by averaged receipts with a 0.10 equal floor (ADR-0076, 2026-12-08); `spend_cutoff` (ADR-0068) and today's split stay on the world sets, registries and gate worlds that set them | world setting `fund_mechanism` | domain/budget_first.py |
+| Fund share signal | new world sets (from the rebuild's T and V on): `spend_receipts`, each producer's budget by averaged receipts with a 0.10 equal floor (ADR-0076, 2026-12-08; whether the receipts are weighted by a use factor is open until EXP-0167, ruling 58); `spend_cutoff` (ADR-0068) and today's split stay on the world sets, registries and gate worlds that set them | world setting `fund_mechanism` | domain/budget_first.py |
 
 ## 6. Time
 
