@@ -103,6 +103,8 @@
   DAgger run under the final fund signal.
   Booked against it: the ledger worker at 58f142af (59.2's code and the batch query, 77 files; ccx23 179567626):
   **0.857** → stage 3 (billed **36.216**, room 15.33).
+  The ledger worker at 6784adc2 (59.2's freeze, 8 files; ccx23 179572463): **0.246** → stage 3 (billed **36.462**, room
+  15.09).
 - **The reserve (10.127; rulings 54, 56):** 2.7 held for DAgger's round 3 (EXP-0164) if its rule fires. **EXP-0165** (ruling
   56, the fund signal read; ccx23 179485052 at ae4a6068, allowance 7.4, estimate 4.42, GUARD 7, the 42 part cut by the
   pinned order): run rc 0 in 1,497 s, recompute MATCH; worker life **1.917** → the reserve (billed **1.917**). **EXP-0167** (ruling 58 as amended, the use-factor read; ccx23 179530777 at f0c91cb4, allowance 6, estimate 3.93,
@@ -115,6 +117,8 @@
   b768e259 (EXP-0166's freeze, 166 files; ccx23 179548836; `test_rb_receipts_v_read` failed there on two tests still
   filtering on plain receipts after the freeze under `asked`, fixed and played on the VM): **1.140** → stage 4 (billed
   **1.140**). EXP-0166's guard = min(1.5 × its estimate 4.04 = 6.06, 9 − 1.140) = **6.06**, the watchdog 5.86.
+  **EXP-0166 ran** (ccx23 179564985 at 7aade860, estimate 4.038, stop 5,234 s): run rc 0 in 1,631 s, recompute MATCH,
+  reading valid, tripwire empty, labeller `stage_b`; worker life **2.046** → stage 4 (billed **3.186** of the 9).
 - **Ruling 38's accept-head check** → **stage 1**: its main part's stop fits 40 − billed (ruling 38; the director confirmed
   40, 2026-12-07), the 42 mode 39.5 − billed at its start; if `size42` misses its room by a little, the superviser may
   raise stage 1's share by up to 3 from stage 3 (the director, 2026-12-07): the worker waits up to 30 minutes for the
