@@ -27,7 +27,11 @@ S=$(python3 -c "import json; print(int(json.load(open('$O/sizes.json'))['stop_s'
 stamp "RUN_START stop_s=$S"
 timeout --kill-after=60 $S "${P[@]}" --mode run --workers $N --records-dir /root/rbam/inputs/records --source-commit $C > $RDIR/run.log 2>&1
 rc=$?; stamp "RUN_END rc=$rc"
-case $rc in 0) ;; 3) "${P[@]}" --mode recompute > $RDIR/recompute.log 2>&1; fin 3 gate_stop;; 124|137) fin 8 run_stop;; 2) fin 2 invalid;; *) fin 8 run;; esac
+# rc 3: a pre-registered stop (the decode gate, or an s1 / s2 divergence): its name from reading.json; rc 2: a refusal
+# (a pin, digest or input mismatch: run.exit carries the error) or an invalid run
+STOPNAME=$(python3 -c "import json; print('stopped:' + str(json.load(open('$O/reading.json')).get('stop')))" 2>/dev/null || echo stopped)
+REFUSED=$(python3 -c "import json; print('refused' if json.load(open('$O/run.exit')).get('error') else 'invalid')" 2>/dev/null || echo invalid)
+case $rc in 0) ;; 3) "${P[@]}" --mode recompute > $RDIR/recompute.log 2>&1; fin 3 "$STOPNAME";; 124|137) fin 8 run_stop;; 2) fin 2 $REFUSED;; *) fin 8 run;; esac
 "${P[@]}" --mode recompute > $RDIR/recompute.log 2>&1 || fin 10 recompute_mismatch
 stamp RECOMPUTE_END
 fin 0 done
