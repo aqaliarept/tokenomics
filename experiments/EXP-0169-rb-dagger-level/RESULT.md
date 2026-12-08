@@ -84,13 +84,39 @@ The students' intermediate tier asks almost every cycle, in orders of 3 to 4 uni
 Over the episode it buys 29 to 57% of the labeller's raw inputs. On calm-007 the asks fall quarter by quarter. What is
 asked is delivered, so supply is not the limit: the asks are.
 
-**Not yet diagnosed.** The record does not yet separate two causes:
-- the head under-predicts L on V's states (a gap from T to V), or
-- it predicts L correctly on states that its own low buying has already thinned (a closed-loop spiral, where low
-  consumption gives a low planned L).
+**Diagnosis from the record (option 2 of the superviser's two; `eval/events/analyses/level_from_asks.sql`): the
+inventory limit binds, because the students never expand it.** The env fits a producer's input asks jointly into its
+inventory headroom (the limit less what it holds and has on the way, ADR-0025). The query reads, per producer, input and
+cycle, the recorded ask, the position and the headroom, and marks a producer-cycle `bound` when its asks filled the
+headroom. Where not bound, the recorded ask is the policy's own; then ask + position is a level-buying stack's level,
+exact against the labeller's recorded L on 13,748 of 13,748 decisions.
 
-The labels on the gate plays (`label_decision`, the labeller's L on the states the student drove) set against the
-student's asks plus position would discriminate between them. The record holds the asks, not the student's L̂.
+| world | stack | inventory limit a producer, cycle 10 / 50 / 100 | expansions an episode | `bound` share, intermediate / final tier, cycles 11–100 |
+|---|---|---|---|---|
+| calm-007 | labeller | 57 / 106 / 118 | 63 | 0.26 / 0.05 |
+| calm-007 | s0A | 20 / 20 / 20 | 0 | 1.00 / 1.00 |
+| calm-007 | s0B | 21 / 21 / 21 | 1 | 0.80 / 1.00 |
+| calm-020 | labeller | 51 / 90 / 100 | 49 | 0.30 / 0.01 |
+| calm-020 | s0A | 18 / 18 / 18 | 0 | 0.99 / 1.00 |
+| calm-020 | s0B | 18 / 18 / 18 | 0 | 0.77 / 1.00 |
+| calm-003 (control) | labeller | 35 / 52 / 55 | 22 | 0.21 / 0.01 |
+| calm-003 (control) | s0A | 21 / 21 / 21 | 0 | 0.38 / 0.30 |
+| calm-082 (control) | labeller | 39 / 59 / 67 | 28 | 0.40 / 0.01 |
+| calm-082 (control) | s0A | 22 / 22 / 22 | 0 | 0.54 / 0.47 |
+
+The base stack expands about 770 times an episode (limit about 1,230 at the end). The bound share is the share of producer-cycles 11 to 100
+whose asks filled the headroom. On the failing worlds the students' asks are cut to a headroom of 7 to 12 units on 77 to
+100% of producer-cycles from cycle 11, so the level head's answer hardly reaches the market there. The expansion bit the students
+were fitted on is rare in the labels: the labeller wants it on 2.7% of loaded-world producer-cycles (0.4% on
+`sparse_wide`, 0.7% on base-driven states), and the fitted gate never fires. On identical states (cycle 1, the
+same producer and input, both unbound with a positive ask; 1 to 7 series a cell) the students' level is 0.76 to 1.32 of
+the labeller's at the intermediate tier and 0.50 to 0.95 at the final tier, in the controls as on the failing worlds
+(calm-007, the worst, 0.88 to 1.03): the head does not start low on V's states; the closed-loop loss on calm-007 and
+calm-020 runs through the fixed limit. A play that swaps the labeller's expansion bit
+into the student would confirm it (DIAGNOSTICS 65 check (a)); it needs a go.
+
+**Record gap.** The gate plays wrote no `label_decision` (only round 0's rollouts did), so the labeller's L on the
+students' own states is not in the record; the next DAgger driver records it on every student-driven play.
 
 ## Run
 
@@ -121,5 +147,7 @@ and base stack on V, the gate plays). `artifacts/run/`: `job.exit`, `stamps`, `h
   0.66 of the base stack on calm-007 and calm-020, holding about a quarter of the stock and buying a third to a half of
   the raw inputs in small orders. This is the same shape as EXP-0168's check 1 and 59.2, now with a label that carries
   the edge.
-- **Next:** the director's (ruling 66). The discriminating query (the labeller's L against the student's ask + position
-  on the gate plays) is ready to write from the record, with no play.
+- **The closed-loop loss runs through the inventory limit:** the students never expand it (0–1 expansions against the
+  labeller's 22–63), and on calm-007 / calm-020 their asks are cut to the headroom on nearly every cycle. The fitted
+  expansion bit learned a label that is on 0.4–2.7% of the time.
+- **Next:** the director's (ruling 66).
