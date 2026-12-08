@@ -10,8 +10,11 @@ the noise, with no guard worse? **No, it is clearly worse:** the final student d
 stack on V's calm worlds (SE 561) and fewer orders in full, ends with less working capacity, and serves its worst-off
 consumer less well; every round's student is short. A second finding: on V at 12 the present teacher is only +1,298
 units above the base stack (SE 518, level by 3 SE), so the closure measure (how much of the teacher–base gap a student
-closes) is undefined in every round and the pinned rule for a third round could not fire. Why the students lose is not
-yet diagnosed.
+closes) is undefined in every round and the pinned rule for a third round could not fire. **Why the students lose
+(diagnosed after the run, below; DIAGNOSTICS 65):** the loss sits in the student's input-buying quantities (the
+replenish head). Its inputs do not tell it how much the teacher would buy, so its answer barely moves with the
+teacher's; and its loss, nearly an absolute error on a label that is mostly zero with a long tail, settles on the
+typical (median) quantity, so it buys about 45% of what the teacher buys.
 
 - **Run:** ccx23 179482370 at 31c8eda5 (pre-registration `rb_prereg_dagger_v1` `eba4e311…`; the labeller `present`
   by EXP-0163's rule), timing on three world-episodes per class (rollouts 19.2 s student-driven, 14.3 s teacher-driven;
@@ -47,10 +50,72 @@ yet diagnosed.
   bias 0.125. Held-out clip shares above 5%: none, but s2's `product[10]` at 5.5%.
 - **The orderer's held-out loss rises from the first epoch in every fit**, while the gates' and the inputs' fall.
 
+## Why it is short (diagnosis after the run, not a reading; DIAGNOSTICS 65)
+
+Local single-episode plays on the first three V calm world-episodes at 12 (horizon 100, default accept and fund turns);
+scripts and output in `artifacts/diagnosis/` (`head_swap.py`, `ask_probe.py`, `ask_probe2.py`,
+`ask_probe2_s2_driven.txt`).
+
+**1. Which head carries the loss: swap one part of s2 for the base stack's at a time.** Units delivered (full-order
+share in brackets):
+
+| world | base | s2 | (a) s2 producer + base orderer | (b) base producer + s2 orderer | (c) s2 gates and orderer, base replenish quantities |
+|---|---|---|---|---|---|
+| calm-003 | 3,628 (.864) | 1,812 (.376) | 2,452 (.553) | 3,490 (.808) | 3,551 (.832) |
+| calm-007 | 8,810 (.822) | 5,510 (.432) | 6,444 (.565) | 8,802 (.778) | 8,931 (.798) |
+| calm-020 | 6,249 (.838) | 2,611 (.258) | 3,447 (.409) | 5,708 (.673) | 6,339 (.814) |
+
+With only the replenish quantities put back (c), s2 is level with the base stack on all three worlds; s2's orderer
+alone (b) costs 0–9%. **The loss is the replenish head** (how many input units a producer asks to buy).
+
+**2. How much it asks, against the teacher on the same states** (every producer × input per cycle; the teacher's
+answer computed beside the played policy, not played; units of input):
+
+| states driven by | world | base head | s2 | teacher | s2 / teacher total | zero share: s2 / teacher | p90: s2 / teacher |
+|---|---|---|---|---|---|---|---|
+| base stack | calm-003 | 11,072 | 936 | 1,733 | 0.54 | — / 0.92 | — |
+| s2 | calm-003 | 23,065 | 5,674 | 13,039 | **0.44** | 0.26 / 0.46 | 4.3 / 12 |
+| s2 | calm-007 | 27,040 | 13,521 | 30,319 | **0.45** | 0.13 / 0.43 | 10.4 / 27 |
+
+On its own states s2 asks less than half of what the teacher would. The base head asks more (1.77 × and 0.89 ×), which
+is why the base stack is not short.
+
+**3. The head's response to the teacher's label** (u = log1p(ask / max replenish), the fitted target; s2-driven
+states; the teacher's positive asks cut into quartiles):
+
+| world | teacher's mean u per quartile | s2's mean u in the same states | corr(s2 u, teacher u) |
+|---|---|---|---|
+| calm-003 | 0.13 / 0.29 / 0.48 / 0.85 | 0.13 / 0.14 / 0.17 / 0.23 | 0.47 |
+| calm-007 | 0.23 / 0.55 / 0.88 / 1.47 | 0.26 / 0.29 / 0.36 / 0.48 | 0.41 |
+
+The curve is nearly flat: s2 is right on the lowest quartile and gives about a quarter to a third of the teacher's u on
+the highest. Its median matches the teacher's (u 0.086 vs 0.074 on calm-003, 0.205 vs 0.201 on calm-007) while its mean
+is about half (0.123 vs 0.231; 0.281 vs 0.437).
+
+**4. The head's loss against a constant on the same states:**
+
+| world | Huber δ 0.1: s2 / constant median / constant mean | MSE: s2 / constant mean |
+|---|---|---|
+| calm-003 | 0.0152 / 0.0179 / 0.0196 | 0.084 / 0.092 |
+| calm-007 | 0.0325 / 0.0371 / 0.0394 | 0.262 / 0.285 |
+
+s2 is only 12–15% below the best constant under its own loss (8–9% under MSE): its inputs explain little of the
+teacher's quantity.
+
+**The cause, two parts.** (i) **The inputs do not carry the teacher's ask** (flat response, corr 0.41–0.47, loss
+barely below a constant). (ii) **The loss settles on the median:** Huber with δ 0.1 on u is an absolute error for
+nearly every residual (the teacher's u reaches 2.45), and an absolute error is minimised by the conditional median;
+with inputs that separate states poorly, that is close to the label's overall median, and on a label that is zero in
+43–46% of states with a long right tail the median lies far below the mean, so the total asked comes to ~45% of the
+teacher's. Too few inputs bought → fewer orders filled in full and less working capacity (the guards). Why the base
+head asks more is not part of this diagnosis (it imitates the hand-written planner's asks, not the teacher's).
+
 ## Conclusions
 
 - **Stage 3b as run does not improve on the base stack; its students are worse** at 12 in both cells, with the
-  full-order share, working capacity and worst fill down. The cause is not yet diagnosed (root cause before any next
-  step; the discriminating check is a head swap on one V world: s2's producer with the base orderer and the reverse).
+  full-order share, working capacity and worst fill down. **Cause (DIAGNOSTICS 65): the replenish head.** Its inputs
+  do not carry the teacher's ask, and its near-absolute loss on a zero-inflated, right-skewed label settles on the
+  median, so it asks ~45% of the teacher's input units; swapping in the base stack's replenish quantities alone brings
+  s2 level with the base stack. No fix or new arm is built here; the response is the director's.
 - **The present teacher is level with the base stack on V at 12** (+1,298, SE 518): DAgger with this teacher had no
   significant gap to close on V.

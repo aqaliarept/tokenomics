@@ -3042,3 +3042,38 @@ the same world-episode.
   unchanged (18,120 / 18,087 against 18,112 / 18,034), and the fund left unspent rises with the present teacher (22 to
   24% against 11 to 13%: the raw tier holds budget it does not spend). The choice of fund rule is the user's (a world
   rule); a fix is read on the training worlds first (rebuild ruling 22(b)).
+
+## 65. An imitated quantity head that answers with the median: inputs that do not carry the label, and a near-absolute loss on a zero-inflated label
+
+**Problem in plain English.** A learned head that imitates a quantity (here the producer's input-buying ask, the
+replenish head) can fit "well" by its own loss and still ask far too little. Two parts, both seen: (1) **the inputs do
+not carry the label**: the head's answer barely moves with the teacher's quantity, so its loss is barely below a
+constant's; (2) **the loss settles on the median**: a Huber loss whose δ is small against the label's range is an
+absolute error for nearly every residual, and an absolute error is minimised by the conditional median; when the inputs
+separate states poorly, that is close to the label's overall median, and on a label that is zero in many states with a
+long right tail the median sits far below the mean, so the head's total falls far below the teacher's. Seen
+2026-12-08 (EXP-0164, DAgger stage 3b, the present teacher's labels, Huber δ 0.1 on u = log1p(ask / max replenish)):
+the final student delivered 2,183 fewer units than the base stack on V calm at 12; on its own states it asked 0.44–0.45
+of the teacher's input units; its response by quartile of the teacher's u was 0.13 / 0.14 / 0.17 / 0.23 against
+0.13 / 0.29 / 0.48 / 0.85 (calm-003), corr 0.41–0.47; its median matched the teacher's, its mean was half; Huber 12–15%
+below the best constant (MSE 8–9%). Swapping only the base stack's replenish quantities into the student made it level
+with the base stack on all three worlds checked; its orderer alone cost 0–9%.
+
+**Check.** (a) Which head: on a few world-episodes, put back one head of the reference stack at a time (quantities
+only, gates only, orderer only) and compare units. (b) For the losing head, on the states the student itself reaches,
+compute the teacher's label beside it: the **binned response** (the student's mean prediction per quantile of the
+teacher's label, in the fitted space), the correlation, the totals, median and mean against the teacher's; and the
+**loss against a constant** (the student's loss and MSE against the best constant's: the label's median for an
+absolute loss, its mean for MSE). Scripts: `experiments/EXP-0164-rb-dagger/artifacts/diagnosis/` (`head_swap.py`,
+`ask_probe2.py`).
+
+**Outcome branches.**
+- **Flat binned response and loss barely below a constant:** the **inputs** do not carry what the teacher's quantity
+  depends on (part 1); an input that carries it is needed before any loss change can help.
+- **The response tracks the label (corr high, loss well below a constant) but the totals are short, median matched and
+  mean low:** the **loss** (part 2): an absolute-type loss on a skewed label returns the median; a loss whose minimiser
+  is the mean (or a δ large against the label's range) is the answer.
+- **Both** (EXP-0164): the inputs first, then the loss; or the **label form**: a target whose median is the quantity
+  wanted (e.g. zero or not, then a quantity given positive), so that the loss's minimiser and the needed total agree.
+- **The response is right and the totals match, yet the stack loses:** not this entry; look at the other heads (check
+  (a)) or at the states the student reaches.
