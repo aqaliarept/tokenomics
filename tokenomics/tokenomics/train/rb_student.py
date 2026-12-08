@@ -343,7 +343,10 @@ def policies(sp: RbStudentProducer, so: RbStudentOrderer, edge: EdgeCount | None
 
 # --- the student's batched forward and losses (DAgger's fit; ruling 54) ---
 
-HUBER_DELTA = 0.1  # C3: the replenish head's Huber loss on u, the same delta as stage 1's fraction loss (ruling 54)
+# C3: the replenish head's Huber loss on u. Kept at stage 1's 0.1 (not scaled by log1p(64) to 0.42): below one
+# `max_replenish` u = log1p(f) ~ f, so 0.1 on u is stage 1's 0.1 on the fraction exactly where its labels lay; above it
+# the loss stays near-L1, so the heavy tail of large asks (u up to 4.17) does not dominate the fit (ruling 54)
+HUBER_DELTA = 0.1
 
 
 def student_trunk_batch(net: RbStudentProducer, fs: Sequence[dict[str, Any]]) -> Any:

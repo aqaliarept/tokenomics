@@ -625,19 +625,39 @@ def round_reading(stud: Mapping[str, Mapping[str, Any]], base: Mapping[str, Mapp
             if ks:
                 cells[f"{size}/{cell}"] = paired(stud, base, ks)
     edge = {"n": sum(r["edge"]["n"] for r in stud.values()), "at_edge": sum(r["edge"]["at_edge"] for r in stud.values())}
+    # the teacher's rows must be the same world-episodes and draws as the monitor plays (validity)
+    digest = sorted(k for k in v12 if k in teacher and (teacher[k].get("demand_digest"), teacher[k].get("shock_digest"))
+                    != (base[k].get("demand_digest"), base[k].get("shock_digest")))
     return {"v12": paired(stud, base, v12), "closure": closure(stud, base, teacher, v12), "cells": cells,
-            "edge": edge, "deaths": sum(bool(r["dead"]) for r in stud.values())}
+            "edge": edge, "deaths": sum(bool(r["dead"]) for r in stud.values()),
+            "teacher_digest_differs": digest, "teacher_missing": sorted(k for k in v12 if k not in teacher)}
+
+
+DECIDING_CELLS = ("12/calm", "12/shocked")  # 3.2's two 12-producer cells: V calm and the shocked panel
 
 
 def final_reading(rounds: Mapping[str, Mapping[str, Any]], last: str, r3: Mapping[str, Any]) -> dict[str, Any]:
-    """D8.4 / ruling 54: `better` when the last round's student is above the base stack by 3 SE at 12 (V, paired per
-    world) with no guard worse; else `parity` / `short` as read; the closure, the 42 cells and every round reported."""
-    v = rounds[last]["v12"]
-    label = "better" if v["label"] == "better" and not v["any_guard_worse"] else (
-        "parity" if v["label"] in ("better", "parity") else v["label"])
-    return {"reading": label, "last_round": last, "v12": v, "closure": rounds[last]["closure"],
-            "guard_worse": [g for g, x in v["guards"].items() if x["worse"]], "round3": dict(r3),
-            "rounds": dict(rounds)}
+    """D8.4 ("above 3 SE at 12 with no guard worse"; it names no cell, so 3.2's two 12-producer cells decide, each read
+    as 3.2 reads it: paired per world, a panel world = the mean of its episodes): `better` when both cells are `better`
+    and no guard is worse in either; `short` when either is `short`; else `parity`; `undefined` when a cell is. The
+    closure (V at 12, pooled), the 42 cells and every round reported. `invalid` when the teacher's rows miss a V-12
+    world-episode or differ from the monitor plays in their demand or shock digest."""
+    cells = {c: rounds[last]["cells"].get(c) for c in DECIDING_CELLS}
+    labs = [c["label"] if c else "undefined" for c in cells.values()]
+    worse = sorted({f"{name}:{g}" for name, c in cells.items() if c for g, x in c["guards"].items() if x["worse"]})
+    if "undefined" in labs:
+        label = "undefined"
+    elif "short" in labs:
+        label = "short"
+    elif all(x == "better" for x in labs) and not worse:
+        label = "better"
+    else:
+        label = "parity"
+    invalid = [f"{k}: {v}" for k, r in rounds.items() for v in (r.get("teacher_digest_differs") or [])] + \
+        [f"{k}: teacher row missing {v}" for k, r in rounds.items() for v in (r.get("teacher_missing") or [])]
+    return {"reading": "invalid" if invalid else label, "invalid": invalid, "last_round": last,
+            "deciding": {c: cells[c] for c in DECIDING_CELLS}, "closure": rounds[last]["closure"],
+            "guard_worse": worse, "round3": dict(r3), "rounds": dict(rounds)}
 
 
 def size_plan(teacher: str, n_train: int, n_monitor: dict[int, int], workers: int, billed: float,
@@ -838,10 +858,15 @@ def document(root: Path = REPO) -> dict[str, Any]:
                             "its old head; beta 1: the teacher); both drivers' records are training data",
                        "betas": BETAS, "round3": ROUND3},
             "sample": SAMPLE, "heldout_every": HELDOUT_EVERY, "epochs": EPOCHS, "huber_delta": st.HUBER_DELTA,
+            "huber_delta_reason": "stage 1's 0.1: below one max_replenish u = log1p(f) ~ f, the same delta where stage "
+                                  "1's labels lay; near-L1 above it, so the heavy tail of large asks does not dominate",
+            "deciding_cells": list(DECIDING_CELLS),
             "fold_max_ratio": st.FOLD_MAX_RATIO, "head_init": "zero weights, bias = the mean round-0 label u",
             "normaliser": "fitted once on round 0's two drivers at equal weight (deterministic stride), frozen",
-            "reading": {"floor_se": FLOOR_SE, "deciding": "V at 12, paired per world against the base stack",
-                        "better": "d > 3 SE and no guard worse", "guards": list(GUARD_KEYS),
+            "reading": {"floor_se": FLOOR_SE, "deciding": "3.2's two 12-producer cells (V calm, the shocked panel), "
+                                                          "each paired per world against the base stack",
+                        "better": "both cells d > 3 SE and no guard worse; short if either is short; else parity",
+                        "guards": list(GUARD_KEYS),
                         "closure": "(student - base) / (teacher - base), pooled units on V at 12; undefined unless the "
                                    "teacher is ahead of the base stack by 3 SE"},
             "fit_s_per_decision_epoch": FIT_S_PER_DECISION_EPOCH, "record_s": RECORD_S, "monitor_s": MONITOR_S,

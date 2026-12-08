@@ -207,3 +207,22 @@ def test_a_dry_run_of_plan_c_and_its_recompute(tmp_path) -> None:  # type: ignor
         ["s0.pt", "s1.pt", "s2.pt"]
     assert not (out / "records").exists() and any((tmp_path / "recs").rglob("*.pkl.gz"))
     assert dg.main(["--mode", "recompute", "--out-dir", str(out)]) == 0
+
+
+def test_the_final_reading_needs_both_12_cells() -> None:
+    better = {"label": "better", "guards": {g: {"worse": False} for g in dg.GUARD_KEYS}}
+    par = {"label": "parity", "guards": {g: {"worse": False} for g in dg.GUARD_KEYS}}
+    short = {"label": "short", "guards": {g: {"worse": False} for g in dg.GUARD_KEYS}}
+
+    def r(c12, s12):  # type: ignore[no-untyped-def]
+        return {"s2": {"cells": {"12/calm": c12, "12/shocked": s12}, "closure": {}}}
+
+    assert dg.final_reading(r(better, better), "s2", {})["reading"] == "better"
+    assert dg.final_reading(r(better, par), "s2", {})["reading"] == "parity"
+    assert dg.final_reading(r(better, short), "s2", {})["reading"] == "short"
+    worse = dict(better, guards=dict(better["guards"], cap_end={"worse": True}))
+    d = dg.final_reading(r(better, worse), "s2", {})
+    assert d["reading"] == "parity" and d["guard_worse"] == ["12/shocked:cap_end"]
+    bad = r(better, better)
+    bad["s2"]["teacher_digest_differs"] = ["w|1"]
+    assert dg.final_reading(bad, "s2", {})["reading"] == "invalid"
