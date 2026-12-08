@@ -2239,3 +2239,6 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         the fund signal). One question in it is the user's: the stage-B teacher is now the strongest known
         policy and by the standing rule belongs in the next roster, which would set the hindsight baseline at
         the candidate's own teacher; it is put to him with these numbers and the 42 read.
+    - **Wording settled before EXP-0170's freeze (2026-12-08):** the deciding clause's "no play dies" counts
+      the candidate `s2`'s nine plays only. A death of the base stack at 42 is named in the reading and brought
+      to the director; it does not change the candidate's label.
