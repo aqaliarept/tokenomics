@@ -1,6 +1,7 @@
 """Driver tables (rebuild-learned-stack enrichments (b) and (d); the events-first rule): `label_decision` (the labeller's
 decision beside the driver's on every recorded state; required by the final DAgger run's pre-registration) and
-`plan_investment` (a planner's wanted fraction of each investment; for any read where a planner drives).
+`plan_investment` (a planner's wanted fraction of each investment; for any read where a planner drives) and
+`decision_intent` (a learned student's pre-decode intent on its decisions; schema version 2, rebuild ruling 68).
 
 Beside the pinned recording files (`schema.sql`, `store.py`, `record.py` are fingerprinted whole by pre-registrations
 with data): its own schema (`driver_schema.sql`), the same key columns and Parquet layout under the dataset, its own
@@ -19,7 +20,7 @@ from typing import Any
 from . import store
 
 SCHEMA_PATH = Path(__file__).parent / "driver_schema.sql"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # 2: + decision_intent (rebuild ruling 68); additive, version-1 datasets read as before
 
 
 def parse_schema() -> dict[str, list[tuple[str, str]]]:

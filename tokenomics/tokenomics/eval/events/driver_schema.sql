@@ -5,5 +5,10 @@
 --   a producer's 3 toggles and replenish quantities; an orderer's units per eligible producer per order), and who acted.
 -- plan_investment: when a planner drives, each investment it considered per producer-cycle: the wanted fraction of one
 --   unit its plan held and whether it placed the order.
+-- decision_intent (schema version 2, rebuild ruling 68): on every recorded decision a learned student made, its intent
+--   before decode (JSON: a producer's wanted asks before decode fits them into the inventory headroom, its level L-hat
+--   per input, the probability per toggle, the toggles fired and the toggle decode's state), so what the policy wanted
+--   is never inferred from what decode let through.
 CREATE TABLE label_decision (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, agent VARCHAR, role VARCHAR, driver_action VARCHAR, label_action VARCHAR, acted_by VARCHAR);
 CREATE TABLE plan_investment (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, producer VARCHAR, kind VARCHAR, wanted DOUBLE, placed BOOLEAN);
+CREATE TABLE decision_intent (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, agent VARCHAR, role VARCHAR, intent VARCHAR);
