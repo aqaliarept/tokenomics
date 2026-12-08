@@ -5,7 +5,7 @@
 # sizes.json's stop_s): regenerate rounds 0-2 and the V states, the checks (exit 4 stops: nothing is read), the
 # measurement; every rollout's events recorded (dataset EXP-0164-regen). The run directory (records and dataset
 # included) is pulled outside git. Last act: job.exit.
-TYPE=$1 CREATED=$2 BASE=$3
+TYPE=$1 CREATED=$2 BASE=$3 RESUME=${4:-}
 RDIR=/srv/research/tokenomics/runs/rbdo
 W=/srv/research/tokenomics
 C=__RUN_COMMIT__
@@ -27,6 +27,6 @@ rc=$?; stamp "SIZE_END rc=$rc"
 case $rc in 0) ;; 3) fin 3 size_no_run;; *) fin 7 size;; esac
 S=$(python3 -c "import json; print(int(json.load(open('$O/sizes.json'))['stop_s']))")
 stamp "RUN_START stop_s=$S"
-timeout --kill-after=60 $S "${P[@]}" --mode run --workers $N --source-commit $C > $RDIR/run.log 2>&1
+timeout --kill-after=60 $S "${P[@]}" --mode run --workers $N --source-commit $C ${RESUME:+--resume} > $RDIR/run.log 2>&1
 rc=$?; stamp "RUN_END rc=$rc"
 case $rc in 0) fin 0 done;; 4) fin 4 checks_failed;; 124|137) fin 8 run_stop;; *) fin 8 run;; esac

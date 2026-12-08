@@ -1,5 +1,5 @@
 #!/bin/bash
-# launch_dgoff.sh — RUN_TYPE=ccx23 STAGE3_BASE=<the reserve billed> GUARD=<backstop> bash launch_dgoff.sh: EXP-0164's offline measurement (rebuild ruling 59 as amended; records kept outside git) on one dedicated worker: the tree pinned at HEAD with
+# launch_dgoff.sh — RUN_TYPE=ccx23 STAGE3_BASE=<the reserve billed> GUARD=<backstop> [RESUME_DIR=<pulled off/>] bash launch_dgoff.sh: EXP-0164's offline measurement (rebuild ruling 59 as amended; records kept outside git) on one dedicated worker: the tree pinned at HEAD with
 # every LFS object this machine holds, the venv from the shared lock, job.sh detached; a guard deletes the server by ID
 # at GUARD vCPU-h, the watchdog pulls into /srv/research/dagger-records/EXP-0164/run (outside git) and deletes it on job.exit.
 # scripts/suite/prelaunch.sh must pass first (a clean tree, the ledger complete at HEAD). The token is read inside.
@@ -41,7 +41,10 @@ for i in $(seq 1 60); do IP=$(tailscale status | awk -v n=$NAME '$2==n && $0 !~ 
 bash scripts/setup_worker.sh $IP > setup.log 2>&1 || { echo "setup failed ($SP/setup.log)"; exit 9; }
 rm -rf "$SP/pin"
 ssh -n $SSHO root@$IP "mkdir -p /root/rbdo /srv/research/tokenomics/runs/rbdo" && scp -q $SSHO scripts/dgoff_job.sh root@$IP:/root/rbdo/
-ssh -n $SSHO root@$IP "setsid -f bash /root/rbdo/dgoff_job.sh $TYPE $(cat created) ${STAGE3_BASE:?} > /var/log/job.log 2>&1 < /dev/null"
+if [ -n "${RESUME_DIR:-}" ]; then  # a resume: the pulled run directory (records, dataset, rows) goes back first
+  timeout 1800 rsync -a -e "ssh $SSHO" "$RESUME_DIR/" root@$IP:/srv/research/tokenomics/runs/rbdo/off/ || { echo "resume copy failed"; exit 9; }
+fi
+ssh -n $SSHO root@$IP "setsid -f bash /root/rbdo/dgoff_job.sh $TYPE $(cat created) ${STAGE3_BASE:?} ${RESUME_DIR:+resume} > /var/log/job.log 2>&1 < /dev/null"
 setsid -f bash scripts/watchdog.sh "$ID" "$IP" /srv/research/tokenomics/runs/rbdo "$TARGET" job.exit "$(cat created)" $V $(echo "${GUARD:?} - 0.2" | bc) "$SP/watchdog.log" > /dev/null 2>&1 < /dev/null
 trap - EXIT
 sleep 3; echo "launched $NAME server $ID $TYPE $IP created $(date -u -d @$(cat created) +%T)"

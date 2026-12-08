@@ -1,5 +1,21 @@
 {
  "allowance_vcpu_h": 6.1,
+ "amendment": {
+  "builds_on": {
+   "dataset_manifest_sha256": "e937119221157869dbf959bce9bfbca180e4b3473742886dcdec719865d63242",
+   "records_manifest_sha256": "72f73944fc3ee6318c631894b5d65a5ddc34913d0d5ee3c8e72f4e6026b988d3",
+   "rollouts_jsonl_sha256": "5ea113b4b43393cbf25a900824046bc176d9699f3a61d5a56bd63867491e8317",
+   "where": "/srv/research/dagger-records/EXP-0164/run/off (335 rollouts, 670 records files, dataset EXP-0164-regen, verify MATCH)"
+  },
+  "changes": [
+   "check_counts_and_refit: round 0 -> new_student -> freed, then the aggregates (EXP-0164's _fit_round order), memory freed and gc between steps; nothing read, no line, threshold or selection changed",
+   "the checks phase writes its peak resident memory per step (offline.json checks.peak_rss_bytes)",
+   "--resume: the killed run's dataset verified against its manifest, the records against records_manifest.json, every rollout kept and none played again"
+  ],
+  "n": 1,
+  "of": "f1ad922e85eabdc94c200fe5a22703bffde07b5deb0374156efeccb2372a361a",
+  "reason": "the run of f1ad922e (ccx23 179536998) was killed with rc 137 in the checks phase, 143 s after its regeneration ended: check_counts_and_refit held s0's aggregate and every round-0 record at once (VM measurement: 18.3 KB per producer record, 7.7 KB per orderer record, the refit's temporaries 6.1 KB per record: about 17.9 GB against a ccx23's 16 GB)"
+ },
  "dataset": "EXP-0164-regen",
  "driver": "tokenomics.train.rb_dagger_offline",
  "exp0164_prereg": "eba4e3111590bba5a53ec001a6331739283e4afd9559cf1d926fb6811ac66a3b",
@@ -46,7 +62,7 @@
  ],
  "ruling": "rebuild ruling 59 as amended (the director, c730c02b; allowance from stage 3)",
  "setup_s": 145,
- "source_sha256": "4beb16000d3c6c8dd68d92c005790852ee5b04a4d4e2526b1a3c6049aa2e9225",
+ "source_sha256": "68323954409c3d84bbc0039fd588f71510ba5c73479ccea4825e31b82e086f98",
  "stop_factor": 1.5,
  "teacher": "present",
  "thin": 1000,

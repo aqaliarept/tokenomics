@@ -91,11 +91,17 @@
   stop 6,613 s): run rc 0 in 3,440 s, recompute MATCH, labeller `present`; worker life **4.065** → stage 3 (billed **26.909**). **EXP-0164** (DAgger 3b, ruling 54 plan C; ccx23 179482370 at 31c8eda5,
   measured estimate 8.933, stop 11,842 s, GUARD 17): rounds 0-2 rc 0 in 4,203 s, recompute MATCH, reading `short`, round 3
   not due (closure undefined); worker life **5.080** → stage 3 (billed **31.989**).
+  **59.1, the offline measurement** (rebuild ruling 59 as amended; ccx23 179536998 at 2b4e18e9, pre-registration
+  f1ad922e, allowance 6.1, GUARD 6): the regeneration complete (335 rollouts, records and the event dataset kept), then
+  killed (rc 137) in the checks phase on memory; worker life **2.090** → stage 3 (billed **34.079**). Amendment 1
+  (d1c57f5f) resumes it on the kept data.
 - **The reserve (10.127; rulings 54, 56):** 2.7 held for DAgger's round 3 (EXP-0164) if its rule fires. **EXP-0165** (ruling
   56, the fund signal read; ccx23 179485052 at ae4a6068, allowance 7.4, estimate 4.42, GUARD 7, the 42 part cut by the
   pinned order): run rc 0 in 1,497 s, recompute MATCH; worker life **1.917** → the reserve (billed **1.917**). **EXP-0167** (ruling 58 as amended, the use-factor read; ccx23 179530777 at f0c91cb4, allowance 6, estimate 3.93,
   guard 5.89, GUARD 6, per-job pricing): run rc 0 in 2,163 s, recompute MATCH; worker life **2.657** → the reserve (billed
   **4.574**).
+  Ledger workers for ruling 58's world value and the events-first modules (fcd9f1eb, 6b343944; ccx23): **1.071** and
+  **0.874** → the reserve (billed **6.519**).
 - **Ruling 38's accept-head check** → **stage 1**: its main part's stop fits 40 − billed (ruling 38; the director confirmed
   40, 2026-12-07), the 42 mode 39.5 − billed at its start; if `size42` misses its room by a little, the superviser may
   raise stage 1's share by up to 3 from stage 3 (the director, 2026-12-07): the worker waits up to 30 minutes for the

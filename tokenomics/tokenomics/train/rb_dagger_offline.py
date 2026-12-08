@@ -68,10 +68,26 @@ RECORD_S = 1.65  # recording's cost per rollout at horizon 100, measured locally
 SETUP_S = 145
 STOP_FACTOR = 1.5
 TYPES = {"ccx13": 2, "ccx23": 4, "ccx33": 8}
+AMENDMENT = {
+    "n": 1, "of": "f1ad922e85eabdc94c200fe5a22703bffde07b5deb0374156efeccb2372a361a",
+    "reason": "the run of f1ad922e (ccx23 179536998) was killed with rc 137 in the checks phase, 143 s after its "
+              "regeneration ended: check_counts_and_refit held s0's aggregate and every round-0 record at once (VM "
+              "measurement: 18.3 KB per producer record, 7.7 KB per orderer record, the refit's temporaries 6.1 KB per "
+              "record: about 17.9 GB against a ccx23's 16 GB)",
+    "changes": ["check_counts_and_refit: round 0 -> new_student -> freed, then the aggregates (EXP-0164's _fit_round "
+                "order), memory freed and gc between steps; nothing read, no line, threshold or selection changed",
+                "the checks phase writes its peak resident memory per step (offline.json checks.peak_rss_bytes)",
+                "--resume: the killed run's dataset verified against its manifest, the records against "
+                "records_manifest.json, every rollout kept and none played again"],
+    "builds_on": {"rollouts_jsonl_sha256": "5ea113b4b43393cbf25a900824046bc176d9699f3a61d5a56bd63867491e8317",
+                  "records_manifest_sha256": "72f73944fc3ee6318c631894b5d65a5ddc34913d0d5ee3c8e72f4e6026b988d3",
+                  "dataset_manifest_sha256": "e937119221157869dbf959bce9bfbca180e4b3473742886dcdec719865d63242",
+                  "where": "/srv/research/dagger-records/EXP-0164/run/off (335 rollouts, 670 records files, dataset "
+                           "EXP-0164-regen, verify MATCH)"}}
 ALLOWANCE = 6.1  # ruling 59 as amended: the director's 6 from stage 3 on a ccx23; +0.1 under ruling 36's rule (a size
 # within 20%: the recording's measured overhead put the guard at 6.0017 after the superviser approved GUARD 6 on 5.66)
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_dagger_offline_v1.json"
-PREREG_SHA256 = "f1ad922e85eabdc94c200fe5a22703bffde07b5deb0374156efeccb2372a361a"  # frozen for rebuild ruling 59 as amended (the offline measurement, events recorded)
+PREREG_SHA256 = "d1c57f5f4f74a5893c98ba5b3fde46f9c30511729d8f76109c22a2b9ff5774e5"  # amendment 1 of f1ad922e (the killed run's load order; rebuild ruling 59 as amended)
 
 
 def _sha(p: Path) -> str:
@@ -163,7 +179,7 @@ def record_one(args: tuple[dict, str]) -> dict[str, Any]:
             "seconds": round(secs, 3), "es_episode_id": str(eid), "es_work": str(work), "es_rows": n}
 
 
-def regenerate(js: Sequence[dict], rdir: Path, workers: int, log: Path, segs: Any) -> list[dict]:
+def regenerate(js: Sequence[dict], rdir: Path, workers: int, log: Path, segs: Any) -> tuple[list[dict], int]:
     """Every rollout (resumable: a job with a row and its records file is not played again); the event work
     directories merged into a Parquet segment every `SEGMENT_ROLLOUTS` rollouts (`rb_record.Segments`)."""
     from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -192,7 +208,7 @@ def regenerate(js: Sequence[dict], rdir: Path, workers: int, log: Path, segs: An
                     take(f.result(), fh)
     if pending:
         segs.close(list(pending))
-    return [done[j["job_id"]] for j in js]
+    return [done[j["job_id"]] for j in js], len(todo)
 
 
 def replay_checks(out: Path, got: Sequence[Mapping[str, Any]]) -> tuple[list[str], list[dict]]:
@@ -237,6 +253,13 @@ def files_of(js: Sequence[Mapping[str, Any]], rdir: Path) -> dict[str, list[tupl
             "s2": by["base"] + by["teacher"] + by["r1"] + by["r2"]}
 
 
+def peak_rss() -> int:
+    """The process's peak resident memory so far, bytes (`resource.getrusage`; Linux reports KiB)."""
+    import resource
+
+    return int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss) * 1024
+
+
 def _close(a: float, b: float) -> bool:
     return abs(a - b) <= REL * max(1.0, abs(b))
 
@@ -258,8 +281,22 @@ def check_counts_and_refit(files: Mapping[str, list[tuple[str, Path]]], n_of: Ma
     """(b) the counts per fit equal the fit records' (from the rollouts' record counts; s0's and s2's also from their
     aggregation); (c) s0 refitted for one epoch reproduces its normaliser record and first epoch. Returns the problems
     and s2's (train, held) for the measurement."""
+    import gc
+
     problems: list[str] = []
     out: dict[str, Any] = {}
+    sp = so = norm = None
+    if refit:  # EXP-0164's `_fit_round` order: round 0 -> `new_student` -> freed, then the aggregate (memory)
+        r0d = {"base": {"producer": [], "orderer": []}, "teacher": {"producer": [], "orderer": []}}
+        for w, p in files["s0"]:
+            d = "teacher" if "b1.0" in p.name else "base"
+            rec = dg.load_records(p)
+            for kk in ("producer", "orderer"):
+                r0d[d][kk] += rec[kk]
+        sp, so, norm = dg.new_student(r0d)
+        del r0d, rec
+        gc.collect()
+        out.setdefault("memory", {})["round0_and_normaliser"] = peak_rss()
     for k in ("s0", "s1", "s2"):
         fit = json.loads((EXP / "fits" / f"{k}.json").read_text())
         if counts_from_rows(files[k], n_of) != fit["counts"]:
@@ -271,14 +308,6 @@ def check_counts_and_refit(files: Mapping[str, list[tuple[str, Path]]], n_of: Ma
         if json.loads(json.dumps(counts)) != fit["counts"]:
             problems.append(f"{k}: aggregate counts {counts} != recorded {fit['counts']}")
         if k == "s0" and refit:
-            r0d = {"base": {"producer": [], "orderer": []}, "teacher": {"producer": [], "orderer": []}}
-            for w, p in files["s0"]:
-                d = "teacher" if "b1.0" in p.name else "base"
-                rec = dg.load_records(p)
-                for kk in ("producer", "orderer"):
-                    r0d[d][kk] += rec[kk]
-            sp, so, norm = dg.new_student(r0d)
-            del r0d
             if abs(norm["head_bias"] - fit["normaliser"]["head_bias"]) > REL or \
                     json.loads(json.dumps(norm["producer"]["fit"]["restarted"])) != fit["normaliser"]["producer"]["fit"]["restarted"]:
                 problems.append("s0: the normaliser record differs from the recorded one")
@@ -294,12 +323,17 @@ def check_counts_and_refit(files: Mapping[str, list[tuple[str, Path]]], n_of: Ma
             out["refit"] = {"got": got, "recorded": want}
             for part in got:
                 for head, v in want[part].items():
-                    if not _close(float(got[part][head]), float(v)):
+                    if head not in got[part]:  # a dry run's tiny sample can lack a head (all its worlds held out)
+                        problems.append(f"s0 refit {part}: no {head} loss")
+                    elif not _close(float(got[part][head]), float(v)):
                         problems.append(f"s0 refit {part} {head}: {got[part][head]} != recorded {v}")
+        out.setdefault("memory", {})[f"{k}_aggregate" + ("_and_refit" if k == "s0" and refit else "")] = peak_rss()
         if k == "s2":
             out["train"], out["held"] = train, hold
         else:
             del train, hold
+            sp = so = None
+            gc.collect()
     return problems, out
 
 
@@ -547,18 +581,50 @@ def manifest(rdir: Path) -> dict[str, Any]:
                                           for p in files}}
 
 
-def run(out: Path, workers: int, n: int | None, horizon: int, dry: bool, source_commit: str = "0" * 40) -> int:
+def resume_problems(out: Path, rdir: Path, n_jobs: int) -> list[str]:
+    """A resume's inputs (amendment 1): the event dataset against its manifest (`store.verify`), the records against
+    `records_manifest.json`, and every rollout kept (`n_jobs` rows, each with its records file)."""
+    from ..eval.events import store
+
+    problems = []
+    man = json.loads((out / "manifest.json").read_text())
+    problems += [f"dataset: {x}" for x in store.verify(store.connect(), out / "dataset", man)]
+    want = json.loads((out / "records_manifest.json").read_text())["files"]
+    have = manifest(rdir)["files"]
+    if have != want:
+        problems.append(f"records differ from records_manifest.json ({len(set(have) ^ set(want))} files differ or "
+                        "are missing)")
+    rows = [json.loads(x) for x in (out / "rollouts.jsonl").read_text().splitlines() if x.strip()]
+    if len({r["job_id"] for r in rows}) != n_jobs:
+        problems.append(f"{len({r['job_id'] for r in rows})} rollouts kept, not {n_jobs}")
+    return problems
+
+
+def run(out: Path, workers: int, n: int | None, horizon: int, dry: bool, source_commit: str = "0" * 40,
+        resume: bool = False) -> int:
     from ..eval.events import rb_record as rr
 
     out.mkdir(parents=True, exist_ok=True)
     rdir = out / "records"
     js, vjs = regen_jobs(n, horizon), v_jobs(horizon)
     stamps = {"start": time.time()}
+    if resume:  # amendment 1: the regenerated data of the killed run, verified before anything is read from it
+        bad = resume_problems(out, rdir, len(js) + len(vjs))
+        if bad:
+            doc = {"format": FORMAT, "status": "stopped", "checks": {"problems": bad}, "resume": True}
+            (out / "offline.json").write_text(json.dumps(doc, indent=1, sort_keys=True, default=str) + "\n")
+            print(json.dumps({"status": "stopped", "problems": bad[:5]}))
+            return 4
     segs = rr.Segments(out, DATASET)
-    got = regenerate(js + vjs, rdir, workers, out / "rollouts.jsonl", segs)
-    segs.finish(source_commit)
+    got, played = regenerate(js + vjs, rdir, workers, out / "rollouts.jsonl", segs)
+    if resume and played:
+        print(json.dumps({"status": "stopped", "problems": [f"the resume played {played} rollouts, not 0"]}))
+        return 4
+    if played or not (out / "manifest.json").exists():  # a resume with nothing played keeps the finished dataset
+        segs.finish(source_commit)
     stamps["regenerated"] = time.time()
-    (out / "records_manifest.json").write_text(json.dumps(manifest(rdir), indent=1, sort_keys=True) + "\n")
+    if not resume:
+        (out / "records_manifest.json").write_text(json.dumps(manifest(rdir), indent=1, sort_keys=True) + "\n")
     problems = [] if dry else model_problems() + check_rows([g for g in got if g["driver"] != "v_s2"])
     rp, replays = replay_checks(out, got)
     problems += rp
@@ -569,7 +635,9 @@ def run(out: Path, workers: int, n: int | None, horizon: int, dry: bool, source_
         problems += p2
     stamps["checked"] = time.time()
     doc: dict[str, Any] = {"format": FORMAT, "checks": {"problems": problems, "refit": keep.get("refit"),
-                                                       "replays": replays}, "dry_run": dry, "dataset": DATASET}
+                                                       "replays": replays, "peak_rss_bytes": keep.get("memory")},
+                           "dry_run": dry, "dataset": DATASET, "resume": {"resumed": resume, "played": played}}
+    print(json.dumps({"peak_rss_bytes": keep.get("memory")}), flush=True)
     if problems:
         doc["status"] = "stopped"
         (out / "offline.json").write_text(json.dumps(doc, indent=1, sort_keys=True, default=str) + "\n")
@@ -578,6 +646,7 @@ def run(out: Path, workers: int, n: int | None, horizon: int, dry: bool, source_
     mr = train_maxr(files["s2"], len(keep["train"]["producer"]))
     res = measure(js, vjs, rdir, keep["train"]["producer"], mr)
     stamps["measured"] = time.time()
+    doc["checks"]["peak_rss_bytes"] = (keep.get("memory") or {}) | {"measurement": peak_rss()}
     doc |= {"status": "valid", **res, "seconds": {k: round(v - stamps["start"], 1) for k, v in stamps.items()}}
     (out / "offline.json").write_text(json.dumps(doc, indent=1, sort_keys=True, default=str) + "\n")
     print(json.dumps({"status": "valid", "verdict": res["verdict"]["verdict"]}))
@@ -613,7 +682,7 @@ def document() -> dict[str, Any]:
             "verdict_rule": verdict.__doc__, "method": __doc__, "inputs": inputs,
             "exp0164_prereg": dg.PREREG_SHA256, "allowance_vcpu_h": ALLOWANCE, "setup_s": SETUP_S,
             "stop_factor": STOP_FACTOR, "x86": True,
-            "source_sha256": hashlib.sha256(body.encode()).hexdigest()}
+            "source_sha256": hashlib.sha256(body.encode()).hexdigest(), "amendment": AMENDMENT}
 
 
 def prereg_problems() -> list[str]:
@@ -642,6 +711,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--worlds", type=int, help="dry run: the first n training worlds")
     ap.add_argument("--horizon", type=int, default=dg.HORIZON)
     ap.add_argument("--source-commit", default="0" * 40)
+    ap.add_argument("--resume", action="store_true", help="amendment 1: the killed run's regenerated data, verified; "
+                                                          "no rollout played again")
     a = ap.parse_args(argv)
     if a.mode == "freeze":
         print(freeze())
@@ -671,7 +742,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return exit_(0 if plan["run"] else 3)
         if not a.dry_run and len(a.source_commit) != 40:
             raise ValueError("a real run needs a 40-hex --source-commit")
-        return exit_(run(out, a.workers, a.worlds, a.horizon, a.dry_run, a.source_commit))
+        return exit_(run(out, a.workers, a.worlds, a.horizon, a.dry_run, a.source_commit, a.resume))
     except ValueError as exc:
         print(f"[rb_dagger_offline] refused: {exc}", file=sys.stderr)
         return exit_(2, str(exc))

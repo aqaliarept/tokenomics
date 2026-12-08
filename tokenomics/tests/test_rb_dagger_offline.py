@@ -63,10 +63,24 @@ def test_the_jobs_are_exp0164s() -> None:
 
 
 def test_a_tiny_dry_run(tmp_path: Path) -> None:
-    assert of.main(["--mode", "run", "--dry-run", "--worlds", "2", "--horizon", "6", "--out-dir", str(tmp_path)]) == 0
+    assert of.main(["--mode", "run", "--dry-run", "--worlds", "2", "--horizon", "4", "--out-dir", str(tmp_path)]) == 0
     d = json.loads((tmp_path / "offline.json").read_text())
     assert d["status"] == "valid" and "ws_loaded/base" in d["table"] and d["verdict"]["verdict"]
     man = json.loads((tmp_path / "records_manifest.json").read_text())
     assert len(man["files"]) == 2 * (4 * 2 + 3)  # a records file and its max_replenish side per rollout
     assert all(r["exact"] for r in d["checks"]["replays"]) and len(d["checks"]["replays"]) == 5  # one per driver
     assert (tmp_path / "manifest.json").exists() and (tmp_path / "dataset" / "episodes").is_dir()
+    before = (tmp_path / "manifest.json").read_bytes()
+    n_rows = len((tmp_path / "rollouts.jsonl").read_text().splitlines())
+    assert of.main(["--mode", "run", "--dry-run", "--worlds", "2", "--horizon", "4", "--out-dir", str(tmp_path),
+                    "--source-commit", "1" * 40, "--resume"]) == 0  # a resume: inputs verified, nothing played
+    d2 = json.loads((tmp_path / "offline.json").read_text())
+    assert d2["resume"] == {"resumed": True, "played": 0} and d2["checks"]["peak_rss_bytes"]["s0_aggregate_and_refit"] > 0
+    victim = next((tmp_path / "records").rglob("*.maxr.npy"))  # a changed records file: the resume refuses
+    victim.write_bytes(victim.read_bytes() + b"x")
+    assert of.main(["--mode", "run", "--dry-run", "--worlds", "2", "--horizon", "4", "--out-dir", str(tmp_path),
+                    "--resume"]) == 4
+    assert "records differ" in json.loads((tmp_path / "offline.json").read_text())["checks"]["problems"][0]
+    assert (tmp_path / "manifest.json").read_bytes() == before
+    assert len((tmp_path / "rollouts.jsonl").read_text().splitlines()) == n_rows
+
