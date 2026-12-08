@@ -9,12 +9,14 @@ accept slots), each playing EXP-0169's `s2` through amendment 2's own-state head
 - `reactive`: the expansion bit set to 1 when the producer's own wanted asks were cut by its inventory headroom in the
   previous cycle (ruling 67's diagnostic arm, `rb_level_probe`'s rule), the other bits and every quantity as `s2`
   decides them. No planner is needed. Every arm counts the action components that differ from `s2`'s own beyond the
-  bit; it is zero by construction (only the bit is written) and kept as a guard.
+  bit: that count is zero by construction (only the bit is written), not a measured check, and is kept as a guard.
 
 - `neutral` (the director's addition): `s2` unchanged but for the three raw counts of producers in its inputs, shown at
   the size it was fitted on: producer `input[28]` `suppliers`, `product[19]` `declarers`, orderer `global[8]`
   `eligible_producer_count`, each x 12 / the world's number of producers (`NEUTRAL_COLUMNS`; after the size-free shares
-  are computed, which stay as they are; every other column, the heads and the decode as in `own`).
+  are computed, which stay as they are; every other column, the heads and the decode as in `own`). The slot block's
+  fourth raw count (`suppliers`, column 22) is not rescaled: only the three named columns were past the clip in
+  EXP-0170.
 
 **The readings (pre-stated, each on its own):** **`expansion`** when the `reactive` arm reaches at least `LINE` (0.95)
 of R's units on at least `MIN_WORLD_EPISODES` (7) of the 9 world-episodes (R = EXP-0166's best member per
@@ -92,7 +94,7 @@ SETUP_S = T.SETUP_S
 STOP_FACTOR = T.STOP_FACTOR
 TYPES = T.TYPES
 PREREG = Path(__file__).resolve().parents[1] / "train" / "registry" / "rb_prereg_expansion42_v1.json"
-PREREG_SHA256 = "13e47f4247f8edb0190ae0018c3e0deb9d378ebf480a47e3ae957e93fe3196a7"
+PREREG_SHA256 = "ff73354c0e6894d623562f4fcb1213044f0f91fd6bb0b47bfa4330d444eab731"
 
 
 def _sha(p: Path) -> str:
