@@ -2061,3 +2061,31 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       on the kept round-0 records, the gate replayed; (c) or a low labeller level on the students' own states →
       back to the director before any fit. Local if the timed first episode puts the whole under two minutes,
       else a ccx23 inside 1.0 from stage 3.
+    - **Correction (2026-12-08, the superviser's finding, verified by the director from the events): the
+      reading above is an artefact, and (a) / (b) / (c) do not arise.** The recorded asks are what the env's
+      decode let through after fitting a producer's asks into its inventory headroom, not what the policy
+      wanted; "a near-constant level in every world" and "the divergence at cycle 5" were read from them.
+      **The first students never expand the inventory limit:** it stays at its initial 27 to 32 units a
+      producer (0 or 1 expansion toggles an episode) while the labeller takes it to 149 to 177 (49 to 63
+      toggles) and the base stack to about 1,900 (about 775); on `calm-007` and `calm-020` the students' asks
+      are cut on 77 to 100% of producer-cycles from cycle 11. Restoration and upgrade toggles are learnt
+      (1,081 to 1,167 and 214 to 277 against the labeller's 1,068 to 1,123 and 254 to 310). At cycle 1, on
+      identical unbound states, the students' level is 0.76 to 1.32 of the labeller's at the intermediate
+      tier. **Cause (d): the expansion gate**, a toggle the labeller sets on 2.7% of loaded producer-cycles
+      (0.7% on base-driven states), which the fitted head never fires. Pending its confirmation by a head swap
+      (the students with the labeller's expansion bit, the four gate worlds, local, recorded).
+    - **Asked for beside the swap:** a diagnostic arm with the expansion bit set to "this producer's asks were
+      cut by the headroom in the previous cycle" (not a candidate policy: it tells whether a reactive own-state
+      signal is enough); a query on what the labeller's expansion follows (P(expand | bound), P(bound | expand)
+      at the cycle and within three cycles, on its V plays and round 0's teacher-driven states); the gate
+      head's probability on the positive labels and its AUC, beside restoration's and upgrade's.
+    - **The direction stated before the reading:** if the labeller's expansion is explained by the producer's
+      own shortfall and the reactive arm brings the students to 0.97 of the base stack on all four worlds, the
+      expansion gate gets the own-state feature it lacks (the shortfall of its wanted asks against its
+      headroom, from its own level head, and "bound last cycle") at zero weight, the first students are
+      refitted on the kept round-0 records and the gate replayed (ruling 46's pattern: a learned head, not a
+      rule in the policy). Else back to the director.
+    - **The record:** the driver table carries the pre-decode intent of student-driven decisions (the wanted
+      asks and L̂), so that what a policy wanted is never inferred from what the decode let through. Arm E's
+      diagnosis (ruling 64) stands: it expanded as the base stack does (778 toggles), its limits were not
+      binding.
