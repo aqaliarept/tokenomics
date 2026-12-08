@@ -1,7 +1,7 @@
 """`python -m tokenomics.eval.events <command>` (add-event-store D5-D7): convert, manifest, upload, verify, query.
 
     convert   --segment DIR --out DIR [--seg N]                 JSON lines -> Parquet, one thread
-    manifest  --dataset DIR --source-commit SHA --out FILE      every file's SHA-256, bytes, rows; versions; host
+    manifest  --dataset DIR --source-commit SHA --out FILE      every file's SHA-256, bytes, rows (driver tables too)
     upload    --segment DIR --local DIR --name NAME [--seg N]   Parquet to the bucket, stored hashes read back
     verify    (--dataset DIR | --name NAME) --manifest FILE      MATCH (exit 0) or the differing files (exit 2)
     query     --sql FILE (--dataset DIR | --name NAME)+ --manifest FILE+ --out FILE   result with the query's hashes;
@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from . import store
+from . import driver_tables, store
 
 
 def _con_and_roots(a: argparse.Namespace) -> tuple[Any, list[str]]:
@@ -61,14 +61,15 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.cmd == "manifest":
         con = store.connect()
-        man = store.build_manifest(con, a.dataset, source_commit=a.source_commit, name=a.name)
+        man = driver_tables.build_manifest(con, a.dataset, source_commit=a.source_commit, name=a.name)
         a.out.write_text(store.manifest_text(man))
         print(f"manifest {a.out}: {len(man['files'])} files, sha256 {store.manifest_sha256(man)}")
         return 0
     if a.cmd == "upload":
         con = store.connect()
         remote = f"{store.create_secret(con, store.read_env())}/{a.name}"
-        bad = store.upload(con, a.segment, a.local, remote, a.seg)
+        bad = store.upload(con, a.segment, a.local, remote, a.seg) + \
+            driver_tables.upload(con, a.segment, a.local, remote, a.seg)
         print("MATCH" if not bad else f"MISMATCH {bad}")
         return 0 if not bad else 2
     mans = [json.loads(m.read_text()) for m in a.manifest]
@@ -79,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
         bad = [p for r, m in zip(roots, mans) for p in store.verify(con, r, m)]
         print("MATCH" if not bad else "MISMATCH\n" + "\n".join(bad))
         return 0 if not bad else 2
-    out = store.run_query(con, a.sql, roots, mans)
+    out = driver_tables.run_query(con, a.sql, roots, mans)  # the driver tables' views too
     a.out.write_text(json.dumps(out, indent=1, sort_keys=True) + "\n")
     print(f"{a.out}: {len(out['rows'])} rows over {len(roots)} dataset(s), query sha256 {out['query_sha256'][:12]}…, "
           f"manifests {[s[:12] + '…' for s in out['manifests_sha256'].values()]}, duckdb {out['engine_version']}, "

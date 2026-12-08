@@ -25,7 +25,7 @@ from tokenomics.eval.runner import run_episode  # noqa: E402
 
 AN = Path(store.__file__).parent / "analyses"
 BAR = "entity_planner_buyahead_k5_rf5"
-CASES = ((3, "calm", False), (4, "shocked", True))
+CASES = ((3, "calm", False, None), (4, "shocked", True, None), (5, "calm", True, (128, 96, 96)))
 
 
 class _Burn:
@@ -60,16 +60,28 @@ def played(tmp_path_factory: pytest.TempPathFactory) -> dict:
     out = tmp_path_factory.mktemp("bb")
     segs = rr.Segments(out, "bb-test")
     eps = {}
-    for seed, regime, turns in CASES:
+    for seed, regime, turns, slots in CASES:
         cfg = replace(record.world_config(seed, regime=regime), fund_mechanism="spend_receipts")
+        if slots is not None:  # the acceptSlots path of bid_lists.sql (ADR-0075)
+            cfg = replace(cfg, accept_slots=slots)
         env = TokenomicsAECEnv(config=cfg, horizon=16, producer_turns=turns)
         fund, burn, probe = fsr.FundProbe(), _Burn(), tr.Probe()
+        held: dict = {}
         orig = env.reset
 
-        def reset(*a: Any, _env: Any = env, _f: Any = fund, _b: Any = burn, _o: Any = orig, **k: Any) -> Any:
+        def reset(*a: Any, _env: Any = env, _f: Any = fund, _b: Any = burn, _o: Any = orig, _h: dict = held,
+                  **k: Any) -> Any:
             r = _o(*a, **k)
             _f.attach_system(_env.system)
             _b.attach(_env.system)
+            for pid, prod in _env.system.producing_agents.items():  # the claims held at each production's entry
+                inner = prod.produce
+
+                def produce(*x: Any, _i: Any = inner, _p: Any = prod, _pid: Any = pid, **y: Any) -> Any:
+                    _h[(int(_env.system.cycle_counter), str(_pid))] = (len(_p.reservations), len(_p.pending))
+                    return _i(*x, **y)
+
+                prod.produce = produce
             return r
 
         env.reset = reset  # wrapped before any block: the record is turned on on the env itself
@@ -77,12 +89,12 @@ def played(tmp_path_factory: pytest.TempPathFactory) -> dict:
         envs = [env]
         run_episode(env, probe.producing(bl.producing_policy(BAR)), ordering_round_robin, seed=1)
         burn.close()
-        key = f"{seed}|{regime}|{turns}"
+        key = f"{seed}|{regime}|{turns}|{slots}"
         eid = record.episode_id("bb-test", key)
         rr.write_job(out / "work" / str(eid), eid, rr.job_tables(envs[0], dataset="bb-test", job_key=key, arm="bar",
                                                                   world="w", world_seed=seed, seed=1, horizon=16,
                                                                   seconds=0.0))
-        eps[eid] = {"fund": fund, "burn": burn, "probe": probe.summary(), "env": env}
+        eps[eid] = {"fund": fund, "burn": burn, "probe": probe.summary(), "env": env, "held": held}
     segs.close([(e, out / "work" / str(e)) for e in eps])
     segs.finish("0" * 40)
     con = store.connect()
@@ -123,3 +135,27 @@ def test_bid_lists_equal_the_probe_per_episode(played: dict) -> None:
         assert (int(r["max_bid_list"]), int(r["bids_past_slots"]), int(r["claims_past_slots"])) == \
             (p["max_bid_list"], p["bids_past_slots"], p["claims_past_slots"]), eid
         assert p["max_bid_list"] > 0
+    con = played["con"]
+    slots = {int(e): (b, r) for e, b, r in con.execute(
+        "SELECT e.episode_id, json_extract(w.config, '$.acceptSlots[0]'), json_extract(w.config, '$.acceptSlots[1]') "
+        "FROM episodes e JOIN world_config w ON w.config_digest = e.config_digest").fetchall()}
+    assert sorted(str(b) for b, _ in slots.values()).count("128") == 1  # one world reads its own slots
+
+
+def test_the_claims_are_counted_from_the_previous_snapshot(played: dict) -> None:
+    """bid_lists.sql's `held` rows (reserved and pending from the end-of-cycle c - 1 snapshot) equal the lists each
+    producer holds at its production in cycle c, producer-cycle by producer-cycle (the slot thresholds aside)."""
+    sql = (AN / "bid_lists.sql").read_text()
+    held_sql = sql.split("held AS (", 1)[1].split("\n),\nclaims AS", 1)[0]
+    con = played["con"]
+    rows = con.execute(f"WITH held AS ({held_sql}) "
+                       "SELECT episode_id, cycle, producer, n_res, n_pend FROM held").fetchall()
+    got = {(int(e), int(c), str(p)): (int(r), int(n)) for e, c, p, r, n in rows}
+    nonzero = 0
+    for eid, e in played["eps"].items():
+        for (c, pid), (r, n) in e["held"].items():
+            if c == 1:
+                continue
+            assert got.get((eid, c, pid), (0, 0)) == (r, n), (eid, c, pid)
+            nonzero += (r + n) > 0
+    assert nonzero > 0  # some producer carries claims into a production

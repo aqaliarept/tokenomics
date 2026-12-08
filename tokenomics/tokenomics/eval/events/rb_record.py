@@ -69,22 +69,23 @@ def write_job(work: Path, episode_id: int, tables: Mapping[str, list[dict]],
               driver: Mapping[str, list[dict]] | None = None) -> dict[str, int]:
     """The job's tables (and its driver tables, `driver_tables.TABLES`) into its work directory; the rows per table."""
     work.mkdir(parents=True, exist_ok=True)
+    drv = {t: list(r) for t, r in (driver or {}).items()}  # materialised once (an iterator is read by the writer)
     writer = store.SegmentWriter(work)
     record.write_episode(writer, episode_id, dict(tables))
-    if driver:
-        driver_tables.write(writer, episode_id, driver)
+    if drv:
+        driver_tables.write(writer, episode_id, drv)
     writer.close()
-    return {t: len(r) for t, r in tables.items()} | {t: len(list(r)) for t, r in (driver or {}).items()}
+    return {t: len(r) for t, r in tables.items()} | {t: len(r) for t, r in drv.items()}
 
 
 class Segments:
     """The parent's side: merge finished jobs' work directories into numbered segments and convert each to Parquet
     under `<out>/dataset` (EXP-0144's layout: `m6_event_slice`'s file names)."""
 
-    def __init__(self, out: Path, dataset: str) -> None:
+    def __init__(self, out: Path, dataset: str, upload_root: str | None = None) -> None:
         from ...train import m6_event_slice as es
 
-        self.out, self.dataset, self.es = out, dataset, es
+        self.out, self.dataset, self.es, self.upload_root = out, dataset, es, upload_root
         self.con = store.connect()
         stats = out / es.STATS_FILE
         self.n = sum(1 for _ in stats.open()) if stats.exists() else 0
@@ -114,6 +115,11 @@ class Segments:
         t0 = time.perf_counter()
         stats = store.convert(seg, self.out / es.DATASET_DIR, self.con, self.n, tables)
         stats |= driver_tables.convert(seg, self.out / es.DATASET_DIR, self.con, self.n)
+        if self.upload_root is not None:  # the bucket (or a local stand-in): the episode tables and the driver tables
+            bad = store.upload(self.con, seg, self.out / es.DATASET_DIR, self.upload_root, self.n, tables) + \
+                driver_tables.upload(self.con, seg, self.out / es.DATASET_DIR, self.upload_root, self.n)
+            if bad:
+                raise RuntimeError(f"upload of segment {self.n} does not match the local files: {bad[:3]}")
         for _eid, work in works:
             for p in work.glob("*"):
                 p.unlink()
@@ -129,11 +135,22 @@ class Segments:
         return entry
 
     def finish(self, source_commit: str) -> dict[str, Any]:
-        """`world_config` and the manifest; with driver tables present the manifest lists them too."""
-        man = self.es.finish_dataset(self.out, self.con, source_commit, dataset=self.dataset)
-        if not driver_tables.present(self.out / self.es.DATASET_DIR):
-            return man
-        man = driver_tables.build_manifest(self.con, self.out / self.es.DATASET_DIR, source_commit=source_commit,
+        """`world_config` (`m6_event_slice.finish_dataset`'s steps), then the manifest once, written atomically; with
+        driver tables present it lists them too."""
+        from ...train import m6_indep_read as ir
+
+        es = self.es
+        cfg_dir = self.out / "world_config_segment"
+        cfg_dir.mkdir(exist_ok=True)
+        src = self.out / es.WORLD_CONFIG_FILE
+        if src.exists():
+            (cfg_dir / "world_config.jsonl.gz").write_bytes(src.read_bytes())
+        store.convert(cfg_dir, self.out / es.DATASET_DIR, self.con, 0, ["world_config"])
+        if self.upload_root is not None:
+            bad = store.upload(self.con, cfg_dir, self.out / es.DATASET_DIR, self.upload_root, 0, ["world_config"])
+            if bad:
+                raise RuntimeError(f"upload of world_config does not match the local file: {bad}")
+        man = driver_tables.build_manifest(self.con, self.out / es.DATASET_DIR, source_commit=source_commit,
                                            name=self.dataset)
-        (self.out / self.es.MANIFEST_FILE).write_text(store.manifest_text(man))
+        ir._write_atomic(self.out / es.MANIFEST_FILE, store.manifest_text(man))
         return man

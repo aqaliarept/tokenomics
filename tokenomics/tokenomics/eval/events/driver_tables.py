@@ -10,8 +10,9 @@ dataset without driver tables reads, verifies and replays exactly as before; the
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -36,18 +37,45 @@ def write(writer: store.SegmentWriter, episode_id: int, tables: Mapping[str, Ite
         writer.write(table, episode_id, rows)
 
 
-def convert(segment: Path, target: str | Path, con: Any, seg: int) -> dict[str, dict[str, int]]:
-    """The segment's driver tables to Parquet (only those with rows: a dataset without them stays as before)."""
+def in_segment(segment: Path) -> list[str]:
+    return [t for t in TABLES if (Path(segment) / f"{t}.jsonl.gz").exists()]
+
+
+def convert(segment: Path, target: str | Path, con: Any, seg: int, tables: Sequence[str] | None = None
+            ) -> dict[str, dict[str, int]]:
+    """The segment's driver tables to Parquet, local or an `s3://` prefix (only those with rows: a dataset without them
+    stays as before)."""
     stats: dict[str, dict[str, int]] = {}
+    remote = str(target).startswith("s3://")
     for table, cols in parse_schema().items():
-        if not (Path(segment) / f"{table}.jsonl.gz").exists():
+        if table not in in_segment(segment) or (tables is not None and table not in tables):
             continue
         dest = f"{str(target).rstrip('/')}/{table}/seg_{seg:04d}.parquet"
-        Path(dest).parent.mkdir(parents=True, exist_ok=True)
+        if not remote:
+            Path(dest).parent.mkdir(parents=True, exist_ok=True)
         con.execute(f"COPY ({store._select(table, segment, cols)}) TO '{dest}' (FORMAT parquet, COMPRESSION zstd)")
         rows = con.execute(f"SELECT count(*) FROM read_parquet('{dest}')").fetchone()[0]
-        stats[table] = {"rows": int(rows), "bytes": Path(dest).stat().st_size}
+        stats[table] = {"rows": int(rows), "bytes": store.file_sha256(con, dest)[1]}
     return stats
+
+
+def upload(con: Any, segment: Path, local: Path | str, remote: str, seg: int = 0) -> list[str]:
+    """`store.upload` for the segment's driver tables (the same rules: an equal stored object counts as uploaded, a
+    different one is refused, every object's SHA-256 read back against the local file's)."""
+    names = in_segment(segment)
+    todo = []
+    for table in names:
+        name = f"{table}/seg_{seg:04d}.parquet"
+        path = f"{remote.rstrip('/')}/{name}"
+        if not con.execute(f"SELECT count(*) FROM glob('{path}')").fetchone()[0]:
+            todo.append(table)
+        elif store.file_sha256(con, path) != store.file_sha256(con, f"{str(local).rstrip('/')}/{name}"):
+            raise SystemExit(f"{path} exists and differs from the local file: a dataset is written once")
+    if todo:
+        convert(segment, remote, con, seg, todo)
+    return [f"{t}/seg_{seg:04d}.parquet: the stored object differs from the local file" for t in names
+            if store.file_sha256(con, f"{remote.rstrip('/')}/{t}/seg_{seg:04d}.parquet")
+            != store.file_sha256(con, f"{str(local).rstrip('/')}/{t}/seg_{seg:04d}.parquet")]
 
 
 def present(dataset: Path | str) -> list[str]:
@@ -70,10 +98,40 @@ def build_manifest(con: Any, dataset: Path | str, *, source_commit: str, name: s
     return man
 
 
-def attach_views(con: Any, dataset: Path | str) -> list[str]:
-    """One view per driver table present in the dataset (after `store.attach_views`); returns the tables attached."""
-    tables = present(dataset)
-    for table in tables:
-        con.execute(f"CREATE OR REPLACE VIEW {table} AS SELECT * FROM "
-                    f"read_parquet('{str(dataset).rstrip('/')}/{table}/*.parquet')")
-    return tables
+def attach_views(con: Any, roots: Path | str | Iterable[Path | str]) -> list[str]:
+    """One view per driver table over every root that holds it (`store.attach_views`' roots: a dataset directory or
+    `s3://` prefix, a glob over datasets, or a list); returns the tables attached. Call after `store.attach_views`."""
+    rs = [str(roots)] if isinstance(roots, (str, Path)) else [str(r) for r in roots]
+    attached = []
+    for table in TABLES:
+        files = [f"{r.rstrip('/')}/{table}/*.parquet" for r in rs]
+        files = [f for f in files if con.execute(f"SELECT count(*) FROM glob('{f}')").fetchone()[0]]
+        if not files:
+            continue
+        arg = repr(files[0]) if len(files) == 1 else repr(files)
+        con.execute(f"CREATE OR REPLACE VIEW {table} AS SELECT * FROM read_parquet({arg})")
+        attached.append(table)
+    return attached
+
+
+@contextlib.contextmanager
+def with_driver_views() -> Iterator[None]:
+    """Inside the block `store.attach_views` also attaches the driver tables (for `store.run_query`, whose code is
+    pinned: it looks the function up at call time)."""
+    orig = store.attach_views
+
+    def both(con: Any, roots: Any) -> None:
+        orig(con, roots)
+        attach_views(con, roots)
+
+    store.attach_views = both  # type: ignore[assignment]
+    try:
+        yield
+    finally:
+        store.attach_views = orig  # type: ignore[assignment]
+
+
+def run_query(con: Any, sql_file: Path, datasets: Any, manifests: Any) -> dict[str, Any]:
+    """`store.run_query` with the driver tables' views (the store CLI's `query`)."""
+    with with_driver_views():
+        return store.run_query(con, sql_file, datasets, manifests)

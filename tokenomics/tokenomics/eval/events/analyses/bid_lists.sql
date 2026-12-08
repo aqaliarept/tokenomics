@@ -1,7 +1,7 @@
 -- Bid lists against the accept slots (rebuild-learned-stack, enrichment (c); the events-first rule): per episode, the
 -- largest bid list a producer held when its production started (the cycle's routed bids, bid_routed), the bids past
--- the accept turn's bid slots, and (under producer turns, turn_decision) the carried reservations and pending claims
--- past theirs, summed over producer-cycles. The slots are the world's `acceptSlots` (ADR-0075), else 64 / 48 / 48.
+-- the accept turn's bid slots, and the carried reservations and pending claims past theirs (the previous cycle's
+-- reservation_state; the plain auction and producer turns alike), summed over producer-cycles. The slots are the world's `acceptSlots` (ADR-0075), else 64 / 48 / 48.
 -- Equals eval/rb_teacher_read.Probe's max_bid_list / bids_past_slots / claims_past_slots per episode
 -- (tests/test_event_burnt_bids.py).
 WITH slots AS (
@@ -14,11 +14,18 @@ WITH slots AS (
 lists AS (
     SELECT episode_id, cycle, producer, count(*) AS n FROM bid_routed GROUP BY episode_id, cycle, producer
 ),
+held AS (  -- the claims a producer carries into cycle c's production = its end-of-cycle c - 1 snapshot (both paths)
+    SELECT r.episode_id, r.cycle + 1 AS cycle, r.producer,
+           sum(CASE WHEN r.kind = 'reserved' THEN 1 ELSE 0 END) AS n_res,
+           sum(CASE WHEN r.kind = 'pending' THEN 1 ELSE 0 END) AS n_pend
+    FROM reservation_state r JOIN episodes e ON e.episode_id = r.episode_id
+    WHERE r.cycle < e.cycles
+    GROUP BY r.episode_id, r.cycle, r.producer
+),
 claims AS (
-    SELECT t.episode_id,
-           sum(greatest(0, len(t.reservation_keys) - s.k_res) + greatest(0, len(t.pending_keys) - s.k_pend)) AS past
-    FROM turn_decision t JOIN slots s ON s.episode_id = t.episode_id
-    GROUP BY t.episode_id
+    SELECT h.episode_id, sum(greatest(0, h.n_res - s.k_res) + greatest(0, h.n_pend - s.k_pend)) AS past
+    FROM held h JOIN slots s ON s.episode_id = h.episode_id
+    GROUP BY h.episode_id
 )
 SELECT s.episode_id, coalesce(max(l.n), 0) AS max_bid_list,
        coalesce(sum(greatest(0, l.n - s.k_bid)), 0) AS bids_past_slots,
