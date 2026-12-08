@@ -14,8 +14,9 @@ and the present teacher, and EXP-0166's 42-producer step's `invest:utilg` rows (
 **Validity (a miss = `invalid`, exit 2):** one row per planned play; every row's demand and shock digests equal the
 present teacher's row of the same world-episode (EXP-0166); the dataset verifies; the replay is exact.
 
-**The reading (pre-stated):** **`transfers`** when no play of this read dies and `s2` is not behind R by the 3 SE floor
-in the V calm cell (paired per world over its 4 worlds, `rb_dagger.paired`: not `short`); else **`does_not_transfer`**
+**The reading (pre-stated):** **`transfers`** when no play of `s2` dies (the candidate's plays only, ruling 70 as
+settled; a base-stack death is named, `base_stack_deaths`, and goes to the director) and `s2` is not behind R by the
+3 SE floor in the V calm cell (paired per world over its 4 worlds, `rb_dagger.paired`: not `short`); else **`does_not_transfer`**
 with the failing clause named. The shocked cells (2 worlds; the panel's one world in 3 episodes) are reported only.
 Reported beside it per cell: `s2` against R, the labeller, the present teacher and the base stack (units, SE, worlds
 ahead, the pooled ratio); the guards per stack (orders delivered in full, the worst-served consumer's fill, working
@@ -65,6 +66,8 @@ SETUP_S = 145
 STOP_FACTOR = 1.5
 TYPES = {"ccx23": 4, "ccx33": 8}
 FLOOR_SE = 3.0
+DEATH_STACKS = ("s2",)  # ruling 70 (settled before the freeze): "no play dies" counts the candidate's plays only; a
+# base-stack death is named in the reading and goes to the director, the candidate's label unchanged
 CLIP_REPORT_LINE = 0.05
 PREREG = Path(__file__).resolve().parents[1] / "train" / "registry" / "rb_prereg_transfer42_v1.json"
 PREREG_SHA256 = ""
@@ -138,7 +141,7 @@ def references(root: Path = REPO) -> dict[str, dict[str, Mapping[str, Any]]]:
     size_of = {rv._key(r): 42 for r in mem42}
     return {"R": rv._stack_rows(mem42, size_of)["R"],
             "present": {rv._key(r): r for r in rows166 if r["arm"] == rv.PRESENT and int(r["size"]) == 42},
-            "labeller": {rv._key(r): r for r in tr._read(root / EXP0166_42_ROWS)},
+            "labeller": {rv._key(r): r for r in tr._read(root / EXP0166_42_ROWS) if r["arm"] == rv.STAGE_B},
             "base_price": {rv._key(r): r for r in tr._read(root / EXP0164_BASE) if int(r["size"]) == 42}}
 
 
@@ -226,7 +229,8 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
     for j in plan:
         if j["stack"] == "s2":
             cells.setdefault(tr.cell_of(j["part"], j["regime"]), []).append(rv._key(j))
-    deaths = sorted(r["job_id"] for r in rows if r["dead"])
+    deaths = sorted(r["job_id"] for r in rows if r["dead"] and r["stack"] in DEATH_STACKS)
+    other_deaths = sorted(r["job_id"] for r in rows if r["dead"] and r["stack"] not in DEATH_STACKS)
     calm = compare(st["s2"], refs["R"], cells.get(tr.cell_of("V", "calm"), []))
     failing = ([f"deaths: {deaths}"] if deaths else []) + \
         ([f"s2 behind R in V calm (d {calm['d']:.1f}, SE {calm['se']:.1f})"] if calm["label"] == "short" else []) + \
@@ -243,7 +247,8 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
     clip = {k: {"at_42": round(v, 4), "at_12": round(c12.get(k, 0.0), 4)} for k, v in sorted(c42.items())
             if v > CLIP_REPORT_LINE or c12.get(k, 0.0) > CLIP_REPORT_LINE}
     return doc | {"reading": "transfers" if not failing else "does_not_transfer", "failing": failing,
-                  "deciding": {"calm_vs_R": calm, "cell": tr.cell_of("V", "calm"), "deaths": deaths}, "reported": reported, "clip_42_vs_12": clip,
+                  "deciding": {"calm_vs_R": calm, "cell": tr.cell_of("V", "calm"), "deaths": deaths},
+                  "base_stack_deaths": other_deaths, "to_director": bool(other_deaths), "reported": reported, "clip_42_vs_12": clip,
                   "expansion": {k: r.get("expansion") for k, r in st["s2"].items()},
                   "note": "42 producers; the students trained at 12 only; V calm decides (4 worlds), the shocked cells "
                           "reported"}
@@ -353,7 +358,7 @@ def document() -> dict[str, Any]:
             "method": __doc__, "stacks": list(STACKS), "decode": DECODE, "n_plays": N_PLAYS, "floor_se": FLOOR_SE,
             "dataset": DATASET, "allowance_vcpu_h": ALLOWANCE, "student_ratio": STUDENT_RATIO,
             "record_42_s": RECORD_42_S, "setup_s": SETUP_S, "stop_factor": STOP_FACTOR,
-            "clip_report_line": CLIP_REPORT_LINE,
+            "clip_report_line": CLIP_REPORT_LINE, "death_stacks": list(DEATH_STACKS),
             "inputs": {p: _sha(REPO / p) for p in (S2, S2_V12, EXP0166_ROWS, EXP0166_42_ROWS, EXP0164_BASE)}
             | {dg.BASE_MODELS: dg.BASE_MODELS_SHA256},
             "pins": {"rb_dagger_level_amend2": A2.PREREG_SHA256, "rb_receipts_v_read42": r42.PREREG_SHA256},

@@ -61,9 +61,12 @@ def test_the_reading(monkeypatch: pytest.MonkeyPatch) -> None:
     behind = [_row("s2", w, 900.0 - i) for i, w in enumerate(worlds)] + [_row("base", w, 900.0) for w in worlds]
     r = T.reading(behind, plan, [])
     assert r["reading"] == "does_not_transfer" and any("behind R" in x for x in r["failing"])
-    died = ok[:-1] + [_row("base", worlds[-1], 900.0, dead=True)]
-    r = T.reading(died, plan, [])
+    s2_died = [_row("s2", worlds[0], 1000.0, dead=True)] + ok[1:]
+    r = T.reading(s2_died, plan, [])
     assert r["reading"] == "does_not_transfer" and any("deaths" in x for x in r["failing"])
+    base_died = ok[:-1] + [_row("base", worlds[-1], 900.0, dead=True)]
+    r = T.reading(base_died, plan, [])  # the candidate's plays only decide; a base-stack death is named, to the director
+    assert r["reading"] == "transfers" and r["base_stack_deaths"] and r["to_director"]
     assert T.reading(ok[:-1], plan, [])["status"] == "invalid"  # a missing row
 
 
