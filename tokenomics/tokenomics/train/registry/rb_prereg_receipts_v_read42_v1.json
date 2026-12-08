@@ -1,0 +1,23 @@
+{
+ "adds": "exactly the nine 42-producer stage-B plays EXP-0166 cut (option (a)), their event record and their reading; nothing of EXP-0166's run is played again or edited",
+ "allowance_vcpu_h": 5.81,
+ "dataset": "EXP-0166-v-read-42",
+ "driver": "tokenomics.eval.rb_receipts_v_read42",
+ "exp0166_prereg": "7a96a4d871f934cc0edec21c60c3448fca841bbfadb837dc37f0eabab535a250",
+ "floor_se": 3.0,
+ "format": "rb-prereg-receipts-v-read42-v1",
+ "inputs": {
+  "experiments/EXP-0163-rb-stageb-v-read/artifacts/read/rows.jsonl": "4bf79b9f691c2b24907e4a3af317a03b6ad50a7a841a64f81221a6ac1ef4171b",
+  "experiments/EXP-0166-rb-receipts-v-read/artifacts/run/read/rows.jsonl": "c58d8ff5147a1d0f8da5a46b23e78ad2c1ee79e576fccae52b62a88a27555e2e"
+ },
+ "method": "EXP-0166's 42-producer step (rebuild ruling 63): the stage-B teacher's (`invest:utilg`, ruling 53's labeller) nine\n42-producer plays on V and the shocked panel, cut from EXP-0166 under option (a), under the world rules of new world sets\n(`spend_receipts` + `fund_use = asked`, ADR-0076). A separate frozen step: EXP-0166's driver (`rb_receipts_v_read`,\npre-registration 7a96a4d8) is pinned with its data and run by import, unchanged; this step adds exactly these nine\nplays, their event record and their reading.\n\n- **Jobs:** EXP-0166's sample (`rb_teacher_read.sample`), the 42-producer `teacher` jobs of `rb_teacher_read.jobs_for`\n  as the stage-B teacher (`rb_receipts_v_read.jobs_for`'s form for a `teacher_b` job), under `asked`; checked before\n  any play: the nine world-episodes are EXP-0163's stage-B 42 plays and EXP-0166's present-teacher 42 plays.\n- **Play:** `rb_receipts_v_read.play` (the signal checked at reset, the fund probe), every play recorded (the\n  events-first rule; dataset `DATASET`, finished with its manifest; the shortest play replayed from the dataset and\n  exact: the record's check, as EXP-0166's twins are at 12, none played at 42).\n- **Validity (a miss = `invalid`, exit 2):** every job has one row; the system ran `asked`; each row's demand and shock\n  digests equal EXP-0163's stage-B row and EXP-0166's present-teacher row of the same world-episode; the replay exact.\n- **The reading:** ruling 53's **death clause at 42** (`rb_stageb_read.death_clause` over these rows with EXP-0166's\n  42-producer member and present-teacher rows): `holds` -> the labeller stands; a stage-B death where R's member or the\n  present teacher survived -> **`to_director`** (before any DAgger freeze). Reported, never deciding: per 42 cell the\n  stage-B teacher against R and against the present teacher (units per world-episode, by world, SE, worlds ahead, ratio,\n  end working capacity) and against its own `spend_cutoff` rows (EXP-0163); the fund tables.\n- **Size:** each play at its own measured seconds in EXP-0163 (the same world-episode, `spend_cutoff`; 10,360 CPU-s,\n  the longest 3,003 s) + the recording at 42 (`RECORD_42_S`); work = max(CPU-s / workers, the longest);\n  estimate = (work + setup) x vCPU; guard = min(1.5 x estimate, `ALLOWANCE` - the billed base); it runs when the guard\n  covers the estimate (else to the superviser); stop = the guard's seconds.\n",
+ "plays": 9,
+ "record_42_s": 11.549999999999999,
+ "ruling": "rebuild ruling 63 (the director): EXP-0166's next step, the stage-B teacher at 42",
+ "setup_s": 145,
+ "signal": "asked",
+ "source_sha256": "b572e572ae68ac97b9f31871e9a0c79f971e2b87d9eacf27127268bf9e684801",
+ "stageb_prereg": "06360d8c50a94e06db97b965e3abfdab344ffa58aaa4e5fb2e46e1e08b059fe7",
+ "stop_factor": 1.5,
+ "x86": true
+}

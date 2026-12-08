@@ -159,3 +159,14 @@ def test_the_claims_are_counted_from_the_previous_snapshot(played: dict) -> None
             assert got.get((eid, c, pid), (0, 0)) == (r, n), (eid, c, pid)
             nonzero += (r + n) > 0
     assert nonzero > 0  # some producer carries claims into a production
+
+
+def test_fund_idle_equals_the_probes_sums(played: dict) -> None:
+    """`fund_idle.sql` (rebuild ruling 63): 1 - sum(granted) / sum(budget) per arm equals the fund probe's sums."""
+    rows = _rows(played["con"], "fund_idle.sql")
+    assert [r["arm"] for r in rows] == ["bar"]
+    budget = sum(c["budget"] for e in played["eps"].values() for c in e["fund"].cyc)
+    granted = sum(c["granted"] for e in played["eps"].values() for c in e["fund"].cyc)
+    r = rows[0]
+    assert int(r["episodes"]) == len(played["eps"]) and int(r["budget"]) == budget and int(r["granted"]) == granted
+    assert float(r["idle_share"]) == pytest.approx(1 - granted / budget, rel=1e-12) and 0 < r["idle_share"] < 1
