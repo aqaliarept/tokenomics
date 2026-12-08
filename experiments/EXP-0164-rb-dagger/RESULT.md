@@ -12,7 +12,8 @@ consumer less well; every round's student is short. A second finding: on V at 12
 units above the base stack (SE 518, level by 3 SE), so the closure measure (how much of the teacher–base gap a student
 closes) is undefined in every round and the pinned rule for a third round could not fire. **Why the students lose
 (diagnosed after the run, below; DIAGNOSTICS 65):** the loss sits in the student's input-buying quantities (the
-replenish head). Its inputs do not tell it how much the teacher would buy, so its answer barely moves with the
+replenish head), and it is there before any fit: the student entering the first fit is already far under the base
+stack. Its inputs do not tell it how much the teacher would buy, so its answer barely moves with the
 teacher's; and its loss, nearly an absolute error on a label that is mostly zero with a long tail, settles on the
 typical (median) quantity, so it buys about 45% of what the teacher buys.
 
@@ -119,6 +120,33 @@ the teacher's total) with a long right tail the median lies far below the mean, 
 teacher's. Too few inputs bought → fewer orders filled in full and less working capacity (the guards). Why the base
 head asks more is not part of this diagnosis (it imitates the hand-written planner's asks, not the teacher's).
 
+**5. Where s0's loss starts: the student before any fit (0), and the base orderer on the teacher's labels (b′)**
+(the director's additions; `prefit.py`, `prefit_c.py`, `prefit_output.txt`). (0) = `from_base`, the normaliser s0's fit
+froze (its buffers in `s0.pt`; a fit never changes them), the capped fold with the recorded restarted columns (32
+producer, 8 orderer) and their recorded clamped old means, the replenish head at zero weight with the recorded bias
+0.125: the round-1 student exactly as it entered the first fit.
+
+| world | base | (0) | (0) gates and orderer, base replenish quantities | (0) gates only (base quantities and orderer) | s0 (after the first fit) |
+|---|---|---|---|---|---|
+| calm-003 | 3,628 (.864) | 1,273 (.329) | 2,658 (.627) | 2,533 (.606) | see the reading |
+| calm-007 | 8,810 (.822) | 1,795 (.120) | 6,864 (.608) | 7,505 (.685) | |
+| calm-020 | 6,249 (.838) | 2,078 (.187) | 4,806 (.640) | 4,251 (.564) | |
+
+- **(0) is already far under the base stack, below s2:** the loss is in what the fit starts from. Two parts: the
+  replenish head's constant start (u = 0.125 for every input, asks of about an eighth of `max_replenish`), and **the
+  normaliser refit with the capped fold, which changes the gates**: (0)'s gates alone, with the base quantities and
+  orderer, deliver 15–32% less than the base stack, and their held-out loss is 0.17 against the base gates' 0.0046.
+- **The fit repairs the gates and the orderer, not the quantities:** s2's gates and orderer with the base quantities
+  ((c) above) are level with the base stack; the replenish head is the one part left short (parts 2–4).
+- **(b′) The base orderer scored against the teacher's labels** on regenerated round-0 held-out records (2 of the 9
+  held-out worlds, `sparse_wide-12-calm-000` / `-010`, both drivers: 4,800 producer and 6,455 orderer decisions), stage
+  1's orderer term, the fits' evaluation: **base orderer 3.55, (0) 3.50, s0 0.80, s1 0.72, s2 0.69. Far above:** the
+  teacher's routing labels differ from what the base orderer does, and the fits do learn them; the held-out rise inside
+  each fit (1.02 → 1.14 to 1.27 over all 9 worlds) is overfitting after the first epoch, ending far below the base
+  orderer's score. On these two worlds the fitted replenish head is also well below the constant (inputs 0.0022–0.0025
+  against 0.0095): in distribution the head learns more than on the student's own V states (part 4).
+- **Caveat:** two held-out worlds, both `sparse_wide` calm; the fits' numbers are over all nine.
+
 ## Conclusions
 
 - **Stage 3b as run does not improve on the base stack; its students are worse** at 12 in both cells, with the
@@ -126,5 +154,10 @@ head asks more is not part of this diagnosis (it imitates the hand-written plann
   do not carry the teacher's ask, and its near-absolute loss on a zero-inflated, right-skewed label settles on the
   median, so it asks ~45% of the teacher's input units; swapping in the base stack's replenish quantities alone brings
   s2 level with the base stack. No fix or new arm is built here; the response is the director's.
-- **The present teacher is level with the base stack on V at 12** (+1,298, SE 518): DAgger with this teacher had no
-  significant gap to close on V.
+- **Where it starts (part 5):** the student entering the first fit is already far under the base stack: its
+  replenish head starts at a constant, and the normaliser refit with the capped fold changes the gates (15–32% fewer
+  units with the gates alone). The fit repairs the gates and learns the teacher's routing (the base orderer scores 3.55
+  on the teacher's labels, the fitted orderers 0.69–0.80); the quantities stay short.
+- **The present teacher is level with the base stack on V at 12** (+1,298, SE 518): a student of this teacher has
+  almost nothing to gain on V. Stage 3b needs the stronger teacher, which waits on the fund signal (rebuild rulings
+  57–58).

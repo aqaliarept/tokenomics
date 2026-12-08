@@ -3060,7 +3060,9 @@ on base-driven calm-003, so the zero share depends on which stack drives); its r
 below the best constant (MSE 8–9%). Swapping only the base stack's replenish quantities into the student made it level
 with the base stack on all three worlds checked; its orderer alone cost 0–9%.
 
-**Check.** (a) Which head: on a few world-episodes, put back one head of the reference stack at a time (quantities
+**Check.** (0) The student before any fit, played, with each part swapped back to the reference (where the loss
+starts); the reference's own head scored on the teacher's labels on held-out records, against the fitted heads'
+scores (whether the labels differ from what it does). (a) Which head: on a few world-episodes, put back one head of the reference stack at a time (quantities
 only, gates only, orderer only) and compare units. (b) For the losing head, on the states the student itself reaches,
 compute the teacher's label beside it: the **binned response** (the student's mean prediction per quantile of the
 teacher's label, in the fitted space), the correlation, the totals, median and mean against the teacher's; and the
@@ -3068,7 +3070,19 @@ teacher's label, in the fitted space), the correlation, the totals, median and m
 absolute loss, its mean for MSE). Scripts: `experiments/EXP-0164-rb-dagger/artifacts/diagnosis/` (`head_swap.py`,
 `ask_probe2.py`).
 
+**Where it starts (EXP-0164 part 5, the director's additions).** (0) the student exactly as it entered the first fit
+(`from_base`, the frozen refit normaliser, the capped fold with the recorded restarted columns, the head at its constant
+start) delivers 1,273 / 1,795 / 2,078 against the base stack's 3,628 / 8,810 / 6,249: far under it, below s2. Its gates
+alone (base quantities and orderer) lose 15–32%, the refit with the capped fold having changed them (held-out gate loss
+0.17 against 0.0046); the fit repairs them (s2's gates and orderer with the base quantities are level), not the
+quantities. (b′) The base orderer on the teacher's labels scores 3.55 against the fitted orderers' 0.69–0.80 on the
+same held-out records (2 of 9 worlds): the labels differ from what it does and the fits learn them; the held-out rise
+inside a fit is overfitting after the first epoch.
+
 **Outcome branches.**
+- **The student before any fit already far under the reference:** check what the fit starts from first (a head's
+  constant start, a normaliser change that moves other heads) by playing it with each part swapped back; then this
+  entry's checks on the fitted student.
 - **Flat binned response and loss barely below a constant:** the **inputs** do not carry what the teacher's quantity
   depends on (part 1); an input that carries it is needed before any loss change can help.
 - **The response tracks the label (corr high, loss well below a constant) but the totals are short, median matched and
