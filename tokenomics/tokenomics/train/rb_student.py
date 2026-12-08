@@ -123,8 +123,10 @@ def from_base(pm: rn.RbProducerNet, om: rn.RbOrdererNet) -> tuple[RbStudentProdu
     state = w6.state_dict()
     for k in SHARE_COLS:
         _widen(state, "", k, 1)
-    state["replenish_log.weight"] = sp.replenish_log.weight.detach().clone()
-    state["replenish_log.bias"] = sp.replenish_log.bias.detach().clone()
+    # the new head starts at zero weight (a random layer on the base trunk's large hidden states put 85% of its first
+    # predictions at the upper edge, u up to 4.6e7); its bias is set from the round-0 labels (`init_head`)
+    state["replenish_log.weight"] = torch.zeros_like(sp.replenish_log.weight)
+    state["replenish_log.bias"] = torch.zeros_like(sp.replenish_log.bias)
     sp.load_state_dict(state)
     sp.norm.clip = pm.norm.clip
     so = RbStudentOrderer(om.hidden, len(om.upd))
@@ -133,6 +135,17 @@ def from_base(pm: rn.RbProducerNet, om: rn.RbOrdererNet) -> tuple[RbStudentProdu
     so.load_state_dict(ostate)
     so.norm.clip = om.norm.clip
     return sp, so
+
+
+def init_head(sp: RbStudentProducer, labels: Sequence[dict[str, np.ndarray]]) -> float:
+    """The re-initialised replenish head (C3): zero weights, the bias = the mean label u over the given producer labels
+    (masked rows), so the head starts at the labels' scale; returns the bias."""
+    u = np.concatenate([y["replenish_u"][y["mask"] > 0] for y in labels]) if labels else np.zeros(0)
+    b = float(u.mean()) if u.size else 0.0
+    with torch.no_grad():
+        sp.replenish_log.weight.zero_()
+        sp.replenish_log.bias.fill_(b)
+    return b
 
 
 # --- C2: the normaliser fit, the fold, the clip report ---
@@ -174,32 +187,60 @@ def fit_norm(norm: g.FeatureNorm, feats: Sequence[dict[str, Any]]) -> dict[str, 
     return rec
 
 
-def fold_first_layers(net: nn.Module, old: dict[str, tuple[torch.Tensor, torch.Tensor]]) -> None:
-    """Rewrite each encoder's first layer so z_new feeds it what z_old fed it: z_old = (z_new s_new + c_new - c_old) /
-    s_old, so W' = W diag(s_new / s_old), b' = b + W (c_new - c_old) / s_old. `old` = block -> (c_old, s_old)."""
+FOLD_MAX_RATIO = 2.0  # a column folds when s_new / s_old <= this; above, it restarts at zero weight (`fold_first_layers`)
+
+
+def fold_first_layers(net: nn.Module, old: dict[str, tuple[torch.Tensor, torch.Tensor]],
+                      feats: Sequence[dict[str, Any]] | None = None, max_ratio: float | None = None) -> dict[str, Any]:
+    """Rewrite each encoder's first layer for the new scales. A column whose scale grew at most `max_ratio`-fold is
+    folded exactly: z_old = (z_new s_new + c_new - c_old) / s_old, so W' = W diag(s_new / s_old), b' = b + W (c_new -
+    c_old) / s_old, the outputs unchanged where neither clip binds. A column whose scale grew more (an old scale near 0,
+    the IQR = 0 -> std rule: down to 5e-10 on stage 1's records) would feed the layer its unclamped old-scale value,
+    10^3 to 10^8 times what it was trained on: it restarts like a new column instead, its weights zero and its mean
+    clamped old contribution over `feats` moved into the bias. `max_ratio` None = fold every column. Returns, per
+    block, the columns restarted."""
+    restarted: dict[str, list[int]] = {}
     with torch.no_grad():
         for k, (c_o, s_o) in old.items():
             lin = net.enc[k][0]
             c_n, s_n = getattr(net.norm, f"c_{k}"), getattr(net.norm, f"s_{k}")
+            ratio = s_n / s_o
+            fold = torch.ones_like(ratio, dtype=torch.bool) if max_ratio is None else ratio <= max_ratio
             w = lin.weight.clone()
-            lin.bias.add_(w @ ((c_n - c_o) / s_o))
-            lin.weight.copy_(w * (s_n / s_o).unsqueeze(0))
+            if (~fold).any():
+                rows = [f[k] for f in (feats or []) if f[k].shape[0]]
+                if rows:
+                    x = np.concatenate(rows, 0)
+                    z_old = ((torch.from_numpy(net.norm.transform(k, x)) - c_o) / s_o).clamp(-net.norm.clip,
+                                                                                         net.norm.clip)
+                    zbar = z_old.mean(0)
+                else:
+                    zbar = torch.zeros_like(c_o)
+                keep = (~fold).float()
+                lin.bias.add_(w @ (zbar * keep))
+                restarted[k] = torch.nonzero(~fold).flatten().tolist()
+            f_ = fold.float()
+            lin.bias.add_(w @ (((c_n - c_o) / s_o) * f_))
+            lin.weight.copy_(w * (s_n / s_o * f_).unsqueeze(0))
+    return restarted
 
 
 def old_scales(net: nn.Module) -> dict[str, tuple[torch.Tensor, torch.Tensor]]:
     return {k: (getattr(net.norm, f"c_{k}").clone(), getattr(net.norm, f"s_{k}").clone()) for k in net.norm.blocks}
 
 
-def refit(net: nn.Module, feats: Sequence[dict[str, Any]]) -> dict[str, Any]:
-    """C2 on one network: fit its normaliser on `feats`, then fold its first layers for the new scales."""
+def refit(net: nn.Module, feats: Sequence[dict[str, Any]], max_ratio: float | None = FOLD_MAX_RATIO) -> dict[str, Any]:
+    """C2 on one network: fit its normaliser on `feats`, then fold its first layers for the new scales (columns whose
+    scale grew more than `max_ratio`-fold restart at zero weight)."""
     old = old_scales(net)
     rec = fit_norm(net.norm, feats)
-    fold_first_layers(net, {k: v for k, v in old.items() if k in rec})
+    rec["restarted"] = fold_first_layers(net, {k: v for k, v in old.items() if k in rec}, feats, max_ratio)
     return rec
 
 
 def clip_report(norm: g.FeatureNorm, feats: Sequence[dict[str, Any]], line: float = 0.05) -> dict[str, Any]:
-    """Per block and column the share of rows at the clip; columns above `line` named."""
+    """Per block and column the share of rows beyond the clip (|z| > clip: clamped, information lost; a value on the
+    clip is unchanged); columns above `line` named."""
     out: dict[str, Any] = {"blocks": {}, "above": []}
     for k in norm.blocks:
         rows = [f[k] for f in feats if f[k].shape[0]]
@@ -207,7 +248,7 @@ def clip_report(norm: g.FeatureNorm, feats: Sequence[dict[str, Any]], line: floa
             continue
         x = np.concatenate(rows, 0)
         z = ((torch.from_numpy(norm.transform(k, x)) - getattr(norm, f"c_{k}")) / getattr(norm, f"s_{k}")).numpy()
-        share = (np.abs(z) >= norm.clip).mean(0)
+        share = (np.abs(z) > norm.clip).mean(0)  # strictly beyond: a value on the clip loses nothing
         out["blocks"][k] = {"rows": int(x.shape[0]), "share": share.round(6).tolist()}
         out["above"] += [f"{k}[{c}] {share[c]:.3f}" for c in np.flatnonzero(share > line)]
     return out
@@ -251,7 +292,8 @@ class EdgeCount:
         self.edge += int((u >= U_MAX).sum())
 
 
-def policies(sp: RbStudentProducer, so: RbStudentOrderer, edge: EdgeCount | None = None) -> tuple[Any, Any, Any]:
+def policies(sp: RbStudentProducer, so: RbStudentOrderer, edge: EdgeCount | None = None,
+             clip: "ClipCount | None" = None) -> tuple[Any, Any, Any]:
     """The student's (producing, ordering, accept): the new heads, split decode, the domain's default accept turn."""
     from ..env.producer_turns import default_accept_policy
     from ..eval.rotation_routers import _flat, _matrix
@@ -262,6 +304,8 @@ def policies(sp: RbStudentProducer, so: RbStudentOrderer, edge: EdgeCount | None
     def prod(env: Any, agent: str) -> np.ndarray:
         pid = env._role[agent][1]
         f = producer_features(env, pid, env.system.producer_entity_view(pid))
+        if clip is not None:
+            clip.add("producer", sp.norm, f)
         with torch.no_grad():
             gates, u = sp.student_heads(f)
         u = u.numpy()
@@ -280,6 +324,8 @@ def policies(sp: RbStudentProducer, so: RbStudentOrderer, edge: EdgeCount | None
         mat = _matrix(env)
         if f is None:
             return _flat(mat)
+        if clip is not None:
+            clip.add("orderer", so.norm, f)
         with torch.no_grad():
             logits = so(f)
         col = {p_: i for i, p_ in enumerate(env.spec_.producer_ids)}
@@ -293,3 +339,95 @@ def policies(sp: RbStudentProducer, so: RbStudentOrderer, edge: EdgeCount | None
         return _flat(mat)
 
     return prod, order, default_accept_policy
+
+
+# --- the student's batched forward and losses (DAgger's fit; ruling 54) ---
+
+HUBER_DELTA = 0.1  # C3: the replenish head's Huber loss on u, the same delta as stage 1's fraction loss (ruling 54)
+
+
+def student_trunk_batch(net: RbStudentProducer, fs: Sequence[dict[str, Any]]) -> Any:
+    """`rb_nets.producer_trunk_batch` over the student's block widths (`S_DIMS`); the same message passing."""
+    B = len(fs)
+    x, start = {}, {}
+    for k, d in S_DIMS.items():
+        x[k], start[k] = rn._rows(fs, k, d)
+    seg = {k: rn._seg(fs, k) for k in S_DIMS}
+    h = {k: net._encode(k, net.norm(k, x[k])) for k in S_DIMS}
+    pc_p, pc_c = rn._edges(fs, "prod_cap", start["product"], start["capacity"])
+    pi_p, pi_i = rn._edges(fs, "prod_in", start["product"], start["input"])
+    si_s, si_i = rn._edges(fs, "slot_in", start["slot"], start["input"])
+    ss_u, ss_s = rn._edges(fs, "sup_slot", start["supplier"], start["slot"])
+    for layer in net.upd:
+        n_p, n_i, n_s, n_c = (h[k].shape[0] for k in ("product", "input", "slot", "capacity"))
+        pc = rn._ctx(pc_p, pc_c, n_p, h["capacity"])
+        pi = rn._ctx(pi_p, pi_i, n_p, h["input"])
+        cp = rn._ctx(pc_c, pc_p, n_c, h["product"])
+        ip = rn._ctx(pi_i, pi_p, n_i, h["product"])
+        si = rn._ctx(si_i, si_s, n_i, h["slot"])
+        ss = rn._ctx(ss_s, ss_u, n_s, h["supplier"])
+        glob = h["global"]
+        gctx = torch.cat([rn._segmean(h["slot"], seg["slot"], B), rn._segmean(h["supplier"], seg["supplier"], B)], 1)
+        h = {"global": glob + layer["global"](torch.cat([glob, gctx], 1)),
+             "product": h["product"] + (layer["product"](torch.cat([h["product"], pc, pi], 1)) if n_p else 0),
+             "capacity": h["capacity"] + (layer["capacity"](torch.cat([h["capacity"], cp], 1)) if n_c else 0),
+             "input": h["input"] + (layer["input"](torch.cat([h["input"], ip, si], 1)) if n_i else 0),
+             "slot": h["slot"] + (layer["slot"](torch.cat([h["slot"], ss], 1)) if n_s else 0),
+             "supplier": h["supplier"]}
+    pooled = torch.cat([h["global"], *[rn._segmean(h[k], seg[k], B) for k in ("capacity", "product", "input")]], 1)
+    return h, pooled, seg, start
+
+
+def student_heads_batch(net: RbStudentProducer, fs: Sequence[dict[str, Any]]) -> tuple[torch.Tensor, torch.Tensor]:
+    """(gate logits [B, 3], u per input row of every view): `student_heads` over a minibatch."""
+    h, pooled, seg, _ = student_trunk_batch(net, fs)
+    gates = net.gates(pooled)
+    if not h["input"].shape[0]:
+        return gates, torch.zeros(0)
+    return gates, net.replenish_log(torch.cat([h["input"], pooled[seg["input"]]], 1)).squeeze(-1)
+
+
+def student_losses(sp: RbStudentProducer, so: RbStudentOrderer, batch: Mapping[str, list]) -> dict[str, torch.Tensor]:
+    """Per head, the mean loss of a minibatch: gates (BCE), inputs (Huber on u, delta `HUBER_DELTA`, masked), the
+    orderer (stage 1's term, `rb_imitation.losses_batched`'s, unchanged)."""
+    from . import rb_imitation as ri
+
+    out = {"gates": torch.zeros(()), "inputs": torch.zeros(())}
+    prod = batch.get("producer") or []
+    if prod:
+        gates, u = student_heads_batch(sp, [f for f, _ in prod])
+        tog = torch.from_numpy(np.stack([y["toggles"] for _, y in prod]))
+        out["gates"] = torch.nn.functional.binary_cross_entropy_with_logits(gates, tog, reduction="sum") / len(prod)
+        if u.shape[0]:
+            yu = torch.from_numpy(np.concatenate([y["replenish_u"] for _, y in prod]))
+            mask = torch.from_numpy(np.concatenate([y["mask"] for _, y in prod]))
+            out["inputs"] = (torch.nn.functional.huber_loss(u, yu, reduction="none", delta=HUBER_DELTA) * mask).sum() \
+                / len(prod)
+    out["orderer"] = ri.losses_batched(None, so, {"producer": [], "orderer": batch.get("orderer") or [],  # type: ignore[arg-type]
+                                                  "accept": []})["orderer"]
+    return out
+
+
+class ClipCount:
+    """`clip_report` streamed over a play: per network, block and column the rows at the clip (every fit's and every
+    monitor's report, ruling 52 point 4)."""
+
+    def __init__(self) -> None:
+        self.hit: dict[str, np.ndarray] = {}
+        self.rows: dict[str, int] = {}
+
+    def add(self, tag: str, norm: g.FeatureNorm, f: dict[str, Any]) -> None:
+        for k in norm.blocks:
+            x = f.get(k)
+            if x is None or not x.shape[0]:
+                continue
+            z = ((torch.from_numpy(norm.transform(k, x)) - getattr(norm, f"c_{k}")) / getattr(norm, f"s_{k}")).numpy()
+            key = f"{tag}.{k}"
+            hit = (np.abs(z) > norm.clip).sum(0)  # strictly beyond the clip (`clip_report`)
+            self.hit[key] = self.hit.get(key, 0) + hit
+            self.rows[key] = self.rows.get(key, 0) + int(x.shape[0])
+
+    def report(self, line: float = 0.05) -> dict[str, Any]:
+        share = {k: (self.hit[k] / max(1, self.rows[k])) for k in self.hit}
+        return {"rows": dict(self.rows), "share": {k: v.round(6).tolist() for k, v in share.items()},
+                "above": [f"{k}[{c}] {v[c]:.3f}" for k, v in share.items() for c in np.flatnonzero(v > line)]}

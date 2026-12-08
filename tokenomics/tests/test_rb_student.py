@@ -123,7 +123,7 @@ def test_the_fold_keeps_the_outputs_where_neither_clip_binds() -> None:
                 continue
             z_old = (torch.from_numpy(sp.norm.transform(k, x)) - getattr(sp.norm, f"c_{k}")) / getattr(sp.norm, f"s_{k}")
             before[k] = (x, z_old, sp.enc[k][0](sp.norm(k, x)))
-        rec = st.refit(sp, feats)
+        rec = st.refit(sp, feats, max_ratio=None)  # every column folded: exact where neither clip binds
         assert rec
         checked = 0
         for k, (x, z_old, y_old) in before.items():
@@ -169,3 +169,27 @@ def test_equal_weight() -> None:
     a, b = [{"i": i} for i in range(10)], [{"j": j} for j in range(4)]
     out = st.equal_weight(a, b)
     assert len(out) == 8 and sum("i" in x for x in out) == 4
+
+
+def test_the_capped_fold_restarts_the_columns_whose_scale_exploded_and_keeps_the_trunk_sane() -> None:
+    """Ruling 52 point 3 as built: a column whose scale grew more than `FOLD_MAX_RATIO`-fold restarts at zero weight
+    (its mean clamped old contribution in the bias); the others fold exactly. The uncapped fold on the same records
+    blows the trunk's hidden states up by orders of magnitude (old scales near 0); the capped fold keeps them at the
+    base stack's scale."""
+    states = _states(cycles=12)
+    from tokenomics.train import rb_imitation as ri
+
+    feats = [s[2] for s in states if s[0] == "producer"]
+    out = {}
+    for cap in (None, st.FOLD_MAX_RATIO):
+        pm, om = ri.load_models(str(dg.base_models_path()))
+        sp, _so = st.from_base(pm, om)
+        rec = st.refit(sp, feats, max_ratio=cap)
+        with torch.no_grad():
+            h, _pooled, _seg, _ = st.student_trunk_batch(sp, feats)
+        out[cap] = (float(h["input"].abs().max()), rec["restarted"], sp)
+    big, _, _ = out[None]
+    small, restarted, sp = out[st.FOLD_MAX_RATIO]
+    assert small < 100.0 and small <= big
+    for k, cols in restarted.items():
+        assert torch.all(sp.enc[k][0].weight[:, cols] == 0)
