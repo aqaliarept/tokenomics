@@ -2007,3 +2007,57 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       at the intermediate tier's mean order (19.6) and drop asks under half a unit. DAgger imitates the action
       taken; the decode stays a round. "Working capacity not lower" in the phase gates is a paired 3 SE test
       and is named so; the series-mean slope is computed on series means.
+
+67. **EXP-0169 stopped at phase 1's gate; from the events the first students ask to a near-constant level in
+    every world; one replay with measurements decides between three causes before anything is refitted**
+    (2026-12-08).
+    - **Checked from the files** (`/srv/research/dagger-records/EXP-0169/run/`: `job.exit` 3 at `gate_stop`,
+      `reading.json` `stopped` / `gate_fails`; 2.657 vCPU-h, stage 3 billed 41.519, room 10.03; round 0's
+      records and both first students' models are kept):
+      - **phase 0 passed:** the `q:level` labeller against `invest:utilg` −9.8 units (SE 11.1) calm and −43.6
+        (SE 43.7) shocked, against R +655 (16 of 16 worlds, 1.087) and +1,632 (4 of 4, 1.118), no death; **the
+        base stack under variant A** level with its `spend_cutoff` rows (1.020 / 0.994 / 1.000 on the three
+        swap worlds), no death; it sits at 0.88 of R calm and 0.78 shocked, 19 to 30% under the labeller;
+      - **phase 1:** start checks exact; offline both forms are 31 to 42% below the cell's constant on the
+        held-out loaded T cells, series-mean slope 0.96 to 1.00, levels above one `max_replenish` returned at
+        0.63 to 0.77; **the gate fails for both** (form A 0.989 / 1.052 / 0.326 / 0.622 of the base stack on
+        `calm-082` / `calm-003` / `calm-007` / `calm-020`; form B 0.940 / 1.008 / 0.402 / 0.657).
+    - **From the events, by the director** (dataset under the run directory; scratch
+      `/srv/research/scratch/level_gate_ruling67.py`):
+      - **the students' level is about the same number in every world:** ask + position on an ask cycle is 6.4
+        to 9.6 units a series for both forms, both tiers and all four worlds (p90 9 to 16, largest 14 to 28);
+        the labeller's in its own play is 13 to 14 on `calm-003`, 21 to 23 on `calm-020` and 29 to 33 on
+        `calm-007` (p90 45 to 53, largest 86 to 113). A tier's students ask 40 to 50 units a cycle in every
+        world; the labeller's tier asks 42 on `calm-003`, 73 to 82 on `calm-020`, 103 to 120 on `calm-007`.
+        The students pass where the world's level is near their number and fail where it is two to four times
+        it. The two forms give the same number to the first decimal;
+      - **the divergence starts at near-equal states, so the spiral is a consequence:** on `calm-007` the
+        intermediate tier's students ask more than the labeller in cycle 1 (129 and 113 against 63); in cycle 5
+        the labeller asks 125 from a position of 77, the students 34 to 37 from 94 to 97; by cycle 8 its level
+        is 20.6 a series, theirs 9.4;
+      - on rich states the label is often zero: the intermediate tier of `calm-082` under the base stack's
+        driving has all 800 level labels at zero in cycles 51 to 100 (the base stack asks 12.4 units a
+        producer-cycle there).
+    - **Three causes, not yet separated; they call for different fixes:**
+      (a) **play is not the offline function:** the start checks compare the base stack's function, and the
+      columns the fit newly reads (v6's demand history, the wider copies) enter at zero weight, so a difference
+      between the features in play and in the records would pass every check and show as a flat response in
+      play (arm E's thin buffer in every world would be the same thing); (b) **the head's inputs are at the
+      normaliser's clip in the larger worlds**, so it cannot express a level above its range; (c) **the label
+      is not determined for one producer** (a plan's choice between like producers), which compresses each
+      prediction to the tier's mean share but should not halve a tier's total.
+    - **Ruling: the superviser's replay goes ahead, with these measurements on the recorded gate episodes**
+      (both forms on `calm-007` and `calm-082`; scripted decisions, no policy played again):
+      1. the student's L̂ and decoded ask recomputed per decision through the records' feature path, against
+         the ask played: any difference is cause (a), the differing columns named;
+      2. the labeller's level on the same states from a fresh solve: slope and level by cycle band against L̂;
+      3. per input column, the share of these decisions at the normaliser's clip, beside the same share on
+         round 0's training records;
+      4. offline, per held-out world (not pooled): series-mean slope, the share returned above one
+         `max_replenish`, and the world's mean label level.
+    - **Pre-stated branches:** (a) → the play path is fixed, a test compares every column between play and
+      record on the same state, and the gate is replayed with the kept models (no rollout, no fit); (b) → the
+      level is expressed on a scale that follows the producer (its own throughput), the first students refitted
+      on the kept round-0 records, the gate replayed; (c) or a low labeller level on the students' own states →
+      back to the director before any fit. Local if the timed first episode puts the whole under two minutes,
+      else a ccx23 inside 1.0 from stage 3.
