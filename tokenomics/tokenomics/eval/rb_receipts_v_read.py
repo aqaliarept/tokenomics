@@ -7,21 +7,25 @@ fund rule of new world sets, on EXP-0163's frame (3.2's world-episodes, rules an
   0.10, average 0.5; `domain/budget_first.py`, pinned by hash). 12 decides; 42 is reported, the teachers under
   `accept_slots` (3.2's 1,024 / 128 / 96), R on the plain env as before. One twin per teacher per 12-producer cell (no
   probe). Every 12-producer job finishes before any 42 job starts.
-- **The signal reaches a job's world** through its own fields: a teacher job's `entry.fund_mechanism`, a member's
-  gate job `fund_mechanism` (both `spend_cutoff` in 3.2's sample; a job that is not is refused); every row records
-  the mechanism its system ran under, read at reset (`mechanism_in_force`). Nothing pinned is edited: the plays are
+- **The signal is a parameter of the pre-registration** (rebuild ruling 58: the user picks plain receipts or one of
+  the two use-factor forms after EXP-0167): `spend_receipts`, `asked` or `need`. It reaches a job's world through its
+  own fields (a teacher job's `entry.fund_mechanism`, a member's gate job `fund_mechanism`, set to `spend_receipts`;
+  both `spend_cutoff` in 3.2's sample, a job that is not is refused); for `asked` / `need` the env's system builders are
+  swapped for the job to `budget_used.build_used_system`. Every row records the form its system ran under, read at
+  reset (`mechanism_in_force`). Nothing pinned is edited: the plays are
   3.2's and EXP-0163's own (`rb_stageb_read.play`), with the fund probe of EXP-0165 attached.
 - **The recorded `spend_cutoff` rows** (the references): EXP-0160's for R's members and the present teacher, EXP-0163's
   for `invest:utilg`, by hash. **Reproducibility check:** on the first world-episode of each 12-producer cell every
   stack's job is also played under `spend_cutoff` and must equal its recorded row (units, death, digests, the gate
   row); every receipts row's digests must equal its recorded row's. A dry run off horizon 100 plays every job under
   both signals and reads against its own cutoff plays (`references: local`).
-- **Reading 1, the tripwire (the user's condition):** per stack and 12-producer cell, receipts − recorded cutoff in
+- **Reading 1, the tripwire (the user's condition, as given):** per stack and 12-producer cell, receipts − recorded cutoff in
   units paired per world (a panel world = the mean of its 3 episodes; R = the best member per world-episode under each
   signal), 3 SE over worlds → `gains` / `level` / `loses` (`undefined` below 2 worlds); the 42 cells reported. Deaths
-  on every V world-episode, 12 and 42: a stack dead under receipts where its cutoff row survived is named. **The
-  tripwire fires** when R or the present teacher `loses` in a 12-producer cell, or any stack dies under receipts where
-  its cutoff row survived: then the decision goes back to the user before anything else is built on the rule.
+  on every V world-episode, 12 and 42: a stack dead under the signal where its cutoff row survived is named. **The
+  tripwire fires** when R or the present teacher `loses` in a 12-producer cell, or R or the present teacher dies under
+  the signal where its cutoff row survived: then the decision goes back to the user before anything else is built on
+  the rule. Stage B's deaths decide in reading 2's death clause and the labeller, as EXP-0163's.
 - **Reading 2:** each teacher against R by 3.2's pinned reading (`rb_teacher_read.reading`, the teacher in the deciding
   arm's place; EXP-0156's member rows and bounds were recorded under `spend_cutoff`, so its neutrality and room
   measures are not read: `DEVIATIONS`); the stage-B teacher against the present one (`rb_stageb_read.read_two`); the
@@ -53,8 +57,20 @@ from . import rb_teacher_read as tr
 
 DRIVER = "tokenomics.eval.rb_receipts_v_read"
 FORMAT = "rb-receipts-v-read-v1"
-SIGNAL = "spend_receipts"
+RECEIPTS = "spend_receipts"
 RECORDED = "spend_cutoff"
+FORMS = (RECEIPTS, "asked", "need")  # plain receipts, or one of ruling 58's use-factor forms (domain/budget_used.py)
+
+
+def prereg_signal() -> str:
+    """The signal this read plays: a parameter of the pre-registration (`--mode freeze --signal`), read from the frozen
+    file; plain receipts while none is frozen (dry runs and tests)."""
+    try:
+        return str(json.loads(PREREG.read_text())["signal"])
+    except (OSError, KeyError, ValueError):
+        return RECEIPTS
+
+
 PRESENT = sb.PRESENT  # "rb_teacher"
 STAGE_B = sb.ARM  # "invest:utilg"
 STACKS = ("R", "present", "stage_b")
@@ -94,20 +110,25 @@ def _key(x: Mapping[str, Any]) -> str:
 
 
 def _with_signal(job: Mapping[str, Any], signal: str) -> dict[str, Any]:
-    """The job under `signal`: its world entry's (a teacher, a twin) or its gate job's (a member) fund mechanism."""
+    """The job under `signal`: its world entry's (a teacher, a twin) or its gate job's (a member) fund mechanism
+    (`spend_receipts` for every receipts form; the form itself rides on the job and is chosen at play)."""
     j = dict(job)
+    mech = RECORDED if signal == RECORDED else RECEIPTS
     for f in ("entry", "member"):
         if f in j:
             if j[f].get("fund_mechanism") != RECORDED:
                 raise ValueError(f"{j['job_id']}: {f} fund_mechanism {j[f].get('fund_mechanism')!r}, not {RECORDED}")
-            j[f] = dict(j[f]) | {"fund_mechanism": signal}
+            j[f] = dict(j[f]) | {"fund_mechanism": mech}
     return j | {"signal": signal}
 
 
-def jobs_for(s: Sequence[Mapping[str, Any]], horizon: int, combo: str) -> list[dict]:
+def jobs_for(s: Sequence[Mapping[str, Any]], horizon: int, combo: str, signal: str | None = None) -> list[dict]:
     """Per world-episode R's members, the present teacher and `invest:utilg` under receipts; one twin per teacher per
     12-producer cell; the cutoff copies (the first world-episode of each 12-producer cell, every stack; every job off
     horizon 100)."""
+    SIGNAL = signal or prereg_signal()
+    if SIGNAL not in FORMS:
+        raise ValueError(f"signal must be one of {FORMS}, got {SIGNAL!r}")
     out = []
     for j in tr.jobs_for(s, horizon, combo, (PRESENT,)):
         if j["kind"] == "teacher":
@@ -155,10 +176,13 @@ def play(job: dict) -> dict[str, Any]:
     seen: dict[str, Any] = {}
 
     def attach(sysm: Any) -> None:
+        from ..domain.budget_used import UsedReceiptsSystem
+
         if seen.get("system") is sysm:
             return
         seen["system"] = sysm
-        seen["mechanism"] = getattr(sysm, "fund_mechanism", None)
+        seen["mechanism"] = (sysm.used_signal if isinstance(sysm, UsedReceiptsSystem)
+                             else getattr(sysm, "fund_mechanism", None))
         if seen["mechanism"] != job["signal"]:
             raise RuntimeError(f"{job['job_id']}: the system runs {seen['mechanism']!r}, the job wants {job['signal']}")
         if probe is not None:
@@ -187,11 +211,23 @@ def play(job: dict) -> dict[str, Any]:
 
         return producing, o
 
+    from ..domain import budget_used as bu
+    from ..domain import market_system as ms
+    from ..env import aec_env
+
+    saved_b = (ms.build_market_system, aec_env.build_system)
     gr._env_for, g._policies = env_for, policies
+    if job["signal"] in bu.USED_SIGNALS:  # ruling 58's forms: the world says spend_receipts, the class picks the form
+        sig = job["signal"]
+        ms.build_market_system = lambda config, consumers=None, **kw: bu.build_used_system(  # type: ignore[assignment]
+            config, sig, consumers, market=True, **kw)
+        aec_env.build_system = lambda config, consumers=None, **kw: bu.build_used_system(  # type: ignore[assignment]
+            config, sig, consumers, **kw)
     try:
         row = sb.play(job)
     finally:
         gr._env_for, g._policies = saved_env, saved_pol
+        ms.build_market_system, aec_env.build_system = saved_b
     row = dict(row) | {"job_id": job["job_id"], "signal": job["signal"], "mechanism_in_force": seen.get("mechanism")}
     if probe is not None:
         row["fund"] = probe.cells(int(job["horizon"]))
@@ -263,7 +299,7 @@ def paired(rec: Mapping[str, Mapping[str, Any]], cut: Mapping[str, Mapping[str, 
 def tripwire(rec: Mapping[str, Mapping[str, Mapping[str, Any]]], cut: Mapping[str, Mapping[str, Mapping[str, Any]]],
              plan: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Reading 1 (module docstring)."""
-    info = {_key(j): j for j in plan if j["kind"] == "teacher_b" and j["signal"] == SIGNAL}
+    info = {_key(j): j for j in plan if j["kind"] == "teacher_b" and j["signal"] != RECORDED}
     cells: dict[str, Any] = {}
     for size in (12, 42):
         for cell in tr.CELLS:
@@ -274,12 +310,13 @@ def tripwire(rec: Mapping[str, Mapping[str, Mapping[str, Any]]], cut: Mapping[st
               for s in STACKS}
     loses = [f"{c} {s}" for c, v in cells.items() if c.startswith("12/") for s in TRIPWIRE_STACKS
              if v[s]["label"] == "loses"]
-    died = [f"{s} {k}" for s, ks in deaths.items() for k in ks]
+    died = [f"{s} {k}" for s in TRIPWIRE_STACKS for k in deaths[s]]  # stage B's deaths: reading 2's death clause
     return {"cells": cells, "dead_under_receipts_only": deaths, "fires": bool(loses or died),
             "because": loses + [f"death: {x}" for x in died],
             "rule": "fires when R or the present teacher loses in a 12-producer cell (below -3 SE against the recorded "
-                    "spend_cutoff rows), or any stack dies under receipts on a V world-episode (12 or 42) where its "
-                    "cutoff row survived"}
+                    "spend_cutoff rows), or R or the present teacher dies under the signal on a V world-episode (12 or "
+                    "42) where its cutoff row survived; stage B's deaths are reported here and decide only in reading "
+                    "2's death clause and the labeller"}
 
 
 def _read1(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]], arm: str) -> dict[str, Any]:
@@ -322,7 +359,11 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
             invalid.append(f"{r['job_id']}: ran under {r.get('mechanism_in_force')!r}, not {r['signal']}")
         if r["arm"] == STAGE_B and int((r.get("capacity") or {}).get("upgrades_past_sustainable_max") or 0) > 0:
             invalid.append(f"{r['job_id']}: an upgrade completed past the sustainable max")
-    rec_rows = [r for r in seen.values() if r["signal"] == SIGNAL]
+    rec_rows = [r for r in seen.values() if r["signal"] != RECORDED]
+    form = sorted({r["signal"] for r in rec_rows}) or [prereg_signal()]
+    if len(form) != 1:
+        invalid.append(f"rows under several signals: {form}")
+    SIGNAL = form[0]
     cut_rows = [dict(r, job_id=r["job_id"][len(CUTOFF_PREFIX):]) for r in seen.values() if r["signal"] == RECORDED]
     if local:
         refs = {(r["arm"], _key(r)): r for r in cut_rows}
@@ -352,7 +393,7 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
                            "cutoff_sample": sample}
     if invalid:
         return doc
-    rec_plan = [j for j in plan if j["signal"] == SIGNAL]
+    rec_plan = [j for j in plan if j["signal"] != RECORDED]
     size_of = {_key(j): int(j["size"]) for j in plan}
     rec = _stack_rows([r for r in rec_rows if r["kind"] not in ("twin", "twin_b")], size_of)
     cut = _stack_rows(list(refs.values()), size_of)
@@ -382,7 +423,8 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
                     fund[f"{size}/{stack}/{sig}"] = fsr.fund_table(sel)
     return doc | {"tripwire": wire, "read1_against_R": read1, "read2_stage_b_against_present": read2,
                   "death_clause": death, "who_labels_dagger": lab, "reported": reported, "fund_tables": fund,
-                  "signal": SIGNAL, "note": "every row of the reading under spend_receipts (ADR-0076); the references "
+                  "signal": SIGNAL, "note": "every row of the reading under the pre-registered signal (ADR-0076, rebuild "
+                                            "rulings 57-58); the references "
                                             "are the recorded spend_cutoff rows; 12 decides, 42 reported"}
 
 
@@ -437,21 +479,32 @@ def code_fingerprints() -> dict[str, str]:
     def src(fns: Sequence[Any]) -> str:
         return hashlib.sha256("".join(inspect.getsource(f) for f in fns).encode()).hexdigest()
 
-    return {"budget_first": _sha(Path(budget_first.__file__)), "stageb_read": _sha(Path(sb.__file__)),
+    from ..domain import budget_used
+
+    return {"budget_first": _sha(Path(budget_first.__file__)), "budget_used": _sha(Path(budget_used.__file__)),
+            "stageb_read": _sha(Path(sb.__file__)),
             "teacher_read": _sha(Path(tr.__file__)), "fund_probe": src([fsr.FundProbe, fsr.fund_table]),
             "this": src([_with_signal, jobs_for, class_of, play, plan_doc, recorded, _r_of, _stack_rows, paired,
                          tripwire, _read1, reading, prices, size_plan, _pool, run, recompute])}
 
 
-def document(root: Path = REPO) -> dict[str, Any]:
+def document(root: Path = REPO, signal: str | None = None) -> dict[str, Any]:
     from ..domain.budget_first import RECEIPTS_ALPHA, RECEIPTS_FLOOR
+
+    signal = signal or prereg_signal()
+    if signal not in FORMS:
+        raise ValueError(f"signal must be one of {FORMS}, got {signal!r}")
 
     s = tr.sample(root)
     lst = tr.sample_list(s)
     return {"format": "rb-prereg-receipts-v-read-v1", "driver": DRIVER,
-            "ruling": "rebuild ruling 57 (the user adopted spend_receipts for new world sets, 2026-12-08; ADR-0076)",
-            "signal": SIGNAL, "spend_receipts": {"floor": str(RECEIPTS_FLOOR), "average": str(RECEIPTS_ALPHA),
-                                                 "source": "ADR-0066, domain/budget_first.py; nothing tuned"},
+            "ruling": "rebuild rulings 57-58 (the user adopted receipts for new world sets, 2026-12-08; its form, plain "
+                      "or with a use factor, picked after EXP-0167; ADR-0076)",
+            "signal": signal, "forms": {"spend_receipts": "plain (ADR-0066)", "asked": "receipts x use factor, used = "
+                                        "any ask (domain/budget_used.py)", "need": "receipts x use factor, used = "
+                                        "min(1, asks' targets / budget) (domain/budget_used.py)"},
+            "spend_receipts": {"floor": str(RECEIPTS_FLOOR), "average": str(RECEIPTS_ALPHA),
+                               "source": "ADR-0066, domain/budget_first.py; nothing tuned"},
             "stacks": {"members_12": list(tr.read_members(12)), "members_42": list(tr.read_members(42)),
                        "present": PRESENT, "stage_b": STAGE_B,
                        "stage_b_teacher": "rb_teacher_invest.InvestTeacher(invest='util', floor=True)"},
@@ -492,13 +545,15 @@ def prereg_problems(root: Path = REPO) -> list[str]:
         return [f"{PREREG.name} is missing"]
     raw = PREREG.read_bytes()
     out = [] if hashlib.sha256(raw).hexdigest() == PREREG_SHA256 else [f"{PREREG.name}: not the pinned sha256"]
-    doc, want = json.loads(raw), document(root)
+    doc = json.loads(raw)
+    want = document(root, doc.get("signal"))
     return out + [f"{PREREG.name}: {k} differs from the code" for k in sorted(set(doc) | set(want))
                   if doc.get(k) != want.get(k)]
 
 
-def freeze() -> str:
-    text = json.dumps(document(), indent=1, sort_keys=True) + "\n"
+def freeze(signal: str) -> str:
+    """The pre-registration with the user's pick of the signal (`--signal`, required: no default form is frozen)."""
+    text = json.dumps(document(signal=signal), indent=1, sort_keys=True) + "\n"
     PREREG.write_text(text)
     return hashlib.sha256(text.encode()).hexdigest()
 
@@ -577,9 +632,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--billed-vcpu-h", type=float, default=0.0)
     ap.add_argument("--type", default="ccx23", choices=tuple(TYPES))
     ap.add_argument("--sizes", help="run: the sizes.json of --mode size (a real run)")
+    ap.add_argument("--signal", choices=FORMS, help="freeze: the form to pre-register; dry run: the form to play "
+                                                    "(a real run plays the pre-registration's)")
     a = ap.parse_args(argv)
     if a.mode == "freeze":
-        print(freeze())
+        if not a.signal:
+            print("[rb_receipts_v_read] refused: freeze needs --signal (the user's pick)", file=sys.stderr)
+            return 2
+        print(freeze(a.signal))
         return 0
     out = Path(a.out_dir) if a.out_dir else None
     try:
@@ -608,7 +668,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         s = tr.select(tr.sample(), tr._parse_worlds(a.worlds), a.episodes)
         if not s:
             raise ValueError("the filters leave no world-episode")
-        js = jobs_for(s, a.horizon, combo)
+        if a.signal and not a.dry_run and a.signal != prereg_signal():
+            raise ValueError(f"--signal {a.signal} is not the pre-registration's ({prereg_signal()})")
+        js = jobs_for(s, a.horizon, combo, a.signal if a.dry_run else None)
         if a.mode == "size":
             plan = size_plan(js, a.billed_vcpu_h, a.type) | {"prereg_sha256": PREREG_SHA256, "dry_run": a.dry_run}
             (out / "sizes.json").write_text(json.dumps(plan, indent=1, sort_keys=True) + "\n")
@@ -618,6 +680,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return code
         workers = a.workers
         pins: dict[str, Any] = {"prereg_sha256": PREREG_SHA256, "source_commit": a.source_commit, "dry_run": a.dry_run,
+                                "signal": next(j["signal"] for j in js if j["signal"] != RECORDED),
                                 "horizon": a.horizon, "filters": filters, "combo": combo, "host_arch": platform.machine(),
                                 "inputs": {"exp0160_rows": [EXP0160_ROWS[0], _sha(REPO / EXP0160_ROWS[0])],
                                            "exp0163_rows": [EXP0163_ROWS[0], _sha(REPO / EXP0163_ROWS[0])]}}

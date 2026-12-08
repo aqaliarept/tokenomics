@@ -20,7 +20,7 @@ def _row(world: str, ep: int, arm: str, units: float, dead: bool = False, size: 
 
 def _plan(keys: list[tuple[str, int, int, str, str]]) -> list[dict]:
     return [{"job_id": f"{rv.STAGE_B}|{w}|{e}", "kind": "teacher_b", "arm": rv.STAGE_B, "world": w, "episode": e,
-             "size": z, "part": p, "regime": g, "signal": rv.SIGNAL} for w, e, z, p, g in keys]
+             "size": z, "part": p, "regime": g, "signal": rv.RECEIPTS} for w, e, z, p, g in keys]
 
 
 def _stacks(units: dict[str, list[float]], dead: dict[str, list[bool]] | None = None) -> dict:
@@ -38,12 +38,12 @@ def sample() -> list[dict]:
 
 def test_jobs_carry_the_signal_and_the_cutoff_sample(sample: list[dict]) -> None:
     js = rv.jobs_for(sample, tr.HORIZON, tr.combination())
-    rec = [j for j in js if j["signal"] == rv.SIGNAL]
+    rec = [j for j in js if j["signal"] == rv.RECEIPTS]
     cut = [j for j in js if j["signal"] == rv.RECORDED]
     for j in rec:
         for f in ("entry", "member"):
             if f in j:
-                assert j[f]["fund_mechanism"] == rv.SIGNAL
+                assert j[f]["fund_mechanism"] == rv.RECEIPTS
     for j in cut:
         assert j["job_id"].startswith(rv.CUTOFF_PREFIX) and int(j["size"]) == 12
         for f in ("entry", "member"):
@@ -60,7 +60,7 @@ def test_jobs_carry_the_signal_and_the_cutoff_sample(sample: list[dict]) -> None
 
 def test_a_job_not_under_the_recorded_signal_is_refused() -> None:
     with pytest.raises(ValueError, match="fund_mechanism"):
-        rv._with_signal({"job_id": "x", "entry": {"fund_mechanism": "spend_receipts"}}, rv.SIGNAL)
+        rv._with_signal({"job_id": "x", "entry": {"fund_mechanism": "spend_receipts"}}, rv.RECEIPTS)
 
 
 def test_the_tripwire_fires_on_r_or_the_present_teacher_losing_at_12() -> None:
@@ -79,12 +79,28 @@ def test_the_tripwire_fires_on_r_or_the_present_teacher_losing_at_12() -> None:
     assert w["fires"] and w["because"] == ["12/calm R"]
 
 
-def test_the_tripwire_fires_on_a_death_under_receipts_only() -> None:
+def test_the_tripwire_fires_on_a_death_of_r_or_the_present_teacher_only() -> None:
     plan = _plan([(f"w{i}", 1, 42, "V", "calm") for i in range(2)])
     cut = _stacks({s: [1000.0, 1000.0] for s in rv.STACKS}, {"stage_b": [False, True]})
     rec = _stacks({s: [1000.0, 1000.0] for s in rv.STACKS}, {"stage_b": [True, True]})
     w = rv.tripwire(rec, cut, plan)
-    assert w["fires"] and w["dead_under_receipts_only"]["stage_b"] == ["w0|1"]  # w1 died under both
+    assert not w["fires"] and w["dead_under_receipts_only"]["stage_b"] == ["w0|1"]  # reported; w1 died under both
+    rec = _stacks({s: [1000.0, 1000.0] for s in rv.STACKS}, {"present": [True, False]})
+    w = rv.tripwire(rec, cut, plan)
+    assert w["fires"] and w["because"] == ["death: present w0|1"]
+
+
+def test_the_signal_is_a_parameter_of_the_preregistration(sample: list[dict]) -> None:
+    s = tr.select(sample, {"V-12": 1}, 1)
+    js = rv.jobs_for(s, 3, tr.combination(), "asked")
+    rec = [j for j in js if j["signal"] != rv.RECORDED]
+    assert {j["signal"] for j in rec} == {"asked"}
+    assert all(j[f]["fund_mechanism"] == rv.RECEIPTS for j in rec for f in ("entry", "member") if f in j)
+    r = rv.play(next(j for j in rec if j["kind"] == "member"))
+    assert r["mechanism_in_force"] == "asked"
+    with pytest.raises(ValueError, match="signal must be"):
+        rv.jobs_for(s, 3, tr.combination(), "other")
+    assert rv.main(["--mode", "freeze"]) == 2  # no default form is frozen
 
 
 def test_a_panel_world_is_the_mean_of_its_episodes() -> None:
@@ -98,9 +114,9 @@ def test_a_panel_world_is_the_mean_of_its_episodes() -> None:
 def test_play_checks_the_signal_and_probes_from_the_first_cycle(sample: list[dict]) -> None:
     s = tr.select(sample, {"V-12": 1}, 1)
     js = rv.jobs_for(s, 3, tr.combination())
-    mem = next(j for j in js if j["kind"] == "member" and j["signal"] == rv.SIGNAL)
+    mem = next(j for j in js if j["kind"] == "member" and j["signal"] == rv.RECEIPTS)
     r = rv.play(mem)
-    assert r["mechanism_in_force"] == rv.SIGNAL
+    assert r["mechanism_in_force"] == rv.RECEIPTS
     q0 = r["fund"]["quarters"][0]
     assert sum(q0[t] for t in ("raw", "intermediate", "final")) == pytest.approx(1.0, abs=1e-3)  # cycle 1 probed
     bad = dict(mem, signal=rv.RECORDED)  # the world runs receipts, the job claims cutoff
