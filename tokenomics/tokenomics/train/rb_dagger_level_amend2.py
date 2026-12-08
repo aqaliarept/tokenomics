@@ -79,7 +79,7 @@ STAGE3_VCPU_H = A.STAGE3_VCPU_H
 RESERVE_COVER = 2.0  # ruling 69: up to this much of the reserve may cover the guard
 STOP_FACTOR = L.STOP_FACTOR
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_dagger_level_amend2_v1.json"
-PREREG_SHA256 = ""
+PREREG_SHA256 = "8d0e7336765e4df99d005f4373bf46e74aa846ccae5d68e8f5b94e2960564364"
 
 
 def _sha(p: Path) -> str:

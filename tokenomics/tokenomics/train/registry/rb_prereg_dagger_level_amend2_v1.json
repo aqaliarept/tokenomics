@@ -1,0 +1,63 @@
+{
+ "amend1_gate": {
+  "experiments/EXP-0169-rb-dagger-level/artifacts/amend/read/plays/gate_A_acc_exp.jsonl": "e39f3a55e8c4cd5907bb548701c7f9b37213f4d77d93bff7d6b608a148e6207f"
+ },
+ "amends": {
+  "amend1": {
+   "prereg": "rb_prereg_dagger_level_amend_v1.json",
+   "sha256": "76d6e08ac0c74910e04229c39b5bee16ff09d381ab770aa941a828a9b7ebcfc3"
+  },
+  "v1": {
+   "prereg": "rb_prereg_dagger_level_v1.json",
+   "sha256": "264a8d4d7cb4fa4445dcaf8a20acdd5cb2e53172ace8a9b98cf3255c4ab045b6"
+  }
+ },
+ "betas": {
+  "1": 0.5,
+  "2": 0.0,
+  "3": 0.0
+ },
+ "dataset": "EXP-0169-amend2",
+ "driver": "tokenomics.train.rb_dagger_level_amend2",
+ "first": [
+  "A",
+  "acc:exp"
+ ],
+ "format": "rb-prereg-dagger-level-amend2-v1",
+ "gate_sum": 18275.0,
+ "method": "EXP-0169's amendment 2 (rebuild ruling 69): an amendment of the pre-registration `rb_prereg_dagger_level_v1` (and of\namendment 1, `rb_prereg_dagger_level_amend_v1`), named as such, frozen before play. The rounds proceed and the gate\nmoves behind the second student.\n\n**Round 1 on T** (ruling 54's plan C, beta 0.5) with the first student in the pair with the largest sum of units at\namendment 1's gate: form A with `acc:exp` (`rb_dagger_level_amend.ToggleDecode`); labels and the student's intent\nrecorded (`label_decision`, `decision_intent`).\n\n**The second student (s1)** is fitted warm from it on rounds 0 and 1: the copies chosen again by amendment 1's two\ntriggers (scale; a producer column beyond the clip on more than 0.10 of round 1's student-acted records), then **the\ntoggles' head gets two own-state inputs** at zero weight (a `Linear(2, 3)` without bias, zero, summed onto the logits\nof its unchanged `Linear(4h, 3)`: the start equal bit for bit), computed in the\nforward pass from recorded columns and the student's own level head (detached): the signed margin (headroom - sum of\nwanted asks) / `max_replenish` and the fill after its asks (held + inbound + sum of wanted asks) / limit. Headroom,\nlimit, held and inbound units are the producer's global columns 3, 2, 1, 4 (`log1p` of the domain's values; the\nheadroom equals `max(0, view.headroom)` that decode fits asks into); a wanted ask is min(64 x m, max(0, L-hat - p)),\nthe decode's ask before the headroom fit and after the cap, continuous; a producer with limit 0 (no input rows) reads 0\nfor both; the margin clipped to +-`MARGIN_CLIP` and the fill to [0, `FILL_CLIP`], each divided by its clip (the\nsuperviser's review: inputs within [-1, 1]). \"Cut last cycle\" is not added (round\n0's records do not hold it). The start is checked as an equality with the first student (gates and level on records).\n\n**The gate behind the second student asks whether the procedure converges:** s1 plays the four gate worlds under\n`acc:exp`; round 2 (beta 0) follows when its sum of units over the four exceeds the first student's `GATE_SUM` (18,275,\namendment 1's `A:acc:exp`), else stop (exit 3) and to the director. The 0.97 line is reported, not deciding.\n\n**Round 2 and the third student (s2)**, warm from s1 on rounds 0, 1 and 2. **The reading** is the students' read on V\nat 12 (s1 and s2; the base stack, R and the labeller as recorded in EXP-0169's phase 0), reported with and without the\nthree V worlds the gate has used; closure against the labeller by ruling 54's definition (`rb_dagger.closure`). The V\nread's plays record intent without the labeller's labels (amendment 1's `V_LABELS`). No third round in this run.\n",
+ "module_sha256": {
+  "rb_dagger": "031d3beecf00c4ec59ce7e4bfd5ddad4806487337671f5509ae5a8619b4c8c2f",
+  "rb_dagger_level": "61a9d8251588e2e9f0f9c92394e40fca8c12e645d34ee0c6a02dda835468e3ff",
+  "rb_dagger_level_amend": "9c8942a126dc1fc3afafe2d9e73c7c4dccdddb1653517e94ed460c1b362b8085"
+ },
+ "own_state": {
+  "ask_cap": 64.0,
+  "columns": {
+   "headroom": 3,
+   "held": 1,
+   "inbound": 4,
+   "limit": 2,
+   "max_replenish": 9
+  },
+  "fill_clip": 8.0,
+  "inputs": [
+   "margin",
+   "fill"
+  ],
+  "margin_clip": 64.0
+ },
+ "own_state_fit_ratio": 1.07,
+ "price": {
+  "gate_labelled": 31.0,
+  "rollout_t": 22.462,
+  "v12_plain": 19.208342541999997
+ },
+ "reserve_cover_vcpu_h": 2.0,
+ "ruling": "rebuild ruling 69 (the director): amendment 2 of rb_prereg_dagger_level_v1, named as such, frozen before play; the rounds proceed and the gate moves behind the second student",
+ "source_sha256": "85e4a57883f07aaf48fbdc8fc00d883b623af1d896c076acd934e8408ed7a7ef",
+ "stage3_vcpu_h": 51.549,
+ "stop_factor": 1.5,
+ "v_labels": false,
+ "x86": true
+}
