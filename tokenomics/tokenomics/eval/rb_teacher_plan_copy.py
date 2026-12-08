@@ -10,7 +10,8 @@ program and the same solution, the plan also carrying what the LP solves and the
 `rb_teacher_invest.py` is fingerprinted by pre-registrations with data and is not edited. The copy is the pinned
 function's own source (`inspect.getsource`), checked against `PINNED_SHA256` (the drift guard: a change there fails
 `copied_problems` and refuses to build), with five insertions at anchors that must each occur once (`INSERTIONS`),
-compiled in that module's namespace. The program, its solve and every field the pinned function returns are unchanged
+compiled in that module's own namespace (`vars(rb_teacher_invest)`, so the copy sees the very globals the pinned
+function sees; the module gains the name `build_plan_invest_copy`, nothing else). The program, its solve and every field the pinned function returns are unchanged
 (tested: `invest:utilg` through the copy plays identical rows).
 """
 
@@ -71,7 +72,7 @@ def _build() -> Callable[..., Any]:
     bad = copied_problems()
     if bad:
         raise RuntimeError("; ".join(bad))
-    ns = dict(vars(ti))
+    ns = vars(ti)  # the pinned module's own namespace: the copy sees the very globals the pinned function sees
     exec(compile(copied_source(), "<rb_teacher_plan_copy>", "exec"), ns)  # noqa: S102 - the pinned source + insertions
     return ns["build_plan_invest_copy"]
 

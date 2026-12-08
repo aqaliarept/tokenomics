@@ -18,8 +18,8 @@ teacher's input quantities** (its gates, investments, routing and accept turn as
 cycle on the state the arm leaves): `q:ref` the reference rule's quantities (`k5_rf5x_nocap`'s buy-ahead,
 `baselines.K5_RF5X_NOCAP`) on the same state; `q:mean` = ceil(the plan's asks of the input summed over every ask cycle of its horizon, t
 included, / the number of those cycles); `q:level` = max(0, ceil(the input's planned consumption in t, t+1 and t+2) -
-stock - outstanding inbound), consumption = planned production x the recipe's content, inbound = the producer's open
-funded input orders' unresolved units (the ceil is deliberate: a wanted unit is never rounded to zero forever; the
+stock - outstanding inbound), consumption = planned production x the recipe's content, inbound = the producer's
+`outstanding_inbound` of the input (the ceil, after subtracting `CEIL_TOL`, is deliberate: a wanted unit is never rounded to zero forever; the
 next solve corrects an overshoot). Investment products stay as planned; the plan's asks and production come from the
 same solve through `eval/rb_teacher_plan_copy.py` (the pinned extraction copied beside, drift-guarded), which every
 stage-B play here (the reference included) uses: the reference's equality with EXP-0167 checks the copy too. Reported
@@ -31,7 +31,9 @@ against `invest:utilg` and against R, floor 3 SE over worlds; an arm **keeps** w
 and ahead of R by 3 SE; the share of the edge over R it keeps (sum(arm - R) / sum(stage B - R)) reported. `q:ref` keeps
 -> `imitate_gates_investments_routing`; else `q:level` keeps -> `labeller_level`; else `q:mean` keeps ->
 `labeller_mean`; none keeps -> `to_user`. Prices: DIAGNOSTICS 61's rule, every class at its largest recorded play x
-1.5 (a q-arm's class: the stage-B teacher's, + the `k5_rf5x_nocap` member's for `q:ref`).
+1.5 (`q:ref`: the stage-B teacher's class + the `k5_rf5x_nocap` member's); `q:mean` and `q:level` leave other states
+than the teacher's, so they are priced at the larger of their own plays on the heaviest T-hard world-episode at full
+horizon (the run's timing step, on the run's worker) x 1.5. The references and `q:ref` play first.
 """
 
 from __future__ import annotations
@@ -68,6 +70,7 @@ STAGE_B = fsr.STAGE_B
 MEMBERS = fsr.MEMBERS_12
 ARMS_Q = ("q:ref", "q:mean", "q:level")
 LEVEL_CYCLES = 3  # q:level covers the planned consumption in t, t+1 and t+2
+CEIL_TOL = 1e-7  # the pinned extraction's zero line: HiGHS solutions sit about 1e-8 off an integer
 REF_RULE = "k5_rf5x_nocap"
 NEUTRAL_FIELDS = ("units", "dead", "r_end", "held")
 SETUP_S = 145
@@ -184,7 +187,6 @@ def _q_teacher(q: str) -> Any:
     from ..env.spaces import ACTION_LOGIT_BOUND as B
     from ..env.spaces import REPLENISH_SCALE_MAX
     from . import baselines as bl
-    from .rb_teacher import _buyer
     from .rb_teacher_invest import InvestTeacher
 
     class QTeacher(InvestTeacher):
@@ -197,16 +199,15 @@ def _q_teacher(q: str) -> Any:
             if q == "q:mean":
                 cyc = plan.ask_cycles
                 tot = sum(plan.planned_asks.get((pid, g, a), 0.0) for a in cyc)
-                return int(math.ceil(tot / len(cyc) - 1e-9)) if cyc else 0
+                return int(math.ceil(tot / len(cyc) - CEIL_TOL)) if cyc else 0
             sysm = env.system
             pa = sysm.producing_agents[pid]
             t = sysm.cycle_counter
             cons = sum(plan.production.get((pid, x, tau), 0.0) * pa.sheets[x].inputs[g]
                        for x in pa.produces if x in pa.sheets and g in pa.sheets[x].inputs
                        for tau in range(t, t + LEVEL_CYCLES))
-            inbound = sum(o.unresolved_quantity() for o in sysm.orders.values()
-                          if o.kind() == "replenishment" and o.funded and _buyer(o) == pid and o.product == g)
-            return max(0, int(math.ceil(cons - 1e-9)) - int(pa.inventory.get(g, 0)) - int(inbound))
+            inbound = int(pa.outstanding_inbound.get(g, 0))  # the domain's inbound (= the open funded orders' rest)
+            return max(0, int(math.ceil(cons - CEIL_TOL)) - int(pa.inventory.get(g, 0)) - inbound)
 
         def producing(self, env: Any, agent: str) -> Any:
             act = super().producing(env, agent)
@@ -412,30 +413,70 @@ def class_max(r167: Mapping[tuple[str, str], Mapping[str, Any]]) -> dict[str, fl
     return out
 
 
-def price(job: Mapping[str, Any], cmax: Mapping[str, float]) -> float:
-    """DIAGNOSTICS 61: a play at its class's largest recorded wall x 1.5 (check 1: EXP-0164's slowest timed class; a
-    q-arm: the stage-B teacher's class, + the `k5_rf5x_nocap` member's for `q:ref`), + the recording."""
+def heaviest(r167: Mapping[tuple[str, str], Mapping[str, Any]]) -> str:
+    """The T-hard world-episode on which the stage-B teacher's EXP-0167 play took longest (the q-arms' timing play)."""
+    hard = fsr.t_hard()
+    rows = [(float(r["seconds"]), k) for (arm, k), r in r167.items() if arm == STAGE_B and k.split("|")[0] in hard]
+    return max(rows)[1]
+
+
+def price(job: Mapping[str, Any], cmax: Mapping[str, float], timing: Mapping[str, Any] | None = None) -> float:
+    """DIAGNOSTICS 61: a play at its class's largest recorded wall x 1.5, + the recording. Check 1: EXP-0164's slowest
+    timed class; the references at their EXP-0167 class; `q:ref` at the stage-B teacher's class + the `k5_rf5x_nocap`
+    member's; `q:mean` and `q:level` at the larger of their own timing plays (`--mode timing`: the heaviest T-hard
+    world-episode, full horizon), since they leave other states than the teacher's."""
     if job["check"] == 1:
         return STOP_FACTOR * CHECK1_S + RECORD_S
-    s = cmax[STAGE_B if job.get("q") else job["arm"]]
-    if job.get("q") == "q:ref":
+    q = job.get("q")
+    if q in ("q:mean", "q:level"):
+        if not timing:
+            raise ValueError("pricing q:mean / q:level needs the timing step's timing.json")
+        return STOP_FACTOR * max(float(timing["seconds"][a]) for a in ("q:mean", "q:level")) + RECORD_S
+    s = cmax[STAGE_B if q else job["arm"]]
+    if q == "q:ref":
         s += cmax["ref:nocap:makeable_split"]
     return STOP_FACTOR * s + RECORD_S
 
 
-def size_plan(js: Sequence[Mapping[str, Any]], billed: float, type_: str = "ccx23") -> dict[str, Any]:
+def order_key(job: Mapping[str, Any], cmax: Mapping[str, float], timing: Mapping[str, Any] | None) -> tuple:
+    """The references (check 1, R's members, the stage-B teacher) and `q:ref` before `q:mean` / `q:level`; longest
+    first within each group."""
+    late = job.get("q") in ("q:mean", "q:level")
+    return (late, -price(job, cmax, timing))
+
+
+def timing_play(out: Path) -> dict[str, Any]:
+    """`q:mean` and `q:level` once each on the heaviest T-hard world-episode at full horizon (not recorded: a timing
+    play, never read)."""
+    _, r167 = references()
+    k = heaviest(r167)
+    js = [j for j in check2_jobs() if j.get("q") in ("q:mean", "q:level") and _key(j) == k]
+    secs = {}
+    for j in js:
+        t0 = time.perf_counter()
+        row, _env = play_check2(j)
+        secs[j["q"]] = round(time.perf_counter() - t0, 3)
+    doc = {"format": FORMAT + "-timing", "world_episode": k, "seconds": secs, "host": platform.node(),
+           "arch": platform.machine(), "stage_b_exp0167_s": float(r167[(STAGE_B, k)]["seconds"])}
+    (out / "timing.json").write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
+    return doc
+
+
+def size_plan(js: Sequence[Mapping[str, Any]], billed: float, type_: str = "ccx23",
+              timing: Mapping[str, Any] | None = None) -> dict[str, Any]:
     _, r167 = references()
     cmax = class_max(r167)
     w = TYPES[type_]
-    cs = [price(j, cmax) for j in js]
+    cs = [price(j, cmax, timing) for j in js]
     work = max(sum(cs) / w, max(cs))
-    est = (work + SETUP_S) * w / 3600
+    timing_s = sum(float(v) for v in ((timing or {}).get("seconds") or {}).values())  # the timing step, played serially
+    est = (work + SETUP_S + timing_s) * w / 3600
     guard = STOP_FACTOR * est
     ok = guard <= ALLOWANCE
     return {"run": ok, "reason": None if ok else f"1.5 x estimate {guard:.2f} > allowance {ALLOWANCE}",
             "type": type_, "workers": w, "plays": len(cs), "cpu_s": round(sum(cs), 1), "longest_s": round(max(cs), 1),
-            "work_s": round(work, 1), "estimate_vcpu_h": round(est, 3), "guard_vcpu_h": round(guard, 2),
-            "stop_s": int(STOP_FACTOR * work), "allowance": ALLOWANCE, "billed_before": billed}
+            "work_s": round(work, 1), "timing_s": round(timing_s, 1), "estimate_vcpu_h": round(est, 3), "guard_vcpu_h": round(guard, 2),
+            "stop_s": int(STOP_FACTOR * work), "allowance": ALLOWANCE, "billed_before": billed, "timing": timing}
 
 
 def document() -> dict[str, Any]:
@@ -474,7 +515,8 @@ def input_problems() -> list[str]:
     return ([] if _sha(REPO / E_MODEL) == E_SHA256 else [f"{E_MODEL} is not 59.2's"]) + copied_problems()
 
 
-def run(out: Path, js: Sequence[dict], workers: int, events: Path, source_commit: str, dry: bool) -> int:
+def run(out: Path, js: Sequence[dict], workers: int, events: Path, source_commit: str, dry: bool,
+        timing: Mapping[str, Any] | None = None) -> int:
     from concurrent.futures import ProcessPoolExecutor, as_completed
     from multiprocessing import get_context
 
@@ -494,7 +536,8 @@ def run(out: Path, js: Sequence[dict], workers: int, events: Path, source_commit
     done = {r["job_id"] for r in tr._read(rows_path)}
     _, r167 = references()
     cmax = class_max(r167)
-    todo = sorted([j for j in js if j["job_id"] not in done], key=lambda j: -price(j, cmax))
+    tim = timing or {"seconds": {"q:mean": 0.0, "q:level": 0.0}}  # a dry run orders without a timing step
+    todo = sorted([j for j in js if j["job_id"] not in done], key=lambda j: order_key(j, cmax, tim))
     ev = str(events)
     events.mkdir(parents=True, exist_ok=True)
     if workers <= 1:
@@ -581,13 +624,14 @@ def recompute(out: Path) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
-    ap.add_argument("--mode", choices=("size", "run", "recompute", "freeze"), required=True)
+    ap.add_argument("--mode", choices=("timing", "size", "run", "recompute", "freeze"), required=True)
     ap.add_argument("--out-dir")
     ap.add_argument("--events", help="the event dataset's directory (default: <out-dir>/../events)")
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--type", default="ccx23", choices=tuple(TYPES))
     ap.add_argument("--billed-vcpu-h", type=float, default=0.0)
     ap.add_argument("--sizes")
+    ap.add_argument("--timing", help="size: the timing step's timing.json")
     ap.add_argument("--source-commit", default="0" * 40)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--n1", type=int, help="dry run: the first n check-1 world-episodes")
@@ -626,11 +670,20 @@ def main(argv: Sequence[str] | None = None) -> int:
                 problems.append(f"a real run needs an x86 host, got {platform.machine()}")
             if problems:
                 raise ValueError("; ".join(problems))
+        if a.mode == "timing":
+            if a.dry_run:
+                raise ValueError("the timing step plays the real heaviest world-episode only (no dry run)")
+            print(json.dumps(timing_play(out)))
+            return exit_(0)
         js = check1_jobs(a.n1) + check2_jobs(a.n2)
         if a.horizon is not None:
             js = [j | {"horizon": a.horizon} for j in js]
+        tim = json.loads(Path(a.timing).read_text()) if a.timing else None
         if a.mode == "size":
-            plan = size_plan(js, a.billed_vcpu_h, a.type) | {"prereg_sha256": PREREG_SHA256, "dry_run": a.dry_run}
+            if not a.dry_run and tim is None:
+                raise ValueError("a real size needs --timing")
+            tim = tim or {"seconds": {"q:mean": 0.0, "q:level": 0.0}}
+            plan = size_plan(js, a.billed_vcpu_h, a.type, tim) | {"prereg_sha256": PREREG_SHA256, "dry_run": a.dry_run}
             (out / "sizes.json").write_text(json.dumps(plan, indent=1, sort_keys=True) + "\n")
             print(json.dumps(plan))
             return exit_(0 if plan["run"] else 3, plan["reason"] or "")
@@ -638,11 +691,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             if not a.sizes:
                 raise ValueError("a real run needs --sizes")
             sz = json.loads(Path(a.sizes).read_text())
-            again = size_plan(js, sz["billed_before"], sz["type"]) | {"prereg_sha256": PREREG_SHA256, "dry_run": False}
+            again = size_plan(js, sz["billed_before"], sz["type"], sz["timing"]) | {"prereg_sha256": PREREG_SHA256,
+                                                                                      "dry_run": False}
             if sz != again or not sz["run"]:
                 raise ValueError("sizes.json is not this size rule's on these plays, or says no run")
+            tim = sz["timing"]
         events = Path(a.events) if a.events else out.parent / "events"
-        return exit_(run(out, js, a.workers, events, a.source_commit, a.dry_run))
+        return exit_(run(out, js, a.workers, events, a.source_commit, a.dry_run, tim))
     except ValueError as exc:
         print(f"[rb_quantity_checks] refused: {exc}", file=sys.stderr)
         return exit_(2, str(exc))
