@@ -7,7 +7,10 @@ pre-registered gate; events recorded on every play, the labels written into the 
 step, as EXP-0164's `invest`) whose input quantities are `q:level` (`eval/rb_quantity_checks._q_teacher`); its plan
 read through the plan copy (`eval/rb_teacher_plan_copy.py`). **The quantity label** is the level L = the input's planned
 consumption over t, t+1, t+2 (planned production x the recipe's content), from a fresh solve on every state, per input
-row; the gate labels are the teacher's toggles; the orderer labels its routing (EXP-0164's).
+row, **as the integer level the labeller acts on, ceil(L - 1e-7)** (ruling 66 (a): DAgger imitates the action taken;
+the labeller asks ceil(L) - p and the student's decode rounds L-hat - p, so a fractional label would leave a perfect
+student about half a unit short per order, about 2.5% of units at a mean order of 19.6, against the 0.97 gate; the
+decode stays a round, so form A's equality start survives); the gate labels are the teacher's toggles; the orderer labels its routing (EXP-0164's).
 
 **The student, two forms** (ruling 66), both ruling 60's v2 student (`train/rb_student_v2.py`: the base stack's
 normaliser kept, copies at zero weight; copies chosen on the training worlds' round-0 records only) with the
@@ -77,7 +80,7 @@ COL_STOCK, COL_INBOUND, COL_MAXR = 0, 1, 9  # input columns (log1p stock, log1p 
 ETA_MIN, ETA_MAX = -20.0, 8.0
 ACT_TOP = 64.0  # the action's bound on the ask (ADR-0074 under `headroom`)
 CEIL_TOL = 1e-7  # q:level's ceil tolerance (eval/rb_quantity_checks.CEIL_TOL)
-LABEL_CEIL = False  # the quantity label: L itself (False) or the integer level the labeller acts on, ceil(L - CEIL_TOL)
+LABEL_CEIL = True  # the quantity label is the integer level the labeller acts on, ceil(L - CEIL_TOL) (ruling 66 (a))
 EXP0166_ROWS = "experiments/EXP-0166-rb-receipts-v-read/artifacts/run/read/rows.jsonl"
 EXP0164_BASE = "experiments/EXP-0164-rb-dagger/artifacts/run/monitor/base.jsonl"
 FLOOR_SE = dg.FLOOR_SE
@@ -96,7 +99,7 @@ STOP_FACTOR = 1.5
 TYPES = {"ccx23": 4, "ccx33": 8}
 ALLOWANCE = 12.69  # rebuild rulings 65-66: stage 3's room (billed 38.862)
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_dagger_level_v1.json"
-PREREG_SHA256 = ""
+PREREG_SHA256 = "264a8d4d7cb4fa4445dcaf8a20acdd5cb2e53172ace8a9b98cf3255c4ab045b6"
 
 
 def _sha(p: Path) -> str:
@@ -1135,7 +1138,7 @@ def document() -> dict[str, Any]:
             "signal": SIGNAL, "dataset": DATASET, "eta": [ETA_MIN, ETA_MAX], "act_top": ACT_TOP,
             "label_ceil": LABEL_CEIL, "ceil_tol": CEIL_TOL,
             "columns": {"stock": COL_STOCK, "inbound": COL_INBOUND, "max_replenish": COL_MAXR},
-            "betas": dict(dg.BETAS), "round3": dict(dg.ROUND3), "epochs": dict(dg.EPOCHS), "sample": dict(dg.SAMPLE),
+            "betas": {str(k): v for k, v in dg.BETAS.items()}, "round3": dict(dg.ROUND3), "epochs": dict(dg.EPOCHS), "sample": dict(dg.SAMPLE),
             "price": PRICE, "record_s": RECORD_S, "load_s": LOAD_S, "fit_s": FIT_S, "fit_ratio": FIT_RATIO,
             "setup_s": SETUP_S, "stop_factor": STOP_FACTOR, "allowance_vcpu_h": ALLOWANCE, "copied": COPIED,
             "inputs": {EXP0166_ROWS: _sha(REPO / EXP0166_ROWS), EXP0164_BASE: _sha(REPO / EXP0164_BASE),

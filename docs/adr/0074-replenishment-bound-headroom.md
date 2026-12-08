@@ -31,6 +31,10 @@ Supersedes ADR-0025's per-ask cap clause, under the setting only.
    written under the setting only. Zero is expected; any other count is named in the run's record. K = 64 is 3× the
    largest single purchase (one buyer, one input, one cycle) of the ceiling's C_buy solutions on the three worlds
    examined (20.3× `max_replenish`); the 16-world check runs inside EXP-0159 attempt 4.
+   **Where a learned head's watch reads (rebuild ruling 66, 2026-12-08):** a level head (`train/rb_dagger_level.py`)
+   predicts the level, not the ask; its decode subtracts the position (ask = max(0, level − stock − inbound)) and the
+   K bound applies to that ask (action = min(K, ask / `max_replenish`) · B), so the student's edge watch counts asks at
+   K, not predicted levels above K (the level is uncapped). The env's own counts above are unchanged.
 6. **The `random` producer keeps its meaning:** its replenish components sample the legacy range [−B, B] in both
    bounds, from the same generator, so its episodes are today's (tested); a uniform draw over [−B, K·B] would ask about
    32 × `max_replenish` on average.

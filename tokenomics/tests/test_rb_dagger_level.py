@@ -62,7 +62,8 @@ def test_the_level_label_is_the_labellers_ask_plus_the_position(recorded: dict) 
                 assert asks[str(int(gp))] == want, (gp, asks, levels, p[k])
                 n += 1
         if y["mask"].sum():
-            assert np.all(y["level"][y["mask"] > 0] >= 0)
+            lv = y["level"][y["mask"] > 0].astype(np.float64) * m
+            assert np.all(lv >= 0) and np.allclose(lv, np.round(lv), atol=1e-3)  # the integer level (ruling 66 (a))
     assert n > 10
 
 

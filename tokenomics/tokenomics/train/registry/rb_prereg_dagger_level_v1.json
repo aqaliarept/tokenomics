@@ -1,0 +1,81 @@
+{
+ "act_top": 64.0,
+ "allowance_vcpu_h": 12.69,
+ "betas": {
+  "1": 0.5,
+  "2": 0.0,
+  "3": 0.0
+ },
+ "ceil_tol": 1e-07,
+ "columns": {
+  "inbound": 1,
+  "max_replenish": 9,
+  "stock": 0
+ },
+ "copied": {
+  "rb_dagger.fit_student": "60fc018ad5caf2304d21f40a2ea8a97923d67220f4fc9a5e0e0a5905564ad349",
+  "rb_dagger.play_monitor": "3b80055cf63efa3d62cefca9f32f1a4a68038bd6de4fcab3c799434083f26167",
+  "rb_dagger.record_job": "f5f315b63efb61f4fbd439f1aeb3ff48208de0225f3533e7ac1c60a2f09269b3"
+ },
+ "dataset": "EXP-0169-level",
+ "driver": "tokenomics.train.rb_dagger_level",
+ "epochs": {
+  "fall": 0.01,
+  "first": 4,
+  "max": 8,
+  "more": 2
+ },
+ "eta": [
+  -20.0,
+  8.0
+ ],
+ "fit_ratio": 1.192,
+ "fit_s": {
+  "s0": 194.9,
+  "s1": 438.0,
+  "s2": 466.3
+ },
+ "format": "rb-prereg-dagger-level-v1",
+ "forms": [
+  "A",
+  "B"
+ ],
+ "gate_extra": "rb-t-ws_loaded-12-calm-082",
+ "gate_line": 0.97,
+ "inputs": {
+  "experiments/EXP-0158-rb-imitation/artifacts/attempt-5/run/imit/models_rb_imit_split.pt": "1bf1d7d45c0498f87a282d2a9b554c363cdfaeb3eae49435def93524f12758f7",
+  "experiments/EXP-0164-rb-dagger/artifacts/run/monitor/base.jsonl": "84e720bc4ea1078765bb177dc846de2c76b47c527c5b7bf2f8d6e8dc15cb0089",
+  "experiments/EXP-0166-rb-receipts-v-read/artifacts/run/read/rows.jsonl": "c58d8ff5147a1d0f8da5a46b23e78ad2c1ee79e576fccae52b62a88a27555e2e"
+ },
+ "label_ceil": true,
+ "load_s": 0.4427710843373494,
+ "method": "DAgger with the level labeller (EXP-0169; rebuild rulings 65, 66): the stage-B teacher with level buying (`q:level`,\nEXP-0168) labels; the student's quantity head predicts the level and its decode subtracts the position. Under the world\nrules of new world sets (`spend_receipts` + `fund_use = asked`, ADR-0076) throughout; one run in three phases, each a\npre-registered gate; events recorded on every play, the labels written into the record (`label_decision`).\n\n**The labeller.** `invest:utilg` (stage B's floored `util` arm at the chosen combination, with the off-plan accept\nstep, as EXP-0164's `invest`) whose input quantities are `q:level` (`eval/rb_quantity_checks._q_teacher`); its plan\nread through the plan copy (`eval/rb_teacher_plan_copy.py`). **The quantity label** is the level L = the input's planned\nconsumption over t, t+1, t+2 (planned production x the recipe's content), from a fresh solve on every state, per input\nrow, **as the integer level the labeller acts on, ceil(L - 1e-7)** (ruling 66 (a): DAgger imitates the action taken;\nthe labeller asks ceil(L) - p and the student's decode rounds L-hat - p, so a fractional label would leave a perfect\nstudent about half a unit short per order, about 2.5% of units at a mean order of 19.6, against the 0.97 gate; the\ndecode stays a round, so form A's equality start survives); the gate labels are the teacher's toggles; the orderer labels its routing (EXP-0164's).\n\n**The student, two forms** (ruling 66), both ruling 60's v2 student (`train/rb_student_v2.py`: the base stack's\nnormaliser kept, copies at zero weight; copies chosen on the training worlds' round-0 records only) with the\nquantity head replaced; position p = stock + outstanding inbound of the input and m = `max_replenish`, both read from\nthe producer's own features (input columns 0 and 1, global column 9, log1p-scaled: exact):\n- **form A:** u = log1p(sigmoid(old(x)) + p / m) + delta(x), the old head the carried-over base head (trainable), delta\n  at zero: L-hat / m = expm1(u). Before any fit the student asks exactly what the base stack asks (checked as ruling\n  60);\n- **form B:** eta = b0 + delta_L(x), L-hat / m = exp(eta), b0 = log of the mean of L / m on round 0's training\n  records, delta_L at zero; the gates, investments and orderer start as the base stack's (checked);\n- **both:** ask = max(0, L-hat - p); the action min(64, ask / m) x B (the 64 x bound on the ask, ADR-0074; the level\n  itself uncapped; the domain's `headroom` scaling after); the loss M1's deviance on L / m (form A through the log\n  form with u's clamp continued linearly, as arm E; form B with eta's clamp [-20, 8] straight-through); the gates\n  and the orderer as EXP-0164; `rb_dagger.fit_student`'s schedule (a copy with a drift guard).\n\n**Phase 0, reads on V at 12** (EXP-0166's 28 world-episodes): (a) the `q:level` teacher (played as EXP-0166 played\n`invest:utilg`) against EXP-0166's `invest:utilg` rows: per cell (V calm, the shocked panel) not behind by 3 SE (paired\nper world), no death, end working capacity not lower (a paired 3 SE test on `cap_end`, `rb_dagger.paired`'s guard),\nelse stop (`labeller_fails`); a missing row stops (`phase0_missing`); R (EXP-0166's members) reported; (b) the base stack under the new rules against its EXP-0164 `spend_cutoff` monitor rows: `short` in a cell\nor a death -> stop and to the director (`base_moved`).\n**Phase 1:** round 0 on T (both drivers: the base stack, the labeller) under the new rules; both forms fitted as the\nfirst student on the same records; **the gate:** each form's first student plays the swap's three V worlds and\n`calm-082`; a form passes at >= 0.97 of the base stack's units on all four (the base stack under the new rules on the\nsame four); phase 2 takes the passing form with the larger sum of units over the four; none passes -> stop\n(`gate_fails`). Reported for both: the level head's loss against the cell's constant on the held-out loaded T cells by\ndriver, the series-mean slope, the share returned of levels above one m, and the stock held per producer against the\nbase stack's and the labeller's on the gate's four worlds only (from the events).\n**Memory:** the phase-1 aggregate with both forms' fits relies on 59.2's measured peak (10.4 to 11.1 GB on a ccx23 for\ns2's aggregate and a fit; EXP-0164 part 7); the round-0 copies use 59.2's two-pass blocks.\n**Phase 2:** rounds beta 0.5 and 0 (EXP-0164's plan C), the students' read on V at 12 against the base stack (under the\nnew rules, phase 0's rows), the labeller (phase 0's rows) and R; `rb_dagger.final_reading`'s rule on the last student;\nthe third round's closure rule (ruling 54) evaluated: when it holds the run stops with `round3_due` (its own size step\nand stop, ruling 66).\n",
+ "module_sha256": {
+  "rb_dagger": "031d3beecf00c4ec59ce7e4bfd5ddad4806487337671f5509ae5a8619b4c8c2f",
+  "rb_quantity_checks": "88f7add79e34855db7e21b532d4f62e1ddd46bd747dbbebd10eab35a21eac57a",
+  "rb_student_v2": "018b937458539ce5ac67ab39120a1b026bed9824d280e1e117f63d46b7739ca7",
+  "rb_teacher_plan_copy": "7781959cb8b37cd3f4d13a19bd1206bbc36cb88ea3dce2379fc291e681291122"
+ },
+ "price": {
+  "base_v12": 13.174836935000002,
+  "labeller_v12": 24.558,
+  "rollout_t": 22.462,
+  "student_v12": 19.208342541999997
+ },
+ "record_s": 1.65,
+ "round3": {
+  "closure_below": 0.9,
+  "closure_gain_at_least": 0.1,
+  "reserve_vcpu_h": 5.0
+ },
+ "ruling": "rebuild rulings 65-66 (the director)",
+ "sample": {
+  "orderer": 300000,
+  "producer": 300000
+ },
+ "setup_s": 214,
+ "signal": "asked",
+ "source_sha256": "8a8b3ad220be5e62424398b527178f9a8a149842b140a471b5469df440ec95a0",
+ "stop_factor": 1.5,
+ "x86": true
+}
