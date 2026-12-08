@@ -29,8 +29,9 @@ FUND_RULES = ("cutoff", "cutoff_spill", "all_asks")
 # previous round's cut-off price (1 / N without price history); `spend_receipts`: by averaged receipts with an equal
 # floor. Unset = today's fund (default; left out of every digest). No gate world, registry or roster sets it.
 FUND_MECHANISMS = ("spend_cutoff", "spend_receipts")
-# The use factor's readings (rebuild ruling 58): a refinement of `spend_receipts`, a world value of its own beside
-# `fund_mechanism` (whose validation and constants pre-registrations with data pin). Unset = plain receipts.
+# The use factor's readings (rebuild rulings 58, 61; ADR-0076): a refinement of `spend_receipts`, a world value of its
+# own beside `fund_mechanism` (whose validation and constants pre-registrations with data pin). `asked` is the rule of
+# new world sets (ADR-0076); `need` and `burnt` are diagnostic values. Unset = plain receipts.
 FUND_USES = ("asked", "need", "burnt")
 # Partial delivery (ADR-0069): `by_part` delivers every completed sub-order of an order in the cycle it completes,
 # whatever happens to the order's other parts. Unset = all-or-nothing, today's rule.
@@ -604,7 +605,8 @@ def validate_fund_use(cfg: Configuration) -> None:
     if u is None:
         return
     if u not in FUND_USES:
-        raise ValueError(f"fund use must be one of {FUND_USES}, got {u!r}")
+        raise ValueError(f"fund use must be one of {FUND_USES} (`asked` the rule of new world sets, ADR-0076; `need` "
+                         f"and `burnt` diagnostic), got {u!r}")
     if cfg.fund_mechanism != "spend_receipts":
         raise ValueError(f"fund use {u!r} refines spend_receipts; the fund mechanism is {cfg.fund_mechanism!r}")
 

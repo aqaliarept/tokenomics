@@ -1,6 +1,6 @@
-"""The use factor as a world value (rebuild ruling 58, the director: "the form becomes a world-configuration value beside
-`fund_mechanism`"; ADR-0076). A world sets `fund_mechanism = spend_receipts` and `fund_use` (`asked` / `need` /
-`burnt`, `config.FUND_USES`); every builder that reaches a system then builds the use-factor system of
+"""The use factor as a world value (rebuild rulings 58, 61; ADR-0076). A world sets `fund_mechanism = spend_receipts` and
+`fund_use` (`config.FUND_USES`): **`asked` is the rule of new world sets** (ADR-0076: u from 1, its update "the budget
+was granted to at least one ask", skipped in a cycle whose budget is 0); **`need` and `burnt` are diagnostic values**; every builder that reaches a system then builds the use-factor system of
 `domain/budget_used.py` with the world's reading, also with the event record (a replay reads the same value from the
 stored world and plays the same system).
 

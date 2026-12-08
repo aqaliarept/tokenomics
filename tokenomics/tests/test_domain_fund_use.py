@@ -157,3 +157,39 @@ def test_the_coverage_lists_every_attribute_of_the_use_factor_system() -> None:
     base = _play(_cfg(None), horizon=4)
     extra = set(vars(env.system)) - set(vars(base.system))
     assert extra <= set(fu.FUND_USE_COVERAGE), extra - set(fu.FUND_USE_COVERAGE)
+
+
+def test_asked_is_ruling_61s_a() -> None:
+    """Ruling 61's A: u from 1, its update "the budget was granted to at least one ask", skipped in a cycle whose
+    budget is 0. With a positive budget, 'placed any ask' (the code) equals 'granted to at least one ask' (the ruling):
+    `spread_budget` grants the whole budget over the asks."""
+    from tokenomics.domain.system import funding_groups
+
+    seen: list[tuple[int, int]] = []  # (asked, granted to >= 1 ask) per producer-cycle with a positive budget
+    orig = bu.UsedReceiptsSystem._fund_budgets
+
+    def spy(self: bu.UsedReceiptsSystem) -> None:
+        asks = {str(k): v for k, v in funding_groups(self.orders).items()}
+        orig(self)
+        for pid in self.producing_agents:
+            if int(self._budgets.get(pid, 0)) > 0:
+                own = asks.get(str(pid), [])
+                seen.append((int(bool(own)), int(any(self.last_budget_grants.get(o.id, 0) > 0 for o in own))))
+
+    bu.UsedReceiptsSystem._fund_budgets = spy  # type: ignore[method-assign]
+    try:
+        env = _play(_cfg("asked"), horizon=20)
+    finally:
+        bu.UsedReceiptsSystem._fund_budgets = orig  # type: ignore[method-assign]
+    assert len(seen) > 100 and all(a == g for a, g in seen) and any(a for a, _ in seen) and any(not a for a, _ in seen)
+    assert all(0 <= env.system.use_factor(p) <= 1 for p in env.system.producing_agents)
+
+
+def test_the_use_factor_starts_at_one_and_skips_a_zero_budget() -> None:
+    """A fund of one token: eleven of twelve budgets are 0 every cycle; their u stays 1 whatever they asked."""
+    cfg = replace(_cfg("asked"), cycle_emission=2)  # half to the fund: one token
+    seen: dict = {}
+    env = _play(cfg, horizon=12, budgets=seen)
+    zero = [p for p in env.system.producing_agents if all(seen[c].get(str(p), 0) == 0 for c in seen)]
+    assert len(zero) >= 10
+    assert all(env.system.use_factor(p) == 1 for p in zero)
