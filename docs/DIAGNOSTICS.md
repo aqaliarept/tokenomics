@@ -3118,6 +3118,17 @@ when a learned quantity head plays short in closed loop:** the asks by tier and 
 reference's, and the share of label units above one action unit with the head's return on them. A head that sees one
 producer returns the conditional mean of a batch chosen by a plan over all producers; the next step is a play-only
 check of which part of the teacher's behaviour carries its edge (ruling 64), not a fit.
+**With a label that carries the edge (EXP-0169, rebuild rulings 65–66).** EXP-0168 found that the teacher's level
+(its plan's consumption over three cycles, `q:level`) carries its whole edge. A head that predicts the level, with the
+decode subtracting stock and inbound, **tracks offline** on held-out loaded T (loss 0.58–0.69 of a constant's, series
+slope 0.96–1.00, both forms). **In closed loop on V it still plays short** (calm-007 0.33 / 0.40, calm-020 0.62 / 0.66
+of the base stack): stock 8–12 a producer against the labeller's 17–40, the intermediate tier asking 3,022–4,222 raw
+units against the labeller's 7,434–10,434, in orders of 3–4 against 13–15 (`replenish_by_tier.sql` on `EXP-0169-level`).
+So the label form is not the whole cause. **Discriminating check, next:** on the student's own gate plays, the
+labeller's L from `label_decision` against the student's ask + position per series. Student ≈ L on states already
+thin → a closed-loop spiral (low buying lowers the planned consumption), answered by the states the training sees
+(DAgger rounds, V-like loaded worlds in T). Student < L → a T→V gap in the predicted level, answered by the inputs or the
+training worlds.
 
 **Outcome branches.**
 - **The student before any fit already far under the reference:** check what the fit starts from first (a head's

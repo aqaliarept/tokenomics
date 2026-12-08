@@ -2031,7 +2031,7 @@ after the pilot).
   one episode).
 - **Cost.** One Hetzner ccx53: suite 3,802 passed; run 21.4 vCPU-h of a 37 stop; worker life 24.6.
 
-## 18. Rebuild: what the DAgger student should imitate (EXP-0164 parts 6–7, EXP-0166, EXP-0168)
+## 18. Rebuild: what the DAgger student should imitate (EXP-0164 parts 6–7, EXP-0166, EXP-0168, EXP-0169)
 
 - **The question.** DAgger's student of the forecast teacher (EXP-0164) played short of the base stack because its
   replenish head asks too little. 59.1 and 59.2 (EXP-0164 parts 6 and 7) found the head flat on held-out loaded worlds
@@ -2048,4 +2048,11 @@ after the pilot).
   are not what carries the teacher's edge; a quantity a producer can compute is.**
 - **Consequence.** The labeller becomes the stage-B teacher with level buying, read on V at 12 before it labels
   anything; the student's quantity head predicts the level (ruling 64).
+- **The level student (EXP-0169).** The labeller holds on V (level with the stage-B teacher, ahead of R); a level head,
+  started as the base stack (form A) or fresh (form B), tracks the level offline on held-out loaded T (loss 0.58–0.69 of
+  a constant's, slope ≈ 1), yet in closed loop both forms fall to 0.33–0.66 of the base stack on V calm-007 and calm-020
+  and stop at phase 1's gate. The events show the intermediate tier buying 29–57% of the labeller's raw inputs in orders
+  of 3–4 units, shrinking over the episode on calm-007. Open: a T→V gap in the predicted level, or a closed-loop spiral
+  (low buying, low consumption, low planned level); the labels on the gate plays against the student's asks discriminate.
+  The next move is the director's (ruling 66).
 

@@ -115,6 +115,8 @@
   **EXP-0169** (rebuild rulings 65-66, DAgger with the level labeller; stage 3, room 12.69): its ledger played on the VM (2
   files, 90 s), no worker; size estimate 7.36, guard 11.04, stop 9,614 s; launched with the billed base 38.862 and GUARD
   11.04; a third round, if due, sized apart.
+  **EXP-0169 ran** (ccx23 179590823 at 75833f52; stop 9,614 s): run 2,182 s, exit 3, valid stop at phase 1 (`gate_fails`),
+  recompute MATCH; phase 2 not played; worker life **2.657** → stage 3 (billed **41.519**, room 10.03).
 - **The reserve (10.127; rulings 54, 56):** 2.7 held for DAgger's round 3 (EXP-0164) if its rule fires. **EXP-0165** (ruling
   56, the fund signal read; ccx23 179485052 at ae4a6068, allowance 7.4, estimate 4.42, GUARD 7, the 42 part cut by the
   pinned order): run rc 0 in 1,497 s, recompute MATCH; worker life **1.917** → the reserve (billed **1.917**). **EXP-0167** (ruling 58 as amended, the use-factor read; ccx23 179530777 at f0c91cb4, allowance 6, estimate 3.93,
