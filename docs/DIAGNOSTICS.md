@@ -3009,3 +3009,27 @@ the same records before and after the refit.
 - **Every ratio near 1:** the fold is exact enough everywhere; nothing to restart.
 - **A freshly initialised head on a large trunk** shows the same symptom (predictions at a bound): start it at zero
   weight with a bias from the labels (`rb_student.init_head`).
+
+## 64. A cut-off-weighted fund starves one tier when investment bids raise another tier's price
+
+**Problem in plain English.** Under `spend_cutoff` (ADR-0066 / ADR-0068) each producer's budget is its share of the
+fund in proportion to its held cut-off price (the lowest accepted bid price per capacity unit), and a budget is spread
+over the producer's asks in whole tokens: an ask whose share is below one token gets none and expires unfunded. Raw
+products are every tier's restoration and upgrade product, and investment bids carry a high price per capacity unit.
+A policy that orders many investments (EXP-0163's stage-B teacher) fills the raw producers' auctions with them; their
+cut-off price climbs, the fund moves to them (who spend little of it: they buy only their own investments), and the
+intermediate producers' budgets collapse, so their input asks go unfunded; starved, they accept fewer, cheaper bids and
+their own cut-off falls further. Seen 2026-12-08 (EXP-0163, `calm-065`): the stage-B teacher −21% against R while the
+present teacher was +5%; the intermediates' budget share 24% → 1%, 31,967 of 45,930 input units unfunded.
+
+**Check:** per producer and cycle at the fund step (budgets, asks and targets, grants, held cut-off prices) and at each
+`produce` (accepted bids by order kind, the cut-off-setting bid), grouped by role (raw / intermediate / final), by
+quarter of the episode, for the losing policy and a reference on the same world-episode.
+
+**Outcome branches.**
+- **One role's budget share collapses while another's cut-off climbs, and investment bids set that cut-off:** this
+  entry (the loop above).
+- **Unfunded asks with the budgets unchanged:** too many asks for the tokens (more asks than tokens in a producer's
+  budget), not this loop.
+- **Investment targets dominating the starved producers' own asks:** crowding within a producer, not this loop.
+- A fix, if one is taken, is a statement about the funding rule, read on the training worlds first (rebuild ruling 22(b)).
