@@ -2349,3 +2349,26 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       - **not taken:** inputs made free of the economy's size as the only fix (the fit cannot learn a
         dependence on quantities that do not vary in its data; the copies cover the clipped counts), and a
         separate read of the orderer at 42 (the rounds label it too).
+    - **Settled on the superviser's pre-build checks (2026-12-08):**
+      - **the worlds exist:** T's list holds 24 `ws_*` worlds at 42 (`ws_loaded` 8 calm + 4 shocked, `ws_wide`
+        the same), which DAgger had filtered out; they share no seed with V, the gate registries or the
+        reserved tiers. The split, by name: 4 held out for the gate (3 calm, 1 shocked), 16 for the rounds
+        (11 calm, 5 shocked), 4 unused;
+      - **the size as ruled does not fit** (the labeller at 42 measured at 11.4 s a cycle on average, 26 to 29
+        on `ws_wide` shocked; estimate 10.8, guard 16.1). **Taken: the superviser's option (a).** This step is
+        round A on the 16 world-episodes with both drivers, **labels on every eighth cycle**, its fit, the
+        convergence gate and the two V reads (at 42 with the per-world-episode line, at 12 for no regression);
+        estimate 5.6, guard 8.4 inside the 9.0. **Round B is sized apart** from round A's measured labeller
+        seconds, and is ordered only if the gate passes and the student does not yet hold at 42. More worlds
+        with sparser labels is preferred to fewer worlds labelled densely: decisions a few cycles apart in one
+        world say nearly the same thing, another world does not;
+      - **what sparse labels carry between solves:** the demand history is recorded on every cycle without a
+        solve (exact). Stage B's trailing utilisation is filled only by solves, so at spacing 8 its 14-cycle
+        window holds one sample; it enters the investment labels. **It is measured before the rollouts, and the
+        measurement decides:** on one student-driven 42-producer training world-episode, the labels at the
+        sparse cycles against the labels a dense solve of the same states gives; the step keeps spacing 8 when
+        each of the three toggles agrees on 0.95 of decisions or more and the level labels are within one unit
+        on 0.95 of rows or more; **else it falls back, without a round with the director, to spacing 4 on 8
+        of the 16 world-episodes** (both drivers; inside the same allowance by the size rule, else stop);
+      - a timing step on the worker (one labelled cycle a world family on student-driven states) comes before
+        the size, since the cramped states may solve slower than the labeller's own.
