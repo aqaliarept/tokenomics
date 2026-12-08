@@ -61,3 +61,5 @@ def test_a_tiny_dry_run(tmp_path: Path) -> None:
     assert d["status"] == "valid" and "ws_loaded/base" in d["table"] and d["verdict"]["verdict"]
     man = json.loads((tmp_path / "records_manifest.json").read_text())
     assert len(man["files"]) == 2 * (4 * 2 + 3)  # a records file and its max_replenish side per rollout
+    assert all(r["exact"] for r in d["checks"]["replays"]) and len(d["checks"]["replays"]) == 5  # one per driver
+    assert (tmp_path / "manifest.json").exists() and (tmp_path / "dataset" / "episodes").is_dir()

@@ -28,6 +28,10 @@ import.
 5. **The records are kept** (outside git and git-lfs): the run directory is pulled to `/srv/research/dagger-records/
    EXP-0164/`; a manifest of every records file's SHA-256 is written (`records_manifest.json`) and committed in
    EXP-0164's directory.
+6. **Events are recorded** on every regenerated rollout and V state (the director's standing rule; `eval/events/
+   rb_record.py`): dataset `EXP-0164-offline` under the run directory (moved to `/srv/research/event-data/` after the
+   pull; its `manifest.json` committed). Check (a) doubles as the recording's neutrality (every recorded row equals
+   EXP-0164's unrecorded row); one episode per driver is replayed from the dataset and must be exact.
 """
 
 from __future__ import annotations
@@ -56,6 +60,8 @@ ROUNDS = ((0, 0.0, None, "base"), (0, 1.0, None, "teacher"), (1, 0.5, "s0", "r1"
 FIT_OF_ROUND = {0: "s0", 1: "s1", 2: "s2"}  # the files a fit saw: round 0 (both drivers), + round 1, + round 2
 LINE = 0.30  # the head tracks a cell when its loss is at least 30% below the best constant's on the cell
 REL = 1e-6
+DATASET = "EXP-0164-offline"
+SEGMENT_ROLLOUTS = 32  # rollouts merged per Parquet segment
 SETUP_S = 145
 STOP_FACTOR = 1.5
 TYPES = {"ccx13": 2, "ccx23": 4, "ccx33": 8}
@@ -111,10 +117,12 @@ def rec_path(rdir: Path, job: Mapping[str, Any]) -> Path:
 
 
 def record_one(args: tuple[dict, str]) -> dict[str, Any]:
-    """`rb_dagger.record_job` with each decision's `max_replenish` kept on the side; records and side saved by the
-    worker; the row (EXP-0164's form) travels back."""
+    """`rb_dagger.record_job` with each decision's `max_replenish` kept on the side and the event record on; records,
+    side and event tables saved by the worker; the row (EXP-0164's form) travels back."""
     import torch
 
+    from ..eval.events import rb_record as rr
+    from ..eval.events import record as erec
     from . import rb_student as st
 
     job, rdir = args
@@ -127,40 +135,82 @@ def record_one(args: tuple[dict, str]) -> dict[str, Any]:
         return orig(env, pid, action, inputs)
 
     st.replenish_label = label  # type: ignore[assignment]
+    envs: list[Any] = []
     t0 = time.perf_counter()
     try:
-        rec = dg.record_job(job)
+        with rr.recorded(envs):
+            rec = dg.record_job(job)
     finally:
         st.replenish_label = orig  # type: ignore[assignment]
+    secs = time.perf_counter() - t0
     p = rec_path(Path(rdir), job)
     dg.save_records(p, rec)
     np.save(p.with_suffix("").with_suffix(".maxr.npy"), np.asarray(side, np.float32))
+    if len(envs) != 1:
+        raise RuntimeError(f"{job['job_id']}: {len(envs)} envs recorded, not 1")
+    eid = erec.episode_id(DATASET, job["job_id"])
+    work = Path(rdir).parent / "event_work" / str(eid)
+    n = rr.write_job(work, eid, rr.job_tables(envs[0], dataset=DATASET, job_key=job["job_id"],
+                                              arm=f"dagger:{job['driver']}", world=job["world"],
+                                              world_seed=int(job["entry"]["world_seed"]), seed=int(job["episode"]),
+                                              horizon=int(job["horizon"]), seconds=secs))
     row = rec["row"] | {"records": {"producer": len(rec["producer"]), "orderer": len(rec["orderer"])}}
     return {"row": row, "job_id": job["job_id"], "driver": job["driver"], "world": job["world"],
-            "seconds": round(time.perf_counter() - t0, 3)}
+            "seconds": round(secs, 3), "es_episode_id": str(eid), "es_work": str(work), "es_rows": n}
 
 
-def regenerate(js: Sequence[dict], rdir: Path, workers: int, log: Path) -> list[dict]:
+def regenerate(js: Sequence[dict], rdir: Path, workers: int, log: Path, segs: Any) -> list[dict]:
+    """Every rollout (resumable: a job with a row and its records file is not played again); the event work
+    directories merged into a Parquet segment every `SEGMENT_ROLLOUTS` rollouts (`rb_record.Segments`)."""
     from concurrent.futures import ProcessPoolExecutor, as_completed
     from multiprocessing import get_context
 
     done = {json.loads(x)["job_id"]: json.loads(x) for x in log.read_text().splitlines()} if log.exists() else {}
     todo = [j for j in js if j["job_id"] not in done or not rec_path(rdir, j).exists()]
+    pending = [(int(r["es_episode_id"]), Path(r["es_work"])) for r in done.values() if Path(r["es_work"]).exists()]
+
+    def take(r: dict, fh: Any) -> None:
+        fh.write(json.dumps(r, sort_keys=True, default=str) + "\n")
+        fh.flush()
+        done[r["job_id"]] = r
+        pending.append((int(r["es_episode_id"]), Path(r["es_work"])))
+        if len(pending) >= SEGMENT_ROLLOUTS:
+            segs.close(list(pending))
+            pending.clear()
+
     with log.open("a") as fh:
         if workers <= 1:
             for j in todo:
-                r = record_one((j, str(rdir)))
-                fh.write(json.dumps(r, sort_keys=True, default=str) + "\n")
-                fh.flush()
-                done[r["job_id"]] = r
+                take(record_one((j, str(rdir))), fh)
         else:
             with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as ex:
                 for f in as_completed([ex.submit(record_one, (j, str(rdir))) for j in todo]):
-                    r = f.result()
-                    fh.write(json.dumps(r, sort_keys=True, default=str) + "\n")
-                    fh.flush()
-                    done[r["job_id"]] = r
+                    take(f.result(), fh)
+    if pending:
+        segs.close(list(pending))
     return [done[j["job_id"]] for j in js]
+
+
+def replay_checks(out: Path, got: Sequence[Mapping[str, Any]]) -> tuple[list[str], list[dict]]:
+    """One episode per driver replayed from the dataset (`eval/events/replay`): tables and episode row exact."""
+    from ..eval.events import replay, store
+
+    con = store.connect()
+    store.attach_views(con, str(out / "dataset"))
+    problems, detail, seen = [], [], set()
+    for r in got:
+        if r["driver"] in seen:
+            continue
+        seen.add(r["driver"])
+        eid = int(r["es_episode_id"])
+        tables = replay.load_tables(con, eid)
+        replayed, row = replay.replay_episode(tables)
+        bad = replay.compare_rows({t: store.read_table(con, t, eid) for t in replay.ev.TABLES}, replayed)
+        diff = replay.compare_episode_row(tables["episodes"][0]["row"], row)
+        detail.append({"job_id": r["job_id"], "exact": not bad and not diff})
+        if bad or diff:
+            problems.append(f"replay of {r['job_id']} differs: {dict(list(bad.items())[:2])} {diff}")
+    return problems, detail
 
 
 # --- 2. the checks ---
@@ -490,23 +540,29 @@ def manifest(rdir: Path) -> dict[str, Any]:
                                           for p in files}}
 
 
-def run(out: Path, workers: int, n: int | None, horizon: int, dry: bool) -> int:
+def run(out: Path, workers: int, n: int | None, horizon: int, dry: bool, source_commit: str = "0" * 40) -> int:
+    from ..eval.events import rb_record as rr
+
     out.mkdir(parents=True, exist_ok=True)
     rdir = out / "records"
     js, vjs = regen_jobs(n, horizon), v_jobs(horizon)
     stamps = {"start": time.time()}
-    got = regenerate(js + vjs, rdir, workers, out / "rollouts.jsonl")
+    segs = rr.Segments(out, DATASET)
+    got = regenerate(js + vjs, rdir, workers, out / "rollouts.jsonl", segs)
+    segs.finish(source_commit)
     stamps["regenerated"] = time.time()
     (out / "records_manifest.json").write_text(json.dumps(manifest(rdir), indent=1, sort_keys=True) + "\n")
     problems = [] if dry else model_problems() + check_rows([g for g in got if g["driver"] != "v_s2"])
+    rp, replays = replay_checks(out, got)
+    problems += rp
     files = files_of(js, rdir)
     n_of = {str(rec_path(rdir, j)): g["row"]["records"] for j, g in zip(js + vjs, got)}
     p2, keep = check_counts_and_refit(files, n_of, refit=True)
     if not dry:
         problems += p2
     stamps["checked"] = time.time()
-    doc: dict[str, Any] = {"format": FORMAT, "checks": {"problems": problems, "refit": keep.get("refit")},
-                           "dry_run": dry}
+    doc: dict[str, Any] = {"format": FORMAT, "checks": {"problems": problems, "refit": keep.get("refit"),
+                                                       "replays": replays}, "dry_run": dry, "dataset": DATASET}
     if problems:
         doc["status"] = "stopped"
         (out / "offline.json").write_text(json.dumps(doc, indent=1, sort_keys=True, default=str) + "\n")
@@ -576,6 +632,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--worlds", type=int, help="dry run: the first n training worlds")
     ap.add_argument("--horizon", type=int, default=dg.HORIZON)
+    ap.add_argument("--source-commit", default="0" * 40)
     a = ap.parse_args(argv)
     if a.mode == "freeze":
         print(freeze())
@@ -603,7 +660,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             (out / "sizes.json").write_text(json.dumps(plan, indent=1, sort_keys=True) + "\n")
             print(json.dumps(plan))
             return exit_(0 if plan["run"] else 3)
-        return exit_(run(out, a.workers, a.worlds, a.horizon, a.dry_run))
+        if not a.dry_run and len(a.source_commit) != 40:
+            raise ValueError("a real run needs a 40-hex --source-commit")
+        return exit_(run(out, a.workers, a.worlds, a.horizon, a.dry_run, a.source_commit))
     except ValueError as exc:
         print(f"[rb_dagger_offline] refused: {exc}", file=sys.stderr)
         return exit_(2, str(exc))
