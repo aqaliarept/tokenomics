@@ -15,23 +15,28 @@ def test_the_plays() -> None:
     c1, c2 = qc.check1_jobs(), qc.check2_jobs()
     assert len({qc._key(j) for j in c1}) == 6 and len(c1) == 12
     assert all("ws_loaded" in j["world"] for j in c1)
-    assert len({qc._key(j) for j in c2}) == 16 and len(c2) == 16 * (len(qc.MEMBERS) + 1 + len(qc.ARMS_Q))
+    assert len({qc._key(j) for j in c2}) == 16 and len(c2) == 16 * (len(qc.MEMBERS) + 1 + 3) and len(qc.ARMS_Q) == 3
     assert all(j["mechanism"] == qc.RECEIPTS and j["signal"] == "asked" for j in c2)
     r164, r167 = qc.references()
     assert all(("base", qc._key(j)) in r164 and ("teacher", qc._key(j)) in r164 for j in c1)
     assert all((j["arm"], qc._key(j)) in r167 for j in c2 if not j.get("q"))
 
 
-def test_the_q_arm_changes_only_the_input_quantities() -> None:
-    """On one state the q:ref teacher's action equals the stage-B teacher's on every component but the inputs, and the
-    reference rule's on the inputs."""
+@pytest.mark.parametrize("arm", ["q:ref", "q:mean", "q:level"])
+def test_the_q_arm_changes_only_the_input_quantities(arm: str) -> None:
+    """On one state a q-arm's action equals the stage-B teacher's on every component but the inputs; `q:ref`'s inputs
+    are the reference rule's, `q:mean`'s and `q:level`'s their definitions from the copy's plan."""
     from tokenomics.eval import baselines as bl
     from tokenomics.eval import rb_teacher_grid as gr
     from tokenomics.eval import rb_teacher_invest as ti
     from tokenomics.env.producer_turns import default_accept_policy, default_fund_policy
     from tokenomics.eval.runner import run_episode
 
-    j = [x for x in qc.check2_jobs(1) if x.get("q") == "q:ref"][0] | {"horizon": 4}
+    import math
+
+    from tokenomics.eval import rb_teacher_plan_copy as pc
+
+    j = [x for x in qc.check2_jobs(1) if x.get("q") == arm][0] | {"horizon": 4}
     seen: dict[str, Any] = {}
 
     def env_for(job: Any) -> Any:
@@ -44,20 +49,72 @@ def test_the_q_arm_changes_only_the_input_quantities() -> None:
     spec = (j["combo"]).split("|")
     kw = {"invest": "util", "rule": spec[1], "horizon": int(spec[2]), "w_forecast": float(spec[3]), "gamma": gr.GAMMA,
           "floor": True}
-    base, q = ti.InvestTeacher(**kw), qc._q_teacher("q:ref")(**kw)
-    ref = bl.producing_policy(bl.K5_RF5X_NOCAP)
+    saved = ti.build_plan_invest
+    ti.build_plan_invest = pc.build_plan_invest_copy  # as the run plays it
+    try:
+        base, q = ti.InvestTeacher(**kw), qc._q_teacher(arm)(**kw)
+        ref = bl.producing_policy(bl.K5_RF5X_NOCAP)
 
-    def p(e: Any, agent: str) -> Any:
-        a, b, r = base.producing(e, agent), q.producing(e, agent), ref(e, agent)
-        g = e.spec_.num_inputs
-        assert np.array_equal(a[g:], b[g:]) and np.array_equal(b[:g], r[:g])
-        seen["n"] = seen.get("n", 0) + 1
-        return a
+        def p(e: Any, agent: str) -> Any:
+            a, b = base.producing(e, agent), q.producing(e, agent)
+            g = e.spec_.num_inputs
+            assert np.array_equal(a[g:], b[g:])
+            if arm == "q:ref":
+                assert np.array_equal(b[:g], ref(e, agent)[:g])
+            else:
+                pid = e._role[agent][1]
+                plan = q.plan(e)
+                for gp in e.spec_.producer_inputs[pid]:
+                    qty = q._qty(e, pid, gp)
+                    assert qty >= 0
+                    if arm == "q:mean":
+                        tot = sum(plan.planned_asks.get((pid, gp, c), 0.0) for c in plan.ask_cycles)
+                        assert qty == math.ceil(tot / len(plan.ask_cycles) - 1e-9)
+                        seen["mean_pos"] = seen.get("mean_pos", 0) + (qty > 0)
+                    else:
+                        seen["level_pos"] = seen.get("level_pos", 0) + (qty > 0)
+            seen["n"] = seen.get("n", 0) + 1
+            return a
 
-    run_episode(env, p, base.ordering, seed=int(j["episode"]), action_seed=None, fund_policy=default_fund_policy,
-                accept_policy=base.accept)
+        run_episode(env, p, base.ordering, seed=int(j["episode"]), action_seed=None, fund_policy=default_fund_policy,
+                    accept_policy=base.accept)
+    finally:
+        ti.build_plan_invest = saved
     assert seen["n"] >= 12
+    assert arm == "q:ref" or seen.get("mean_pos", 0) + seen.get("level_pos", 0) > 0  # the arm asks something
     assert env.system.used_signal == "asked" and env.system.fund_mechanism == qc.RECEIPTS
+
+
+def test_the_copy_is_the_pinned_function_plus_its_insertions() -> None:
+    import inspect
+
+    from tokenomics.eval import rb_teacher_invest as ti
+    from tokenomics.eval import rb_teacher_plan_copy as pc
+
+    assert pc.copied_problems() == []
+    stripped = "".join(x for x in pc.copied_source().splitlines(keepends=True) if "# COPY+" not in x)
+    assert stripped.replace("build_plan_invest_copy(", "build_plan_invest(", 1) == inspect.getsource(ti.build_plan_invest)
+
+
+def test_the_stage_b_teacher_plays_identical_rows_through_the_copy() -> None:
+    from tokenomics.eval import rb_teacher_invest as ti
+
+    j = [x for x in qc.check2_jobs(1) if x["arm"] == qc.STAGE_B and not x.get("q")][0] | {"horizon": 6}
+    a, _ = qc.play_check2(j)  # the run's path: the copy
+    saved = ti.build_plan_invest
+    from tokenomics.eval import rb_teacher_plan_copy as pc
+
+    ti.build_plan_invest = saved
+    import tokenomics.eval.rb_quantity_checks as mod
+
+    orig_copy = pc.build_plan_invest_copy
+    pc.build_plan_invest_copy = saved  # the pinned function in the copy's place
+    try:
+        b, _ = mod.play_check2(j)
+    finally:
+        pc.build_plan_invest_copy = orig_copy
+    for f in ("units", "dead", "r_end", "held", "full_share"):
+        assert a[f] == b[f], f
 
 
 def _r(check: int, arm: str, world: str, units: float, dead: bool = False) -> dict[str, Any]:

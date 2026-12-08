@@ -16,12 +16,21 @@ R's four members (R = the best member per world-episode); each must equal its EX
 death, r_end and held stock (else invalid: the world value plays as EXP-0167's class seam). The arms change **only the
 teacher's input quantities** (its gates, investments, routing and accept turn as planned; the plan re-solved every
 cycle on the state the arm leaves): `q:ref` the reference rule's quantities (`k5_rf5x_nocap`'s buy-ahead,
-`baselines.K5_RF5X_NOCAP`) on the same state. **Reading (pre-stated, rebuild ruling 64):** per arm, paired per world
+`baselines.K5_RF5X_NOCAP`) on the same state; `q:mean` = ceil(the plan's asks of the input summed over every ask cycle of its horizon, t
+included, / the number of those cycles); `q:level` = max(0, ceil(the input's planned consumption in t, t+1 and t+2) -
+stock - outstanding inbound), consumption = planned production x the recipe's content, inbound = the producer's open
+funded input orders' unresolved units (the ceil is deliberate: a wanted unit is never rounded to zero forever; the
+next solve corrects an overshoot). Investment products stay as planned; the plan's asks and production come from the
+same solve through `eval/rb_teacher_plan_copy.py` (the pinned extraction copied beside, drift-guarded), which every
+stage-B play here (the reference included) uses: the reference's equality with EXP-0167 checks the copy too. Reported
+for every arm from the events (`eval/events/analyses/replenish_by_tier.sql` over this run's dataset): input units asked
+and delivered by tier, the share of producer-cycles with an ask, the mean and the largest order. **Reading (pre-stated,
+rebuild ruling 64):** per arm, paired per world
 against `invest:utilg` and against R, floor 3 SE over worlds; an arm **keeps** when it is `level` with `invest:utilg`
 and ahead of R by 3 SE; the share of the edge over R it keeps (sum(arm - R) / sum(stage B - R)) reported. `q:ref` keeps
 -> `imitate_gates_investments_routing`; else `q:level` keeps -> `labeller_level`; else `q:mean` keeps ->
-`labeller_mean`; none keeps -> `to_user`. (`q:mean` and `q:level` are added once their definitions are decided:
-`ARMS_Q`.)
+`labeller_mean`; none keeps -> `to_user`. Prices: DIAGNOSTICS 61's rule, every class at its largest recorded play x
+1.5 (a q-arm's class: the stage-B teacher's, + the `k5_rf5x_nocap` member's for `q:ref`).
 """
 
 from __future__ import annotations
@@ -56,7 +65,8 @@ NEED = 5  # of the six check-1 world-episodes
 FLOOR_SE = 3.0
 STAGE_B = fsr.STAGE_B
 MEMBERS = fsr.MEMBERS_12
-ARMS_Q = ("q:ref",)
+ARMS_Q = ("q:ref", "q:mean", "q:level")
+LEVEL_CYCLES = 3  # q:level covers the planned consumption in t, t+1 and t+2
 REF_RULE = "k5_rf5x_nocap"
 NEUTRAL_FIELDS = ("units", "dead", "r_end", "held")
 SETUP_S = 145
@@ -167,8 +177,13 @@ class _Use:
 
 
 def _q_teacher(q: str) -> Any:
-    """The stage-B teacher with only its input quantities replaced (the q-arm `q`)."""
+    """The stage-B teacher with only its input quantities replaced (the q-arm `q`; module docstring)."""
+    import math
+
+    from ..env.spaces import ACTION_LOGIT_BOUND as B
+    from ..env.spaces import REPLENISH_SCALE_MAX
     from . import baselines as bl
+    from .rb_teacher import _buyer
     from .rb_teacher_invest import InvestTeacher
 
     class QTeacher(InvestTeacher):
@@ -176,13 +191,37 @@ def _q_teacher(q: str) -> Any:
             super().__init__(*a, **k)
             self.ref = bl.producing_policy(bl.K5_RF5X_NOCAP) if q == "q:ref" else None
 
+        def _qty(self, env: Any, pid: str, g: Any) -> int:
+            plan = self.plan(env)
+            if q == "q:mean":
+                cyc = plan.ask_cycles
+                tot = sum(plan.planned_asks.get((pid, g, a), 0.0) for a in cyc)
+                return int(math.ceil(tot / len(cyc) - 1e-9)) if cyc else 0
+            sysm = env.system
+            pa = sysm.producing_agents[pid]
+            t = sysm.cycle_counter
+            cons = sum(plan.production.get((pid, x, tau), 0.0) * pa.sheets[x].inputs[g]
+                       for x in pa.produces if x in pa.sheets and g in pa.sheets[x].inputs
+                       for tau in range(t, t + LEVEL_CYCLES))
+            inbound = sum(o.unresolved_quantity() for o in sysm.orders.values()
+                          if o.kind() == "replenishment" and o.funded and _buyer(o) == pid and o.product == g)
+            return max(0, int(math.ceil(cons - 1e-9)) - int(pa.inventory.get(g, 0)) - int(inbound))
+
         def producing(self, env: Any, agent: str) -> Any:
             act = super().producing(env, agent)
-            g = env.spec_.num_inputs
+            sp = env.spec_
+            g_n = sp.num_inputs
+            pid = env._role[agent][1]
             if q == "q:ref":
-                act[:g] = self.ref(env, agent)[:g]
-            else:
-                raise ValueError(f"{q} is not defined yet")
+                act[:g_n] = self.ref(env, agent)[:g_n]
+                return act
+            if q not in ("q:mean", "q:level"):
+                raise ValueError(f"unknown q-arm {q!r}")
+            max_r = max(1, sp.max_replenish[pid])
+            top = float(REPLENISH_SCALE_MAX) if sp.replenish_bound == "headroom" else 1.0  # the teacher's own bound
+            for g in sp.producer_inputs[pid]:
+                qty = self._qty(env, pid, g)
+                act[sp.input_index[g]] = min(top, qty / max_r) * B if qty > 0 else -B
             return act
 
     return QTeacher
@@ -217,14 +256,18 @@ def play_check2(job: dict) -> tuple[dict[str, Any], Any]:
         box["env"] = env
         return env
 
-    saved = (gr._env_for, ti.InvestTeacher)
+    from .rb_teacher_plan_copy import build_plan_invest_copy
+
+    saved = (gr._env_for, ti.InvestTeacher, ti.build_plan_invest)
     gr._env_for = env_for
+    if job["arm"] == STAGE_B:  # every stage-B play through the copy (the reference too: its EXP-0167 check)
+        ti.build_plan_invest = build_plan_invest_copy  # type: ignore[assignment]
     if job.get("q"):
         ti.InvestTeacher = _q_teacher(job["q"])  # type: ignore[misc]
     try:
         row = gr.play(job)
     finally:
-        gr._env_for, ti.InvestTeacher = saved
+        gr._env_for, ti.InvestTeacher, ti.build_plan_invest = saved
     out = _row(job, box["env"], float(row["seconds"])) | {"signal_in_force": box.get("in_force")}
     return out, box["env"]
 
@@ -358,22 +401,32 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
 # --- size, pre-registration, run ---
 
 
-def price(job: Mapping[str, Any], r167: Mapping[tuple[str, str], Mapping[str, Any]]) -> float:
-    """Check 1 at EXP-0164's slowest timed class; check 2 at its EXP-0167 row's seconds (a q-arm: the stage-B
-    teacher's play + the reference rule's member play on the same world-episode); + the recording."""
+def class_max(r167: Mapping[tuple[str, str], Mapping[str, Any]]) -> dict[str, float]:
+    """DIAGNOSTICS 61: each check-2 class at its largest recorded play on T-hard under `asked` (EXP-0167)."""
+    hard = fsr.t_hard()
+    out: dict[str, float] = {}
+    for (arm, k), r in r167.items():
+        if k.split("|")[0] in hard and r.get("size") == 12:
+            out[arm] = max(out.get(arm, 0.0), float(r["seconds"]))
+    return out
+
+
+def price(job: Mapping[str, Any], cmax: Mapping[str, float]) -> float:
+    """DIAGNOSTICS 61: a play at its class's largest recorded wall x 1.5 (check 1: EXP-0164's slowest timed class; a
+    q-arm: the stage-B teacher's class, + the `k5_rf5x_nocap` member's for `q:ref`), + the recording."""
     if job["check"] == 1:
-        return CHECK1_S + RECORD_S
-    k = _key(job)
-    s = float(r167[(STAGE_B if job.get("q") else job["arm"], k)]["seconds"])
+        return STOP_FACTOR * CHECK1_S + RECORD_S
+    s = cmax[STAGE_B if job.get("q") else job["arm"]]
     if job.get("q") == "q:ref":
-        s += float(r167[("ref:nocap:makeable_split", k)]["seconds"])
-    return s + RECORD_S
+        s += cmax["ref:nocap:makeable_split"]
+    return STOP_FACTOR * s + RECORD_S
 
 
 def size_plan(js: Sequence[Mapping[str, Any]], billed: float, type_: str = "ccx23") -> dict[str, Any]:
     _, r167 = references()
+    cmax = class_max(r167)
     w = TYPES[type_]
-    cs = [price(j, r167) for j in js]
+    cs = [price(j, cmax) for j in js]
     work = max(sum(cs) / w, max(cs))
     est = (work + SETUP_S) * w / 3600
     guard = STOP_FACTOR * est
@@ -394,7 +447,8 @@ def document() -> dict[str, Any]:
             "need": NEED, "floor_se": FLOOR_SE, "dataset": DATASET, "allowance_vcpu_h": ALLOWANCE,
             "setup_s": SETUP_S, "stop_factor": STOP_FACTOR, "record_s": RECORD_S, "check1_s": CHECK1_S,
             "inputs": {E_MODEL: E_SHA256, EXP0164_ROWS: _sha(REPO / EXP0164_ROWS), EXP0167_ROWS: _sha(REPO / EXP0167_ROWS)},
-            "teacher_invest_sha256": _sha(Path(ti.__file__)), "x86": True,
+            "teacher_invest_sha256": _sha(Path(ti.__file__)), "level_cycles": LEVEL_CYCLES,
+            "plan_copy_sha256": _sha(Path(ti.__file__).parent / "rb_teacher_plan_copy.py"), "x86": True,
             "source_sha256": hashlib.sha256(body.encode()).hexdigest()}
 
 
@@ -414,7 +468,9 @@ def freeze() -> str:
 
 
 def input_problems() -> list[str]:
-    return [] if _sha(REPO / E_MODEL) == E_SHA256 else [f"{E_MODEL} is not 59.2's"]
+    from .rb_teacher_plan_copy import copied_problems
+
+    return ([] if _sha(REPO / E_MODEL) == E_SHA256 else [f"{E_MODEL} is not 59.2's"]) + copied_problems()
 
 
 def run(out: Path, js: Sequence[dict], workers: int, events: Path, source_commit: str, dry: bool) -> int:
@@ -436,7 +492,8 @@ def run(out: Path, js: Sequence[dict], workers: int, events: Path, source_commit
     rows_path = out / "rows.jsonl"
     done = {r["job_id"] for r in tr._read(rows_path)}
     _, r167 = references()
-    todo = sorted([j for j in js if j["job_id"] not in done], key=lambda j: -price(j, r167) if not dry else 0)
+    cmax = class_max(r167)
+    todo = sorted([j for j in js if j["job_id"] not in done], key=lambda j: -price(j, cmax))
     ev = str(events)
     events.mkdir(parents=True, exist_ok=True)
     if workers <= 1:
@@ -455,7 +512,7 @@ def run(out: Path, js: Sequence[dict], workers: int, events: Path, source_commit
         json.loads((events / "manifest.json").read_text())
     ver = store.verify(store.connect(), events / "dataset", man)
     rd = reading(rows, plan, dry) | {"events": {"manifest_sha256": store.manifest_sha256(man), "episodes": len(rows),
-                                                "verify": ver or "MATCH"}}
+                                                "verify": ver or "MATCH"}, "buying": buying(events / "dataset")}
     if ver:
         rd |= {"status": "invalid", "invalid": rd["invalid"] + [f"dataset: {x}" for x in ver]}
     if dry:
@@ -466,10 +523,37 @@ def run(out: Path, js: Sequence[dict], workers: int, events: Path, source_commit
     return 0 if rd["status"] == "valid" else 2
 
 
+def buying(dataset: Path) -> dict[str, Any]:
+    """Every arm's input buying by tier from the events (`replenish_by_tier.sql`): per check, arm and tier the units
+    asked and delivered and the delivered share summed over its world-episodes, the share of producer-cycles with an
+    ask (mean over world-episodes), the mean order (asked / orders) and the largest order. Reported, never deciding."""
+    from .events import store
+
+    con = store.connect()
+    con.execute("SET threads = 1")
+    store.attach_views(con, str(dataset))
+    cur = con.execute((Path(store.__file__).parent / "analyses" / "replenish_by_tier.sql").read_text())
+    cols = [d[0] for d in cur.description]
+    acc: dict[str, dict[str, Any]] = {}
+    for r in (dict(zip(cols, x)) for x in cur.fetchall()):
+        a = acc.setdefault(f"{r['arm']}/{r['tier']}", {"world_episodes": 0, "orders": 0, "asked": 0, "delivered": 0,
+                                                     "ask_cycle_share": [], "max_order": 0})
+        a["world_episodes"] += 1
+        a["orders"] += int(r["orders"])
+        a["asked"] += int(r["asked"])
+        a["delivered"] += int(r["delivered"])
+        a["ask_cycle_share"].append(float(r["ask_cycle_share"] or 0.0))
+        a["max_order"] = max(a["max_order"], int(r["max_order"] or 0))
+    return {k: v | {"ask_cycle_share": fmean(v["ask_cycle_share"]) if v["ask_cycle_share"] else None,
+                    "delivered_share": v["delivered"] / v["asked"] if v["asked"] else None,
+                    "mean_order": v["asked"] / v["orders"] if v["orders"] else None} for k, v in sorted(acc.items())}
+
+
 def recompute(out: Path) -> int:
     rj = json.loads((out / "run.json").read_text())
     old = json.loads((out / "reading.json").read_text())
-    new = reading(tr._read(out / "rows.jsonl"), rj["plan"], rj["pins"]["dry_run"]) | {"events": old.get("events")}
+    new = reading(tr._read(out / "rows.jsonl"), rj["plan"], rj["pins"]["dry_run"]) | {"events": old.get("events"),
+                                                                                       "buying": old.get("buying")}
     ver = (old.get("events") or {}).get("verify")
     if ver and ver != "MATCH":
         new |= {"status": "invalid", "invalid": new["invalid"] + [f"dataset: {x}" for x in ver]}
