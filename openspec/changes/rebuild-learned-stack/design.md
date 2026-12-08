@@ -1488,3 +1488,54 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       stage-B teacher labels nothing until the user has decided on the signal.
     - **After the rows** the director reports them to the user in plain words; adopting a signal is a world
       rule and stays the user's decision, with an ADR.
+
+57. **EXP-0165 read; the user adopts the receipts signal for new world sets; the first play under it is the
+    teachers' read on V, and a regression there goes back to the user** (2026-12-08).
+    - **Read from the rows by the director** (EXP-0165, 996 rows, recompute MATCH, all 498 `spend_cutoff` plays
+      equal their recorded rows; 1.917 vCPU-h, the reserve): on T at 12, `spend_receipts` − `spend_cutoff` is
+      `level` for R, the present teacher and the stage-B teacher in every cell (all of T, T-hard, each family ×
+      regime); ratio of units 0.9997, 1.0027, 1.0047; single worlds between −2.2% and +4.1%; no death under
+      either signal. Working capacity at the end, receipts over cut-off: 0.986, 1.003, 1.009 (the stage-B
+      teacher 1.08 on T-hard). The stage-B teacher is ahead of the present teacher on T-hard by +417 (SE 108)
+      under the cut-off and +428 (SE 94) under receipts, 16 of 16 under both.
+      - **What receipts removes:** input units granted nothing fall 47,447 → 63 for the stage-B teacher (6.4% of
+        what it asks on T), 178 → 11 for R, 109 → 77 for the present teacher; world-episodes whose intermediates
+        end under 5% of the fund 4 → 0, 3 → 0, 3 → 0; investment asks granted nothing go to 0.
+      - **What it costs:** the share of the fund never spent rises 7.5% → 21.6% for R and 5.7% → 25.2% for the
+        present teacher (the stage-B teacher 25.4% → 25.8%), nearly all in the raw tier, which holds about a
+        third of the fund in the last quarter under receipts; up to 32% on the light worlds. Units do not show
+        it.
+      - **Not read:** 42 producers (cut by the pinned order on cost); the gain on V's two large worlds stays the
+        two-episode measurement of ruling 56.
+    - **The user's decision (2026-12-08, by the ask tool): "Принять выручку".** `spend_receipts` becomes the
+      fund rule of new world sets, with a new ADR; existing world sets, registries and records stay under
+      `spend_cutoff`. Not taken: reading V and 42 before deciding; keeping the cut-off; looking for another
+      signal.
+    - **The condition the user was given with it:** the first play under the rule is both teachers' read on V at
+      12 and 42. If R or the present teacher `loses` units in a 12-producer cell (below −3 SE against their
+      recorded `spend_cutoff` rows), or a death appears under receipts where the cut-off play survived, the
+      director goes back to the user before anything else is built on the rule.
+    - **Rulings:**
+      - **the ADR and the records** (the implementer): ADR-0076, the fund's share signal of new world sets is
+        receipts (ADR-0066's definition unchanged: floor 0.10, average 0.5; ADR-0068's budget-first mechanism
+        and its "a cost never caps a quantity" stand; only the signal of new world sets changes), with
+        DIAGNOSTICS 64's loop as its reason and the idle fund as its named cost; CLAUDE.md's Domain Language
+        (*Investment Fund*, *Receipts*), `GLOSSARY.md`, `docs/world-assumptions.md`;
+      - **T and V of this change play under `spend_receipts` from here on**, through new pre-registrations;
+        no pinned driver with data is edited, and every existing record keeps its rule and says so;
+      - **the read on V under the rule (EXP-0166), on EXP-0163's frame:** R's members, the present teacher and
+        the stage-B teacher under `spend_receipts`; 12 decides, 42 reported under `accept_slots`. Pinned
+        readings: (1) **the tripwire** above, per stack and 12-producer cell against the recorded cut-off rows
+        (EXP-0160, EXP-0163), deaths on every V world-episode; (2) each teacher against R by 3.2's rule and the
+        stage-B teacher against the present one, as ruling 53, **with ruling 53's rule for who labels DAgger
+        under the adopted signal**; (3) reported: the fund tables of EXP-0165, the worlds at 1.05 / 1.10,
+        working capacity in the gate's order, the 20-cycle projection, the 42 cells. Allowance 9 vCPU-h: the
+        reserve's free 5.6 (2.6 stays held for DAgger's third round) and 3.4 moved from stage 4 (15 → 11.6);
+      - **EXP-0164** (DAgger under the cut-off signal with the present teacher) runs to its end: what it shows
+        about the pipeline and the closure does not depend on the signal. Its student is a student of the old
+        rule; the student for the gate is trained under the adopted rule by the labeller EXP-0166 names;
+      - after EXP-0166 the superviser brings a plan of what is left per stage under the adopted rule with
+        costs; the director re-plans the tranche then;
+      - **the gate's revision** now carries five things: `headroom` with the uncapped members, the
+        working-capacity guard with the 20-cycle projection reported, `accept_slots` under producer turns for
+        a candidate's report, and the receipts signal. The director writes it when the tree is quiet.
