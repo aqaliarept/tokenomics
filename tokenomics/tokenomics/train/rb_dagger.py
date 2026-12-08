@@ -512,7 +512,7 @@ TEACHER_ROWS = {
                 "4b9ad40ecdbead7bf622f6b819c59b84ada194d11b7899aabfd0b7fa01016c49"),
     "invest": ("experiments/EXP-0163-rb-stageb-v-read/artifacts/read/rows.jsonl", "invest:utilg", ""),
 }
-TEACHER = ""  # pinned from EXP-0163's labeller rule before the freeze (ruling 54)
+TEACHER = "present"  # EXP-0163's labeller rule (5747e2d6): read 1 gave no licence, so the present teacher labels
 FIT_S_PER_DECISION_EPOCH = 2.7e-4  # the lean fit, measured (held-out pass included; b772b1a1's smoke: 2.57e-4)
 # measured seconds per horizon-100 episode (the research VM), priced x 1.5 (DIAGNOSTICS 61: classes timed on fewer than
 # three world-episodes are priced in the size step from these with the rule's factor, named in sizes.json)
@@ -531,7 +531,7 @@ SETUP_S = 145
 STOP_FACTOR = 1.5
 WORKERS = {"ccx23": 4, "ccx33": 8}
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_dagger_v1.json"
-PREREG_SHA256 = ""
+PREREG_SHA256 = "eba4e3111590bba5a53ec001a6331739283e4afd9559cf1d926fb6811ac66a3b"  # frozen for rebuild ruling 54 (plan C; the present teacher labels)
 
 
 def teacher_rows(teacher: str, root: Path = REPO) -> dict[str, Mapping[str, Any]]:
@@ -894,7 +894,7 @@ def document(root: Path = REPO) -> dict[str, Any]:
                            "accept": "the domain's default accept turn (ruling 46)"},
             "rounds": {"0": "107 stage-1 training worlds at 12, episode 0, two drivers (beta 0: the base stack with "
                             "its old head; beta 1: the teacher); both drivers' records are training data",
-                       "betas": BETAS, "round3": ROUND3},
+                       "betas": {str(k): v for k, v in BETAS.items()}, "round3": ROUND3},
             "sample": SAMPLE, "heldout_every": HELDOUT_EVERY, "epochs": EPOCHS, "huber_delta": st.HUBER_DELTA,
             "huber_delta_reason": "stage 1's 0.1: below one max_replenish u = log1p(f) ~ f, the same delta where stage "
                                   "1's labels lay; near-L1 above it, so the heavy tail of large asks does not dominate",
@@ -930,7 +930,8 @@ def document(root: Path = REPO) -> dict[str, Any]:
                         "guards": list(GUARD_KEYS),
                         "closure": "(student - base) / (teacher - base), pooled units on V at 12; undefined unless the "
                                    "teacher is ahead of the base stack by 3 SE"},
-            "fit_s_per_decision_epoch": FIT_S_PER_DECISION_EPOCH, "record_s": RECORD_S, "monitor_s": MONITOR_S,
+            "fit_s_per_decision_epoch": FIT_S_PER_DECISION_EPOCH, "record_s": RECORD_S,
+            "monitor_s": {str(k): v for k, v in MONITOR_S.items()},
             "x86": True, "code_fingerprints": code_fingerprints()}
 
 

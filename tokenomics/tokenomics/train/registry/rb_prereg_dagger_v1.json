@@ -1,0 +1,123 @@
+{
+ "base_stack": {
+  "accept": "the domain's default accept turn (ruling 46)",
+  "decode": "split",
+  "path": "experiments/EXP-0158-rb-imitation/artifacts/attempt-5/run/imit/models_rb_imit_split.pt",
+  "sha256": "1bf1d7d45c0498f87a282d2a9b554c363cdfaeb3eae49435def93524f12758f7"
+ },
+ "code_fingerprints": {
+  "driver": "447d2a8f020be6508b4b8cac768575986478735fdbb11d8b054142ecbf6085be",
+  "offplan": "03a5efc8f0122089deab681ffaee626991d44fb42e84620e0c758eea748106e4",
+  "student": "3f6f5f5b0341fd18cb38357d4899789ebd80d4902d094c8969e07e0f3241676f"
+ },
+ "deciding_cells": [
+  "12/calm",
+  "12/shocked"
+ ],
+ "driver": "tokenomics.train.rb_dagger",
+ "epochs": {
+  "fall": 0.01,
+  "first": 4,
+  "max": 8,
+  "more": 2
+ },
+ "fit_s_per_decision_epoch": 0.00027,
+ "fold": {
+  "cause": "stage 1's normaliser (IQR = 0 -> std) left scales down to 5e-10 (input block); the uncapped fold fed a value the old normaliser clamped at +-5 to the layer unclamped, 1e3 to 1e8 times its training range (DIAGNOSTICS 63)",
+  "deviation": "from ruling 52 item 3 (every column folded); the superviser 2026-12-08, taken to the director, defaulting to proceed",
+  "exactness": "outputs equal the base stack's on rows where no restarted column departs from its clamped old mean and the old clip binds nowhere else",
+  "rule": "a first-layer column folds exactly when s_new / s_old <= 2; above, it restarts at zero weight, its mean clamped old contribution over round 0's records moved into the bias; the restarted columns are derived by the rule and named with their ratios in the fit report",
+  "run_record": "the run's restarted columns per block: fits/s0.json, normaliser.<net>.fit.restarted",
+  "smoke_restarted": {
+   "orderer": {
+    "producer": 9
+   },
+   "producer": {
+    "capacity": 2,
+    "global": 3,
+    "input": 6,
+    "product": 17,
+    "slot": 5,
+    "supplier": 1
+   }
+  },
+  "smoke_trunk_h_input": {
+   "base_stack_on_v5": {
+    "max": 16,
+    "mean": 0.99
+   },
+   "capped_fold_k2": {
+    "max": 11,
+    "mean": 0.68
+   },
+   "carried_before_refit": {
+    "max": 10,
+    "mean": 0.69
+   },
+   "uncapped_fold": {
+    "max": 270000000.0,
+    "mean": 2800000.0
+   }
+  },
+  "trunk_stop": "a fit stops (named) when the trunk's max |h| on its probe passes 10.0 x its value at the fit's start (the director, 2026-12-08)",
+  "why_2": "a fold above 2x still feeds the layer values beyond what it was trained on; 2 keeps every folded column within twice its old range"
+ },
+ "fold_max_ratio": 2.0,
+ "format": "rb-prereg-dagger-v1",
+ "head_init": "zero weights, bias = the mean round-0 label u (a random layer on the trunk put 85% of its first predictions at the upper edge, u up to 4.6e7)",
+ "heldout_every": 10,
+ "huber_delta": 0.1,
+ "huber_delta_reason": "stage 1's 0.1: below one max_replenish u = log1p(f) ~ f, the same delta where stage 1's labels lay; near-L1 above it, so the heavy tail of large asks does not dominate",
+ "monitor_s": {
+  "12": 14.7,
+  "42": 58.4
+ },
+ "normaliser": "fitted once on round 0's two drivers at equal weight (deterministic stride), frozen",
+ "reading": {
+  "better": "both cells d > 3 SE and no guard worse; short if either is short; else parity",
+  "closure": "(student - base) / (teacher - base), pooled units on V at 12; undefined unless the teacher is ahead of the base stack by 3 SE",
+  "deciding": "3.2's two 12-producer cells (V calm, the shocked panel), each paired per world against the base stack",
+  "floor_se": 3.0,
+  "guards": [
+   "dead",
+   "cap_end",
+   "full_share",
+   "worst_fill"
+  ]
+ },
+ "record_s": {
+  "invest": {
+   "student": 39.8,
+   "teacher": 25.5
+  },
+  "present": {
+   "student": 24.8,
+   "teacher": 12.8
+  }
+ },
+ "rounds": {
+  "0": "107 stage-1 training worlds at 12, episode 0, two drivers (beta 0: the base stack with its old head; beta 1: the teacher); both drivers' records are training data",
+  "betas": {
+   "1": 0.5,
+   "2": 0.0,
+   "3": 0.0
+  },
+  "round3": {
+   "closure_below": 0.9,
+   "closure_gain_at_least": 0.1,
+   "reserve_vcpu_h": 5.0
+  }
+ },
+ "ruling": "rebuild ruling 54 (plan C), rulings 51-53",
+ "sample": {
+  "orderer": 300000,
+  "producer": 300000
+ },
+ "teacher": "present",
+ "teacher_rows": {
+  "arm": "rb_teacher",
+  "path": "experiments/EXP-0160-rb-teacher-read/artifacts/read/rows.jsonl",
+  "sha256": "4b9ad40ecdbead7bf622f6b819c59b84ada194d11b7899aabfd0b7fa01016c49"
+ },
+ "x86": true
+}
