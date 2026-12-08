@@ -25,11 +25,60 @@ def test_the_world_split() -> None:
     shocked = {k: sum("shocked" in str(e.id) for e in v) for k, v in ws.items()}
     assert shocked == {"gate": 1, "round": 5, "unused": 2}
     r = [str(e.id) for e in ws["round"]]
-    assert all("shocked" not in x for x in r[:11]) and all("shocked" in x for x in r[11:])  # the cut order's list
+    assert sum("shocked" in x for x in r) == 5 and r == [str(e.id) for e in D.interleave(D.worlds()["round"])]
     assert D.check_job_spec()["world"] == r[0] and "ws_loaded" in r[0] and "calm" in r[0]  # kept under every cut
     js = D.round_jobs(ws["round"], 8)
     assert len(js) == 32 and {j["driver"] for j in js} == set(D.DRIVERS)
     assert all(j["slots"] == [1024, 128, 96] and j["bound"] == "headroom" and j["beta"] == 0.0 for j in js)
+
+
+def test_the_cut_order_keeps_the_classes_in_proportion() -> None:
+    from collections import Counter
+
+    r = D.worlds()["round"]
+    counts = {n: Counter(D._cls(e) for e in r[:n]) for n in D.ROUND_CUTS}
+    assert counts[16] == {"ws_loaded|calm": 6, "ws_wide|calm": 5, "ws_loaded|shocked": 3, "ws_wide|shocked": 2}
+    assert counts[14] == {"ws_loaded|calm": 5, "ws_wide|calm": 4, "ws_loaded|shocked": 3, "ws_wide|shocked": 2}
+    assert counts[12] == {"ws_loaded|calm": 4, "ws_wide|calm": 4, "ws_loaded|shocked": 2, "ws_wide|shocked": 2}
+
+
+def test_the_clip_trigger_reads_the_orderer(tmp_path: Path) -> None:
+    """Round A's orderer records with `eligible_producer_count` (global column 8) at 42, beyond the base normaliser's
+    clip: the trigger chooses that column; the same records at 4 (its centre) leave it unchosen and every other
+    column's share unchanged."""
+    import numpy as np
+
+    from tokenomics.train import rb_imitation as ri
+    from tokenomics.train import rb_student as st
+
+    p = dg.base_models_path()
+    if not p.exists() or p.stat().st_size < 10_000:  # a missing input fails: a skip must not count as green
+        pytest.fail(f"{p} is not present (git lfs content)")
+    _sp, so = st.from_base(*ri.load_models(str(p)))
+    norm = so.norm
+    widths = {k: int(getattr(norm, f"c_{k}").shape[-1]) for k in norm.blocks}
+
+    def files(v: float, name: str) -> list:
+        recs = []
+        for _ in range(20):
+            f = {k: np.zeros((3, w), np.float32) for k, w in widths.items()}
+            f["global"] = np.zeros((1, widths["global"]), np.float32)
+            f["global"][0, 8] = v
+            recs.append((f, []))
+        path = tmp_path / name
+        with gzip.open(path, "wb") as fh:
+            pickle.dump({"producer": [], "orderer": recs}, fh)
+        return [("w", path, "rA")]
+
+    hi, n = D.orderer_clip_shares(norm, files(42.0, "hi.pkl.gz"), {"hi.pkl.gz"})  # 42 eligible producers
+    lo, _ = D.orderer_clip_shares(norm, files(4.0, "lo.pkl.gz"), {"lo.pkl.gz"})  # the base normaliser's centre
+    assert n == 20 and hi["global"][8] == 1.0
+    assert 8 in D.clip_columns(hi)["global"] and lo["global"][8] == 0.0
+    for k in hi:
+        d = np.flatnonzero(hi[k] != lo[k])
+        assert list(d) == ([8] if k == "global" else [])
+    none, n0 = D.orderer_clip_shares(norm, files(42.0, "x.pkl.gz"), set())  # not round A's: not read
+    assert n0 == 0 and none == {}
 
 
 def test_labelled_cycles() -> None:
@@ -112,10 +161,11 @@ def test_the_checks_lines() -> None:
     same = [True, False, True]
     r = D.check_summary(_rows([same] * 20, [(3, 4)] * 19 + [(3, 6)]))
     assert r["toggle_agree"] == [1.0, 1.0, 1.0] and r["level_within_share"] == 0.95 and r["at_line"]
+    assert r["toggle_agree_dense_on"] == [1.0, None, 1.0] and r["dense_on"] == [20, 0, 20]
     r = D.check_summary(_rows([same] * 19 + [[True, False, False]], [(3, 3)]))
     assert r["toggle_agree"][2] == 0.95 and r["at_line"]
     r = D.check_summary(_rows([same] * 18 + [[True, False, False]] * 2, [(3, 3)]))
-    assert not r["at_line"]
+    assert not r["at_line"] and r["toggle_agree_dense_on"][2] == 0.9
     r = D.check_summary(_rows([same] * 20, [(3, 4)] * 18 + [(3, 6)] * 2))
     assert r["level_within_share"] == 0.9 and not r["at_line"] and r["round_b_spacing"] == 4
 
@@ -184,6 +234,7 @@ def test_the_size_and_its_cut_order() -> None:
     assert fast["run"] and fast["round_worlds"] == 16 and fast["rollouts"] == 32 and fast["labelled_cycles"] == 13
     assert [t["round_worlds"] for t in fast["tried"]] == [16]
     assert fast["guard_vcpu_h"] == pytest.approx(1.5 * fast["estimate_vcpu_h"], abs=2e-3)
+    assert fast["tried"][0]["fit_factor"] > 1.0 and 0 < fast["tried"][0]["share_42"]["orderer"] <= 1.0
     guards = {t["round_worlds"]: t["guard_vcpu_h"] for t in D.size_plan(timing(60.0, 100))["tried"]}
     assert list(guards) == [16, 14, 12] and guards[16] > guards[14] > guards[12] > D.ALLOWANCE
     assert not D.size_plan(timing(60.0, 100))["run"] and D.size_plan(timing(60.0, 100))["round_worlds"] is None

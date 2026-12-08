@@ -45,14 +45,16 @@ cell. Reported: per world-episode and paired against R, the labeller, the base s
 expansions. **Round B is sized apart**, from round A's measured labeller seconds, and ordered only if the gate passes
 and the student does not yet hold at 42.
 
-**Size (DIAGNOSTICS 61, measured prices):** the timing step measures, per world family and regime, one labelled
-cycle's solve on a student-driven state (`s2` played to cycle `TIMING_CYCLE`, the history recorded every cycle). Each
-rollout = the student's play at 42 (EXP-0170's `s2` seconds, the family's largest) + its labelled cycles x its class's
-solve + the recording at 42; the check = that play + 100 dense and the sparse solves at `ws_loaded` calm's price; the
-copies' and aggregate's record loads; one fit; the gate's 8 plays, V at 42 (9) and at 12 (28); each class x 1.5; the
-timing step's measured wall counted as spent; guard = 1.5 x estimate inside `ALLOWANCE` (12.5). **The cut order**
-(pre-registered): when the guard passes 12.5 round A drops world-episodes from the end of its list, to 14 and then 12;
-under 12 the size says `run: false` (exit 3) and the step goes to the director.
+**Size (DIAGNOSTICS 61, measured prices):** the timing step measures, per world family and regime, one labelled cycle's
+solve on a student-driven state (`s2` played to cycle `TIMING_CYCLE`, the history recorded every cycle). Each rollout =
+the student's play at 42 (EXP-0170's `s2` seconds, the family's largest) + its labelled cycles x its class's solve + the
+recording at 42; the check = that play + 100 dense and the sparse solves at `ws_loaded` calm's price; the copies' and
+aggregate's record loads; one fit, scaled by the rows per record of round A's share of the sample (42-producer records
+hold 2.2 x the producer and 3.1 x the orderer rows of 12's, `ROW_RATIO`, measured on a dry run's records; their memory
+about 0.5 GB more than the 12-producer records they replace); the gate's 8 plays, V at 42 (9) and at 12 (28); each class
+x 1.5; the timing step's measured wall counted as spent; guard = 1.5 x estimate inside `ALLOWANCE` (12.5). **The cut
+order** (pre-registered): when the guard passes 12.5 round A drops world-episodes from the end of its list, to 14 and
+then 12; under 12 the size says `run: false` (exit 3) and the step goes to the director.
 """
 
 from __future__ import annotations
@@ -96,6 +98,8 @@ S2_FIT = "experiments/EXP-0169-rb-dagger-level/artifacts/amend2/read/fits/s2.jso
 S2_V12 = "experiments/EXP-0169-rb-dagger-level/artifacts/amend2/read/plays/v12_s2.jsonl"
 EXP0170_ROWS = "experiments/EXP-0170-rb-transfer42/artifacts/run/read/rows.jsonl"
 RECORDS_R12 = "/srv/research/dagger-records/EXP-0169/amend2/read/records"  # rounds 1 and 2 (outside git)
+ROW_RATIO = {"producer": 66.0 / 30.0, "orderer": 58.5 / 18.6}  # rows per record, 42 over 12 (measured, dry run)
+ORDERER_RECORDS_42 = 210  # orderer records per labelled cycle at 42 (measured on ws_loaded calm-002; 12: 15 / cycle)
 N12_FILES = 332  # round 0 (166 files), rounds 1 and 2 (83 each)
 R12_DIGEST = "25cace43262a8d91eba92eecd36074ad22dd9d13826943567a02875db0052d71"  # their 166 files in job order
 ALLOWANCE = 12.5  # rebuild ruling 72 as settled at eb5b99e4: stage 3 (room 12.778)
@@ -127,8 +131,21 @@ def _worlds() -> dict[str, tuple[Any, ...]]:
     shocked = sorted([e for e in es if "shocked" in str(e.id)], key=lambda e: str(e.id))
     gate_calm = [calm[i] for i in (0, 5, 10)]
     rest_calm = [e for i, e in enumerate(calm) if i not in (0, 5, 10)]
-    return {"gate": tuple(gate_calm + shocked[:1]), "round": tuple(rest_calm[:11] + shocked[1:6]),
+    return {"gate": tuple(gate_calm + shocked[:1]), "round": tuple(interleave(rest_calm[:11] + shocked[1:6])),
             "unused": tuple(rest_calm[11:] + shocked[6:])}
+
+
+CLASSES = ("ws_loaded|calm", "ws_wide|calm", "ws_loaded|shocked", "ws_wide|shocked")
+
+
+def interleave(es: Sequence[Any]) -> list[Any]:
+    """Round A's list in its cut order: each family x regime class's members (by id) at their fractional positions
+    (i + 0.5) / n, the larger class later on a tie; a cut from the end then keeps the classes in proportion."""
+    by: dict[str, list[Any]] = {}
+    for e in sorted(es, key=lambda x: str(x.id)):
+        by.setdefault(_cls(e), []).append(e)
+    keyed = [((i + 0.5) / len(v), len(v), CLASSES.index(c), e) for c, v in by.items() for i, e in enumerate(v)]
+    return [x[-1] for x in sorted(keyed, key=lambda x: x[:3])]
 
 
 def _job(e: Any, horizon: int, kind: str) -> dict[str, Any]:
@@ -389,11 +406,15 @@ def check_summary(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     n = len(rows)
     agree = [sum(r["dense"]["toggles"][i] == r["sparse"]["toggles"][i] for r in rows) / n if n else 0.0
              for i in range(3)]
+    pos = [[r for r in rows if r["dense"]["toggles"][i]] for i in range(3)]
+    agree_pos = [round(sum(r["sparse"]["toggles"][i] for r in pos[i]) / len(pos[i]), 4) if pos[i] else None
+                 for i in range(3)]
     pairs = [(a, b) for r in rows for a, b in zip(r["dense"]["level"], r["sparse"]["level"])]
     within = sum(abs(a - b) <= CHECK["level_within"] for a, b in pairs) / len(pairs) if pairs else 0.0
     keep = bool(n) and all(x >= CHECK["toggle_agree"] for x in agree) and within >= CHECK["level_share"]
     return {"decisions": n, "level_rows": len(pairs), "toggle_agree": [round(x, 4) for x in agree],
-            "level_within_share": round(within, 4), "at_line": keep, "round_b_spacing": SPACING if keep else 4}
+            "level_within_share": round(within, 4), "at_line": keep, "round_b_spacing": SPACING if keep else 4,
+            "toggle_agree_dense_on": agree_pos, "dense_on": [len(x) for x in pos]}
 
 
 def timing_job(job: dict) -> dict[str, Any]:
@@ -477,16 +498,109 @@ def play_key(group: str, models: str, job: Mapping[str, Any]) -> str:
 # --- the fit ---
 
 
-@contextlib.contextmanager
-def _os_widening() -> Iterator[None]:
-    """`rb_dagger_level._level_class` answering the own-state class while `rechoose_copies` builds the widened net."""
-    cls = A2._os_class()
-    saved = L._level_class
-    L._level_class = lambda: cls  # type: ignore[assignment]
-    try:
-        yield
-    finally:
-        L._level_class = saved  # type: ignore[assignment]
+def orderer_clip_shares(norm: Any, files: Sequence[tuple[str, Path, str]], names: set[str]
+                        ) -> tuple[dict[str, np.ndarray], int]:
+    """Per orderer block and column the share of round A's orderer records (`names`: their file names; all student-acted
+    at beta 0) beyond the normaliser's clip (`rb_student.ClipCount`'s test), streamed file by file; and their number."""
+    import torch
+
+    hit: dict[str, np.ndarray] = {}
+    rows: dict[str, int] = {}
+    n = 0
+    for _w, p, _d in files:
+        if Path(p).name not in names:
+            continue
+        for f, _y in dg.load_records(p)["orderer"]:
+            n += 1
+            for k in norm.blocks:
+                x = f.get(k)
+                if not isinstance(x, np.ndarray) or x.ndim != 2 or not x.shape[0]:
+                    continue
+                z = ((torch.from_numpy(norm.transform(k, x.astype(np.float32))) - getattr(norm, f"c_{k}")) /
+                     getattr(norm, f"s_{k}")).numpy()
+                hit[k] = hit.get(k, 0) + (np.abs(z) > norm.clip).sum(0)
+                rows[k] = rows.get(k, 0) + int(x.shape[0])
+    return {k: hit[k] / max(1, rows[k]) for k in hit}, n
+
+
+def clip_columns(shares: Mapping[str, np.ndarray]) -> dict[str, list[int]]:
+    """The clip trigger's columns: beyond the clip on more than `CLIP_LINE` of the records (ruling 68)."""
+    cols = {k: [int(c) for c in np.flatnonzero(v > A.CLIP_LINE)] for k, v in shares.items()}
+    return {k: v for k, v in cols.items() if v}
+
+
+def rechoose_copies_42(model: str, files: Sequence[tuple[str, Path, str]], dest: Path,
+                       round_a_jobs: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    """`rb_dagger_level_amend.rechoose_copies` (copied: that function is pinned by amendment 1) for this step: the scale
+    trigger on `files`, the clip trigger on round A's producer records **and its orderer records** (ruling 72: the
+    orderer's `eligible_producer_count`, global column 8, sits beyond the clip at 42); new columns at zero weight, the
+    model's copies kept; the widened producer built with the own-state head (`gates_own` kept). Saves it at `dest`."""
+    from . import rb_dagger_offline2 as o2
+    from . import rb_imitation as ri
+    from . import rb_student as st
+    from . import rb_student_v2 as v2
+
+    pm, om = ri.load_models(str(dg.base_models_path()))
+    sp1, so1 = st.from_base(pm, om)
+    sp, so = A2.load_level(model)
+    pshares, n_p = A.clip_shares(sp1.norm, files, round_a_jobs)
+    oshares, n_o = orderer_clip_shares(so1.norm, files, set(round_a_jobs))
+    tagged = [(w, p, "teacher") for w, p, _d in files]
+    pb, ob = o2.round0_blocks(tagged, list(sp1.norm.blocks), list(so1.norm.blocks))
+    rec: dict[str, Any] = {"clip_trigger": {"line": A.CLIP_LINE, "student_acted_records": {"producer": n_p,
+                                                                                           "orderer": n_o}}}
+
+    def clip_stats(norm: Any, blocks: Mapping[str, np.ndarray], shares: Mapping[str, np.ndarray], kind: str
+                   ) -> tuple[dict[str, list[int]], dict[str, Any]]:
+        """Before `copies_by_block`, which frees each block as it reads it."""
+        cols = clip_columns(shares)
+        rec["clip_trigger"][kind] = {"columns": cols,
+                                     "shares": {k: [round(float(x), 4) for x in v] for k, v in shares.items()}}
+        out = {}
+        for k, cs in cols.items():
+            c, sc = st.robust_scale(norm.transform(k, blocks[k].astype(np.float64))[:, cs])
+            out[k] = {"centre": [float(x) for x in c], "scale": [float(x) for x in sc]}
+        return cols, out
+
+    def merge(chosen: dict[str, list[int]], stats: dict[str, Any], cols: Mapping[str, list[int]],
+              cstats: Mapping[str, Any]) -> None:
+        for k, cs in cols.items():  # the clip trigger's columns beside the scale trigger's
+            new = [x for x in cs if x not in chosen.get(k, [])]
+            if new:
+                chosen[k] = list(chosen.get(k, [])) + new
+                stats[k] = {n: list(stats.get(k, {}).get(n, [])) + [cstats[k][n][cs.index(x)] for x in new]
+                            for n in ("centre", "scale")}
+
+    pcols, pcs = clip_stats(sp1.norm, pb, pshares, "producer")
+    ocols, ocs = clip_stats(so1.norm, ob, oshares, "orderer")
+    pc, pstats = o2.copies_by_block(sp1.norm, pb)
+    oc, ostats = o2.copies_by_block(so1.norm, ob)
+    pc, oc = {k: list(v) for k, v in pc.items()}, {k: list(v) for k, v in oc.items()}
+    rec["scale_trigger"] = {"producer": {k: list(v) for k, v in pc.items()},
+                            "orderer": {k: list(v) for k, v in oc.items()}}
+    merge(pc, pstats, pcols, pcs)
+    merge(oc, ostats, ocols, ocs)
+
+    def widen(net: Any, chosen: Mapping[str, list[int]], stats: Mapping[str, Any], kind: str) -> tuple[dict, dict]:
+        add = {k: [c for c in cols if c not in (net.copies.get(k) or [])] for k, cols in chosen.items()}
+        add = {k: v for k, v in add.items() if v}
+        st_ = {k: {n: [stats[k][n][chosen[k].index(c)] for c in add[k]] for n in ("centre", "scale")} for k in add}
+        state = v2._state_with_copies(net, add, st_)
+        union = {k: list(net.copies.get(k) or []) + add.get(k, []) for k in set(net.copies) | set(add)}
+        rec[kind] = {"kept": {k: list(v) for k, v in net.copies.items()}, "added": add, "chosen": dict(chosen)}
+        return state, union
+
+    ps, pu = widen(sp, pc, pstats, "producer")
+    os_, ou = widen(so, oc, ostats, "orderer")
+    nsp = A2._os_class()(copies=pu, form=sp.form, b0=float(sp.b0))
+    if sp.turn is not None:
+        nsp.add_turn_heads(**sp.turn.config())
+    nsp.load_state_dict(ps)
+    nso = v2.StudentV2Orderer(copies=ou)
+    nso.load_state_dict(os_)
+    rec["models_sha256"] = A2.save_level(dest, nsp, nso)
+    del pb, ob
+    return rec
 
 
 def aggregate(f12: Sequence[tuple[str, Path]], f42: Sequence[tuple[str, Path]], held: set[str]
@@ -575,7 +689,7 @@ def size_plan(timing: Mapping[str, Any], type_: str = "ccx23") -> dict[str, Any]
     solve = {t["class"]: float(t["solve_s"]) for t in timing["jobs"]}
     n_lab = math.ceil(L.HORIZON / SPACING)
     check = f * (play_s["ws_loaded"] + (L.HORIZON + n_lab) * solve["ws_loaded|calm"] + T.RECORD_42_S)
-    fit = L.FIT_S["s2"] * L.FIT_RATIO * A2.OWN_STATE_FIT_RATIO
+    fit0 = L.FIT_S["s2"] * L.FIT_RATIO * A2.OWN_STATE_FIT_RATIO
     p42 = f * (max(play_s.values()) + T.RECORD_42_S)
     plays = [p42] * (8 + 9) + [f * L.PRICE["student_v12"] + L.RECORD_S] * 28
     spent = float(timing["wall_s"])
@@ -584,17 +698,23 @@ def size_plan(timing: Mapping[str, Any], type_: str = "ccx23") -> dict[str, Any]
         roll = [f * (play_s[e.family] + n_lab * solve[_cls(e)] + T.RECORD_42_S) for e in worlds()["round"][:n]
                 for _d in DRIVERS]
         pool = roll + [check]
+        n42 = {"producer": 42 * n_lab * len(roll), "orderer": ORDERER_RECORDS_42 * n_lab * len(roll)}
+        share = {k: min(1.0, n42[k] / dg.SAMPLE[k]) for k in n42}
+        fit_factor = max(1.0 + share[k] * (ROW_RATIO[k] - 1.0) for k in share)  # rows per record scale the fit
+        fit = fit0 * fit_factor
         n_files = N12_FILES + len(roll)
         loads = (A.COPY_LOADS * n_files + 2 * n_files) * L.LOAD_S
         work = max(sum(pool) / w, max(pool)) + loads + fit + max(sum(plays) / w, max(plays))
         est = (spent + work + SETUP_S) * w / 3600
         guard = f * est
-        tried.append({"round_worlds": n, "estimate_vcpu_h": round(est, 3), "guard_vcpu_h": round(guard, 3)})
+        tried.append({"round_worlds": n, "estimate_vcpu_h": round(est, 3), "guard_vcpu_h": round(guard, 3),
+                      "fit_factor": round(fit_factor, 3), "share_42": {k: round(v, 3) for k, v in share.items()}})
         if guard <= ALLOWANCE:
             break
     ok = guard <= ALLOWANCE
     return {"run": ok, "round_worlds": n if ok else None, "tried": tried, "type": type_, "workers": w,
             "rollouts": len(roll), "record_files": n_files, "labelled_cycles": n_lab, "solve_s": solve,
+            "fit_s": round(fit),
             "play_s": play_s, "check_s": round(check), "spent_s": round(spent), "work_s": round(work),
             "estimate_vcpu_h": round(est, 3), "guard_vcpu_h": round(guard, 3), "stop_s": int(f * work),
             "allowance": ALLOWANCE}
@@ -668,9 +788,9 @@ def run(out: Path, records_r0: Path, records_r12: Path, sizes: Mapping[str, Any]
         fits.mkdir(parents=True, exist_ok=True)
         wid = out / "models" / "s2_widened.pt"
         if not wid.exists():
-            with A2.own_state_heads(), _os_widening():
-                cp = A.rechoose_copies(str(REPO / S2), [x for x in f12 + f42 if x[0] not in held], wid,
-                                       {_rec_path(out, j).name: j for j in rj})
+            with A2.own_state_heads():
+                cp = rechoose_copies_42(str(REPO / S2), [x for x in f12 + f42 if x[0] not in held], wid,
+                                        {_rec_path(out, j).name: j for j in rj})
             (fits / "copies.json").write_text(json.dumps(cp, indent=1, sort_keys=True, default=str) + "\n")
         with A2.own_state_heads():
             sp, so = A2.load_level(str(wid))
@@ -694,6 +814,9 @@ def run(out: Path, records_r0: Path, records_r12: Path, sizes: Mapping[str, Any]
         write(doc | {"status": "invalid", "invalid": [f"12-producer record counts {c12} differ from s2's fit"]})
         return 2
     stamps["fit"] = time.time()
+    if not doc["start_check"]["equal"] and not dry:
+        write(doc | {"status": "stopped", "stop": "start check: the widened net differs from s2"})
+        return 3
     if fr["diverged"]:
         write(doc | {"status": "stopped", "stop": "s3 diverged"})
         return 3
@@ -851,7 +974,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             timing = json.loads((out / "timing.json").read_text())
             if not a.dry_run and (timing.get("dry_run") or timing.get("prereg_sha256") != PREREG_SHA256):
                 raise ValueError("the timing step was not run under the pinned pre-registration")
-            plan = size_plan(timing, a.type) | {"prereg_sha256": PREREG_SHA256, "dry_run": a.dry_run}
+            plan = size_plan(timing, a.type) | {"prereg_sha256": PREREG_SHA256, "dry_run": a.dry_run,
+                                                "timing_sha256": _sha(out / "timing.json")}
             (out / "sizes.json").write_text(json.dumps(plan, indent=1, sort_keys=True) + "\n")
             print(json.dumps(plan))
             return exit_(0 if plan["run"] else 3)
@@ -861,6 +985,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise ValueError("no real sizes.json under the pinned pre-registration")
             if not sizes.get("run"):
                 return exit_(3, "sizes.json says run: false")
+            if sizes.get("timing_sha256") != _sha(out / "timing.json"):
+                raise ValueError("timing.json is not the one sizes.json was sized on")
         if not a.records_r0:
             raise ValueError("--records-r0 is required")
         r0, r12 = Path(a.records_r0), Path(a.records_r12)
