@@ -111,8 +111,8 @@ is about half (0.123 vs 0.231; 0.281 vs 0.437).
 s2 is only 12–15% below the best constant under its own loss (8–9% under MSE): its inputs explain little of the
 teacher's quantity.
 
-**The cause, two parts.** (i) **The inputs do not carry the teacher's ask** (flat response, corr 0.41–0.47, loss
-barely below a constant). (ii) **The loss settles on the median:** Huber with δ 0.1 on u is an absolute error for
+**The cause, two parts.** (i) **The head's response is flat** (corr 0.41–0.47, loss barely below a constant; whether the
+observation or the trunk is short is open, part 6 and rebuild ruling 62). (ii) **The loss settles on the median:** Huber with δ 0.1 on u is an absolute error for
 nearly every residual (the teacher's u reaches 2.45), and an absolute error is minimised by the conditional median;
 with inputs that separate states poorly, that is close to the label's overall median, and on a label that is zero in
 43–46% of the states s2 reaches (s2-driven calm-003 / calm-007; 92% on base-driven calm-003, where the base head asks 6.4 ×
@@ -178,14 +178,26 @@ The binned response on V (the teacher's positive u by quartile 0.16 / 0.39 / 0.6
 0.41, M1 0.32 / 0.35 / 0.40 / 0.56. On ws_loaded under the base stack (0.14 / 0.33 / 0.56 / 0.98): as run 0.07 / 0.11 /
 0.13 / 0.18, M1 0.18 / 0.23 / 0.25 / 0.31.
 
-**The verdict (pre-stated): `family`.** The head is flat on the loaded worlds under the base stack's and the teacher's
-own driving as well as under the students', so the missing states (`driver`) or the split are not the cause. **The loss
-form fixes the totals, not the response:** M1 and M2 bring asked / labels from 0.44–0.73 to about 1, and both track on
-the training sample, but they are as flat as the head on every held-out world, with the same flat binned response.
-What the head learns on the training worlds does not carry to other worlds of the same family: the inputs (s2's trunk
-features) do not carry the teacher's ask in a form that generalises. **AUC of ask-or-not 0.70–0.84** on held-out loaded
-and V states (0.92–0.96 on the base-driven cells, 96% zeros): the timing of asks is partly in the inputs (between the
-ruling's 0.75 and 0.9 lines on most cells), the size is not.
+**The verdict (pre-stated): `family`.** On every held-out loaded cell, whoever drives (the base stack, the teacher,
+s1, s2), the head as run, M1 and M2 are only 2–24% below the cell's best constant (the line is 30%), so neither the
+missing states (`driver`) nor the split is the cause. **M1 and M2 fix the totals:** asked / labels 0.96–1.16 on the
+teacher- and student-driven cells (0.44–0.73 as run; 1.7–2.6 on the base-driven cell, 96% zeros; 0.81–0.82 on V).
+Ask-or-not AUC 0.70–0.84 there (0.92–0.96 on the base-driven cells).
+
+**What this does not show (corrected by the director, rebuild ruling 62).** (a) That what is fitted on the training
+worlds fails to carry to other worlds: the training row (0.57 / 0.64) is pooled over families and drivers against one
+constant (label mean 0.39 pooled, 0.03–0.33 by held-out cell), so it counts the variance between cells that a held-out
+cell's own constant absorbs; no in-sample row by cell exists. (b) That the observation does not carry the teacher's ask:
+M1 and M2 are **linear readouts** (`fit_m1`, `fit_logit`) of **s2's frozen trunk**, a trunk fitted under the
+median-seeking loss from the disturbed start (ruling 60); what is shown is that a linear readout of that trunk is flat.
+Three causes stay open (`trunk`, `timing`, `plan`, and `gap` if in-sample rows by cell track); measurement 59.2
+(ruling 62) decides between them.
+
+**The teacher buys in batches** (a query over this dataset, `eval/events/analyses/ask_batches.sql`; T at 12 producers,
+cycles ≥ 3, one series = episode × producer × input product, medians over series): on `ws_loaded` the present teacher
+asks in 34% of a series' cycles with a lag-1 autocorrelation of −0.13 and sizes given an ask of 6 / 26 / 76 (median /
+p90 / p99); the base stack on its own states 45%, +0.19, 8 / 13 / 14. `sparse_wide`: 33%, −0.06, 2 / 4 / 6 against
+27%, +0.06, 1 / 5 / 10. A per-decision fit can be bounded by that timing whatever the inputs hold.
 
 **The run.** ccx23 179536998 at 2b4e18e9 (pre-registration f1ad922e): the regeneration completed in 24.5 min (rollouts
 4,740 CPU-s against 9,865 priced), then killed (rc 137) in the checks phase on memory: `check_counts_and_refit` held s0's
@@ -200,8 +212,8 @@ equals EXP-0164's unrecorded one and one replay per driver is exact, so no separ
 ## Conclusions
 
 - **Stage 3b as run does not improve on the base stack; its students are worse** at 12 in both cells, with the
-  full-order share, working capacity and worst fill down. **Cause (DIAGNOSTICS 65): the replenish head.** Its inputs
-  do not carry the teacher's ask, and its near-absolute loss on a zero-inflated, right-skewed label settles on the
+  full-order share, working capacity and worst fill down. **Cause (DIAGNOSTICS 65): the replenish head.** Its response
+  to the teacher's ask is flat (why is open, part 6), and its near-absolute loss on a zero-inflated, right-skewed label settles on the
   median, so it asks ~45% of the teacher's input units; swapping in the base stack's replenish quantities alone brings
   s2 level with the base stack. No fix or new arm is built here; the response is the director's.
 - **Where it starts (part 5):** the student entering the first fit is already far under the base stack: its
@@ -209,9 +221,9 @@ equals EXP-0164's unrecorded one and one replay per driver is exact, so no separ
   units with the gates alone). The fit repairs the gates and learns the teacher's routing (the base orderer scores 3.55
   on the teacher's labels, the fitted orderers 0.69–0.80); the quantities stay short.
 - **The offline measurement (part 6) reads `family`:** the head is flat on held-out loaded worlds under every driver,
-  the base stack's and the teacher's included; a mean-seeking loss (M1) or a hurdle (M2) fixes the totals (asked /
-  labels about 1) but not the response, and none of the three carries from the training worlds to the held-out ones.
-  The inputs, not the loss form alone and not the missing states, are where the next step must look.
+  the base stack's and the teacher's included (2–24% below the cell's constant); a mean-seeking loss (M1) or a hurdle
+  (M2) fixes the totals (asked / labels about 1) but not the response. Whether the trunk, the batch timing of the
+  teacher's asks or the observation is short is not shown (rebuild ruling 62); measurement 59.2 decides.
 - **The present teacher is level with the base stack on V at 12** (+1,298, SE 518): a student of this teacher has
   almost nothing to gain on V. Stage 3b needs the stronger teacher, which waits on the fund signal (rebuild rulings
   57–58).

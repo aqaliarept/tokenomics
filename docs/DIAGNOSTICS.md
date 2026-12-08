@@ -3090,12 +3090,17 @@ inside a fit is overfitting after the first epoch.
 **The offline measurement (EXP-0164 part 6; rebuild ruling 59 as amended, `train/rb_dagger_offline.py`).** EXP-0164's
 rounds regenerated exactly and recorded (dataset `EXP-0164-regen`), then on s2's frozen trunk the head as run, M1
 (Poisson, log link) and M2 (hurdle) read on held-out worlds by family × driver and on the s2-driven V states (a head
-*tracks* a cell when its loss is ≤ 0.70 of the best constant's). **Reading `family`:** on the held-out loaded worlds
-every head is flat under every driver, the base stack's (as run 0.98, M1 0.85) and the teacher's (0.83 / 0.80)
-included; on V 0.86 / 0.82. M1 and M2 track on the training sample (0.57, 0.64) and bring asked / labels from 0.44–0.73
-to about 1, so the loss form fixes the totals and not the response; ask-or-not AUC 0.70–0.84. The cause is the first
-branch below (the inputs), not the missing states (`driver`): what the head fits on the training worlds does not carry
-to other worlds of the same family.
+*tracks* a cell when its loss is ≤ 0.70 of the best constant's). **Reading `family`:** on every held-out loaded cell,
+whoever drives, all three are only 2–24% below the cell's constant (the base stack's driving 0.98 / 0.85, the teacher's
+0.83 / 0.80; V 0.86 / 0.82): not `driver`, not `split`. M1 and M2 fix the totals (asked / labels about 1); ask-or-not
+AUC 0.70–0.84. **Not shown (rebuild ruling 62):** that a fit fails to carry from the training worlds (the training row
+is pooled over cells against one constant) or that the observation lacks the ask (M1 / M2 are linear readouts of s2's
+frozen trunk, fitted under the median-seeking loss). **The teacher buys in batches** (`eval/events/analyses/
+ask_batches.sql` on `EXP-0164-regen`, `ws_loaded`: asks in 34% of a series' cycles, lag-1 autocorrelation −0.13, sizes
+6 / 26 / 76; the base stack 45%, +0.19, 8 / 13 / 14). Open causes, each with its response: `gap` (in-sample rows by cell
+track, held-out do not), `trunk` (fit end to end with a mean-seeking loss), `timing` (the need is learnt, the batch's
+cycle is not: judged in closed loop, the label smoothed if it costs units), `plan` (the ask is not a function of what a
+producer sees: an observation question). Measurement 59.2 (ruling 62) is the discriminating check.
 
 **Outcome branches.**
 - **The student before any fit already far under the reference:** check what the fit starts from first (a head's
