@@ -1964,3 +1964,39 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       - **no separate V read:** the superviser's question is answered by phase 0 (one worker, one ledger).
         EXP-0166's unspent 1.30 returns to stage 4 (billed 7.704, 7.30 left);
       - EXP-0164's present-teacher labels and arm E are closed: nothing more is fitted on them.
+
+66. **The level head's form is chosen by the run's own first gate, not by the director; the 64 × cap moves to
+    the ask; the run is sized without the third round** (2026-12-08, on the superviser's pre-build report).
+    - **Ruling 65's formula is in tension with its own argument.** For the student to start as the base stack
+      the predicted level must start as q_base + position, so the prediction carries the position and the
+      decode's subtraction cancels it: at the start the ask does not answer to the stock at all, and the fit
+      has to unlearn the position inside Δ. The feedback ruling 65 wanted exists only when the predicted level
+      does not carry the position. The equality start and the clean decode cannot both hold. The student never
+      plays before its first fit (round 0 is driven by the base stack and the teacher), so the equality start
+      of the quantity head is an initialisation, not a played state.
+    - **Two forms, both fitted as the first student on the same round-0 records, the gate picks:**
+      - **form A (ruling 65 as written):** û = log1p((q_base + position) / `max_replenish`) + Δ(x),
+        L̂ = `max_replenish` · expm1(û); q_base is the student's own carried-over head (the superviser's
+        option (i): equal to the base stack's ask before any fit, trainable after; no second frozen trunk);
+        the equality start checked as ruling 60;
+      - **form B (a fresh level head):** η = b₀ + Δ_L(x), L̂ = `max_replenish` · exp(η), b₀ the log of the mean
+        label L / `max_replenish` on round 0's training records, Δ_L a new linear layer at zero; the loss M1's
+        deviance on L / `max_replenish` with the η clamp [−20, 8]; the equality start is checked for the
+        gates, investments and orderer only;
+      - both: ask = max(0, L̂ − stock − outstanding inbound), the position from the producer's view in play and
+        from the recorded columns in the fit.
+    - **Phase 1's gate, pre-stated:** each form's first student plays the swap's three V worlds and `calm-082`;
+      a form **passes** at 0.97 of the base stack's units or more on all four. Phase 2 takes the passing form
+      with the larger sum of units over the four worlds; none passes → stop and to the director. Reported for
+      both, from the records and the events: the level head's loss against the cell's constant on the held-out
+      loaded T cells, the series-mean slope, the share returned of levels above one `max_replenish`, and **the
+      stock held per producer against the base stack's and the labeller's** (arm E's thin buffer is the thing
+      to see gone).
+    - **The cap:** the 64 × bound moves from û to the ask (action = min(64, ask / `max_replenish`), the
+      teacher's own encoding); ADR-0074's edge watch counts asks at the edge; the domain's `headroom` scaling
+      applies after the ask as today. The level itself is not capped.
+    - **The label** is as the superviser states it: L = Σ over τ = t … t + 2 and the producer's products of
+      planned production × content, from the plan copy, a fresh solve on every state, per input row.
+    - **Size:** the superviser's option (1). The run is sized for phases 0 to 2 with the second first-student
+      fit added (estimate about 7.2, guard about 10.7, inside stage 3's 12.69); a third round, if ruling 54's
+      closure rule fires, gets its own size step and stop from the measured rounds, inside what is left.
