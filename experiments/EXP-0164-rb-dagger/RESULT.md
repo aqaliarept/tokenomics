@@ -107,8 +107,8 @@ teacher's quantity.
 barely below a constant). (ii) **The loss settles on the median:** Huber with δ 0.1 on u is an absolute error for
 nearly every residual (the teacher's u reaches 2.45), and an absolute error is minimised by the conditional median;
 with inputs that separate states poorly, that is close to the label's overall median, and on a label that is zero in
-43–46% of the states s2 reaches (s2-driven calm-003 / calm-007; 92% on base-driven calm-003, where the base stack keeps
-stock and the teacher seldom needs to buy) with a long right tail the median lies far below the mean, so the total asked comes to ~45% of the
+43–46% of the states s2 reaches (s2-driven calm-003 / calm-007; 92% on base-driven calm-003, where the base head asks 6.4 ×
+the teacher's total) with a long right tail the median lies far below the mean, so the total asked comes to ~45% of the
 teacher's. Too few inputs bought → fewer orders filled in full and less working capacity (the guards). Why the base
 head asks more is not part of this diagnosis (it imitates the hand-written planner's asks, not the teacher's).
 
