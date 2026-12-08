@@ -1901,3 +1901,62 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       brought to the director, since it would be the better labeller and needs its own read on V. The q-arms
       are priced from one timed `q:mean` and one timed `q:level` play on the heaviest T-hard world (their
       states differ from the teacher's); the ceil's zero line is the plan extraction's own (1e-7).
+
+65. **EXP-0166's 42 step and EXP-0168 read: the labeller stands at 42; the teacher's edge is kept by level
+    buying and by nothing simpler; the next DAgger run imitates the level and is staged behind two gates**
+    (2026-12-08).
+    - **Read by the director from the rows and the events** (`/srv/research/event-data/EXP-0166-rb-receipts-v-read/run42/`,
+      `/srv/research/event-data/EXP-0168-rb-quantity-checks/run/`; both exit 0, recompute MATCH, datasets equal
+      to their manifests; 3.522 vCPU-h in stage 4, billed 7.704 of EXP-0166's 9; 0.907 in stage 3, billed
+      38.862, room 12.69):
+      - **the stage-B teacher at 42, variant A:** no death on its nine plays; against R +1,249 units on V calm
+        (floor 1,155, 4 of 4 worlds, ratio 1.061), +5,715 on V shocked (floor 5,915, 2 of 2, 1.269), 1.091 on
+        the one panel world; against the present teacher 1.009 / 1.044. Reported, never deciding. Ruling 63's
+        death clause holds at 42: **`invest:utilg` is the licensed labeller;**
+      - **check 1 (arm E on six held-out loaded T world-episodes):** within 3% of the base stack on five (0.990
+        to 1.004), 0.831 on `calm-082`, the largest of the six (4,507 units against 495 to 4,353): `level_range`.
+        The mean rule is stable where the need is in the range it was fitted on and fails where it is large;
+      - **check 2 (T-hard, 16 world-episodes, variant A; the teacher +993 over R, SE 195, 16 of 16, ratio
+        1.103):**
+        `q:level` **+6.5 against the teacher (SE 14; per world 0.994 to 1.010), +999 over R, 100.7% of the edge:
+        keeps**; `q:mean` −843 (SE 217), 15% of the edge, full-order share 0.845 against 0.968, held stock
+        219 against 516; `q:ref` −1,243 (SE 336), below R (−250), 37 to 45% of its input units never delivered.
+        No arm is ahead of the teacher;
+      - **from the events:** `q:level` buys the teacher's totals at the intermediate tier (178.4 k units against
+        178.8 k) in orders a little smaller (mean 19.6 against 23.2, largest 155 against 196); `q:mean` asks
+        160.4 k in orders of 8.9.
+    - **What this says.** The edge is in the teacher's input quantities and in their timing: the reference
+      rule's quantities lose all of it, a smoothed purchase loses 85% (an input bought late is a unit lost at
+      TTL 2). But the batch is no more than **"the input the plan will consume in t, t + 1 and t + 2, minus
+      what the producer holds and has on order"**. The position is the producer's own state. What a student
+      has to learn is one slowly moving number per input, the consumption of the next three cycles, and the
+      decode's subtraction gives the feedback arm E lacked (a low stock raises the ask by itself).
+    - **Rulings:**
+      - **the labeller is the stage-B teacher with level buying** (`q:level`; the plan, gates, investments and
+        routing are `invest:utilg`'s). Its label for the quantity head is the level L = the input's planned
+        consumption over t … t + 2, defined on every state by a fresh solve; the labels go into the record as
+        a driver table;
+      - **the student's quantity head predicts the level and the decode subtracts the position:**
+        û = log1p((q_base + position) / `max_replenish`) + Δ(x), L̂ = `max_replenish` · expm1(û),
+        ask = max(0, L̂ − stock − outstanding inbound) under `headroom`; q_base is the base stack's ask, Δ starts
+        at zero, so **before any fit the student asks exactly what the base stack asks** (ruling 60's equality
+        check); the loss is M1's deviance on L / `max_replenish` through the log form, as arm E;
+      - **one run, staged, each stage a pre-registered gate** (stage 3, the room 12.69; estimate by the size
+        rule from EXP-0168's and EXP-0164's measured seconds; events and records kept; ruling 54's plan C for
+        the rounds):
+        - **phase 0 (reads on V at 12, 28 world-episodes, the world rules of new world sets):** the `q:level`
+          teacher against EXP-0166's recorded `invest:utilg` and R rows (not behind `invest:utilg` by 3 SE in
+          either cell, no death, working capacity not lower, else stop); **the base stack under the new rules**
+          against its recorded `spend_cutoff` rows (it has never been played under variant A; `loses` in a cell
+          or a death → stop and to the director);
+        - **phase 1 (round 0, both drivers on T, the first fit, then the gate):** offline, the level head on
+          the held-out loaded T cells under the base stack's and the teacher's driving (loss against the
+          cell's constant, the series-mean slope, the share returned of levels above one `max_replenish`;
+          reported); **in closed loop the first student on the swap's three V worlds and on `calm-082`: at
+          least 0.97 of the base stack's units on all four, else stop** and back to the director with the
+          tables;
+        - **phase 2:** rounds β 0.5 and 0, the third by ruling 54's closure rule, and the students' read on V
+          at 12 against the base stack, R and the labeller;
+      - **no separate V read:** the superviser's question is answered by phase 0 (one worker, one ledger).
+        EXP-0166's unspent 1.30 returns to stage 4 (billed 7.704, 7.30 left);
+      - EXP-0164's present-teacher labels and arm E are closed: nothing more is fitted on them.
