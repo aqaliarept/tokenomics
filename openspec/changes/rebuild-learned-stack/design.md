@@ -1595,8 +1595,9 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       labels ask**: its median matches the teacher's but its response is nearly flat (the teacher's 0.13 / 0.29 /
       0.48 / 0.85 by bin against 0.13 / 0.14 / 0.17 / 0.23), and its loss is 9 to 15% under a constant's.
       Under-bought inputs starve assembly, orders arrive incomplete.
-    - **Cause, two parts:** (1) the teacher's asks are lumpy (92% of its ask decisions are zero, against 46% for
-      stage 1's `k5_rf5x`; mean 4.1, median 1.0, p90 12) and come from a 5-cycle program over every producer's
+    - **Cause, two parts:** (1) the teacher's asks are lumpy (92% of its ask decisions are zero; the base stack's own head
+      outputs zero on 46% of the same states, which is the head's output and not a count of `k5_rf5x`'s labels;
+      mean 4.1, median 1.0, p90 12) and come from a 5-cycle program over every producer's
       work, which the student's inputs carry only in part; (2) **the Huber loss with δ 0.1 on the log scale is
       close to an absolute loss, so the head settles on the conditional median of what it cannot predict,**
       which is near zero. **Ruling 52's C3 approved that loss; it was wrong for this target.** The log scale
