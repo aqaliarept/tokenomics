@@ -2242,3 +2242,46 @@ proposed (CLAUDE.md, "Root cause before next strategy").
     - **Wording settled before EXP-0170's freeze (2026-12-08):** the deciding clause's "no play dies" counts
       the candidate `s2`'s nine plays only. A death of the base stack at 42 is named in the reading and brought
       to the director; it does not change the candidate's label.
+
+71. **EXP-0170 read: the pre-stated label is `transfers`, and the candidate does not hold at 42; the label's
+    rule was the director's and had no power; one probe separates the expansion head from the rest**
+    (2026-12-08).
+    - **Read by the director from the rows** (`/srv/research/event-data/EXP-0170-rb-transfer42/run/`: exit 0,
+      recompute MATCH, `valid`, no death in 18 plays, 0 bids past the slots; 0.830 vCPU-h, stage 3 billed
+      47.869, room 3.68; R, the present teacher and `invest:utilg` from EXP-0166's recorded 42 rows):
+      - **`s2` against R by world-episode:** 0.686 (`ws_loaded` calm-004), **1.045 (`ws_loaded` calm-005)**,
+        0.297 and 0.203 (`ws_wide` calm-001, -005), 0.108 and 0.205 (`ws_wide` shocked-259, -271), 0.347 to
+        0.354 (the panel world's three episodes). Pooled 0.71 calm, 0.15 V shocked, 0.35 panel. Orders
+        delivered in full 0.00 to 0.37 on the eight failing world-episodes, 0.98 on calm-005;
+      - **the base stack at 42 under the new rules** is 0.80 to 1.03 of R (0.94 to 1.03 on eight of nine);
+        the labeller is 1.05 to 1.29 of R;
+      - **from the events:** on eight of nine world-episodes `s2`'s inventory limit stays at its start value
+        (29 to 31 units, 0 or 1 expansion; the base stack ends at 1,163 to 1,956); on calm-005 it makes 360
+        expansions and the limit reaches 282. Its asks are cut on 0.76 of producer-cycles (the base stack
+        0.12). Input columns beyond the normaliser's clip at 42 against 12: producer `input[28]` and
+        `product[19]` 0.95 against 0.00, orderer `global[8]` 0.90 against 0.00, `lost_price` 0.50 against
+        0.16.
+    - **The label and its rule.** By the rule frozen in ruling 70 the read says `transfers`: no candidate play
+      died, and in the V calm cell `s2` is −5,972 units against R with SE 3,686 (−1.6 SE, four worlds). **That
+      rule was mine and it could not fail:** four worlds, one of them four times the size of the others, give
+      no 3 SE floor a loss of 29% can reach. The record states the pre-registered label and, in the same
+      weight beside it, that **`s2` does not hold at 42** (0.11 to 0.69 of R on eight of nine world-episodes)
+      and is **not a 42-producer candidate**. From here a transfer read's deciding clause carries a
+      per-world-episode line (a share of R on a stated number of world-episodes), not only a paired floor.
+    - **Cause, as far as the record goes:** the collapse is EXP-0169's at 12 before its rounds, an inventory
+      limit never expanded, on states at 42 that lie outside the range the students were fitted on. Not yet
+      separated: whether the expansion head alone fails there or the level and orderer heads as well
+      (calm-005, where it expands, is at 1.045).
+    - **Ruling: one probe before any strategy** (play only, events recorded, stage 3, allowance 1.0): `s2` on
+      the nine world-episodes with the expansion bit set to "asks cut in the previous cycle" (the diagnostic
+      arm of ruling 67, no planner needed at 42), beside `own` as the neutrality check against EXP-0170's
+      rows. From the same plays' `decision_intent` and the labeller's recorded own plays: the student's wanted
+      asks against what passed, and its level against the labeller's by tier.
+      **Pre-stated:** `expansion` when the reactive arm is at 0.95 of R or more on at least seven of the nine
+      world-episodes (then the lever at 42 is the expansion head, and the question becomes how it is taught
+      or scaled for 42); else `more_than_expansion`, and the level and orderer heads are read at 42 before
+      anything is fitted.
+    - **Not started:** DAgger rounds with 42-producer worlds, or inputs made free of the economy's size. Which
+      of them follows is decided on the probe; the first costs labeller solves at 42 (about 0.4 vCPU-h a
+      world-episode) and needs the tranche re-planned.
+    - **The roster question for the user waits:** a candidate that holds only at 12 does not yet put it.
