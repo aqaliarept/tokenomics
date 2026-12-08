@@ -72,6 +72,7 @@ STAGE3_VCPU_H = 51.549  # stage 3's share (billed 42.869 and room 8.68 when ruli
 STOP_FACTOR = L.STOP_FACTOR
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_dagger_level_amend_v1.json"
 PREREG_SHA256 = ""
+RECORDS_DIR = Path("/srv/research/dagger-records/EXP-0169/run/read/records/r0")  # where freeze reads round 0's records
 
 
 def _sha(p: Path) -> str:
@@ -440,6 +441,8 @@ def run(out: Path, records_dir: Path, workers: int, sizes: Mapping[str, Any], dr
         keep = sorted({w for w, _p, _d in files0})[:n]
         files0 = [x for x in files0 if x[0] in keep]
     doc["round0_records_digest"] = records_digest(files0)
+    if not dry and doc["round0_records_digest"] != pinned_records_digest():
+        raise ValueError(f"round 0's records differ from the pinned digest ({doc['round0_records_digest'][:12]})")
 
     def write(d: Mapping[str, Any]) -> None:
         from ..eval.events import store
@@ -607,16 +610,23 @@ def document() -> dict[str, Any]:
 
 
 def prereg_problems() -> list[str]:
+    """The pin and the code (`round0_records_digest`, written at freeze from the records, is checked by the run)."""
     if not PREREG_SHA256 or not PREREG.exists():
         return [f"{PREREG.name} is not pinned"]
     raw = PREREG.read_bytes()
     out = [] if hashlib.sha256(raw).hexdigest() == PREREG_SHA256 else [f"{PREREG.name}: not the pinned sha256"]
     doc, want = json.loads(raw), document()
+    doc.pop("round0_records_digest", None)
     return out + [f"{PREREG.name}: {k} differs" for k in sorted(set(doc) | set(want)) if doc.get(k) != want.get(k)]
 
 
-def freeze() -> str:
-    text = json.dumps(document(), indent=1, sort_keys=True) + "\n"
+def pinned_records_digest() -> str | None:
+    return json.loads(PREREG.read_text()).get("round0_records_digest") if PREREG.exists() else None
+
+
+def freeze(records_dir: Path = RECORDS_DIR) -> str:
+    text = json.dumps(document() | {"round0_records_digest": records_digest(record_files(records_dir))}, indent=1,
+                      sort_keys=True) + "\n"
     PREREG.write_text(text)
     return hashlib.sha256(text.encode()).hexdigest()
 
@@ -637,7 +647,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--billed-vcpu-h", type=float, help="size: stage 3's billed base at launch (the ledger worker booked)")
     a = ap.parse_args(argv)
     if a.mode == "freeze":
-        print(freeze())
+        print(freeze(Path(a.records_dir) if a.records_dir else RECORDS_DIR))
         return 0
     if not a.out_dir:
         print("[rb_dagger_level_amend] refused: --out-dir is required", file=sys.stderr)
