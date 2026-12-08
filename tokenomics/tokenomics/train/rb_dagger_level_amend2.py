@@ -15,7 +15,8 @@ wanted asks) / `max_replenish` and the fill after its asks (held + inbound + sum
 limit, held and inbound units are the producer's global columns 3, 2, 1, 4 (`log1p` of the domain's values; the
 headroom equals `max(0, view.headroom)` that decode fits asks into); a wanted ask is min(64 x m, max(0, L-hat - p)),
 the decode's ask before the headroom fit and after the cap, continuous; a producer with limit 0 (no input rows) reads 0
-for both; the margin clipped to +-`MARGIN_CLIP`, the fill to [0, `FILL_CLIP`]. "Cut last cycle" is not added (round
+for both; the margin clipped to +-`MARGIN_CLIP` and the fill to [0, `FILL_CLIP`], each divided by its clip (the
+superviser's review: inputs within [-1, 1]). "Cut last cycle" is not added (round
 0's records do not hold it). The start is checked as an equality with the first student (gates and level on records).
 
 **The gate behind the second student asks whether the procedure converges:** s1 plays the four gate worlds under
@@ -54,13 +55,26 @@ DATASET = "EXP-0169-amend2"
 REPO = L.REPO
 FIRST = ("A", "acc:exp")  # amendment 1's pair with the largest sum of units (ruling 69)
 DECODE = FIRST[1]
-GATE_SUM = 18275.0  # the first student's sum of units over the four gate worlds (amendment 1, `A:acc:exp`)
 AMEND1_GATE = "experiments/EXP-0169-rb-dagger-level/artifacts/amend/read/plays/gate_A_acc_exp.jsonl"
+
+
+def gate_sum(root: Path = L.REPO) -> float:
+    """The first student's sum of units over the four gate worlds, from amendment 1's pinned `A:acc:exp` gate rows."""
+    rows = dg._read(root / AMEND1_GATE)
+    if len(rows) != 4:
+        raise ValueError(f"{AMEND1_GATE}: {len(rows)} rows, not the four gate worlds")
+    return float(sum(float(r["units"]) for r in rows))
+
+
+GATE_SUM = gate_sum()  # 18,275 (ruling 69)
 COL_HELD, COL_LIMIT, COL_HEADROOM, COL_INBOUND = 1, 2, 3, 4  # producer global columns (log1p of the domain's units)
 MARGIN_CLIP, FILL_CLIP = 64.0, 8.0
 OWN_STATE = ("margin", "fill")
 # measured prices (ccx23): a gate play with labels (amendment 1's heaviest), a V-12 play without them, a T rollout
 PRICE = {"gate_labelled": 31.0, "v12_plain": L.PRICE["student_v12"], "rollout_t": L.PRICE["rollout_t"]}
+OWN_STATE_FIT_RATIO = 1.07  # the own-state path's cost per fit step against the plain one: `level_losses` forward and
+# backward, producer and orderer, 18 batches of 512 on 8 round-0 record files, twice each (the VM, 2026-12-08: 3.48 s
+# against 3.26 s); the fits priced at amendment 1's ratio x this
 STAGE3_VCPU_H = A.STAGE3_VCPU_H
 RESERVE_COVER = 2.0  # ruling 69: up to this much of the reserve may cover the guard
 STOP_FACTOR = L.STOP_FACTOR
@@ -76,24 +90,23 @@ def _sha(p: Path) -> str:
 
 
 def own_state(fs: Sequence[Mapping[str, Any]], ask: Any, seg_input: Any, n: int) -> Any:
-    """(n, 2) float32: per decision the signed margin and the fill after its asks (module docstring); `ask` per input
-    row (detached), `seg_input` each input row's decision index."""
+    """(n, 2) float32: per decision the signed margin and the fill after its asks (module docstring), each clipped and
+    divided by its clip (margin / `MARGIN_CLIP`, fill / `FILL_CLIP`: inputs within [-1, 1] like the others' scale; the
+    superviser's review); `ask` per input row (detached), `seg_input` each input row's decision index. Vectorised over
+    the decisions' global rows."""
     import torch
 
     tot = torch.zeros(n, dtype=torch.float64)
     if ask.shape[0]:
         tot.index_add_(0, seg_input.long(), ask.double())
-    out = torch.zeros(n, 2, dtype=torch.float64)
-    for i, f in enumerate(fs):
-        g = np.asarray(f["global"], np.float64)[0]
-        held, lim, head, inb = (float(round(np.expm1(g[c]))) for c in (COL_HELD, COL_LIMIT, COL_HEADROOM, COL_INBOUND))
-        if lim <= 0:
-            continue
-        mr = max(1.0, float(round(np.expm1(g[L.COL_MAXR]))))
-        s = float(tot[i])
-        out[i, 0] = max(-MARGIN_CLIP, min(MARGIN_CLIP, (head - s) / mr))
-        out[i, 1] = max(0.0, min(FILL_CLIP, (held + inb + s) / lim))
-    return out.float()
+    g = np.stack([np.asarray(f["global"], np.float64)[0] for f in fs]) if n else np.zeros((0, 16))
+    held, lim, head, inb, mr = (np.round(np.expm1(g[:, c])) for c in (COL_HELD, COL_LIMIT, COL_HEADROOM, COL_INBOUND,
+                                                                      L.COL_MAXR))
+    s = tot.numpy()
+    on = lim > 0
+    margin = np.where(on, np.clip((head - s) / np.maximum(1.0, mr), -MARGIN_CLIP, MARGIN_CLIP) / MARGIN_CLIP, 0.0)
+    fill = np.where(on, np.clip((held + inb + s) / np.where(on, lim, 1.0), 0.0, FILL_CLIP) / FILL_CLIP, 0.0)
+    return torch.from_numpy(np.stack([margin, fill], 1).astype(np.float32))
 
 
 def _os_class() -> Any:
@@ -268,7 +281,7 @@ def size_plan(type_: str = "ccx23", n_train: int = 83, n_v12: int = 28, billed: 
     f = STOP_FACTOR
     roll = 2 * n_train * (f * PRICE["rollout_t"] + L.RECORD_S)
     loads = (A.COPY_LOADS * 3 * n_train + 2 * (3 * n_train) + 2 * (4 * n_train)) * L.LOAD_S
-    fits = (L.FIT_S["s1"] + L.FIT_S["s2"]) * L.FIT_RATIO
+    fits = (L.FIT_S["s1"] + L.FIT_S["s2"]) * L.FIT_RATIO * OWN_STATE_FIT_RATIO
     gate = 4 * (f * PRICE["gate_labelled"] + L.RECORD_S)
     read = 2 * n_v12 * (f * PRICE["v12_plain"] + L.RECORD_S)
     work = roll / w + loads + fits + gate / w + read / w
@@ -464,7 +477,7 @@ def document() -> dict[str, Any]:
                                                                  "headroom": COL_HEADROOM, "inbound": COL_INBOUND,
                                                                  "max_replenish": L.COL_MAXR},
                           "margin_clip": MARGIN_CLIP, "fill_clip": FILL_CLIP, "ask_cap": L.ACT_TOP},
-            "dataset": DATASET, "price": PRICE, "stage3_vcpu_h": STAGE3_VCPU_H, "reserve_cover_vcpu_h": RESERVE_COVER,
+            "dataset": DATASET, "price": PRICE, "own_state_fit_ratio": OWN_STATE_FIT_RATIO, "stage3_vcpu_h": STAGE3_VCPU_H, "reserve_cover_vcpu_h": RESERVE_COVER,
             "stop_factor": STOP_FACTOR, "betas": {str(k): v for k, v in dg.BETAS.items()}, "v_labels": A.V_LABELS,
             "module_sha256": {"rb_dagger_level": _sha(Path(L.__file__)), "rb_dagger": _sha(Path(dg.__file__)),
                               "rb_dagger_level_amend": _sha(Path(A.__file__))},

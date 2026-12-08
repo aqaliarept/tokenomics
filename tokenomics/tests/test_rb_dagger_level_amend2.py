@@ -76,9 +76,10 @@ def test_the_own_state_inputs_from_the_recorded_columns(played: dict) -> None:
         mr = max(1, int(round(np.expm1(float(np.asarray(f["global"])[0, L.COL_MAXR])))))
         held = sum(v.inventory.values())
         inb = sum(v.outstanding_inbound.values())
-        want_m = max(-A2.MARGIN_CLIP, min(A2.MARGIN_CLIP, (max(0, v.headroom) - s) / mr))
-        want_f = max(0.0, min(A2.FILL_CLIP, (held + inb + s) / v.inventory_limit))
-        assert own[0] == pytest.approx(want_m, abs=1e-4) and own[1] == pytest.approx(want_f, abs=1e-5)
+        want_m = max(-A2.MARGIN_CLIP, min(A2.MARGIN_CLIP, (max(0, v.headroom) - s) / mr)) / A2.MARGIN_CLIP
+        want_f = max(0.0, min(A2.FILL_CLIP, (held + inb + s) / v.inventory_limit)) / A2.FILL_CLIP
+        assert own[0] == pytest.approx(want_m, abs=1e-5) and own[1] == pytest.approx(want_f, abs=1e-6)
+        assert -1.0 <= own[0] <= 1.0 and 0.0 <= own[1] <= 1.0
         seen += 1
     assert seen > 10
 
@@ -139,6 +140,10 @@ def test_the_gate_rule() -> None:
     assert g["continue"] and g["units"] == 18400.0 and not g["line_0_97_reported"]
     assert not A2.gate_reading({k: _row(4568.0) for k in base}, base)["continue"]  # 18,272 <= 18,275
     assert not A2.gate_reading({"w0|1": _row(20000.0)}, base)["continue"]  # four worlds needed
+
+
+def test_gate_sum_is_the_pinned_rows() -> None:
+    assert A2.GATE_SUM == 18275.0 == A2.gate_sum()
 
 
 def test_the_size() -> None:
