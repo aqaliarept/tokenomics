@@ -1436,3 +1436,55 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       reaches 1.05 on 13 of 16 calm worlds and 1.13 on the panel against R. The margins are not proposed for
       change; they are reported to the user as reachable for the teacher on most worlds, tight for a student,
       and revisited only on a diagnosed shortfall.
+
+56. **The cause of the two lost worlds is a loop in the fund's share signal; the user chose a read of the receipts
+    signal on T; the world rule stays until they decide on its rows** (2026-12-08).
+    - **Diagnosed** (the superviser's traces on `calm-065`, both teachers, scratch code; DIAGNOSTICS 64): under
+      `spend_cutoff` the stage-B teacher's own investment orders move the fund away from the tier that needs it.
+      Its restorations and upgrades take 0.30 → 0.62 of the raw producers' accepted capacity (the present
+      teacher about 0.11); an investment bid's price per capacity unit is high and set by configured targets,
+      not by the buyer (the audit's B2), so it sets the raw producers' cut-off (0.6 → 15 to 27); the fund's
+      share goes raw / intermediate / final 0.29 / 0.24 / 0.48 → 0.55 / 0.01 / 0.44 while the raw tier spends
+      about 11% of its part; the intermediates hold at most 1 token on 180 of 400 producer-cycles and 565 of
+      891 of their input asks are granted nothing; they accept fewer bids, their cut-off falls, their budget
+      falls further. On the T-hard world `calm-010` the same loop starts later and milder, and the arm stays
+      ahead. Of ruling 55's three hypotheses: (ii) is the cause, (i) follows from it, (iii) does not hold.
+    - **Why it is the rule's and not the teacher's:** the buyer cannot price an investment bid, a raw producer
+      has nothing to spend a large budget on, and the cut-off is the lowest accepted price even with capacity
+      left unsold. Any stack that invests as the ceiling says moves the fund this way, and a decentralised
+      student could not coordinate around it. No teacher-side fix is built.
+    - **A measurement for the user's question, not a reading** (2 V worlds × 1 episode, local; the existing
+      diagnostic value `spend_receipts` of ADR-0066 in place of `spend_cutoff`): the loop is gone (3 and 2 input
+      units unfunded against 31,989 and 22,296; the intermediates keep 16 to 19% of the fund), the stage-B
+      teacher delivers 18,441 and 18,343 units (13,571 and 15,465 under the cut-off signal; the present teacher
+      18,112 and 18,034), the present teacher's units do not move (+8, +53), no death; the fund left unspent
+      rises for the present teacher from 0.11 / 0.13 to 0.22 / 0.24, all of it in the raw tier, whose share
+      does not fall under the receipts floor.
+    - **The user's decision (2026-12-08, by the ask tool): "Проверить выручку"** — a proper read of
+      `spend_receipts` on the training worlds; the world rule is not changed before they decide on its rows.
+      The other options (repair the cut-off's definition; leave the rule and limit the investing teacher) were
+      not taken.
+    - **The read (EXP-0165, frozen before any play):**
+      - **worlds:** all of T at 12 (83 world-episodes: `ws_loaded` and `sparse_wide`, calm and shocked; T-hard
+        as its own reported cell); no V world, no panel or gate world;
+      - **stacks:** R's four members, the present teacher, the stage-B teacher (`invest:utilg`), each under
+        `spend_cutoff` and under `spend_receipts`, everything else as EXP-0162 attempt 2 (`headroom`, the same
+        seeds and keys). The `spend_cutoff` halves are replayed with the fund probe and must equal the recorded
+        rows of EXP-0159 attempt 4 and EXP-0162 attempt 2 (neutrality);
+      - **reading, per stack and cell** (family × regime; R as the best member under each signal): receipts −
+        cut-off in units, paired per world, 3 SE over worlds → `gains` / `level` / `loses`; beside it deaths
+        (a death under receipts where the cut-off play survives is named), working capacity at the end, the
+        full-order share and the worst-served consumer's fill, each as the ratio of the two signals;
+      - **the fund tables, per stack and signal:** budget share by tier and quarter, the share of the fund left
+        unspent by tier, input units and investment asks granted nothing, the raw tier's cut-off, and the
+        count of world-episodes whose intermediates end under 5% of the fund;
+      - **reported:** the stage-B teacher against the present teacher under each signal on T-hard; and three
+        42-producer T worlds (the slot timing play's) with R's member and both teachers under `accept_slots`,
+        cut first on cost (the stage-B teacher at 42, then the whole 42 part);
+      - `spend_receipts` is played as ADR-0066 defines it (floor 0.10, average 0.5); nothing about it is tuned;
+      - **cost:** charged to the reserve, allowance 7.4 vCPU-h (2.7 of the reserve stays held for DAgger's third
+        round); sized under DIAGNOSTICS 61; it may run on a worker of its own beside DAgger's.
+    - **What does not wait:** DAgger with the present teacher under `spend_cutoff` (EXP-0164) runs on. The
+      stage-B teacher labels nothing until the user has decided on the signal.
+    - **After the rows** the director reports them to the user in plain words; adopting a signal is a world
+      rule and stays the user's decision, with an ADR.
