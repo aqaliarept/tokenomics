@@ -1,0 +1,100 @@
+{
+ "allowance_vcpu_h": 12.5,
+ "check": {
+  "level_share": 0.95,
+  "level_within": 1,
+  "toggle_agree": 0.95
+ },
+ "check_job": "rb-t-ws_loaded-42-calm-002",
+ "dataset": "EXP-0172-dagger42",
+ "decode": "acc:exp",
+ "driver": "tokenomics.train.rb_dagger_42",
+ "drivers": [
+  "s2",
+  "reactive"
+ ],
+ "format": "rb-prereg-dagger-42-v1",
+ "heldout_every": 10,
+ "inputs": {
+  "experiments/EXP-0169-rb-dagger-level/artifacts/amend2/read/fits/s2.json": "64202a9b284a972690f584082d46bccd1eb01bf3933c38780b5ee18c36bff06d",
+  "experiments/EXP-0169-rb-dagger-level/artifacts/amend2/read/models/s2.pt": "1176097e4b0002bc52ef5d3195c3adb324fc1bbb2ed98a7d4f09e7615e18d277",
+  "experiments/EXP-0169-rb-dagger-level/artifacts/amend2/read/plays/v12_s2.jsonl": "0f2ff92fccadec7c332c57437aca22e7614437f3f620f20437c2cc5f8f02beff",
+  "experiments/EXP-0170-rb-transfer42/artifacts/run/read/rows.jsonl": "91862a2c5ef7c2de153e4dffbba2cfd863114938c2e0f824abf67650b38edace"
+ },
+ "line_42": 0.95,
+ "method": "EXP-0172: DAgger at 42 producers (rebuild ruling 72, option (a) as appended): round A on 42-producer training worlds\nwith sparse labels, its fit, a convergence gate, and the reads on V at 42 and at 12. Labeller, level head, decode and\nstudents as EXP-0169's (amendment 2's own-state heads, `acc:exp`); warm from `s2`; the 12-producer records stay in the\nfit.\n\n**Worlds** (`worlds()`): T's 42-producer `ws_loaded` and `ws_wide` worlds (24 in `rb_imitation.train_list()`, disjoint\nfrom V, the gate registries v1-v3 and every reserved seed: `rb_worlds.train_list` refuses a reserved seed), episode 0,\naccept slots 1,024 / 128 / 96 (ruling 47). Calm and shocked sorted by id apart: **held out for the gate** the calm at\npositions 0, 5, 10 and the first shocked (3 + 1); **round A** the next 11 calm and the next 5 shocked; the remaining 2\ncalm and 2 shocked unused. Round A's list is the 11 calm then the 5 shocked, each by id (the cut order below).\n\n**Sparse labels** (ruling 72): a rollout is labelled on the cycles c with c mod `spacing` = the episode's offset (sha256\nof the job key mod `spacing`): every producer and orderer decision of such a cycle from one solve. On every unlabelled\ncycle the labeller records the cycle's consumer orders without solving (`_record`, read at the cycle's first producer\nturn as a solve would: the demand history its trailing-mean forecast reads, exact). Its trailing utilisation (stage B's\nterminal value) is the mean of the plan's own utilisation over the solved cycles among the last 14, so it rests on about\n2 solves at spacing 8 instead of 14: an approximation, measured first.\n\n**The approximation check (a measurement, not a branch; ruling 72 as settled at eb5b99e4):** on round A's first world\n(`ws_loaded` calm) `s2` drives one more rollout, a job of round A's pool beside the rollouts; a dense labeller solves\nevery cycle and a sparse one only the labelled cycles at spacing 8, on the same states. Reported with the reading: each\ntoggle's share of labelled producer decisions on which the two agree, and the share of input rows whose integer levels\nare within one unit. Under 0.95 on any of the four it is named, and a round B would label every fourth cycle.\n\n**Round A** (beta 0, two drivers on each world-episode): `s2` as it is, and `s2` with its expansion bit set by \"the\nproducer's own wanted asks were cut by its headroom in the previous cycle\" (`reactive`, EXP-0171's arm; a driver of\nstates only, it enters no student). Records (the labelled decisions), `label_decision` and `decision_intent` recorded.\n\n**The fit:** the copies' two triggers run again on `s2` (`rb_dagger_level_amend.rechoose_copies`, the widened net built\nwith the own-state head: scale on every non-held record file of the fit, clip on round A's records, all student-acted at\nbeta 0; new columns at zero weight, `s2`'s copies kept), its start reported against `s2` on held-out records; then the\nfit warm from it on rounds 0-2 at 12 (EXP-0169's kept records, their counts checked against `s2`'s fit) plus round A.\nHeld out: `s2`'s held 12-producer worlds and every 10th round-A world by id (`rb_dagger.heldout_worlds` on each size\napart). **Round A's training records are kept whole; the 12-producer records are thinned to `rb_dagger.SAMPLE` less\nround A's** (the sample's size unchanged), so the 42-producer decisions are not thinned away by the larger 12-producer\nset.\n\n**The gate (convergence):** the new student's units summed over the 4 held-out world-episodes exceed `s2`'s there (both\nplayed here), else stop (exit 3) and to the director.\n\n**The reading:** on V at 42 (EXP-0170's nine world-episodes) **`holds_at_42`** when no candidate play dies and the new\nstudent reaches at least 0.95 of R on at least 7 of the 9, else `not_yet_at_42`; on V at 12 (28 world-episodes) **no\nregression** when the new student is not `short` against `s2` (amendment 2's recorded rows) by the 3 SE floor in either\ncell. Reported: per world-episode and paired against R, the labeller, the base stack (EXP-0170) and `s2`, the guards,\nexpansions. **Round B is sized apart**, from round A's measured labeller seconds, and ordered only if the gate passes\nand the student does not yet hold at 42.\n\n**Size (DIAGNOSTICS 61, measured prices):** the timing step measures, per world family and regime, one labelled cycle's\nsolve on a student-driven state (`s2` played to cycle `TIMING_CYCLE`, the history recorded every cycle). Each rollout =\nthe student's play at 42 (EXP-0170's `s2` seconds, the family's largest) + its labelled cycles x its class's solve + the\nrecording at 42; the check = that play + 100 dense and the sparse solves at `ws_loaded` calm's price; the copies' and\naggregate's record loads; one fit, scaled by the rows per record of round A's share of the sample (42-producer records\nhold 2.2 x the producer and 3.1 x the orderer rows of 12's, `ROW_RATIO`, measured on a dry run's records; their memory\nabout 0.5 GB more than the 12-producer records they replace); the gate's 8 plays, V at 42 (9) and at 12 (28); each class\nx 1.5; the timing step's measured wall counted as spent; guard = 1.5 x estimate inside `ALLOWANCE` (12.5). **The cut\norder** (pre-registered): when the guard passes 12.5 round A drops world-episodes from the end of its list, to 14 and\nthen 12; under 12 the size says `run: false` (exit 3) and the step goes to the director.\n",
+ "min_42": 7,
+ "pins": {
+  "amend1": "76d6e08ac0c74910e04229c39b5bee16ff09d381ab770aa941a828a9b7ebcfc3",
+  "amend2": "8d0e7336765e4df99d005f4373bf46e74aa846ccae5d68e8f5b94e2960564364",
+  "transfer42": "f5feb8ce787f9fb809af25f889e609d0ee35337cc5fa9604e804b27c8f0f9c47",
+  "v1": "264a8d4d7cb4fa4445dcaf8a20acdd5cb2e53172ace8a9b98cf3255c4ab045b6"
+ },
+ "records": {
+  "round0_digest": "516c8c5dd6bdce1e7e980ac3ccd2c18f0d231fc850a22a403358140d71185824",
+  "rounds12_digest": "25cace43262a8d91eba92eecd36074ad22dd9d13826943567a02875db0052d71",
+  "s2_fit_counts": {
+   "held": {
+    "orderer": 77948,
+    "producer": 43200
+   },
+   "train": {
+    "orderer": 840743,
+    "producer": 355200
+   }
+  }
+ },
+ "round_cuts": [
+  16,
+  14,
+  12
+ ],
+ "ruling": "rebuild ruling 72 with option (a) appended (f1cbd40c) and the size settled (eb5b99e4; the director)",
+ "sample": {
+  "orderer": 300000,
+  "producer": 300000
+ },
+ "setup_s": 214,
+ "slots_42": [
+  1024,
+  128,
+  96
+ ],
+ "source_sha256": "0a22734030f8bd0b03781e286af7c92d6caca8c29c5184c93fd2f19983823a48",
+ "spacing": 8,
+ "stop_factor": 1.5,
+ "timing_cycle": 40,
+ "worlds": {
+  "gate": [
+   "rb-t-ws_loaded-42-calm-001",
+   "rb-t-ws_loaded-42-calm-006",
+   "rb-t-ws_wide-42-calm-004",
+   "rb-t-ws_loaded-42-shocked-256"
+  ],
+  "round": [
+   "rb-t-ws_loaded-42-calm-002",
+   "rb-t-ws_wide-42-calm-002",
+   "rb-t-ws_loaded-42-shocked-257",
+   "rb-t-ws_wide-42-shocked-256",
+   "rb-t-ws_loaded-42-calm-003",
+   "rb-t-ws_wide-42-calm-003",
+   "rb-t-ws_loaded-42-calm-004",
+   "rb-t-ws_loaded-42-shocked-258",
+   "rb-t-ws_wide-42-calm-005",
+   "rb-t-ws_loaded-42-calm-005",
+   "rb-t-ws_wide-42-calm-006",
+   "rb-t-ws_wide-42-shocked-257",
+   "rb-t-ws_loaded-42-calm-007",
+   "rb-t-ws_loaded-42-shocked-259",
+   "rb-t-ws_wide-42-calm-007",
+   "rb-t-ws_loaded-42-calm-008"
+  ],
+  "unused": [
+   "rb-t-ws_wide-42-calm-008",
+   "rb-t-ws_wide-42-calm-009",
+   "rb-t-ws_wide-42-shocked-258",
+   "rb-t-ws_wide-42-shocked-259"
+  ]
+ },
+ "x86": true
+}
