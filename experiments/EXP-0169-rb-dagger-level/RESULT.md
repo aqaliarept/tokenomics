@@ -1,5 +1,50 @@
-# EXP-0169: DAgger with the level labeller (rebuild rulings 65-66): valid stop at phase 1's gate (`gate_fails`); both student forms track the level offline and starve the intermediate tier in closed loop on two V worlds
+# EXP-0169: DAgger with the level labeller (rebuild rulings 65-70): the third student `s2` (`acc:exp`) is ahead of R on V at 12 in both cells (+7.5% calm, +10.7% shocked, more than 4 SE) with every guard better than R's; 0.989 of its labeller; the rebuild's candidate stack
 
+**The headline (rebuild ruling 70; the director's read from the rows, recomputed equal).** After two DAgger rounds the
+third student `s2` is a learned stack whose producer and orderer are learnt (the accept turn is the default rule) and
+whose expansion bit is decoded by the accumulator (`acc:exp`). On the validation worlds at 12 producers, under the
+world rules of new world sets, it delivers more units than R, the best hand-written member in hindsight per
+world-episode:
+
+| cell (V at 12) | `s2` − R, units per world-episode | SE | worlds ahead | ratio |
+|---|---|---|---|---|
+| calm | **+561** | 125 | 16 / 16 | 1.075 |
+| shocked panel | **+1,471** | 338 | 4 / 4 | 1.107 |
+
+Both are more than 4 SE. Every guard is better than R's, and nothing dies:
+
+| guard (`s2` / R's member / the labeller) | calm | shocked |
+|---|---|---|
+| orders delivered in full | 0.952 / 0.891 / 0.969 | 0.938 / 0.826 / 0.959 |
+| the worst-served consumer's fill | 0.943 / 0.853 / 0.960 | 0.918 / 0.763 / 0.940 |
+| held stock, units a cycle | 458 / 963 / 395 | 849 / 1,818 / 743 |
+
+Working capacity at the end is 1.84 × R's (never under it; the least 1.29 ×) and 1.04 to 1.08 × the labeller's. `s2`
+holds half R's stock, so this is not hoarding.
+
+- **Against its teacher (the labeller):** 0.989 of its units, about 1% behind in every world (calm −94, SE 16;
+  shocked −161, SE 41). The pooled closure of the labeller's lead over the base stack is 0.958; the second student's
+  was 0.628.
+- **Against the base stack:** the pre-registered label is **`parity`**. `s2` is ahead on 28 of 28 world-episodes, at
+  ratios 1.225 (calm) and 1.420 (shocked), and +1,483 (SE 525) and +4,510 (SE 1,635). Each cell is 2.8 SE because the
+  gain grows with the size of the world, which widens the standard error. The labeller's own lead over the base stack
+  is 2.97 SE, so ruling 54's closure is undefined.
+- **Limits:**
+  - 12 producers only (the transfer to 42 is the next read);
+  - 20 worlds;
+  - three of the 16 calm worlds were used by the gate (without them `s2` is +1,659 over the base stack, 13 of 13);
+  - not a gate report (gate v3 predates these world rules);
+  - the accept turn is the default rule.
+- No third round was played: `s2` is the rebuild's candidate stack until a later student replaces it (ruling 70).
+
+**How it got here** (the sections below, in order):
+1. The first run stopped at its gate: the students never expanded their inventory limit.
+2. The level probe confirmed that by swapping the bit.
+3. A rate decode of the bit was not enough (amendment 1).
+4. Running the rounds was enough (amendment 2): they labelled the student's own cramped states, and two own-state inputs
+   on the toggles' head let it read them.
+
+## How the run began
 **Plain English.** EXP-0168 showed that the stage-B teacher keeps its whole lead over R (the best hand-written stack per
 world-episode) when it buys inputs by a rule a producer can compute: up to its plan's consumption over the next three
 cycles (the **level** L), less what it holds and has on the way. This run tested whether a learned student can imitate
