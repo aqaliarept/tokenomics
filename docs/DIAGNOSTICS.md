@@ -3022,9 +3022,11 @@ intermediate producers' budgets collapse, so their input asks go unfunded; starv
 their own cut-off falls further. Seen 2026-12-08 (EXP-0163, `calm-065`): the stage-B teacher −21% against R while the
 present teacher was +5%; the intermediates' budget share 24% → 1%, 31,967 of 45,930 input units unfunded.
 
-**Check:** per producer and cycle at the fund step (budgets, asks and targets, grants, held cut-off prices) and at each
-`produce` (accepted bids by order kind, the cut-off-setting bid), grouped by role (raw / intermediate / final), by
-quarter of the episode, for the losing policy and a reference on the same world-episode.
+**Check (the director's form):** by tier and quarter, each tier's share of the fund against the share of its own budget
+it spends. **The signature: one tier holding most of the fund and spending little of it while another tier's asks get
+zero tokens.** Then, per producer and cycle at the fund step (budgets, asks and targets, grants, held cut-off prices)
+and at each `produce` (accepted bids by order kind, the cut-off-setting bid), for the losing policy and a reference on
+the same world-episode.
 
 **Outcome branches.**
 - **One role's budget share collapses while another's cut-off climbs, and investment bids set that cut-off:** this
@@ -3032,4 +3034,11 @@ quarter of the episode, for the losing policy and a reference on the same world-
 - **Unfunded asks with the budgets unchanged:** too many asks for the tokens (more asks than tokens in a producer's
   budget), not this loop.
 - **Investment targets dominating the starved producers' own asks:** crowding within a producer, not this loop.
-- A fix, if one is taken, is a statement about the funding rule, read on the training worlds first (rebuild ruling 22(b)).
+- **The two kinds of answer:** (a) **teacher-side** (a policy that orders fewer investments, or orders them where they
+  do not set the raw tier's cut-off); (b) **rule-side** (a fund signal that does not follow the cut-off price). The
+  director's measurement (2026-12-08, "not a reading", rebuild ruling 55): with `spend_receipts` in place of
+  `spend_cutoff` on `calm-065` / `calm-078` the loop disappears (the stage-B teacher 18,441 / 18,343 units against
+  13,571 / 15,465; ≤ 3 input units unfunded; the intermediates' share 16 to 19% each quarter), the present teacher is
+  unchanged (18,120 / 18,087 against 18,112 / 18,034), and the fund left unspent rises with the present teacher (22 to
+  24% against 11 to 13%: the raw tier holds budget it does not spend). The choice of fund rule is the user's (a world
+  rule); a fix is read on the training worlds first (rebuild ruling 22(b)).
