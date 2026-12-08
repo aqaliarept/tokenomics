@@ -174,6 +174,65 @@ def test_the_copies_chosen_again_keep_the_function(tmp_path: Path, monkeypatch: 
             assert list(net1.copies[k][: len(cols)]) == list(cols)  # the copies it had, kept in order
 
 
+def test_a_column_clipping_without_scale_growth_gets_a_copy(tmp_path: Path) -> None:
+    """The second trigger alone (ruling 68, the director's test): on a played round-1 record file the `short` input
+    column (5) is set to z = 6 under the base normaliser (just past the clip of 5) on every fifth input row, so it
+    clips on ~20% of the student-acted rows while its robust scale grows by ~1.2x (under the scale trigger's 2x): the
+    scale trigger does not choose it, the clip trigger does, it is added at zero weight, and gates, level and the
+    orderer's logits stay equal on the records."""
+    import gzip
+    import pickle
+
+    import torch
+
+    from tokenomics.eval import rb_teacher_read as tr
+    from tokenomics.train import m6_gnn as g
+    from tokenomics.train import rb_dagger as dg
+    from tokenomics.train import rb_imitation as ri
+    from tokenomics.train import rb_student as st
+    from tokenomics.train import rb_student_v2 as v2
+
+    model = str(_model())
+    job = L.train_jobs(1, dg.BETAS[1], model, tr.combination(), 1, HORIZON)[0]
+    A.record_and_save((job, str(tmp_path), "t50"))
+    path = L._rec_path(tmp_path, job)
+    pm, om = ri.load_models(str(dg.base_models_path()))
+    norm = st.from_base(pm, om)[0].norm
+    col = 5
+    zt = float(norm.c_input[col]) + 6.0 * float(norm.s_input[col])  # z = 6 in the transformed space
+    raw = float(np.sign(zt) * np.expm1(abs(zt))) if col in norm.log1p["input"] else zt
+    recs = dg.load_records(path)
+    i = 0
+    for f, _y in recs["producer"]:
+        x = f.get("input")
+        if isinstance(x, np.ndarray) and x.ndim == 2:
+            for r in range(x.shape[0]):
+                if i % 5 == 0:
+                    x[r, col] = raw
+                i += 1
+    with gzip.open(path, "wb") as fh:
+        pickle.dump(recs, fh, protocol=pickle.HIGHEST_PROTOCOL)
+    dest = tmp_path / "w.pt"
+    rec = A.rechoose_copies(model, [(job["world"], path, "r1")], dest, {path.name: job})
+    assert col not in rec["scale_trigger"]["producer"].get("input", [])  # no scale growth past 2x
+    assert col in rec["clip_trigger"]["columns"].get("input", [])
+    assert rec["clip_trigger"]["shares"]["input"][col] > A.CLIP_LINE
+    assert col in rec["producer"]["added"].get("input", [])
+    sp0, so0 = L.load_level(model)
+    sp1, so1 = L.load_level(str(dest))
+    assert col in sp1.copies["input"] and col not in (sp0.copies.get("input") or [])
+    fs = [f for f, _ in recs["producer"]]
+    with torch.no_grad():
+        g0, r0, _p, _m = L.heads_batch(sp0, fs)
+        g1, r1, _p, _m = L.heads_batch(sp1, fs)
+        od = 0.0
+        for f, _ in recs["orderer"]:
+            for a, b in zip(so0(v2.with_copies(f, so0.copies)), so1(v2.with_copies(f, so1.copies))):
+                od = max(od, float((a - b).abs().max()) if a.numel() else 0.0)
+    assert float((g0 - g1).abs().max()) <= 1e-5 and float((r0 - r1).abs().max()) <= 1e-5 and od <= 1e-5
+    _ = g
+
+
 def _rows(units: list[float]) -> dict[str, dict]:
     return {f"w{i}|1": {"units": u, "dead": False} for i, u in enumerate(units)}
 

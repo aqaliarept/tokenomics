@@ -349,6 +349,7 @@ def rechoose_copies(model: str, files: Sequence[tuple[str, Path, str]], dest: Pa
         clip_stats[k] = {"centre": [float(x) for x in c], "scale": [float(x) for x in sc]}
     pc, pstats = o2.copies_by_block(sp1.norm, pb)
     oc, ostats = o2.copies_by_block(so1.norm, ob)
+    scale_chosen = {k: list(v) for k, v in pc.items()}
     for k, cols in clip_cols.items():  # the clip trigger's columns beside the scale trigger's
         have = pc.get(k, [])
         new = [c for c in cols if c not in have]
@@ -358,7 +359,8 @@ def rechoose_copies(model: str, files: Sequence[tuple[str, Path, str]], dest: Pa
                          [clip_stats[k]["centre"][cols.index(c)] for c in new],
                          "scale": list(pstats.get(k, {}).get("scale", [])) +
                          [clip_stats[k]["scale"][cols.index(c)] for c in new]}
-    rec: dict[str, Any] = {"clip_trigger": {"line": CLIP_LINE, "student_acted_records": n_acted,
+    rec: dict[str, Any] = {"scale_trigger": {"producer": scale_chosen, "orderer": {k: list(v) for k, v in oc.items()}},
+                           "clip_trigger": {"line": CLIP_LINE, "student_acted_records": n_acted,
                                             "columns": clip_cols,
                                             "shares": {k: [round(float(x), 4) for x in v] for k, v in shares.items()}}}
 
