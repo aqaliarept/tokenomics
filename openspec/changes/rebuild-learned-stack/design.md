@@ -1636,3 +1636,29 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         to the director before spending.
     - The orderer's held-out loss rising from the first epoch in every fit costs 0 to 9% of units in the swap; it
       is recorded and looked at with the next fit's curves, not now.
+    - **Added the same day, from the director's two extra checks** (the superviser, local, single episodes, not a
+      reading; EXP-0164 RESULT part 5, DIAGNOSTICS 65):
+      - *the student before any fit* is already at 20 to 35% of the base stack's units (1,273 / 1,795 / 2,078
+        against 3,628 / 8,810 / 6,249): the new head starts at a constant ask, and the capped fold's restart of
+        41 columns changes the gates (held-out gate loss 0.17 against the base stack's 0.0046; the gates alone
+        cost 15 to 32%). The fits repair the gates and the orderer; what stays short after fitting is the
+        replenish quantity, as the swap said;
+      - *the orderers scored on the teacher's labels:* the base orderer 3.55, the students 0.80, 0.72, 0.69. The
+        teacher routes differently from the base orderer and the fits learn it; the rise inside a fit is
+        overfitting after the first epoch;
+      - **the replenish head fits well where it was trained and badly where the student goes:** on held-out
+        training worlds (two light `sparse_wide` worlds) its loss is 0.0022 against a constant's 0.0095; on the
+        student's own states on loaded V worlds it is 8 to 15% under a constant. So "the inputs do not carry
+        the teacher's ask" is not established: the two measurements differ in family, in split and in who
+        drives, all at once.
+    - **Ruling, amending the offline measurement:** every statistic of M1, M2 and the head as run is reported
+      **by family (`ws_loaded` / `sparse_wide`) × driver (the base stack, the teacher, each round's student)**
+      on the held-out training records, and on the student-driven V states of the swap (evaluation only, never
+      training). It answers which of three things makes the head flat on the student's states: the loaded
+      family (then inputs or loss), the driver (then the states the student reaches are missing from the
+      records, and DAgger needs more of them or more rounds), or the split (then it does not generalise across
+      worlds). The loss form is changed only if the head is also flat on loaded worlds under the base stack's
+      and the teacher's own driving.
+    - **For the next DAgger pre-registration:** the first fit's start must not disturb the gates (the base
+      stack's gate loss on the round-0 records is checked before the fit; a start above twice it is refused).
+
