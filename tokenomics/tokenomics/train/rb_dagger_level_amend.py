@@ -24,8 +24,11 @@ the student's states (`label_decision`, `acted_by` = `student` on the gate's pla
 
 **Phase 2 resumes on the kept round-0 records and models** with the chosen pair (ruling 54's plan C, `rb_dagger.BETAS`
 rounds 1 and 2): round 1's rollouts with the chosen decode; at s1's fit the copies are chosen again on round 0 plus
-round 1's records (`rb_student_v2.choose_copies` on the base normaliser) and the new columns are added to the warm
-model at zero weight (its function unchanged; the copies it has kept); s2 warm from s1. Then the students' read on V
+round 1's records (`rb_student_v2.choose_copies` on the base normaliser, the scale trigger) and, for the producer, a
+column beyond the clip on more than 0.10 of round 1's student-acted records (the second trigger, ruling 68; centre and
+robust scale from all the fit's records); the new columns are added to the warm model at zero weight (its function
+unchanged; the copies it has kept); s2 warm from s1. The accumulator advances only on student-acted decisions in the
+beta-mixed rollouts; a fire the domain gates off (an expansion already running) still uses its unit. Then the students' read on V
 at 12 (`rb_dagger.round_reading` / `final_reading`) against the base stack, R and the labeller (EXP-0169's phase-0
 rows). The third round is sized apart (ruling 66). If the size's guard passes stage 3's room, the V read is cut to the
 first and the last student (s1 not read; the round-3 closure then undetermined).
@@ -67,7 +70,9 @@ PRICE = {"gate_labelled": 31.0, "v12_labelled": L.PRICE["student_v12"] + L.PRICE
          "v12_plain": L.PRICE["student_v12"], "rollout_t": L.PRICE["rollout_t"]}
 V_LABELS = False  # the V read's plays without the labeller's solve (their intent recorded; labels on every gate play
 # and every rollout): the read with labels does not fit stage 3 once the ledger worker is booked (the superviser's)
-COPY_LOADS = 2  # round0_blocks' two passes over the record files at s1's copy choice
+COPY_LOADS = 3  # round0_blocks' two passes over the record files at s1's copy choice, and the clip trigger's pass
+CLIP_LINE = 0.10  # ruling 68's second trigger: a column beyond the clip on more than this share of round 1's
+# student-acted producer records gets a copy (centre and robust scale from all the fit's records)
 STAGE3_VCPU_H = 51.549  # stage 3's share (billed 42.869 and room 8.68 when ruling 68 was given); room = this - billed
 STOP_FACTOR = L.STOP_FACTOR
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_dagger_level_amend_v1.json"
@@ -287,12 +292,44 @@ def record_and_save(args: tuple[dict, str, str]) -> dict[str, Any]:
 # --- the copies chosen again at s1 ---
 
 
-def rechoose_copies(model: str, files: Sequence[tuple[str, Path, str]], dest: Path) -> dict[str, Any]:
-    """The warm model with the copies chosen again on `files` (round 0's and round 1's training records): the base
-    normaliser's `choose_copies` per block; columns not yet copied appended at zero weight (the model's function
-    unchanged), the copies it has kept. Saves the widened model at `dest`."""
+def clip_shares(norm: Any, files: Sequence[tuple[str, Path, str]], jobs: Mapping[str, Mapping[str, Any]]
+                ) -> tuple[dict[str, np.ndarray], int]:
+    """Per block and column the share of round 1's student-acted producer records beyond the normaliser's clip
+    (`rb_student.ClipCount`'s test), streamed file by file; and their number. A record is student-acted when the
+    mixture's draw is at or above its round's beta (`rb_dagger.mix_draw`: deterministic per job, agent and cycle; a
+    producer record carries its producer and cycle)."""
     import torch
 
+    hit: dict[str, np.ndarray] = {}
+    rows: dict[str, int] = {}
+    n = 0
+    for _w, p, _d in files:
+        job = jobs.get(Path(p).name)
+        if job is None:
+            continue
+        for f, y in dg.load_records(p)["producer"]:
+            if dg.mix_draw(job, f"prod_{y['pid']}", int(y["cycle"])) < float(job["beta"]):
+                continue
+            n += 1
+            for k in norm.blocks:
+                x = f.get(k)
+                if not isinstance(x, np.ndarray) or x.ndim != 2 or not x.shape[0]:
+                    continue
+                z = ((torch.from_numpy(norm.transform(k, x)) - getattr(norm, f"c_{k}")) /
+                     getattr(norm, f"s_{k}")).numpy()
+                hit[k] = hit.get(k, 0) + (np.abs(z) > norm.clip).sum(0)
+                rows[k] = rows.get(k, 0) + int(x.shape[0])
+    return {k: hit[k] / max(1, rows[k]) for k in hit}, n
+
+
+def rechoose_copies(model: str, files: Sequence[tuple[str, Path, str]], dest: Path,
+                    round1_jobs: Mapping[str, Mapping[str, Any]] | None = None) -> dict[str, Any]:
+    """The warm model with the copies chosen again on `files` (round 0's and round 1's training records): the base
+    normaliser's `choose_copies` per block (the scale trigger), and for the producer the clip trigger (ruling 68: a
+    column beyond the clip on more than `CLIP_LINE` of round 1's student-acted records, `round1_jobs` keyed by record
+    file name; its centre and robust scale from all of `files`). Orderer records carry no agent or cycle, so the clip
+    trigger reads the producer only. Columns not yet copied are appended at zero weight (the model's function
+    unchanged), the copies it has kept. Saves the widened model at `dest`."""
     from . import rb_dagger_offline2 as o2
     from . import rb_imitation as ri
     from . import rb_student as st
@@ -301,17 +338,34 @@ def rechoose_copies(model: str, files: Sequence[tuple[str, Path, str]], dest: Pa
     pm, om = ri.load_models(str(dg.base_models_path()))
     sp1, so1 = st.from_base(pm, om)
     sp, so = L.load_level(model)
+    shares, n_acted = clip_shares(sp1.norm, files, round1_jobs or {})
+    clip_cols = {k: [int(c) for c in np.flatnonzero(v > CLIP_LINE)] for k, v in shares.items()}
+    clip_cols = {k: v for k, v in clip_cols.items() if v}
     tagged = [(w, p, "teacher") for w, p, _d in files]  # round0_blocks reads every file it is given this way
     pb, ob = o2.round0_blocks(tagged, list(sp1.norm.blocks), list(so1.norm.blocks))
+    clip_stats: dict[str, dict[str, list[float]]] = {}
+    for k, cols in clip_cols.items():
+        c, sc = st.robust_scale(sp1.norm.transform(k, pb[k].astype(np.float64))[:, cols])
+        clip_stats[k] = {"centre": [float(x) for x in c], "scale": [float(x) for x in sc]}
     pc, pstats = o2.copies_by_block(sp1.norm, pb)
     oc, ostats = o2.copies_by_block(so1.norm, ob)
-    rec: dict[str, Any] = {}
+    for k, cols in clip_cols.items():  # the clip trigger's columns beside the scale trigger's
+        have = pc.get(k, [])
+        new = [c for c in cols if c not in have]
+        if new:
+            pc[k] = list(have) + new
+            pstats[k] = {"centre": list(pstats.get(k, {}).get("centre", [])) +
+                         [clip_stats[k]["centre"][cols.index(c)] for c in new],
+                         "scale": list(pstats.get(k, {}).get("scale", [])) +
+                         [clip_stats[k]["scale"][cols.index(c)] for c in new]}
+    rec: dict[str, Any] = {"clip_trigger": {"line": CLIP_LINE, "student_acted_records": n_acted,
+                                            "columns": clip_cols,
+                                            "shares": {k: [round(float(x), 4) for x in v] for k, v in shares.items()}}}
 
     def widen(net: Any, chosen: Mapping[str, list[int]], stats: Mapping[str, Any], kind: str) -> tuple[dict, dict]:
         add = {k: [c for c in cols if c not in (net.copies.get(k) or [])] for k, cols in chosen.items()}
         add = {k: v for k, v in add.items() if v}
-        st_ = {k: {n: [stats[k][n][stats_idx] for stats_idx in [chosen[k].index(c) for c in add[k]]]
-                   for n in ("centre", "scale")} for k in add}
+        st_ = {k: {n: [stats[k][n][chosen[k].index(c)] for c in add[k]] for n in ("centre", "scale")} for k in add}
         state = v2._state_with_copies(net, add, st_)
         union = {k: list(net.copies.get(k) or []) + add.get(k, []) for k in set(net.copies) | set(add)}
         rec[kind] = {"kept": {k: list(v) for k, v in net.copies.items()}, "added": add, "chosen": dict(chosen)}
@@ -327,7 +381,6 @@ def rechoose_copies(model: str, files: Sequence[tuple[str, Path, str]], dest: Pa
     nso.load_state_dict(os_)
     rec["models_sha256"] = L.save_level(dest, nsp, nso)
     del pb, ob
-    _ = torch
     return rec
 
 
@@ -522,7 +575,9 @@ def run(out: Path, records_dir: Path, workers: int, sizes: Mapping[str, Any], dr
             if r == 1:
                 wid = out / "models" / "s0_widened.pt"
                 train_files = [x for x in files if x[0] not in dg.heldout_worlds([{"world": w} for w, _p, _d in files])]
-                doc["copies_s1"] = rechoose_copies(m, train_files, wid)
+                r1_jobs = {L._rec_path(out, j).name: j for j in L.train_jobs(1, dg.BETAS[1], models0[form], combo, n,
+                                                                            horizon)}
+                doc["copies_s1"] = rechoose_copies(m, train_files, wid, r1_jobs)
                 (out / "fits").mkdir(parents=True, exist_ok=True)
                 (out / "fits" / "copies_s1.json").write_text(json.dumps(doc["copies_s1"], indent=1, sort_keys=True,
                                                                         default=str) + "\n")
@@ -602,7 +657,7 @@ def document() -> dict[str, Any]:
             "method": __doc__, "decodes": list(DECODES), "acc_bits": {k: list(v) for k, v in ACC_BITS.items()},
             "acc_start": ACC_START, "tie": TIE, "gate_line": L.GATE_LINE, "gate_extra": L.GATE_EXTRA,
             "dataset": DATASET, "kept": {f: _sha(REPO / KEPT / f) for f in KEPT_FILES},
-            "price": PRICE, "v_labels": V_LABELS, "copy_loads": COPY_LOADS, "stage3_vcpu_h": STAGE3_VCPU_H, "stop_factor": STOP_FACTOR,
+            "price": PRICE, "v_labels": V_LABELS, "copy_loads": COPY_LOADS, "clip_line": CLIP_LINE, "stage3_vcpu_h": STAGE3_VCPU_H, "stop_factor": STOP_FACTOR,
             "betas": {str(k): v for k, v in dg.BETAS.items()},
             "module_sha256": {"rb_dagger_level": _sha(Path(L.__file__)), "rb_dagger": _sha(Path(dg.__file__)),
                               "driver_schema": _sha(dt.SCHEMA_PATH)},

@@ -24,8 +24,8 @@ HORIZON = 6
 
 def _model(form: str = "A") -> Path:
     p = MODELS / f"s0{form}.pt"
-    if not p.exists() or p.stat().st_size < 10_000:
-        pytest.skip("EXP-0169's kept models are not pulled (git lfs)")
+    if not p.exists() or p.stat().st_size < 10_000:  # a missing input fails: a skip must not count as green
+        pytest.fail(f"EXP-0169's kept model {p} is not present (git lfs content)")
     return p
 
 
@@ -132,30 +132,46 @@ def test_the_labelled_play_writes_labels_and_intent(tmp_path: Path) -> None:
     assert row["units"] >= 0 and "edge" in row and row["decode"] == "acc:exp"
 
 
-def test_the_copies_chosen_again_keep_the_function(tmp_path: Path) -> None:
-    """New copies at zero weight: the widened model's gates and level equal the warm model's on records."""
+def test_the_copies_chosen_again_keep_the_function(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A round-1 record file played here (horizon 6, beta 0.5, the `t50` decode); the scale trigger's ratio and the clip
+    line forced to 0 so columns are added in both nets; the widened model's gates and level (producer) and logits
+    (orderer) equal the warm model's on the records at 1e-5; the copies it had are kept in order; the clip trigger read
+    only student-acted records."""
     import torch
 
+    from tokenomics.eval import rb_teacher_read as tr
     from tokenomics.train import rb_dagger as dg
+    from tokenomics.train import rb_student_v2 as v2
 
     model = str(_model())
-    rec_dir = Path("/srv/research/dagger-records/EXP-0169/run/read/records/r0")
-    files = [x for x in A.record_files(rec_dir) if x[1].exists()][:2] if rec_dir.exists() else []
-    if not files:
-        pytest.skip("round 0's records are not on this machine")
-    files = [(w, p, "r1") for w, p, _d in files]
+    job = L.train_jobs(1, dg.BETAS[1], model, tr.combination(), 1, HORIZON)[0]
+    A.record_and_save((job, str(tmp_path), "t50"))
+    path = L._rec_path(tmp_path, job)
+    orig = v2.choose_copies
+    monkeypatch.setattr(v2, "choose_copies", lambda norm, feats, ratio=0.0: orig(norm, feats, 0.0))
+    monkeypatch.setattr(A, "CLIP_LINE", -1.0)
     dest = tmp_path / "w.pt"
-    rec = A.rechoose_copies(model, files, dest)
-    assert rec["models_sha256"]
-    sp0, _ = L.load_level(model)
-    sp1, _ = L.load_level(str(dest))
-    fs = [f for f, _ in dg.load_records(files[0][1])["producer"][:64]]
+    rec = A.rechoose_copies(model, [(job["world"], path, "r1")], dest, {path.name: job})
+    assert rec["producer"]["added"] and rec["orderer"]["added"], rec  # columns added in both nets
+    assert 0 < rec["clip_trigger"]["student_acted_records"]
+    recs = dg.load_records(path)
+    acted = sum(dg.mix_draw(job, f"prod_{y['pid']}", int(y["cycle"])) >= job["beta"] for _f, y in recs["producer"])
+    assert rec["clip_trigger"]["student_acted_records"] == acted < len(recs["producer"])
+    sp0, so0 = L.load_level(model)
+    sp1, so1 = L.load_level(str(dest))
+    fs = [f for f, _ in recs["producer"]]
     with torch.no_grad():
         g0, r0, _p, _m = L.heads_batch(sp0, fs)
         g1, r1, _p, _m = L.heads_batch(sp1, fs)
+        od = 0.0
+        for f, _ in recs["orderer"]:
+            for a, b in zip(so0(v2.with_copies(f, so0.copies)), so1(v2.with_copies(f, so1.copies))):
+                od = max(od, float((a - b).abs().max()) if a.numel() else 0.0)
     assert float((g0 - g1).abs().max()) <= 1e-5 and float((r0 - r1).abs().max()) <= 1e-5
-    for k, cols in sp0.copies.items():
-        assert list(sp1.copies[k][: len(cols)]) == list(cols)  # the copies it had, kept in order
+    assert recs["orderer"] and od <= 1e-5
+    for net0, net1 in ((sp0, sp1), (so0, so1)):
+        for k, cols in net0.copies.items():
+            assert list(net1.copies[k][: len(cols)]) == list(cols)  # the copies it had, kept in order
 
 
 def _rows(units: list[float]) -> dict[str, dict]:
