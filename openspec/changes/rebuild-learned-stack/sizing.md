@@ -119,6 +119,9 @@
   **1.140**). EXP-0166's guard = min(1.5 × its estimate 4.04 = 6.06, 9 − 1.140) = **6.06**, the watchdog 5.86.
   **EXP-0166 ran** (ccx23 179564985 at 7aade860, estimate 4.038, stop 5,234 s): run rc 0 in 1,631 s, recompute MATCH,
   reading valid, tripwire empty, labeller `stage_b`; worker life **2.046** → stage 4 (billed **3.186** of the 9).
+  **The 42 step** (rebuild ruling 63; the stage-B teacher's nine 42 plays, from what is left of the 9: 5.81): its ledger
+  worker at 8ba08906 (the step's code and `fund_idle.sql`, 78 files; ccx23 179575001): **0.996** → stage 4 (billed
+  **4.182**); the step's guard = min(1.5 × its estimate 3.511 = 5.27, 5.81 − 0.996) = **4.81**, the watchdog 4.61.
 - **Ruling 38's accept-head check** → **stage 1**: its main part's stop fits 40 − billed (ruling 38; the director confirmed
   40, 2026-12-07), the 42 mode 39.5 − billed at its start; if `size42` misses its room by a little, the superviser may
   raise stage 1's share by up to 3 from stage 3 (the director, 2026-12-07): the worker waits up to 30 minutes for the
