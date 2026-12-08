@@ -2069,4 +2069,8 @@ after the pilot).
   normaliser's clip on up to 95% of decisions) and delivers 0.11–0.69 of R; on the one it expands, 1.045. The
   pre-stated label reads `transfers` because the 3 SE floor over 4 calm worlds is too wide to call it (−1.6 SE). The
   12-only training leaves the 42-producer states unlabelled, the same shift the rounds closed at 12.
+- **The probe at 42 (EXP-0171, ruling 71).** Firing the expansion bit from the producer's own cuts lifts the 42-producer
+  world-episodes from 0.11–0.69 to 0.63–0.94 of R; showing the three raw producer counts at the fitted size does not turn
+  the expansion on. With the asks passing, the final tier's level head asks a third to two-thirds of the labeller's
+  level: at 42 the collapse is the expansion head and, beneath it, the final tier's level.
 

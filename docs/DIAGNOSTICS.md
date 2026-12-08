@@ -3179,6 +3179,12 @@ economy's size by construction: producer `input[28]` = `suppliers` (producers de
 = `declarers` (producers declaring the product), orderer `global[8]` = `eligible_producer_count`. Each has a size-free
 share (count / number of producers) appended beside it (`rb_student.SHARE_COLS`, `ORDERER_SHARE`), but the raw count
 stays an input.
+**Separated at 42 (EXP-0171):** forcing the expansion from the producer's own cuts (`reactive`) lifts the failing
+world-episodes to 0.63–0.94 of R with the cuts gone; rescaling the three raw counts (`neutral`) leaves the expansion off.
+Beneath the expansion, the final tier's level L̂ is a third to two-thirds of the labeller's at 42 (the intermediate
+tier's at or above it on most worlds). **Check order for a size transfer:** (1) limits and expansions; (2) a bit-swap
+or reactive play to remove the cut; (3) with the asks passing, the level by tier against the teacher's on the same
+selection.
 
 **Outcome branches.**
 - **The student before any fit already far under the reference:** check what the fit starts from first (a head's

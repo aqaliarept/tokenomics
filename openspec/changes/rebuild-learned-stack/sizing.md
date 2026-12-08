@@ -143,6 +143,8 @@
   allowance 1.6 from stage 3): its ledger worker (88 files at 1a507327; ccx23 179622675; one test needed an input outside
   git and was made self-contained, then played on the VM): **0.921** → stage 3 (billed **48.790**, room 2.76); size
   estimate 1.063, guard 1.595 inside 1.6; launched with GUARD 1.6.
+  **EXP-0171 ran** (ccx23 179624986 at 0b0bbfa8): 10 min, rc 0, valid, recompute MATCH; worker life **0.902** → stage 3
+  (billed **49.692**, room 1.86).
 - **The reserve (10.127; rulings 54, 56):** 2.7 held for DAgger's round 3 (EXP-0164) if its rule fires. **EXP-0165** (ruling
   56, the fund signal read; ccx23 179485052 at ae4a6068, allowance 7.4, estimate 4.42, GUARD 7, the 42 part cut by the
   pinned order): run rc 0 in 1,497 s, recompute MATCH; worker life **1.917** → the reserve (billed **1.917**). **EXP-0167** (ruling 58 as amended, the use-factor read; ccx23 179530777 at f0c91cb4, allowance 6, estimate 3.93,
