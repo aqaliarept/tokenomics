@@ -2296,3 +2296,56 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       DAgger; `expansion` without `inputs` → the expansion head is taught at 42; neither → the level and
       orderer heads are read at 42. The probe's allowance is 1.6 (the superviser's cut stands: `reactive` on
       nine, `own` on calm-004).
+
+72. **EXP-0171 read: at 42 neither the expansion bit nor the three counts is enough; the students have never
+    been fitted on a 42-producer state; DAgger takes 42-producer training worlds, with sparse labels**
+    (2026-12-08).
+    - **Read by the director from the rows** (`/srv/research/event-data/EXP-0171-rb-expansion42/run/`: exit 0,
+      recompute MATCH, `own` on calm-004 equal to EXP-0170's row, no death; 0.902 vCPU-h and a ledger worker
+      of 0.921, stage 3 billed 49.692, room 1.86):
+      - **`reactive`** (the expansion bit set by "asks cut last cycle"): 0.63 to 0.94 of R on eight
+        world-episodes and 1.04 on calm-005, pooled 0.81 (`own` pooled 0.71 calm, 0.15 shocked, 0.35 panel):
+        `more_than_expansion`. With it the limit is no longer the bound (85 to 198 expansions, asks cut on
+        0.02 to 0.12 of producer-cycles), and units stay at 0.63 to 0.81 of R on `ws_wide` and the panel;
+      - **`neutral`** (the three raw counts at the fitted size): 0.11 to 0.75 on eight, 1.04 on calm-005,
+        pooled 0.53: `not_inputs`. The expansion head still does not fire (0 to 22 expansions on eight);
+      - **the final tier's level** on unbound decisions is a third to two thirds of the labeller's on every
+        world-episode (9.5 to 10.8 against 31 on the panel; 3.0 to 5.0 against 6.7 to 16.4 on `ws_wide`); the
+        intermediate tier's is at or above the labeller's except on `ws_wide` shocked. The orderer is not
+        separated.
+    - **Cause.** At 42 two heads fail, and they fail for one reason: nothing was fitted on a 42-producer
+      state. In the 12-producer training worlds the number of producers a product has, a producer's share of
+      demand, of the fund and of receipts barely vary, so the fit could not learn how the level or the need to
+      expand depends on them. Presenting three counts at the old size does not supply what was never learnt.
+      Ruling 25 staged it so: training at 12 with 42 as a transfer read, and training at 42 if the transfer
+      fails. It has failed.
+    - **Rulings:**
+      - **the next step is DAgger rounds on 42-producer training worlds** (the labeller, the level head, the
+        decode and the students as EXP-0169's; warm from `s2`; the 12-producer records stay in every fit):
+        - **worlds:** a 42-producer training set from the training seeds, `ws_loaded` and `ws_wide`, calm and
+          shocked in V's proportion, **16 world-episodes for the rounds and 4 held out for the gate**; none of
+          V, the gate sets or the sealed worlds;
+        - **labels are sparse:** the labeller's solve costs about 6 CPU-s a cycle at 42, so a rollout is
+          labelled on **every fourth cycle** (every producer and orderer decision of that cycle, from one
+          solve), the cycles fixed by the episode's key; the student's rollouts themselves are cheap;
+        - **round A, β 0, two drivers on each world-episode:** `s2` as it is (the cramped states, where the
+          expansion label is plain) and `s2` with the reactive bit (states near where a repaired student will
+          be, for the level and the orderer). The reactive bit is a driver of states only; it enters no
+          student;
+        - **the third-size student** is fitted on rounds 0 to 2 at 12 plus round A; the copies' two triggers
+          are run again with the 42 records (the clip trigger takes the three counts);
+        - **the gate (convergence):** its units summed over the 4 held-out 42-producer world-episodes exceed
+          `s2`'s there, else stop and to the director; then **round B** (driven by it, β 0, sparse labels) and
+          the next fit;
+        - **the reading, with a per-world-episode line as ruling 71 requires:** on V at 42 (EXP-0170's nine
+          world-episodes) **`holds_at_42`** when no candidate play dies and the last student is at 0.95 of R
+          or more on at least seven of the nine; paired differences against R, the labeller and the base
+          stack, and the guards, reported. **And at 12, no regression:** on V at 12 the last student is not
+          behind `s2` by the 3 SE floor in either cell;
+      - **budget, the tranche re-planned:** the scale target comes before the accept head, so stage 4's 7.30
+        moves into stage 3 (room 9.16); the reserve (3.61) is untouched. Allowance for this step 9.0, sized
+        from EXP-0166's and EXP-0170's measured seconds at 42 and EXP-0169's fits; if the guard passes it, the
+        cut is the label spacing (every sixth cycle) before the number of worlds;
+      - **not taken:** inputs made free of the economy's size as the only fix (the fit cannot learn a
+        dependence on quantities that do not vary in its data; the copies cover the clipped counts), and a
+        separate read of the orderer at 42 (the rounds label it too).
