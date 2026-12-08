@@ -1,9 +1,9 @@
 """The use-factor read (rebuild ruling 58; EXP-0167): the user's refinement of the receipts signal, both readings
-(`domain/budget_used.py`: `asked` A, `need` B), against plain `spend_receipts` on the training worlds, before V is
+(`domain/budget_used.py`: `asked` A, `need` B, `burnt` C), against plain `spend_receipts` on the training worlds, before V is
 played under the final rule. On EXP-0165's frame (`rb_fund_signal_read.jobs`: T at 12, 83 world-episodes; R's four
 members, the present teacher, the stage-B teacher; `headroom`; the same seeds and draw keys).
 
-- **Plays:** every world-episode and stack under A and under B (the world says `spend_receipts`; the env's system
+- **Plays:** every world-episode and stack under A, B and C (the world says `spend_receipts`; the env's system
   builders are swapped for the job to `budget_used.build_used_system`; every row records the class and signal its
   system ran under, read at reset). **References:** EXP-0165's `spend_receipts` and `spend_cutoff` rows, by hash.
   **Neutrality:** a pinned sample (the first world-episode of each family x regime cell and of T-hard, every stack)
@@ -15,7 +15,9 @@ members, the present teacher, the stage-B teacher; `headroom`; the same seeds an
   the worst fill as variant / receipts ratios.
 - **Fund tables** (EXP-0165's, per stack and signal), led by the share of the fund never spent, total and by tier;
   for the named risk: restoration asks granted nothing, the restoration accept delay, the raw tier's working capacity
-  at the end (the receipts column of the two new fields from the neutrality sample only: EXP-0165's rows lack them).
+  at the end; **for every signal** the burnt share of the budget per producer and cycle (by tier) and the input units
+  funded and not accepted (C's named risk); the receipts column of the new fields comes from the neutrality sample
+  only, the cut-off column has none (EXP-0165's rows lack them).
 - **Reported:** the stage-B teacher against the present teacher on T-hard under each signal; the use factor at the
   end by tier.
 """
@@ -43,14 +45,14 @@ REPO = fsr.REPO
 HORIZON = fsr.HORIZON
 RECEIPTS = "spend_receipts"
 CUTOFF = "spend_cutoff"
-VARIANTS = ("asked", "need")  # budget_used.USED_SIGNALS (kept literal: the pre-registration names them)
+VARIANTS = ("asked", "need", "burnt")  # budget_used.USED_SIGNALS (kept literal: the pre-registration names them)
 SIGNALS = (*VARIANTS, RECEIPTS)
 FLOOR_SE = 3.0
 EXP0165_ROWS = ("experiments/EXP-0165-rb-fund-signal/artifacts/read/rows.jsonl",
                 "c8508a5caa2d97bb0b7d83ac0146a063d25b0b391004a807d7fa6c6d29c856b1")
 PREREG = Path(__file__).resolve().parents[1] / "train" / "registry" / "rb_prereg_used_signal_v1.json"
-PREREG_SHA256 = "142319b92add9b124d32c801f937a800c1ae9af3437d0854b9d5733f037b1427"  # frozen for rebuild ruling 58 (the use-factor read, EXP-0167)
-ALLOWANCE = 3.5  # ruling 58: the reserve
+PREREG_SHA256 = "162296961949b82911ba311fd739fe81484364555971a02ad89a50430539f3cf"  # frozen for rebuild ruling 58 as amended (the use-factor read with A, B, C; EXP-0167)
+ALLOWANCE = 5.9  # ruling 58 as amended: 5 from the reserve; raised to 5.9 by ruling 36's rule (a size within 20%)
 SETUP_S = 145
 STOP_FACTOR = 1.5
 TYPES = {"ccx23": 4, "ccx33": 8}
@@ -101,19 +103,40 @@ def class_of(job: Mapping[str, Any]) -> str:
 
 
 class UseProbe(fsr.FundProbe):
-    """EXP-0165's fund probe plus, per cycle, the restoration asks and those granted nothing."""
+    """EXP-0165's fund probe plus, per cycle, the restoration asks and those granted nothing; the tokens each producer's
+    own orders burn between one fund step and the next (C's accounting, `budget_used.burnt_by_buyer`), paired with that
+    cycle's budget; and the funded input orders, for the units funded and never accepted."""
 
     def __init__(self) -> None:
         super().__init__()
         self.restoration = {"asks": 0, "unfunded": 0}
+        self.burnt: list[dict[str, Any]] = []  # per cycle and producer: tier, budget, burnt
+        self._held: list = []
+        self._budget: dict[Any, int] = {}
+        self._funded_inputs: dict[Any, Any] = {}
+        self._roles: dict[Any, str] = {}
+
+    def _close(self) -> None:
+        from ..domain.budget_used import burnt_by_buyer
+
+        if not self._budget:
+            return
+        got = burnt_by_buyer(self._held)
+        for pid, b in self._budget.items():
+            self.burnt.append({"role": self._roles.get(pid), "budget": int(b), "burnt": int(got.get(pid, 0))})
+        self._budget, self._held = {}, []
 
     def attach_system(self, sysm: Any) -> None:
+        from ..domain.budget_used import own_orders
         from ..domain.requests import InvestmentType
+        from .fund_trace import producer_roles
 
         super().attach_system(sysm)
+        self._roles = producer_roles(sysm)
         inner = sysm.start_ordering
 
         def start_ordering() -> Any:
+            self._close()  # the previous cycle's burn, now that its production has run
             out = inner()
             for oid, tok in (sysm.last_budget_grants or {}).items():
                 od = sysm.orders.get(oid)
@@ -121,9 +144,25 @@ class UseProbe(fsr.FundProbe):
                 if req is not None and req.type == InvestmentType.RESTORATION:
                     self.restoration["asks"] += 1
                     self.restoration["unfunded"] += tok == 0
+                if od is not None and tok > 0 and od.kind() == "replenishment":
+                    self._funded_inputs.setdefault(oid, od)
+            self._budget = dict(sysm.producer_budgets())
+            self._held = own_orders(sysm.orders)
             return out
 
         sysm.start_ordering = start_ordering
+
+    def burn_cells(self) -> dict[str, Any]:
+        """The burnt share of the budget (total, by tier) and the input units funded and never accepted (orders still
+        open at the episode's end count as not accepted)."""
+        self._close()
+        tb = sum(r["budget"] for r in self.burnt)
+        return {"budget": tb, "burnt": sum(r["burnt"] for r in self.burnt),
+                "by_tier": {t: {"budget": sum(r["budget"] for r in self.burnt if r["role"] == t),
+                                "burnt": sum(r["burnt"] for r in self.burnt if r["role"] == t)} for t in TIERS},
+                "inputs_funded_units": sum(int(o.quantity) for o in self._funded_inputs.values()),
+                "inputs_funded_not_accepted": sum(int(o.quantity) - int(o.accepted_qty)
+                                                  for o in self._funded_inputs.values())}
 
 
 def tiers_at_end(sysm: Any) -> dict[str, Any]:
@@ -194,6 +233,7 @@ def play(job: dict) -> dict[str, Any]:
                   "mechanism": RECEIPTS, "stack": job["stack"], "t_hard": job["world"] in fsr.t_hard(),
                   "full_share": (full / placed) if placed else None, "worst_fill": min(fills) if fills else None,
                   "fund": probe.cells(int(job["horizon"])), "restoration": dict(probe.restoration),
+                  "burn": probe.burn_cells(),
                   "tiers": tiers_at_end(env.system)}
 
 
@@ -238,6 +278,14 @@ def fund_table(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
             if isinstance(v, (int, float)):
                 delays[k] = delays.get(k, 0) + int(v)
     risk["restoration_accept_delay"] = delays
+    burn = [r["burn"] for r in rows if "burn" in r]
+    if burn:
+        tb = sum(b["budget"] for b in burn) or 1
+        risk["burnt_share"] = {"total": sum(b["burnt"] for b in burn) / tb,
+                               **{t: (sum(b["by_tier"][t]["burnt"] for b in burn)
+                                      / (sum(b["by_tier"][t]["budget"] for b in burn) or 1)) for t in TIERS}}
+        risk["inputs_funded_units"] = sum(b["inputs_funded_units"] for b in burn)
+        risk["inputs_funded_not_accepted"] = sum(b["inputs_funded_not_accepted"] for b in burn)
     raw = [r["tiers"]["raw"] for r in rows if "tiers" in r]
     if raw:
         risk["raw_cap_end_over_max"] = sum(x["cap_end"] for x in raw) / max(1, sum(x["cap_max_end"] for x in raw))
@@ -359,20 +407,38 @@ def prices(root: Path = REPO) -> dict[str, float]:
     return {k: round(STOP_FACTOR * max(v), 3) for k, v in sorted(acc.items())}
 
 
+def job_prices(root: Path = REPO) -> dict[str, float]:
+    """PRICING (a named deviation from DIAGNOSTICS 61): each job at its own EXP-0165 `spend_receipts` play's recorded
+    wall x 1.5 (the same world-episode and stack; only the signal differs), keyed `arm|world|episode`."""
+    out = {}
+    for line in (root / EXP0165_ROWS[0]).read_text().splitlines():
+        r = json.loads(line)
+        if int(r["size"]) == 12 and r["mechanism"] == RECEIPTS and r.get("seconds") is not None:
+            out[f"{r['arm']}|{_key(r)}"] = round(STOP_FACTOR * float(r["seconds"]), 3)
+    return out
+
+
+PRICING = ("each job at its own EXP-0165 spend_receipts play's recorded wall x 1.5 (every job's exact twin was timed on "
+           "the same world-episode and stack; DIAGNOSTICS 61's class max x 1.5 would price 7.37 / guard 11.06 against "
+           "a measured 1.9 vCPU-h of CPU for the same plays)")
+
+
 def size_plan(js: Sequence[Mapping[str, Any]], type_: str = "ccx23", pr: Mapping[str, float] | None = None
               ) -> dict[str, Any]:
-    pr = dict(pr or prices())
-    missing = sorted({class_of(j) for j in js} - set(pr))
+    """`pr` = per-job prices (`job_prices`) by `arm|world|episode`."""
+    pr = dict(pr if pr is not None else job_prices())
+    missing = sorted({f"{j['arm']}|{_key(j)}" for j in js} - set(pr))
     if missing:
-        return {"run": False, "reason": f"no price for {missing}"}
+        return {"run": False, "reason": f"no price for {missing[:3]}"}
     w = TYPES[type_]
-    cpu = sum(pr[class_of(j)] for j in js)
-    longest = max(pr[class_of(j)] for j in js)
+    cost = [pr[f"{j['arm']}|{_key(j)}"] for j in js]
+    cpu = sum(cost)
+    longest = max(cost)
     work = max(cpu / w, longest)
     est = (work + SETUP_S) * w / 3600
     ok = STOP_FACTOR * est <= ALLOWANCE
     return {"run": ok, "reason": None if ok else f"1.5 x estimate {STOP_FACTOR * est:.2f} > allowance {ALLOWANCE}",
-            "type": type_, "workers": w, "prices": pr, "jobs": len(js), "cpu_s": round(cpu),
+            "type": type_, "workers": w, "pricing": PRICING, "jobs": len(js), "cpu_s": round(cpu),
             "estimate_vcpu_h": round(est, 3), "guard_vcpu_h": round(STOP_FACTOR * est, 2),
             "stop_s": int(STOP_FACTOR * work), "allowance": ALLOWANCE}
 
@@ -386,7 +452,7 @@ def code_fingerprints() -> dict[str, str]:
     return {"budget_first": _sha(Path(budget_first.__file__)), "budget_used": _sha(Path(budget_used.__file__)),
             "fund_signal_read": _sha(Path(fsr.__file__)),
             "this": src([neutral_keys, jobs, class_of, UseProbe, tiers_at_end, play, references, against_receipts,
-                         fund_table, reading, prices, size_plan, _pool])}
+                         fund_table, reading, prices, job_prices, size_plan, _pool])}
 
 
 def document(root: Path = REPO) -> dict[str, Any]:
@@ -398,6 +464,13 @@ def document(root: Path = REPO) -> dict[str, Any]:
                         "targets of the asks in t / budget), an untargeted ask weighed as spread_budget weighs it; 0 "
                         "with no ask", "use_factor": "u <- 0.5 u + 0.5 used_t from 1, unchanged where the budget is 0",
                         "share": "0.10 / N + 0.90 r u / sum r u, the equal split while the sum is 0",
+                        "burnt": "used_t = min(1, tokens of the producer's own orders burnt in t / its budget in t); 0 "
+                                 "with nothing burnt",
+                        "burnt_accounting": "a token counts in the cycle it is burnt (its sub-order clears an auction, "
+                                            "Order.sub_accepted), whatever cycle granted it: an order funded in t whose "
+                                            "bid clears in t + 1 counts in t + 1 against t + 1's budget (hence the cap "
+                                            "at 1); measured on the orders held at each fund step, from that step to "
+                                            "the next (burning happens only in production, between them)",
                         "floor": str(RECEIPTS_FLOOR), "average": str(RECEIPTS_ALPHA),
                         "source": "domain/budget_used.py beside domain/budget_first.py; no new constant"},
             "frame": "EXP-0165's (rb_fund_signal_read.jobs at 12)", "worlds_12": [e.id for e in fsr.worlds_12()],
@@ -417,8 +490,19 @@ def document(root: Path = REPO) -> dict[str, Any]:
                            "asks granted nothing, the restoration accept delay, the raw tier's working capacity at the "
                            "end, the use factor at the end by tier",
             "reported": "stage B against the present teacher on T-hard under each signal",
-            "allowance_vcpu_h": ALLOWANCE, "size_rule": "DIAGNOSTICS 61: class max x 1.5 from EXP-0165's rows",
-            "prices": prices(root), "horizon": HORIZON, "x86": True, "code_fingerprints": code_fingerprints()}
+            "prediction_not_a_clause": "C may carry a risk A and B do not (the director, ruling 58 as amended): a "
+                                       "producer whose funded bids are displaced on price burns nothing, is cut, and "
+                                       "bids lower still (DIAGNOSTICS 64's loop in another form). Read in the "
+                                       "starvation counts: input units granted nothing, world-episodes with "
+                                       "intermediates under 5% of the fund, and for C input units funded and not "
+                                       "accepted",
+            "burnt_share": "recorded for every signal played (A, B, C and the receipts neutrality sample) per producer "
+                           "and cycle; EXP-0165's receipts and cut-off rows lack it: the receipts column comes from the "
+                           "30-job neutrality sample, the cut-off column has none",
+            "allowance_vcpu_h": ALLOWANCE, "allowance_note": "ruling 58 as amended: 5 from the reserve; the size (guard "
+            "5.89) is within 20% of it, so the launch allowance is raised to 5.9 inside the reserve (ruling 36's rule)",
+            "size_rule": "runs when 1.5 x the estimate <= the allowance; " + PRICING,
+            "class_prices_diagnostics_61": prices(root), "horizon": HORIZON, "x86": True, "code_fingerprints": code_fingerprints()}
 
 
 def prereg_problems(root: Path = REPO) -> list[str]:

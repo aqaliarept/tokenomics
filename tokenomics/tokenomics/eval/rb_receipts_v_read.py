@@ -59,7 +59,7 @@ DRIVER = "tokenomics.eval.rb_receipts_v_read"
 FORMAT = "rb-receipts-v-read-v1"
 RECEIPTS = "spend_receipts"
 RECORDED = "spend_cutoff"
-FORMS = (RECEIPTS, "asked", "need")  # plain receipts, or one of ruling 58's use-factor forms (domain/budget_used.py)
+FORMS = (RECEIPTS, "asked", "need", "burnt")  # plain receipts, or one of ruling 58's use-factor forms (domain/budget_used.py)
 
 
 def prereg_signal() -> str:
@@ -509,7 +509,9 @@ def document(root: Path = REPO, signal: str | None = None) -> dict[str, Any]:
                       "or with a use factor, picked after EXP-0167; ADR-0076)",
             "signal": signal, "forms": {"spend_receipts": "plain (ADR-0066)", "asked": "receipts x use factor, used = "
                                         "any ask (domain/budget_used.py)", "need": "receipts x use factor, used = "
-                                        "min(1, asks' targets / budget) (domain/budget_used.py)"},
+                                        "min(1, asks' targets / budget) (domain/budget_used.py)",
+                                "burnt": "receipts x use factor, used = min(1, own orders' tokens burnt / budget) "
+                                         "(domain/budget_used.py)"},
             "spend_receipts": {"floor": str(RECEIPTS_FLOOR), "average": str(RECEIPTS_ALPHA),
                                "source": "ADR-0066, domain/budget_first.py; nothing tuned"},
             "stacks": {"members_12": list(tr.read_members(12)), "members_42": list(tr.read_members(42)),

@@ -1,10 +1,17 @@
 {
- "allowance_vcpu_h": 3.5,
+ "allowance_note": "ruling 58 as amended: 5 from the reserve; the size (guard 5.89) is within 20% of it, so the launch allowance is raised to 5.9 inside the reserve (ruling 36's rule)",
+ "allowance_vcpu_h": 5.9,
+ "burnt_share": "recorded for every signal played (A, B, C and the receipts neutrality sample) per producer and cycle; EXP-0165's receipts and cut-off rows lack it: the receipts column comes from the 30-job neutrality sample, the cut-off column has none",
+ "class_prices_diagnostics_61": {
+  "12/member": 11.193,
+  "12/present": 20.549,
+  "12/stage_b": 36.898
+ },
  "code_fingerprints": {
   "budget_first": "ac03b4542d010ad3a226084607e856b460d784c01f4e0a3edf3c4298da724983",
-  "budget_used": "3f1207d27e885d155ff1db8065822618dcca7e3e2f9a85fe243d91bba58afb6e",
+  "budget_used": "7bd450a3c9ab472959522f35a6d6ed61ffb42f3a7a8c0e1cf38da2b780d3f3b6",
   "fund_signal_read": "bd0f455cb4f820cd94d5bb00e3a4e008a1d33f0f12f8c04e5ab77274abf0b258",
-  "this": "c1ce55cdefdb72e30c254a48c8c687eecfc232b07a678a4c6f20a6483601a59a"
+  "this": "2c8cfa18b0d5aa3f4bab0292c4343a362267f900fe6451c9a15c335e3f3100c2"
  },
  "driver": "tokenomics.eval.rb_used_signal_read",
  "format": "rb-prereg-used-signal-v1",
@@ -27,11 +34,7 @@
    "rb-t-ws_loaded-12-shocked-256|1115917122"
   ]
  },
- "prices": {
-  "12/member": 11.193,
-  "12/present": 20.549,
-  "12/stage_b": 36.898
- },
+ "prediction_not_a_clause": "C may carry a risk A and B do not (the director, ruling 58 as amended): a producer whose funded bids are displaced on price burns nothing, is cut, and bids lower still (DIAGNOSTICS 64's loop in another form). Read in the starvation counts: input units granted nothing, world-episodes with intermediates under 5% of the fund, and for C input units funded and not accepted",
  "reading": {
   "R": "the best member per world-episode under each signal",
   "beside": "deaths (named), working capacity at the end, full-order share, worst fill as variant / receipts",
@@ -52,13 +55,15 @@
  "signals": {
   "asked": "used_t = 1 with any ask in t, else 0",
   "average": "1/2",
+  "burnt": "used_t = min(1, tokens of the producer's own orders burnt in t / its budget in t); 0 with nothing burnt",
+  "burnt_accounting": "a token counts in the cycle it is burnt (its sub-order clears an auction, Order.sub_accepted), whatever cycle granted it: an order funded in t whose bid clears in t + 1 counts in t + 1 against t + 1's budget (hence the cap at 1); measured on the orders held at each fund step, from that step to the next (burning happens only in production, between them)",
   "floor": "1/10",
   "need": "used_t = min(1, summed funding targets of the asks in t / budget), an untargeted ask weighed as spread_budget weighs it; 0 with no ask",
   "share": "0.10 / N + 0.90 r u / sum r u, the equal split while the sum is 0",
   "source": "domain/budget_used.py beside domain/budget_first.py; no new constant",
   "use_factor": "u <- 0.5 u + 0.5 used_t from 1, unchanged where the budget is 0"
  },
- "size_rule": "DIAGNOSTICS 61: class max x 1.5 from EXP-0165's rows",
+ "size_rule": "runs when 1.5 x the estimate <= the allowance; each job at its own EXP-0165 spend_receipts play's recorded wall x 1.5 (every job's exact twin was timed on the same world-episode and stack; DIAGNOSTICS 61's class max x 1.5 would price 7.37 / guard 11.06 against a measured 1.9 vCPU-h of CPU for the same plays)",
  "stacks": {
   "members": [
    "ref:makeable_split",

@@ -15,7 +15,7 @@ def test_jobs_both_variants_and_the_neutrality_sample() -> None:
     js = us.jobs(us.HORIZON, None)
     var = [j for j in js if j["signal"] in us.VARIANTS]
     rec = [j for j in js if j["signal"] == us.RECEIPTS]
-    assert len(var) == 2 * 6 * 83 and all(j["mechanism"] == us.RECEIPTS for j in js)
+    assert len(var) == 3 * 6 * 83 and all(j["mechanism"] == us.RECEIPTS for j in js)
     keys = us.neutral_keys([j for j in var if j["signal"] == "asked"])
     assert len(rec) == 6 * len(keys) and {us._key(j) for j in rec} == set(keys)
     fam = {f"{j['family']}/{j['regime']}" for j in var}
@@ -51,5 +51,14 @@ def test_a_tiny_dry_run_reads_valid(tmp_path: Path) -> None:
     assert rd["status"] == "valid" and set(rd["cells"]) == set(us.VARIANTS)
     rows = [json.loads(x) for x in (tmp_path / "rows.jsonl").read_text().splitlines()]
     assert {r["signal_in_force"] for r in rows} == set(us.SIGNALS)
-    assert all("raw" in r["tiers"] and "asks" in r["restoration"] for r in rows)
+    assert all("raw" in r["tiers"] and "asks" in r["restoration"] and r["burn"]["budget"] > 0 for r in rows)
+    assert all(0 <= r["burn"]["burnt"] for r in rows) and "burnt_share" in rd["fund_tables"]["present/burnt"]["risk"]
     assert us.main(["--mode", "recompute", "--out-dir", str(tmp_path)]) == 0
+
+
+def test_the_size_prices_each_job_at_its_own_exp0165_play() -> None:
+    js = us.jobs(us.HORIZON, None)
+    pr = us.job_prices()
+    p = us.size_plan(js, "ccx23", pr)
+    assert p["jobs"] == len(js) == 3 * 6 * 83 + 30 and p["guard_vcpu_h"] <= us.ALLOWANCE and p["run"]
+    assert not us.size_plan(js[:1], "ccx23", {})["run"]
