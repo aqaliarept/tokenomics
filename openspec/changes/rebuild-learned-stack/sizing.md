@@ -89,6 +89,9 @@
   core, the student; 3 files, 18 tests, the 42 neutrality replay included; ccx23 179473223): **0.223** → stage 3 (billed
   **22.673**). The ledger worker at cb506da5 (ruling 53's V read, 1 file; ccx23): **.171** → stage 3 (billed **22.844**). **EXP-0163** (ruling 53, the stage-B teacher's V read; ccx23 179475331 at 58ef93a4, estimate 5.06,
   stop 6,613 s): run rc 0 in 3,440 s, recompute MATCH, labeller `present`; worker life **4.065** → stage 3 (billed **26.909**).
+- **The reserve (10.127; rulings 54, 56):** 2.7 held for DAgger's round 3 (EXP-0164) if its rule fires. **EXP-0165** (ruling
+  56, the fund signal read; ccx23 179485052 at ae4a6068, allowance 7.4, estimate 4.42, GUARD 7, the 42 part cut by the
+  pinned order): run rc 0 in 1,497 s, recompute MATCH; worker life **1.917** → the reserve (billed **1.917**).
 - **Ruling 38's accept-head check** → **stage 1**: its main part's stop fits 40 − billed (ruling 38; the director confirmed
   40, 2026-12-07), the 42 mode 39.5 − billed at its start; if `size42` misses its room by a little, the superviser may
   raise stage 1's share by up to 3 from stage 3 (the director, 2026-12-07): the worker waits up to 30 minutes for the
