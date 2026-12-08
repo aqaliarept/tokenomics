@@ -1687,3 +1687,38 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         at 12 and at 42, on the round-0 records; a copy clipping on more than 5% of held-out rows is named, and
         the 42 transfer read reports it (the superviser's condition).
     - What this does not settle: the loss form and the missing states (ruling 59's offline measurement).
+
+61. **EXP-0167 read; the user picks variant A: the fund's share of new world sets is receipts times the share of
+    cycles in which the producer asked** (2026-12-08).
+    - **Read from the rows by the director** (EXP-0167, 1,524 plays on T at 12, recompute MATCH, the 30 receipts
+      replays equal EXP-0165's; 2.657 vCPU-h, the reserve; R = the best member per world-episode):
+      - **units:** each variant against plain receipts is `level` for R, the present teacher and the stage-B
+        teacher in every cell (ratio of units 0.999 to 1.002; the worst single world −2.6%); no death;
+      - **the share of the fund never spent** (cut-off / plain receipts / A / B / C): R 7.5 / 21.6 / 9.4 / 14.7 /
+        9.4%; the present teacher 5.7 / 25.2 / 10.8 / 16.3 / 11.2%; the stage-B teacher 25.4 / 25.8 / 21.9 /
+        27.5 / 22.1%. On the light worlds 31.6% → 9.4% (A and C), 23.9% (B);
+      - **starvation stays gone under all three:** no world-episode with intermediates under 5% of the fund, no
+        restoration ask granted nothing, input units granted nothing at most 80 over the 83 world-episodes;
+      - **the director's prediction for C did not show on T:** funded input units never accepted are the same
+        under C and under A (0.5 to 8% by stack), the raw tier's working capacity equal;
+      - the stage-B teacher stays ahead of the present teacher on T-hard under every form (+444 to +458 units,
+        16 of 16).
+      Not read: V, 42 producers, and no events were recorded (the run was frozen before the events-first rule).
+    - **The user's decision (2026-12-08, by the ask tool): "Вариант А".** The fund rule of new world sets is
+      ADR-0066's receipts share with r_i replaced by r_i · u_i, where u_i is the exponential average (factor
+      0.5, starting at 1, unchanged in a cycle whose budget is 0) of "the producer's budget was granted to at
+      least one ask in the cycle"; the floor 0.10 / N stays. Not taken: C (the same effect on the idle fund,
+      but it can cut a producer whose funded bids are displaced), B (half the effect), plain receipts.
+    - **Rulings:**
+      - the form is **a value of the world configuration beside `fund_mechanism`** (its own validator; unset
+        left out of digests, fingerprints and the stored world JSON), so a replay, a registry and the ADR read
+        the same rule; ADR-0076 is finished on it, with EXP-0165's and EXP-0167's numbers and the two costs
+        named (the idle fund of the investing stack stays near 22%; V and 42 not yet read); CLAUDE.md's Domain
+        Language and the glossary follow in the same commit;
+      - **EXP-0166 is frozen again under variant A** and launched: ruling 57's read on V with the tripwire as
+        the user was told (R or the present teacher `loses` in a 12-producer cell against its recorded
+        `spend_cutoff` rows, or a death where the cut-off play survived → back to the user before anything
+        else), ruling 53's rule for who labels DAgger, stage B at 42 as its own later step, **events recorded**
+        (the events-first rule);
+      - the variants B and C stay in the code as diagnostic values and are named so.
+    - **The reserve** has 2.21 left after EXP-0165 and EXP-0167; EXP-0166's 2.1 from it stands.
