@@ -105,6 +105,11 @@
   **4.574**).
   Ledger workers for ruling 58's world value and the events-first modules (fcd9f1eb, 6b343944; ccx23): **1.071** and
   **0.874** → the reserve (billed **6.519**).
+- **Stage 4 → 6 (the director, 2026-12-08):** EXP-0166's allowance of 9 comes wholly from stage 4 (15 → 6), none from
+  the reserve (its room went to the ledger workers). Booked inside that 9 and against stage 4: the ledger worker at
+  b768e259 (EXP-0166's freeze, 166 files; ccx23 179548836; `test_rb_receipts_v_read` failed there on two tests still
+  filtering on plain receipts after the freeze under `asked`, fixed and played on the VM): **1.140** → stage 4 (billed
+  **1.140**). EXP-0166's guard = min(1.5 × its estimate 4.04 = 6.06, 9 − 1.140) = **6.06**, the watchdog 5.86.
 - **Ruling 38's accept-head check** → **stage 1**: its main part's stop fits 40 − billed (ruling 38; the director confirmed
   40, 2026-12-07), the 42 mode 39.5 − billed at its start; if `size42` misses its room by a little, the superviser may
   raise stage 1's share by up to 3 from stage 3 (the director, 2026-12-07): the worker waits up to 30 minutes for the

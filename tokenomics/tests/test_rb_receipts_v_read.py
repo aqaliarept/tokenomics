@@ -38,7 +38,7 @@ def sample() -> list[dict]:
 
 def test_jobs_carry_the_signal_and_the_cutoff_sample(sample: list[dict]) -> None:
     js = rv.jobs_for(sample, tr.HORIZON, tr.combination())
-    rec = [j for j in js if j["signal"] == rv.RECEIPTS]
+    rec = [j for j in js if j["signal"] == rv.prereg_signal()]  # the frozen form (asked since ruling 61)
     cut = [j for j in js if j["signal"] == rv.RECORDED]
     for j in rec:
         for f in ("entry", "member"):
@@ -115,9 +115,9 @@ def test_a_panel_world_is_the_mean_of_its_episodes() -> None:
 def test_play_checks_the_signal_and_probes_from_the_first_cycle(sample: list[dict]) -> None:
     s = tr.select(sample, {"V-12": 1}, 1)
     js = rv.jobs_for(s, 3, tr.combination())
-    mem = next(j for j in js if j["kind"] == "member" and j["signal"] == rv.RECEIPTS)
+    mem = next(j for j in js if j["kind"] == "member" and j["signal"] == rv.prereg_signal())
     r = rv.play(mem)
-    assert r["mechanism_in_force"] == rv.RECEIPTS
+    assert r["mechanism_in_force"] == rv.prereg_signal()
     q0 = r["fund"]["quarters"][0]
     assert sum(q0[t] for t in ("raw", "intermediate", "final")) == pytest.approx(1.0, abs=1e-3)  # cycle 1 probed
     bad = dict(mem, signal=rv.RECORDED)  # the world runs receipts, the job claims cutoff
