@@ -3108,6 +3108,16 @@ fitted end to end with M1's deviance tracks the base-driven held-out cell (0.59)
 in closed loop every fitted replenish head stays 6–48% below the base stack on at least one of the swap's three worlds
 (the base stack's own quantities level). Under `gap` the next fit's form goes back to the director with the curves
 (ruling 62); the labels are queryable per series (`label_decision`, sibling dataset `EXP-0164-labels`).
+**Located from the events (rebuild ruling 64).** In the closed loop the student's intermediate tier buys about half the
+raw inputs the base stack buys (calm-020: 4,038 against 8,772 units; from the second quarter about 1,000 a quarter
+against 2,400 to 2,600; `eval/events/analyses/replenish_by_tier.sql` on `EXP-0164-loop`), so the final tier gets 40% of
+its input units against 68%. The teacher's labels are batches: above one `max_replenish` they hold 43 to 63% of the
+label units on held-out T cells and 59 to 90% for the intermediate tier on V, and the head returns 0.25 to 0.55 of them
+in every cell, also in sample on the teacher- and student-driven training cells (0.62 to 0.64 of the constant). **Check
+when a learned quantity head plays short in closed loop:** the asks by tier and quarter from the record against the
+reference's, and the share of label units above one action unit with the head's return on them. A head that sees one
+producer returns the conditional mean of a batch chosen by a plan over all producers; the next step is a play-only
+check of which part of the teacher's behaviour carries its edge (ruling 64), not a fit.
 
 **Outcome branches.**
 - **The student before any fit already far under the reference:** check what the fit starts from first (a head's

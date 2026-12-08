@@ -263,6 +263,26 @@ No arm with a fitted replenish head comes within 3% of the base stack on all thr
 own quantities, does. The present teacher's EXP-0160 units on these world-episodes: 3,907 / 9,487 / 6,672 (base 3,628 /
 8,810 / 6,249).
 
+**Why the closed loop fails (rebuild ruling 64, read by the director from the events and `ask_rows`).**
+- **From the loop's events** (`eval/events/analyses/replenish_by_tier.sql` over `EXP-0164-loop`; replenishment orders
+  resolved within the episode). On calm-020 E's **intermediate tier** asks 4,038 raw-input units against the base
+  stack's 8,772 (the present teacher 7,478 in its own play under variant A, EXP-0166). From the second quarter E asks
+  about 1,000 a quarter (967 / 983 / 1,038) against the base stack's 2,400 to 2,600 (2,622 / 2,425 / 2,111 from the
+  first quarter's 1,614). The **final tier** then gets 40% of its input units delivered (base 68%, teacher 91%): its
+  suppliers have no inputs. Stock per producer 17.9 units against 46.2, consumer fill 0.46 against 0.85 (the director's
+  scratch query `loop_cause_ruling64.py`). No fund cause (asks granted nothing 0.0%) and no difference in investments
+  placed. calm-003 the same shape: the intermediate tier 3,824 against 4,781, the final tier 49% delivered against 66%.
+- **From `ask_rows`**: the level carries to held-out T worlds (E's series means against the labels' correlate 0.89 to
+  0.96 on the loaded held-out cells, slope 0.83 to 1.05) but the timing does not (within a series 0.36 to 0.55); on
+  the teacher- and student-driven training cells E is at 0.62 to 0.64 of the constant in sample, so the batches are not
+  fitted on the training worlds either. **Labels above one `max_replenish` hold 43 to 63% of the label units on the
+  held-out T cells and 59 to 90% for the intermediate tier on V; E returns 0.25 to 0.55 of those units in every cell.**
+- **Cause (ruling 64):** the teacher buys raw inputs in batches several times the old action unit, at cycles its
+  program over all producers picks; a head that sees one producer returns the conditional mean, less than half of each
+  batch. On the loaded V worlds the batches are most of the units, so the intermediate tier's totals fall short and
+  nothing in the student's rule pulls a low stock back up. The loss form, the trunk, the start and the window are each
+  ruled out as sufficient. The next step is two play-only checks (ruling 64), no fit.
+
 **Run.** ccx23 179574046 at d9dcaec0 (frozen at 6784adc2): job 1,089 s, exit 0; worker life **1.493** vCPU-h → stage 3
 (allowance 4.0). Kept outside git: the records at `/srv/research/dagger-records/EXP-0164/off2/`, the datasets at
 `/srv/research/event-data/EXP-0164-labels` and `/srv/research/event-data/EXP-0164-loop` (both verify MATCH there); in
