@@ -25,7 +25,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from . import record, store
+from . import driver_tables, record, store
 
 
 @contextlib.contextmanager
@@ -65,13 +65,16 @@ def job_tables(env: Any, *, dataset: str, job_key: str, arm: str, world: str, wo
                                  producer_turns=bool(env.producer_turns), job_key=job_key, dataset=dataset)
 
 
-def write_job(work: Path, episode_id: int, tables: Mapping[str, list[dict]]) -> dict[str, int]:
-    """The job's tables into its work directory; returns the rows per table."""
+def write_job(work: Path, episode_id: int, tables: Mapping[str, list[dict]],
+              driver: Mapping[str, list[dict]] | None = None) -> dict[str, int]:
+    """The job's tables (and its driver tables, `driver_tables.TABLES`) into its work directory; the rows per table."""
     work.mkdir(parents=True, exist_ok=True)
     writer = store.SegmentWriter(work)
     record.write_episode(writer, episode_id, dict(tables))
+    if driver:
+        driver_tables.write(writer, episode_id, driver)
     writer.close()
-    return {t: len(r) for t, r in tables.items()}
+    return {t: len(r) for t, r in tables.items()} | {t: len(list(r)) for t, r in (driver or {}).items()}
 
 
 class Segments:
@@ -110,6 +113,7 @@ class Segments:
         tables = [t for t in store.parse_schema() if t != "world_config"]
         t0 = time.perf_counter()
         stats = store.convert(seg, self.out / es.DATASET_DIR, self.con, self.n, tables)
+        stats |= driver_tables.convert(seg, self.out / es.DATASET_DIR, self.con, self.n)
         for _eid, work in works:
             for p in work.glob("*"):
                 p.unlink()
@@ -125,4 +129,11 @@ class Segments:
         return entry
 
     def finish(self, source_commit: str) -> dict[str, Any]:
-        return self.es.finish_dataset(self.out, self.con, source_commit, dataset=self.dataset)
+        """`world_config` and the manifest; with driver tables present the manifest lists them too."""
+        man = self.es.finish_dataset(self.out, self.con, source_commit, dataset=self.dataset)
+        if not driver_tables.present(self.out / self.es.DATASET_DIR):
+            return man
+        man = driver_tables.build_manifest(self.con, self.out / self.es.DATASET_DIR, source_commit=source_commit,
+                                           name=self.dataset)
+        (self.out / self.es.MANIFEST_FILE).write_text(store.manifest_text(man))
+        return man
