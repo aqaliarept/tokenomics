@@ -1539,3 +1539,44 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       - **the gate's revision** now carries five things: `headroom` with the uncapped members, the
         working-capacity guard with the 20-cycle projection reported, `accept_slots` under producer turns for
         a candidate's report, and the receipts signal. The director writes it when the tree is quiet.
+
+58. **The user's refinement of the signal: a producer that does not use its budget gets less; two readings of it
+    are read on T beside plain receipts before V is played** (2026-12-08).
+    - **The user's proposal** (chat, right after adopting receipts): look at how much of the fund each producer
+      spent in earlier cycles and give less to the ones that spent none, so producers that buy nothing hold
+      less of it. It aims at ruling 57's named cost (the raw tier holds about a third of the fund under
+      receipts and spends little; 22 to 25% of the fund idle).
+    - **What "spent" can mean** (`domain/budget_first.py:80-93`): `spread_budget` grants a producer's whole
+      budget to its asks, with no cap at the funding target, so a producer with one small ask spends all of
+      it and only a cycle without any ask leaves a budget unspent. Hence two readings, both in the relative
+      form (the share a producer used of its own budget; a producer whose asks get too few tokens uses all of
+      its budget and is not cut, which an absolute "who spent more gets more" would do: DIAGNOSTICS 64's loop
+      again):
+      - **A, by the fact of buying:** used_t = the part of the budget granted to asks in cycle t (1 with any
+        ask, 0 with none);
+      - **B, by need:** used_t = min(1, the summed funding targets of the asks placed in t / the budget), an
+        untargeted ask weighing as `spread_budget` weighs it; 0 with no ask.
+      In both: u_i is the exponential average of used_t with the receipts' own factor 0.5, starting at 1 and
+      left unchanged in a cycle whose budget is 0; the share is ADR-0066's form with r_i u_i in place of r_i
+      (floor 0.10 / N kept; the equal split while the sum is 0). No new constant.
+    - **The user's decision (2026-12-08, by the ask tool): "Проверить оба варианта".** Both are built as
+      diagnostic signals and read on T beside plain receipts; the read on V (EXP-0166) waits; the user chooses
+      the final signal on the rows. `spend_receipts` stays the adopted rule until then (ruling 57).
+    - **The read (EXP-0167, on EXP-0165's frame, frozen before any play):**
+      - T at 12, 83 world-episodes; R's four members, the present teacher, the stage-B teacher; signals A and
+        B played; the `spend_receipts` and `spend_cutoff` rows are EXP-0165's by hash, with a pinned sample of
+        the receipts plays replayed for neutrality;
+      - **reading per stack and cell,** each variant against plain receipts: units paired per world, 3 SE →
+        `gains` / `level` / `loses`; deaths (one added under a variant is named); working capacity at the end,
+        the full-order share and the worst-served consumer's fill as ratios;
+      - **the fund tables** of EXP-0165 for each signal, with the statistic the proposal aims at first: the
+        share of the fund never spent, in total and by tier; and for the named risk: restoration asks granted
+        nothing, the restoration accept delay, and the raw tier's working capacity at the end;
+      - reported: the stage-B teacher against the present teacher on T-hard under each signal;
+      - the two signals live beside the pinned mechanism code (no file a pre-registration with data pins is
+        edited; every pin check passes after); their names go into the glossary in the commit that first uses
+        them;
+      - **cost:** the reserve, allowance 3.5 vCPU-h. EXP-0166's 9 are then 2.1 from the reserve and 6.9 moved
+        from stage 4 (15 → 8.1); the 2.6 held for DAgger's third round is released (EXP-0164's rule did not
+        fire).
+    - **ADR-0076 waits for the user's choice of the signal;** its text is drafted with the signal left open.
