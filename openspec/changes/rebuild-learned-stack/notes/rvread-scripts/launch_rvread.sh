@@ -1,7 +1,7 @@
 #!/bin/bash
 # launch_rvread.sh — RUN_TYPE=ccx23 STAGE3_BASE=<billed base> GUARD=<backstop> bash launch_rvread.sh: the teachers' read on V under fund_use = asked (rebuild rulings 57, 61; EXP-0166), events recorded; the run directory (rows, reading, the event dataset) pulled outside git to /srv/research/event-data/EXP-0166-rb-receipts-v-read/run, the small files copied into the EXP directory after.
 # every LFS object this machine holds, the venv from the shared lock, job.sh detached; a guard deletes the server by ID
-# at GUARD vCPU-h, the watchdog pulls into EXP-0163-rb-stageb-v-read/artifacts (refused when it holds tracked files) and deletes it on job.exit.
+# at GUARD vCPU-h, the watchdog pulls into $TARGET (refused when it holds tracked files) and deletes it on job.exit.
 # scripts/suite/prelaunch.sh must pass first (a clean tree, the ledger complete at HEAD). The token is read inside.
 set -eu
 ROOT=/srv/research/tokenomics

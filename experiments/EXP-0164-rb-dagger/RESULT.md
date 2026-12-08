@@ -147,6 +147,56 @@ producer, 8 orderer) and their recorded clamped old means, the replenish head at
   against 0.0095): in distribution the head learns more than on the student's own V states (part 4).
 - **Caveat:** two held-out worlds, both `sparse_wide` calm; the fits' numbers are over all nine.
 
+## 6. The offline measurement (rebuild ruling 59 as amended; `train/rb_dagger_offline.py`)
+
+**Question.** Is the replenish head flat where the student goes because of the world family, of who drives, or of the
+split between training and V worlds; and would a mean-seeking loss (M1) or a hurdle (M2) fix it?
+
+**What was done.** EXP-0164's rounds 0, 1 and 2 regenerated exactly (its teacher, betas, students and draws; 335
+rollouts with the swap's three s2-driven V states), every rollout recorded as events (dataset `EXP-0164-regen`, 335
+episodes, `/srv/research/event-data/EXP-0164-regen/`, `artifacts/offline/dataset_manifest.json`); the records kept
+outside git (`/srv/research/dagger-records/EXP-0164/`, `artifacts/offline/records_manifest.json`). **Checks, all
+passed before anything was read:** every rollout row equals EXP-0164's, the counts per fit equal the fit records',
+**a refit of s0 reproduces the recorded first epoch to the last digit** (training 0.08284 / 0.02588 / 1.22229,
+held-out 0.03001 / 0.01048 / 1.02388), one replay per driver from the dataset is exact. Then, on s2's frozen trunk, the
+head as run, M1 (Poisson deviance on q / `max_replenish`, log link) and M2 (ask-or-not + M1 on the positives, played as
+probability × size), M1 / M2 fitted on s2's training sample; every statistic on the held-out worlds by family × driver
+and on the s2-driven V states (evaluation only). A head **tracks** a cell when its loss is at least 30% below the best
+constant's (`ratio` ≤ 0.70), else it is **flat**; under 1,000 ask decisions a cell is `thin`.
+
+| cell (ask decisions) | as run: ratio, asked / labels, AUC | M1: ratio, asked / labels | M2: ratio, asked / labels, AUC |
+|---|---|---|---|
+| training sample (687 k) | 0.74, 0.58, 0.84 | **0.57 tracks**, 1.00 | **0.64 tracks**, 1.02, 0.84 |
+| ws_loaded / base (19.2 k) | 0.98, 0.57, 0.92 | 0.85, 2.64 | 0.93, 1.71, 0.96 |
+| ws_loaded / teacher (19.2 k) | 0.83, 0.51, 0.79 | 0.80, 1.16 | 0.87, 1.14, 0.78 |
+| ws_loaded / r1 (19.2 k) | 0.76, 0.58, 0.77 | 0.79, 0.96 | 0.86, 0.99, 0.77 |
+| ws_loaded / r2 (19.2 k) | 0.84, 0.73, 0.75 | 0.86, 1.07 | 0.89, 1.10, 0.76 |
+| V, s2-driven (9.6 k) | 0.86, 0.44, 0.72 | 0.82, 0.81 | 0.87, 0.82, 0.70 |
+| sparse_wide / each driver (4.8 k) | 0.71–0.95 | 0.90–1.06 | 0.88–0.95 |
+
+The binned response on V (the teacher's positive u by quartile 0.16 / 0.39 / 0.67 / 1.23): as run 0.18 / 0.19 / 0.25 /
+0.41, M1 0.32 / 0.35 / 0.40 / 0.56. On ws_loaded under the base stack (0.14 / 0.33 / 0.56 / 0.98): as run 0.07 / 0.11 /
+0.13 / 0.18, M1 0.18 / 0.23 / 0.25 / 0.31.
+
+**The verdict (pre-stated): `family`.** The head is flat on the loaded worlds under the base stack's and the teacher's
+own driving as well as under the students', so the missing states (`driver`) or the split are not the cause. **The loss
+form fixes the totals, not the response:** M1 and M2 bring asked / labels from 0.44–0.73 to about 1, and both track on
+the training sample, but they are as flat as the head on every held-out world, with the same flat binned response.
+What the head learns on the training worlds does not carry to other worlds of the same family: the inputs (s2's trunk
+features) do not carry the teacher's ask in a form that generalises. **AUC of ask-or-not 0.70–0.84** on held-out loaded
+and V states (0.92–0.96 on the base-driven cells, 96% zeros): the timing of asks is partly in the inputs (between the
+ruling's 0.75 and 0.9 lines on most cells), the size is not.
+
+**The run.** ccx23 179536998 at 2b4e18e9 (pre-registration f1ad922e): the regeneration completed in 24.5 min (rollouts
+4,740 CPU-s against 9,865 priced), then killed (rc 137) in the checks phase on memory: `check_counts_and_refit` held s0's
+aggregate and every round-0 record at once. Measured on the VM: 18.3 KB per producer record, 7.7 KB per orderer record,
+6.1 KB of refit temporaries per round-0 record, so ≈ 17.9 GB against a ccx23's 16 GB. Amendment 1 (d1c57f5f, of
+f1ad922e; only the load order, the memory log and `--resume` changed) resumed on the kept data: one stop at its own
+input check (three half-written `.pkl.tmp` copies a periodic pull had caught; DIAGNOSTICS 60), then ccx23 179547156 at
+e4728dc3, valid in 557 s, **peak resident memory 12.6 GB** at the round-0 + refit step (estimate 11.6). 59.1's worker
+lives 2.090 + 0.324 + 0.956 = **3.370** vCPU-h (stage 3; allowance 6.1). The twin question: every recorded rollout row
+equals EXP-0164's unrecorded one and one replay per driver is exact, so no separate twin sample was played.
+
 ## Conclusions
 
 - **Stage 3b as run does not improve on the base stack; its students are worse** at 12 in both cells, with the
@@ -158,6 +208,10 @@ producer, 8 orderer) and their recorded clamped old means, the replenish head at
   replenish head starts at a constant, and the normaliser refit with the capped fold changes the gates (15–32% fewer
   units with the gates alone). The fit repairs the gates and learns the teacher's routing (the base orderer scores 3.55
   on the teacher's labels, the fitted orderers 0.69–0.80); the quantities stay short.
+- **The offline measurement (part 6) reads `family`:** the head is flat on held-out loaded worlds under every driver,
+  the base stack's and the teacher's included; a mean-seeking loss (M1) or a hurdle (M2) fixes the totals (asked /
+  labels about 1) but not the response, and none of the three carries from the training worlds to the held-out ones.
+  The inputs, not the loss form alone and not the missing states, are where the next step must look.
 - **The present teacher is level with the base stack on V at 12** (+1,298, SE 518): a student of this teacher has
   almost nothing to gain on V. Stage 3b needs the stronger teacher, which waits on the fund signal (rebuild rulings
   57–58).

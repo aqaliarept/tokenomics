@@ -2895,6 +2895,14 @@ exit as failure, and the server was deleted before it ran anything. Seen 2026-12
   (`$2==n`), so the readiness loop never sees the node and the EXIT trap deletes it. Seen 2026-12-07: stage B's first
   launch (`worker-rbB-…`, ccx23 179461846, 0.679 vCPU-h, nothing ran). **Worker names are lowercase** (fixed in
   `stage-b-scripts/launch_invest.sh`, 057c9e56; every other launcher already was).
+- **A resume stops at its own input check on a half-written file the watchdog's periodic pull caught** (`*.tmp`, or a
+  work directory the run deletes after use): the periodic pull copied a file in mid-write and the final pull, without
+  `--delete`, left it beside the finished files. Seen twice in one run (EXP-0164's offline measurement, 59.1,
+  2026-12-08): first `event_work/` copies, then three `.pkl.tmp` records; each time deleted locally after the records
+  and the dataset were checked against their manifests (MATCH), then resumed. **Since 2026-12-08 the shared watchdog
+  (`rebuild-learned-stack/notes/2.2-scripts/watchdog.sh`, which every launcher copies) skips `*.tmp` on periodic pulls
+  and runs both final pulls with `--delete` on the run directory**, so the local copy equals the worker's at the end
+  (the sha256 lists compared as before). A launcher with its own pull follows the same rule.
 
 ## 61. A run stops at its size step's stop: one timing world-episode per class under-prices a heavy-tailed class
 
@@ -3078,6 +3086,16 @@ alone (base quantities and orderer) lose 15–32%, the refit with the capped fol
 quantities. (b′) The base orderer on the teacher's labels scores 3.55 against the fitted orderers' 0.69–0.80 on the
 same held-out records (2 of 9 worlds): the labels differ from what it does and the fits learn them; the held-out rise
 inside a fit is overfitting after the first epoch.
+
+**The offline measurement (EXP-0164 part 6; rebuild ruling 59 as amended, `train/rb_dagger_offline.py`).** EXP-0164's
+rounds regenerated exactly and recorded (dataset `EXP-0164-regen`), then on s2's frozen trunk the head as run, M1
+(Poisson, log link) and M2 (hurdle) read on held-out worlds by family × driver and on the s2-driven V states (a head
+*tracks* a cell when its loss is ≤ 0.70 of the best constant's). **Reading `family`:** on the held-out loaded worlds
+every head is flat under every driver, the base stack's (as run 0.98, M1 0.85) and the teacher's (0.83 / 0.80)
+included; on V 0.86 / 0.82. M1 and M2 track on the training sample (0.57, 0.64) and bring asked / labels from 0.44–0.73
+to about 1, so the loss form fixes the totals and not the response; ask-or-not AUC 0.70–0.84. The cause is the first
+branch below (the inputs), not the missing states (`driver`): what the head fits on the training worlds does not carry
+to other worlds of the same family.
 
 **Outcome branches.**
 - **The student before any fit already far under the reference:** check what the fit starts from first (a head's

@@ -94,7 +94,10 @@
   **59.1, the offline measurement** (rebuild ruling 59 as amended; ccx23 179536998 at 2b4e18e9, pre-registration
   f1ad922e, allowance 6.1, GUARD 6): the regeneration complete (335 rollouts, records and the event dataset kept), then
   killed (rc 137) in the checks phase on memory; worker life **2.090** → stage 3 (billed **34.079**). Amendment 1
-  (d1c57f5f) resumes it on the kept data.
+  (d1c57f5f) resumes it on the kept data: the first resume (ccx23 at e4728dc3) stopped at its own input check on three
+  half-written `.pkl.tmp` copies a periodic pull had caught (DIAGNOSTICS 60), worker life **0.324**; the second (ccx23
+  179547156 at e4728dc3, GUARD 3.7) rc 0 in 557 s, valid, reading `family`, peak resident memory 12.6 GB; worker life
+  **0.956** → stage 3 (billed **35.359**; 59.1 in all **3.370** of its 6.1).
 - **The reserve (10.127; rulings 54, 56):** 2.7 held for DAgger's round 3 (EXP-0164) if its rule fires. **EXP-0165** (ruling
   56, the fund signal read; ccx23 179485052 at ae4a6068, allowance 7.4, estimate 4.42, GUARD 7, the 42 part cut by the
   pinned order): run rc 0 in 1,497 s, recompute MATCH; worker life **1.917** → the reserve (billed **1.917**). **EXP-0167** (ruling 58 as amended, the use-factor read; ccx23 179530777 at f0c91cb4, allowance 6, estimate 3.93,
