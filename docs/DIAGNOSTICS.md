@@ -3101,6 +3101,13 @@ ask_batches.sql` on `EXP-0164-regen`, `ws_loaded`: asks in 34% of a series' cycl
 track, held-out do not), `trunk` (fit end to end with a mean-seeking loss), `timing` (the need is learnt, the batch's
 cycle is not: judged in closed loop, the label smoothed if it costs units), `plan` (the ask is not a function of what a
 producer sees: an observation question). Measurement 59.2 (ruling 62) is the discriminating check.
+**Measurement 59.2 (EXP-0164 part 7, `train/rb_dagger_offline2.py`) reads `gap`:** a linear M1 readout of s2's trunk
+tracks the training worlds' loaded cells cell by cell (base-driven 0.25, teacher-driven 0.66 of the cell's constant) and
+is flat on the held-out loaded worlds (0.85, 0.80): the fit does not carry across worlds of one family. The v2 student
+fitted end to end with M1's deviance tracks the base-driven held-out cell (0.59) but not the teacher-driven one (0.79);
+in closed loop every fitted replenish head stays 6–48% below the base stack on at least one of the swap's three worlds
+(the base stack's own quantities level). Under `gap` the next fit's form goes back to the director with the curves
+(ruling 62); the labels are queryable per series (`label_decision`, sibling dataset `EXP-0164-labels`).
 
 **Outcome branches.**
 - **The student before any fit already far under the reference:** check what the fit starts from first (a head's

@@ -209,6 +209,66 @@ e4728dc3, valid in 557 s, **peak resident memory 12.6 GB** at the round-0 + refi
 lives 2.090 + 0.324 + 0.956 = **3.370** vCPU-h (stage 3; allowance 6.1). The twin question: every recorded rollout row
 equals EXP-0164's unrecorded one and one replay per driver is exact, so no separate twin sample was played.
 
+## 7. Measurement 59.2 (rebuild ruling 62; `train/rb_dagger_offline2.py`, pre-registration d0c244a6)
+
+**Question.** 59.1 left the head flat on held-out loaded worlds without saying why. Four causes, each with its own
+response: `gap` (a fit tracks the training worlds cell by cell but not other worlds of the same family), `trunk` (s2's
+frozen trunk read by a linear head is the limit; fit end to end), `timing` (the need is learnt but not the cycle of the
+teacher's batch), `plan` (the ask is not a function of what a producer sees). Pre-stated reading on the held-out
+`ws_loaded` cells under the base stack's and the teacher's driving, line 0.70 of the cell's constant: `gap` if linear M1
+tracks in sample by cell on both and is flat held out on one; else `trunk` if arm E tracks at k = 1 on both; else
+`timing` at k = 4; else `plan`. Arm E is the next run's student as it would be fitted: ruling 60's v2 student from the
+base stack, M1's loss as a deviance through the head's log form, the trunk free. Then ruling 59's closed loop on the
+swap's three V worlds decides the next fit's form: E within 3% of the base stack on all three → the v2 student with M1
+end to end, else back to the director.
+
+**Checks, all passed before anything was read.** The labels written as the driver table `label_decision` for all 335
+rollouts (401,136 producing decisions; sibling dataset `EXP-0164-labels`, verified): record i = producing decision i on
+every episode, every record's inputs its producer's recipe inputs, and on the 149,401 teacher-acted decisions the units
+equal the recorded command on every one (50,367 toggles gated off by decode, as its rule says). M1 / M2 refitted equal
+to 59.1 (biases and every held-out cell). E's start equals the base stack exactly (gates, u and the orderer, maximum
+difference 0). All 105,600 prediction rows join exactly one label (keys unique). The closed-loop dataset (`EXP-0164-loop`)
+verified, one replay per arm exact, the base stack's units equal EXP-0164's monitor rows. Peak memory 11.1 GB (estimate
+11.0).
+
+**Reading: `gap`.** M1 tracks in sample by cell on both reading cells (loss ratio `ws_loaded/base` 0.25,
+`ws_loaded/teacher` 0.66) and is flat held out on both (0.85, 0.80). What a linear readout fits on the training worlds'
+cells does not carry to the held-out worlds of the same family (ruling 62's `gap`: back to the director with the curves).
+
+| cell (held out unless named) | as run | M1 | M2 | E, k = 1 | E, k = 4 | E asked / labels |
+|---|---|---|---|---|---|---|
+| `ws_loaded/base`, in sample | 0.69 | **0.25** | 0.01 | 0.14 | | |
+| `ws_loaded/teacher`, in sample | 0.84 | **0.66** | 0.73 | 0.63 | | |
+| `ws_loaded/base` | 0.98 | 0.85 | 0.93 | **0.59** | 0.49 | 1.02 |
+| `ws_loaded/teacher` | 0.83 | 0.80 | 0.87 | **0.79** | 0.85 | 1.09 |
+| `ws_loaded/r1`, `r2` | 0.76, 0.84 | 0.79, 0.86 | 0.86, 0.89 | 0.78, 0.82 | | 0.96, 1.07 |
+| V (s2-driven) | 0.86 | 0.82 | 0.87 | 0.78 | 0.77 | 0.86 |
+
+Arm E (fitted 4 epochs, played epoch 3, 280 s, no divergence) tracks on the base-driven loaded cell (0.59, windows 0.53 /
+0.49 / 0.50 at k = 2 / 4 / 8) but not on the teacher-driven one (0.79, then 0.85 to 0.86): fitting the trunk end to end
+with a mean-seeking loss helps where the base stack drives and not on the teacher's own states. The deviance ratios
+(reported, never deciding) fall with the window on both cells (base 0.48 → 0.17, teacher 0.65 → 0.33). At the played
+epoch 45.7% of the zero-label rows and 0.9% of the positive-label rows sit beyond u's clamp (none at the start).
+
+**Closed loop: `to_director`.** Units against the base stack (V calm-003 / 007 / 020):
+
+| arm | calm-003 | calm-007 | calm-020 |
+|---|---|---|---|
+| (c) s2's gates and orderer, the base stack's quantities | −2.1% | +1.4% | +1.4% |
+| s2 + M1's head | −23% | −0.5% | −40% |
+| s2 + M2's head | −28% | −4.5% | −48% |
+| E | −19.5% | −5.7% | −46% |
+
+No arm with a fitted replenish head comes within 3% of the base stack on all three worlds; only (c), the base stack's
+own quantities, does. The present teacher's EXP-0160 units on these world-episodes: 3,907 / 9,487 / 6,672 (base 3,628 /
+8,810 / 6,249).
+
+**Run.** ccx23 179574046 at d9dcaec0 (frozen at 6784adc2): job 1,089 s, exit 0; worker life **1.493** vCPU-h → stage 3
+(allowance 4.0). Kept outside git: the records at `/srv/research/dagger-records/EXP-0164/off2/`, the datasets at
+`/srv/research/event-data/EXP-0164-labels` and `/srv/research/event-data/EXP-0164-loop` (both verify MATCH there); in
+`artifacts/offline2/`: `offline2.json`, `ask_rows.parquet` (the keyed predictions), both manifests, the fitted models
+(`models/m1_m2.npz`, `models/e.pt`), sizes, exits and logs.
+
 ## Conclusions
 
 - **Stage 3b as run does not improve on the base stack; its students are worse** at 12 in both cells, with the
@@ -224,6 +284,11 @@ equals EXP-0164's unrecorded one and one replay per driver is exact, so no separ
   the base stack's and the teacher's included (2–24% below the cell's constant); a mean-seeking loss (M1) or a hurdle
   (M2) fixes the totals (asked / labels about 1) but not the response. Whether the trunk, the batch timing of the
   teacher's asks or the observation is short is not shown (rebuild ruling 62); measurement 59.2 decides.
+- **Measurement 59.2 (part 7) reads `gap`:** a linear readout of s2's trunk tracks the training worlds' loaded cells
+  cell by cell (0.25, 0.66) and is flat on the held-out loaded worlds (0.85, 0.80). The v2 student fitted end to end
+  with M1's loss tracks the base-driven held-out cell (0.59) but not the teacher-driven one (0.79). In closed loop no
+  fitted replenish head comes within 3% of the base stack on the swap's three worlds (E −6% to −46%); the next fit's
+  form goes back to the director.
 - **The present teacher is level with the base stack on V at 12** (+1,298, SE 518): a student of this teacher has
   almost nothing to gain on V. Stage 3b needs the stronger teacher, which waits on the fund signal (rebuild rulings
   57–58).
