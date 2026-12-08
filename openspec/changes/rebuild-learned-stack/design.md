@@ -1819,3 +1819,79 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         closed-loop check, with the records and events kept and the driver tables in the record;
       - the gate revision for add-gate-v3 takes the fund signal with these numbers (the director, when the tree
         is quiet).
+
+64. **59.2 read: `gap`, and the closed loop fails; cause located from the events: the student's intermediate tier
+    buys half the raw inputs, because the teacher's batches are not realisable by the head; the next step is
+    two play-only checks, no fit** (2026-12-08).
+    - **Checked from the files** (`/srv/research/dagger-records/EXP-0164/off2/off2/`: `offline2.json` valid,
+      reading `gap`; loop dataset 15 episodes, 5 of 5 replays exact; 1.493 vCPU-h, stage 3 billed 37.955):
+      arm E (ruling 60's student, M1 end to end) is not within 3% of the base stack on any of the three
+      worlds (−19.5 / −5.7 / −46.0%); the two readouts on s2 lose as much; arm (c) holds (−2.1 / +1.4 / +1.4%).
+    - **The offline rows, read further by the director** (`ask_rows.parquet`, series = episode × producer ×
+      input product):
+      - **the level carries on held-out T worlds:** E's series means against the labels' correlate 0.89 to 0.96
+        on the loaded held-out cells (slope 0.83 to 1.05), and its deviance on 8-cycle sums is 0.17 to 0.33 of
+        the constant's; **the timing does not:** within a series the correlation is 0.36 to 0.55;
+      - **it does not fit the batches in sample either:** on the teacher- and student-driven training cells E
+        is at 0.62 to 0.64 of the constant, the linear M1 at 0.66 to 0.68. The pre-stated `gap` rests on the
+        base-driven cell (0.14 / 0.25 in sample, 0.59 / 0.85 held out), where 89 to 96% of labels are zero;
+      - **labels above one `max_replenish` hold 43 to 63% of the label units on held-out T cells and 59 to 90%
+        for the intermediate tier on V; E returns 0.25 to 0.55 of those units in every cell.** On T it makes
+        the total up on zero and small labels (asked / labels 0.97 to 1.12); on V it cannot (intermediate tier
+        0.70 to 0.76; slope of the level 0.40).
+    - **The closed loop, from the recorded events** (the loop dataset; EXP-0166's dataset for the teacher's own
+      play on the same world; scratch `/srv/research/scratch/loop_cause_ruling64.py`), `calm-020`:
+      - input units asked by the **intermediate tier** (raw inputs): base stack 8,772 (mean order 8.4, largest
+        14), present teacher 7,478 in its own play under variant A (12.5, largest 70, an ask in 38% of cycles), **E 4,038** (4.8); from the
+        second quarter on E asks about 1,000 a quarter against the base stack's 2,400 to 2,500;
+      - the final tier asks 8,425 under E (base 10,022, teacher 7,628) and gets **40%** delivered (base 68%,
+        teacher 91%): its suppliers have no inputs; bids failed at TTL 8.6% against 3.4%;
+      - stock per producer 17.9 units against 46.2; consumer fill 0.46 against 0.85. No fund cause (asks granted
+        nothing 0.0%), no difference in investments placed.
+      `calm-003` the same shape (intermediate tier 3,824 against 4,781; final tier 49% delivered against 66%).
+    - **Cause (DIAGNOSTICS 65 updated):** the teacher buys raw inputs in batches several times the old action
+      unit, at cycles its program over all producers picks. A head that sees one producer returns the
+      conditional mean: less than half of each batch, plus small asks where the teacher asks nothing. On the
+      loaded V worlds the batches are most of the units, the totals fall short at the intermediate tier, and
+      nothing in the student's rule pulls a low stock back up. **The loss form, the trunk, the start and the
+      window are each ruled out as sufficient** (M1 / M2, arm E, the equality start, the window rows). "More
+      worlds" is not the response either: the batches are not fitted on the training worlds themselves.
+    - **Ruling: what is imitated must be something a producer can compute; which part of the teacher's
+      behaviour carries its edge is measured by play before any fit.** Two checks, play only, events recorded,
+      one worker:
+      1. **student side (closes 59.2):** arm E's saved model in closed loop on the six held-out loaded T
+         world-episodes, under the rules it was fitted on, against the base stack's and the teacher's recorded
+         rows of `EXP-0164-regen`. Within 3% of the base stack on at least five → the failure is the level
+         range of V; else the mean rule is unstable in closed loop wherever it is played;
+      2. **teacher side (decides the target):** on T-hard (16 world-episodes, 12 producers, the world rules of
+         new world sets, variant A), the stage-B teacher `invest:utilg` and R as recorded references re-played
+         with events, and three arms that change **only its input quantities** (its gates, investments and
+         routing as planned):
+         - `q:ref`: the quantities of the reference rule (`k5_rf5x_nocap`'s buy-ahead) on the same state;
+         - `q:mean`: the plan's purchases of the input over its horizon divided by the horizon, every cycle;
+         - `q:level`: max(0, the plan's consumption of the input over the next three cycles − stock − inbound).
+    - **Pre-stated reading of check 2** (paired per world against `invest:utilg`, floor 3 SE; an arm **keeps**
+      when it is `level` with it and ahead of R by 3 SE; the share of the edge over R it keeps is reported):
+      - `q:ref` keeps → **the next DAgger imitates gates, investments and routing only**, the base stack's
+        quantity head frozen (arm (c)'s form, which holds parity);
+      - else `q:level` keeps → the labeller is the teacher with level buying, the head predicts the level
+        and the decode subtracts the position (the feedback is in the decode); `q:mean` alone keeps → the
+        labeller is the teacher with mean buying, M1's head;
+      - none keeps → the edge needs the batches, which a producer cannot compute from what it sees: the
+        question of what a producer may be shown of a plan, or of another method, goes to the user with these
+        numbers.
+      A kept variant that is not `invest:utilg` itself is read on V at 12 before it labels anything (EXP-0166's
+      rule and cells).
+    - **Budget:** allowance 2.5 from stage 3 (billed 37.955, room 13.6), sized from EXP-0167's measured plays
+      on T; at least 10 stays for the DAgger run.
+    - **Definitions settled with the superviser (the plan as extracted holds only the asks placed now):** a copy
+      of the plan extraction beside the pinned `rb_teacher_invest.py`, under a drift guard, also reads from the
+      same LP solution the planned asks per (buyer, input, ask cycle) and the planned production per (producer,
+      product, cycle); the solve and the played actions are unchanged, tested by `invest:utilg` giving identical
+      rows through the copy. Then, for inputs only (investment products as planned), each cycle on a fresh
+      solve: `q:mean` = ceil(the plan's asks of the input summed over every ask cycle of its horizon, t
+      included, ÷ the number of those cycles); `q:level` = max(0, ceil(the input's planned consumption in t,
+      t + 1 and t + 2, production × the recipe's content) − stock − outstanding inbound); both under the
+      teacher's own bound (`headroom`). The implementer's fact is recorded: the teacher's batch is the
+      asks-now (every unit to be made within t … t + TTL placed at once, the next solve asking little), which
+      is the −0.13 lag-1 autocorrelation.
