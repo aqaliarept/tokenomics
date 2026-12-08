@@ -210,7 +210,7 @@ def test_v5_columns_read_the_market_view() -> None:
 
 
 def test_the_market_env_swaps_the_builder_only_during_reset_and_deep_copies() -> None:
-    from tokenomics.domain import build_system
+    from tokenomics.domain.fund_use import build_system  # the env's builder: `domain.build_system` unless fund_use is set
 
     env = enable_market_view(TokenomicsAECEnv(config=record.world_config(3), horizon=4))
     assert enable_market_view(env).reset is env.reset  # idempotent
