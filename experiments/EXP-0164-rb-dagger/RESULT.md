@@ -54,7 +54,7 @@ typical (median) quantity, so it buys about 45% of what the teacher buys.
   records, where s2's `product[10]` is at 6.7%.)
 - **The orderer's held-out loss rises from the first epoch in every fit**, while the gates' and the inputs' fall. In
   play it costs little: the head swap below puts s2's orderer under the base producer at 0–9% below the base stack
-  ((b): −3.8%, −0.1%, −8.7%), against 32–58% for s2's replenish head. A second, smaller loss, not the cause of
+  ((b): −3.8%, −0.1%, −8.7%), against 38–59% for s2's replenish head (s2 against (c)). A second, smaller loss, not the cause of
   `short`; why the orderer's held-out loss rises is not diagnosed.
 
 ## Why it is short (diagnosis after the run, not a reading; DIAGNOSTICS 65)
