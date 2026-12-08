@@ -2987,3 +2987,25 @@ product 23, declarers `p1_2`, `p1_3`) unmakeable at t = 18. The present teacher 
   0.377 want places about once in three cycles); never a lower placement threshold. Built only after those rows.
   §3b's consumer-only need stays as recorded: under the gate's floor it no longer decides survival, and attempt 2's
   per-family tables show any cost in units.
+
+## 63. Folding a first layer onto a new normaliser explodes where the old scales were degenerate
+
+**Problem in plain English.** Refitting a network's input normaliser (new median and scale per column) and "folding"
+its first layer (W' = W diag(s_new / s_old), b' = b + W (c_new − c_old) / s_old) keeps its outputs exactly where the
+old clip (±5 scales) did not bind. Where it did bind, the old normaliser had clamped the value at ±5; after the fold the
+layer receives that value's unclamped old-scale equivalent. When an old scale was degenerate (stage 1's normaliser:
+IQR = 0 → std, down to 5 × 10⁻¹⁰ on two input columns), that is 10³ to 10⁸ times the range the layer was trained on.
+Seen 2026-12-08 building DAgger's student (rebuild ruling 52's C2): the trunk's hidden states went from a mean 0.99 /
+max 16 (the base stack) to 2.8 × 10⁶ / 2.7 × 10⁸, and after a short fit the student delivered 27 units against the base
+stack's 3,628, 45% of its replenish predictions at the upper edge.
+
+**Check:** per block, the ratio s_new / s_old of every column and the minimum old scale; the trunk's |h| (mean, max) on
+the same records before and after the refit.
+
+**Outcome branches.**
+- **Ratios far above 1 on some columns, |h| up by orders of magnitude after the fold:** this entry. Fold a column only
+  when s_new / s_old ≤ K; above, restart it like a new column (zero weight, its mean clamped old contribution in the
+  bias). `rb_student.FOLD_MAX_RATIO` = 2 (44 of 246 columns restarted on the smoke's records; |h| mean 0.68, max 11).
+- **Every ratio near 1:** the fold is exact enough everywhere; nothing to restart.
+- **A freshly initialised head on a large trunk** shows the same symptom (predictions at a bound): start it at zero
+  weight with a bias from the labels (`rb_student.init_head`).

@@ -861,7 +861,25 @@ def document(root: Path = REPO) -> dict[str, Any]:
             "huber_delta_reason": "stage 1's 0.1: below one max_replenish u = log1p(f) ~ f, the same delta where stage "
                                   "1's labels lay; near-L1 above it, so the heavy tail of large asks does not dominate",
             "deciding_cells": list(DECIDING_CELLS),
-            "fold_max_ratio": st.FOLD_MAX_RATIO, "head_init": "zero weights, bias = the mean round-0 label u",
+            "fold_max_ratio": st.FOLD_MAX_RATIO,
+            "fold": {"rule": "a first-layer column folds exactly when s_new / s_old <= 2; above, it restarts at zero "
+                             "weight, its mean clamped old contribution over round 0's records moved into the bias",
+                     "cause": "stage 1's normaliser (IQR = 0 -> std) left scales down to 5e-10 (input block); the uncapped "
+                              "fold fed a value the old normaliser clamped at +-5 to the layer unclamped, 1e3 to 1e8 "
+                              "times its training range (DIAGNOSTICS 63)",
+                     "why_2": "a fold above 2x still feeds the layer values beyond what it was trained on; 2 keeps every "
+                              "folded column within twice its old range",
+                     "smoke_trunk_h_input": {"base_stack_on_v5": {"mean": 0.99, "max": 16},
+                                             "carried_before_refit": {"mean": 0.69, "max": 10},
+                                             "uncapped_fold": {"mean": 2.8e6, "max": 2.7e8},
+                                             "capped_fold_k2": {"mean": 0.68, "max": 11}},
+                     "smoke_restarted": {"producer": {"product": 17, "input": 6, "slot": 5, "global": 3, "capacity": 2,
+                                                      "supplier": 1}, "orderer": {"producer": 9}},
+                     "run_record": "the run's restarted columns per block: fits/s0.json, normaliser.<net>.fit.restarted",
+                     "deviation": "from ruling 52 item 3 (every column folded); the superviser 2026-12-08, taken to the "
+                                  "director, defaulting to proceed"},
+            "head_init": "zero weights, bias = the mean round-0 label u (a random layer on the trunk put 85% of its "
+                         "first predictions at the upper edge, u up to 4.6e7)",
             "normaliser": "fitted once on round 0's two drivers at equal weight (deterministic stride), frozen",
             "reading": {"floor_se": FLOOR_SE, "deciding": "3.2's two 12-producer cells (V calm, the shocked panel), "
                                                           "each paired per world against the base stack",
