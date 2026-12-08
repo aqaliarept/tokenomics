@@ -14,7 +14,8 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ...domain import build_system, events as ev, partial_delivery
+from ...domain import events as ev, partial_delivery
+from ...domain.fund_use import build_system  # `domain.build_system` unless the stored world sets `fund_use`
 from ...domain.consumer import ScheduledConsumer, ScriptedConsumer
 from ...domain.ordering_agent import OrderingAgentCommand, SubOrder
 from ...domain.producing_agent import ProducingAgentCommand, TurnDecision

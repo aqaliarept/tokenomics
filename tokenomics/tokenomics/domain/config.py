@@ -29,6 +29,9 @@ FUND_RULES = ("cutoff", "cutoff_spill", "all_asks")
 # previous round's cut-off price (1 / N without price history); `spend_receipts`: by averaged receipts with an equal
 # floor. Unset = today's fund (default; left out of every digest). No gate world, registry or roster sets it.
 FUND_MECHANISMS = ("spend_cutoff", "spend_receipts")
+# The use factor's readings (rebuild ruling 58): a refinement of `spend_receipts`, a world value of its own beside
+# `fund_mechanism` (whose validation and constants pre-registrations with data pin). Unset = plain receipts.
+FUND_USES = ("asked", "need", "burnt")
 # Partial delivery (ADR-0069): `by_part` delivers every completed sub-order of an order in the cycle it completes,
 # whatever happens to the order's other parts. Unset = all-or-nothing, today's rule.
 PARTIAL_DELIVERY_RULES = ("by_part",)
@@ -275,6 +278,10 @@ class Configuration:
     # Budget-first fund mechanism (ADR-0066), a diagnostic setting. None = today's fund; validated by
     # `validate_fund_mechanism` (not by `validate`, which v33 pins). Exclusive with `fund_rule`.
     fund_mechanism: str | None = None
+    # The use factor on receipts (rebuild ruling 58, ADR-0076; `domain/fund_use.py`): `asked` / `need` / `burnt` weight
+    # each producer's receipts by the part of its budget it used. Needs `fund_mechanism = spend_receipts`. None = plain
+    # receipts (omitted from digests, fingerprints and the stored world when unset); validated by `validate_fund_use`.
+    fund_use: str | None = None
     # Partial delivery (ADR-0069). None = all-or-nothing, today's rule (omitted from digests when unset); validated by
     # `validate_partial_delivery` (not by `validate`, which v33 pins). Composes with both fund settings.
     partial_delivery: str | None = None
@@ -554,6 +561,8 @@ def load_config(path: str | Path) -> Configuration:
         fund_rule=data.get("fundRule"),
         # optional top-level `fundMechanism` (ADR-0066, diagnostic); absent -> today's fund.
         fund_mechanism=data.get("fundMechanism"),
+        # optional top-level `fundUse` (rebuild ruling 58; `domain/fund_use.py`); absent -> plain receipts.
+        fund_use=data.get("fundUse"),
         # optional top-level `partialDelivery` (ADR-0069); absent -> all-or-nothing.
         partial_delivery=data.get("partialDelivery"),
         # optional top-level `replenishBound` (ADR-0074); absent or `max_replenish` -> today's encoding.
@@ -563,6 +572,7 @@ def load_config(path: str | Path) -> Configuration:
     )
     cfg.validate()
     validate_fund_mechanism(cfg)
+    validate_fund_use(cfg)
     validate_partial_delivery(cfg)
     validate_replenish_bound(cfg)
     validate_accept_slots(cfg)
@@ -586,6 +596,17 @@ def validate_fund_mechanism(cfg: Configuration) -> None:
         raise ValueError(f"fund mechanism must be one of {FUND_MECHANISMS}, got {m!r}")
     if cfg.fund_rule is not None:
         raise ValueError(f"fund mechanism {m!r} and fund rule {cfg.fund_rule!r} are exclusive")
+
+
+def validate_fund_use(cfg: Configuration) -> None:
+    """Rebuild ruling 58: the use factor is one of `FUND_USES` or unset, and refines only `spend_receipts`."""
+    u = cfg.fund_use
+    if u is None:
+        return
+    if u not in FUND_USES:
+        raise ValueError(f"fund use must be one of {FUND_USES}, got {u!r}")
+    if cfg.fund_mechanism != "spend_receipts":
+        raise ValueError(f"fund use {u!r} refines spend_receipts; the fund mechanism is {cfg.fund_mechanism!r}")
 
 
 def validate_partial_delivery(cfg: Configuration) -> None:

@@ -6,8 +6,8 @@ The seam: inside `recorded(envs)` every `TokenomicsAECEnv.reset` in the process 
 it builds its system (`env.record_events`, which the env passes to `build_system` / `build_market_system`, so a
 budget-first, market-view or producer-turn world gets its recording composition), and the env is kept for the job to
 read. No driver's play is edited; a recorded play's episode row equals the unrecorded one (ADR-0065), which a driver
-checks (its own recorded rows against a reference, or twins). The use-factor systems (`domain/budget_used.py`) carry no
-record: `job_tables` refuses them.
+checks (its own recorded rows against a reference, or twins). A use-factor system is recorded when the world names it
+(`config.fund_use`, `domain/fund_use.py`); one chosen by a class seam is refused (a replay would play plain receipts).
 
 A job writes its tables to its own work directory (`write_job`); the parent merges the work directories of finished
 jobs into a segment and converts it to Parquet (`Segments.close`), then writes `world_config` and `manifest.json`
@@ -53,9 +53,9 @@ def job_tables(env: Any, *, dataset: str, job_key: str, arm: str, world: str, wo
     """Every table of one recorded episode (`record.episode_tables`)."""
     from ...domain.budget_used import UsedReceiptsSystem
 
-    if isinstance(env.system, UsedReceiptsSystem):
-        raise ValueError("a use-factor system carries no event record (its world says spend_receipts; a replay would "
-                         "play plain receipts)")
+    if isinstance(env.system, UsedReceiptsSystem) and env.config.fund_use is None:
+        raise ValueError("a use-factor system chosen by the class seam is not recordable: its world says plain "
+                         "spend_receipts, so a replay would play plain receipts; set the world's fund_use instead")
     if not env.event_log:
         raise ValueError("the env recorded no event (record_events was off)")
     return record.episode_tables(env.config, record.Played(env.episode_stats, env, seconds), arm=arm, world=world,

@@ -19,10 +19,10 @@ from ..domain import partial_delivery
 from ..domain import (
     ScheduledConsumer,
     ScriptedConsumer,
-    build_system,
     load_config,
     product_stream_agents,
 )
+from ..domain.fund_use import build_system  # `domain.build_system` unless the world sets `fund_use` (rebuild ruling 58)
 from ..domain.common import ConsumerId, stream_id
 from ..domain.config import Configuration
 from ..domain.consumer import Consumer, ScheduleEntry

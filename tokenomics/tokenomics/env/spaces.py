@@ -392,7 +392,7 @@ class EnvSpec:
 # silently moved every fingerprint (EXP-0006B pins 548120bd72921234); omitting it restores the
 # pre-M1 values.
 _OMIT_WHEN_UNSET = ("shocks", "demand_drift", "demand_pattern", "order_ttl", "fund_rule", "fund_mechanism",
-                    "partial_delivery", "replenish_bound", "accept_slots")
+                    "partial_delivery", "replenish_bound", "accept_slots", "fund_use")
 _OMIT_CONSUMER_WHEN_EMPTY = ("schedule",)
 
 

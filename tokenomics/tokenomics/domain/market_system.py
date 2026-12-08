@@ -204,9 +204,14 @@ def build_market_system(
     record_events: bool = False,
 ) -> System:
     """`build_system` with the market view on (ruling 1): the same class choice (`fund_mechanism` -> budget-first,
-    `record_events` -> the event record), each composed with `MarketViewSystem`."""
+    `record_events` -> the event record), each composed with `MarketViewSystem`; a world that sets `fund_use` (rebuild
+    ruling 58) gets the use-factor system's composition (`domain/fund_use.py`)."""
     if consumers is None:
         consumers = default_consumers(config)
+    if getattr(config, "fund_use", None) is not None:
+        from .fund_use import build_use
+
+        return build_use(config, consumers, product_stream_ordering, shock_schedule, record_events, market=True)
     if config.fund_mechanism is not None:
         cls: type[System] = RecordingBudgetFirstMarketViewSystem if record_events else BudgetFirstMarketViewSystem
     else:

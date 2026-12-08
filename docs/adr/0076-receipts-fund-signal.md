@@ -38,7 +38,10 @@ present teacher and the stage-B teacher in every cell (all of T, T-hard, each fa
    forms** (ruling 58, `domain/budget_used.py`, diagnostic until chosen): r_i is multiplied by a use factor u_i, the
    average (factor 0.5, from 1, unchanged where the budget is 0) of the part of its budget the producer used in a
    cycle: `asked` = 1 with any ask, else 0; `need` = min(1, its asks' summed funding targets / its budget). With u = 1
-   both are plain receipts. **Open: plain, `asked` or `need`**, the user's choice on EXP-0167's rows.
+   both are plain receipts. A third, `burnt` (used = min(1, the producer's own orders' tokens burnt / its budget)), was added by
+   ruling 58 as amended. **Open: plain, `asked`, `need` or `burnt`**, the user's choice on EXP-0167's rows. The chosen form
+   is a world value beside `fund_mechanism` (`fund_use`, `fundUse`; `domain/fund_use.py`), so a replay, a registry and
+   this record read the same value.
 2. **ADR-0068 stands otherwise:** budgets set at the start of the cycle and spent whole over the producer's asks; a
    budget prices a producer's orders and a configured cost never caps a quantity; the hand-written planners are handed
    the whole fund.
