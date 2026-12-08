@@ -2089,3 +2089,55 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       asks and L̂), so that what a policy wanted is never inferred from what the decode let through. Arm E's
       diagnosis (ruling 64) stands: it expanded as the base stack does (778 toggles), its limits were not
       binding.
+
+68. **The probe read: cause (d) confirmed, the level head is sound; the expansion head ranks well and is
+    decoded wrongly; the decode is chosen by play with the kept models, then the rounds resume** (2026-12-08).
+    - **Read by the director from the rows** (`/srv/research/dagger-records/EXP-0169/probe/`: exit 0, four
+      replays exact, 0 other components differing over 4,800 decisions an arm, `own` equal to the recorded gate
+      rows; 0.495 vCPU-h, the ledger worker 0.855; stage 3 billed 42.869, room 8.68):
+      - **the first students with the labeller's expansion bit** (`swap`): 0.998 to 1.084 of the base stack on
+        the four gate worlds (form A 1.012 / 1.058 / 1.016 / 1.066, form B 0.998 / 1.015 / 1.084 / 1.064 on
+        `calm-082` / `calm-003` / `calm-007` / `calm-020`), no death. **Against the labeller on the three V
+        worlds: 0.90 to 0.96** (it is 1.12 to 1.14 of the base stack there), after one fit on round 0 alone;
+      - **with the bit set by "asks cut in the previous cycle"** (`reactive`, a diagnostic): 1.004 to 1.089,
+        with 40% fewer expansions than the swap. A reactive own-state signal is enough for the units here;
+      - **the expansion head on held-out teacher-driven states:** AUC 0.925, mean probability on the positive
+        labels 0.15, 11% of them at 0.5 or above, on a label on in 0.8% of rows (88 of 10,800); restoration
+        0.983 / 0.91 / 93%, upgrade 0.922 / 0.59 / 59%. It ranks the states and never crosses the threshold;
+      - **what the labeller's expansion follows** (`expansion_trigger.sql`): about half of its expansions fall
+        on or just after a cycle where its asks were cut; the rest come with its wanted asks still 22 units
+        under the headroom (41 at other cycles): the program expands when its planned later asks would pass
+        the limit, so the cycle of an expansion is partly the program's choice;
+      - **the level head:** the play path equals the records' path on every column and decision (cause (a)
+        excluded); on `calm-007` the students wanted 27 to 31 k input units and 6.7 to 7.7 k passed the
+        headroom; on their own states the mean L̂ matches the labeller's level (0.83 to 1.50 at the
+        intermediate tier of `calm-007`) and the per-decision slope is low (0.12 to 0.56): the mean is right,
+        the variation is missed, and with the expansion fixed that costs no unit on these worlds;
+      - in play the columns `short` and `lost_late` sit beyond the normaliser's clip on 0.26 to 0.42 of
+        decisions against under 0.13 in training (reported; the copies are re-chosen with student-driven
+        records at the first fit of phase 2).
+    - **What this says.** A toggle that the labeller sets rarely and at a cycle partly of its program's
+      choosing gets a small calibrated probability on every cycle around the moment it is due. Thresholding
+      that at 0.5 never fires. The matching decode of a fitted probability is to take the action at the rate
+      the head predicts. My pre-stated direction (a missing own-state feature) is not what the reading shows:
+      the head already ranks at 0.925; the decision rule is what fails.
+    - **Rulings:**
+      - **the decode of a toggle is tested in three forms with the kept first students, no fit:**
+        `t50` (the threshold 0.5, as run), `acc:exp` (the inventory-expansion bit by an accumulator: per
+        producer A ← A + p, starting at 0.5; fire and subtract 1 when A ≥ 1; the other two bits at 0.5),
+        `acc:all` (all three bits by the accumulator). The accumulator is deterministic, keeps the expected
+        count of the head's own probabilities, and holds no knowledge of the domain;
+      - **phase 1's gate is read again on these plays** (the four gate worlds, both forms, events recorded,
+        the pre-decode intent in the driver table): a (form, decode) passes at 0.97 of the base stack on all
+        four; the rounds take the passing pair with the largest sum of units, a tie within 1% going to the
+        simpler decode (`t50`, then `acc:exp`, then `acc:all`). None passes → the expansion head is refitted
+        with the own-state features (the signed margin of its wanted asks against its headroom, the fill
+        after its asks, "cut last cycle") at zero weight, and it comes back to the director;
+      - **phase 2 resumes in the same run on the kept round-0 records and models** with the chosen pair
+        (ruling 54's plan C; the copies re-chosen on round 0 plus the first student-driven records; labels and
+        intent recorded; the students' read on V at 12 against the base stack, R and the labeller). This is an
+        amendment of EXP-0169's pre-registration, named as such: the gate's line and worlds are unchanged, the
+        decode arms and their order of preference are added before they are played;
+      - **size:** one worker, one ledger; the guard inside stage 3's 8.68, the third round sized separately
+        as before. If the estimate's guard passes the room, the students' V read is cut to the first and the
+        last student.
