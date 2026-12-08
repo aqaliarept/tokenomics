@@ -3054,7 +3054,8 @@ separate states poorly, that is close to the label's overall median, and on a la
 long right tail the median sits far below the mean, so the head's total falls far below the teacher's. Seen
 2026-12-08 (EXP-0164, DAgger stage 3b, the present teacher's labels, Huber δ 0.1 on u = log1p(ask / max replenish)):
 the final student delivered 2,183 fewer units than the base stack on V calm at 12; on its own states it asked 0.44–0.45
-of the teacher's input units; its response by quartile of the teacher's u was 0.13 / 0.14 / 0.17 / 0.23 against
+of the teacher's input units, the teacher's label zero in 46% / 43% of those states (s2-driven calm-003 / calm-007; 92%
+on base-driven calm-003, so the zero share depends on which stack drives); its response by quartile of the teacher's u was 0.13 / 0.14 / 0.17 / 0.23 against
 0.13 / 0.29 / 0.48 / 0.85 (calm-003), corr 0.41–0.47; its median matched the teacher's, its mean was half; Huber 12–15%
 below the best constant (MSE 8–9%). Swapping only the base stack's replenish quantities into the student made it level
 with the base stack on all three worlds checked; its orderer alone cost 0–9%.
