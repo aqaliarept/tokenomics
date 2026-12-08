@@ -2000,3 +2000,10 @@ proposed (CLAUDE.md, "Root cause before next strategy").
     - **Size:** the superviser's option (1). The run is sized for phases 0 to 2 with the second first-student
       fit added (estimate about 7.2, guard about 10.7, inside stage 3's 12.69); a third round, if ruling 54's
       closure rule fires, gets its own size step and stop from the measured rounds, inside what is left.
+    - **The label is the integer level the labeller acts on (settled before EXP-0169's freeze, 2026-12-08):**
+      label = ceil(L − 1e-7), not the fractional L. The labeller asks ceil(L − 1e-7) − position and the
+      student's decode rounds L̂ − position to the nearest unit (the base stack's encoding, which form A's
+      equality start needs), so a student predicting the fractional L exactly would ask about 2.5% fewer units
+      at the intermediate tier's mean order (19.6) and drop asks under half a unit. DAgger imitates the action
+      taken; the decode stays a round. "Working capacity not lower" in the phase gates is a paired 3 SE test
+      and is named so; the series-mean slope is computed on series means.
