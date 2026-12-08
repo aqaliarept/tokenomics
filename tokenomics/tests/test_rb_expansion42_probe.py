@@ -143,19 +143,42 @@ def test_the_count_columns_grow_with_the_producers() -> None:
             "mean_declarers_per_product_at_12"]
 
 
-def test_the_labellers_dataset_is_verified_before_its_levels(tmp_path: Path) -> None:
-    """The staged copy of EXP-0166's 42 dataset is verified against its committed manifest: the real copy gives levels by
-    world-episode and tier; a copy with a file missing gives a problem (the run is then `invalid`) and no level."""
+def test_the_labellers_dataset_is_verified_before_its_levels(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The staged dataset is verified against its manifest before its levels are read: a dataset recorded here (a short
+    planner play) with its own manifest verifies and yields levels by world-episode and tier; a copy with a file
+    missing gives a problem (the run is then `invalid`) and no level. Self-contained: no input outside git."""
+    import json
     import shutil
+    from dataclasses import replace
 
-    src = E.LABELLER42_DATASET
-    if not src.exists():
-        pytest.fail(f"{src} is not on this machine")
-    lev, problems = E.labeller_levels(src)
-    assert problems == [] and len(lev) == 9 and all(v for v in lev.values())
+    from tokenomics.env import TokenomicsAECEnv
+    from tokenomics.eval import baselines as bl
+    from tokenomics.eval.events import rb_record as rr
+    from tokenomics.eval.events import record
+    from tokenomics.eval.rotation_routers import ordering_round_robin
+    from tokenomics.eval.runner import run_episode
+
+    out = tmp_path / "rec"
+    cfg = replace(record.world_config(3, regime="calm"), fund_mechanism="spend_receipts")
+    env = TokenomicsAECEnv(config=cfg, horizon=12)
+    env.record_events = True
+    run_episode(env, bl.producing_policy("entity_planner_buyahead_k5_rf5"), ordering_round_robin, seed=1)
+    eid = record.episode_id("lab-test", "lab")
+    segs = rr.Segments(out, "lab-test")
+    rr.write_job(out / "work" / str(eid), eid, rr.job_tables(env, dataset="lab-test", job_key="lab", arm="lab",
+                                                              world="w-a", world_seed=3, seed=1, horizon=12,
+                                                              seconds=0.0))
+    segs.close([(eid, out / "work" / str(eid))])
+    man = segs.finish("0" * 40)
+    (tmp_path / "manifest.json").write_text(json.dumps(man))
+    monkeypatch.setattr(E, "REPO", tmp_path)
+    monkeypatch.setattr(E, "LABELLER42_MANIFEST", "manifest.json")
+    lev, problems = E.labeller_levels(out / "dataset")
+    assert problems == [] and set(lev) == {"w-a|1"} and lev["w-a|1"]
     bad = tmp_path / "copy"
-    shutil.copytree(src, bad)
-    victim = sorted(bad.rglob("*.parquet"))[0]
-    victim.unlink()
+    shutil.copytree(out / "dataset", bad)
+    sorted(bad.rglob("*.parquet"))[0].unlink()
     lev2, problems2 = E.labeller_levels(bad)
     assert lev2 == {} and problems2 and all(p.startswith("labeller dataset:") for p in problems2)
+    lev3, problems3 = E.labeller_levels(tmp_path / "absent")
+    assert lev3 == {} and problems3
