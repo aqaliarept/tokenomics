@@ -165,14 +165,15 @@ are frozen and keep their words; section 2 maps them.
 | **today's rule**, `cutoff` | The fund split after the producers ordered: stage 1 splits it among the producers with asks by cut-off price; stage 2 fills each producer's asks up to their funding targets. | сегодняшнее правило |
 | **spill rule**, `cutoff_spill` | Today's rule plus stage 3: the tokens nobody was granted top up the unmet asks (ADR-0064). Not a candidate since 2026-11-30. Also seen as "the patch". | заплатка |
 | `all_asks` (ceiling) | Every ask granted its target whatever the fund holds. A reference, never a rule. | потолок |
-| **budget-first fund**, `spend_cutoff` | Every producer's budget is set at the start of the cycle by its last cut-off price (an equal share without history) and is spent whole over its orders (ADR-0066). The rule of new world sets since ADR-0068. | новый цикл фонда |
-| `spend_receipts` | The same with the share by averaged receipts and an equal floor. Diagnostic. | — |
+| **budget-first fund**, `spend_cutoff` | Every producer's budget is set at the start of the cycle by its last cut-off price (an equal share without history) and is spent whole over its orders (ADR-0066). The rule of new world sets from ADR-0068 until ADR-0076; existing world sets and records that set it keep it. | новый цикл фонда |
+| `spend_receipts`, **receipts signal** | The same with the share by averaged receipts (r ← 0.5 r + 0.5 funds) and an equal floor (0.10 / N). The rule of new world sets since ADR-0076 (2026-12-08); diagnostic before. | сигнал по полученным токенам |
 | **fund rule / fund mechanism** | The two settings: `fund_rule` changes the split after the asks; `fund_mechanism` sets budgets before them. | правило фонда / механизм фонда |
 | **budget** | A producer's tokens for one cycle. | бюджет |
 | **ask** | An order of a producing agent that needs funding. | заявка |
 | **grant** | The tokens the fund gives an ask. | выдача |
 | **funding target**, **configured cost** | The tokens an ask is filled up to under today's rule: the world's configured cost per unit × quantity (an investment's `cost`). Under the budget-first fund it only weights the split of a budget; it is not a price and not a limit. | целевая сумма, фиксированная стоимость |
 | **unspent budget** | Budget of a producer that placed no ask in the cycle. It is not carried over. | неизрасходованный бюджет |
+| **idle fund**, **share of the fund never spent** | The unspent budgets of a cycle over the fund, summed over an episode; ADR-0076's named cost of the receipts signal (22–25% for R and the present teacher on T, EXP-0165). | простаивающий фонд |
 | **planner cap** | The withdrawn rule of EXP-0144: the hand-written planner limits its asks to budget ÷ configured cost. | ограничение планировщика |
 | **chain level** | final (sells to consumers), intermediate, raw (makes primal products). | уровень цепочки |
 | **world rule** | A setting of the economy itself (fund rule, order lifetime). Adopting one is a human gate with a decision record. | правило мира |

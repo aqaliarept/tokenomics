@@ -1,7 +1,8 @@
 # ADR-0068: Adopt the budget-first fund as the rule of new world sets
 
 Status: **accepted by the user on 2026-11-30** (the director proposed a fresh-world confirmation first; the user
-chose "Внедрять сразу": adopt at once, without it). ADR-0067 is the producing agent's market view (change
+chose "Внедрять сразу": adopt at once, without it). **Point 1's share signal amended by ADR-0076 (2026-12-08):** new
+world sets use `spend_receipts`; the rest of this record stands. ADR-0067 is the producing agent's market view (change
 `add-producer-market-observations`).
 
 ## Context

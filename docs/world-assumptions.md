@@ -94,6 +94,7 @@ and when, and in the chain's coordination (rebuild ruling 41).
 | Split | half to the fund, half to the consumers in equal shares | domain | domain/system.py:711-717 |
 | No accumulation | a principle, see section 0: the fund is reset every cycle; a producer keeps nothing of what it is paid | domain | domain/system.py:712; domain/order.py:129-136 |
 | Input cost | `replenish_cost_per_unit` 2 to 6 tokens, a constant per producer | generator | eval/families.py:417 |
+| Fund share signal | new world sets (from the rebuild's T and V on): `spend_receipts`, each producer's budget by averaged receipts with a 0.10 equal floor (ADR-0076, 2026-12-08); `spend_cutoff` (ADR-0068) and today's split stay on the world sets, registries and gate worlds that set them | world setting `fund_mechanism` | domain/budget_first.py |
 
 ## 6. Time
 
@@ -196,7 +197,8 @@ In this order; nothing below is planned as a change yet.
   input orders for the same raw suppliers (EXP-0144: investment bids accepted at about 36 tokens per capacity unit,
   input bids at about 2.7).
 - **Raw producers buy nothing but investments.** Under the budget-first fund they leave two thirds of their
-  budget unspent (EXP-0144).
+  budget unspent (EXP-0144). Under the receipts signal (ADR-0076) the share of the whole fund never spent is
+  22–25% for R and the present teacher on T, nearly all in the raw tier (EXP-0165); under `spend_cutoff` 6–8%.
 - **No lead times and no finished stock.** The only delay in the chain is the cycle between a delivery and its
   use, so the order lifetime of 2 against 3 chain levels is the binding calendar (EXP-0141, EXP-0142).
 - **The emission does not follow the load.** Tokens per unit of demand differ between worlds by construction.
