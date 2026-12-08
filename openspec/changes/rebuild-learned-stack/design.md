@@ -1602,10 +1602,12 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       labels ask**: its median matches the teacher's but its response is nearly flat (the teacher's 0.13 / 0.29 /
       0.48 / 0.85 by bin against 0.13 / 0.14 / 0.17 / 0.23), and its loss is 9 to 15% under a constant's.
       Under-bought inputs starve assembly, orders arrive incomplete.
-    - **Cause, two parts:** (1) the teacher's labels are zero-inflated and right-skewed on every driver measured (zero on 92% of
-      ask decisions on states the base stack drives, `calm-003`, where the base head asks 6.4 times what the
-      teacher would; zero on 43 to 46% on states the last student drives, where stocks run low; mean 4.1,
-      median 1.0, p90 12; not yet measured on states the teacher drives) and come from a 5-cycle program over
+    - **Cause, two parts:** (1) the teacher's labels are zero-inflated and right-skewed on every driver measured (V `calm-003`, by who drives: on states the base stack
+      drives the present teacher's labels are zero on 92% of ask decisions, the base head asking 6.4 times what
+      the teacher would; on states the last student drives they are zero on 43 to 46%, with mean 4.1 units,
+      median 1.0 and p90 12, stocks running low there. On a teacher's own states, one routine and one hard T
+      world, local: zero on 63 to 64% for the present teacher and about 68% for the stage-B teacher, the median
+      ask 0 for both) and come from a 5-cycle program over
       every producer's work, which the student's inputs carry only in part; (2) **the Huber loss with δ 0.1 on the log scale is
       close to an absolute loss, so the head settles on the conditional median of what it cannot predict,**
       which is near zero. **Ruling 52's C3 approved that loss; it was wrong for this target.** The log scale
