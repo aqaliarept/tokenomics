@@ -1,0 +1,32 @@
+{
+ "allowance_vcpu_h": 2.5,
+ "arms_q": [
+  "q:ref",
+  "q:mean",
+  "q:level"
+ ],
+ "check1_s": 19.208342541999997,
+ "close": 0.03,
+ "dataset": "EXP-0168-quantity",
+ "driver": "tokenomics.eval.rb_quantity_checks",
+ "floor_se": 3.0,
+ "format": "rb-prereg-quantity-checks-v1",
+ "inputs": {
+  "experiments/EXP-0164-rb-dagger/artifacts/offline2/models/e.pt": "5fa5fdc42fca1dcea695ae9799a35b5572d48468a31dc30c6b30de3e4bd92ad4",
+  "experiments/EXP-0164-rb-dagger/artifacts/run/rollout_rows.jsonl": "917fde01862829888ebf22c9f7478dbec2d431fcf9c46810b9b44e892bfaf062",
+  "experiments/EXP-0167-rb-used-signal/artifacts/read/rows.jsonl": "359396908d81115cb52be4861b57cac7c4c03d3d9a923eb051456f18cb546a0a"
+ },
+ "level_cycles": 3,
+ "method": "Ruling 64's two play-only checks (EXP-0168; no fit): which part of the stage-B teacher's behaviour carries its edge,\nand whether the mean rule of DAgger's student fails only on V's level range. Events recorded on every play.\n\n**Check 1, the student side (closes 59.2):** arm E's saved model (59.2, `artifacts/offline2/models/e.pt`, by SHA-256)\nin closed loop on the six held-out loaded T world-episodes of EXP-0164, under the rules it was fitted on (EXP-0164's\nenv: `spend_cutoff`, `rb_teacher_grid._env_for`), the base stack replayed beside it on the same world-episodes. The\nbase stack's replay must equal its EXP-0164 rollout row in units and death (else invalid); the base stack's and the\nteacher's EXP-0164 rows are the references. **Reading:** E within 3% of the base stack's units on at least five of the\nsix -> `level_range` (59.2's closed-loop failure is V's level range); else `unstable` (the mean rule is unstable in\nclosed loop wherever it plays).\n\n**Check 2, the teacher side (decides the target):** T-hard (EXP-0159 attempt 4's 16 kept world-episodes, 12\nproducers) under the world rules of new world sets (`spend_receipts` + `fund_use = asked`, ADR-0076, a world value;\nEXP-0165's jobs otherwise: `headroom`, the same seeds). Re-played as references: the stage-B teacher `invest:utilg` and\nR's four members (R = the best member per world-episode); each must equal its EXP-0167 row under `asked` in units,\ndeath, r_end and held stock (else invalid: the world value plays as EXP-0167's class seam). The arms change **only the\nteacher's input quantities** (its gates, investments, routing and accept turn as planned; the plan re-solved every\ncycle on the state the arm leaves): `q:ref` the reference rule's quantities (`k5_rf5x_nocap`'s buy-ahead,\n`baselines.K5_RF5X_NOCAP`) on the same state; `q:mean` = ceil(the plan's asks of the input summed over every ask cycle of its horizon, t\nincluded, / the number of those cycles); `q:level` = max(0, ceil(the input's planned consumption in t, t+1 and t+2) -\nstock - outstanding inbound), consumption = planned production x the recipe's content, inbound = the producer's\n`outstanding_inbound` of the input (the ceil, after subtracting `CEIL_TOL`, is deliberate: a wanted unit is never rounded to zero forever; the\nnext solve corrects an overshoot). Investment products stay as planned; the plan's asks and production come from the\nsame solve through `eval/rb_teacher_plan_copy.py` (the pinned extraction copied beside, drift-guarded), which every\nstage-B play here (the reference included) uses: the reference's equality with EXP-0167 checks the copy too. Reported\nfor every arm from the events (`eval/events/analyses/replenish_by_tier.sql` and `stock_and_fill.sql` over this run's\ndataset): input units asked and delivered by tier, the share of producer-cycles with an ask, the mean and the largest\norder; the mean stock per producer-cycle and the consumer fill. **Reading (pre-stated,\nrebuild ruling 64, \"keeps\" as the director worded it):** per arm, paired per world\nagainst `invest:utilg` and against R, floor 3 SE over worlds; an arm **keeps** when it is not behind `invest:utilg`\n(`level` or `ahead` by the floor) and ahead of R by 3 SE; an arm **ahead** of `invest:utilg` is named\n(`ahead_of_teacher`) and goes to the director (it would need its own read on V before it labels anything); the share of the edge over R it keeps (sum(arm - R) / sum(stage B - R)) reported. `q:ref` keeps\n-> `imitate_gates_investments_routing`; else `q:level` keeps -> `labeller_level`; else `q:mean` keeps ->\n`labeller_mean`; none keeps -> `to_user`. Prices: DIAGNOSTICS 61's rule, every class at its largest recorded play x\n1.5 (`q:ref`: the stage-B teacher's class + the `k5_rf5x_nocap` member's); `q:mean` and `q:level` leave other states\nthan the teacher's, so they are priced at the larger of their own plays on the heaviest T-hard world-episode at full\nhorizon (the run's timing step, on the run's worker) x 1.5. The references and `q:ref` play first.\n",
+ "need": 5,
+ "plan_copy_sha256": "7781959cb8b37cd3f4d13a19bd1206bbc36cb88ea3dce2379fc291e681291122",
+ "record_s": 1.65,
+ "ref_rule": "k5_rf5x_nocap",
+ "ruling": "rebuild ruling 64 (the director)",
+ "setup_s": 145,
+ "signal": "asked",
+ "source_sha256": "74309eeef01bce45faf93e32e59be14b9a2b37b549549a1d6e7da67b94f85beb",
+ "stop_factor": 1.5,
+ "teacher_invest_sha256": "6fd44c67f68f6fc630130b13df9cc4cb0834dd78222062efdca50aa867ac7a94",
+ "x86": true
+}

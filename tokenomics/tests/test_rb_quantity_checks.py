@@ -148,5 +148,12 @@ def test_check2_reading() -> None:
             r["units"] -= 40.0
     out = qc.reading_check2(rows, {}, dry=True)
     assert not out["arms"]["q:ref"]["keeps"] and out["decision"].startswith("to_user")
+    for r in rows:  # q:ref ahead of the teacher: still keeps, and is named for the director
+        if r["arm"] == "q:ref":
+            r["units"] += 40.0 + 30.0
+    out = qc.reading_check2(rows, {}, dry=True)
+    assert out["arms"]["q:ref"]["vs_stage_b"]["label"] == "ahead" and out["arms"]["q:ref"]["keeps"]
+    assert out["ahead_of_teacher"] == ["q:ref"] and out["ahead_to_director"]
+    assert out["decision"].startswith("imitate_gates_investments_routing")
     rows[0]["signal_in_force"] = "need"
     assert qc.reading_check2(rows, {}, dry=True)["invalid"]

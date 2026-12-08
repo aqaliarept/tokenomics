@@ -26,9 +26,10 @@ stage-B play here (the reference included) uses: the reference's equality with E
 for every arm from the events (`eval/events/analyses/replenish_by_tier.sql` and `stock_and_fill.sql` over this run's
 dataset): input units asked and delivered by tier, the share of producer-cycles with an ask, the mean and the largest
 order; the mean stock per producer-cycle and the consumer fill. **Reading (pre-stated,
-rebuild ruling 64):** per arm, paired per world
-against `invest:utilg` and against R, floor 3 SE over worlds; an arm **keeps** when it is `level` with `invest:utilg`
-and ahead of R by 3 SE; the share of the edge over R it keeps (sum(arm - R) / sum(stage B - R)) reported. `q:ref` keeps
+rebuild ruling 64, "keeps" as the director worded it):** per arm, paired per world
+against `invest:utilg` and against R, floor 3 SE over worlds; an arm **keeps** when it is not behind `invest:utilg`
+(`level` or `ahead` by the floor) and ahead of R by 3 SE; an arm **ahead** of `invest:utilg` is named
+(`ahead_of_teacher`) and goes to the director (it would need its own read on V before it labels anything); the share of the edge over R it keeps (sum(arm - R) / sum(stage B - R)) reported. `q:ref` keeps
 -> `imitate_gates_investments_routing`; else `q:level` keeps -> `labeller_level`; else `q:mean` keeps ->
 `labeller_mean`; none keeps -> `to_user`. Prices: DIAGNOSTICS 61's rule, every class at its largest recorded play x
 1.5 (`q:ref`: the stage-B teacher's class + the `k5_rf5x_nocap` member's); `q:mean` and `q:level` leave other states
@@ -80,7 +81,7 @@ RECORD_S = 1.65  # 59.1's measured recording cost per 12-producer episode at hor
 CHECK1_S = 19.208342541999997  # EXP-0164's timed `record/student` (the slowest of its classes at 12 producers)
 ALLOWANCE = 2.5  # rebuild ruling 64, from stage 3
 PREREG = Path(__file__).resolve().parents[1] / "train" / "registry" / "rb_prereg_quantity_checks_v1.json"
-PREREG_SHA256 = ""
+PREREG_SHA256 = "c8e24ecce06cad18e59e21f56ec06a1ea05d614be999e341e4b251ef8efa8ae2"
 
 
 def _sha(p: Path) -> str:
@@ -382,12 +383,14 @@ def reading_check2(rows: Sequence[Mapping[str, Any]], r167: Mapping[tuple[str, s
         vs_b, vs_r = _paired(a, sb), _paired(a, R)
         kept = sum(a[k] - R[k] for k in a if k in R)
         arms[q] = {"vs_stage_b": vs_b, "vs_R": vs_r, "edge_share_kept": kept / edge if edge else None,
-                   "keeps": vs_b.get("label") == "level" and vs_r.get("label") == "ahead"}
+                   "keeps": vs_b.get("label") in ("level", "ahead") and vs_r.get("label") == "ahead"}
     keeps = {q: v["keeps"] for q, v in arms.items()}
     decision = ("imitate_gates_investments_routing" if keeps.get("q:ref") else "labeller_level" if keeps.get("q:level")
                 else "labeller_mean" if keeps.get("q:mean") else "to_user")
+    ahead = [q for q, v in arms.items() if v["vs_stage_b"].get("label") == "ahead"]
     return {"invalid": invalid, "stage_b_vs_R": _paired(sb, R), "edge_units": edge, "arms": arms, "keeps": keeps,
-            "decision": decision if len(ARMS_Q) == 3 else f"{decision} (on {list(ARMS_Q)} only)"}
+            "decision": decision if len(ARMS_Q) == 3 else f"{decision} (on {list(ARMS_Q)} only)",
+            "ahead_of_teacher": ahead, "ahead_to_director": bool(ahead)}
 
 
 def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]], dry: bool = False) -> dict[str, Any]:
