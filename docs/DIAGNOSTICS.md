@@ -3148,6 +3148,11 @@ would pass the limit (the inventory row at each later ask cycle, `rb_teacher_inv
 52% of its expansions fall on a bound producer-cycle and 60% follow one within three cycles; 25% of its bound cycles
 expand. On round 0's labeller-driven states its wanted asks are 22 units under the headroom on average when it expands
 (41 otherwise) and above it at 44% of its expansions: partly reactive, partly ahead of the cut.
+**Confirmed by play (the level probe, EXP-0169):** with only the expansion bit replaced (the labeller's, or 1 when the
+producer's own wanted asks were cut last cycle) both first students reach 0.998–1.089 of the base stack on all four
+gate worlds; the gate head ranks expansion states (AUC 0.92) but its probability on them averages 0.15 and reaches 0.5
+on 11% (a label on in 0.3–0.8% of rows). **Check for a rare learned toggle:** the toggle's placed count in play against
+the teacher's, its probability on held-out positives (mean, share at 0.5), and a play with that bit swapped in.
 
 **Outcome branches.**
 - **The student before any fit already far under the reference:** check what the fit starts from first (a head's

@@ -118,6 +118,82 @@ into the student would confirm it (DIAGNOSTICS 65 check (a)); it needs a go.
 **Record gap.** The gate plays wrote no `label_decision` (only round 0's rollouts did), so the labeller's L on the
 students' own states is not in the record; the next DAgger driver records it on every student-driven play.
 
+## The level probe (rebuild ruling 67 and the director's additions)
+
+**Plain English.** The diagnosis above said the students' buying was cut by an inventory limit they never raised. This
+probe tested that by replaying and by playing, with nothing refitted:
+- **Replay.** The four recorded gate plays of calm-007 and calm-082 were replayed from their recorded decisions, with the
+  student's level L̂, its wanted asks before the cut, and the labeller's level L recomputed at every producing decision.
+- **Play.** Each form was played on the gate's four worlds with only its inventory-expansion decision replaced: `swap`
+  took the labeller's decision on the same state; `reactive` expanded when the producer's own wanted asks had been cut by
+  the limit in the previous cycle. Neither is a candidate policy. A third arm, `own`, played the student unchanged as a
+  check.
+- **Offline.** The gate head was read on round 0's held-out records.
+
+**Validity.**
+- The replays are exact: every recorded event table equal, every recorded command reproduced, no feature column
+  differing between the play path and the training records' path.
+- `own` equals the recorded gate rows on all four worlds.
+- No arm changed any action component but the expansion bit, on any of its 4,800 decisions.
+
+**The arms.** Units ÷ the base stack under the new rules, then the expansions placed (s0A / s0B):
+
+| world | `own` | `swap` (labeller's bit) | `reactive` (cut last cycle) |
+|---|---|---|---|
+| calm-082 (T) | 0.989 / 0.940; 0 / 0 | 1.012 / 0.998; 29 / 20 | 1.021 / 1.005; 15 / 18 |
+| calm-003 | 1.052 / 1.008; 0 / 0 | 1.058 / 1.015; 28 / 27 | 1.075 / 1.017; 11 / 16 |
+| calm-007 | 0.326 / 0.402; 0 / 1 | 1.016 / 1.084; 68 / 64 | 1.004 / 1.089; 47 / 39 |
+| calm-020 | 0.622 / 0.657; 0 / 0 | 1.066 / 1.064; 52 / 48 | 1.079 / 1.054; 27 / 30 |
+
+- **Both arms pass the gate's 0.97 line on all four worlds with both forms,** and nothing dies.
+- **Limits:** on calm-007 the limit a producer reaches by cycle 100 is 120–126 under `swap` and 80–91 under `reactive`,
+  against 20–21 for `own`.
+- **Cuts:** from cycle 11 the share of producer-cycles whose asks filled the headroom falls from 0.77–1.00 to ≤ 0.26
+  (intermediate tier) and ≤ 0.04 (final tier).
+- **The reactive arm reaches the same units with about 40% fewer expansions than the labeller's bit.**
+
+**The gate head** (held-out, teacher-driven; s0A; s0B within 0.03): AUC 0.983 / 0.922 / 0.925 for restoration /
+upgrade / inventory expansion.
+- On expansion's 88 positives (of 10,800 rows) the mean probability is 0.15, and 11% reach 0.5. Restoration's reach
+  0.93.
+- On base-driven states expansion's 29 positives score 0.012 on average, and none reach 0.5.
+- The head ranks expansion states well but the label is too rare for its probability to cross 0.5.
+
+**The level on the students' own states** (the labeller's L from a fresh solve; summed L̂ over summed L):
+- calm-007: 0.83–1.50 at the intermediate tier, 0.64–1.31 at the final tier.
+- calm-082: the intermediate tier falls to 0.35–0.52 from cycle 26.
+- The per-decision slope of L̂ on L is low throughout (0.12–0.56): the head gets the mean level, not its variation.
+- Offline per held-out loaded world, mean L̂ is within 10% of the mean label on every world and driver, and the
+  series-mean slope is 0.54–1.01.
+
+**Clip shares** (share of decisions with the column past the normaliser's clip; play on calm-007 / calm-082, against
+the training records):
+
+| column | play | training records |
+|---|---|---|
+| 5, `short` (the blocked input shortfall) | 0.26–0.29 / 0.00 | < 0.05 |
+| 33, `lost_price` | 0.14–0.19 | 0.11 |
+| 35, `lost_late` | 0.25–0.42 | 0.13 |
+| 40, `delay` | 0.07–0.16 | 0.07 |
+
+**Reading.** The closed-loop loss on calm-007 and calm-020 is the never-firing expansion gate. A reactive own-state
+signal is enough to recover the units on these four worlds. The labeller's own expansions are only half reactive
+(`expansion_trigger.sql`). The fix is the director's (ruling 67's pre-stated direction).
+
+**Run.** `train/rb_level_probe.py` at ce225542 on ccx23 179601840. Job 255 s, rc 0; worker life **0.495** → stage 3.
+The ledger worker before it took 0.855.
+
+**Events.** The arms dataset **`EXP-0169-arms`** (24 episodes) is at
+`/srv/research/event-data/EXP-0169-rb-dagger-level/probe/events/dataset`; verify MATCH. Its manifest is committed:
+`artifacts/probe/events/manifest.json` (sha256 47ab5026…).
+
+The sibling table `level_probe` (12,800 rows, keyed by `EXP-0169-level`'s episode ids) is at
+`/srv/research/event-data/EXP-0169-rb-dagger-level/probe/level_probe_dataset`. Its manifest is
+`artifacts/probe/events/level_probe_manifest.json` (file sha256 ce66c673…).
+
+Outputs are in `artifacts/probe/`. The play-side clip table was computed from the `level_probe` rows, because the run's
+offline reading was not handed the probe rows.
+
 ## Run
 
 - Pre-registration `rb_prereg_dagger_level_v1` **264a8d4d** (frozen at b5ca5c93, the label = ceil(L − 1e-7), ruling 66
@@ -150,4 +226,6 @@ and base stack on V, the gate plays). `artifacts/run/`: `job.exit`, `stamps`, `h
 - **The closed-loop loss runs through the inventory limit:** the students never expand it (0–1 expansions against the
   labeller's 22–63), and on calm-007 / calm-020 their asks are cut to the headroom on nearly every cycle. The fitted
   expansion bit learned a label that is on 0.4–2.7% of the time.
-- **Next:** the director's (ruling 66).
+- **The level probe confirms it:** with only the expansion bit replaced, by the labeller's or by a reactive "cut last
+  cycle" rule, both forms reach 0.998–1.089 of the base stack on all four gate worlds.
+- **Next:** the director's (rulings 66–67).
