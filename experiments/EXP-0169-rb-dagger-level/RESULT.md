@@ -253,6 +253,57 @@ decision.
 at `/srv/research/event-data/EXP-0169-rb-dagger-level/amend/events/dataset`; verify MATCH. Manifest:
 `artifacts/amend/events/manifest.json` (sha256 689ad257…). Outputs in `artifacts/amend/`.
 
+## Amendment 2: the rounds proceed, the gate behind the second student (rebuild ruling 69)
+
+**Plain English.** Amendment 1 showed the cramped states, the ones where a producer's asks are cut again and again
+because it never raised its limit, exist only when the student drives. Round 0's records never hold them, so the
+first student's expansion head never learned them. Amendment 2 (`rb_prereg_dagger_level_amend2_v1` 8d0e7336,
+amending v1 264a8d4d and amendment 1 76d6e08a) let DAgger do what it is for:
+- **Round 1** on the training worlds was driven half by the first student (form A, the accumulator on the expansion
+  bit) and labelled by the labeller everywhere.
+- **The second student (s1)** was fitted on rounds 0 and 1. Its toggles' head read two own-state inputs, both
+  computed from its own inventory columns and its own level head and started at zero weight: how far its wanted asks
+  fall short of its inventory headroom, and how full it would be after them.
+- **The gate** was moved behind s1 and asked only whether the procedure converges: s1's units on the four gate
+  worlds must exceed the first student's 18,275.
+- **Then round 2, the third student (s2)**, and the students' read on V at 12.
+
+**The gate behind s1: passed.** 23,763 units against 18,275, and every world is above the 0.97 line:
+
+| world | s1 ÷ base stack | first student |
+|---|---|---|
+| calm-082 | 1.048 | 0.987 |
+| calm-003 | 1.078 | 1.059 |
+| calm-007 | 0.995 | 0.518 |
+| calm-020 | 1.005 | 0.850 |
+
+s1 fires 15–36 expansions an episode, and the labeller's "expand" on its states falls to 484–491 of 1,200 on
+calm-007 / calm-020, from 759–781. Its start was exact: gates and level on 32,400 held-out records, max difference 0.0.
+
+**The reading (V at 12; 28 world-episodes, the base stack's and the labeller's rows from EXP-0169's phase 0).**
+- **Against the base stack, the pre-registered label is `parity`** in both views. On V calm, s2 is +1,483 (SE 525)
+  over all 28 world-episodes and +1,659 (SE 640) without the three gate V world-episodes. On the shocked panel it is
+  +4,510 (SE 1,635). Each is about 2.8 SE, short of the 3 SE floor. No guard is worse, nothing dies, and s2 is ahead
+  of the base stack on 28 of 28 world-episodes.
+- **Pooled, s2 delivers 0.989 of the labeller's units** (1.33 × the base stack's) and closes 0.96 of the labeller's
+  lead over the base stack. s1 closes 0.63.
+- **Paired against the labeller, s2 is −107 units (SE 16), 1.1% short.**
+- **Against R, s2 is `better`:** +743 (SE 143) over 20 worlds; the labeller is +850 (SE 153).
+- **Ruling 54's closure is undefined.** It needs the labeller ahead of the base stack by 3 SE, and on V the labeller is
+  itself +1,577 (SE 530), 2.97 SE. The pooled closure above is reported, not deciding. No third round was played in
+  this run, as ruled.
+
+**Run.**
+- `train/rb_dagger_level_amend2.py` at b4ac5be5 on ccx23 179610984. Size: estimate 4.62, guard 6.92, the fits priced
+  at the measured own-state ratio 1.07. Its ledger played on the VM.
+- 45 min, rc 0, recompute MATCH. Worker life **3.281** → stage 3.
+
+**Events.** The dataset **`EXP-0169-amend2`** holds rounds 1 and 2, the gate and the V read, with `label_decision`
+and `decision_intent`. It is at `/srv/research/event-data/EXP-0169-rb-dagger-level/amend2/events/dataset` and
+verifies MATCH; its manifest is `artifacts/amend2/events/manifest.json` (sha256 551e5f8b…). Rounds 1 and 2's record
+files (171 MB) stay at `/srv/research/dagger-records/EXP-0169/amend2/read/records/`. Outputs, s1 / s2 and the fit
+records are in `artifacts/amend2/`.
+
 ## Run
 
 - Pre-registration `rb_prereg_dagger_level_v1` **264a8d4d** (frozen at b5ca5c93, the label = ceil(L − 1e-7), ruling 66
@@ -289,4 +340,9 @@ and base stack on V, the gate plays). `artifacts/run/`: `job.exit`, `stamps`, `h
   cycle" rule, both forms reach 0.998–1.089 of the base stack on all four gate worlds.
 - **A rate decode of the expansion bit does not pass the gate** (ruling 68's amendment): on the students' own states
   the head's probability does not move with the labeller's "expand", so the accumulator fires 1–10 times an episode.
-- **Next:** the director's (ruling 68's "none passes" branch: the expansion head with own-state features).
+- **The rounds close the gap** (ruling 69's amendment 2): with round 1's labels on its own cramped states and two
+  own-state inputs on its toggles' head, the second student clears the gate (0.995–1.078 of the base stack on all four
+  worlds). The third student delivers 0.989 of the labeller's units on V at 12 (closure 0.96), is ahead of R by +743
+  (SE 143) and of the base stack on 28 of 28 world-episodes. The pre-registered label against the base stack is
+  `parity` (2.8 SE; the labeller itself is at 2.97 SE).
+- **Next:** the director's.

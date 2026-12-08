@@ -3159,6 +3159,13 @@ states the labeller says "expand" on 28–65% of decisions while the head's prob
 was read on teacher-driven states only). **Check before choosing a decode:** the head's probability on the labeller's
 positives and negatives *on the student-driven states* (`label_decision` joined with `decision_intent`), not only on
 teacher-driven held-out records.
+**Resolved by the rounds (EXP-0169's amendment 2, ruling 69):** round 1, driven half by the student, labels the cramped
+states (the labeller says "expand" on two-thirds of them). The second student, fitted on rounds 0 and 1 with two
+own-state inputs on its toggles' head (the margin of its wanted asks against its headroom, its fill after them, zero
+weight at the start), fires 15–36 expansions an episode and reaches 0.995–1.078 of the base stack on all four gate
+worlds. **Outcome branch:** a learned toggle that never fires on the student's own states, while the teacher's label
+there is frequent, is a distribution shift. Run the round that labels those states before refitting or re-deciding the
+head.
 
 **Outcome branches.**
 - **The student before any fit already far under the reference:** check what the fit starts from first (a head's

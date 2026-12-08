@@ -2031,7 +2031,7 @@ after the pilot).
   one episode).
 - **Cost.** One Hetzner ccx53: suite 3,802 passed; run 21.4 vCPU-h of a 37 stop; worker life 24.6.
 
-## 18. Rebuild: what the DAgger student should imitate (EXP-0164 parts 6–7, EXP-0166, EXP-0168, EXP-0169)
+## 18. Rebuild: what the DAgger student should imitate (EXP-0164 parts 6–7, EXP-0166, EXP-0168, EXP-0169 and its amendments)
 
 - **The question.** DAgger's student of the forecast teacher (EXP-0164) played short of the base stack because its
   replenish head asks too little. 59.1 and 59.2 (EXP-0164 parts 6 and 7) found the head flat on held-out loaded worlds
@@ -2055,4 +2055,13 @@ after the pilot).
   of 3–4 units, shrinking over the episode on calm-007. Open: a T→V gap in the predicted level, or a closed-loop spiral
   (low buying, low consumption, low planned level); the labels on the gate plays against the student's asks discriminate.
   The next move is the director's (ruling 66).
+- **The cramped states and DAgger (EXP-0169's probe and amendments, rulings 67–69).** The level student lost on V because
+  its expansion head never fired. Its asks were cut to an inventory limit it never raised: with the labeller's
+  expansion bit swapped in, it reached 1.00–1.09 of the base stack. A rate decode of the bit did not help, because the
+  head's probability did not move with the need on the student's own states, and round 0 holds no such state. Running
+  the rounds (round 1 labels the student's cramped states, plus two own-state inputs on the toggles' head) fixed it.
+  The second student clears every gate world at 0.97. The third student delivers 0.989 of the labeller's units on V
+  at 12 (closure 0.96), is ahead of R by 3 SE and level with the base stack by the 3 SE rule (2.8 SE; the labeller
+  itself is at 2.97 SE). **The lesson: a gate behind round 0 judges a student on states it was never labelled on; the
+  procedure is read after the rounds that label them.**
 

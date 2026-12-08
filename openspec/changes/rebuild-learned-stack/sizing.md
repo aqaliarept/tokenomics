@@ -132,6 +132,8 @@
   **EXP-0169's amendment 2** (rebuild ruling 69, `rb_prereg_dagger_level_amend2_v1` 8d0e7336 at 0c6d9fe7): its ledger
   played on the VM (1 file, 9 s), no worker; size (DIAGNOSTICS 61, the fits at the own-state ratio 1.07) estimate 4.62,
   guard 6.92, inside stage 3's 7.79, no reserve; launched with the billed base 43.758 and GUARD 6.92.
+  **Amendment 2 ran** (ccx23 179610984 at b4ac5be5): 45 min, rc 0, valid, recompute MATCH; worker life **3.281** →
+  stage 3 (billed **47.039**, room 4.51).
 - **The reserve (10.127; rulings 54, 56):** 2.7 held for DAgger's round 3 (EXP-0164) if its rule fires. **EXP-0165** (ruling
   56, the fund signal read; ccx23 179485052 at ae4a6068, allowance 7.4, estimate 4.42, GUARD 7, the 42 part cut by the
   pinned order): run rc 0 in 1,497 s, recompute MATCH; worker life **1.917** → the reserve (billed **1.917**). **EXP-0167** (ruling 58 as amended, the use-factor read; ccx23 179530777 at f0c91cb4, allowance 6, estimate 3.93,
