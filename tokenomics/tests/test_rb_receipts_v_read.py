@@ -143,3 +143,19 @@ def test_a_tiny_dry_run_reads_valid(tmp_path: Path) -> None:
     assert rd["status"] == "valid" and rd["cutoff_sample"]["references"].startswith("local")
     assert set(rd["tripwire"]["cells"]) == {"12/calm"} and "12/present/spend_receipts" in rd["fund_tables"]
     assert rv.main(["--mode", "recompute", "--out-dir", str(tmp_path)]) == 0
+
+
+def test_a_use_factor_form_is_a_world_value_and_recordable(sample: list[dict]) -> None:
+    from tokenomics.eval.events import rb_record as rr
+
+    s = tr.select(sample, {"V-12": 1}, 1)
+    js = [j for j in rv.jobs_for(s, 3, tr.combination(), "burnt") if j["signal"] == "burnt"]
+    for kind in ("member", "teacher"):
+        job = next(j for j in js if j["kind"] == kind)
+        envs: list = []
+        with rr.recorded(envs):
+            r = rv.play(job)
+        assert r["mechanism_in_force"] == "burnt" and envs[-1].config.fund_use == "burnt"
+        t = rr.job_tables(envs[-1], dataset="d", job_key=job["job_id"], arm=job["arm"], world=job["world"],
+                          world_seed=1, seed=int(job["episode"]), horizon=3, seconds=0.0)
+        assert t["episodes"][0]["replayable"] and '"fundUse":"burnt"' in t["world_config"][0]["config"]

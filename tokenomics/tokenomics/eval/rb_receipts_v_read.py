@@ -10,8 +10,10 @@ fund rule of new world sets, on EXP-0163's frame (3.2's world-episodes, rules an
 - **The signal is a parameter of the pre-registration** (rebuild ruling 58: the user picks plain receipts or one of
   the two use-factor forms after EXP-0167): `spend_receipts`, `asked` or `need`. It reaches a job's world through its
   own fields (a teacher job's `entry.fund_mechanism`, a member's gate job `fund_mechanism`, set to `spend_receipts`;
-  both `spend_cutoff` in 3.2's sample, a job that is not is refused); for `asked` / `need` the env's system builders are
-  swapped for the job to `budget_used.build_used_system`. Every row records the form its system ran under, read at
+  both `spend_cutoff` in 3.2's sample, a job that is not is refused); for `asked` / `need` / `burnt` the world also
+  carries `fund_use` (`domain/fund_use.py`): the teacher's entry through `_Use`, a member's gate world through
+  `registry.with_world_rules` (wrapped for the job, restored in a `finally`), so every builder, the record and a replay
+  read the same value. Every row records the form its system ran under, read at
   reset (`mechanism_in_force`). Nothing pinned is edited: the plays are
   3.2's and EXP-0163's own (`rb_stageb_read.play`), with the fund probe of EXP-0165 attached.
 - **The recorded `spend_cutoff` rows** (the references): EXP-0160's for R's members and the present teacher, EXP-0163's
@@ -171,6 +173,24 @@ def class_of(job: Mapping[str, Any]) -> str:
     return f"{job['size']}/{job['part']}/{arm}"
 
 
+class _Use:
+    """A teacher's world entry under the grid's bound and slots (`rb_teacher_grid._Bounded`) with the world's use
+    factor (`config.fund_use`, `domain/fund_use.py`): every builder, the record and a replay read it."""
+
+    def __init__(self, entry: Any, bound: str | None, slots: Any, use: str) -> None:
+        from . import rb_teacher_grid as gr
+
+        self._inner, self._use = gr._Bounded(entry, bound, slots), use
+
+    def config(self) -> Any:
+        from dataclasses import replace
+
+        return replace(self._inner.config(), fund_use=self._use)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+
 def play(job: dict) -> dict[str, Any]:
     """`rb_stageb_read.play` (3.2's and EXP-0163's plays, unchanged) with the job's signal checked at reset and EXP-0165's
     fund probe attached (not on a twin): a teacher's env through `rb_teacher_grid._env_for`, a member's system at the
@@ -195,10 +215,19 @@ def play(job: dict) -> dict[str, Any]:
         if probe is not None:
             probe.attach_system(sysm)
 
-    saved_env, saved_pol = gr._env_for, g._policies
+    from . import registry as reg
+
+    saved_env, saved_pol, saved_rules = gr._env_for, g._policies, reg.with_world_rules
+    use = job["signal"] if job["signal"] in FORMS[1:] else None  # ruling 58's forms: a world value (`fund_use`)
 
     def env_for(j: Mapping[str, Any]) -> Any:
-        env = saved_env(j)
+        if use is None:
+            env = saved_env(j)
+        else:
+            from ..train import rb_imitation as ri
+
+            env = ri.make_env(_Use(ri._entry(j), j.get("bound"), j.get("slots"), use), j["episode"], j["replicate"],
+                              j["horizon"])
         orig = env.reset
 
         def reset(*a: Any, **k: Any) -> Any:
@@ -218,23 +247,17 @@ def play(job: dict) -> dict[str, Any]:
 
         return producing, o
 
-    from ..domain import budget_used as bu
-    from ..domain import market_system as ms
-    from ..env import aec_env
+    def world_rules(*args: Any, **kwargs: Any) -> Any:  # a member's gate world: the same value
+        from dataclasses import replace
 
-    saved_b = (ms.build_market_system, aec_env.build_system)
-    gr._env_for, g._policies = env_for, policies
-    if job["signal"] in bu.USED_SIGNALS:  # ruling 58's forms: the world says spend_receipts, the class picks the form
-        sig = job["signal"]
-        ms.build_market_system = lambda config, consumers=None, **kw: bu.build_used_system(  # type: ignore[assignment]
-            config, sig, consumers, market=True, **kw)
-        aec_env.build_system = lambda config, consumers=None, **kw: bu.build_used_system(  # type: ignore[assignment]
-            config, sig, consumers, **kw)
+        cfg = saved_rules(*args, **kwargs)
+        return replace(cfg, fund_use=use) if use is not None else cfg
+
+    gr._env_for, g._policies, reg.with_world_rules = env_for, policies, world_rules
     try:
         row = sb.play(job)
     finally:
-        gr._env_for, g._policies = saved_env, saved_pol
-        ms.build_market_system, aec_env.build_system = saved_b
+        gr._env_for, g._policies, reg.with_world_rules = saved_env, saved_pol, saved_rules
     row = dict(row) | {"job_id": job["job_id"], "signal": job["signal"], "mechanism_in_force": seen.get("mechanism")}
     if probe is not None:
         row["fund"] = probe.cells(int(job["horizon"]))
@@ -491,7 +514,7 @@ def code_fingerprints() -> dict[str, str]:
     return {"budget_first": _sha(Path(budget_first.__file__)), "budget_used": _sha(Path(budget_used.__file__)),
             "stageb_read": _sha(Path(sb.__file__)),
             "teacher_read": _sha(Path(tr.__file__)), "fund_probe": src([fsr.FundProbe, fsr.fund_table]),
-            "this": src([_with_signal, jobs_for, class_of, play, plan_doc, recorded, _r_of, _stack_rows, paired,
+            "this": src([_with_signal, jobs_for, class_of, _Use, play, plan_doc, recorded, _r_of, _stack_rows, paired,
                          tripwire, _read1, reading, prices, size_plan, _pool, run, recompute])}
 
 
