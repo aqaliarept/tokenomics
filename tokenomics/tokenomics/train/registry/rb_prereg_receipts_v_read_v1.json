@@ -1,0 +1,370 @@
+{
+ "allowance_vcpu_h": 9.0,
+ "code_fingerprints": {
+  "budget_first": "ac03b4542d010ad3a226084607e856b460d784c01f4e0a3edf3c4298da724983",
+  "fund_probe": "ac9e6f71545662baff196b1e4efce646e6f6bc8498407b0cd005f2fef373f5cc",
+  "stageb_read": "c978ac6e45ab3da12939d2c585217f3ca8a1401501a096b6f035d7f0dec0231f",
+  "teacher_read": "db4bd725486de2dd107bb5b46f6141b9d0564b9d142a004c8800cbb5b64180ab",
+  "this": "c3d73ed9f8810d2cd10b0815a4a64fed44f68d00f150f103aaf994da120d5c4f"
+ },
+ "combination": "forecast|mean|5|0.5",
+ "deviations": {
+  "prices": "DIAGNOSTICS 61: every class priced at its largest recorded wall (EXP-0160, EXP-0163; each class played on three or more world-episodes there) x 1.5; a receipts play priced as its cutoff class.",
+  "read1_neutrality": "3.2's pinned reading checks R's members against EXP-0156's rows and reads the room measures from EXP-0156's bounds; both were recorded under spend_cutoff, so under receipts neither is read (the reading is called off its registered horizon, which skips exactly those two); the labels, the secondary rule, the licence and the twin check are read unchanged. Reproducibility at HEAD is checked instead by the cutoff sample against EXP-0160 / EXP-0163."
+ },
+ "driver": "tokenomics.eval.rb_receipts_v_read",
+ "format": "rb-prereg-receipts-v-read-v1",
+ "horizon": 100,
+ "inputs": {
+  "exp0160_rows": {
+   "path": "experiments/EXP-0160-rb-teacher-read/artifacts/read/rows.jsonl",
+   "sha256": "4b9ad40ecdbead7bf622f6b819c59b84ada194d11b7899aabfd0b7fa01016c49"
+  },
+  "exp0163_rows": {
+   "path": "experiments/EXP-0163-rb-stageb-v-read/artifacts/read/rows.jsonl",
+   "sha256": "4bf79b9f691c2b24907e4a3af317a03b6ad50a7a841a64f81221a6ac1ef4171b"
+  },
+  "rb_prereg_stageb_read_v1": "06360d8c50a94e06db97b965e3abfdab344ffa58aaa4e5fb2e46e1e08b059fe7",
+  "rb_prereg_teacher_v1": "7e4b8116cc3c8edc6f4773db4e8b13fa0946cf221513b4ef0a88f54ed1819944"
+ },
+ "order": "every 12-producer job finishes before any 42-producer job starts",
+ "prices": {
+  "12/V/invest:utilg": 34.24,
+  "12/V/member": 7.36,
+  "12/V/rb_teacher": 19.31,
+  "12/panel/invest:utilg": 34.17,
+  "12/panel/member": 8.34,
+  "12/panel/rb_teacher": 21.76,
+  "42/V/invest:utilg": 4504.64,
+  "42/V/member": 77.95,
+  "42/V/rb_teacher": 1336.69,
+  "42/panel/invest:utilg": 1039.92,
+  "42/panel/member": 30.06,
+  "42/panel/rb_teacher": 155.97
+ },
+ "read2": {
+  "against_R": "3.2's pinned reading per teacher in the deciding arm's place",
+  "death_clause": "rb_stageb_read.death_clause",
+  "labeller": "ruling 53's rule (rb_stageb_read.labeller) under spend_receipts",
+  "stage_b_against_present": "rb_stageb_read.read_two"
+ },
+ "references": "the recorded spend_cutoff rows: EXP-0160 (members, the present teacher), EXP-0163 (invest:utilg)",
+ "reported": [
+  "EXP-0165's fund tables per size and stack (both signals where played)",
+  "per teacher: worlds at >= 1.05 / >= 1.10 x R, working capacity in the gate's order, the 20-cycle projection (rb_stageb_read.reported_b)",
+  "3.2's reported cells",
+  "the 42 cells"
+ ],
+ "ruling": "rebuild ruling 57 (the user adopted spend_receipts for new world sets, 2026-12-08; ADR-0076)",
+ "sample": {
+  "sha256": "667d831633cba859462494db6020c4785d07f6c0f47b54aad3b0d38b573c7c05",
+  "world_episodes": [
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-003",
+    837406687,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-007",
+    1971473523,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-020",
+    451129306,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-027",
+    1809669635,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-032",
+    2144444400,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-036",
+    1185448769,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-042",
+    231910628,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-059",
+    1978989997,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-064",
+    1186685740,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-065",
+    2096652506,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-073",
+    1744651445,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-075",
+    1072513994,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-078",
+    1165910724,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-082",
+    516114041,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-091",
+    1941406846,
+    "calm"
+   ],
+   [
+    "V",
+    12,
+    "rb-v-ws_loaded-12-calm-110",
+    1502913207,
+    "calm"
+   ],
+   [
+    "V",
+    42,
+    "rb-v-ws_loaded-42-calm-004",
+    1654544087,
+    "calm"
+   ],
+   [
+    "V",
+    42,
+    "rb-v-ws_loaded-42-calm-005",
+    1661611085,
+    "calm"
+   ],
+   [
+    "V",
+    42,
+    "rb-v-ws_wide-42-calm-001",
+    953654830,
+    "calm"
+   ],
+   [
+    "V",
+    42,
+    "rb-v-ws_wide-42-calm-005",
+    1791322632,
+    "calm"
+   ],
+   [
+    "V",
+    42,
+    "rb-v-ws_wide-42-shocked-259",
+    1739696983,
+    "shocked"
+   ],
+   [
+    "V",
+    42,
+    "rb-v-ws_wide-42-shocked-271",
+    377524273,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-00",
+    1974989228,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-00",
+    1140914463,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-00",
+    1211699923,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-01",
+    1472267852,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-01",
+    829894955,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-01",
+    1617870724,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-02",
+    1869160593,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-02",
+    1905194965,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-02",
+    1074510354,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-03",
+    422331614,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-03",
+    256918537,
+    "shocked"
+   ],
+   [
+    "panel",
+    12,
+    "dev-ws_loaded-12-shocked-03",
+    178714161,
+    "shocked"
+   ],
+   [
+    "panel",
+    42,
+    "dev-ws_loaded-42-shocked-00",
+    652186053,
+    "shocked"
+   ],
+   [
+    "panel",
+    42,
+    "dev-ws_loaded-42-shocked-00",
+    533770213,
+    "shocked"
+   ],
+   [
+    "panel",
+    42,
+    "dev-ws_loaded-42-shocked-00",
+    1778699018,
+    "shocked"
+   ]
+  ]
+ },
+ "setup_s": 145,
+ "signal": "spend_receipts",
+ "slots_42": [
+  1024,
+  128,
+  96
+ ],
+ "spend_receipts": {
+  "average": "1/2",
+  "floor": "1/10",
+  "source": "ADR-0066, domain/budget_first.py; nothing tuned"
+ },
+ "stacks": {
+  "members_12": [
+   "entity_planner_buyahead_k5_rf5_ex/makeable_split",
+   "entity_planner_buyahead_k5_rf5_ex/makeable_weighted_whole",
+   "entity_planner_buyahead_k5_rf5_ex_nocap/makeable_split",
+   "entity_planner_buyahead_k5_rf5_ex_nocap/makeable_weighted_whole"
+  ],
+  "members_42": [
+   "entity_planner_buyahead_k5_rf5_ex/makeable_split",
+   "entity_planner_buyahead_k5_rf5_ex/makeable_weighted_whole",
+   "random/makeable_split",
+   "entity_planner_buyahead_k5_rf5_ex_nocap/makeable_split",
+   "entity_planner_buyahead_k5_rf5_ex_nocap/makeable_weighted_whole"
+  ],
+  "present": "rb_teacher",
+  "stage_b": "invest:utilg",
+  "stage_b_teacher": "rb_teacher_invest.InvestTeacher(invest='util', floor=True)"
+ },
+ "stop_factor": 1.5,
+ "tripwire": {
+  "R": "the best member per world-episode under each signal",
+  "fires": "R or the present teacher loses in a 12-producer cell, or any stack dies under receipts on a V world-episode (12 or 42) where its cutoff row survived",
+  "floor_se": 3.0,
+  "labels": "gains / level / loses; undefined below 2 worlds",
+  "then": "back to the user before anything else is built on the rule (ruling 57)",
+  "unit": "world (a panel world = the mean of its 3 episodes)"
+ },
+ "validity": {
+  "cutoff_sample": "the first world-episode of each 12-producer cell, every stack, played under spend_cutoff, equal to its recorded row on ['units', 'dead', 'demand_digest', 'shock_digest', 'gate_row']",
+  "digests": "every receipts row's demand and shock digests equal its recorded row's",
+  "mechanism": "every row ran under its job's signal, read at reset",
+  "twins": "one twin per teacher per 12-producer cell equals its probed row (3.2's twin check)",
+  "upgrades": "no invest:utilg upgrade past the sustainable max"
+ },
+ "x86": true
+}
