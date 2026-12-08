@@ -192,4 +192,57 @@ def test_the_capped_fold_restarts_the_columns_whose_scale_exploded_and_keeps_the
     small, restarted, sp = out[st.FOLD_MAX_RATIO]
     assert small < 100.0 and small <= big
     for k, cols in restarted.items():
-        assert torch.all(sp.enc[k][0].weight[:, cols] == 0)
+        assert torch.all(sp.enc[k][0].weight[:, [c["col"] for c in cols]] == 0)
+        assert all(c["ratio"] > st.FOLD_MAX_RATIO for c in cols)
+
+
+def test_the_capped_fold_is_exact_where_no_restarted_column_departs_from_its_mean() -> None:
+    """The director's restatement (ruling 54): outputs (each encoder's first-layer pre-activations) equal the base
+    stack's on rows where no restarted column departs from its clamped old mean and the old clip binds nowhere else;
+    the restarted columns are derived by the rule (ratio > FOLD_MAX_RATIO), each named with its ratio."""
+    states = _states(cycles=12)
+    from tokenomics.train import rb_imitation as ri
+
+    feats = [s[2] for s in states if s[0] == "producer"]
+    pm, om = ri.load_models(str(dg.base_models_path()))
+    sp, _so = st.from_base(pm, om)
+    old = st.old_scales(sp)
+    before = {}
+    with torch.no_grad():
+        for k in sp.norm.blocks:
+            rows = [f[k] for f in feats if f[k].shape[0]]
+            if rows:
+                before[k] = np.concatenate(rows, 0)
+        rec = st.refit(sp, feats)
+        checked = 0
+        for k, x in before.items():
+            c_o, s_o = old[k]
+            x = x.copy()
+            for r in rec["restarted"].get(k, []):
+                assert r["ratio"] > st.FOLD_MAX_RATIO
+                x[:, r["col"]] = (c_o[r["col"]] + r["z_old_mean"] * s_o[r["col"]]).item()  # at its clamped mean
+            z_old = (torch.from_numpy(sp.norm.transform(k, x)) - c_o) / s_o
+            z_new = (torch.from_numpy(sp.norm.transform(k, x)) - getattr(sp.norm, f"c_{k}")) / getattr(sp.norm, f"s_{k}")
+            inside = ((z_old.abs() < sp.norm.clip) & (z_new.abs() < sp.norm.clip)).all(1)
+            # the base stack's first layer on the old normaliser, rebuilt from the carried weights
+            pm2, om2 = ri.load_models(str(dg.base_models_path()))
+            base, _ = st.from_base(pm2, om2)
+            y_old = base.enc[k][0](z_old.clamp(-5, 5))
+            y_new = sp.enc[k][0](sp.norm(k, x))
+            assert torch.allclose(y_old[inside], y_new[inside], atol=1e-4, rtol=1e-4)
+            checked += int(inside.sum())
+        assert checked > 0
+
+
+def test_the_trunk_stop(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The director's addition to ruling 54: a fit whose trunk max |h| passes 10 x its start value stops, named."""
+    states = _states(cycles=4)
+    from tokenomics.train import rb_imitation as ri
+
+    pm, om = ri.load_models(str(dg.base_models_path()))
+    sp, so = st.from_base(pm, om)
+    prod = [(s[2], st.replenish_label(s[4], s[3], s[5], s[2]["inputs"])) for s in states if s[0] == "producer"]
+    seq = iter([1.0, 2.0, 50.0, 60.0, 70.0])
+    monkeypatch.setattr(st, "trunk_max", lambda net, fs: next(seq))
+    fr = dg.fit_student(sp, so, {"producer": prod, "orderer": []}, {"producer": prod[:8], "orderer": []})
+    assert fr["diverged"] and fr["diverged"]["trunk"] and fr["diverged"]["epoch"] == 2 and fr["epochs"] == 2

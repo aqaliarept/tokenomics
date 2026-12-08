@@ -156,6 +156,8 @@ ROUND3 = {"closure_below": 0.9, "closure_gain_at_least": 0.1, "reserve_vcpu_h": 
 SAMPLE = {"producer": 300_000, "orderer": 300_000}  # per record kind; producer records never thinned below this
 HELDOUT_EVERY = 10  # every 10th training world (sorted by id) is held out, the same every round
 EPOCHS = {"first": 4, "more": 2, "max": 8, "fall": 0.01}  # 4, then +2 while held-out fell > 1% over the last epoch
+TRUNK_STOP = 10.0  # the fit stops when the trunk's max |h| on the probe passes 10 x its value at the fit's start
+TRUNK_PROBE = 256  # the probe: the first producer records of the held-out set (else of the training set)
 FLOOR_SE = 3.0
 GUARD_KEYS = ("dead", "cap_end", "full_share", "worst_fill")
 
@@ -272,6 +274,9 @@ def fit_student(sp: Any, so: Any, train: Mapping[str, list], held: Mapping[str, 
 
     curve, heldc, offsets, states, lrs = [], [], [], [], []
     stop, ep, planned = None, 0, EPOCHS["first"]
+    probe_fs = [f for f, _ in (held["producer"] or train["producer"])[:TRUNK_PROBE]]
+    h0 = st.trunk_max(sp, probe_fs)
+    trunk = [h0]
     t0 = time.perf_counter()
     while ep < planned:
         lrs.append(ri.epoch_lr(ep, EPOCHS["max"]))
@@ -302,6 +307,9 @@ def fit_student(sp: Any, so: Any, train: Mapping[str, list], held: Mapping[str, 
         states.append({"producer": {k: v.detach().clone() for k, v in sp.state_dict().items()},
                        "orderer": {k: v.detach().clone() for k, v in so.state_dict().items()}})
         stop = ri.diverged(curve, offsets)
+        trunk.append(st.trunk_max(sp, probe_fs))
+        if stop is None and h0 > 0 and trunk[-1] > TRUNK_STOP * h0:  # the director's addition to ruling 54
+            stop = {"epoch": len(curve), "trunk": True, "max_h": trunk[-1], "max_h_start": h0}
         if stop is not None:
             break
         heldc.append(evaluate())
@@ -315,7 +323,7 @@ def fit_student(sp: Any, so: Any, train: Mapping[str, list], held: Mapping[str, 
     still = (stop is None and len(heldc) >= 2 and len(heldc) == EPOCHS["max"]
              and score(heldc, -2) - score(heldc, -1) > EPOCHS["fall"] * score(heldc, -2))
     return {"epochs": len(curve), "played_epoch": pick + 1, "curve": curve, "heldout_curve": heldc, "epoch_lr": lrs,
-            "slot_offset_median": offsets, "diverged": stop, "still_falling_at_max": still,
+            "slot_offset_median": offsets, "diverged": stop, "still_falling_at_max": still, "trunk_max_h": trunk,
             "steps_per_epoch": steps, "decisions": {k: len(train[k]) for k in kinds},
             "heldout_decisions": {k: len(held[k]) for k in kinds}, "seconds": round(time.perf_counter() - t0, 1)}
 
@@ -719,6 +727,22 @@ def _fit_round(out: Path, r: int, warm: str | None, files: Sequence[tuple[str, P
     return str(mp)
 
 
+def _diverged(out: Path, r: int) -> dict[str, Any] | None:
+    import json
+
+    return json.loads((out / "fits" / f"s{r}.json").read_text()).get("diverged")
+
+
+def _stop_doc(out: Path, teacher: str, r: int, stop: Mapping[str, Any], reads: Mapping[str, Any]) -> dict[str, Any]:
+    """A fit that hit a divergence stop (stage 1's, or the trunk's): the run reports and plays no further round."""
+    import json
+
+    doc = {"format": FORMAT, "teacher": teacher, "reading": "diverged", "invalid": [], "diverged_round": r,
+           "stop": dict(stop), "rounds": dict(reads)}
+    (out / "reading.json").write_text(json.dumps(doc, indent=1, sort_keys=True, default=str) + "\n")
+    return doc
+
+
 def run(out: Path, teacher: str, workers: int, n: int | None = None, spec: str | None = None,
         episodes: int | None = None, horizon: int = HORIZON, root: Path = REPO) -> dict[str, Any]:
     """Plan C (ruling 54), resumable phase by phase on the same `out`: the base stack's monitor; round 0 (both
@@ -735,16 +759,22 @@ def run(out: Path, teacher: str, workers: int, n: int | None = None, spec: str |
         rollouts(out, 0, 1.0, teacher, combo, None, workers, n, horizon)
     files = list(r0)
     m = _fit_round(out, 0, None, files, r0)
+    if _diverged(out, 0):
+        return _stop_doc(out, teacher, 0, _diverged(out, 0), {})
     reads = {"s0": round_reading(monitor(out, "s0", m, workers, spec, episodes, horizon), base, tea)}
     for r in (1, 2):
         files += rollouts(out, r, BETAS[r], teacher, combo, m, workers, n, horizon)
         m = _fit_round(out, r, m, files, r0)
+        if _diverged(out, r):
+            return _stop_doc(out, teacher, r, _diverged(out, r), reads)
         reads[f"s{r}"] = round_reading(monitor(out, f"s{r}", m, workers, spec, episodes, horizon), base, tea)
     r3 = round3_due(reads["s1"]["closure"], reads["s2"]["closure"])
     last = "s2"
     if r3["play"]:  # charged to the reserve (ruling 54)
         files += rollouts(out, 3, BETAS[3], teacher, combo, m, workers, n, horizon)
         m = _fit_round(out, 3, m, files, r0)
+        if _diverged(out, 3):
+            return _stop_doc(out, teacher, 3, _diverged(out, 3), reads)
         reads["s3"] = round_reading(monitor(out, "s3", m, workers, spec, episodes, horizon), base, tea)
         last = "s3"
     doc = {"format": FORMAT, "teacher": teacher, **final_reading(reads, last, r3)}
@@ -816,6 +846,10 @@ def recompute(out: Path, root: Path = REPO) -> int:
 
     old = json.loads((out / "reading.json").read_text())
     rj = json.loads((out / "run.json").read_text())
+    if old.get("reading") == "diverged":  # the fit records are the evidence; nothing to rebuild from monitor rows
+        same = _diverged(out, old["diverged_round"]) == old["stop"]
+        print("MATCH" if same else "MISMATCH")
+        return 0 if same else 2
     tea = teacher_rows(old["teacher"], root) if rj["pins"]["horizon"] == HORIZON else {}
     rows = {p.stem: {f"{r['world']}|{r['episode']}": r for r in _read(p)} for p in sorted((out / "monitor").glob("*.jsonl"))}
     base = rows.pop("base")
@@ -863,7 +897,12 @@ def document(root: Path = REPO) -> dict[str, Any]:
             "deciding_cells": list(DECIDING_CELLS),
             "fold_max_ratio": st.FOLD_MAX_RATIO,
             "fold": {"rule": "a first-layer column folds exactly when s_new / s_old <= 2; above, it restarts at zero "
-                             "weight, its mean clamped old contribution over round 0's records moved into the bias",
+                             "weight, its mean clamped old contribution over round 0's records moved into the bias; the "
+                             "restarted columns are derived by the rule and named with their ratios in the fit report",
+                     "exactness": "outputs equal the base stack's on rows where no restarted column departs from its "
+                                  "clamped old mean and the old clip binds nowhere else",
+                     "trunk_stop": f"a fit stops (named) when the trunk's max |h| on its probe passes {TRUNK_STOP} x its "
+                                   "value at the fit's start (the director, 2026-12-08)",
                      "cause": "stage 1's normaliser (IQR = 0 -> std) left scales down to 5e-10 (input block); the uncapped "
                               "fold fed a value the old normaliser clamped at +-5 to the layer unclamped, 1e3 to 1e8 "
                               "times its training range (DIAGNOSTICS 63)",
@@ -994,7 +1033,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise ValueError(f"{out} holds a run with other pins; refusing to resume")
         rj.write_text(json.dumps({"format": FORMAT, "pins": pins}, indent=1, sort_keys=True) + "\n")
         doc = run(out, teacher, workers, a.train_worlds, a.monitor_worlds, a.episodes, a.horizon)
-        print(json.dumps({k: doc[k] for k in ("reading", "last_round", "guard_worse", "round3")}, default=str))
+        print(json.dumps({k: doc.get(k) for k in ("reading", "last_round", "guard_worse", "round3", "stop")},
+                         default=str))
         return exit_(0)
     except ValueError as exc:
         print(f"[rb_dagger] refused: {exc}", file=sys.stderr)

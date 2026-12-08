@@ -198,8 +198,9 @@ def fold_first_layers(net: nn.Module, old: dict[str, tuple[torch.Tensor, torch.T
     the IQR = 0 -> std rule: down to 5e-10 on stage 1's records) would feed the layer its unclamped old-scale value,
     10^3 to 10^8 times what it was trained on: it restarts like a new column instead, its weights zero and its mean
     clamped old contribution over `feats` moved into the bias. `max_ratio` None = fold every column. Returns, per
-    block, the columns restarted."""
-    restarted: dict[str, list[int]] = {}
+    block, the columns restarted (derived by the rule, never listed by hand), each with its ratio and its clamped old
+    mean."""
+    restarted: dict[str, list[dict[str, float]]] = {}
     with torch.no_grad():
         for k, (c_o, s_o) in old.items():
             lin = net.enc[k][0]
@@ -218,7 +219,8 @@ def fold_first_layers(net: nn.Module, old: dict[str, tuple[torch.Tensor, torch.T
                     zbar = torch.zeros_like(c_o)
                 keep = (~fold).float()
                 lin.bias.add_(w @ (zbar * keep))
-                restarted[k] = torch.nonzero(~fold).flatten().tolist()
+                restarted[k] = [{"col": int(c), "ratio": float(ratio[c]), "z_old_mean": float(zbar[c])}
+                                for c in torch.nonzero(~fold).flatten().tolist()]
             f_ = fold.float()
             lin.bias.add_(w @ (((c_n - c_o) / s_o) * f_))
             lin.weight.copy_(w * (s_n / s_o * f_).unsqueeze(0))
@@ -434,3 +436,13 @@ class ClipCount:
         share = {k: (self.hit[k] / max(1, self.rows[k])) for k in self.hit}
         return {"rows": dict(self.rows), "share": {k: v.round(6).tolist() for k, v in share.items()},
                 "above": [f"{k}[{c}] {v[c]:.3f}" for k, v in share.items() for c in np.flatnonzero(v > line)]}
+
+
+def trunk_max(net: RbStudentProducer, fs: Sequence[dict[str, Any]]) -> float:
+    """The trunk's largest |hidden state| over `fs` (every block's rows after the message passing): the director's
+    divergence check on the fold (ruling 54's addition)."""
+    if not fs:
+        return 0.0
+    with torch.no_grad():
+        h, pooled, _seg, _ = student_trunk_batch(net, fs)
+    return float(max([pooled.abs().max()] + [v.abs().max() for v in h.values() if v.numel()]))
