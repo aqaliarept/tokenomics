@@ -3,8 +3,9 @@ from the rest of the candidate stack `s2` at 42 producers, where EXP-0170 found 
 
 **Arms** on EXP-0170's nine 42-producer world-episodes (`rb_transfer42_read.jobs`, the same jobs, world rules and
 accept slots), each playing EXP-0169's `s2` through amendment 2's own-state heads with the `acc:exp` decode:
-- `own`: unchanged, the neutrality check. Every row must equal EXP-0170's `s2` row of the same world-episode (units,
-  death, digests), else the run is `invalid`;
+- `own`: unchanged, the neutrality check, on **one world-episode chosen to fit the allowance** (`OWN_WORLD_EPISODES`:
+  `ws_loaded` calm-004, the cheapest, on the same ccx23 type as EXP-0170; both arms on all nine would need a guard of
+  1.55 against 1.0). Its row must equal EXP-0170's `s2` row (units, death), else the run is `invalid`;
 - `reactive`: the expansion bit set to 1 when the producer's own wanted asks were cut by its inventory headroom in the
   previous cycle (ruling 67's diagnostic arm, `rb_level_probe`'s rule), the other bits and every quantity as `s2`
   decides them. No planner is needed.
@@ -52,8 +53,9 @@ FORMAT = "rb-expansion42-probe-v1"
 REPO = tr.REPO
 DATASET = "EXP-0171-expansion42"
 ARMS = ("own", "reactive")
-OWN_WORLD_EPISODES: tuple[str, ...] | None = None  # the `own` arm's world-episodes (None = all nine); set before the
-# freeze by the superviser's decision on the size (the full design's guard 1.55 passes the allowance of 1.0)
+OWN_WORLD_EPISODES: tuple[str, ...] | None = ("rb-v-ws_loaded-42-calm-004|1654544087",)  # the neutrality check runs
+# on one world-episode, chosen to fit the allowance (the superviser's decision: both arms on all nine give a guard of
+# 1.55 against 1.0); calm-004 is the cheapest, on the same ccx23 type as EXP-0170
 LINE = 0.95
 MIN_WORLD_EPISODES = 7
 EXP0170_ROWS = "experiments/EXP-0170-rb-transfer42/artifacts/run/read/rows.jsonl"
