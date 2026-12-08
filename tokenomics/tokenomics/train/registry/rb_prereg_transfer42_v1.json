@@ -1,0 +1,41 @@
+{
+ "allowance_vcpu_h": 2.5,
+ "clip_report_line": 0.05,
+ "dataset": "EXP-0170-transfer42",
+ "death_stacks": [
+  "s2"
+ ],
+ "decode": "acc:exp",
+ "driver": "tokenomics.eval.rb_transfer42_read",
+ "floor_se": 3.0,
+ "format": "rb-prereg-transfer42-v1",
+ "inputs": {
+  "experiments/EXP-0158-rb-imitation/artifacts/attempt-5/run/imit/models_rb_imit_split.pt": "1bf1d7d45c0498f87a282d2a9b554c363cdfaeb3eae49435def93524f12758f7",
+  "experiments/EXP-0164-rb-dagger/artifacts/run/monitor/base.jsonl": "84e720bc4ea1078765bb177dc846de2c76b47c527c5b7bf2f8d6e8dc15cb0089",
+  "experiments/EXP-0166-rb-receipts-v-read/artifacts/run/read/rows.jsonl": "c58d8ff5147a1d0f8da5a46b23e78ad2c1ee79e576fccae52b62a88a27555e2e",
+  "experiments/EXP-0166-rb-receipts-v-read/artifacts/run42/read/rows.jsonl": "49284db692c8c7154469e9f23d2502243f725a91e2c8fcb495e0132a7c6f84e8",
+  "experiments/EXP-0169-rb-dagger-level/artifacts/amend2/read/models/s2.pt": "1176097e4b0002bc52ef5d3195c3adb324fc1bbb2ed98a7d4f09e7615e18d277",
+  "experiments/EXP-0169-rb-dagger-level/artifacts/amend2/read/plays/v12_s2.jsonl": "0f2ff92fccadec7c332c57437aca22e7614437f3f620f20437c2cc5f8f02beff"
+ },
+ "method": "EXP-0170: the transfer read at 42 producers (rebuild ruling 70; ruling 25: the students were trained at 12 only).\n\n**Plays:** EXP-0169's candidate stack `s2` (amendment 2's third student, its expansion bit by the accumulator,\n`acc:exp`; the accept turn the default rule) and the base stack on EXP-0166's nine 42-producer world-episodes (V calm 4\nworlds, V shocked 2, the shocked panel world's 3 episodes: `rb_receipts_v_read42.jobs_for`, the same jobs, bound\n`headroom` and `accept_slots` 1,024 / 128 / 96), under the world rules of new world sets (`spend_receipts` +\n`fund_use = asked`, checked at reset: `rb_dagger_level.env_for`). Every play recorded (dataset `DATASET`, finished with\nits manifest; the shortest play replayed from it and exact); the student's plays also record its pre-decode intent\n(`decision_intent`), no labeller's labels (none is played here).\n\n**Compared against** EXP-0166's recorded rows of R (the best member per world-episode, `rb_receipts_v_read._stack_rows`)\nand the present teacher, and EXP-0166's 42-producer step's `invest:utilg` rows (the labeller).\n\n**Validity (a miss = `invalid`, exit 2):** one row per planned play; every row's demand and shock digests equal the\npresent teacher's row of the same world-episode (EXP-0166); the dataset verifies; the replay is exact.\n\n**The reading (pre-stated):** **`transfers`** when no play of `s2` dies (the candidate's plays only, ruling 70 as\nsettled; a base-stack death is named, `base_stack_deaths`, and goes to the director) and `s2` is not behind R by the\n3 SE floor in the V calm cell (paired per world over its 4 worlds, `rb_dagger.paired`: not `short`); else **`does_not_transfer`**\nwith the failing clause named. The shocked cells (2 worlds; the panel's one world in 3 episodes) are reported only.\nReported beside it per cell: `s2` against R, the labeller, the present teacher and the base stack (units, SE, worlds\nahead, the pooled ratio); the guards per stack (orders delivered in full, the worst-served consumer's fill, working\ncapacity at the end, held stock a cycle, deaths); the bids past the accept slots; the student's input columns beyond\nthe normaliser's clip at 42 against its V-12 plays (EXP-0169 amendment 2's `v12_s2`; the students never saw 42).\n\n**Size (DIAGNOSTICS 61, measured prices):** a base-stack play at its EXP-0164 monitor seconds on the same world-episode\n(the same compute; that run's rule `spend_cutoff`), the student's at that x `STUDENT_RATIO` (the student's V-12 price\nover the base stack's, EXP-0169), each + the recording at 42; work = max(CPU-s / workers, the longest); estimate =\n(work + setup) x vCPU; guard = 1.5 x estimate; it runs when the guard is inside `ALLOWANCE`; stop = 1.5 x work.\n",
+ "module_sha256": {
+  "rb_dagger_level_amend2": "b85f16b8683f7022b61a157202acfa3eeba35a8e55d650b38278eef5445fb898",
+  "rb_receipts_v_read42": "aea08fbbdb23252054c474d9aca81009efd3d53592adada8c620bd6bcc01e86b"
+ },
+ "n_plays": 9,
+ "pins": {
+  "rb_dagger_level_amend2": "8d0e7336765e4df99d005f4373bf46e74aa846ccae5d68e8f5b94e2960564364",
+  "rb_receipts_v_read42": "0d0c710fdfb295535625c8d8d2f9f157bf3001f564609ad35cdddc437d04155e"
+ },
+ "record_42_s": 11.549999999999999,
+ "ruling": "rebuild ruling 70 (the director)",
+ "setup_s": 145,
+ "source_sha256": "4c1dec490017fd97c39126fb2736caf428eebf7c6de611ee63f0b7c3db74ca48",
+ "stacks": [
+  "s2",
+  "base"
+ ],
+ "stop_factor": 1.5,
+ "student_ratio": 1.4579567577775105,
+ "x86": true
+}

@@ -70,7 +70,7 @@ DEATH_STACKS = ("s2",)  # ruling 70 (settled before the freeze): "no play dies" 
 # base-stack death is named in the reading and goes to the director, the candidate's label unchanged
 CLIP_REPORT_LINE = 0.05
 PREREG = Path(__file__).resolve().parents[1] / "train" / "registry" / "rb_prereg_transfer42_v1.json"
-PREREG_SHA256 = ""
+PREREG_SHA256 = "f5feb8ce787f9fb809af25f889e609d0ee35337cc5fa9604e804b27c8f0f9c47"
 
 
 def _sha(p: Path) -> str:
