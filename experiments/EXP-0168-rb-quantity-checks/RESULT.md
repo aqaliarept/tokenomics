@@ -16,9 +16,14 @@ playing only, no learning:
    consumption over the next three cycles, net of stock and inbound. An arm **keeps** when it is not behind the
    teacher and is ahead of R by 3 standard errors (the director's wording, ruling 64).
 
-**Check 1: `level_range`.** The student is within 3% of the base stack on 5 of the 6 world-episodes (0.991, 1.003, 1.004,
-0.990, 0.997); the sixth (calm-082) is at 0.831 (3,747 units against 4,507; the teacher 4,654). The mean rule is not
-unstable wherever it plays; 59.2's closed-loop failure belongs to V's level range, where the batches are larger.
+**Check 1: `level_range`** (the pre-stated label). The student is within 3% of the base stack on 5 of the 6
+world-episodes (0.991, 1.003, 1.004, 0.990, 0.997); the sixth (calm-082) is at 0.831 (3,747 units against 4,507; the
+teacher 4,654). **What the events show is not a level range but V's shape** (rebuild ruling 65): on calm-082 the
+intermediate tier asks 1,254 input units in the second quarter against the base stack's 1,977 and the final tier gets
+55% of its input orders delivered against 77%; and **E holds a third to a half of the base stack's stock in every
+world**, including shocked-298 where the units are equal (21 and 42 units a producer against 67 and 93). The mean rule
+runs a thin buffer everywhere and loses units only where the world is tight; size alone does not sort the worlds
+(shocked-298 4,353 units, calm-082 4,507).
 
 **Check 2: `labeller_level`.** The stage-B teacher is ahead of R by +993 units per world-episode (SE 195, ahead on 16 of
 16 worlds; the edge 15,882 units). Against it, with only the input quantities changed:
@@ -78,7 +83,10 @@ committed: `artifacts/run/events/manifest.json` (sha256 5b0a7c15…).
 - **The stage-B teacher's edge does not need its batches:** buying up to the plan's three-cycle consumption net of
   stock and inbound keeps the whole edge over R (100.7%, level with the teacher on T-hard), with the same totals in
   smaller orders. Mean buying keeps 15% and the reference rule's quantities none.
-- **The student's mean rule is not unstable on T:** within 3% of the base stack on 5 of 6 held-out loaded worlds; its
-  failure on V is the level range.
-- **Next (ruling 64):** the labeller is the teacher with level buying (`q:level`), read on V at 12 before it labels
-  anything; the head predicts the level.
+- **The student's mean rule runs a thin buffer everywhere** (a third to a half of the base stack's stock in every
+  world) and loses units only where the world is tight: within 3% of the base stack on 5 of 6 held-out loaded T
+  worlds, 0.83 on calm-082, which shows V's shape (pre-stated label `level_range`, ruling 65).
+- **Next (ruling 65):** the labeller is the stage-B teacher with level buying (`q:level`); the student's quantity head
+  predicts the level L (the plan's consumption over t … t+2) and its decode subtracts the position (stock and inbound);
+  one staged run: reads on V at 12 (the labeller and the base stack under the new rules), round 0 and a closed-loop gate
+  on four worlds, then the remaining rounds.
