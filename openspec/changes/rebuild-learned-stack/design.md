@@ -1895,3 +1895,9 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       teacher's own bound (`headroom`). The implementer's fact is recorded: the teacher's batch is the
       asks-now (every unit to be made within t … t + TTL placed at once, the next solve asking little), which
       is the −0.13 lag-1 autocorrelation.
+    - **Wording settled before EXP-0168's freeze (2026-12-08):** an arm **keeps** when it is **not behind**
+      `invest:utilg` (level or ahead by the 3 SE floor) and ahead of R by 3 SE. The order among keepers stands
+      (`q:ref`, then `q:level`, then `q:mean`); an arm **ahead** of `invest:utilg` is named in the reading and
+      brought to the director, since it would be the better labeller and needs its own read on V. The q-arms
+      are priced from one timed `q:mean` and one timed `q:level` play on the heaviest T-hard world (their
+      states differ from the teacher's); the ceil's zero line is the plan extraction's own (1e-7).
