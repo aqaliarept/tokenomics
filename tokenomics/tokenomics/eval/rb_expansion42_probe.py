@@ -10,9 +10,17 @@ accept slots), each playing EXP-0169's `s2` through amendment 2's own-state head
   previous cycle (ruling 67's diagnostic arm, `rb_level_probe`'s rule), the other bits and every quantity as `s2`
   decides them. No planner is needed.
 
-**The reading (pre-stated):** **`expansion`** when the `reactive` arm reaches at least `LINE` (0.95) of R's units on
-at least `MIN_WORLD_EPISODES` (7) of the 9 world-episodes (R = EXP-0166's best member per world-episode, as EXP-0170);
-else **`more_than_expansion`**. Validity (a miss = `invalid`, exit 2): one row per planned play, the `own` rows equal
+- `neutral` (the director's addition): `s2` unchanged but for the three raw counts of producers in its inputs, shown at
+  the size it was fitted on: producer `input[28]` `suppliers`, `product[19]` `declarers`, orderer `global[8]`
+  `eligible_producer_count`, each x 12 / the world's number of producers (`NEUTRAL_COLUMNS`; after the size-free shares
+  are computed, which stay as they are; every other column, the heads and the decode as in `own`).
+
+**The readings (pre-stated, each on its own):** **`expansion`** when the `reactive` arm reaches at least `LINE` (0.95)
+of R's units on at least `MIN_WORLD_EPISODES` (7) of the 9 world-episodes (R = EXP-0166's best member per
+world-episode, as EXP-0170), else **`more_than_expansion`**; **`inputs`** when the `neutral` arm does, else
+**`not_inputs`**. What follows (stated before play): `inputs` -> the raw counts leave the inputs (the shares stay) and
+the fit is repeated on the kept records before any 42-producer world enters DAgger; `expansion` without `inputs` -> the
+expansion head is taught at 42; neither -> the level and orderer heads are read at 42. Validity (a miss = `invalid`, exit 2): one row per planned play, the `own` rows equal
 to EXP-0170's, digests equal to the present teacher's row (EXP-0166), the dataset verifies, the replay exact.
 
 **Reported, never deciding** (from the same plays and the labeller's own recorded 42 plays):
@@ -52,12 +60,18 @@ DRIVER = "tokenomics.eval.rb_expansion42_probe"
 FORMAT = "rb-expansion42-probe-v1"
 REPO = tr.REPO
 DATASET = "EXP-0171-expansion42"
-ARMS = ("own", "reactive")
+ARMS = ("own", "reactive", "neutral")
+FIT_SIZE = 12  # the number of producers the students were fitted on
+# `neutral` (the director's addition to ruling 71): the three raw counts shown at the fitted size, each x 12 / the
+# world's producers, after the shares are computed (the shares and every other column unchanged); (block, column,
+# logged): the producer's counts are log1p'd in the features, the orderer's is raw
+NEUTRAL_COLUMNS = {"producer": (("input", 28, True), ("product", 19, True)), "orderer": (("global", 8, False),)}
 OWN_WORLD_EPISODES: tuple[str, ...] | None = ("rb-v-ws_loaded-42-calm-004|1654544087",)  # the neutrality check runs
 # on one world-episode, chosen to fit the allowance (the superviser's decision: both arms on all nine give a guard of
 # 1.55 against 1.0); calm-004 is the cheapest, on the same ccx23 type as EXP-0170
 LINE = 0.95
 MIN_WORLD_EPISODES = 7
+READINGS = {"reactive": ("expansion", "more_than_expansion"), "neutral": ("inputs", "not_inputs")}
 EXP0170_ROWS = "experiments/EXP-0170-rb-transfer42/artifacts/run/read/rows.jsonl"
 LABELLER42_DATASET = Path("/srv/research/event-data/EXP-0166-rb-receipts-v-read/run42/events42/dataset")
 COUNT_COLUMNS = {
@@ -68,7 +82,7 @@ COUNT_COLUMNS = {
     "orderer.global[8]": ("eligible_producer_count", "producers eligible for the order's product "
                                                      "(`rb_student.ORDERER_SHARE`, raw count, slog1p in the norm); its "
                                                      "share appended")}
-ALLOWANCE = 1.0  # rebuild ruling 71: from stage 3
+ALLOWANCE = 1.6  # rebuild ruling 71, raised by the director with the `neutral` arm: from stage 3
 SETUP_S = T.SETUP_S
 STOP_FACTOR = T.STOP_FACTOR
 TYPES = T.TYPES
@@ -90,6 +104,44 @@ def jobs(horizon: int = tr.HORIZON) -> list[dict]:
                 continue
             out.append(j | {"job_id": f"{arm}|{rv._key(j)}", "arm": arm, "kind": "expansion42"})
     return out
+
+
+def _rescale(f: dict[str, Any], cols: Sequence[tuple[str, int, bool]], scale: float) -> dict[str, Any]:
+    out = dict(f)
+    for blk, col, logged in cols:
+        x = out.get(blk)
+        if isinstance(x, np.ndarray) and x.ndim == 2 and x.shape[0]:
+            x = x.copy()
+            x[:, col] = (np.log1p(np.expm1(x[:, col].astype(np.float64)) * scale) if logged
+                         else x[:, col].astype(np.float64) * scale).astype(x.dtype)
+            out[blk] = x
+    return out
+
+
+class NeutralCounts:
+    """`rb_student`'s producer and orderer features with the three raw counts x `FIT_SIZE` / the world's producers
+    (module attributes, restored on exit); the shares are computed before, from the true counts."""
+
+    def __enter__(self) -> None:
+        from ..train import rb_student as st
+
+        self.saved = (st.producer_features, st.orderer_features)
+        pf, of = self.saved
+
+        def producer_features(env: Any, pid: str, view: Any) -> dict[str, Any]:
+            return _rescale(pf(env, pid, view), NEUTRAL_COLUMNS["producer"], FIT_SIZE / env.spec_.num_producers)
+
+        def orderer_features(env: Any, agent: str) -> tuple[list, dict[str, Any] | None]:
+            slots, f = of(env, agent)
+            return slots, (None if f is None else _rescale(f, NEUTRAL_COLUMNS["orderer"],
+                                                           FIT_SIZE / env.spec_.num_producers))
+
+        st.producer_features, st.orderer_features = producer_features, orderer_features  # type: ignore[assignment]
+
+    def __exit__(self, *a: Any) -> None:
+        from ..train import rb_student as st
+
+        st.producer_features, st.orderer_features = self.saved  # type: ignore[assignment]
 
 
 def play_job(args: tuple[dict, str]) -> dict[str, Any]:
@@ -118,7 +170,9 @@ def play_job(args: tuple[dict, str]) -> dict[str, Any]:
     intent: list[dict[str, Any]] = []
     counts = {"decisions": 0, "bit_on": 0, "placed": 0, "student_bit_on": 0, "other_components_differ": 0}
     by_tier: dict[str, dict[str, float]] = {}
-    with A2.own_state_heads(), rr.recorded(envs):
+    import contextlib
+
+    with A2.own_state_heads(), rr.recorded(envs), (NeutralCounts() if arm == "neutral" else contextlib.nullcontext()):
         env = L.env_for(job)
         sp, so = A2.load_level(str(REPO / T.S2))
         edge, clip = st.EdgeCount(), st.ClipCount()
@@ -135,7 +189,7 @@ def play_job(args: tuple[dict, str]) -> dict[str, Any]:
             own = act.copy()
             g_n = e.spec_.num_inputs
             counts["student_bit_on"] += int(act[g_n + 2] > 0)
-            on = bool(act[g_n + 2] > 0) if arm == "own" else cut.get(pid, False)
+            on = cut.get(pid, False) if arm == "reactive" else bool(act[g_n + 2] > 0)
             act[g_n + 2] = B if on else -B
             counts["other_components_differ"] += int(any(i != g_n + 2 for i in np.flatnonzero(act != own)))
             view = e.system.producing_agents[pid].view()
@@ -148,8 +202,9 @@ def play_job(args: tuple[dict, str]) -> dict[str, Any]:
             counts["placed"] += int(got.do_inventory_expansion)
             tier = roles.get(pid, "unknown")
             t = by_tier.setdefault(tier, {"decisions": 0, "wanted": 0.0, "passed": 0.0, "level_sum": 0.0,
-                                          "level_n": 0})
+                                          "level_n": 0, "cut": 0})
             t["decisions"] += 1
+            t["cut"] += int(cut[pid])
             t["wanted"] += w
             t["passed"] += g
             x = json.loads(intent[-1]["intent"])
@@ -263,17 +318,22 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
                           "of_labeller": r["units"] / lab["units"] if lab else None,
                           "full_share": float(g["orders_full"]) / max(1.0, float(g["orders_placed"])),
                           "expansions": r["arm_counts"]["placed"], "limit_end_mean": r["limit_end_mean"],
+                          "cut_share": {t: (v.get("cut", 0) / v["decisions"] if v["decisions"] else None)
+                                        for t, v in r["by_tier"].items()},
                           "wanted_vs_passed": {t: {"wanted": v["wanted"], "passed": v["passed"],
                                                    "passed_share": v["passed"] / v["wanted"] if v["wanted"] else None}
                                                for t, v in r["by_tier"].items()},
                           "level_by_tier": {t: (v["level_sum"] / v["level_n"] if v["level_n"] else None)
                                             for t, v in r["by_tier"].items()},
                           "labeller_level_by_tier": labeller.get(k)}
-    react = [v["reactive"]["of_R"] for v in per.values() if "reactive" in v]
-    n_at = sum(x >= LINE for x in react)
-    return doc | {"reading": "expansion" if n_at >= MIN_WORLD_EPISODES else "more_than_expansion",
-                  "deciding": {"line": LINE, "reactive_at_line": n_at, "of": len(react),
-                               "needed": MIN_WORLD_EPISODES, "reactive_of_R": sorted(round(x, 3) for x in react)},
+    readings, deciding = {}, {}
+    for arm, (yes, no) in READINGS.items():
+        xs = [v[arm]["of_R"] for v in per.values() if arm in v]
+        n_at = sum(x >= LINE for x in xs)
+        readings[arm] = yes if n_at >= MIN_WORLD_EPISODES else no
+        deciding[arm] = {"line": LINE, "at_line": n_at, "of": len(xs), "needed": MIN_WORLD_EPISODES,
+                         "of_R": sorted(round(x, 3) for x in xs)}
+    return doc | {"reading": readings, "deciding": deciding,
                   "per_world_episode": per, "count_columns": count_columns(),
                   "note": "play only; s2 trained at 12; the reactive bit a diagnostic, never a candidate policy"}
 
@@ -377,7 +437,9 @@ def document() -> dict[str, Any]:
     src = Path(__file__).read_text().splitlines()
     body = "\n".join(x for x in src if not x.startswith("PREREG_SHA256 = "))
     return {"format": "rb-prereg-expansion42-v1", "driver": DRIVER, "ruling": "rebuild ruling 71 (the director)",
-            "method": __doc__, "arms": list(ARMS), "own_world_episodes": OWN_WORLD_EPISODES, "line": LINE, "min_world_episodes": MIN_WORLD_EPISODES,
+            "method": __doc__, "arms": list(ARMS), "own_world_episodes": OWN_WORLD_EPISODES, "fit_size": FIT_SIZE,
+            "neutral_columns": {k: [list(x) for x in v] for k, v in NEUTRAL_COLUMNS.items()},
+            "readings": {k: list(v) for k, v in READINGS.items()}, "line": LINE, "min_world_episodes": MIN_WORLD_EPISODES,
             "dataset": DATASET, "allowance_vcpu_h": ALLOWANCE, "count_columns": COUNT_COLUMNS,
             "inputs": {p: _sha(REPO / p) for p in (EXP0170_ROWS, T.S2, T.EXP0166_ROWS, T.EXP0166_42_ROWS)},
             "pins": {"rb_transfer42_read": T.PREREG_SHA256, "rb_dagger_level_amend2": A2.PREREG_SHA256},
