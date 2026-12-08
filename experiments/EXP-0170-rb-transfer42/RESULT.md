@@ -15,6 +15,13 @@ settled before the freeze).
 **`s2` is not yet a candidate at 42 producers.** The pre-registered label and the substance are given below with
 equal weight.
 
+**The deciding rule could not fail (rebuild ruling 71).** The rule was the director's. Four worlds, one of them four
+times the size of the others, give no 3 SE floor that a loss of 29% can reach. From here on a transfer read's deciding
+clause carries a per-world-episode line (a share of R on a stated number of world-episodes), not only a paired floor.
+
+**The base stack at 42 under the new rules** is 0.80 to 1.03 of R (0.94 to 1.03 on eight of the nine world-episodes).
+The labeller is 1.05 to 1.29 of R.
+
 **The pre-stated label is `transfers`, by the letter.**
 - No play died.
 - In V calm, `s2` is −5,972 units against R per world-episode, with SE 3,686 over 4 worlds: −1.6 SE, so not behind by

@@ -3171,6 +3171,14 @@ world-episodes, the limit stays at its start, and several inputs sit past the no
 (against 0–16% at 12). **Check for a size transfer:** the clip shares at the new size against the training size, and the
 limits and expansions per stack from the record, before reading a transfer label (a 3 SE floor over a handful of worlds
 can pass a collapse).
+**Rule for transfer reads (rebuild ruling 71):** the deciding clause carries a per-world-episode line (a share of R on a
+stated number of world-episodes), not only a paired floor. EXP-0170's floor over four worlds, one of them four times
+the others, could not be reached by a 29% loss.
+**The three columns past the clip on 90–95% of decisions at 42** are raw counts of producers, which grow with the
+economy's size by construction: producer `input[28]` = `suppliers` (producers declaring the input product), `product[19]`
+= `declarers` (producers declaring the product), orderer `global[8]` = `eligible_producer_count`. Each has a size-free
+share (count / number of producers) appended beside it (`rb_student.SHARE_COLS`, `ORDERER_SHARE`), but the raw count
+stays an input.
 
 **Outcome branches.**
 - **The student before any fit already far under the reference:** check what the fit starts from first (a head's
