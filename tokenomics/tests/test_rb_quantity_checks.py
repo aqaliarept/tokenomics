@@ -157,3 +157,22 @@ def test_check2_reading() -> None:
     assert out["decision"].startswith("imitate_gates_investments_routing")
     rows[0]["signal_in_force"] = "need"
     assert qc.reading_check2(rows, {}, dry=True)["invalid"]
+
+
+def test_check1_references_split_exp0164s_round_0_unambiguously() -> None:
+    """The reviewer's nit on check 1's references: every `dagger:r0` row of EXP-0164 has exactly one of its teacher-
+    and student-acted producing counts at 0, and the (driver, world, episode) keys are unique (83 base-driven, 83
+    teacher-driven); asserted on the pinned input itself, since the frozen driver reads it."""
+    import json
+    from collections import Counter
+
+    keys: Counter = Counter()
+    for line in (qc.REPO / qc.EXP0164_ROWS).read_text().splitlines():
+        r = json.loads(line)
+        if r["arm"] != "dagger:r0":
+            continue
+        t, s = r["acted"]["producer"]
+        assert (t == 0) != (s == 0), r["world"]
+        keys[("base" if t == 0 else "teacher", qc._key(r))] += 1
+    assert set(keys.values()) == {1}
+    assert Counter(d for d, _ in keys) == {"base": 83, "teacher": 83}

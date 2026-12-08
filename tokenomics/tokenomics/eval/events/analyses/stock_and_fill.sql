@@ -2,7 +2,8 @@
 -- mean units of stock a producer holds at the end of a cycle (producer_stock summed over products, over every
 -- producer-cycle of producer_state, none = 0), the mean inventory limit, the share of the producer-cycles with a
 -- limit (above 0) that hold 95% of it or more, the largest limit; and the consumer orders' units ordered and delivered (order_resolved) with the fill
--- (delivered / ordered). Equals a Python reading of the recorded snapshots and orders
+-- (delivered / ordered), counting consumer orders resolved within the episode only: an order still open at the
+-- horizon is left out, unlike the episode's `consumer_fill_rate`. Equals a Python reading of the recorded snapshots and orders
 -- (tests/test_event_replenish_by_tier.py). EXP-0164's loop, calm-020: E 17.9 units against the base stack's 46.2,
 -- fill 0.46 against 0.85.
 WITH stock AS (
