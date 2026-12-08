@@ -1580,3 +1580,49 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         from stage 4 (15 → 8.1); the 2.6 held for DAgger's third round is released (EXP-0164's rule did not
         fire).
     - **ADR-0076 waits for the user's choice of the signal;** its text is drafted with the signal left open.
+
+59. **DAgger's first run (EXP-0164) reads `short`; the cause is the replenish head's loss on a zero-inflated target;
+    one offline measurement before any re-run; no further DAgger with the present teacher** (2026-12-08).
+    - **The read** (valid, recompute MATCH; 5.080 vCPU-h, stage 3 billed 31.989 of 45): every student is under
+      the base stack it started from on V at 12 (round 0 −3,627 units calm / −4,431 shocked; the last round
+      −2,183, SE 561, / −3,526), with working capacity and the full-order share worse (the share falls by 0.36
+      to 0.64) and no death. The closure is undefined, so the third round's rule did not fire: **the present
+      teacher is only +1,298 units (SE 518) over the base stack, `parity`.**
+    - **Diagnosed** (the superviser's head swap on three V-12 calm worlds, local, not a reading; DIAGNOSTICS
+      entry with the check): giving the last student only the base stack's replenish quantities recovers the
+      base stack's units and full-order share (3,551 / 8,931 / 6,339 against 3,628 / 8,810 / 6,249); its orderer
+      costs 0 to 9%, its gates nothing. On its own states the student asks **0.44 to 0.45 of what the teacher's
+      labels ask**: its median matches the teacher's but its response is nearly flat (the teacher's 0.13 / 0.29 /
+      0.48 / 0.85 by bin against 0.13 / 0.14 / 0.17 / 0.23), and its loss is 9 to 15% under a constant's.
+      Under-bought inputs starve assembly, orders arrive incomplete.
+    - **Cause, two parts:** (1) the teacher's asks are lumpy (92% of its ask decisions are zero, against 46% for
+      stage 1's `k5_rf5x`; mean 4.1, median 1.0, p90 12) and come from a 5-cycle program over every producer's
+      work, which the student's inputs carry only in part; (2) **the Huber loss with δ 0.1 on the log scale is
+      close to an absolute loss, so the head settles on the conditional median of what it cannot predict,**
+      which is near zero. **Ruling 52's C3 approved that loss; it was wrong for this target.** The log scale
+      and the range to 64 × stand (no prediction at the edge).
+    - **Rulings:**
+      - **no play before one offline measurement** on EXP-0164's aggregate records (held-out by world, the
+        replenish head refitted with the trunk from the base stack as in the run), two forms:
+        (M1) **a mean-seeking loss for a non-negative, zero-inflated target:** the Poisson deviance on
+        q / `max_replenish` with a log link (the head predicts the log of the mean ask; no constant to tune);
+        (M2) **a hurdle:** ask or not (cross-entropy) and the size given an ask (M1's loss on the positives).
+        Reported for each on the held-out records: asked in total over the labels' total, the binned response
+        against the teacher's (the four bins above), R² in units, the area under the curve for "ask or not",
+        the loss against a constant's;
+      - **then one closed-loop check, local, on the swap's three worlds** (not a reading): the last student
+        with M1's head, and with M2's head played as probability × size, against the base stack and the swap's
+        arm (c). The form that keeps units within 3% of arm (c) on all three goes into the next DAgger
+        pre-registration; if neither does, the cause is not the loss alone and it comes back to the director;
+      - **what the area under the curve says:** at 0.9 or above the timing of the teacher's asks is in the
+        student's inputs and a lumpy student is possible (a threshold play of M2 is then tried in the same
+        check); under 0.75 it is not, a decentralised student buys the mean, and what of a plan a producer
+        could be shown is a question about observations for the user, noted and not built;
+      - the same label statistics (share of zero asks, mean, median, p90) for the stage-B teacher from one
+        teacher-driven T world-episode, since it is the labeller that matters next;
+      - **no further DAgger run with the present teacher:** it is level with the base stack, so a working head
+        has nothing to close. Stage 3's remaining room (about 13) is kept for one DAgger run under the final
+        fund signal with the labeller EXP-0166 names; if that is the present teacher, the superviser brings it
+        to the director before spending.
+    - The orderer's held-out loss rising from the first epoch in every fit costs 0 to 9% of units in the swap; it
+      is recorded and looked at with the next fit's curves, not now.
