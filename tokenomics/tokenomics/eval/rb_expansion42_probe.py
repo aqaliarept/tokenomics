@@ -8,7 +8,8 @@ accept slots), each playing EXP-0169's `s2` through amendment 2's own-state head
   1.55 against 1.0). Its row must equal EXP-0170's `s2` row (units, death), else the run is `invalid`;
 - `reactive`: the expansion bit set to 1 when the producer's own wanted asks were cut by its inventory headroom in the
   previous cycle (ruling 67's diagnostic arm, `rb_level_probe`'s rule), the other bits and every quantity as `s2`
-  decides them. No planner is needed.
+  decides them. No planner is needed. Every arm counts the action components that differ from `s2`'s own beyond the
+  bit; it is zero by construction (only the bit is written) and kept as a guard.
 
 - `neutral` (the director's addition): `s2` unchanged but for the three raw counts of producers in its inputs, shown at
   the size it was fitted on: producer `input[28]` `suppliers`, `product[19]` `declarers`, orderer `global[8]`
@@ -28,9 +29,12 @@ to EXP-0170's, digests equal to the present teacher's row (EXP-0166), the datase
   inventory limit at the end;
 - the student's wanted asks (before decode fits them into the headroom) against what passed, by producer tier, from
   the play's intent;
-- its level L-hat against the labeller's by tier: the student's mean L-hat where it wants a positive ask, the
-  labeller's level recovered from its own recorded plays (`level_from_asks.sql` on EXP-0166's 42-producer dataset:
-  ask + position where the ask is positive and the producer-cycle is not `bound`);
+- its level L-hat against the labeller's by tier: the student's mean L-hat where it wants a positive ask, over all
+  such decisions and over the unbound ones only (the labeller's selection: decoded asks below the headroom); the
+  labeller's level recovered from its own recorded plays (`level_from_asks.sql` on EXP-0166's 42-producer dataset,
+  verified first against its committed manifest `LABELLER42_MANIFEST`, a miss = `invalid`; ask + position where the ask
+  is positive and the producer-cycle is not `bound`). The labeller's level is an integer (`q:level` asks
+  ceil(L) - position): it sits about half a unit above a continuous L-hat of the same plan;
 - the three input columns past the clip on 90-95% of decisions at 42 (producer `input[28]` `suppliers`,
   `product[19]` `declarers`, orderer `global[8]` `eligible_producer_count`): their definitions and their mean value in
   the 12- and the 42-producer worlds' configurations (counts of producers: they grow with the economy's size).
@@ -74,6 +78,7 @@ MIN_WORLD_EPISODES = 7
 READINGS = {"reactive": ("expansion", "more_than_expansion"), "neutral": ("inputs", "not_inputs")}
 EXP0170_ROWS = "experiments/EXP-0170-rb-transfer42/artifacts/run/read/rows.jsonl"
 LABELLER42_DATASET = Path("/srv/research/event-data/EXP-0166-rb-receipts-v-read/run42/events42/dataset")
+LABELLER42_MANIFEST = "experiments/EXP-0166-rb-receipts-v-read/artifacts/run42/events/manifest.json"  # verified first
 COUNT_COLUMNS = {
     "producer.input[28]": ("suppliers", "producers declaring the input product (`m6_gnn.V5_ECONOMY_COLS`, raw count, "
                                         "log1p); its share of the producers is appended (`rb_student.SHARE_COLS`)"),
@@ -202,9 +207,10 @@ def play_job(args: tuple[dict, str]) -> dict[str, Any]:
             counts["placed"] += int(got.do_inventory_expansion)
             tier = roles.get(pid, "unknown")
             t = by_tier.setdefault(tier, {"decisions": 0, "wanted": 0.0, "passed": 0.0, "level_sum": 0.0,
-                                          "level_n": 0, "cut": 0})
+                                          "level_n": 0, "cut": 0, "level_sum_unbound": 0.0, "level_n_unbound": 0})
             t["decisions"] += 1
             t["cut"] += int(cut[pid])
+            bound = g >= max(0, int(view.headroom))  # `level_from_asks.sql`'s rule on the decoded asks
             t["wanted"] += w
             t["passed"] += g
             x = json.loads(intent[-1]["intent"])
@@ -212,6 +218,9 @@ def play_job(args: tuple[dict, str]) -> dict[str, Any]:
                 if x["wanted"].get(gp, 0) > 0:
                     t["level_sum"] += float(lv)
                     t["level_n"] += 1
+                    if not bound:
+                        t["level_sum_unbound"] += float(lv)
+                        t["level_n_unbound"] += 1
             intent[-1]["seq"] = counts["decisions"] - 1
             return act
 
@@ -240,15 +249,21 @@ def play_job(args: tuple[dict, str]) -> dict[str, Any]:
 # --- the reading ---
 
 
-def labeller_levels(dataset: Path) -> dict[str, dict[str, float]]:
+def labeller_levels(dataset: Path) -> tuple[dict[str, dict[str, float]], list[str]]:
     """The labeller's level by world-episode and tier from its own recorded 42 plays: ask + position where the ask is
-    positive and the producer-cycle is not `bound` (`level_from_asks.sql`)."""
+    positive and the producer-cycle is not `bound` (`level_from_asks.sql`), after the staged copy is verified against
+    EXP-0166's committed manifest (`LABELLER42_MANIFEST`; a miss is returned and makes the run `invalid`). Its level is an
+    integer (`q:level` asks ceil(L) - position), about half a unit above a continuous L-hat."""
     from .events import store
 
+    man = json.loads((REPO / LABELLER42_MANIFEST).read_text())
     if not dataset.exists():
-        return {}
+        return {}, [f"the labeller's 42 dataset is missing: {dataset}"]
     con = store.connect()
     con.execute("SET threads = 1; SET memory_limit = '1GB'")
+    problems = [f"labeller dataset: {x}" for x in store.verify(con, dataset, man)]
+    if problems:
+        return {}, problems
     store.attach_views(con, str(dataset))
     sql = (Path(store.__file__).parent / "analyses" / "level_from_asks.sql").read_text().rstrip().rstrip(";")
     out: dict[str, dict[str, float]] = {}
@@ -256,7 +271,7 @@ def labeller_levels(dataset: Path) -> dict[str, dict[str, float]]:
             f"SELECT world, episode, tier, avg(ask_plus_position), count(*) FROM ({sql}) "
             f"WHERE positive AND NOT bound GROUP BY ALL").fetchall():
         out.setdefault(f"{world}|{int(ep)}", {})[tier] = float(lv)
-    return out
+    return out, []
 
 
 def count_columns(horizon: int = tr.HORIZON) -> dict[str, Any]:
@@ -293,7 +308,7 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
     by_id = {r["job_id"]: r for r in rows}
     invalid = [f"{j['job_id']}: no row" for j in plan if j["job_id"] not in by_id]
     for r in rows:
-        if r["arm_counts"]["other_components_differ"]:
+        if r["arm_counts"]["other_components_differ"]:  # zero by construction (only the bit is written); kept as a guard
             invalid.append(f"{r['job_id']}: a component other than the expansion bit differs")
         if not dry:
             ref = refs["present"].get(rv._key(r))
@@ -325,6 +340,9 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
                                                for t, v in r["by_tier"].items()},
                           "level_by_tier": {t: (v["level_sum"] / v["level_n"] if v["level_n"] else None)
                                             for t, v in r["by_tier"].items()},
+                          "level_by_tier_unbound": {t: (v["level_sum_unbound"] / v["level_n_unbound"]
+                                                        if v.get("level_n_unbound") else None)
+                                                    for t, v in r["by_tier"].items()},
                           "labeller_level_by_tier": labeller.get(k)}
     readings, deciding = {}, {}
     for arm, (yes, no) in READINGS.items():
@@ -403,9 +421,11 @@ def run(out: Path, js: Sequence[dict], workers: int, source_commit: str, dry: bo
     diff = replay.compare_episode_row(tables["episodes"][0]["row"], row)
     if bad or diff:
         problems.append(f"the replay of {short['job_id']} differs")
-    lab = labeller_levels(labeller_dataset)
+    lab, lab_problems = labeller_levels(labeller_dataset)
+    problems += lab_problems
     (out / "labeller_levels.json").write_text(json.dumps(lab, indent=1, sort_keys=True) + "\n")
     doc = reading(rows, js, lab, dry)
+    doc["labeller_manifest_sha256"] = _sha(REPO / LABELLER42_MANIFEST)
     if problems:
         doc |= {"status": "invalid", "invalid": list(doc.get("invalid") or []) + problems}
     doc |= {"dry_run": dry, "source_commit": source_commit,
@@ -441,6 +461,7 @@ def document() -> dict[str, Any]:
             "neutral_columns": {k: [list(x) for x in v] for k, v in NEUTRAL_COLUMNS.items()},
             "readings": {k: list(v) for k, v in READINGS.items()}, "line": LINE, "min_world_episodes": MIN_WORLD_EPISODES,
             "dataset": DATASET, "allowance_vcpu_h": ALLOWANCE, "count_columns": COUNT_COLUMNS,
+            "labeller_manifest": {LABELLER42_MANIFEST: _sha(REPO / LABELLER42_MANIFEST)},
             "inputs": {p: _sha(REPO / p) for p in (EXP0170_ROWS, T.S2, T.EXP0166_ROWS, T.EXP0166_42_ROWS)},
             "pins": {"rb_transfer42_read": T.PREREG_SHA256, "rb_dagger_level_amend2": A2.PREREG_SHA256},
             "module_sha256": {"rb_transfer42_read": _sha(Path(T.__file__))},

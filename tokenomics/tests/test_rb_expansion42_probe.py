@@ -141,3 +141,21 @@ def test_the_count_columns_grow_with_the_producers() -> None:
     for v in cc.values():
         assert v["grows_with_producers"] and v["mean_declarers_per_product_at_42"] > 2 * v[
             "mean_declarers_per_product_at_12"]
+
+
+def test_the_labellers_dataset_is_verified_before_its_levels(tmp_path: Path) -> None:
+    """The staged copy of EXP-0166's 42 dataset is verified against its committed manifest: the real copy gives levels by
+    world-episode and tier; a copy with a file missing gives a problem (the run is then `invalid`) and no level."""
+    import shutil
+
+    src = E.LABELLER42_DATASET
+    if not src.exists():
+        pytest.fail(f"{src} is not on this machine")
+    lev, problems = E.labeller_levels(src)
+    assert problems == [] and len(lev) == 9 and all(v for v in lev.values())
+    bad = tmp_path / "copy"
+    shutil.copytree(src, bad)
+    victim = sorted(bad.rglob("*.parquet"))[0]
+    victim.unlink()
+    lev2, problems2 = E.labeller_levels(bad)
+    assert lev2 == {} and problems2 and all(p.startswith("labeller dataset:") for p in problems2)
