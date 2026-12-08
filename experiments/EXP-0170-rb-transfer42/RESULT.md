@@ -12,6 +12,9 @@ The pre-stated rule (`rb_prereg_transfer42_v1` f5feb8ce) said **`transfers`** wh
 behind R by the 3 SE floor in the V calm cell. A base-stack death would be named and sent to the director (ruling 70 as
 settled before the freeze).
 
+**`s2` is not yet a candidate at 42 producers.** The pre-registered label and the substance are given below with
+equal weight.
+
 **The pre-stated label is `transfers`, by the letter.**
 - No play died.
 - In V calm, `s2` is −5,972 units against R per world-episode, with SE 3,686 over 4 worlds: −1.6 SE, so not behind by
@@ -45,8 +48,8 @@ settled before the freeze).
 | the worst-served consumer's fill | 0.41 / 0.90 / 0.98 / 0.81 | 0.06 / 0.65 / 0.93 / 0.53 |
 
 Working capacity at the end is higher than R's: capacity that goes unused is not run down. Bids past the accept slots
-are 0 for both stacks. The paired guards are not flagged `worse` only because the SE over 4 worlds is wide (full share
-−0.52, SE 0.20).
+are 0 for both stacks. The paired guards against R in V calm are not flagged `worse` only because the SE over 4 worlds
+is wide: full-order share −0.52 (SE 0.20, −2.6 SE), worst fill −0.49 (SE 0.21, −2.4 SE).
 
 **Why, from the events** (`eval/events/analyses/level_from_asks.sql` and the record's limits over this run's dataset):
 - **The limit never moves.** On 8 of 9 world-episodes `s2`'s inventory limit at cycle 100 is still its starting 29–31
@@ -104,4 +107,5 @@ Every play was recorded: dataset **`EXP-0170-transfer42`** (18 episodes, `s2`'s 
 - **The mechanism is the one EXP-0169 fixed at 12 with a round on the student's own states.** At 42 the expansion head
   never fires, the limit stays at its starting value, and the asks are cut to the headroom. Several inputs sit past the
   normaliser's clip on most decisions.
-- **Next:** the director's (rebuild ruling 70's gate path waits on this).
+- **`s2` is not yet a candidate at 42 producers;** at 12 it stands (EXP-0169).
+- **Next:** the director's (rebuild ruling 70's gate path waits on this). No probe is started until then.
