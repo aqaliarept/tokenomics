@@ -2285,3 +2285,14 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       of them follows is decided on the probe; the first costs labeller solves at 42 (about 0.4 vCPU-h a
       world-episode) and needs the tranche re-planned.
     - **The roster question for the user waits:** a candidate that holds only at 12 does not yet put it.
+    - **The probe gets a second arm (2026-12-08, on the superviser's answer about the columns).** The three
+      inputs beyond the clip at 42 are raw counts of producers (`suppliers`, `declarers`,
+      `eligible_producer_count`; 4.0 producers declare a product at 12 on average, 12.2 at 42), each with a
+      size-free share already beside it. Arm **`neutral`**: `s2` on the nine world-episodes with those three
+      counts presented at the size it was fitted on (count × 12 ÷ the world's producers), nothing else changed;
+      a diagnostic, play only. Pre-stated: **`inputs`** when it is at 0.95 of R or more on at least seven of
+      the nine, read beside `expansion`, each on its own. `inputs` → the raw counts leave the students' inputs
+      (the shares stay) and the fit is repeated on the kept records before any 42-producer world enters
+      DAgger; `expansion` without `inputs` → the expansion head is taught at 42; neither → the level and
+      orderer heads are read at 42. The probe's allowance is 1.6 (the superviser's cut stands: `reactive` on
+      nine, `own` on calm-004).
