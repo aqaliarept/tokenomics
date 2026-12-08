@@ -32,12 +32,27 @@ def _cfg(use: str | None, seed: int = 5) -> Any:
     return replace(record.world_config(seed, regime="calm"), fund_mechanism="spend_receipts", fund_use=use)
 
 
-def _play(cfg: Any, horizon: int = 20, market: bool = False, rec: bool = False) -> TokenomicsAECEnv:
+def _budget_spy(log: dict) -> Any:
+    """The planner, with each cycle's budgets read at the cycle's first producing call (set at the start of the cycle)."""
+    bar = bl.producing_policy(BAR)
+
+    def prod(env: Any, agent: str) -> Any:
+        c = int(env.system.cycle_counter)
+        if c not in log:
+            log[c] = {str(k): int(v) for k, v in env.system.producer_budgets().items()}
+        return bar(env, agent)
+
+    return prod
+
+
+def _play(cfg: Any, horizon: int = 20, market: bool = False, rec: bool = False,
+          budgets: dict | None = None) -> TokenomicsAECEnv:
     env = TokenomicsAECEnv(config=cfg, horizon=horizon)
     env.record_events = rec
     if market:
         enable_market_view(env)
-    run_episode(env, bl.producing_policy(BAR), ordering_round_robin, seed=1)
+    prod = _budget_spy(budgets) if budgets is not None else bl.producing_policy(BAR)
+    run_episode(env, prod, ordering_round_robin, seed=1)
     return env
 
 
@@ -65,19 +80,27 @@ def test_unset_is_left_out_and_set_round_trips() -> None:
 
 @pytest.mark.parametrize("use", FUND_USES)
 def test_the_world_value_plays_as_the_class_seam(use: str) -> None:
-    env = _play(_cfg(use))
+    """Per-cycle budgets, not only the episode row (the review: on this world all three forms give plain receipts'
+    episode stats although their budgets differ): the world value's equal the class seam's, and differ from plain."""
+    world: dict = {}
+    env = _play(_cfg(use), budgets=world)
     assert isinstance(env.system, bu.UsedReceiptsSystem) and env.system.used_signal == use
+    seam_b: dict = {}
     seam = TokenomicsAECEnv(config=_cfg(None), horizon=20)
     saved = aec_env.build_system
     aec_env.build_system = lambda config, consumers=None, **kw: bu.build_used_system(  # type: ignore[assignment]
         config, use, consumers, **kw)
     try:
-        run_episode(seam, bl.producing_policy(BAR), ordering_round_robin, seed=1)
+        run_episode(seam, _budget_spy(seam_b), ordering_round_robin, seed=1)
     finally:
         aec_env.build_system = saved  # type: ignore[assignment]
+    assert world == seam_b and len(world) >= 15
     assert env.episode_stats == seam.episode_stats
-    unset = _play(_cfg(None))
+    plain: dict = {}
+    unset = _play(_cfg(None), budgets=plain)
     assert type(unset.system) is BudgetFirstSystem  # unset: today's builder, untouched
+    differ = sum(world[c] != plain[c] for c in world)
+    assert differ >= len(world) // 2, differ  # the form is in play: most cycles' budgets differ from plain receipts
 
 
 def test_market_view_and_record_compositions() -> None:
@@ -86,10 +109,14 @@ def test_market_view_and_record_compositions() -> None:
     r = _play(_cfg("burnt"), rec=True)
     assert isinstance(r.system, fu.RecordingUsedReceiptsSystem) and r.event_log
     assert r.episode_stats == _play(_cfg("burnt")).episode_stats  # the record changes no play
-    rm = _play(_cfg("asked"), market=True, rec=True)
+    seen: dict = {}
+    rm = _play(_cfg("asked"), market=True, rec=True, budgets=seen)
     assert isinstance(rm.system, fu.RecordingUsedReceiptsMarketViewSystem)
-    budgets = [row for cyc in rm.event_log for row in cyc if type(row).__name__ == "FundBudgetRow"]
-    assert budgets  # the recorded fund step carries the use factor's budgets
+    rows = [row for cyc in rm.event_log for row in cyc if type(row).__name__ == "FundBudgetRow"]
+    recorded: dict = {}
+    for row in rows:
+        recorded.setdefault(int(row.cycle), {})[str(row.producer)] = int(row.budget)
+    assert recorded and all(recorded[c] == seen[c] for c in recorded)  # the use factor's budgets, cycle by cycle
 
 
 def test_a_recorded_use_factor_episode_replays_exactly(tmp_path: Path) -> None:
