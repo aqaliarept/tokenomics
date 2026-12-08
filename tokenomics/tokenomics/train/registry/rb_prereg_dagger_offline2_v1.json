@@ -1,0 +1,90 @@
+{
+ "allowance_vcpu_h": 4.0,
+ "close": 0.03,
+ "copied": {
+  "rb_dagger.fit_student": "60fc018ad5caf2304d21f40a2ea8a97923d67220f4fc9a5e0e0a5905564ad349",
+  "rb_student_v2.from_base": "a27599647ff49e53a8fb829a3b01b7eb427c1ffedbfa28f5a9f9057693b0e09e"
+ },
+ "deviations": [
+  "the present teacher's units beside the closed loop come from EXP-0160's read rows: EXP-0164 recorded no teacher monitor rows",
+  "window rows are left out on the training cells: the strided training sample holds no whole series",
+  "a partial window (a series' end or a gap) weighs the same as a full one",
+  "the Poisson deviance ratio is reported beside the deciding M1-form ratio, never deciding"
+ ],
+ "driver": "tokenomics.train.rb_dagger_offline2",
+ "eta": [
+  -20.0,
+  8.0
+ ],
+ "exp0164_prereg": "eba4e3111590bba5a53ec001a6331739283e4afd9559cf1d926fb6811ac66a3b",
+ "format": "rb-prereg-dagger-offline2-v1",
+ "inputs": {
+  "dataset_manifest.json": "e937119221157869dbf959bce9bfbca180e4b3473742886dcdec719865d63242",
+  "offline.json": "e16a4e8ba1b72cff1b14c8ee8b9fa1c36c954d67b82393e1125b97dc2b7761b2",
+  "records_manifest.json": "72f73944fc3ee6318c631894b5d65a5ddc34913d0d5ee3c8e72f4e6026b988d3",
+  "rollouts.jsonl": "5ea113b4b43393cbf25a900824046bc176d9699f3a61d5a56bd63867491e8317",
+  "run/fits/s0.json": "2e7652306a4f914389754266881a13584a95670d67e997318d8e1c85f9663adf",
+  "run/fits/s2.json": "17feb19eaf95960974cf3e3c5d336fd42dea3f9b4d1644ce49cfb0f60ce85c55",
+  "run/models/s0.pt": "81cfbd6c62d7b993bc1001f2d0462a45373160cf1a150292ca9dfb8ded38245a",
+  "run/models/s1.pt": "f8e6f89979fd3b05080f3216adabd9cf9111e294afdb3f184bc9ca20344b47bf",
+  "run/models/s2.pt": "7b474c8324f9f78ee5cae40439998ee2d47f0a402642d5fdd35295fe92947292",
+  "run/monitor/base.jsonl": "84e720bc4ea1078765bb177dc846de2c76b47c527c5b7bf2f8d6e8dc15cb0089",
+  "run/timing.json": "437b1463d1f273c186c533f7d0e800920e80e08787f76ad846250adcfacb2b33"
+ },
+ "labels_dataset": "EXP-0164-labels",
+ "line": 0.3,
+ "loop_arms": [
+  "base",
+  "c",
+  "s2_m1",
+  "s2_m2",
+  "e"
+ ],
+ "loop_dataset": "EXP-0164-loop",
+ "measured": {
+  "embed_passes": 5,
+  "embed_s": 42.7,
+  "files": {
+   "held": 36,
+   "jobs": 335,
+   "round0": 166,
+   "s2": 332,
+   "v": 3
+  },
+  "fit_ratio": 1.192,
+  "fit_s": 466.3,
+  "load_s": 0.4427710843373494,
+  "loop_episode_s": 14.824836935000002,
+  "memory": {
+   "base": 243941376.0,
+   "orderer_record": 8924.300000000001,
+   "producer_record": 21209.7,
+   "round0_per_record": 9187.14,
+   "train_row": 4030.72
+  }
+ },
+ "memory_use_line": 0.85,
+ "method": "Measurement 59.2 (rebuild ruling 62): why the replenish head is flat on held-out loaded worlds. 59.1 read `family`\n(neither the driver nor the split); three causes stay open, each with its own response: `trunk` (s2's frozen trunk and a\nlinear readout of it), `timing` (the need is learnt, the cycle of the teacher's batch is not), `plan` (the ask is not a\nfunction of what a producer sees), and `gap` (a fit tracks in sample by cell and not held out). Offline on 59.1's kept\nrecords (no regeneration); nothing pinned is edited: 59.1's driver (`rb_dagger_offline`, pre-registration d1c57f5f) and\nEXP-0164's (`rb_dagger`) run by import; `rb_dagger.fit_student` and `rb_student_v2.from_base` copied for arm E with a\ndrift guard (`COPIED`).\n\n0. **Inputs, checked before anything is read (a miss stops, exit 4):** 59.1's records against its\n   `records_manifest.json`, its event dataset against its `dataset_manifest.json`, its `rollouts.jsonl` by SHA-256,\n   EXP-0164's models against their fit records.\n1. **The labels as a driver table** (`label_decision`, events-first rule): every producer record of every regenerated\n   rollout and V state is one producing decision in play order, so record i of an episode is row i of\n   `producer_command` ordered by (cycle, seq). One row per producing decision: the driver's action (the recorded\n   command: 3 toggles, the replenish units keyed by input product), the label's (the teacher's toggles, its u and its\n   units round(expm1(u) x `max_replenish`) keyed by input product), `acted_by` (`teacher` when `rb_dagger.mix_draw` <\n   the round's beta, else the driving model: `base`, `s0`, `s1`, `s2`). Written as a **sibling dataset**\n   (`LABELS_DATASET`, the same `episode_id`s; `EXP-0164-regen` is never modified) with its own manifest, verified.\n   **Checks (a miss stops):** the record counts per episode equal the decision counts; on every record of every driver\n   the record's input products equal, in order, the recipe inputs of row i's producer (from the stored world:\n   `domain/producer_view._input_products`); on every teacher-acted decision the recorded command is the label decoded\n   (decode gates a toggle off when its investment is running or unconfigured, scales replenish units down to headroom):\n   no toggle on in the command and off in the label, no input unit above the label's, and the units equal the label's\n   on at least `UNITS_EQUAL_LINE` (0.99) of these decisions (the rest scaled down, each counted).\n2. **M1 and M2** refitted on s2's frozen trunk exactly as 59.1 (`rb_dagger_offline.fit_m1` / `fit_logit` on s2's\n   training sample) and **checked against 59.1 right away** (biases and every held-out cell's loss and constant,\n   relative 1e-6; a miss stops before arm E's fit); saved (`models/m1_m2.npz`).\n3. **In-sample rows by cell (row 1):** s2's training sample (`rb_dagger.aggregate`, as the run drew it) split by family\n   x driver (the stride's job-order index gives each sampled record its rollout), each cell against its own best\n   constant, for the head as run, M1, M2 and arm E.\n4. **Window rows (row 2):** on every held-out cell and V, per series (episode x producer x input product),\n   non-overlapping windows of k = 1, 2, 4, 8 cycles ((cycle - 1) // k), the window's label and prediction **means**\n   (k = 1 is the row itself, so the loss keeps the form the line was set on); **a partial window (a series' end or a gap)\n   weighs the same as a full one.** Every arm's loss in M1's form (mean(mu - y log mu), mu floored at exp(-20) as M1's\n   clamp) against the cell's best constant (the mean of the window means) decides; the Poisson deviance ratio is\n   reported beside it, never deciding. The rows are a query (`WINDOW_SQL`) joining the predictions (`ask_rows.parquet`,\n   keyed) with the labels (`label_decision`, unnested by input product); every prediction row must find its label and\n   the joined label must equal the embedded one.\n5. **Arm E, the next run's student as it would be fitted:** ruling 60's v2 student from the base stack, its copies\n   chosen on every round-0 record **of the training worlds** (the held-out worlds never seen, as stage 1's normaliser\n   under M1 / M2 never saw them; round 0 read twice, counting then filling preallocated float32 blocks; the copies'\n   robust scales one block at a time), **the start checked as an equality** before any fit (gates and u on every\n   held-out producer record, the orderer on the first `ORDERER_CHECK` held-out orderer records, ruling 60's\n   tolerances). The replenish loss is M1's on y = q / `max_replenish` as a **deviance** (mu - y eta - (y - y log y), >= 0,\n   M1's gradient) through the head's log form eta = log(expm1(u)), **continued linearly (slope 1 in eta) beyond u's\n   clamp** (eta in M1's [-20, 8], u at most the head's edge), so a row below the floor keeps M1's eta-gradient (mu - y);\n   the share of rows beyond the clamp is reported at the start and at the played epoch. The trunk free, the gates and\n   the orderer as run; s2's training sample; `rb_dagger.fit_student`'s schedule (4 epochs, +2 while the held-out score\n   falls by more than 1%, at most 8; the played epoch by the held-out curve). Rows 1 and 2; saved (`models/e.pt`).\n6. **The closed loop (ruling 59's check; not a reading, it decides the next fit's form):** on the swap's three V-12 calm\n   world-episodes, events recorded (dataset `LOOP_DATASET`, finished with its manifest, verified, one replay per arm\n   exact), arms the base stack, (c) s2's gates and orderer with the base stack's replenish quantities, s2 with M1's\n   head, s2 with M2's head (probability x size), E. The base stack's units must equal EXP-0164's monitor rows (else\n   exit 4).\n\n**Named residual:** the identity check passes two producers with identical recipe inputs swapped within a cycle (their\nrecords' inputs equal either one's); the teacher-acted check catches such a swap only where their commands differ.\n\n**Named deviations:** the present teacher's units beside the closed loop come from EXP-0160's read rows (EXP-0164\nrecorded no teacher monitor rows); window rows are left out on the training cells (the strided training sample holds no\nwhole series).\n\n**The pre-stated reading** (`reading`): the cells are `ws_loaded/base` and `ws_loaded/teacher` held out; a model tracks\nwhen its loss ratio is at most 0.70 (59.1's line); a cell with fewer than 1,000 ask decisions decides nothing (then\n`undefined`). `gap` = M1 tracks in sample on both cells and is flat held out on at least one; else `trunk` = E tracks at k\n= 1 on both; else `timing` = E tracks at k = 4 on both; else `plan`. **The closed loop:** E within 3% of the base stack's\nunits on all three worlds -> `next_fit` = `v2_m1_end_to_end` (ruling 60's student with M1 end to end into the next DAgger\npre-registration, whatever the label); else `to_director` with the label and the curves.\n",
+ "offline_59_1_prereg": "d1c57f5f4f74a5893c98ba5b3fde46f9c30511729d8f76109c22a2b9ff5774e5",
+ "orderer_check": 5000,
+ "read_cells": [
+  "ws_loaded/base",
+  "ws_loaded/teacher"
+ ],
+ "reading_rule": "Module docstring: the pre-stated reading.",
+ "residuals": [
+  "the identity check passes two producers with identical recipe inputs swapped within a cycle; the teacher-acted check catches such a swap only where their commands differ"
+ ],
+ "ruling": "rebuild ruling 62 (the director)",
+ "setup_s": 214,
+ "source_sha256": "3d809ffb691e2b1334d090dfbc17ed1e00f12b86bf29151a7a3afef53b2b7284",
+ "stop_factor": 1.5,
+ "thin": 1000,
+ "windows": [
+  1,
+  2,
+  4,
+  8
+ ],
+ "x86": true
+}

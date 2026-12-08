@@ -173,8 +173,13 @@ def test_the_window_query_joins_the_labels_and_equals_numpy(tmp_path: Path) -> N
     w.close()
     driver_tables.convert(work, lab, store.connect(), 0)
     jc = o2.join_check(path, lab)
-    assert jc["rows"] == jc["joined"] == n and jc["max_rel_diff"] < 1e-9
+    assert jc["ok"] and jc["rows"] == jc["joined"] == n and jc["max_rel_diff"] < 1e-9
     got = o2.window_rows(path, lab)
+    dup = tmp_path / "labels_dup"
+    driver_tables.convert(work, dup, store.connect(), 0)
+    driver_tables.convert(work, dup, store.connect(), 1)  # every label key twice
+    bad = o2.join_check(path, dup)
+    assert not bad["ok"] and bad["label_rows"] == 2 * bad["label_keys"]
     for cell in ("ws_loaded/base", "V/v_s2"):
         m = rows["cell"] == cell
         sel = np.flatnonzero(m)
@@ -213,6 +218,8 @@ def test_arm_e_loss_is_m1s_deviance_and_keeps_its_gradient() -> None:
     g = low.grad.numpy()
     assert np.all(np.isfinite(g)) and g[0] < 0 and abs(g[0]) <= 2.0 + 1e-6  # M1's eta-gradient mu - y below the floor
     assert o2.clamp_share(np.array([-1.0, 0.5, 10.0])) == pytest.approx(2 / 3)
+    split = o2.clamp_share(np.array([-1.0, 0.5, 10.0, -2.0]), np.array([0.0, 1.0, 1.0, 0.0]))
+    assert split["y0"] == 1.0 and split["ypos"] == 0.5 and split["all"] == 0.75
 
 
 def test_the_producer_sample_is_the_aggregates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

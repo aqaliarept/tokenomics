@@ -114,11 +114,6 @@ def attach_views(con: Any, roots: Path | str | Iterable[Path | str]) -> list[str
     return attached
 
 
-def _has_episode_tables(con: Any, root: Path | str) -> bool:
-    """A dataset root (or a glob over roots) with episode tables; a sibling dataset of driver tables only has none."""
-    return bool(con.execute(f"SELECT count(*) FROM glob('{str(root).rstrip('/')}/episodes/*.parquet')").fetchone()[0])
-
-
 @contextlib.contextmanager
 def with_driver_views(siblings: Sequence[Path | str] = ()) -> Iterator[None]:
     """Inside the block `store.attach_views` also attaches the driver tables (for `store.run_query`, whose code is

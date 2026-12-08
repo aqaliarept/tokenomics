@@ -37,7 +37,8 @@ drift guard (`COPIED`).
    keyed) with the labels (`label_decision`, unnested by input product); every prediction row must find its label and
    the joined label must equal the embedded one.
 5. **Arm E, the next run's student as it would be fitted:** ruling 60's v2 student from the base stack, its copies
-   chosen on every round-0 record (round 0 read twice, counting then filling preallocated float32 blocks; the copies'
+   chosen on every round-0 record **of the training worlds** (the held-out worlds never seen, as stage 1's normaliser
+   under M1 / M2 never saw them; round 0 read twice, counting then filling preallocated float32 blocks; the copies'
    robust scales one block at a time), **the start checked as an equality** before any fit (gates and u on every
    held-out producer record, the orderer on the first `ORDERER_CHECK` held-out orderer records, ruling 60's
    tolerances). The replenish loss is M1's on y = q / `max_replenish` as a **deviance** (mu - y eta - (y - y log y), >= 0,
@@ -51,6 +52,9 @@ drift guard (`COPIED`).
    exact), arms the base stack, (c) s2's gates and orderer with the base stack's replenish quantities, s2 with M1's
    head, s2 with M2's head (probability x size), E. The base stack's units must equal EXP-0164's monitor rows (else
    exit 4).
+
+**Named residual:** the identity check passes two producers with identical recipe inputs swapped within a cycle (their
+records' inputs equal either one's); the teacher-acted check catches such a swap only where their commands differ.
 
 **Named deviations:** the present teacher's units beside the closed loop come from EXP-0160's read rows (EXP-0164
 recorded no teacher monitor rows); window rows are left out on the training cells (the strided training sample holds no
@@ -129,14 +133,14 @@ MEMORY_USE = 0.85  # a machine is chosen only when the estimated peak is at most
 MEM = {"base": 243941376.0, "round0_per_record": 9187.14, "producer_record": 18.3e3 * 1.159,
        "orderer_record": 7.7e3 * 1.159, "train_row": 4030.72}
 S2_COUNTS = {"producer_train": 300000, "producer_held": 43200, "orderer_train": 300000, "orderer_held": 89441}  # fits/s2
-ROUND0_RECORDS = 199200 + 463401  # fits/s0.json: train + held, producer + orderer
+ROUND0_RECORDS = 177600 + 421431  # fits/s0.json: the training worlds' round-0 records, producer + orderer
 TRAIN_ROWS = 687182  # 59.1's training cell: masked input rows of s2's training sample
 FILES = {"jobs": 335, "s2": 332, "round0": 166, "held": 36, "v": 3}  # rollouts (incl. V), s2's files, round 0's, held, V
 ALLOWANCE = 4.0  # rebuild ruling 62, from stage 3
 COPIED = {"rb_dagger.fit_student": "60fc018ad5caf2304d21f40a2ea8a97923d67220f4fc9a5e0e0a5905564ad349",
           "rb_student_v2.from_base": "a27599647ff49e53a8fb829a3b01b7eb427c1ffedbfa28f5a9f9057693b0e09e"}
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_dagger_offline2_v1.json"
-PREREG_SHA256 = ""
+PREREG_SHA256 = "d0c244a61b1633a36ed8576ae409182f0c98dd37dd99f6708165d73e5bafcb2d"
 
 WINDOW_SQL = """
 WITH lab AS (
@@ -183,10 +187,14 @@ WITH lab AS (
            exp((label_action::JSON -> 'replenish_u' ->> k)::DOUBLE) - 1 AS y
     FROM read_parquet($labels), unnest(json_keys(label_action::JSON -> 'replenish_u')) AS t(k)
     WHERE role = 'producer'
+),
+keys AS (SELECT count(*) AS lab_rows, count(DISTINCT (episode_id, cycle, producer, product)) AS lab_keys FROM lab),
+j AS (
+    SELECT count(*) AS joined, max(abs(lab.y - a.y_check) / greatest(1.0, abs(a.y_check))) AS max_rel_diff
+    FROM read_parquet($rows) a JOIN lab USING (episode_id, cycle, producer, product)
 )
-SELECT count(*) AS rows, count(lab.y) AS joined,
-       max(abs(lab.y - a.y_check) / greatest(1.0, abs(a.y_check))) AS max_rel_diff
-FROM read_parquet($rows) a LEFT JOIN lab USING (episode_id, cycle, producer, product)
+SELECT (SELECT count(*) FROM read_parquet($rows)) AS rows, j.joined, j.max_rel_diff, keys.lab_rows, keys.lab_keys
+FROM j, keys
 """
 
 
@@ -522,9 +530,21 @@ def e_u(sp: Any, records: Sequence[tuple[Any, Any]], batch: int = 512) -> np.nda
     return np.concatenate(us) if us else np.zeros(0, np.float32)
 
 
-def clamp_share(u: np.ndarray) -> float:
+def clamp_share(u: np.ndarray, y: np.ndarray | None = None) -> Any:
+    """The share of rows beyond u's clamp; with labels, split by y = 0 and y > 0."""
     lo, hi = _u_bounds()
-    return float(((u < lo) | (u > hi)).mean()) if len(u) else 0.0
+    out = ((u < lo) | (u > hi))
+    share = (lambda m: float(out[m].mean()) if m.any() else None)
+    if y is None:
+        return float(out.mean()) if len(u) else 0.0
+    return {"all": share(np.ones(len(u), bool)), "y0": share(y == 0), "ypos": share(y > 0),
+            "rows": int(len(u)), "y0_rows": int((y == 0).sum()), "ypos_rows": int((y > 0).sum())}
+
+
+def labels_of(records: Sequence[tuple[Any, Any]]) -> np.ndarray:
+    """y = expm1(label u) per masked input row, in `embed`'s order."""
+    ys = [np.expm1(np.asarray(y["replenish_u"], np.float64)[np.asarray(y["mask"]) > 0]) for _, y in records]
+    return np.concatenate(ys) if ys else np.zeros(0)
 
 
 ROW_COLS = ("cell", "episode_id", "producer", "product", "cycle", "y_check", "mu_as_run", "mu_m1", "mu_m2", "mu_e")
@@ -558,12 +578,16 @@ def _labels_glob(labels_dir: Path) -> str:
 
 
 def join_check(rows: Path, labels_dir: Path) -> dict[str, Any]:
+    """Every prediction row joins exactly one label (an inner join counted against the rows, and the label rows'
+    keys unique: a duplicated key fails), and the joined label equals the embedded one."""
     import duckdb
 
     con = duckdb.connect()
     con.execute("SET threads = 1")
-    n, j, d = con.execute(JOIN_CHECK_SQL, {"rows": str(rows), "labels": _labels_glob(labels_dir)}).fetchone()
-    return {"rows": int(n), "joined": int(j), "max_rel_diff": float(d) if d is not None else None}
+    n, j, d, lr, lk = con.execute(JOIN_CHECK_SQL, {"rows": str(rows), "labels": _labels_glob(labels_dir)}).fetchone()
+    ok = int(j) == int(n) and int(lr) == int(lk) and d is not None and float(d) <= 1e-6
+    return {"rows": int(n), "joined": int(j), "label_rows": int(lr), "label_keys": int(lk),
+            "max_rel_diff": float(d) if d is not None else None, "ok": bool(ok)}
 
 
 def window_rows(rows: Path, labels_dir: Path) -> dict[str, dict[str, Any]]:
@@ -767,7 +791,8 @@ def copies_by_block(norm: Any, blocks: dict[str, np.ndarray]) -> tuple[dict[str,
 
 
 def e_start(pm: Any, om: Any, files: Sequence[tuple[str, Path, str]]) -> tuple[Any, Any, dict[str, Any]]:
-    """`rb_student_v2.from_base` (copied, `COPIED`) with the copies chosen block by block on round 0's blocks."""
+    """`rb_student_v2.from_base` (copied, `COPIED`) with the copies chosen block by block on round 0's blocks; `files`
+    are the training worlds' only (the run passes none of the held-out worlds, on which the reading is read)."""
     import gc
 
     import torch
@@ -1097,7 +1122,7 @@ def run(out: Path, root: Path, dataset_dir: Path, workers: int, n: int | None, h
         return stop(lp)
     # 5a. arm E's start: copies on round 0, block by block
     pm, om = ri.load_models(str(dg.base_models_path()))
-    esp, eso, copies = e_start(pm, om, files)
+    esp, eso, copies = e_start(pm, om, [f for f in files if f[0] not in held_w])
     mem |= copies.pop("memory")
     stamps["start_built"] = time.time()
     # 2. s2's producer training sample (as `aggregate` draws it), s2's embedding, M1 / M2 refitted and saved
@@ -1166,7 +1191,7 @@ def run(out: Path, root: Path, dataset_dir: Path, workers: int, n: int | None, h
     if not sc["equal"]:
         return stop([f"arm E's start differs from the base stack: {sc}"])
     stamps["start_checked"] = time.time()
-    clamp = {"start": clamp_share(e_u(esp, train["producer"][:20000]))}
+    clamp = {"start": clamp_share(e_u(esp, train["producer"][:20000]), labels_of(train["producer"][:20000]))}
     fr = fit_e(esp, eso, train, hold)
     esp.eval()
     eso.eval()
@@ -1180,7 +1205,7 @@ def run(out: Path, root: Path, dataset_dir: Path, workers: int, n: int | None, h
     gc.collect()
     tr_e = rbo.embed(sp2, train_p, tmaxr)
     u_tr = e_u(esp, train_p)
-    clamp["played_epoch"] = clamp_share(u_tr)
+    clamp["played_epoch"] = clamp_share(u_tr, tr_e["y"])
     row_tags = np.repeat(np.arange(len(tags)), [int((np.asarray(y["mask"]) > 0).sum()) for _, y in train_p])
     cells = np.array([cell_of(*tags[i]) for i in row_tags]) if len(row_tags) else np.zeros(0, str)
     insample: dict[str, Any] = {}
@@ -1216,7 +1241,7 @@ def run(out: Path, root: Path, dataset_dir: Path, workers: int, n: int | None, h
     rows_path = out / "ask_rows.parquet"
     rows_sha = write_rows(rows_path, {k: (v if k in ROW_COLS[:5] else np.asarray(v)) for k, v in cols.items()})
     jc = join_check(rows_path, out / "labels")
-    if jc["joined"] != jc["rows"] or jc["max_rel_diff"] is None or jc["max_rel_diff"] > 1e-6:
+    if not jc["ok"]:
         return stop([f"the prediction rows do not join their labels: {jc}"])
     windows = window_rows(rows_path, out / "labels")
     mem["rows"] = peak_rss()
@@ -1313,6 +1338,8 @@ def document() -> dict[str, Any]:
                            "series",
                            "a partial window (a series' end or a gap) weighs the same as a full one",
                            "the Poisson deviance ratio is reported beside the deciding M1-form ratio, never deciding"],
+            "residuals": ["the identity check passes two producers with identical recipe inputs swapped within a cycle; "
+                          "the teacher-acted check catches such a swap only where their commands differ"],
             "inputs": inputs, "offline_59_1_prereg": rbo.PREREG_SHA256,
             "exp0164_prereg": dg.PREREG_SHA256, "allowance_vcpu_h": ALLOWANCE, "setup_s": SETUP_S,
             "stop_factor": STOP_FACTOR, "measured": {"load_s": LOAD_S, "embed_s": EMBED_S, "embed_passes": EMBED_PASSES,
