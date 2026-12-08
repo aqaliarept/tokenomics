@@ -2372,3 +2372,20 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         of the 16 world-episodes** (both drivers; inside the same allowance by the size rule, else stop);
       - a timing step on the worker (one labelled cycle a world family on student-driven states) comes before
         the size, since the cramped states may solve slower than the labeller's own.
+    - **The size at measured prices, and the allowance (2026-12-08, before EXP-0172's freeze).** The 5.6 / 8.4
+      above left out the approximation check and priced plays at the mean; at the class maximum the step as
+      ruled has a guard of 12.1 to 13.0, of which about 6.8 does not depend on the label spacing. Settled:
+      - **the 16 world-episodes and spacing 8 stay** (the superviser's (B), 8 world-episodes, gives up the
+        variety of worlds the step is for);
+      - **the approximation check is a measurement, not a branch:** the dense solve of one training
+        world-episode runs as one more job of the pool beside the rollouts (about 1,350 CPU-s shared over the
+        cores, not 1,350 s of a worker waiting on one core). It is reported with the reading (agreement of
+        each toggle and of the level labels with the sparse cycles' labels); under 0.95 it is named, and a
+        round B then labels every fourth cycle. The fallback branch of the earlier settlement is dropped;
+      - **allowance 12.5:** stage 1 is closed with 3.62 unspent (billed 36.38 of 40), which moves into stage 3
+        (room 12.78); the reserve (3.61) stays untouched. If the ledger does not hold that line, the
+        difference comes from the reserve, up to 3.4;
+      - **if the worker's timed size still passes 12.5,** round A drops world-episodes by name from the end of
+        its list, to 14 and then 12; under 12 the step stops and comes to the director;
+      - the 12-producer records are thinned so that round A's 42-producer records stay whole within 300 k a
+        kind, the share of 42-producer records in the fit reported; held-out worlds are chosen per size.
