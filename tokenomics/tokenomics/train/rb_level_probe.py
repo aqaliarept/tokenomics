@@ -199,7 +199,7 @@ def play_arm(args: tuple[dict, str, str, str]) -> dict[str, Any]:
     envs: list[Any] = []
     form = Path(models).stem
     key = f"arm_{arm}:{form}|{L._key(job)}"
-    counts = {"decisions": 0, "bit_on": 0, "placed": 0, "student_bit_on": 0}
+    counts = {"decisions": 0, "bit_on": 0, "placed": 0, "student_bit_on": 0, "other_components_differ": 0}
     with rr.recorded(envs), L._Patched():
         env = L.env_for(job)
         sp, so = L.load_level(models)
@@ -210,6 +210,7 @@ def play_arm(args: tuple[dict, str, str, str]) -> dict[str, Any]:
         def p(e: Any, agent: str) -> Any:
             pid = e._role[agent][1]
             act = np.asarray(prod(e, agent), dtype=np.float32).copy()
+            own = act.copy()
             g_n = e.spec_.num_inputs
             counts["student_bit_on"] += int(act[g_n + 2] > 0)
             if arm == "own":
@@ -219,6 +220,7 @@ def play_arm(args: tuple[dict, str, str, str]) -> dict[str, Any]:
             else:
                 on = cut.get(pid, False)
             act[g_n + 2] = B if on else -B
+            counts["other_components_differ"] += int(any(i != g_n + 2 for i in np.flatnonzero(act != own)))
             view = e.system.producing_agents[pid].view()
             wide = decode_producing(e.spec_, np.asarray(act), _wide(view))
             cut[pid] = sum(wide.replenishments.values()) > max(0, int(view.headroom))

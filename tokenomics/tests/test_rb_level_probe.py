@@ -38,7 +38,7 @@ def played(tmp_path_factory: pytest.TempPathFactory) -> dict:
     model = _models()
     out = tmp_path_factory.mktemp("probe")
     job = [j for j in L.gate_jobs(tr.combination(), HORIZON) if j["world"] == L.GATE_EXTRA][0]
-    rows = {arm: P.play_arm((job, str(model), arm, str(out))) for arm in ("own", "reactive")}
+    rows = {arm: P.play_arm((job, str(model), arm, str(out))) for arm in P.ARMS}
     segs = rr.Segments(out, P.ARMS_DATASET)
     segs.close([(int(r["es_episode_id"]), Path(r["es_work"])) for r in rows.values()])
     segs.finish("0" * 40)
@@ -77,6 +77,15 @@ def test_the_reactive_bit_follows_the_previous_cycles_cut(played: dict) -> None:
     running expansion); its bit counts are bounded by its decisions."""
     c = played["rows"]["reactive"]["arm_counts"]
     assert 0 <= c["placed"] <= c["bit_on"] <= c["decisions"]
+
+
+def test_every_arm_changes_only_the_expansion_bit(played: dict) -> None:
+    """Decision by decision (the arm counts every decision whose action differs from the student's own anywhere but the
+    expansion bit): zero for every arm; the swap arm's bit is the labeller's and differs from the student's somewhere
+    or equals it, never anything else."""
+    for arm, r in played["rows"].items():
+        c = r["arm_counts"]
+        assert c["decisions"] > 0 and c["other_components_differ"] == 0, arm
 
 
 def test_auc() -> None:
