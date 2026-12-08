@@ -1664,3 +1664,26 @@ proposed (CLAUDE.md, "Root cause before next strategy").
     - **For the next DAgger pre-registration:** the first fit's start must not disturb the gates (the base
       stack's gate loss on the round-0 records is checked before the fit; a start above twice it is refused).
 
+60. **The student starts as the base stack, exactly: clipped columns get a second copy, and the new replenish head
+    is a correction on the old one** (2026-12-08; it replaces ruling 52's fold and the restart of b772b1a1).
+    - **The problem** (ruling 59's extra checks): before any fit the student is at 20 to 35% of the base stack's
+      units, because 41 columns restart at zero weight (gate loss 0.17 against 0.0046) and the new head starts
+      at a constant ask. The implementer proposed to keep the old scale on those columns, which gives a stable
+      start and gives up C2's repair on exactly the columns it was for.
+    - **Ruling: keep both.**
+      - **Every existing column keeps stage 1's normaliser, unchanged; nothing is folded or restarted.** A
+        column whose refitted scale is more than twice its old one gets **a second copy with the robust scale
+        of ruling 52**, entering at zero first-layer weight, as `v6`'s columns do (ruling 24). The base stack's
+        function is then kept on every row, the rows where the old clip binds included, and the fit can read
+        the unclipped value from the copy.
+      - **The replenish head on the log scale is the old head's ask plus a correction that starts at zero:**
+        u = log1p(the old head's fraction) + Δ, Δ's last layer zero-initialised (the form ruling 46 gave the
+        accept head). Before any fit the student asks what the base stack asks; the range to 64 × is reached
+        through Δ.
+      - **The start check, now an equality:** on the round-0 records the student before any fit reproduces the
+        base stack's gates, routing and asks (to the decode's rounding), and on the swap's three V worlds it
+        delivers the base stack's units within 1%. A start that does not is refused.
+      - The pre-registration lists the copied columns with the clip share of the old column and of the copy,
+        at 12 and at 42, on the round-0 records; a copy clipping on more than 5% of held-out rows is named, and
+        the 42 transfer read reports it (the superviser's condition).
+    - What this does not settle: the loss form and the missing states (ruling 59's offline measurement).
