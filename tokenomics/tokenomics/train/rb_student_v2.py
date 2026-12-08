@@ -8,7 +8,7 @@ the new replenish head started at a constant). Here:
   scale on round-0 records (ruling 52's `robust_scale`) is more than `COPY_RATIO` x its old scale gets a **copy**,
   appended last to its block with that robust scale and its own centre, entering the first layer at zero weight
   (`rb_student._widen`, as v6's columns entered). The base stack's function is kept on every row, clip included; a fit
-  reads the unclipped value from the copy.
+  reads the copy, clipped at +-`NORM_CLIP` in its own (wider) scale, so values the old column clamped reach it.
 - **The replenish head starts as the base stack's:** u = log1p(the old head's fraction of `max_replenish`) + delta(x),
   delta a new linear layer at zero weight and bias. Before any fit the student asks exactly what the base stack asks
   (to the decode's rounding); the range to 64 x comes through delta.
@@ -42,11 +42,15 @@ COPIED = {
     "student_heads_batch": "e11c3539f2c7cc3885875b73343d439b20ce1a39c92fb145d9b419d09f7889e5",
     "student_losses": "1ef1c1b5f00203bb65b8c2ffd420cbad6d5dac7c29758713a5bb0f329e66e142",
     "policies": "057bbc965c49384fe44ad89c22257560eeeb518bd27fcfa221f38ad2dca539a1",
+    "RbStudentProducer.student_heads": "b3632e10b6f6e6810df6c6f821ff319c40720cb31f89d924bb41da25929154a3",
 }
 
 
 def _src_sha(name: str) -> str:
-    return hashlib.sha256(inspect.getsource(getattr(st, name)).encode()).hexdigest()
+    obj: Any = st
+    for part in name.split("."):
+        obj = getattr(obj, part)
+    return hashlib.sha256(inspect.getsource(obj).encode()).hexdigest()
 
 
 def copied_problems() -> list[str]:
@@ -265,8 +269,10 @@ def student_losses(sp: StudentV2Producer, so: StudentV2Orderer, batch: Mapping[s
     return out
 
 
-def policies(sp: StudentV2Producer, so: StudentV2Orderer) -> tuple[Any, Any, Any]:
-    """`rb_student.policies` over the v2 nets: the v2 heads, split decode, the domain's default accept turn."""
+def policies(sp: StudentV2Producer, so: StudentV2Orderer, edge: "st.EdgeCount | None" = None,
+             clip: "st.ClipCount | None" = None) -> tuple[Any, Any, Any]:
+    """`rb_student.policies` over the v2 nets: the v2 heads, split decode, the domain's default accept turn; `edge`
+    (ADR-0074's watch on asks at the 64 x edge, which delta can reach once fitted) and `clip` as there."""
     from ..env.producer_turns import default_accept_policy
     from ..eval.rotation_routers import _flat, _matrix
 
@@ -276,11 +282,16 @@ def policies(sp: StudentV2Producer, so: StudentV2Orderer) -> tuple[Any, Any, Any
     def prod(env: Any, agent: str) -> np.ndarray:
         pid = env._role[agent][1]
         f = producer_features(env, pid, env.system.producer_entity_view(pid), sp)
+        if clip is not None:
+            clip.add("producer", sp.norm, f)
         with torch.no_grad():
             gates, u = sp.student_heads(f)
+        u = u.numpy()
+        if edge is not None:
+            edge.add(u)
         s = env.spec_
         act = np.zeros(s.producing_action_dim, dtype=np.float32)
-        for gp, x in zip(f["inputs"], u.numpy()):
+        for gp, x in zip(f["inputs"], u):
             if gp in s.input_index:
                 act[s.input_index[gp]] = st.decode_u(x)
         act[s.num_inputs:s.num_inputs + 3] = np.where(gates.numpy() > 0, B, -B)
@@ -291,6 +302,8 @@ def policies(sp: StudentV2Producer, so: StudentV2Orderer) -> tuple[Any, Any, Any
         mat = _matrix(env)
         if f is None:
             return _flat(mat)
+        if clip is not None:
+            clip.add("orderer", so.norm, f)
         with torch.no_grad():
             logits = so(f)
         col = {p_: i for i, p_ in enumerate(env.spec_.producer_ids)}

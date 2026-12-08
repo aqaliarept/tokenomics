@@ -43,21 +43,21 @@ def test_the_drift_guard_holds() -> None:
 
 
 def test_copies_exist_and_the_old_normaliser_is_untouched(built: dict) -> None:
-    sp, sp1 = built["sp"], built["sp1"]
     assert any(built["rec"]["producer"]["copies"].values())  # round-0 records widen some scales past 2x
-    for k in sp1.norm.blocks:
-        n = getattr(sp1.norm, f"c_{k}").shape[0]
-        assert torch.equal(getattr(sp.norm, f"c_{k}")[:n], getattr(sp1.norm, f"c_{k}"))
-        assert torch.equal(getattr(sp.norm, f"s_{k}")[:n], getattr(sp1.norm, f"s_{k}"))
-        cols = sp.copies.get(k, [])
-        assert sp.enc[k][0].weight.shape[1] == n + len(cols)
-        if cols:
-            assert torch.all(sp.enc[k][0].weight[:, n:] == 0)  # copies enter at zero weight
+    for new, old in ((built["sp"], built["sp1"]), (built["so"], built["so1"])):  # the producer and the orderer
+        for k in old.norm.blocks:
+            n = getattr(old.norm, f"c_{k}").shape[0]
+            assert torch.equal(getattr(new.norm, f"c_{k}")[:n], getattr(old.norm, f"c_{k}"))
+            assert torch.equal(getattr(new.norm, f"s_{k}")[:n], getattr(old.norm, f"s_{k}"))
+            cols = new.copies.get(k, [])
+            assert new.enc[k][0].weight.shape[1] == n + len(cols)
+            if cols:
+                assert torch.all(new.enc[k][0].weight[:, n:] == 0)  # copies enter at zero weight
 
 
 def test_before_any_fit_the_student_equals_the_base_stack_on_round0_records(built: dict) -> None:
     sp, so, sp1, so1 = built["sp"], built["so"], built["sp1"], built["so1"]
-    fs = [f for f, _ in built["recs"]["producer"]][:400]
+    fs = [f for f, _ in built["recs"]["producer"]]  # every round-0 record
     with torch.no_grad():
         g2, u2 = v2.student_heads_batch(sp, fs)
         h, pooled, seg, _ = st.student_trunk_batch(sp1, fs)
@@ -65,18 +65,20 @@ def test_before_any_fit_the_student_equals_the_base_stack_on_round0_records(buil
         frac = torch.sigmoid(sp1.replenish(torch.cat([h["input"], pooled[seg["input"]]], 1))).squeeze(-1)
     assert torch.allclose(g2, g1, atol=1e-5)
     assert torch.allclose(u2, torch.log1p(frac), atol=1e-6)
-    ords = [f for f, _ in built["recs"]["orderer"]][:200]
+    ords = [f for f, _ in built["recs"]["orderer"]]
     with torch.no_grad():
         for f in ords:
             a = so(v2.with_copies(f, so.copies))
             b = so1(f)
             for x, y in zip(a, b):
-                assert torch.allclose(x, y, atol=1e-5)
+                assert torch.allclose(x, y, rtol=0.0, atol=5e-5)  # float32 sums in another order (measured max 1.9e-5)
 
 
 def test_before_any_fit_the_student_plays_as_the_base_stack(built: dict) -> None:
-    """Decision by decision on the base stack's own play: the same producing and ordering actions (asks to the
-    decode's rounding), so the same episode."""
+    """Decision by decision on the base stack's own play: the same producing and ordering actions (asks to float32's
+    log1p / expm1 error, measured max 3.8e-6) and the same decoded producing command, so the same episode."""
+    from tokenomics.env.decode import decode_producing
+
     bp, bo, ba = dg.base_stack()
     vp, vo, _ = v2.policies(built["sp"], built["so"])
     j = [x for x in dg.monitor_jobs(None, None, 8) if int(x["size"]) == 12 and x["part"] == "V"][0]
@@ -86,6 +88,8 @@ def test_before_any_fit_the_student_plays_as_the_base_stack(built: dict) -> None
     def p(env: Any, agent: str) -> Any:
         a, b = bp(env, agent), vp(env, agent)
         diffs.append(float(np.max(np.abs(np.asarray(a) - np.asarray(b)))))
+        view = env.system.producing_agents[env._role[agent][1]].view()
+        assert decode_producing(env.spec_, np.asarray(a), view) == decode_producing(env.spec_, np.asarray(b), view)
         n["p"] += 1
         return a
 
@@ -98,7 +102,7 @@ def test_before_any_fit_the_student_plays_as_the_base_stack(built: dict) -> None
     run_episode(_env_for(j), p, o, seed=int(j["episode"]), action_seed=None, fund_policy=default_fund_policy,
                 accept_policy=ba)
     assert n["p"] > 50 and n["o"] > 20
-    assert max(diffs) < 1e-3, max(diffs)
+    assert max(diffs) < 1e-5, max(diffs)
 
 
 def test_save_and_load_round_trip(built: dict, tmp_path: Path) -> None:
@@ -109,3 +113,13 @@ def test_save_and_load_round_trip(built: dict, tmp_path: Path) -> None:
     with torch.no_grad():
         a, b = v2.student_heads_batch(sp, fs), v2.student_heads_batch(built["sp"], fs)
     assert torch.equal(a[0], b[0]) and torch.equal(a[1], b[1]) and sp.copies == built["sp"].copies
+
+
+def test_the_policies_keep_the_edge_and_clip_watches(built: dict) -> None:
+    edge, clip = st.EdgeCount(), st.ClipCount()
+    vp, vo, _ = v2.policies(built["sp"], built["so"], edge, clip)
+    j = [x for x in dg.monitor_jobs(None, None, 3) if int(x["size"]) == 12 and x["part"] == "V"][0]
+    run_episode(_env_for(j), vp, vo, seed=int(j["episode"]), action_seed=None, fund_policy=default_fund_policy,
+                accept_policy=dg.base_stack()[2])
+    assert edge.n > 0 and edge.edge == 0  # every ask watched; none at the 64 x edge before any fit
+    assert set(k.split(".")[0] for k in clip.rows) == {"producer", "orderer"}
