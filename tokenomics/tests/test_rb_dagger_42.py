@@ -24,9 +24,9 @@ def test_the_world_split() -> None:
     assert len(set(ids)) == 24 and all(i.startswith("rb-t-ws_") and "-42-" in i for i in ids)
     shocked = {k: sum("shocked" in str(e.id) for e in v) for k, v in ws.items()}
     assert shocked == {"gate": 1, "round": 5, "unused": 2}
-    fb = D.fallback_worlds()
-    assert len(fb) == 8 and {str(e.id) for e in fb} <= {str(e.id) for e in ws["round"]}
-    assert sum("shocked" in str(e.id) for e in fb) == 3
+    r = [str(e.id) for e in ws["round"]]
+    assert all("shocked" not in x for x in r[:11]) and all("shocked" in x for x in r[11:])  # the cut order's list
+    assert D.check_job_spec()["world"] == r[0] and "ws_loaded" in r[0] and "calm" in r[0]  # kept under every cut
     js = D.round_jobs(ws["round"], 8)
     assert len(js) == 32 and {j["driver"] for j in js} == set(D.DRIVERS)
     assert all(j["slots"] == [1024, 128, 96] and j["bound"] == "headroom" and j["beta"] == 0.0 for j in js)
@@ -111,14 +111,13 @@ def _rows(toggles: list[list[bool]], levels: list[tuple[int, int]]) -> list[dict
 def test_the_checks_lines() -> None:
     same = [True, False, True]
     r = D.check_summary(_rows([same] * 20, [(3, 4)] * 19 + [(3, 6)]))
-    assert r["toggle_agree"] == [1.0, 1.0, 1.0] and r["level_within_share"] == 0.95 and r["keep_spacing_8"]
+    assert r["toggle_agree"] == [1.0, 1.0, 1.0] and r["level_within_share"] == 0.95 and r["at_line"]
     r = D.check_summary(_rows([same] * 19 + [[True, False, False]], [(3, 3)]))
-    assert r["toggle_agree"][2] == 0.95 and r["keep_spacing_8"]
+    assert r["toggle_agree"][2] == 0.95 and r["at_line"]
     r = D.check_summary(_rows([same] * 18 + [[True, False, False]] * 2, [(3, 3)]))
-    assert not r["keep_spacing_8"]
+    assert not r["at_line"]
     r = D.check_summary(_rows([same] * 20, [(3, 4)] * 18 + [(3, 6)] * 2))
-    assert r["level_within_share"] == 0.9 and not r["keep_spacing_8"]
-    assert D.branch(r) == {"keep_spacing_8": False, "spacing": 4, "worlds": "fallback"}
+    assert r["level_within_share"] == 0.9 and not r["at_line"] and r["round_b_spacing"] == 4
 
 
 def _save(path: Path, n_prod: int, n_ord: int, tag: str) -> Path:
@@ -175,18 +174,23 @@ def test_the_reading_at_12(monkeypatch: pytest.MonkeyPatch) -> None:
     assert r["reading"] == "regression" and r["short_cells"] == ["calm"]
 
 
-def test_the_size_follows_the_check() -> None:
-    def timing(keep: bool, solve: float, wall: float) -> dict[str, Any]:
+def test_the_size_and_its_cut_order() -> None:
+    def timing(solve: float, wall: float) -> dict[str, Any]:
         jobs = [{"class": c, "solve_s": solve} for c in ("ws_loaded|calm", "ws_loaded|shocked", "ws_wide|calm",
                                                           "ws_wide|shocked")]
-        return {"jobs": jobs, "wall_s": wall, "check": {"keep_spacing_8": keep, "dense_solve_mean_s": solve}}
+        return {"jobs": jobs, "wall_s": wall}
 
-    keep, fb = D.size_plan(timing(True, 5.0, 600)), D.size_plan(timing(False, 5.0, 600))
-    assert keep["rollouts"] == 32 and keep["labelled_cycles"] == 13 and keep["branch"]["spacing"] == 8
-    assert fb["rollouts"] == 16 and fb["labelled_cycles"] == 25 and fb["branch"]["spacing"] == 4
-    assert keep["guard_vcpu_h"] == pytest.approx(1.5 * keep["estimate_vcpu_h"], abs=2e-3)
-    slow = D.size_plan(timing(True, 60.0, 6000))
-    assert not slow["run"] and slow["guard_vcpu_h"] > D.ALLOWANCE
+    fast = D.size_plan(timing(5.0, 100))
+    assert fast["run"] and fast["round_worlds"] == 16 and fast["rollouts"] == 32 and fast["labelled_cycles"] == 13
+    assert [t["round_worlds"] for t in fast["tried"]] == [16]
+    assert fast["guard_vcpu_h"] == pytest.approx(1.5 * fast["estimate_vcpu_h"], abs=2e-3)
+    guards = {t["round_worlds"]: t["guard_vcpu_h"] for t in D.size_plan(timing(60.0, 100))["tried"]}
+    assert list(guards) == [16, 14, 12] and guards[16] > guards[14] > guards[12] > D.ALLOWANCE
+    assert not D.size_plan(timing(60.0, 100))["run"] and D.size_plan(timing(60.0, 100))["round_worlds"] is None
+    for s in (14.0, 16.0, 18.0, 20.0, 22.0):  # a cut lands where the guard first fits
+        p = D.size_plan(timing(s, 100))
+        if p["run"]:
+            assert p["guard_vcpu_h"] <= D.ALLOWANCE and all(t["guard_vcpu_h"] > D.ALLOWANCE for t in p["tried"][:-1])
 
 
 def test_the_preregistration_document_is_stable() -> None:

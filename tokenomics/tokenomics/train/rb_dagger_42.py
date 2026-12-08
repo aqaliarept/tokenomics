@@ -7,7 +7,7 @@ fit.
 from V, the gate registries v1-v3 and every reserved seed: `rb_worlds.train_list` refuses a reserved seed), episode 0,
 accept slots 1,024 / 128 / 96 (ruling 47). Calm and shocked sorted by id apart: **held out for the gate** the calm at
 positions 0, 5, 10 and the first shocked (3 + 1); **round A** the next 11 calm and the next 5 shocked; the remaining 2
-calm and 2 shocked unused. The fallback's 8 world-episodes are round A's first 5 calm and first 3 shocked.
+calm and 2 shocked unused. Round A's list is the 11 calm then the 5 shocked, each by id (the cut order below).
 
 **Sparse labels** (ruling 72): a rollout is labelled on the cycles c with c mod `spacing` = the episode's offset (sha256
 of the job key mod `spacing`): every producer and orderer decision of such a cycle from one solve. On every unlabelled
@@ -16,12 +16,11 @@ turn as a solve would: the demand history its trailing-mean forecast reads, exac
 terminal value) is the mean of the plan's own utilisation over the solved cycles among the last 14, so it rests on about
 2 solves at spacing 8 instead of 14: an approximation, measured first.
 
-**The approximation check (in the timing step, on the worker; it decides without a round with the director):** on round
-A's first `ws_loaded` calm world `s2` drives one rollout; a dense labeller solves every cycle and a sparse one only the
-labelled cycles at spacing 8, on the same states. Spacing 8 is kept when each of the three toggles agrees on at least
-0.95 of the labelled producer decisions and the integer level labels are within one unit on at least 0.95 of the input
-rows; else the **fallback**: spacing 4 on the 8 world-episodes above, both drivers, inside the same allowance by the
-size rule; if the chosen branch does not fit, the size says `run: false` (exit 3) and the run stops before round A.
+**The approximation check (a measurement, not a branch; ruling 72 as settled at eb5b99e4):** on round A's first world
+(`ws_loaded` calm) `s2` drives one more rollout, a job of round A's pool beside the rollouts; a dense labeller solves
+every cycle and a sparse one only the labelled cycles at spacing 8, on the same states. Reported with the reading: each
+toggle's share of labelled producer decisions on which the two agree, and the share of input rows whose integer levels
+are within one unit. Under 0.95 on any of the four it is named, and a round B would label every fourth cycle.
 
 **Round A** (beta 0, two drivers on each world-episode): `s2` as it is, and `s2` with its expansion bit set by "the
 producer's own wanted asks were cut by its headroom in the previous cycle" (`reactive`, EXP-0171's arm; a driver of
@@ -46,19 +45,21 @@ cell. Reported: per world-episode and paired against R, the labeller, the base s
 expansions. **Round B is sized apart**, from round A's measured labeller seconds, and ordered only if the gate passes
 and the student does not yet hold at 42.
 
-**Size (DIAGNOSTICS 61, measured prices):** the timing step first measures, per world family and regime, one labelled
-cycle's solve on a student-driven state (`s2` played to cycle `TIMING_CYCLE`, the history recorded every cycle) beside
-the check (100 dense solves). A class's solve price = the larger of its timed solve and the check's mean dense solve.
-Each rollout = the student's play at 42 (EXP-0170's `s2` seconds, the family's largest) + its labelled cycles x the
-solve price + the recording at 42; the copies' and aggregate's record loads; one fit; the gate's 8 plays, V at 42 (9)
-and at 12 (28); each class x 1.5; the timing step's measured wall counted as spent; guard = 1.5 x estimate inside
-`ALLOWANCE`.
+**Size (DIAGNOSTICS 61, measured prices):** the timing step measures, per world family and regime, one labelled
+cycle's solve on a student-driven state (`s2` played to cycle `TIMING_CYCLE`, the history recorded every cycle). Each
+rollout = the student's play at 42 (EXP-0170's `s2` seconds, the family's largest) + its labelled cycles x its class's
+solve + the recording at 42; the check = that play + 100 dense and the sparse solves at `ws_loaded` calm's price; the
+copies' and aggregate's record loads; one fit; the gate's 8 plays, V at 42 (9) and at 12 (28); each class x 1.5; the
+timing step's measured wall counted as spent; guard = 1.5 x estimate inside `ALLOWANCE` (12.5). **The cut order**
+(pre-registered): when the guard passes 12.5 round A drops world-episodes from the end of its list, to 14 and then 12;
+under 12 the size says `run: false` (exit 3) and the step goes to the director.
 """
 
 from __future__ import annotations
 
 import argparse
 import contextlib
+import functools
 import hashlib
 import json
 import math
@@ -84,7 +85,7 @@ REPO = L.REPO
 DECODE = "acc:exp"
 SLOTS_42 = [1024, 128, 96]  # ruling 47
 SPACING = 8
-FALLBACK = {"spacing": 4, "calm": 5, "shocked": 3}
+ROUND_CUTS = (16, 14, 12)  # round A world-episodes, cut from the end of its list
 CHECK = {"toggle_agree": 0.95, "level_within": 1, "level_share": 0.95}
 LINE_42 = 0.95
 MIN_42 = 7
@@ -97,7 +98,7 @@ EXP0170_ROWS = "experiments/EXP-0170-rb-transfer42/artifacts/run/read/rows.jsonl
 RECORDS_R12 = "/srv/research/dagger-records/EXP-0169/amend2/read/records"  # rounds 1 and 2 (outside git)
 N12_FILES = 332  # round 0 (166 files), rounds 1 and 2 (83 each)
 R12_DIGEST = "25cace43262a8d91eba92eecd36074ad22dd9d13826943567a02875db0052d71"  # their 166 files in job order
-ALLOWANCE = 9.0  # rebuild ruling 72 (option (a)): stage 3 (room 9.16)
+ALLOWANCE = 12.5  # rebuild ruling 72 as settled at eb5b99e4: stage 3 (room 12.778)
 SETUP_S = 214
 STOP_FACTOR = 1.5
 TYPES = {"ccx23": 4, "ccx33": 8}
@@ -114,6 +115,11 @@ def _sha(p: Path) -> str:
 
 def worlds() -> dict[str, list[Any]]:
     """{"gate": 4, "round": 16, "unused": 4} T entries at 42 (module docstring)."""
+    return {k: list(v) for k, v in _worlds().items()}
+
+
+@functools.lru_cache(maxsize=1)
+def _worlds() -> dict[str, tuple[Any, ...]]:
     from . import rb_imitation as ri
 
     es = [e for e in ri.train_list() if "-42-" in str(e.id) and e.family in ("ws_loaded", "ws_wide")]
@@ -121,14 +127,8 @@ def worlds() -> dict[str, list[Any]]:
     shocked = sorted([e for e in es if "shocked" in str(e.id)], key=lambda e: str(e.id))
     gate_calm = [calm[i] for i in (0, 5, 10)]
     rest_calm = [e for i, e in enumerate(calm) if i not in (0, 5, 10)]
-    return {"gate": gate_calm + shocked[:1], "round": rest_calm[:11] + shocked[1:6],
-            "unused": rest_calm[11:] + shocked[6:]}
-
-
-def fallback_worlds() -> list[Any]:
-    r = worlds()["round"]
-    return [e for e in r if "shocked" not in str(e.id)][:FALLBACK["calm"]] + \
-        [e for e in r if "shocked" in str(e.id)][:FALLBACK["shocked"]]
+    return {"gate": tuple(gate_calm + shocked[:1]), "round": tuple(rest_calm[:11] + shocked[1:6]),
+            "unused": tuple(rest_calm[11:] + shocked[6:])}
 
 
 def _job(e: Any, horizon: int, kind: str) -> dict[str, Any]:
@@ -384,7 +384,8 @@ def check_job(job: dict, out: str) -> dict[str, Any]:
 
 def check_summary(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Per toggle the share of labelled producer decisions where the two labellers agree; the share of input rows whose
-    integer levels are within `CHECK["level_within"]`; `keep_spacing_8` on both lines."""
+    integer levels are within `CHECK["level_within"]`; `at_line` when all four reach 0.95 (else named: a round B would
+    label every fourth cycle)."""
     n = len(rows)
     agree = [sum(r["dense"]["toggles"][i] == r["sparse"]["toggles"][i] for r in rows) / n if n else 0.0
              for i in range(3)]
@@ -392,7 +393,7 @@ def check_summary(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     within = sum(abs(a - b) <= CHECK["level_within"] for a, b in pairs) / len(pairs) if pairs else 0.0
     keep = bool(n) and all(x >= CHECK["toggle_agree"] for x in agree) and within >= CHECK["level_share"]
     return {"decisions": n, "level_rows": len(pairs), "toggle_agree": [round(x, 4) for x in agree],
-            "level_within_share": round(within, 4), "keep_spacing_8": keep}
+            "level_within_share": round(within, 4), "at_line": keep, "round_b_spacing": SPACING if keep else 4}
 
 
 def timing_job(job: dict) -> dict[str, Any]:
@@ -445,13 +446,16 @@ def timing_jobs(horizon: int = L.HORIZON) -> list[dict]:
 
 
 def check_job_spec(horizon: int = L.HORIZON) -> dict[str, Any]:
-    e = [x for x in worlds()["round"] if x.family == "ws_loaded" and "shocked" not in str(x.id)][0]
+    e = worlds()["round"][0]  # ws_loaded calm: it stays under every cut
     return _job(e, horizon, "check") | {"job_id": f"check|{e.id}"}
 
 
-def _timing_item(args: tuple[str, dict, str]) -> dict[str, Any]:
+def _round_item(args: tuple[str, dict, str]) -> dict[str, Any]:
+    """Round A's pool: a rollout, or the approximation check (one more job beside them)."""
     kind, job, out = args
-    return {"kind": kind} | (check_job(job, out) if kind == "check" else timing_job(job))
+    if kind == "check":
+        return check_job(job, out) | {"kind": "check"}
+    return record_sparse((job, out)) | {"kind": "rollout"}
 
 
 # --- plays (gate, V) ---
@@ -513,12 +517,6 @@ def aggregate(f12: Sequence[tuple[str, Path]], f42: Sequence[tuple[str, Path]], 
 # --- readings ---
 
 
-def branch(check: Mapping[str, Any]) -> dict[str, Any]:
-    keep = bool(check["keep_spacing_8"])
-    return {"keep_spacing_8": keep, "spacing": SPACING if keep else FALLBACK["spacing"],
-            "worlds": "round" if keep else "fallback"}
-
-
 def gate_reading(new: Mapping[str, Mapping[str, Any]], old: Mapping[str, Mapping[str, Any]], n: int = 4
                  ) -> dict[str, Any]:
     keys = sorted(set(new) & set(old))
@@ -567,32 +565,39 @@ def v12_reading(rows: Mapping[str, Mapping[str, Any]], s2: Mapping[str, Mapping[
 
 
 def size_plan(timing: Mapping[str, Any], type_: str = "ccx23") -> dict[str, Any]:
-    """DIAGNOSTICS 61 on the timing step's measured prices; the branch from its check (module docstring)."""
+    """DIAGNOSTICS 61 on the timing step's measured prices; round A cut by `ROUND_CUTS` (module docstring)."""
     from ..eval import rb_transfer42_read as T
 
     w = TYPES[type_]
     f = STOP_FACTOR
-    chk = timing["check"]
-    br = branch(chk)
     s70 = [r for r in T.tr._read(REPO / EXP0170_ROWS) if r["stack"] == "s2"]
     play_s = {fam: max(float(r["seconds"]) for r in s70 if r["family"] == fam) for fam in ("ws_loaded", "ws_wide")}
-    solve = {t["class"]: max(float(t["solve_s"]), float(chk["dense_solve_mean_s"])) for t in timing["jobs"]}
-    es = worlds()["round"] if br["worlds"] == "round" else fallback_worlds()
-    n_lab = math.ceil(L.HORIZON / br["spacing"])
-    roll = [f * (play_s[e.family] + n_lab * solve[_cls(e)] + T.RECORD_42_S) for e in es for _d in DRIVERS]
-    n_files = N12_FILES + len(roll)
-    loads = (A.COPY_LOADS * n_files + 2 * n_files) * L.LOAD_S
+    solve = {t["class"]: float(t["solve_s"]) for t in timing["jobs"]}
+    n_lab = math.ceil(L.HORIZON / SPACING)
+    check = f * (play_s["ws_loaded"] + (L.HORIZON + n_lab) * solve["ws_loaded|calm"] + T.RECORD_42_S)
     fit = L.FIT_S["s2"] * L.FIT_RATIO * A2.OWN_STATE_FIT_RATIO
     p42 = f * (max(play_s.values()) + T.RECORD_42_S)
     plays = [p42] * (8 + 9) + [f * L.PRICE["student_v12"] + L.RECORD_S] * 28
-    work = max(sum(roll) / w, max(roll)) + loads + fit + max(sum(plays) / w, max(plays))
     spent = float(timing["wall_s"])
-    est = (spent + work + SETUP_S) * w / 3600
-    guard = f * est
-    return {"run": guard <= ALLOWANCE, "type": type_, "workers": w, "branch": br, "rollouts": len(roll),
-            "record_files": n_files, "labelled_cycles": n_lab, "solve_s": solve, "play_s": play_s,
-            "spent_s": round(spent), "work_s": round(work), "estimate_vcpu_h": round(est, 3),
-            "guard_vcpu_h": round(guard, 3), "stop_s": int(f * work), "allowance": ALLOWANCE}
+    tried = []
+    for n in ROUND_CUTS:
+        roll = [f * (play_s[e.family] + n_lab * solve[_cls(e)] + T.RECORD_42_S) for e in worlds()["round"][:n]
+                for _d in DRIVERS]
+        pool = roll + [check]
+        n_files = N12_FILES + len(roll)
+        loads = (A.COPY_LOADS * n_files + 2 * n_files) * L.LOAD_S
+        work = max(sum(pool) / w, max(pool)) + loads + fit + max(sum(plays) / w, max(plays))
+        est = (spent + work + SETUP_S) * w / 3600
+        guard = f * est
+        tried.append({"round_worlds": n, "estimate_vcpu_h": round(est, 3), "guard_vcpu_h": round(guard, 3)})
+        if guard <= ALLOWANCE:
+            break
+    ok = guard <= ALLOWANCE
+    return {"run": ok, "round_worlds": n if ok else None, "tried": tried, "type": type_, "workers": w,
+            "rollouts": len(roll), "record_files": n_files, "labelled_cycles": n_lab, "solve_s": solve,
+            "play_s": play_s, "check_s": round(check), "spent_s": round(spent), "work_s": round(work),
+            "estimate_vcpu_h": round(est, 3), "guard_vcpu_h": round(guard, 3), "stop_s": int(f * work),
+            "allowance": ALLOWANCE}
 
 
 # --- run ---
@@ -609,14 +614,8 @@ def run(out: Path, records_r0: Path, records_r12: Path, sizes: Mapping[str, Any]
     out.mkdir(parents=True, exist_ok=True)
     stamps = {"start": time.time()}
     segs = rr.Segments(out / "events", DATASET)
-    timing = json.loads((out / "timing.json").read_text())
-    br = branch(timing["check"])
     doc: dict[str, Any] = {"format": FORMAT, "dry_run": dry, "source_commit": source_commit, "sizes": dict(sizes),
-                           "check": timing["check"], "branch": br, "prereg_sha256": PREREG_SHA256}
-    chk_work = Path(timing["check"]["es_work"])
-    if chk_work.exists() and not (out / "check.closed").exists():
-        segs.close([(int(timing["check"]["es_episode_id"]), chk_work)])
-        (out / "check.closed").write_text("1\n")
+                           "prereg_sha256": PREREG_SHA256}
 
     def write(d: Mapping[str, Any]) -> None:
         from ..eval.events import store
@@ -640,12 +639,16 @@ def run(out: Path, records_r0: Path, records_r12: Path, sizes: Mapping[str, Any]
 
     # round A
     ws = worlds()
-    entries = ws["round"] if br["worlds"] == "round" else fallback_worlds()
-    entries = entries[:filt["worlds"]] if filt.get("worlds") else entries
-    rj = round_jobs(entries, br["spacing"], horizon)
-    rows_a = pooled(record_sparse, [(j, str(out)) for j in rj], lambda x: x[0]["job_id"],
-                    out / "round_a_rows.jsonl", "job_id")
-    doc["round_a"] = {"rollouts": len(rows_a), "spacing": br["spacing"],
+    n = filt.get("worlds") or int(sizes.get("round_worlds") or 0)
+    if n < ROUND_CUTS[-1] and not dry:
+        raise ValueError(f"sizes.json gives {n} round-A world-episodes, under {ROUND_CUTS[-1]}")
+    rj = round_jobs(ws["round"][:n], SPACING, horizon)
+    items = [("check", check_job_spec(horizon) | {"job_id": f"check|{ws['round'][0].id}"}, str(out))] + \
+        [("rollout", j, str(out)) for j in rj]  # the check first: the longest job
+    rows = pooled(_round_item, items, lambda x: x[1]["job_id"], out / "round_a_rows.jsonl", "job_id")
+    rows_a = [r for r in rows if r["kind"] == "rollout"]
+    doc["check"] = [r for r in rows if r["kind"] == "check"][0]
+    doc["round_a"] = {"rollouts": len(rows_a), "world_episodes": n, "spacing": SPACING,
                       "labeller": {"solves": sum(r["labeller"]["solves"] for r in rows_a),
                                    "solve_s": round(sum(r["labeller"]["solve_s"] for r in rows_a), 1)},
                       "records": {k: sum(r["records"][k] for r in rows_a) for k in ("producer", "orderer")},
@@ -723,7 +726,8 @@ def run(out: Path, records_r0: Path, records_r12: Path, sizes: Mapping[str, Any]
 
 def recompute(out: Path) -> int:
     old = json.loads((out / "reading.json").read_text())
-    new: dict[str, Any] = {"check": old["check"] | check_summary(dg._read(out / "check_rows.jsonl"))}
+    new: dict[str, Any] = {"check": old["check"] | check_summary(dg._read(out / "check_rows.jsonl"))} \
+        if "check" in old else {}
     if "gate" in old:
         rows_g = dg._read(out / "gate_rows.jsonl")
         new["gate"] = gate_reading({L._key(r): r for r in rows_g if r["models"] == "s3"},
@@ -752,9 +756,10 @@ def document() -> dict[str, Any]:
     ws = worlds()
     return json.loads(json.dumps({
         "format": "rb-prereg-dagger-42-v1", "driver": DRIVER,
-        "ruling": "rebuild ruling 72 with option (a) appended (f1cbd40c; the director)", "method": __doc__,
+        "ruling": "rebuild ruling 72 with option (a) appended (f1cbd40c) and the size settled (eb5b99e4; the director)",
+        "method": __doc__,
         "worlds": {k: [str(e.id) for e in v] for k, v in ws.items()},
-        "fallback_worlds": [str(e.id) for e in fallback_worlds()], "spacing": SPACING, "fallback": FALLBACK,
+        "spacing": SPACING, "round_cuts": list(ROUND_CUTS), "check_job": str(ws["round"][0].id),
         "check": CHECK, "line_42": LINE_42, "min_42": MIN_42, "drivers": list(DRIVERS), "decode": DECODE,
         "slots_42": SLOTS_42, "timing_cycle": TIMING_CYCLE, "allowance_vcpu_h": ALLOWANCE, "setup_s": SETUP_S,
         "stop_factor": STOP_FACTOR, "dataset": DATASET, "sample": dict(dg.SAMPLE), "heldout_every": dg.HELDOUT_EVERY,
@@ -835,16 +840,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise ValueError("; ".join(problems))
         if a.mode == "timing":
             t0 = time.time()
-            items = [("check", check_job_spec(a.horizon), str(out))] + \
-                [("timing", j, str(out)) for j in timing_jobs(a.horizon)]
-            res = dg._pool(_timing_item, items, a.workers)
-            chk = [r for r in res if r["kind"] == "check"][0]
-            doc = {"format": FORMAT + "-timing", "jobs": [r for r in res if r["kind"] == "timing"], "check": chk,
-                   "branch": branch(chk), "wall_s": round(time.time() - t0, 1), "prereg_sha256": PREREG_SHA256,
-                   "dry_run": a.dry_run, "host": platform.node(), "machine": platform.machine()}
+            res = dg._pool(timing_job, timing_jobs(a.horizon), a.workers)
+            doc = {"format": FORMAT + "-timing", "jobs": res, "wall_s": round(time.time() - t0, 1),
+                   "prereg_sha256": PREREG_SHA256, "dry_run": a.dry_run, "host": platform.node(),
+                   "machine": platform.machine()}
             (out / "timing.json").write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
-            print(json.dumps({"check": {k: chk[k] for k in ("toggle_agree", "level_within_share", "keep_spacing_8")},
-                              "solves": {r["class"]: r["solve_s"] for r in doc["jobs"]}}))
+            print(json.dumps({"solves": {r["class"]: r["solve_s"] for r in res}}))
             return exit_(0)
         if a.mode == "size":
             timing = json.loads((out / "timing.json").read_text())

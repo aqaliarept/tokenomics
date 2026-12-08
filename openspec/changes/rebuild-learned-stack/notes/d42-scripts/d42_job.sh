@@ -1,9 +1,10 @@
 #!/bin/bash
 # d42_job.sh TYPE CREATED_EPOCH BASE — EXP-0172, DAgger at 42 (rebuild ruling 72, option (a); pre-registration
 # rb_prereg_dagger_42_v1; events recorded to $RDIR/read/events) on one dedicated worker: worker_check, host facts, then
-# timing (the sparse labels' check beside one timed solve per family and regime; its stop = the class max, EXP-0166's
-# slowest labeller cycle at 42, 29 s x 100 + the slowest play, x 1.5) -> size (measured prices; the check's branch;
-# guard = 1.5 x estimate inside 9.0, else exit 3) -> run (its stop = sizes.json's stop_s; the gate may stop it: exit 3)
+# timing (one timed solve per family and regime on s2's states; its stop = the class max, EXP-0166's slowest single
+# labeller solve at 42, 534 s, + the slowest play, 136 s, x 1.5) -> size (measured prices; round A cut 16 -> 14 -> 12;
+# guard = 1.5 x estimate inside 12.5, else exit 3) -> run (the approximation check one job of round A's pool; its stop =
+# sizes.json's stop_s; the gate may stop it: exit 3)
 # -> recompute (MATCH). EXP-0169's kept records (outside git) copied to /root/rbd42/inputs by the launch. Last act:
 # job.exit.
 TYPE=$1 CREATED=$2 BASE=$3
@@ -11,7 +12,7 @@ RDIR=/srv/research/tokenomics/runs/rbd42
 W=/srv/research/tokenomics
 C=__RUN_COMMIT__
 O=$RDIR/read
-TIMING_STOP=4560
+TIMING_STOP=1005
 mkdir -p $O; rm -f $RDIR/job.exit
 N=$(nproc)
 stamp(){ echo "$1 $(date -u +%FT%TZ) $(date +%s)" >> $RDIR/stamps; }
