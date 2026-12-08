@@ -51,8 +51,8 @@ FLOOR_SE = 3.0
 EXP0165_ROWS = ("experiments/EXP-0165-rb-fund-signal/artifacts/read/rows.jsonl",
                 "c8508a5caa2d97bb0b7d83ac0146a063d25b0b391004a807d7fa6c6d29c856b1")
 PREREG = Path(__file__).resolve().parents[1] / "train" / "registry" / "rb_prereg_used_signal_v1.json"
-PREREG_SHA256 = "162296961949b82911ba311fd739fe81484364555971a02ad89a50430539f3cf"  # frozen for rebuild ruling 58 as amended (the use-factor read with A, B, C; EXP-0167)
-ALLOWANCE = 5.9  # ruling 58 as amended: 5 from the reserve; raised to 5.9 by ruling 36's rule (a size within 20%)
+PREREG_SHA256 = "933c160fb3283cab02a775775d4ceebd8a4c04e026ce45812da476755ee15631"  # frozen for rebuild ruling 58 as amended (A, B, C; allowance 6; EXP-0167)
+ALLOWANCE = 6.0  # ruling 58 as amended: the director, 6 vCPU-h from the reserve with A, B and C
 SETUP_S = 145
 STOP_FACTOR = 1.5
 TYPES = {"ccx23": 4, "ccx33": 8}
@@ -418,9 +418,10 @@ def job_prices(root: Path = REPO) -> dict[str, float]:
     return out
 
 
-PRICING = ("each job at its own EXP-0165 spend_receipts play's recorded wall x 1.5 (every job's exact twin was timed on "
-           "the same world-episode and stack; DIAGNOSTICS 61's class max x 1.5 would price 7.37 / guard 11.06 against "
-           "a measured 1.9 vCPU-h of CPU for the same plays)")
+PRICING = ("a named deviation from DIAGNOSTICS 61, agreed by the superviser and the director: each job (A, B and C "
+           "alike, and the receipts sample) at its own EXP-0165 spend_receipts twin's recorded wall x 1.5 (every job's "
+           "exact twin was timed on the same world-episode and stack, so the class tail DIAGNOSTICS 61 guards against "
+           "is not the risk; its class max x 1.5 would price 7.37 / guard 11.06 against a measured ~1.9 vCPU-h of CPU)")
 
 
 def size_plan(js: Sequence[Mapping[str, Any]], type_: str = "ccx23", pr: Mapping[str, float] | None = None
@@ -499,8 +500,8 @@ def document(root: Path = REPO) -> dict[str, Any]:
             "burnt_share": "recorded for every signal played (A, B, C and the receipts neutrality sample) per producer "
                            "and cycle; EXP-0165's receipts and cut-off rows lack it: the receipts column comes from the "
                            "30-job neutrality sample, the cut-off column has none",
-            "allowance_vcpu_h": ALLOWANCE, "allowance_note": "ruling 58 as amended: 5 from the reserve; the size (guard "
-            "5.89) is within 20% of it, so the launch allowance is raised to 5.9 inside the reserve (ruling 36's rule)",
+            "allowance_vcpu_h": ALLOWANCE, "allowance_note": "ruling 58 as amended: the director's 6 vCPU-h from the reserve with all three "
+            "variants; runs when the guard (1.5 x the estimate) <= 6",
             "size_rule": "runs when 1.5 x the estimate <= the allowance; " + PRICING,
             "class_prices_diagnostics_61": prices(root), "horizon": HORIZON, "x86": True, "code_fingerprints": code_fingerprints()}
 
