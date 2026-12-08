@@ -123,6 +123,10 @@
   GUARD 1.0, watchdog 0.8, in-run stop 450 s; launched with the billed base 42.374.
   **The level probe ran** (ccx23 179601840 at ce225542): job 255 s, rc 0, valid; worker life **0.495** → stage 3 (billed
   **42.869**, room 8.68).
+  **EXP-0169's amendment** (rebuild ruling 68, `rb_prereg_dagger_level_amend_v1` 76d6e08a at db09335d): its ledger
+  worker (16 files; ccx23 179606029): **0.297** → stage 3 (billed **43.166**, room 8.383); size (DIAGNOSTICS 61, the V
+  read unlabelled) estimate 5.04, guard 7.55, inside the room, all three students read; launched with the billed base
+  43.166 and GUARD 7.55 (the worker's size step decides the stop).
 - **The reserve (10.127; rulings 54, 56):** 2.7 held for DAgger's round 3 (EXP-0164) if its rule fires. **EXP-0165** (ruling
   56, the fund signal read; ccx23 179485052 at ae4a6068, allowance 7.4, estimate 4.42, GUARD 7, the 42 part cut by the
   pinned order): run rc 0 in 1,497 s, recompute MATCH; worker life **1.917** → the reserve (billed **1.917**). **EXP-0167** (ruling 58 as amended, the use-factor read; ccx23 179530777 at f0c91cb4, allowance 6, estimate 3.93,
