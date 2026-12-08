@@ -136,13 +136,20 @@ def test_the_size_rule_refuses_above_the_allowance() -> None:
 
 
 def test_a_tiny_dry_run_reads_valid(tmp_path: Path) -> None:
+    out, ev = tmp_path / "read", tmp_path / "events"
     code = rv.main(["--mode", "run", "--dry-run", "--worlds", "V-12:1", "--episodes", "1", "--horizon", "3",
-                    "--out-dir", str(tmp_path)])
+                    "--signal", "asked", "--out-dir", str(out), "--events", str(ev)])
     assert code == 0
-    rd = json.loads((tmp_path / "reading.json").read_text())
+    rd = json.loads((out / "reading.json").read_text())
     assert rd["status"] == "valid" and rd["cutoff_sample"]["references"].startswith("local")
-    assert set(rd["tripwire"]["cells"]) == {"12/calm"} and "12/present/spend_receipts" in rd["fund_tables"]
-    assert rv.main(["--mode", "recompute", "--out-dir", str(tmp_path)]) == 0
+    assert set(rd["tripwire"]["cells"]) == {"12/calm"} and "12/present/asked" in rd["fund_tables"]
+    assert rv.main(["--mode", "recompute", "--out-dir", str(out)]) == 0
+    from tokenomics.eval.events import store
+
+    man = json.loads((ev / "manifest.json").read_text())
+    assert store.verify(store.connect(), ev / "dataset", man) == [] and man["dataset"] == rv.DATASET
+    rows = [json.loads(x) for x in (out / "rows.jsonl").read_text().splitlines()]
+    assert all(("es_work" in r) == rv.is_recorded(r) for r in rows)  # every 12-producer job but the twins
 
 
 def test_a_use_factor_form_is_a_world_value_and_recordable(sample: list[dict]) -> None:
@@ -159,3 +166,9 @@ def test_a_use_factor_form_is_a_world_value_and_recordable(sample: list[dict]) -
         t = rr.job_tables(envs[-1], dataset="d", job_key=job["job_id"], arm=job["arm"], world=job["world"],
                           world_seed=1, seed=int(job["episode"]), horizon=3, seconds=0.0)
         assert t["episodes"][0]["replayable"] and '"fundUse":"burnt"' in t["world_config"][0]["config"]
+
+
+def test_the_references_load_by_their_own_name() -> None:
+    """`recorded()` loads EXP-0160 / EXP-0163's cut-off rows (no other function shadows it)."""
+    refs = rv.recorded()
+    assert refs and all(isinstance(k, tuple) and len(k) == 2 for k in list(refs)[:5])

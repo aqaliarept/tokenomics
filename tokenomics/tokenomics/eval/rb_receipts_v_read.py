@@ -13,7 +13,11 @@ fund rule of new world sets, on EXP-0163's frame (3.2's world-episodes, rules an
   both `spend_cutoff` in 3.2's sample, a job that is not is refused); for `asked` / `need` / `burnt` the world also
   carries `fund_use` (`domain/fund_use.py`): the teacher's entry through `_Use`, a member's gate world through
   `registry.with_world_rules` (wrapped for the job, restored in a `finally`), so every builder, the record and a replay
-  read the same value. Every row records the form its system ran under, read at
+  read the same value. The wrapper covers every call inside `rb_stageb_read.play`, the twins included; a form on a
+  `spend_cutoff` world raises (`validate_fund_use`), so a cutoff copy never carries one.
+- **Events (the events-first rule):** every 12-producer job but the twins plays under the event record
+  (`eval/events/rb_record.py`; dataset `EXP-0166-v-read`); the twins, unprobed and unrecorded, are the record's
+  neutrality reference as well as the probes'. Every row records the form its system ran under, read at
   reset (`mechanism_in_force`). Nothing pinned is edited: the plays are
   3.2's and EXP-0163's own (`rb_stageb_read.play`), with the fund probe of EXP-0165 attached.
 - **The recorded `spend_cutoff` rows** (the references): EXP-0160's for R's members and the present teacher, EXP-0163's
@@ -85,7 +89,10 @@ EXP0163_ROWS = ("experiments/EXP-0163-rb-stageb-v-read/artifacts/read/rows.jsonl
 CUTOFF_FIELDS = ("units", "dead", "demand_digest", "shock_digest", "gate_row")
 CUTOFF_PREFIX = "cutoff|"
 PREREG = Path(__file__).resolve().parents[1] / "train" / "registry" / "rb_prereg_receipts_v_read_v1.json"
-PREREG_SHA256 = "80994d6886758d202e051ffe05bf4baba4cc05fb740533266404c440a54258ae"  # frozen for rebuild ruling 57 (the receipts V read, EXP-0166)
+DATASET = "EXP-0166-v-read"  # the event dataset (the events-first rule)
+SEGMENT_EPISODES = 32
+SOURCE_COMMIT: dict[str, str] = {}
+PREREG_SHA256 = "7a96a4d871f934cc0edec21c60c3448fca841bbfadb837dc37f0eabab535a250"  # frozen for rebuild ruling 61 (the receipts V read under fund_use = asked, EXP-0166)
 ALLOWANCE = 9.0  # ruling 57: the reserve's free 5.6 + 3.4 moved from stage 4
 SETUP_S = 145
 STOP_FACTOR = 1.5
@@ -514,7 +521,7 @@ def code_fingerprints() -> dict[str, str]:
     return {"budget_first": _sha(Path(budget_first.__file__)), "budget_used": _sha(Path(budget_used.__file__)),
             "stageb_read": _sha(Path(sb.__file__)),
             "teacher_read": _sha(Path(tr.__file__)), "fund_probe": src([fsr.FundProbe, fsr.fund_table]),
-            "this": src([_with_signal, jobs_for, class_of, _Use, play, plan_doc, recorded, _r_of, _stack_rows, paired,
+            "this": src([_with_signal, jobs_for, class_of, _Use, play, is_recorded, play_job, plan_doc, recorded, _r_of, _stack_rows, paired,
                          tripwire, _read1, reading, prices, size_plan, _pool, run, recompute])}
 
 
@@ -556,15 +563,22 @@ def document(root: Path = REPO, signal: str | None = None) -> dict[str, Any]:
             "tripwire": {"floor_se": FLOOR_SE, "unit": "world (a panel world = the mean of its 3 episodes)",
                          "R": "the best member per world-episode under each signal",
                          "labels": "gains / level / loses; undefined below 2 worlds",
-                         "fires": "R or the present teacher loses in a 12-producer cell, or any stack dies under "
-                                  "receipts on a V world-episode (12 or 42) where its cutoff row survived",
-                         "then": "back to the user before anything else is built on the rule (ruling 57)"},
+                         "fires": "R or the present teacher loses in a 12-producer cell (below -3 SE against its "
+                                  "recorded spend_cutoff rows), or R or the present teacher dies under the signal on a V "
+                                  "world-episode (12 or 42) where its cutoff row survived; the stage-B teacher's deaths "
+                                  "decide only reading 2's death clause and the labeller",
+                         "then": "back to the user before anything else is built on the rule (rulings 57, 61)"},
             "read2": {"against_R": "3.2's pinned reading per teacher in the deciding arm's place",
                       "stage_b_against_present": "rb_stageb_read.read_two", "death_clause": "rb_stageb_read.death_clause",
                       "labeller": "ruling 53's rule (rb_stageb_read.labeller) under spend_receipts"},
             "reported": ["EXP-0165's fund tables per size and stack (both signals where played)",
                          "per teacher: worlds at >= 1.05 / >= 1.10 x R, working capacity in the gate's order, the "
                          "20-cycle projection (rb_stageb_read.reported_b)", "3.2's reported cells", "the 42 cells"],
+            "events": {"dataset": DATASET, "recorded": "every 12-producer job (both signals' plays) but the twins, which "
+                       "stay unprobed and unrecorded: the twin check (3.2's) is then the record's neutrality too, and the "
+                       "cutoff sample's equality with EXP-0160 / EXP-0163 likewise", "segment_episodes": SEGMENT_EPISODES,
+                       "where": "under the run directory, pulled outside git and git-lfs (/srv/research/event-data/); "
+                                "its manifest.json committed in the EXP directory"},
             "deviations": DEVIATIONS, "cut": CUT, "death_clause_scope": DEATH_SCOPE, "allowance_vcpu_h": ALLOWANCE,
             "setup_s": SETUP_S, "stop_factor": STOP_FACTOR,
             "prices": prices(root), "order": "every 12-producer job finishes before any 42-producer job starts",
@@ -591,24 +605,82 @@ def freeze(signal: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def _pool(js: Sequence[dict], workers: int, rows_path: Path) -> None:
-    """Rows as jobs complete (resumable: a job with a row is not played again); every 12 job before any 42 job."""
+def is_recorded(job: Mapping[str, Any]) -> bool:
+    """The events-first rule: every 12-producer episode is recorded, but the twins (unprobed and unrecorded: the
+    neutrality reference of both the probes and the record)."""
+    return int(job["size"]) == 12 and job["kind"] not in ("twin", "twin_b")
+
+
+def play_job(args: tuple[dict, str | None]) -> dict[str, Any]:
+    """`play`, under the event record for a recorded job (`eval/events/rb_record.py`): the job's tables to its work
+    directory under `events`; the row carries `es_episode_id` / `es_work`."""
+    from .events import rb_record as rr
+    from .events import record as erec
+
+    job, events = args
+    if events is None or not is_recorded(job):
+        return play(job)
+    envs: list = []
+    with rr.recorded(envs):
+        row = play(job)
+    eid = erec.episode_id(DATASET, job["job_id"])
+    work = Path(events) / "event_work" / str(eid)
+    seed = (job.get("entry") or {}).get("world_seed", (job.get("member") or {}).get("world_seed"))
+    rr.write_job(work, eid, rr.job_tables(envs[-1], dataset=DATASET, job_key=job["job_id"], arm=job["arm"],
+                                          world=job["world"], world_seed=int(seed), seed=int(job["episode"]),
+                                          horizon=int(job["horizon"]), seconds=float(row.get("seconds") or 0.0)))
+    return row | {"es_episode_id": str(eid), "es_work": str(work)}
+
+
+def _pool(js: Sequence[dict], workers: int, rows_path: Path, events: Path | None = None) -> None:
+    """Rows as jobs complete (resumable: a job with a row is not played again); every 12 job before any 42 job; the
+    recorded jobs' tables merged into a Parquet segment every `SEGMENT_EPISODES` episodes, the dataset finished at the
+    end (`rb_record.Segments`)."""
     from concurrent.futures import ProcessPoolExecutor, as_completed
     from multiprocessing import get_context
 
-    done = {r["job_id"] for r in tr._read(rows_path)}
+    rows = tr._read(rows_path)
+    done = {r["job_id"] for r in rows}
+    segs = None
+    pending: list[tuple[int, Path]] = []
+    if events is not None:
+        from .events import rb_record as rr
+
+        events.mkdir(parents=True, exist_ok=True)
+        segs = rr.Segments(events, DATASET)
+        pending = [(int(r["es_episode_id"]), Path(r["es_work"])) for r in rows
+                   if r.get("es_work") and Path(r["es_work"]).exists()]
+
+    played = [0]
+
+    def take(row: dict) -> None:
+        played[0] += 1
+        tr._append_row(rows_path, row)
+        if segs is not None and row.get("es_work"):
+            pending.append((int(row["es_episode_id"]), Path(row["es_work"])))
+            if len(pending) >= SEGMENT_EPISODES:
+                segs.close(list(pending))
+                pending.clear()
+
+    ev = str(events) if events is not None else None
     for size in sorted({int(j["size"]) for j in js}):
         todo = [j for j in js if j["job_id"] not in done and int(j["size"]) == size]
         if workers <= 1:
             for j in todo:
-                tr._append_row(rows_path, play(j))
+                take(play_job((j, ev)))
             continue
         with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as ex:
-            for f in as_completed([ex.submit(play, j) for j in todo]):
-                tr._append_row(rows_path, f.result())
+            for f in as_completed([ex.submit(play_job, (j, ev)) for j in todo]):
+                take(f.result())
+    if segs is not None:
+        if pending:
+            segs.close(list(pending))
+        if played[0] or not (events / "manifest.json").exists():  # a resume with nothing played keeps the dataset
+            segs.finish(SOURCE_COMMIT.get("c") or "0" * 40)
 
 
-def run(out: Path, js: Sequence[dict], workers: int, horizon: int, dry_run: bool, pins: Mapping[str, Any]) -> int:
+def run(out: Path, js: Sequence[dict], workers: int, horizon: int, dry_run: bool, pins: Mapping[str, Any],
+        events: Path | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     pins = json.loads(json.dumps(dict(pins)))
     plan = plan_doc(js)
@@ -622,7 +694,8 @@ def run(out: Path, js: Sequence[dict], workers: int, horizon: int, dry_run: bool
         tmp.write_text(json.dumps({"format": FORMAT, "pins": pins, "plan": plan}, indent=1, sort_keys=True) + "\n")
         tmp.replace(rj)
     rows_path = out / "rows.jsonl"
-    _pool(js, workers, rows_path)
+    SOURCE_COMMIT["c"] = str(pins.get("source_commit") or "")
+    _pool(js, workers, rows_path, events)
     rd = reading(tr._read(rows_path), plan, horizon) | ({"note_dry": "dry run: not a reading"} if dry_run else {})
     (out / "reading.json").write_text(json.dumps(rd, indent=1, sort_keys=True, default=str) + "\n")
     print(json.dumps({k: rd.get(k) for k in ("status", "invalid")} |
@@ -665,6 +738,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--billed-vcpu-h", type=float, default=0.0)
     ap.add_argument("--type", default="ccx23", choices=tuple(TYPES))
     ap.add_argument("--sizes", help="run: the sizes.json of --mode size (a real run)")
+    ap.add_argument("--events", help="the event dataset's directory (default: <out-dir>/../events; outside git)")
     ap.add_argument("--signal", choices=FORMS, help="freeze: the form to pre-register; dry run: the form to play "
                                                     "(a real run plays the pre-registration's)")
     a = ap.parse_args(argv)
@@ -714,6 +788,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         workers = a.workers
         pins: dict[str, Any] = {"prereg_sha256": PREREG_SHA256, "source_commit": a.source_commit, "dry_run": a.dry_run,
                                 "signal": next(j["signal"] for j in js if j["signal"] != RECORDED),
+                                "events_dataset": DATASET,
                                 "horizon": a.horizon, "filters": filters, "combo": combo, "host_arch": platform.machine(),
                                 "inputs": {"exp0160_rows": [EXP0160_ROWS[0], _sha(REPO / EXP0160_ROWS[0])],
                                            "exp0163_rows": [EXP0163_ROWS[0], _sha(REPO / EXP0163_ROWS[0])]}}
@@ -728,7 +803,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise ValueError(f"sizes.json chose {sz['type']}; this host has {os.cpu_count()} vCPU")
             workers = int(sz["workers"])
             pins |= {"sizes_sha256": _sha(Path(a.sizes))}
-        code = run(out, js, workers, a.horizon, a.dry_run, pins)
+        events = Path(a.events) if a.events else out.parent / "events"
+        code = run(out, js, workers, a.horizon, a.dry_run, pins, events)
         _exit(out, a.mode, code, "" if code == 0 else "reading invalid")
         return code
     except ValueError as exc:
