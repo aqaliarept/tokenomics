@@ -30,7 +30,9 @@ from . import record, store
 
 @contextlib.contextmanager
 def recorded(envs: list[Any]) -> Iterator[None]:
-    """Every env reset inside the block records events; each such env is appended to `envs` (once)."""
+    """Every env reset inside the block records events; each such env is appended to `envs` (once). An env whose
+    `reset` was wrapped by a closure holding the unpatched method before the block is not reached: set its
+    `record_events` itself."""
     from ...env.aec_env import TokenomicsAECEnv
 
     orig = TokenomicsAECEnv.reset
