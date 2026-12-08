@@ -2031,3 +2031,21 @@ after the pilot).
   one episode).
 - **Cost.** One Hetzner ccx53: suite 3,802 passed; run 21.4 vCPU-h of a 37 stop; worker life 24.6.
 
+## 18. Rebuild: what the DAgger student should imitate (EXP-0164 parts 6–7, EXP-0166, EXP-0168)
+
+- **The question.** DAgger's student of the forecast teacher (EXP-0164) played short of the base stack because its
+  replenish head asks too little. 59.1 and 59.2 (EXP-0164 parts 6 and 7) found the head flat on held-out loaded worlds
+  whatever the loss form or the trunk; the events located the closed-loop loss at the intermediate tier, which buys
+  half the raw inputs, because the teacher buys in batches chosen by a plan over all producers and a head that sees one
+  producer returns their mean (rebuild ruling 64).
+- **The fund rule.** EXP-0166 read the teachers on V under the fund rule of new world sets (`spend_receipts` +
+  `fund_use = asked`, ADR-0076): the stage-B teacher is ahead of R at 12 in both cells (+664 calm, +1,676 shocked) and
+  at 42 on V calm, with no death; it labels DAgger.
+- **The target (EXP-0168).** Played only, no fit: the stage-B teacher keeps its whole edge over R on T-hard when its
+  input quantities are replaced by `q:level` (its plan's consumption over three cycles net of stock and inbound,
+  100.7%), not by the mean of its asks (15%) nor by the reference rule's quantities (−25%); and the student's mean rule
+  holds within 3% of the base stack on 5 of 6 held-out loaded T worlds (its failure is V's level range). **The batches
+  are not what carries the teacher's edge; a quantity a producer can compute is.**
+- **Consequence.** The labeller becomes the stage-B teacher with level buying, read on V at 12 before it labels
+  anything; the student's quantity head predicts the level (ruling 64).
+

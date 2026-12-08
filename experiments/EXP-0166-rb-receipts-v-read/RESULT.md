@@ -58,6 +58,31 @@ Every 12-producer job but the twins recorded (the twins are the record's neutral
 (outside git; `verify` MATCH on the VM). Its manifest is committed: `artifacts/run/events/manifest.json`
 (sha256 d7747e12…).
 
+## The 42-producer step (rebuild ruling 63; `eval/rb_receipts_v_read42.py`, pre-registration 0d0c710f)
+
+The stage-B teacher's nine 42-producer plays, cut from the main read under option (a), played under the same rule with
+events recorded. **Valid; no stage-B death at 42, so ruling 53's death clause holds and the labeller stands
+(`stage_b`).** All nine played under `asked`; each row's digests equal EXP-0163's stage-B row and EXP-0166's
+present-teacher row of the same world-episode; the shortest play replayed exactly from the dataset; recompute MATCH.
+
+Reported, never deciding (units per world-episode, the stage-B teacher against R / the present teacher / its own
+`spend_cutoff` rows):
+
+| cell at 42 | vs R | vs the present teacher | vs its own `spend_cutoff` rows |
+|---|---|---|---|
+| V calm (4 worlds) | **+1,249 (3 SE 1,155), ahead, 4 of 4, 1.061** | +186 (287), level, 1.009 | −2.8 (10), level, 1.000 |
+| V shocked (2 worlds) | +5,715 (5,915), level, 2 of 2, 1.269 | +1,141 (1,827), level, 1.044 | +63 (150), level, 1.002 |
+| shocked panel (1 world, 3 episodes) | 1.091 (one world: undefined) | 1.018 | 0.999 |
+
+End working capacity 1.7 to 2.1 × R's and the present teacher's. Fund at 42 under `asked`: 220 of 446 k input units
+granted nothing, no intermediate starved, the raw tier's idle share 0.9%.
+
+**Run.** ccx23 179577803 at f09227cd; size estimate 3.511, guard 4.81 (= min(1.5 × 3.511, 5.81 − its ledger worker's
+0.996)), stop 4,187 s; run 2,965 s, exit 0; worker life **3.522** → stage 4 (EXP-0166 in all 1.140 + 2.046 + 0.996 +
+3.522 = 7.704 of 9). Dataset **`EXP-0166-v-read-42`**, 9 episodes, 17 MB, at
+`/srv/research/event-data/EXP-0166-rb-receipts-v-read/run42/events42/dataset` (verify MATCH); manifest
+`artifacts/run42/events/manifest.json` (sha256 d258007b…); outputs in `artifacts/run42/`.
+
 ## Files
 
 `artifacts/run/read/`: `reading.json` (the tripwire, reads 1 and 2, the labeller, the fund tables, the reported
@@ -72,5 +97,5 @@ logs.
   read at 42) and nothing dies. ADR-0076 stands as adopted; nothing goes back to the user.
 - **The rule removes the starvation the stage-B teacher suffered under `spend_cutoff`** (unfunded input units 24% →
   0.004%) and keeps the idle fund near the old rule's for every stack.
-- Next (ruling 63): the stage-B teacher's nine 42-producer plays, as EXP-0166's next step (a death there goes to the
-  director before any DAgger freeze); the DAgger run's student form waits on measurement 59.2's closed loop.
+- **The 42-producer step holds** (ruling 63): no stage-B death at 42; the stage-B teacher ahead of R on V calm at 42
+  (+1,249, 4 of 4) and level with the present teacher; the labeller stands.
