@@ -25,8 +25,8 @@ the producer's own features (input columns 0 and 1, global column 9, log1p-scale
 
 **Phase 0, reads on V at 12** (EXP-0166's 28 world-episodes): (a) the `q:level` teacher (played as EXP-0166 played
 `invest:utilg`) against EXP-0166's `invest:utilg` rows: per cell (V calm, the shocked panel) not behind by 3 SE (paired
-per world), no death, end working capacity not lower by 3 SE, else stop (`labeller_fails`); R (EXP-0166's members)
-reported; (b) the base stack under the new rules against its EXP-0164 `spend_cutoff` monitor rows: `short` in a cell
+per world), no death, end working capacity not lower (a paired 3 SE test on `cap_end`, `rb_dagger.paired`'s guard),
+else stop (`labeller_fails`); a missing row stops (`phase0_missing`); R (EXP-0166's members) reported; (b) the base stack under the new rules against its EXP-0164 `spend_cutoff` monitor rows: `short` in a cell
 or a death -> stop and to the director (`base_moved`).
 **Phase 1:** round 0 on T (both drivers: the base stack, the labeller) under the new rules; both forms fitted as the
 first student on the same records; **the gate:** each form's first student plays the swap's three V worlds and
@@ -34,7 +34,9 @@ first student on the same records; **the gate:** each form's first student plays
 same four); phase 2 takes the passing form with the larger sum of units over the four; none passes -> stop
 (`gate_fails`). Reported for both: the level head's loss against the cell's constant on the held-out loaded T cells by
 driver, the series-mean slope, the share returned of levels above one m, and the stock held per producer against the
-base stack's and the labeller's (from the events).
+base stack's and the labeller's on the gate's four worlds only (from the events).
+**Memory:** the phase-1 aggregate with both forms' fits relies on 59.2's measured peak (10.4 to 11.1 GB on a ccx23 for
+s2's aggregate and a fit; EXP-0164 part 7); the round-0 copies use 59.2's two-pass blocks.
 **Phase 2:** rounds beta 0.5 and 0 (EXP-0164's plan C), the students' read on V at 12 against the base stack (under the
 new rules, phase 0's rows), the labeller (phase 0's rows) and R; `rb_dagger.final_reading`'s rule on the last student;
 the third round's closure rule (ruling 54) evaluated: when it holds the run stops with `round3_due` (its own size step
@@ -74,6 +76,8 @@ GATE_EXTRA = "rb-t-ws_loaded-12-calm-082"  # the T world-episode added to the sw
 COL_STOCK, COL_INBOUND, COL_MAXR = 0, 1, 9  # input columns (log1p stock, log1p inbound); global column log1p(m)
 ETA_MIN, ETA_MAX = -20.0, 8.0
 ACT_TOP = 64.0  # the action's bound on the ask (ADR-0074 under `headroom`)
+CEIL_TOL = 1e-7  # q:level's ceil tolerance (eval/rb_quantity_checks.CEIL_TOL)
+LABEL_CEIL = False  # the quantity label: L itself (False) or the integer level the labeller acts on, ceil(L - CEIL_TOL)
 EXP0166_ROWS = "experiments/EXP-0166-rb-receipts-v-read/artifacts/run/read/rows.jsonl"
 EXP0164_BASE = "experiments/EXP-0164-rb-dagger/artifacts/run/monitor/base.jsonl"
 FLOOR_SE = dg.FLOOR_SE
@@ -269,15 +273,16 @@ def heads_batch(net: Any, fs: Sequence[Mapping[str, Any]]) -> tuple[Any, Any, np
 
 
 def level_deviance(net: Any, raw: Any, y: Any, mask: Any) -> Any:
-    """M1's loss as a deviance on y = L / m: form A through u (`rb_dagger_offline2.poisson_inputs`, eta continued
-    linearly beyond u's clamp); form B with eta clamped to [-20, 8] straight-through."""
+    """M1's loss as a deviance on y = L / m: form A through u (arm E's form: eta = log(expm1(u)), u clamped so eta stays
+    in [-20, 8] and continued linearly beyond); form B with eta clamped to [-20, 8] straight-through."""
     import torch
 
-    from . import rb_dagger_offline2 as o2
-
-    if net.form == "A":
-        return o2.poisson_inputs(raw, torch.log1p(y), mask)
-    eta = raw + (raw.clamp(ETA_MIN, ETA_MAX) - raw).detach()
+    if net.form == "A":  # arm E's form with the level's own upper clamp (eta <= 8, not the old head's 64 x edge)
+        lo, hi = math.log1p(math.exp(ETA_MIN)), math.log1p(math.exp(ETA_MAX))
+        uc = raw.clamp(lo, hi)
+        eta = torch.log(torch.expm1(uc)) + (raw - uc)
+    else:
+        eta = raw + (raw.clamp(ETA_MIN, ETA_MAX) - raw).detach()
     sat = torch.where(y > 0, y - y * torch.log(y.clamp_min(1e-30)), torch.zeros_like(y))
     return ((torch.exp(eta) - y * eta - sat) * mask).sum()
 
@@ -448,6 +453,8 @@ def record_job(job: dict) -> dict[str, Any]:
             for gp in f["inputs"]:
                 if gp in sp.input_index:
                     L = level_of(teacher, e, pid, gp)
+                    if LABEL_CEIL:
+                        L = float(math.ceil(L - CEIL_TOL)) if L > CEIL_TOL else 0.0
                     lev.append(L / mr)
                     mask.append(1.0)
                     levels[str(int(gp))] = L
@@ -456,9 +463,10 @@ def record_job(job: dict) -> dict[str, Any]:
                     mask.append(0.0)
             g = sp.num_inputs
             tog = (np.asarray(t_act, np.float64)[g:g + 3] > 0).astype(np.float32)
-            prod.append((rn.index_arrays(f, rn.PRODUCER_EDGES), {"toggles": tog, "level": np.asarray(lev, np.float32),
-                                                                   "mask": np.asarray(mask, np.float32)}))
             c = e.system.cycle_counter
+            prod.append((rn.index_arrays(f, rn.PRODUCER_EDGES), {"toggles": tog, "level": np.asarray(lev, np.float32),
+                                                                   "mask": np.asarray(mask, np.float32), "pid": pid,
+                                                                   "cycle": int(c)}))
             if dg.mix_draw(job, agent, c) < beta:
                 acted["producer"][0] += 1
                 by_teacher.add((c, pid))
@@ -690,7 +698,7 @@ def phase0_reading(lab: Mapping[str, Mapping[str, Any]], base_new: Mapping[str, 
     missing = sorted(set(inv) - set(lab)) + sorted(set(cut) - set(base_new))
     return {"labeller": {"cells": a_cells, "fails": fails_a}, "base_new_rules": {"cells": b_cells, "fails": fails_b},
             "missing": missing, "pass": not fails_a and not fails_b and not missing,
-            "stop": "labeller_fails" if fails_a else "base_moved" if fails_b else None}
+            "stop": "labeller_fails" if fails_a else "base_moved" if fails_b else "phase0_missing" if missing else None}
 
 
 def gate_reading(students: Mapping[str, Mapping[str, Mapping[str, Any]]], base: Mapping[str, Mapping[str, Any]]
@@ -708,11 +716,11 @@ def gate_reading(students: Mapping[str, Mapping[str, Mapping[str, Any]]], base: 
     return out
 
 
-def offline_report(forms: Mapping[str, Any], hold: Mapping[str, list], tags: Sequence[tuple[str, str]],
+def offline_report(forms: Mapping[str, Any], hold: Mapping[str, list], tags: Sequence[tuple[str, str, int]],
                    batch: int = 512) -> dict[str, Any]:
     """Both forms on the held-out loaded T cells by driver: the level head's loss (M1's form) against the cell's
-    constant, the series-mean slope (the forms' level against the label, per decision-row series mean over each
-    rollout), the share returned of levels above one m."""
+    constant over decision rows, the slope of the series means (a series = rollout x producer x input product, ruling
+    64: the forms' mean level over the label's), the share returned of levels above one m."""
     import torch
 
     from . import rb_dagger_offline as rbo
@@ -722,7 +730,7 @@ def offline_report(forms: Mapping[str, Any], hold: Mapping[str, list], tags: Seq
     recs = hold["producer"]
     for form, (sp, _so) in forms.items():
         sp.eval()
-        preds, ys, cells = [], [], []
+        preds, ys, cells, series = [], [], [], []
         with torch.no_grad():
             for i in range(0, len(recs), batch):
                 ch = recs[i:i + batch]
@@ -732,20 +740,28 @@ def offline_report(forms: Mapping[str, Any], hold: Mapping[str, list], tags: Seq
                 mask = np.concatenate([y["mask"] for _, y in ch]) > 0
                 preds.append(sp.level_over_m(raw).numpy()[mask])
                 ys.append(np.concatenate([y["level"] for _, y in ch])[mask])
-                cells += [tags[i + j] for j, (_f, y) in enumerate(ch) for _ in range(int((np.asarray(y["mask"]) > 0).sum()))]
-        mu, y = np.concatenate(preds), np.concatenate(ys)
-        cells_a = np.array([f"{rbo.family_of(w)}/{d}" for w, d in cells])
+                for j, (f, y) in enumerate(ch):
+                    w, d, fid = tags[i + j]
+                    for k in np.flatnonzero(np.asarray(y["mask"]) > 0):
+                        cells.append(f"{rbo.family_of(w)}/{d}")
+                        series.append(f"{fid}|{y.get('pid')}|{int(f['inputs'][k])}")
+        mu, y = np.concatenate(preds).astype(np.float64), np.concatenate(ys).astype(np.float64)
+        cells_a, series_a = np.array(cells), np.array(series)
         rep: dict[str, Any] = {}
         for c in sorted(set(cells_a.tolist())):
             if not c.startswith("ws_loaded/"):
                 continue
             mk = cells_a == c
-            yy, mm = y[mk].astype(np.float64), mu[mk].astype(np.float64)
+            yy, mm = y[mk], mu[mk]
             eta = np.log(np.maximum(mm, math.exp(ETA_MIN)))
             loss, const = o2.m1_loss(yy, eta), o2.m1_constant(yy)
             big = yy > 1.0
-            sl = float(np.polyfit(yy, mm, 1)[0]) if len(yy) > 2 and yy.std() > 0 else None
-            rep[c] = {"rows": int(mk.sum()), "loss_ratio": loss / const if const > 0 else None, "slope": sl,
+            keys, inv = np.unique(series_a[mk], return_inverse=True)
+            cnt = np.bincount(inv)
+            sy, sm = np.bincount(inv, yy) / cnt, np.bincount(inv, mm) / cnt
+            sl = float(np.polyfit(sy, sm, 1)[0]) if len(keys) > 2 and sy.std() > 0 else None
+            rep[c] = {"rows": int(mk.sum()), "series": int(len(keys)), "loss_ratio": loss / const if const > 0 else None,
+                      "series_mean_slope": sl,
                       "returned_above_one_m": float(mm[big].sum() / yy[big].sum()) if big.any() else None}
         out[form] = rep
     return out
@@ -1014,6 +1030,9 @@ def run(out: Path, workers: int, n: int | None, n_v12: int | None, horizon: int,
         copies = forms.pop("_copies")
         train, hold, counts = dg.aggregate([(w, p) for w, p, _d in files], held)
         doc["start_check"] = start_check(forms, hold)
+        (out / "fits").mkdir(parents=True, exist_ok=True)
+        (out / "fits" / "s0_start_check.json").write_text(json.dumps(doc["start_check"], indent=1, sort_keys=True,
+                                                                     default=str) + "\n")
         bad = [f for f, v in doc["start_check"].items() if not v["equal"]]
         if bad and not dry:
             write(doc | {"status": "stopped", "stop": f"start check: forms {bad}"})
@@ -1027,10 +1046,16 @@ def run(out: Path, workers: int, n: int | None, n_v12: int | None, horizon: int,
             fr["models_sha256"] = save_level(forms_p[f], sp, so)
             (out / "fits").mkdir(parents=True, exist_ok=True)
             (out / "fits" / f"s0{f}.json").write_text(json.dumps(fr, indent=1, sort_keys=True, default=str) + "\n")
-        held_tags = [(w, d) for w, p, d in files if w in held for _ in range(int(n_of[str(p)]["producer"]))]
+        held_tags = [(w, d, fid) for fid, (w, p, d) in enumerate(files) if w in held
+                     for _ in range(int(n_of[str(p)]["producer"]))]
         doc["offline"] = offline_report(forms, hold, held_tags)
+        (out / "fits" / "s0_offline.json").write_text(json.dumps(doc["offline"], indent=1, sort_keys=True,
+                                                                 default=str) + "\n")
         del train, hold, forms
         gc.collect()
+    for name, f in (("start_check", "s0_start_check.json"), ("offline", "s0_offline.json")):  # a resume keeps them
+        if name not in doc and (out / "fits" / f).exists():
+            doc[name] = json.loads((out / "fits" / f).read_text())
     stamps["fit0"] = time.time()
     gj = gate_jobs(combo, horizon)
     base_gate = {k: v for k, v in base_new.items() if k in {_key(j) for j in gj}}
@@ -1108,6 +1133,7 @@ def document() -> dict[str, Any]:
     return {"format": "rb-prereg-dagger-level-v1", "driver": DRIVER, "ruling": "rebuild rulings 65-66 (the director)",
             "method": __doc__, "forms": list(FORMS), "gate_line": GATE_LINE, "gate_extra": GATE_EXTRA,
             "signal": SIGNAL, "dataset": DATASET, "eta": [ETA_MIN, ETA_MAX], "act_top": ACT_TOP,
+            "label_ceil": LABEL_CEIL, "ceil_tol": CEIL_TOL,
             "columns": {"stock": COL_STOCK, "inbound": COL_INBOUND, "max_replenish": COL_MAXR},
             "betas": dict(dg.BETAS), "round3": dict(dg.ROUND3), "epochs": dict(dg.EPOCHS), "sample": dict(dg.SAMPLE),
             "price": PRICE, "record_s": RECORD_S, "load_s": LOAD_S, "fit_s": FIT_S, "fit_ratio": FIT_RATIO,
