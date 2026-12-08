@@ -92,7 +92,7 @@ SETUP_S = T.SETUP_S
 STOP_FACTOR = T.STOP_FACTOR
 TYPES = T.TYPES
 PREREG = Path(__file__).resolve().parents[1] / "train" / "registry" / "rb_prereg_expansion42_v1.json"
-PREREG_SHA256 = "25bf489fd05197626453e31309baf06bee5aad52cd96b0df70759ba8e1c63da9"
+PREREG_SHA256 = "13e47f4247f8edb0190ae0018c3e0deb9d378ebf480a47e3ae957e93fe3196a7"
 
 
 def _sha(p: Path) -> str:
@@ -468,17 +468,22 @@ def document() -> dict[str, Any]:
             "x86": True, "source_sha256": hashlib.sha256(body.encode()).hexdigest()}
 
 
+def _document() -> dict[str, Any]:
+    """`document()` in its JSON form (tuples as lists), so it compares equal to the frozen file it writes."""
+    return json.loads(json.dumps(document()))
+
+
 def prereg_problems() -> list[str]:
     if not PREREG_SHA256 or not PREREG.exists():
         return [f"{PREREG.name} is not pinned"]
     raw = PREREG.read_bytes()
     out = [] if hashlib.sha256(raw).hexdigest() == PREREG_SHA256 else [f"{PREREG.name}: not the pinned sha256"]
-    doc, want = json.loads(raw), document()
+    doc, want = json.loads(raw), _document()
     return out + [f"{PREREG.name}: {k} differs" for k in sorted(set(doc) | set(want)) if doc.get(k) != want.get(k)]
 
 
 def freeze() -> str:
-    text = json.dumps(document(), indent=1, sort_keys=True) + "\n"
+    text = json.dumps(_document(), indent=1, sort_keys=True) + "\n"
     PREREG.write_text(text)
     return hashlib.sha256(text.encode()).hexdigest()
 
