@@ -23,6 +23,9 @@ def test_the_verdict_rule() -> None:
     assert of.verdict(_t(**(every | {"ws_loaded__r2": False, "V__v_s2": False})))["verdict"] == "driver"
     assert of.verdict(_t(**(every | {"V__v_s2": False})))["verdict"] == "split"
     assert of.verdict(_t(**{k: v for k, v in every.items() if k != "ws_loaded__r1"}))["verdict"] == "undefined"
+    thin = _t(**every)
+    thin["ws_loaded/r1"]["as_run"]["tracks"] = None  # a thin cell
+    assert of.verdict(thin)["verdict"] == "undefined"
 
 
 def test_counts_from_rows_follow_aggregate() -> None:
@@ -46,6 +49,10 @@ def test_auc_and_cell_stats_on_a_synthetic_cell() -> None:
     c = of.cell_stats(e, models)
     assert c["m2"]["auc_ask"] > 0.95 and c["m2"]["tracks"] and not c["as_run"]["tracks"]  # a constant does not track
     assert c["m1"]["asked_over_labels"] == pytest.approx(1.0, abs=0.05)  # mean-seeking: totals match
+    assert c["ask_decisions"] == 4000 and not c["thin"] and c["m2"]["loss_ratio"] < 0.7
+    small = {k: v[:500] for k, v in e.items()}
+    t = of.cell_stats(small, models)
+    assert t["thin"] and t["m2"]["tracks"] is None  # fewer than 1,000 ask decisions: decides no branch
 
 
 def test_the_jobs_are_exp0164s() -> None:

@@ -1,0 +1,55 @@
+{
+ "allowance_vcpu_h": 6.1,
+ "dataset": "EXP-0164-regen",
+ "driver": "tokenomics.train.rb_dagger_offline",
+ "exp0164_prereg": "eba4e3111590bba5a53ec001a6331739283e4afd9559cf1d926fb6811ac66a3b",
+ "format": "rb-prereg-dagger-offline-v1",
+ "inputs": {
+  "fits/s0.json": "2e7652306a4f914389754266881a13584a95670d67e997318d8e1c85f9663adf",
+  "fits/s1.json": "69201a0e45e9b80e402bbe082caf8bd2fa01d06168fd2c3d807c17b44acb31a3",
+  "fits/s2.json": "17feb19eaf95960974cf3e3c5d336fd42dea3f9b4d1644ce49cfb0f60ce85c55",
+  "models/s0.pt": "81cfbd6c62d7b993bc1001f2d0462a45373160cf1a150292ca9dfb8ded38245a",
+  "models/s1.pt": "f8e6f89979fd3b05080f3216adabd9cf9111e294afdb3f184bc9ca20344b47bf",
+  "models/s2.pt": "7b474c8324f9f78ee5cae40439998ee2d47f0a402642d5fdd35295fe92947292",
+  "rollout_rows.jsonl": "917fde01862829888ebf22c9f7478dbec2d431fcf9c46810b9b44e892bfaf062",
+  "timing.json": "437b1463d1f273c186c533f7d0e800920e80e08787f76ad846250adcfacb2b33"
+ },
+ "line": 0.3,
+ "method": "EXP-0164's offline measurement (rebuild ruling 59 as amended): why the DAgger student's replenish head is flat where\nthe student goes. Nothing pinned is edited: EXP-0164's own code (`rb_dagger`, pre-registration `eba4e311`) is run by\nimport.\n\n1. **Regenerate rounds 0, 1 and 2 exactly**: `rb_dagger.train_jobs` with EXP-0164's teacher (`present`), its betas and\n   its students (round 1 driven by s0, round 2 by s1, read from EXP-0164's `models/` and checked against the fit\n   records' `models_sha256`); the draws are pinned (`rb_dagger.mix_draw`). Each decision's `max_replenish` is kept on\n   the side (a wrapper on `rb_student.replenish_label`, the records themselves unchanged) so asks can be read in units.\n2. **Checks before anything is read (a miss stops the run, exit 4):** (a) every rollout row equals EXP-0164's\n   `rollout_rows.jsonl` (the multiset of rows, units and record counts included); (b) the aggregate counts per fit\n   (train / held / sampled per kind) equal `fits/s<k>.json` `counts`; (c) a refit of s0 from the regenerated round-0\n   records (`rb_dagger.new_student` + `fit_student`, one epoch) reproduces s0's normaliser record and its first\n   epoch's training and held-out losses (`curve[0]`, `heldout_curve[0]`, relative 1e-6).\n3. **The measurement** on s2's trunk, frozen (the trunk as the run left it): the replenish head **as run** (s2's), **M1**\n   (Poisson deviance on y = q / `max_replenish` with a log link: a linear head predicts log E[y]) and **M2** (a hurdle:\n   ask-or-not by cross-entropy, the size given an ask by M1's loss on the positives; played as probability x size),\n   M1 / M2 fitted on s2's training sample (`rb_dagger.aggregate`'s, as the run drew it). Evaluated, never trained on:\n   the held-out training records by **family x driver** (`base` = round 0 beta 0, `teacher` = round 0 beta 1, `r1` =\n   s0 with the teacher at beta 0.5, `r2` = s1) and **V**: the swap's three V-12 calm world-episodes driven by s2,\n   labelled by the teacher (`rb_dagger.record_job`, beta 0). Per model and cell: the loss against the best constant's\n   on the cell (each model's own loss), asked over the labels' total, the binned response (the model's mean u per\n   quartile of the teacher's positive u), R^2 in units, the AUC of ask-or-not.\n4. **The verdict (pre-stated):** the head **tracks** a cell when its loss is at least `LINE` (30%) below the constant's,\n   else it is **flat**; every cell reports the loss ratio and its count of ask decisions, and a cell with fewer than\n   `THIN` (1,000) ask decisions is **thin** and decides no branch. `family` when the as-run head is flat on `ws_loaded` held-out under the base stack's and the\n   teacher's own driving (then inputs or loss: M1 / M2 decide); `driver` when it tracks there but is flat on\n   `ws_loaded` under the students' driving (`r1`, `r2`) or on V (the student's states are missing from the records);\n   `split` when it tracks on every held-out `ws_loaded` cell but is flat on V; `none` when it tracks everywhere.\n5. **The records are kept** (outside git and git-lfs): the run directory is pulled to `/srv/research/dagger-records/\n   EXP-0164/`; a manifest of every records file's SHA-256 is written (`records_manifest.json`) and committed in\n   EXP-0164's directory.\n6. **Events are recorded** on every regenerated rollout and V state (the director's standing rule; `eval/events/\n   rb_record.py`): dataset `EXP-0164-regen` under the run directory (moved to `/srv/research/event-data/` after the\n   pull; its `manifest.json` committed). Check (a) doubles as the recording's neutrality (every recorded row equals\n   EXP-0164's unrecorded row); one episode per driver is replayed from the dataset and must be exact.\n",
+ "record_s": 1.65,
+ "rel": 1e-06,
+ "rounds": [
+  [
+   0,
+   0.0,
+   null,
+   "base"
+  ],
+  [
+   0,
+   1.0,
+   null,
+   "teacher"
+  ],
+  [
+   1,
+   0.5,
+   "s0",
+   "r1"
+  ],
+  [
+   2,
+   0.0,
+   "s1",
+   "r2"
+  ]
+ ],
+ "ruling": "rebuild ruling 59 as amended (the director, c730c02b; allowance from stage 3)",
+ "setup_s": 145,
+ "source_sha256": "4beb16000d3c6c8dd68d92c005790852ee5b04a4d4e2526b1a3c6049aa2e9225",
+ "stop_factor": 1.5,
+ "teacher": "present",
+ "thin": 1000,
+ "verdict_rule": "Module docstring 4, on the as-run head.",
+ "x86": true
+}

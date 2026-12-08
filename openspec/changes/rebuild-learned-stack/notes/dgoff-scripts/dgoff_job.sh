@@ -3,7 +3,7 @@
 # pre-registration rb_prereg_dagger_offline_v1) on one dedicated worker: worker_check, host facts, then size (EXP-0164's
 # timed classes x 1.5, the serial phase at its measured 600 s + ~60 s of event conversion, x 1.5; stage 3, allowance in the code) -> run (its stop =
 # sizes.json's stop_s): regenerate rounds 0-2 and the V states, the checks (exit 4 stops: nothing is read), the
-# measurement; every rollout's events recorded (dataset EXP-0164-offline). The run directory (records and dataset
+# measurement; every rollout's events recorded (dataset EXP-0164-regen). The run directory (records and dataset
 # included) is pulled outside git. Last act: job.exit.
 TYPE=$1 CREATED=$2 BASE=$3
 RDIR=/srv/research/tokenomics/runs/rbdo

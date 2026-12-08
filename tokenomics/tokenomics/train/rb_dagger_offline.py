@@ -21,7 +21,8 @@ import.
    on the cell (each model's own loss), asked over the labels' total, the binned response (the model's mean u per
    quartile of the teacher's positive u), R^2 in units, the AUC of ask-or-not.
 4. **The verdict (pre-stated):** the head **tracks** a cell when its loss is at least `LINE` (30%) below the constant's,
-   else it is **flat**. `family` when the as-run head is flat on `ws_loaded` held-out under the base stack's and the
+   else it is **flat**; every cell reports the loss ratio and its count of ask decisions, and a cell with fewer than
+   `THIN` (1,000) ask decisions is **thin** and decides no branch. `family` when the as-run head is flat on `ws_loaded` held-out under the base stack's and the
    teacher's own driving (then inputs or loss: M1 / M2 decide); `driver` when it tracks there but is flat on
    `ws_loaded` under the students' driving (`r1`, `r2`) or on V (the student's states are missing from the records);
    `split` when it tracks on every held-out `ws_loaded` cell but is flat on V; `none` when it tracks everywhere.
@@ -29,7 +30,7 @@ import.
    EXP-0164/`; a manifest of every records file's SHA-256 is written (`records_manifest.json`) and committed in
    EXP-0164's directory.
 6. **Events are recorded** on every regenerated rollout and V state (the director's standing rule; `eval/events/
-   rb_record.py`): dataset `EXP-0164-offline` under the run directory (moved to `/srv/research/event-data/` after the
+   rb_record.py`): dataset `EXP-0164-regen` under the run directory (moved to `/srv/research/event-data/` after the
    pull; its `manifest.json` committed). Check (a) doubles as the recording's neutrality (every recorded row equals
    EXP-0164's unrecorded row); one episode per driver is replayed from the dataset and must be exact.
 """
@@ -58,16 +59,19 @@ EXP = REPO / "experiments" / "EXP-0164-rb-dagger" / "artifacts" / "run"
 TEACHER = "present"  # EXP-0164's run.json
 ROUNDS = ((0, 0.0, None, "base"), (0, 1.0, None, "teacher"), (1, 0.5, "s0", "r1"), (2, 0.0, "s1", "r2"))
 FIT_OF_ROUND = {0: "s0", 1: "s1", 2: "s2"}  # the files a fit saw: round 0 (both drivers), + round 1, + round 2
-LINE = 0.30  # the head tracks a cell when its loss is at least 30% below the best constant's on the cell
+LINE = 0.30  # the head tracks a cell when its loss is at least 30% below the best constant's on the cell (confirmed)
+THIN = 1000  # a cell with fewer ask decisions (input rows the env indexes) is `thin` and decides no branch
 REL = 1e-6
-DATASET = "EXP-0164-offline"
+DATASET = "EXP-0164-regen"
 SEGMENT_ROLLOUTS = 32  # rollouts merged per Parquet segment
+RECORD_S = 1.65  # recording's cost per rollout at horizon 100, measured locally (play +0.4 to 0.6 s, tables 1.1 to 1.2 s)
 SETUP_S = 145
 STOP_FACTOR = 1.5
 TYPES = {"ccx13": 2, "ccx23": 4, "ccx33": 8}
-ALLOWANCE = 3.0  # rebuild ruling 59 as amended: stage 3, GUARD <= 3
+ALLOWANCE = 6.1  # ruling 59 as amended: the director's 6 from stage 3 on a ccx23; +0.1 under ruling 36's rule (a size
+# within 20%: the recording's measured overhead put the guard at 6.0017 after the superviser approved GUARD 6 on 5.66)
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_dagger_offline_v1.json"
-PREREG_SHA256 = ""
+PREREG_SHA256 = "f1ad922e85eabdc94c200fe5a22703bffde07b5deb0374156efeccb2372a361a"  # frozen for rebuild ruling 59 as amended (the offline measurement, events recorded)
 
 
 def _sha(p: Path) -> str:
@@ -401,7 +405,9 @@ def cell_stats(e: Mapping[str, np.ndarray], models: Mapping[str, Any]) -> dict[s
     u_lab = np.log1p(y)
     pos = y > 0
     qs = np.quantile(u_lab[pos], [0, .25, .5, .75, 1.0]) if pos.any() else []
-    out: dict[str, Any] = {"rows": int(len(y)), "zero_share": float(1 - pos.mean()),
+    thin = len(y) < THIN
+    out: dict[str, Any] = {"rows": int(len(y)), "ask_decisions": int(len(y)), "thin": bool(thin),
+                           "zero_share": float(1 - pos.mean()),
                            "label_total_units": float((y * mr).sum()), "label_mean_y": float(y.mean())}
     w1, b1 = models["m1"]
     wl, bl = models["m2_logit"]
@@ -438,8 +444,9 @@ def cell_stats(e: Mapping[str, np.ndarray], models: Mapping[str, Any]) -> dict[s
             if m.any():
                 bins.append({"teacher_u": float(u_lab[m].mean()), "model_u": float(np.log1p(q[m]).mean()),
                              "rows": int(m.sum())})
-        out[name] = {"loss": loss, "constant_loss": const, "below_constant": 1 - loss / const if const > 0 else None,
-                     "tracks": bool(const > 0 and loss <= (1 - LINE) * const), "loss_form": form,
+        out[name] = {"loss": loss, "constant_loss": const, "loss_ratio": loss / const if const > 0 else None,
+                     "below_constant": 1 - loss / const if const > 0 else None,
+                     "tracks": None if thin else bool(const > 0 and loss <= (1 - LINE) * const), "loss_form": form,
                      "asked_over_labels": float((q * mr).sum() / max(1e-9, (y * mr).sum())),
                      "r2_units": 1 - float(((q * mr - y * mr) ** 2).sum()) / sst if sst > 0 else None,
                      "auc_ask": _auc(scores[name], pos), "binned": bins}
@@ -452,9 +459,9 @@ def family_of(world: str) -> str:
 
 def verdict(table: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
     """Module docstring 4, on the as-run head."""
-    def tracks(cell: str) -> bool | None:
+    def tracks(cell: str) -> bool | None:  # None: the cell is missing or thin (it decides no branch)
         c = table.get(cell, {}).get("as_run")
-        return None if not c else bool(c["tracks"])
+        return None if not c or c["tracks"] is None else bool(c["tracks"])
 
     own = [tracks(f"ws_loaded/{d}") for d in ("base", "teacher")]
     stud = [tracks(f"ws_loaded/{d}") for d in ("r1", "r2")]
@@ -583,7 +590,8 @@ def size_plan(js: Sequence[Mapping[str, Any]], type_: str = "ccx23", serial_s: f
     checks' aggregation and refit, the measurement) at its measured seconds x 1.5."""
     t = json.loads((EXP / "timing.json").read_text())["price_s"]
     w = TYPES[type_]
-    cost = [STOP_FACTOR * float(t["record/teacher" if float(j["beta"]) == 1.0 else "record/student"]) for j in js]
+    cost = [STOP_FACTOR * (float(t["record/teacher" if float(j["beta"]) == 1.0 else "record/student"]) + RECORD_S)
+            for j in js]
     work = max(sum(cost) / w, max(cost)) + STOP_FACTOR * serial_s
     est = (work + SETUP_S) * w / 3600
     ok = STOP_FACTOR * est <= ALLOWANCE
@@ -600,7 +608,8 @@ def document() -> dict[str, Any]:
     body = "\n".join(x for x in src if not x.startswith("PREREG_SHA256 = "))
     return {"format": "rb-prereg-dagger-offline-v1", "driver": DRIVER,
             "ruling": "rebuild ruling 59 as amended (the director, c730c02b; allowance from stage 3)",
-            "rounds": [list(r) for r in ROUNDS], "teacher": TEACHER, "line": LINE, "rel": REL,
+            "rounds": [list(r) for r in ROUNDS], "teacher": TEACHER, "line": LINE, "thin": THIN, "rel": REL,
+            "dataset": DATASET, "record_s": RECORD_S,
             "verdict_rule": verdict.__doc__, "method": __doc__, "inputs": inputs,
             "exp0164_prereg": dg.PREREG_SHA256, "allowance_vcpu_h": ALLOWANCE, "setup_s": SETUP_S,
             "stop_factor": STOP_FACTOR, "x86": True,
