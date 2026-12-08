@@ -1,0 +1,175 @@
+{
+ "allowance_vcpu_h": 7.4,
+ "code_fingerprints": {
+  "budget_first": "ac03b4542d010ad3a226084607e856b460d784c01f4e0a3edf3c4298da724983",
+  "driver": "9c38dd96bfe3f0687ed041207061cf93657727d2f5b19bfaf119e6cbfd3e2993"
+ },
+ "cut_order": [
+  "42:stage_b",
+  "42:all"
+ ],
+ "driver": "tokenomics.eval.rb_fund_signal_read",
+ "format": "rb-prereg-fund-signal-v1",
+ "fund_tables": {
+  "starved_line": 0.05
+ },
+ "horizon": 100,
+ "reading": {
+  "R": "the best member per world-episode under each signal",
+  "beside": "receipts / cutoff: deaths (named), working capacity at the end, full-order share, worst fill",
+  "cells": "family x regime at 12, T-hard, all T",
+  "floor_se": 3.0,
+  "labels": "gains / level / loses; undefined below 2 worlds",
+  "paired": "per world (its episode), receipts - cutoff in units"
+ },
+ "references": {
+  "grid": {
+   "path": "experiments/EXP-0159-rb-teacher-grid/artifacts/attempt-4/teacher/grid/rows.jsonl",
+   "sha256": "b145e23113f42dcf0388d459c923b8ac66232f2a090be9655a262f6a854554e8"
+  },
+  "invest2": {
+   "path": "experiments/EXP-0162-rb-teacher-invest/artifacts/attempt-2/teacher/invest2/rows.jsonl",
+   "sha256": "61db1de21be764f0a02a808b728b944d02bbcc65b7a5fde7e6fbb8431bf64e68"
+  }
+ },
+ "ruling": "rebuild ruling 56 (the user, 2026-12-08)",
+ "signals": [
+  "spend_cutoff",
+  "spend_receipts"
+ ],
+ "size_rule": "DIAGNOSTICS 61: class max x 1.5 from recorded rows (three or more world-episodes each)",
+ "slots_42": [
+  1024,
+  128,
+  96
+ ],
+ "spend_receipts": {
+  "average": "1/2",
+  "floor": "1/10",
+  "source": "ADR-0066, domain/budget_first.py; nothing tuned"
+ },
+ "stacks": {
+  "members_12": [
+   "ref:makeable_split",
+   "ref:mww_keyed",
+   "ref:nocap:makeable_split",
+   "ref:nocap:mww_keyed"
+  ],
+  "members_42": [
+   "ref:nocap:makeable_split",
+   "ref:nocap:mww_keyed"
+  ],
+  "present": "forecast|mean|5|0.5",
+  "stage_b": "invest:utilg|mean|5|0.5"
+ },
+ "t_hard": [
+  "rb-t-ws_loaded-12-calm-009",
+  "rb-t-ws_loaded-12-calm-010",
+  "rb-t-ws_loaded-12-calm-021",
+  "rb-t-ws_loaded-12-calm-028",
+  "rb-t-ws_loaded-12-calm-040",
+  "rb-t-ws_loaded-12-calm-044",
+  "rb-t-ws_loaded-12-calm-064",
+  "rb-t-ws_loaded-12-calm-069",
+  "rb-t-ws_loaded-12-calm-082",
+  "rb-t-ws_loaded-12-calm-098",
+  "rb-t-ws_loaded-12-calm-109",
+  "rb-t-ws_loaded-12-shocked-258",
+  "rb-t-ws_loaded-12-shocked-275",
+  "rb-t-ws_loaded-12-shocked-298",
+  "rb-t-ws_loaded-12-shocked-300",
+  "rb-t-ws_loaded-12-shocked-307"
+ ],
+ "validity": "every spend_cutoff play at 12 equals its recorded row on ['units', 'dead', 'r_end', 'held']",
+ "worlds_12": [
+  "rb-t-ws_loaded-12-calm-000",
+  "rb-t-ws_loaded-12-calm-001",
+  "rb-t-ws_loaded-12-calm-002",
+  "rb-t-ws_loaded-12-calm-003",
+  "rb-t-ws_loaded-12-calm-004",
+  "rb-t-ws_loaded-12-calm-005",
+  "rb-t-ws_loaded-12-calm-006",
+  "rb-t-ws_loaded-12-calm-007",
+  "rb-t-ws_loaded-12-calm-008",
+  "rb-t-ws_loaded-12-calm-009",
+  "rb-t-ws_loaded-12-calm-010",
+  "rb-t-ws_loaded-12-calm-011",
+  "rb-t-ws_loaded-12-calm-012",
+  "rb-t-ws_loaded-12-calm-013",
+  "rb-t-ws_loaded-12-calm-014",
+  "rb-t-ws_loaded-12-calm-016",
+  "rb-t-ws_loaded-12-calm-017",
+  "rb-t-ws_loaded-12-calm-018",
+  "rb-t-ws_loaded-12-calm-019",
+  "rb-t-ws_loaded-12-calm-020",
+  "rb-t-ws_loaded-12-calm-021",
+  "rb-t-ws_loaded-12-calm-022",
+  "rb-t-ws_loaded-12-calm-023",
+  "rb-t-ws_loaded-12-calm-024",
+  "rb-t-ws_loaded-12-calm-025",
+  "rb-t-ws_loaded-12-calm-026",
+  "rb-t-ws_loaded-12-calm-027",
+  "rb-t-ws_loaded-12-calm-028",
+  "rb-t-ws_loaded-12-calm-029",
+  "rb-t-ws_loaded-12-calm-030",
+  "rb-t-ws_loaded-12-calm-031",
+  "rb-t-ws_loaded-12-calm-032",
+  "rb-t-ws_loaded-12-shocked-256",
+  "rb-t-ws_loaded-12-shocked-257",
+  "rb-t-ws_loaded-12-shocked-258",
+  "rb-t-ws_loaded-12-shocked-259",
+  "rb-t-ws_loaded-12-shocked-260",
+  "rb-t-ws_loaded-12-shocked-261",
+  "rb-t-ws_loaded-12-shocked-262",
+  "rb-t-ws_loaded-12-shocked-263",
+  "rb-t-ws_loaded-12-shocked-264",
+  "rb-t-ws_loaded-12-shocked-265",
+  "rb-t-ws_loaded-12-shocked-266",
+  "rb-t-ws_loaded-12-shocked-267",
+  "rb-t-ws_loaded-12-shocked-268",
+  "rb-t-ws_loaded-12-shocked-269",
+  "rb-t-ws_loaded-12-shocked-270",
+  "rb-t-ws_loaded-12-shocked-272",
+  "rb-t-sparse_wide-12-calm-000",
+  "rb-t-sparse_wide-12-calm-001",
+  "rb-t-sparse_wide-12-calm-002",
+  "rb-t-sparse_wide-12-calm-003",
+  "rb-t-sparse_wide-12-calm-004",
+  "rb-t-sparse_wide-12-calm-005",
+  "rb-t-sparse_wide-12-calm-006",
+  "rb-t-sparse_wide-12-calm-007",
+  "rb-t-sparse_wide-12-calm-008",
+  "rb-t-sparse_wide-12-calm-009",
+  "rb-t-sparse_wide-12-calm-010",
+  "rb-t-sparse_wide-12-calm-011",
+  "rb-t-sparse_wide-12-calm-012",
+  "rb-t-sparse_wide-12-calm-013",
+  "rb-t-sparse_wide-12-calm-014",
+  "rb-t-sparse_wide-12-calm-015",
+  "rb-t-sparse_wide-12-shocked-256",
+  "rb-t-sparse_wide-12-shocked-257",
+  "rb-t-sparse_wide-12-shocked-258",
+  "rb-t-sparse_wide-12-shocked-259",
+  "rb-t-sparse_wide-12-shocked-260",
+  "rb-t-sparse_wide-12-shocked-261",
+  "rb-t-sparse_wide-12-shocked-262",
+  "rb-t-sparse_wide-12-shocked-263",
+  "rb-t-ws_loaded-12-shocked-275",
+  "rb-t-ws_loaded-12-calm-040",
+  "rb-t-ws_loaded-12-calm-044",
+  "rb-t-ws_loaded-12-calm-064",
+  "rb-t-ws_loaded-12-calm-069",
+  "rb-t-ws_loaded-12-calm-082",
+  "rb-t-ws_loaded-12-shocked-298",
+  "rb-t-ws_loaded-12-shocked-300",
+  "rb-t-ws_loaded-12-calm-098",
+  "rb-t-ws_loaded-12-shocked-307",
+  "rb-t-ws_loaded-12-calm-109"
+ ],
+ "worlds_42": [
+  "rb-t-ws_loaded-42-calm-001",
+  "rb-t-ws_wide-42-calm-002",
+  "rb-t-sparse_wide-42-calm-000"
+ ],
+ "x86": true
+}
