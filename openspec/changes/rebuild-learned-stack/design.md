@@ -1914,8 +1914,12 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         the one panel world; against the present teacher 1.009 / 1.044. Reported, never deciding. Ruling 63's
         death clause holds at 42: **`invest:utilg` is the licensed labeller;**
       - **check 1 (arm E on six held-out loaded T world-episodes):** within 3% of the base stack on five (0.990
-        to 1.004), 0.831 on `calm-082`, the largest of the six (4,507 units against 495 to 4,353): `level_range`.
-        The mean rule is stable where the need is in the range it was fitted on and fails where it is large;
+        to 1.004), 0.831 on `calm-082`: the pre-stated label is `level_range`. From the events the shape on
+        `calm-082` is V's (intermediate tier 1,254 input units asked in the second quarter against 1,977, final
+        tier 55% of its input orders delivered against 77%), and **E holds a third to a half of the base
+        stack's stock in every world** (`shocked-298`: 21 and 42 units a producer against 67 and 93, with equal
+        units): the mean rule runs a thin buffer everywhere and loses units only where the world is tight. Size
+        alone does not sort the worlds (`shocked-298` 4,353 units, `calm-082` 4,507);
       - **check 2 (T-hard, 16 world-episodes, variant A; the teacher +993 over R, SE 195, 16 of 16, ratio
         1.103):**
         `q:level` **+6.5 against the teacher (SE 14; per world 0.994 to 1.010), +999 over R, 100.7% of the edge:
