@@ -3138,8 +3138,16 @@ labeller's at the intermediate tier and 0.50–0.95 at the final tier, the contr
 buying:** `bound` share and headroom by tier from `level_from_asks.sql`, and the inventory limit and expansions per stack,
 before reading the quantity head. Only where `bound` is false is a recorded ask the policy's own (+ position = the level
 for a level-buying stack; exact against `label_decision` on 13,748 of 13,748 unbound labeller decisions).
-**Record gap (task for the next DAgger driver):** student- and stack-driven plays (`rb_dagger_level.play_row`) write no
-`label_decision`; the labeller's L and toggles must be recorded on every student-driven play.
+**Record gap (tasks for the next DAgger driver; rebuild ruling 67):** student- and stack-driven plays
+(`rb_dagger_level.play_row`) write no `label_decision`: the labeller's L and toggles are to be recorded on every
+student-driven play; and the driver table is to carry the policy's pre-decode intent on every student-driven decision
+(its wanted asks before decode fits them into the headroom, and L̂), so what the policy wanted is never inferred from
+what decode let through. Until then the level probe (`train/rb_level_probe.py`) recovers both by replay.
+**The labeller's expansions** (`eval/events/analyses/expansion_trigger.sql`): its LP expands when its planned later asks
+would pass the limit (the inventory row at each later ask cycle, `rb_teacher_invest.build_plan_invest`). In its V plays
+52% of its expansions fall on a bound producer-cycle and 60% follow one within three cycles; 25% of its bound cycles
+expand. On round 0's labeller-driven states its wanted asks are 22 units under the headroom on average when it expands
+(41 otherwise) and above it at 44% of its expansions: partly reactive, partly ahead of the cut.
 
 **Outcome branches.**
 - **The student before any fit already far under the reference:** check what the fit starts from first (a head's
