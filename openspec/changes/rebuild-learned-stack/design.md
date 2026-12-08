@@ -1398,3 +1398,41 @@ proposed (CLAUDE.md, "Root cause before next strategy").
     - **`v6`:** as ruled, at 3b, no extra run. Corrected from the note: no count column is dropped (the three
       counts were already log1p'd in `v5`; their saturation at 42 was the scale, which C2 fixes); `v6` adds a
       share column beside each.
+
+55. **The stage-B teacher's read on V (EXP-0163): ahead on 14 of 16 calm worlds and on the panel, level in the calm
+    cell for two large worlds; the present teacher labels DAgger; the two worlds are diagnosed now** (2026-12-08).
+    - **Read from the rows by the director** (179 rows, recompute MATCH, the present teacher's replays at 12
+      equal EXP-0160's; 4.065 vCPU-h, stage 3 billed 26.909 of 45):
+      - **against R, calm (V at 12, 16 worlds):** +172 units, SE 313: `teacher_level`. Ahead on 14 of 16
+        worlds; per world the ratio to R has a median of 1.081 (the present teacher 1.051), 13 worlds at 1.05 or
+        above and 6 at 1.10 or above (present: 8 and 0). Two large worlds are lost: `calm-065` 0.790 and
+        `calm-078` 0.899 (the present teacher is at 1.05 on both); without them the mean is 1.093;
+      - **against R, shocked (the panel):** +1,242, SE 324: `teacher_ahead`, 4 of 4 worlds, 11 of 12
+        world-episodes; per world 1.133 in the mean, 2 of 4 at 1.10 or above;
+      - **against the present teacher:** level in both cells (calm −215, SE 342, ahead on 14 of 16 worlds;
+        shocked +572, SE 458);
+      - **working capacity at the end** is not under R's member's in any world-episode at 12 (the present
+        teacher: 0.975 and 0.942) and is 1.70 / 1.56 × the present teacher's; at 42 it is not under R's in any
+        cell and the teacher is ahead of R in every defined 42 cell. No death, no upgrade past the sustainable
+        max;
+      - **the pinned rule (ruling 53):** read 1 gives no licence (the calm cell is not ahead, and the
+        secondary rule covers the opposite case), so **the present teacher labels DAgger**. The launch goes
+        ahead on ruling 54; it is also the cheaper first run of a pipeline that has never run.
+    - **A lead on the two lost worlds, from the same rows** (no cause stated yet): where the stage-B teacher
+      loses, a third to a half of the input units it asks for get no tokens (`calm-065` 31,989 of 64,832,
+      `calm-078` 22,296 of 58,345, the lost panel episode 33,023 of 76,501), and investment asks go unfunded
+      beside them; the present teacher has 0 to 4 unfunded units on each of the 28 world-episodes. Over the 28
+      the unfunded share against units B / P correlates at −0.79; every world-episode with 7 or more fund
+      tokens per asked input unit has no unfunded ask, the losers sit at about 3. Ruling 49 dropped the
+      program's budget row because a budget does not cap an ask; this is the cost it said could only show in
+      the play.
+    - **Ruling: one trace before anything else** (`calm-065`, both teachers, with the fund observer; and one
+      large T-hard world where the arm was ahead): per producer and cycle the budget, the asks with their
+      targets, the grants and the zero shares, by role. It says whether the zero shares come from more asks
+      than tokens, from a producer's budget falling to nothing as it accepts more and cheaper bids, or from
+      investment targets crowding the input asks. Nothing about the teacher is chosen on V (ruling 22(b)): a
+      fix is stated from the funding rule and read on T before V sees it again.
+    - **The gate's margins.** With these numbers the question to the user changes: the stronger teacher
+      reaches 1.05 on 13 of 16 calm worlds and 1.13 on the panel against R. The margins are not proposed for
+      change; they are reported to the user as reachable for the teacher on most worlds, tight for a student,
+      and revisited only on a diagnosed shortfall.
