@@ -2141,3 +2141,10 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       - **size:** one worker, one ledger; the guard inside stage 3's 8.68, the third round sized separately
         as before. If the estimate's guard passes the room, the students' V read is cut to the first and the
         last student.
+    - **The copies' second trigger (settled before the amendment's freeze, 2026-12-08):** ruling 60's rule picks
+      a column only when its robust scale grows past twice the old one, so it cannot pick a column whose values
+      sit beyond the clip without a wider scale (`short` was not chosen in the dry run). Added: a column also
+      gets a copy when its share beyond the clip on round 1's **student-acted** records exceeds **0.10**; the
+      copy's centre and robust scale come from all the records of the fit (ruling 52's `robust_scale`), it
+      enters at zero weight, and the scale trigger stays. Named properties of the accumulator: in β-mixed
+      rollouts it advances only on student-acted decisions; a fire the domain gates off still uses its unit.
