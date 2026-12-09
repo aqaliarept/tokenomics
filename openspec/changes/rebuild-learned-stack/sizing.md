@@ -199,7 +199,9 @@
   - **EXP-0176** (round C, items 4-6; `rb_prereg_dagger_42c_v1` 616d7b7d; estimate 6.40, guard 9.60 within 9.708):
     ccx23 179683048 at 5b2f62f8, foreground, alive check passed; run 4,093 s, rc 0, recompute MATCH; worker life
     **4.846** → the step. The re-freeze's ledger ran on the VM (no worker).
-  - **RB-2 billed: 5.728** (step 5.138 of 10.0, left 4.862; reserve 0.590 of 6.0, left 5.410; unallocated 24.0).
+  - Ruling 78's record read, its ledger worker (ccx23 179693751 at cfa3a3bc, 97 files, rc 0; the selector's large set,
+    DIAGNOSTICS 69's second case): **0.940** → the reserve.
+  - **RB-2 billed: 6.668** (step 5.138 of 10.0, left 4.862; reserve 1.530 of 6.0, left 4.470; unallocated 24.0).
 - **Standing rule (the director, 2026-12-09): the ledger worker a pre-registration's freeze triggers is booked to the
   reserve as infrastructure, by default, not to the stage of the run that follows it.** The superviser is told when the
   reserve falls under 1.5.
