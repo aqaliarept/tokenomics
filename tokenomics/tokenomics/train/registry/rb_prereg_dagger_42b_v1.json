@@ -1,0 +1,88 @@
+{
+ "allowance_vcpu_h": 7.7,
+ "dataset": "EXP-0173-dagger42b",
+ "decode": "acc:exp",
+ "dense_to": 16,
+ "driver": "tokenomics.train.rb_dagger_42b",
+ "fit_s_measured": 404.0,
+ "format": "rb-prereg-dagger-42b-v1",
+ "gate_worlds": [
+  "rb-t-ws_loaded-42-calm-001",
+  "rb-t-ws_loaded-42-calm-006",
+  "rb-t-ws_wide-42-calm-004",
+  "rb-t-ws_loaded-42-shocked-256"
+ ],
+ "inputs": {
+  "experiments/EXP-0169-rb-dagger-level/artifacts/amend2/read/plays/v12_s2.jsonl": "0f2ff92fccadec7c332c57437aca22e7614437f3f620f20437c2cc5f8f02beff",
+  "experiments/EXP-0170-rb-transfer42/artifacts/run/read/rows.jsonl": "91862a2c5ef7c2de153e4dffbba2cfd863114938c2e0f824abf67650b38edace",
+  "experiments/EXP-0172-rb-dagger42/artifacts/resume/read/fits/s3.json": "a3a7d618cdbc4f6e6588aee1cc29b356846516395fbfe75b193a052235a16516",
+  "experiments/EXP-0172-rb-dagger42/artifacts/resume/read/gate_rows.jsonl": "14c2c712c5be5453b771ca6c83a1a05356eec7bb48b4135a62e8c20bc5c92484",
+  "experiments/EXP-0172-rb-dagger42/artifacts/resume/read/models/s3.pt": "4b8de211d613d5a42ae0237d77d5a6a050bd9348c7dc19f543172673c40e15b4",
+  "experiments/EXP-0172-rb-dagger42/artifacts/resume/read/round_a_rows.jsonl": "c8e81dcf4768e6d95cb46cfeb08c97adf85c18c71f2edc695e7e96451361c5b2",
+  "experiments/EXP-0172-rb-dagger42/artifacts/resume/read/v12_rows.jsonl": "c3209167b4a77638b36a144d09591db2ca0d2253ccb189c4b203f2b4533bfb09",
+  "experiments/EXP-0172-rb-dagger42/artifacts/resume/read/v42_rows.jsonl": "60c167b7839d1b71262df9780bb057a8cbfe4c96da80f24186bc7582c268c230"
+ },
+ "line_42": 0.95,
+ "load_pass_s": 0.27,
+ "method": "EXP-0173: DAgger at 42 producers, round B (rebuild ruling 74): the 16 world-episodes of round A (EXP-0172) driven by\n`s3`, beta 0, labels on every cycle up to cycle 16 and every eighth cycle after; the next student `s4` fitted warm from\n`s3` on rounds 0-2 at 12 and rounds A and B at 42; the gate against `s3`'s recorded units; the reads on V at 42 and 12.\n\n**Worlds and jobs:** EXP-0172's (`rb_dagger_42.worlds`): round A's 16 world-episodes in their interleaved cut order, one\nrollout each, driven by `s3` as it is (`acc:exp`, own-state heads); accept slots 1,024 / 128 / 96 (ruling 47).\n\n**Labels** (ruling 73): every cycle 1 .. `DENSE_TO` (16) solved and labelled, then the cycles c with c mod 8 = the\nepisode's offset (sha256 of the job key); on every other cycle the labeller records the demand history without a solve.\nEach rollout's row carries every solve's cycle and seconds (`solves`), and is appended as its job ends (ruling 74), so a\nstop inside the round loses at most the rollouts still running.\n\n**The fit:** warm from `s3` as it is (no copy re-choice: amendment 2's second round did not re-choose either); rounds\n0-2 at 12 (EXP-0169's kept records, counts checked against `s2`'s fit) and rounds A (EXP-0172's 32 files, by digest) and\nB at 42; held out: `s2`'s 12-producer worlds and every 10th round-A world by id. Round A and B's training records are\nkept whole; the 12-producer records thinned to `rb_dagger.SAMPLE` less them. Memory (not measured ahead; peak RSS\nrecorded in the fit): with round B the 42-producer records are about 11% of the producer and 56% of the orderer sample\n(round A alone 4.9% / 21.9%), 2.2 x / 3.1 x the rows per record of 12's; the in-memory sample about doubles against\n`s3`'s fit; a ccx23 holds 16 GB.\n\n**The gate:** `s4`'s units summed over EXP-0172's 4 held-out world-episodes exceed `s3`'s recorded 48,734 (EXP-0172's\ngate rows, the demand digests checked equal), else stop (exit 3) and to the director.\n\n**The reading:** V at 42 (EXP-0170's nine) **`holds_at_42`** when no `s4` play dies and it reaches 0.95 of R on at least\n7 of the 9, else `not_yet_at_42` (`rb_dagger_42.v42_reading`); V at 12 **no regression** against `s2`\n(`rb_dagger_42.v12_reading`). Reported: paired against R, the labeller, the base stack, `s2` and `s3` (EXP-0172's rows),\nthe guards, orders delivered in full.\n\n**Size (DIAGNOSTICS 61, round A's measured prices):** per world family x regime the largest seconds per solve and the\nlargest play time without the solves among round A's rollouts of the driver `PRICE_DRIVER` (EXP-0172's\n`round_a_rows.jsonl`, pinned). **Pricing assumption (the superviser, 2026-12-09; not measured): `s3`-driven states solve\nlike the reactive driver's states** (both expand the inventory limit: `s3` 232-1,066 expansions a play); the `s2`-driven\nstates of round A solved up to 3x slower on `ws_wide` calm. Each rollout = that play + its labelled cycles x that solve\n+ the recording at 42; the aggregate's record loads at round A's measured seconds per file and pass; the fit at round\nA's measured 404 s scaled by the rows per record of the 42-producer share; `s4`'s plays at `s3`'s measured largest\n(EXP-0172); each class x 1.5; guard = 1.5 x estimate inside `ALLOWANCE` (7.7: ruling 74's 7.5 raised under ruling 36).\n**Cut order** (pre-registered, ruling 74): 16 -> 14 -> 12 world-episodes from the end of the interleaved list; under 12\nthe size says `run: false` (exit 3) and the step goes to the director. The run's stop is the backstop: rows are appended\nas each rollout ends, so a stop keeps every finished row; the measured per-solve seconds (`solves`) price any later\nstep.\n",
+ "min_42": 7,
+ "pins": {
+  "amend1": "76d6e08ac0c74910e04229c39b5bee16ff09d381ab770aa941a828a9b7ebcfc3",
+  "amend2": "8d0e7336765e4df99d005f4373bf46e74aa846ccae5d68e8f5b94e2960564364",
+  "dagger42_v2": "0126de3ebdd84ee5a057a33f4b894925cf2645bd898968a16fbde9b9c826e114",
+  "v1": "264a8d4d7cb4fa4445dcaf8a20acdd5cb2e53172ace8a9b98cf3255c4ab045b6"
+ },
+ "price_driver": "reactive",
+ "records": {
+  "round0_digest": "516c8c5dd6bdce1e7e980ac3ccd2c18f0d231fc850a22a403358140d71185824",
+  "round_a": {
+   "digest": "f2a7b31a078bc22e9dcd06923806f2d9a7dcbc042fdb8a2de246ab0835f7e4a2",
+   "files": 32
+  },
+  "rounds12_digest": "25cace43262a8d91eba92eecd36074ad22dd9d13826943567a02875db0052d71",
+  "s2_fit_counts": {
+   "held": {
+    "orderer": 77948,
+    "producer": 43200
+   },
+   "train": {
+    "orderer": 840743,
+    "producer": 355200
+   }
+  }
+ },
+ "round_cuts": [
+  16,
+  14,
+  12
+ ],
+ "round_worlds": [
+  "rb-t-ws_loaded-42-calm-002",
+  "rb-t-ws_wide-42-calm-002",
+  "rb-t-ws_loaded-42-shocked-257",
+  "rb-t-ws_wide-42-shocked-256",
+  "rb-t-ws_loaded-42-calm-003",
+  "rb-t-ws_wide-42-calm-003",
+  "rb-t-ws_loaded-42-calm-004",
+  "rb-t-ws_loaded-42-shocked-258",
+  "rb-t-ws_wide-42-calm-005",
+  "rb-t-ws_loaded-42-calm-005",
+  "rb-t-ws_wide-42-calm-006",
+  "rb-t-ws_wide-42-shocked-257",
+  "rb-t-ws_loaded-42-calm-007",
+  "rb-t-ws_loaded-42-shocked-259",
+  "rb-t-ws_wide-42-calm-007",
+  "rb-t-ws_loaded-42-calm-008"
+ ],
+ "ruling": "rebuild ruling 74 (d1804953; the director)",
+ "s3_gate_sum": 48734.0,
+ "sample": {
+  "orderer": 300000,
+  "producer": 300000
+ },
+ "setup_s": 214,
+ "source_sha256": "f1d2adfd886c6d1fa750ec80696a2bc39f8e2c06e97c1e5e86f3adacc94b4811",
+ "spacing": 8,
+ "stop_factor": 1.5,
+ "x86": true
+}
