@@ -166,3 +166,30 @@ def test_a_finished_rejudging_recomputes_match_and_a_changed_row_is_named(tmp_pa
         w.writerows(rows)
     problems = p.recompute_rejudge(out)
     assert problems and any("not the locked" in x for x in problems), problems
+
+
+
+def test_a_rejudging_whose_tail_failed_is_finished_from_its_rows(tmp_path: Path,
+                                                                 monkeypatch: pytest.MonkeyPatch) -> None:
+    """EXP-0180: the plays done, the manifest refused (DuckDB's cap): `finish_rejudge` writes the same tail from the
+    rows, plays nothing, and the result recomputes MATCH; a finished directory refuses a second finish."""
+    out = tmp_path / "rj"
+    real = ge.finish
+
+    def failing(*a: object, **k: object) -> dict:
+        raise MemoryError("simulated: the manifest's file hash ran out of memory")
+
+    monkeypatch.setattr(ge, "finish", failing)
+    with pytest.raises(MemoryError):
+        p.rejudge(out, dataset="t-fin", **KW)  # type: ignore[arg-type]
+    assert not (out / p.SELECTION_FILE).exists()
+    monkeypatch.setattr(ge, "finish", real)
+    played = (out / "episodes.csv").read_text()
+    monkeypatch.setattr(g, "run_job", lambda job: pytest.fail("the finish plays nothing"))
+    assert p.finish_rejudge(out, reference=None, source_commit="", memory="1GB", log=lambda s: None) == 0
+    assert (out / "episodes.csv").read_text() == played
+    spec = json.loads((out / "spec.json").read_text())
+    assert spec["status"] == "complete" and spec["finished_by"]["mode"] == "rejudge-finish"
+    assert p.recompute_rejudge(out) == []
+    with pytest.raises(ValueError, match="complete"):
+        p.finish_rejudge(out, reference=None, source_commit="", log=lambda s: None)

@@ -1062,14 +1062,29 @@ def rejudge(out: Path, *, workers: int, horizon: int = 100, source_commit: str |
         from .events import store
 
         events = {"dataset": dataset or out.name, "sizes": tuple(int(s) for s in event_sizes),
-                  "con": store.connect()}
+                  "con": store.connect(memory=MANIFEST_MEMORY)}
     decisions = _play_fixed(out, spec, cands, horizon, workers, run_job_fn, log, events)
     if decisions is None:
         return 2
+    return _finish_rejudge(out, spec, v3, cands, decisions, pins, ref_doc, events, dry_run, source["commit"] or "", log)
+
+
+MANIFEST_MEMORY = "2GB"  # DuckDB's cap for the manifest's file hashes: `store.connect`'s 400 MB default refused a
+# 284 MB Parquet file (EXP-0180: read_blob asked 512 MiB); `store.py` is pinned whole, so the cap is passed here
+
+
+def _finish_rejudge(out: Path, spec: dict, v3: Registry, cands: Sequence[tuple[WorldEntry, WorldEntry, Draw]],
+                    decisions: Mapping[str, dict], pins: Mapping, ref_doc: Mapping | None,
+                    events: Mapping[str, Any] | None, dry_run: bool, source_commit: str,
+                    log: Callable[[str], None]) -> int:
+    """The tail of a re-judging once every world is decided: the event dataset closed and checked, then the selection
+    written and locked (or checked against its lock) and the spec completed."""
+    from . import gate_cli as g
+
     if events is not None:
         from . import gate_events as ge
 
-        man = ge.finish(out, events["con"], source["commit"] or "", events["dataset"])
+        man = ge.finish(out, events["con"], source_commit, events["dataset"])
         bad = ge.verify(out, events["con"])
         if bad:
             raise ValueError(f"the event dataset does not verify against its manifest: {bad[:3]}")
@@ -1109,6 +1124,62 @@ def rejudge(out: Path, *, workers: int, horizon: int = 100, source_commit: str |
     g._write_spec(out, spec)
     log(f"[prescreen] re-judging {digest} locked; short cells: {short or 'none'}")
     return 0
+
+
+def finish_rejudge(out: Path, *, reference: Path | None, source_commit: str, memory: str = MANIFEST_MEMORY,
+                   registry: Path = REGISTRY_V3, log: Callable[[str], None] = print) -> int:
+    """A re-judging whose plays are all done but whose tail failed (EXP-0180: the manifest's DuckDB cap): the same
+    tail (`_finish_rejudge`) from the rows on disk, playing nothing. Refuses a directory with an undecided world, a
+    completed spec, or a source tree other than the pinned one but for the files this mode and its connection cap
+    touch (`prescreen.py`, `gate_events.py`); the spec names this finish (`finished_by`)."""
+    from . import gate_cli as g
+    from . import gate_events as ge
+    from .events import store
+    from .provenance import sha256_file, source_fingerprint
+
+    spec = json.loads((out / "spec.json").read_text())
+    pins = spec["pins"]
+    if spec.get("status") == "complete":
+        raise ValueError(f"{out} is complete; nothing to finish")
+    if sha256_file(str(registry)) != pins["source_registry"]["sha256"]:
+        raise ValueError(f"{registry.name}: not the pinned source registry")
+    v3 = load_registry(registry)
+    cands = v4_candidates(v3, splits=pins["splits"], sizes=pins["sizes"], families=pins["families"] or None,
+                          regimes=pins["regimes"], max_worlds=pins["max_worlds"])
+    if [e.id for e, _, _ in cands] != pins["worlds"]:
+        raise ValueError("the carried worlds are not the pinned list")
+    ref_doc = None
+    if pins["reference_selection"] is not None:
+        if reference is None:
+            raise ValueError("the run pins a reference selection: pass --reference")
+        ref_doc, ref_sha = load_selection(reference)
+        if ref_sha != pins["reference_selection"]:
+            raise ValueError(f"{reference}: not the pinned reference")
+    rows = g.read_rows(out / "episodes.csv")
+    by: dict[str, list[EpisodeRow]] = {}
+    for r in rows:
+        by.setdefault(r.world, []).append(r)
+    decisions = {}
+    for e, c, _ in cands:
+        dec, _stage = staged_decision(by.get(c.id, []), c.regime, V4_RULE)
+        if dec is None:
+            raise ValueError(f"{e.id} is undecided from the rows: resume the re-judging instead")
+        decisions[e.id] = dec
+    if g.read_failures(out):
+        raise ValueError(f"{out} records contract failures: invalid, nothing to finish")
+    ev = pins.get("events")
+    events = None
+    if ev is not None:
+        events = {"dataset": ev["dataset"], "sizes": tuple(ev["sizes"]), "con": store.connect(memory=memory)}
+        keep = ge.recorded_ids([{"world": r.world, "episode": r.episode, "subject": r.subject,
+                                 "replicate": r.replicate, "size": r.size} for r in rows], ev["dataset"], ev["sizes"])
+        ge.close_batch(out, events["con"], keep, log)
+    spec["finished_by"] = {"mode": "rejudge-finish", "source": source_fingerprint(source_commit or None),
+                           "duckdb_memory": memory,
+                           "note": "the plays are the pinned run's; this finish writes the manifest, checks it and "
+                                   "writes the selection with the same code as the run's tail"}
+    return _finish_rejudge(out, spec, v3, cands, decisions, pins, ref_doc, events, pins["dry_run"],
+                           pins["source"]["commit"] or "", log)
 
 
 def recompute_rejudge(out: Path, *, reference: Path | None = None, registry: Path = REGISTRY_V3) -> list[str]:
@@ -1210,8 +1281,8 @@ def _exit_marker(out: Path | None, mode: str, code: int, error: str = "") -> Non
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
-    ap.add_argument("--mode", choices=("run", "draft", "widen", "rejudge", "rejudge-recompute", "draft-v4"),
-                    default="run")
+    ap.add_argument("--mode", choices=("run", "draft", "widen", "rejudge", "rejudge-recompute", "rejudge-finish",
+                                       "draft-v4"), default="run")
     ap.add_argument("--out-dir", help="run: the pre-screen directory")
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--horizon", type=int, default=100)
@@ -1233,6 +1304,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     help="rejudge: record the event record of the plays at --event-sizes (gate_events)")
     ap.add_argument("--event-sizes", default="12,42", help="rejudge: the sizes whose plays record")
     ap.add_argument("--dataset", help="rejudge: the event dataset's name (default: the out directory's)")
+    ap.add_argument("--duckdb-memory", default=MANIFEST_MEMORY, help="rejudge-finish: DuckDB's memory cap")
     a = ap.parse_args(argv)
     if a.mode == "draft-v4":
         if not a.out:
@@ -1256,6 +1328,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not a.out_dir:
         ap.error("--mode run needs --out-dir")
     out = Path(a.out_dir)
+    if a.mode == "rejudge-finish":
+        try:
+            code = finish_rejudge(out, reference=Path(a.reference) if a.reference else None,
+                                  source_commit=a.source_commit or "",
+                                  memory=a.duckdb_memory)
+        except ValueError as exc:
+            print(f"[prescreen] refused: {exc}", file=sys.stderr)
+            _exit_marker(out, "finish", 2, str(exc))
+            return 2
+        _exit_marker(out, "finish", code)
+        return code
     if a.mode == "rejudge-recompute":
         bad = recompute_rejudge(out, reference=Path(a.reference) if a.reference else None)
         print("[prescreen] rejudge recompute " + ("MATCH" if not bad else "MISMATCH: " + "; ".join(bad[:5])))
