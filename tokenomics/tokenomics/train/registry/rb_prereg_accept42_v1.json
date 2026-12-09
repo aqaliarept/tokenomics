@@ -1,0 +1,36 @@
+{
+ "allowance_vcpu_h": 1.4,
+ "arms": [
+  "own",
+  "stocknet"
+ ],
+ "dataset": "EXP-0174-accept42",
+ "decode": "acc:exp",
+ "driver": "tokenomics.eval.rb_accept42_probe",
+ "format": "rb-prereg-accept42-v1",
+ "inputs": {
+  "experiments/EXP-0166-rb-receipts-v-read/artifacts/run/read/rows.jsonl": "c58d8ff5147a1d0f8da5a46b23e78ad2c1ee79e576fccae52b62a88a27555e2e",
+  "experiments/EXP-0166-rb-receipts-v-read/artifacts/run42/read/rows.jsonl": "49284db692c8c7154469e9f23d2502243f725a91e2c8fcb495e0132a7c6f84e8",
+  "experiments/EXP-0170-rb-transfer42/artifacts/run/read/rows.jsonl": "91862a2c5ef7c2de153e4dffbba2cfd863114938c2e0f824abf67650b38edace",
+  "experiments/EXP-0172-rb-dagger42/artifacts/resume/read/models/s3.pt": "4b8de211d613d5a42ae0237d77d5a6a050bd9348c7dc19f543172673c40e15b4",
+  "experiments/EXP-0172-rb-dagger42/artifacts/resume/read/v42_rows.jsonl": "60c167b7839d1b71262df9780bb057a8cbfe4c96da80f24186bc7582c268c230"
+ },
+ "line": 0.95,
+ "method": "EXP-0174: the accept arm at 42 (rebuild ruling 75, step 2): play only, events recorded. Does the best student at 42,\n`s3` reach R at 42 producers when its suppliers stop accepting composite orders they hold no inputs for?\n\n**Arms** on EXP-0170's nine 42-producer world-episodes (`rb_transfer42_read.jobs`: the same jobs, world rules and accept\nslots), each playing `s3` (EXP-0172's student; ruling 76: round B's `s4` did not pass its gate) through amendment 2's\nown-state heads with the `acc:exp` decode:\n- `own`: unchanged (the default accept turn), the neutrality check, on one world-episode (`OWN_WORLD_EPISODES`); its row\n  must equal EXP-0172's recorded V-42 row of `s3` (units, death), else the run is `invalid`;\n- `stocknet`: the accept turn as the default decision except that a composite bid the default accepts is declined when\n  its input need exceeds the supplier's stock net of the inputs promised to its carried reservations, its pending claims\n  and the bids it accepted before it this turn (`eval/stock_net_accept.py`); priorities, routing, buying and investment\n  as `s3` decides them. Conservative by rule, in three ways: a claim still waiting for inputs nets its full need; a\n  reservation that fails at its lifetime this cycle is still netted (the default's `_new_work_budget` releases its\n  capacity); capacity a decline frees is not offered to bids the default rejected (the rule only turns accepts into\n  declines). Netting the pending claims and the bids accepted earlier this turn extends the ruling's \"held\n  reservations\". A diagnostic rule: it enters no student. Each producer-cycle's declines are recorded in the\n  driver table `accept_rule`.\n\n**The reading (pre-stated):** **`acceptance`** when `stocknet` reaches at least `LINE` (0.95) of R's units on at least\n`MIN_WORLD_EPISODES` (7) of the 9 world-episodes (R = EXP-0166's best member per world-episode, as EXP-0170 / 0171),\nelse **`not_acceptance`**. What follows (ruling 75, as the director ruled on the answers): `acceptance` -> the next\nbuild is a stock-aware variant of the labeller's off-plan acceptance, read on V-12 against the labeller's recorded rows,\nwith the off-plan share recorded in that round's driver (the director's follow-on tranche); `not_acceptance` -> nothing\nmore is built and the arm's tables go to the director. Validity (a miss = `invalid`, exit 2): one row per planned play,\nthe `own` row equal to EXP-0172's, digests equal to the present teacher's row (EXP-0166), every row's episode in the\ndataset, the dataset verifies, the shortest play replayed exact.\n\n**Reported, never deciding:** per world-episode units against R, `s3` own (EXP-0172), the labeller and the base stack\n(EXP-0170); orders delivered in full (the episode statistics' `orders_full` / `orders_placed`, partial delivery's\ncounts); deaths; the declines by supplier tier (`accept_rule`: bids declined by the rule\nand their units, against the default's accepted bids; query `accept_rule_by_tier.sql`); the accepted-then-failed bids\nthe rule leaves, against `s3`'s (EXP-0172) through `failed_ttl_inputs.sql` on this dataset and on EXP-0172's (verified\nagainst its committed manifest first; a miss = `invalid`). The declines by tier are checked: `accept_rule_by_tier.sql`\non the run's dataset equals every row's `declines_by_tier` cell by cell, else `invalid`.\n\n**Size (DIAGNOSTICS 61):** each play at 1.5 x `s3`'s measured seconds on that world-episode in EXP-0172 + the recording\nat 42, a `stocknet` play also x the rule's measured overhead (`RULE_OVERHEAD`); guard = 1.5 x estimate inside\n`ALLOWANCE`.\n",
+ "min_world_episodes": 7,
+ "module_sha256": {
+  "rb_transfer42_read": "0dd6ae8a7732850d1d3a36ab15fc697d2a4b6778812a1d6a7b084e9d2353cdf2",
+  "stock_net_accept": "5226e2ee6e5d41e4aad2127bbb7e4c2d33ec02a0d473c1fba4601cdd15f4ca16"
+ },
+ "own_world_episodes": [
+  "rb-v-ws_loaded-42-calm-004|1654544087"
+ ],
+ "pins": {
+  "rb_dagger_42_v2": "0126de3ebdd84ee5a057a33f4b894925cf2645bd898968a16fbde9b9c826e114",
+  "rb_dagger_level_amend2": "8d0e7336765e4df99d005f4373bf46e74aa846ccae5d68e8f5b94e2960564364",
+  "rb_transfer42_read": "f5feb8ce787f9fb809af25f889e609d0ee35337cc5fa9604e804b27c8f0f9c47"
+ },
+ "ruling": "rebuild rulings 75 (step 2) and 76 (s3; the director)",
+ "source_sha256": "c2006fa6b1651ac36aedf9be62470b616d6b4a98267483ed423b5faa979bac0f",
+ "x86": true
+}
