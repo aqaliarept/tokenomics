@@ -160,6 +160,8 @@
   files): at 2104b021 (ccx23 179649351, superseded by ruling 73, deleted by hand) **0.222** and at e57622f1 (ccx23
   179650324, rc 0) **1.126** → stage 3 (billed **59.573**, room **2.897**); size-resume estimate 1.518, guard 2.277;
   launched with GUARD 2.897.
+  **EXP-0172 v2 ran** (ccx23 179652683 at cbb734ae, foreground, self-check passed): 582 s, rc 0, recompute MATCH; worker
+  life **0.905** → stage 3 (billed **60.478**, room **1.992**).
 - **The reserve (10.127; rulings 54, 56):** 2.7 held for DAgger's round 3 (EXP-0164) if its rule fires. **EXP-0165** (ruling
   56, the fund signal read; ccx23 179485052 at ae4a6068, allowance 7.4, estimate 4.42, GUARD 7, the 42 part cut by the
   pinned order): run rc 0 in 1,497 s, recompute MATCH; worker life **1.917** → the reserve (billed **1.917**). **EXP-0167** (ruling 58 as amended, the use-factor read; ccx23 179530777 at f0c91cb4, allowance 6, estimate 3.93,

@@ -2073,4 +2073,11 @@ after the pilot).
   world-episodes from 0.11–0.69 to 0.63–0.94 of R; showing the three raw producer counts at the fitted size does not turn
   the expansion on. With the asks passing, the final tier's level head asks a third to two-thirds of the labeller's
   level: at 42 the collapse is the expansion head and, beneath it, the final tier's level.
+- **DAgger at 42, round A (EXP-0172, rulings 72–73).** The first DAgger round on 42-producer training worlds (16
+  world-episodes, `s2` and a reactive-expansion driver, labels every eighth cycle; the 12-producer labels kept) gives
+  `s3`: +58% over `s2` on the held-out training worlds, 0.55–1.04 of R on V-42 (from 0.11–0.69), parity at 12; but 1 of
+  9 at 0.95 of R (`not_yet_at_42`). Sparse labels keep the levels unbiased (tier sums 1.000 / 1.003) and miss early
+  investments (cycle 10: 17 / 15 restorations / upgrades against 42 / 42); the row-level spread at 42 is the plan's
+  arbitrary choice between like producers (DIAGNOSTICS 67). Round B (every cycle solved to 16, then every eighth) is
+  ordered by the pre-stated rule.
 
