@@ -2535,3 +2535,34 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         mean); on `ws_loaded` the two drivers agree. The low level `s3` learnt on `ws_wide` came from the
         collapsed states of round A; round B's healthier states should raise it, and that prediction is read
         against round B's result.
+
+76. **EXP-0173 (round B at 42) stopped at its gate, `no_convergence`: the labels rose as predicted and the
+    fitted level did not follow; the fit is read offline before any further round; the accept arm plays on
+    `s3`** (2026-12-09).
+    - **Checked from the files** (`/srv/research/event-data/EXP-0173-rb-dagger42b/run/`: exit 3 at the
+      pre-registered stop, no death; 3.433 vCPU-h, stage 3 billed 63.911, room 4.559; the reserve 2.686):
+      the new student `s4` 47,832 units on the four gate world-episodes against `s3`'s 48,734 (−1.9%;
+      20,495 / 18,361 / 1,324 / 7,652 against 21,460 / 18,309 / 1,563 / 7,402). V at 42 and at 12 were not
+      played.
+    - **The prediction of ruling 75 held for the labels and not for the student:** round B's `ws_wide`
+      intermediate-tier labels have a positive mean of 6.60 (round A on `s2`'s states 4.29; the labeller's own
+      level 10.5), and `s4`'s level there is 3.28 against `s3`'s 3.47.
+    - **Three facts about the fit, a cause not yet shown:** the 42-producer records were 10% of the producer
+      sample (46% of the orderer's); the held-out records that choose the played epoch are 12-producer records
+      only (43,200 = the 12-producer count), so epoch 2 of 6 was chosen blind to 42; the training loss kept
+      falling after it. Round A's labels from `s2`'s collapsed states also stay in the sample beside round B's.
+    - **Rulings:**
+      - **no further round until the fit is read, offline, no play** (stage 3, at most 0.3): for each saved
+        epoch of `s4`'s fit and for `s3`, on the 42-producer labelled records (round B's, and round A's by
+        driver) and on the held 12-producer records: the level head's loss against the cell's constant and the
+        mean predicted level against the mean label, by family and tier. **Pre-stated:** `selection` when the
+        error on round B's 42-producer records is lower at a later epoch than at the played one by 5% or more;
+        `dilution` when it is flat over the epochs and the predicted level stays under 0.8 of the labels;
+        else `elsewhere`, back to the director. Under `selection` or `dilution` the next fit holds out
+        42-producer labelled records for choosing the epoch and weights the 42-producer records to a stated
+        share, and is repeated on the kept records before any new rollout;
+      - **the accept arm (EXP-0174) plays on `s3`** (the superviser's (i)): the best student at 42, the one the
+        over-acceptance was measured on, with its neutrality check against EXP-0172's rows; 0.665 / 0.998 from
+        stage 5;
+      - a further round adds records to a fit that peaked at 11.7 GB on a 16 GB machine: the next fit is
+        sized for memory first.
