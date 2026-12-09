@@ -74,6 +74,42 @@ declines (8.2%).
   held 42-producer rows: agreement 0.9993** (final 0.9997, intermediate 0.9990); decline rate head 0.311 against the
   rule's 0.310. On the held 12-producer rows: agreement 0.9989, 0.137 against 0.136.
 
+## The read of the record (rebuild ruling 78): `routing` by the letter, not discriminating alone
+
+**Question.** On `ws_wide` calm-001, calm-005 and the panel world (its three episodes), where does `s5` lose order
+units against the labeller's and the base stack's recorded plays, and when an order is lost, could a like supplier
+(another producer declaring the product) have made it in that cycle? `eval/rb_record_read78.py` read the recorded
+plays only (no play): EXP-0176's (`s5`), EXP-0166's 42 step (the labeller, `invest:utilg`), EXP-0170's (the base stack,
+`s2`), each verified against its manifest; R's plays at 42 are not in the record. Queries: `lost_by_reason.sql`,
+`level_cut_by_tier.sql`, `failed_ttl_inputs.sql` and the new `like_supplier_slack.sql`. **Recorded plainly:** the
+query ran once on `s5`'s dataset (91% / 89%) before the threshold was committed; the threshold is the ruling's "most"
+(0.50), unchanged.
+
+**Pre-stated branch: `routing`** (share 0.909 > 0.50; the stricter capacity-and-inputs class 0.891). **But the
+measure alone does not discriminate:** on almost every lost order of every stack a like supplier had free capacity and
+the inputs, whatever the reason of the loss (the base stack's and `s2`'s losses are `failed:ttl` and
+`rejected:displaced`, their share by the branch's `rejected:declined` rule is 0 only because their default acceptance
+never declines). What differs is how much is lost and where:
+
+| stack | unfilled order units (consumer / input) | declined with a like supplier able | consumer units unfilled | level at the final tier (labeller 21.8) |
+|---|---|---|---|---|
+| `s5` | 26,220 | 23,821 (0.909) | 15,099 (all `rejected:declined` at the final tier) | 7.05 |
+| labeller | 5,302 | 2,078 (0.392) | 1,087 | 21.76 |
+| base stack | 109,647 | 0 (no declines: `failed:ttl` 40,060, `displaced` 66,437) | 11,636 | 45.94 |
+| `s2` | 110,249 | 0 (`failed:ttl` 91,225) | 73,741 | 5.18 |
+
+- **`s5` loses its consumer units at the final tier by declining:** its head declines consumer orders the final
+  producer has no inputs for (15,036 of the 15,099 unfilled consumer units), while a like final producer had free
+  capacity and the inputs (14,690). Its final-tier level is 7.05 against the labeller's 21.76 (cut share 0.025: the level
+  is low by choice, not cut); intermediate 12.82 against 18.39. No accepted bid expires (`failed_ttl_inputs.sql`: none).
+- Per world-episode, `s5`'s unit gap to R (97 to 1,969) sits beside its declined-with-a-like-supplier units (2,983 to
+  8,111); the labeller is ahead of R on all five (996 to 2,117).
+- **Two readings remain open,** which the swap check (EXP-0177) separates: the orders go to a final producer without
+  inputs while a like one holds them (routing), or the final tier buys too little (the level).
+
+Run: ccx13 179696305 at 11c4bcd1, 29 s, rc 0, recompute MATCH; worker life **0.158** → RB-2's step. Files:
+`artifacts/record-read78/` (`reading.json` with every table).
+
 ## Run
 
 - Pre-registration `rb_prereg_dagger_42c_v1` **616d7b7d** (frozen at 04e2fe6a after the review and the superviser's
