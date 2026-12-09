@@ -1166,6 +1166,16 @@ def recompute_rejudge(out: Path, *, reference: Path | None = None, registry: Pat
         problems += [f"dataset: {x}" for x in ge.missing_episodes(
             out, con, [{"world": r.world, "episode": r.episode, "subject": r.subject, "replicate": r.replicate,
                         "size": r.size} for r in rows], ev["dataset"], ev["sizes"])]
+        small = sorted((r for r in rows if r.size == min(ev["sizes"])), key=lambda r: (r.world, r.episode, r.subject,
+                                                                                       r.replicate))
+        if small and not problems:  # one episode replayed exactly from its Parquet tables (the first in key order)
+            from .events import record
+
+            first = small[0]
+            eid = record.episode_id(ev["dataset"], ge.job_key_text({"world": first.world, "episode": first.episode,
+                                                                     "subject": first.subject,
+                                                                     "replicate": first.replicate}))
+            problems += [f"dataset: {x}" for x in ge.replay_problems(out, con, eid)]
     return problems
 
 

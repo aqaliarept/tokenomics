@@ -169,3 +169,18 @@ def missing_episodes(out: Path, con: Any, rows: Sequence[Mapping[str, Any]], dat
     have = episode_ids(out, con)
     return ([f"not recorded: {w}" for i, w in sorted(want.items()) if i not in have]
             + [f"no row: episode {i}" for i in sorted(have - set(want))])
+
+
+def replay_problems(out: Path, con: Any, episode_id: int) -> list[str]:
+    """One recorded episode replayed from its Parquet tables (`events.replay`): its event tables and episode row must
+    equal the recorded ones (the director's third check before intermediates go). Empty: exact."""
+    from ..train import m6_event_slice as es
+    from .events import replay, store
+
+    store.attach_views(con, out / EVENTS_DIR / es.DATASET_DIR)
+    tables = replay.load_tables(con, episode_id)
+    replayed, row = replay.replay_episode(tables)
+    bad = replay.compare_rows({t: store.read_table(con, t, episode_id) for t in replay.ev.TABLES}, replayed)
+    diff = replay.compare_episode_row(tables["episodes"][0]["row"], row)
+    return [] if not bad and not diff else [f"replay of episode {episode_id} differs: {dict(list(bad.items())[:2])} "
+                                            f"{diff}"]
