@@ -168,6 +168,8 @@
   ruling 36); round A's measured prices, s3's states priced like the reactive driver's (not measured); the cut 16 → 14 → 12.
   Its freeze's ledger worker (ccx23 179656874 at aa1be656, 91 files, rc 0): **0.922** → **the reserve** (the director,
   2026-12-09; the standing rule below); EXP-0173 launched with GUARD 7.992 (stage 3's room).
+  **EXP-0173 ran** (ccx23 179659137 at ef06c7d6, foreground, alive check passed): 2,871 s, rc 3 (`stopped:no_convergence`,
+  the gate), recompute MATCH; worker life **3.433** → stage 3 (billed **63.911**, room **4.559**).
 - **Standing rule (the director, 2026-12-09): the ledger worker a pre-registration's freeze triggers is booked to the
   reserve as infrastructure, by default, not to the stage of the run that follows it.** The superviser is told when the
   reserve falls under 1.5.

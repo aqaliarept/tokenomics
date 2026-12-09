@@ -2080,4 +2080,8 @@ after the pilot).
   investments (cycle 10: 17 / 15 restorations / upgrades against 42 / 42); the row-level spread at 42 is the plan's
   arbitrary choice between like producers (DIAGNOSTICS 67). Round B (every cycle solved to 16, then every eighth) is
   ordered by the pre-stated rule.
+- **Round B (EXP-0173, ruling 74).** Driven by `s3` with dense early labels, round B's labels carry a higher
+  intermediate level on `ws_wide` (6.60 against round A's `s2`-driven 4.29), but `s4` keeps `s3`'s level and loses
+  1.9% at the gate (`no_convergence`). Together with ruling 75's finding (the default acceptance takes orders without
+  inputs, which labels do not teach), more rounds of the same kind are not the remedy at 42.
 
