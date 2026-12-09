@@ -49,7 +49,8 @@ AGREE = 0.15
 CORR_LINE = 0.30
 DATASET = Path("/srv/research/event-data/EXP-0176-rb-dagger42c/run/read/events/dataset")  # outside git
 MANIFEST = "experiments/EXP-0176-rb-dagger42c/artifacts/run/events/manifest.json"
-QUERIES = ("label_assignment.sql", "declined_even_share.sql", "reroute_share.sql")
+QUERIES = ("label_assignment.sql", "declined_even_share.sql", "reroute_share.sql", "label_assignment_first.sql")
+TOTAL_LINES = (0.85, 1.15)  # ruling 80, committed before the repaired measure's first run
 
 
 def _key(r: Mapping[str, Any]) -> str:
@@ -116,6 +117,18 @@ def even_share(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     return out
 
 
+def total(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Ruling 80's repair of measure (1): each order counted once, at its first routing (`label_assignment_first.sql`).
+    Pre-stated on the pooled ratio of the final tier's summed labels to that need: within [0.85, 1.15] **`split_only`**
+    (the total is right, the fault is the split); under 0.85 **`total_short`**; above 1.15 **`total_over`**."""
+    m = per_product(rows)
+    r = m["pooled_ratio"]
+    label = None if r is None else "split_only" if TOTAL_LINES[0] <= r <= TOTAL_LINES[1] else \
+        "total_short" if r < TOTAL_LINES[0] else "total_over"
+    return {"reading": label, "pooled_ratio": r, "lines": list(TOTAL_LINES), "weighted_abs_dev": m["weighted_abs_dev"],
+            "cells": m["cells"]}
+
+
 def reroute(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Reported, never deciding (added after the first run): per order kind over round C's rollouts, the share of the
     routed quantity that is an order routed again in a later cycle; measure 1's routed need counts it each time."""
@@ -157,6 +170,7 @@ def read(dataset: Path = DATASET) -> dict[str, Any]:
     res = {q: query(con, q) for q in QUERIES}
     doc = reading(res["label_assignment.sql"], res["declined_even_share.sql"])
     doc["reroute_share"] = reroute(res["reroute_share.sql"])
+    doc["total"] = total([r for r in res["label_assignment_first.sql"] if str(r["job_key"]).startswith("roundC:")])
     return {"format": FORMAT, "status": "valid", "invalid": [], "manifest_sha256": store.manifest_sha256(man),
             "queries": list(QUERIES),
             "label_records": "in the event store (label_decision); no enrichment needed"} | doc

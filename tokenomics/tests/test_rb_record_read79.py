@@ -64,6 +64,8 @@ def test_the_queries_on_a_recorded_play(tmp_path: Path) -> None:
                         "AND order_kind IN ('consumer', 'replenishment')").fetchone()[0]
     assert sum(int(r["declined"]) for r in de) == n_dec > 0
     assert all(0 <= int(r["even_short"]) <= int(r["declined"]) for r in de)
+    first = R.query(con, "label_assignment_first.sql")
+    assert len(first) == len(la) and all(int(f["received"]) <= int(r["received"]) for f, r in zip(first, la))
     rr_ = R.query(con, "reroute_share.sql")
     tot = con.execute("SELECT sum(quantity) FROM bid_routed WHERE inputs <> '[]'").fetchone()[0]
     assert sum(int(r["routed_qty"]) for r in rr_) == tot
@@ -87,3 +89,10 @@ def test_the_reading_lines() -> None:
     # sums disagree: not `assignment`
     lean = [_row(1, "a", 1, 10), _row(1, "b", 1, 0), _row(2, "a", 1, 0), _row(2, "b", 1, 10)]
     assert R.reading(lean, [])["reading"] == "to_director"
+
+
+def test_the_total_lines() -> None:
+    rows = [_row(1, "a", 9, 10), _row(1, "b", 0, 0)]
+    assert R.total(rows)["reading"] == "split_only"
+    assert R.total([_row(1, "a", 8, 10)])["reading"] == "total_short"
+    assert R.total([_row(1, "a", 12, 10)])["reading"] == "total_over"
