@@ -180,6 +180,7 @@ from .seeding import replicate_seed
 
 DRIVER = "tokenomics.eval.gate"
 PORTABLE = "portable"
+REBUILT = "rebuilt"  # add-gate-v4 D6: the rebuilt learned stack (`eval/gate_rebuilt.py`)
 BASELINE_PREFIX = "baseline:"
 BLAS_ENV = ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS",
             "NUMEXPR_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
@@ -198,15 +199,15 @@ RULE_COLUMNS = (FUND_COLUMN, PARTIAL_COLUMN, "fund_use", "replenish_bound", "acc
 
 
 def parse_subject(subject: str) -> tuple[str, str] | None:
-    """`baseline:<producing>/<ordering>` -> the pair; `portable` -> None."""
-    if subject == PORTABLE:
+    """`baseline:<producing>/<ordering>` -> the pair; `portable` and `rebuilt` (add-gate-v4 D6) -> None."""
+    if subject in (PORTABLE, REBUILT):
         return None
     if subject.startswith(BASELINE_PREFIX) and "/" in subject:
         prod, order = subject[len(BASELINE_PREFIX):].split("/", 1)
         if prod not in PRODUCING_BASELINES or order not in ORDERING_BASELINES:
             raise ValueError(f"unknown baseline subject {subject!r}")
         return prod, order
-    raise ValueError(f"subject must be {PORTABLE!r} or 'baseline:<producing>/<ordering>', "
+    raise ValueError(f"subject must be {PORTABLE!r}, {REBUILT!r} or 'baseline:<producing>/<ordering>', "
                      f"got {subject!r}")
 
 
@@ -264,8 +265,9 @@ def build_jobs(worlds: Sequence[WorldEntry], roster: Roster, subject: str | None
             if subject is None:
                 pass
             elif pair is None:
-                cand.append({**base, "subject": CANDIDATE, "replicate": 0, "producing": PORTABLE,
-                             "ordering": PORTABLE, "contract": JOINT_STACK, "action_seed": None})
+                who = REBUILT if subject == REBUILT else PORTABLE
+                cand.append({**base, "subject": CANDIDATE, "replicate": 0, "producing": who,
+                             "ordering": who, "contract": JOINT_STACK, "action_seed": None})
             else:
                 random = RANDOM_POLICY in pair
                 for r in range(roster.replicates if random else 1):
@@ -356,6 +358,15 @@ def _worker_init(horizon: int, prod_ckpt: str | None, orderer_ckpt: str | None) 
                           scorer_ordering_policy(load_scorer(orderer_ckpt)))
 
 
+def _init_worker(horizon: int, prod_ckpt: str | None, orderer_ckpt: str | None,
+                 rebuilt: tuple[str, str] | None = None) -> None:
+    """The pool's initializer: `_worker_init` (unchanged; `rb_prereg_ceiling_v1` pins it), then, for the `rebuilt`
+    subject (add-gate-v4 D6), the checkpoint pair its jobs load."""
+    _worker_init(horizon, prod_ckpt, orderer_ckpt)
+    if rebuilt is not None:
+        _W["rebuilt"] = tuple(rebuilt)
+
+
 def _policies(job: Job) -> tuple[Policy, Policy]:
     if job["producing"] == PORTABLE:
         if "portable" not in _W:
@@ -396,16 +407,27 @@ def _run_job(job: Job) -> dict[str, str]:
         configs[key] = shock_free_twin(cfg) if twin else cfg
     cfg = configs[key]
     horizon = _W["horizon"]
-    env = (joint_stack_env(cfg, horizon) if job["contract"] == JOINT_STACK
-           else TokenomicsAECEnv(config=cfg, horizon=horizon))
-    prod, order = _policies(job)
+    rebuilt = job["producing"] == REBUILT  # add-gate-v4 D6: `eval/gate_rebuilt.py` builds and plays it
+    if rebuilt:
+        from . import gate_rebuilt as grb
+
+        if "rebuilt" not in _W:
+            raise RuntimeError("rebuilt subject requested but no checkpoint pair was loaded")
+        env = grb.make_env(job, cfg, horizon)
+    else:
+        env = (joint_stack_env(cfg, horizon) if job["contract"] == JOINT_STACK
+               else TokenomicsAECEnv(config=cfg, horizon=horizon))
+        prod, order = _policies(job)
     monitor = ContractMonitor(env)
     recorded = bool(job.get("es_work"))  # add-gate-v4: the opt-in event record (`eval/gate_events.py`)
     if recorded:
         env.record_events = True
     t0 = time.perf_counter()
-    run_episode(env, prod, order, seed=job["episode"], action_seed=job["action_seed"],
-                monitor=monitor)
+    if rebuilt:
+        grb.play(job, env, monitor, _W["rebuilt"])
+    else:
+        run_episode(env, prod, order, seed=job["episode"], action_seed=job["action_seed"],
+                    monitor=monitor)
     if recorded:
         from .gate_events import record_episode
 
@@ -794,12 +816,12 @@ def _execute(out: Path, spec: dict, done: Sequence[EpisodeRow], jobs: Sequence[J
     if spec.get("blas_threads") is None:
         spec["blas_threads"] = blas_threads()
     if workers <= 1 or len(todo) <= 1:
-        _worker_init(*init)
+        _init_worker(*init)
         for job in todo:
             finish(run_job_fn(job))
     else:
         with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"),
-                                 initializer=_worker_init, initargs=init) as pool:
+                                 initializer=_init_worker, initargs=init) as pool:
             futures = [pool.submit(run_job_fn, j) for j in todo]
             try:
                 for fut in as_completed(futures):
@@ -854,6 +876,11 @@ def run_report(
     params_payload: dict,
     prod_ckpt: str | None = None,
     orderer_ckpt: str | None = None,
+    rebuilt_models: str | None = None,
+    rebuilt_head: str | None = None,
+    record_events: bool = False,
+    event_sizes: Sequence[int] = (12,),
+    dataset: str | None = None,
     preregistration: str | None = None,
     access_log: str | Path = SEALED_ACCESS_LOG,
     sizes: Sequence[int] | None = None,
@@ -882,8 +909,12 @@ def run_report(
     if split not in SPLITS:
         raise ValueError(f"split must be one of {SPLITS}")
     pair = parse_subject(subject)
-    if pair is None and not (prod_ckpt and orderer_ckpt):
+    if subject == PORTABLE and not (prod_ckpt and orderer_ckpt):
         raise ValueError("the portable subject needs --prod-ckpt and --orderer-ckpt")
+    if subject == REBUILT:
+        from .gate_rebuilt import pair_paths
+
+        pair_paths(rebuilt_models, rebuilt_head)  # refuses a missing path before anything
     worlds = select_worlds(registry, split, sizes=sizes, families=families, regimes=regimes,
                            max_worlds=max_worlds)
     if not dry_run:
@@ -913,7 +944,12 @@ def run_report(
     family_problem = params_family_problem(registry, params)
     if family_problem is not None:  # also in a dry run: no check could use the missing values
         raise ValueError(family_problem)
-    checkpoints = ({"producer": prod_ckpt, "orderer": orderer_ckpt} if pair is None else {})
+    if subject == REBUILT:
+        from .gate_rebuilt import pair_paths
+
+        checkpoints: dict[str, str | None] = dict(pair_paths(rebuilt_models, rebuilt_head))
+    else:
+        checkpoints = ({"producer": prod_ckpt, "orderer": orderer_ckpt} if pair is None else {})
     out = Path(out_dir)
     ckpt_hashes = _checked_checkpoints(out, checkpoints, dry_run, log)
     candidate_replicates = roster.replicates if pair and RANDOM_POLICY in pair else 1
@@ -926,7 +962,8 @@ def run_report(
         "checkpoints": ckpt_hashes,
         "source": {"tree_sha256": source["tree_sha256"], "commit": source["commit"]},
         "candidate_replicates": candidate_replicates, "grid": grid, **rule_pin(registry),
-    }
+    } | ({"events": {"dataset": dataset or out.name, "sizes": sorted(int(s) for s in event_sizes)}}
+         if record_events else {})
     expected = expected_keys(grid, roster, candidate_replicates)
     old_spec, done = _prepare_resume(out, pins, grid, expected)
     if split == SEALED:
@@ -947,13 +984,30 @@ def run_report(
     })
     jobs = build_jobs(worlds, roster, subject, episodes_per_world=episodes_per_world,
                       twin_worlds={w for w, g in grid.items() if "twin" in g})
-    init = (horizon, prod_ckpt if pair is None else None, orderer_ckpt if pair is None else None)
+    if subject == REBUILT:
+        init: tuple = (horizon, None, None, (str(rebuilt_models), str(rebuilt_head)))
+    else:
+        init = (horizon, prod_ckpt if pair is None else None, orderer_ckpt if pair is None else None)
+    events = None
+    if record_events:  # add-gate-v4: the plays at `event_sizes` record (gate_events), merged per executed batch
+        from . import gate_events as ge
+        from .events import store
+
+        events = {"dataset": dataset or out.name, "sizes": tuple(int(s) for s in event_sizes),
+                  "con": store.connect(memory=REPORT_MANIFEST_MEMORY)}
+        jobs = ge.mark_jobs(jobs, out, events["dataset"], events["sizes"])
     episodes = out / "episodes.csv"
     counts = {"jobs": len(jobs), "skipped": len(done), "run": len(jobs) - len(done)}
     ensure_failures_file(out)
     try:
+        if events is not None:  # a batch a crash left unmerged: only the episodes whose rows are on disk
+            ge.close_batch(out, events["con"], ge.recorded_ids(_row_keys(done), events["dataset"],
+                                                               events["sizes"]), log)
         _execute(out, spec, done, jobs, expected, workers, init, run_job_fn, log)
         rows = read_rows(episodes)
+        if events is not None:
+            ge.close_batch(out, events["con"], ge.recorded_ids(_row_keys(rows), events["dataset"], events["sizes"]),
+                           log)
         check_rows(rows, grid, expected, complete=False)
         missing = expected - {job_key(r.world, r.episode, r.subject, r.replicate) for r in rows}
         failures = read_failures(out)
@@ -972,6 +1026,14 @@ def run_report(
         raise
     resilience = resilience_table(rows, grid_resilience(grid))
     write_report_files(out, report, resilience_to_csv(resilience))
+    if events is not None:  # the dataset closed and checked against its manifest and the rows
+        man = ge.finish(out, events["con"], source["commit"] or "", events["dataset"])
+        bad = ge.verify(out, events["con"]) + ge.missing_episodes(out, events["con"], _row_keys(rows),
+                                                                   events["dataset"], events["sizes"])
+        if bad:
+            raise ValueError(f"the report's event dataset does not check: {bad[:3]}")
+        spec["events"] = {"dataset": events["dataset"], "files": len(man.get("files", [])),
+                          "manifest": "events/manifest.json"}
     spec["status"] = "complete"
     spec["result"] = {"overall": report.overall, "failing_clauses": list(report.failing_clauses),
                       "non_gating_worlds": list(report.non_gating_worlds),
@@ -990,6 +1052,13 @@ def run_report(
 
 
 INVALID = "invalid"
+REPORT_MANIFEST_MEMORY = "2GB"  # DuckDB's cap for a recorded report's manifest (DIAGNOSTICS 70: `store.connect`'s 400 MB)
+
+
+def _row_keys(rows: Sequence[EpisodeRow]) -> list[dict[str, object]]:
+    """A report's rows as the keys `gate_events` names episodes by."""
+    return [{"world": r.world, "episode": r.episode, "subject": r.subject, "replicate": r.replicate, "size": r.size}
+            for r in rows]
 
 
 def _checked_checkpoints(out: Path, checkpoints: Mapping[str, str | None], dry_run: bool,
@@ -1001,7 +1070,13 @@ def _checked_checkpoints(out: Path, checkpoints: Mapping[str, str | None], dry_r
     the inputs."""
     try:
         hashes = {k: sha256_file(v) for k, v in checkpoints.items()}
-        if checkpoints:
+        if "rebuilt_models" in checkpoints:  # add-gate-v4 D6: the pair against its pins, then a trial load
+            from .gate_rebuilt import checkpoint_problems
+
+            bad = checkpoint_problems(checkpoints, hashes)
+            if bad:
+                raise ValueError("; ".join(bad))
+        elif checkpoints:
             from ..train.orderer_scorer import load_scorer
             from ..train.producer_scorer import load_producer_score_model
 
@@ -2806,10 +2881,17 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "record: spec.json + episodes.csv), derived again with this code, playing nothing (17.2)")
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--subject", default=PORTABLE,
-                    help="'portable' (needs --prod-ckpt, --orderer-ckpt) or "
+                    help="'portable' (needs --prod-ckpt, --orderer-ckpt), 'rebuilt' (needs --rebuilt-models, "
+                         "--rebuilt-head; add-gate-v4 D6) or "
                          "'baseline:<producing>/<ordering>'")
     ap.add_argument("--prod-ckpt")
     ap.add_argument("--orderer-ckpt")
+    ap.add_argument("--rebuilt-models", help="report, subject rebuilt: the level / orderer models (pinned sha256)")
+    ap.add_argument("--rebuilt-head", help="report, subject rebuilt: the accept head (pinned sha256)")
+    ap.add_argument("--record-events", action="store_true",
+                    help="report: record the plays at --event-sizes (gate_events; the events-first rule)")
+    ap.add_argument("--event-sizes", default="12", help="report: the sizes whose plays record (default 12)")
+    ap.add_argument("--dataset", help="report: the event dataset's name (default: the out directory's)")
     # Defaults: the frozen v2 set (add-shocks-i-drift D8, task 10.1). The v1 set stays
     # selectable by passing all three v1 paths; recompute reads only spec.json.
     ap.add_argument("--registry", default=str(DEFAULT_REGISTRY),
@@ -2968,7 +3050,9 @@ def _run_mode(args: argparse.Namespace, roster: Roster, source_commit: str, prob
             out_dir=args.out_dir, subject=args.subject, split=args.split, horizon=args.horizon,
             workers=args.workers, registry=load_registry(args.registry), roster=roster,
             params=params, params_payload=params_payload, prod_ckpt=args.prod_ckpt,
-            orderer_ckpt=args.orderer_ckpt, preregistration=args.preregistration,
+            orderer_ckpt=args.orderer_ckpt, rebuilt_models=args.rebuilt_models, rebuilt_head=args.rebuilt_head,
+            record_events=args.record_events, event_sizes=[int(x) for x in args.event_sizes.split(",")],
+            dataset=args.dataset, preregistration=args.preregistration,
             access_log=args.access_log, sizes=_csv_ints(args.sizes),
             families=_csv_strs(args.families), regimes=_csv_strs(args.regimes),
             max_worlds=args.max_worlds,
