@@ -180,18 +180,19 @@
   cap 0.45 (estimate 0.286, guard 0.429).
   **Check (a) ran** (ccx13 179673553 at a9049404): 136 s, rc 0, recompute MATCH, reading `elsewhere`; worker life
   **0.227** → stage 3 (billed **65.202**, room **3.268**).
-- **Tranche RB-2 (rebuild ruling 77, the director, 2026-12-09): 40 vCPU-h, one ledger from here on.** It takes over the
-  first tranche's leftovers: stage 3's room **3.268**, stage 5's **8.360** (9 − 0.640) and the reserve's **1.750**
-  (13.378 together; read as part of the 40, the superviser to confirm). Stages 3 and 5 and the first reserve close
-  here; every later run and ledger worker books below. Purpose: a stack that holds at 42 without losing 12, then the
-  gate report.
-  - **Ruling 77's step** (the rule at 12, round C, the fit, the gate and both reads): allowance **10.0**, each item sized
-    from measured seconds before its freeze (the superviser may raise it to 12.0 and tells the director; above, to
-    the director with trims).
-  - **Reserve line (freeze ledger workers, the standing rule below):** billed **0.000**.
-  - **Item 3, EXP-0175** (the stock-net rule at 12, `rb_prereg_accept12_v1`): allowance 0.6 of the 10.0, ccx13;
+- **Tranche RB-2 (rebuild ruling 77, the director, 2026-12-09): 40 vCPU-h in total, one ledger from here on.** It takes
+  over the first tranche's leftovers inside the 40: stage 3's room **3.268**, stage 5's **8.360** (9 − 0.640) and the
+  reserve's **1.750** (13.378 together). Stages 3 and 5 and the first reserve close here; every later run and ledger
+  worker books below. Purpose: a stack that holds at 42 without losing 12, then the gate report. Lines (the director):
+  - **Ruling 77's step** (items 3-6: the rule at 12, round C, the fit, the gate and both reads): **10.0**, each item
+    sized from measured seconds before its freeze (the superviser may raise it to 12.0 under ruling 36 and tells the
+    director; above, to the director with trims, before the freeze).
+  - **Reserve** (freeze ledger workers and infrastructure; the standing rule below): **6.0** (the 1.750 carried + 4.25);
+    the superviser is told when it falls under 1.5.
+  - **Unallocated** until this step is read: **24.0**.
+  - **Item 3, EXP-0175** (the stock-net rule at 12, `rb_prereg_accept12_v1`): allowance 0.6 of the step's 10.0, ccx13;
     size estimate 0.310, guard 0.465 (29 plays at `s2`'s measured V-12 seconds × 1.077, the recording at 12).
-  - **RB-2 billed: 0.000** (step 0.000 of 10.0; reserve line 0.000).
+  - **RB-2 billed: 0.000** (step 0.000 of 10.0; reserve 0.000 of 6.0; unallocated 24.0).
 - **Standing rule (the director, 2026-12-09): the ledger worker a pre-registration's freeze triggers is booked to the
   reserve as infrastructure, by default, not to the stage of the run that follows it.** The superviser is told when the
   reserve falls under 1.5.

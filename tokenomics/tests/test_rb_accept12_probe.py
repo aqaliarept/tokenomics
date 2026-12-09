@@ -6,6 +6,7 @@ decision against the rule's (`eval/stock_net_parallel.py`), and the pre-stated r
 from __future__ import annotations
 
 import gzip
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -107,6 +108,14 @@ def test_both_arms_play_one_world_episode(tmp_path: Path) -> None:
     with gzip.open(work / "accept_parallel.jsonl.gz", "rt") as fh:
         assert sum(1 for _ in fh) == 4 * 12
     assert not (Path(rows["own"]["es_work"]) / "accept_rule.jsonl.gz").exists()
+    from tokenomics.eval.events import record
+
+    for arm, r in rows.items():  # the episode carries this run's dataset name and key (not amendment 2's)
+        with gzip.open(Path(r["es_work"]) / "episodes.jsonl.gz", "rt") as fh:
+            ep = [json.loads(x) for x in fh]
+        assert [e["dataset"] for e in ep] == [P.DATASET] and ep[0]["job_key"] == r["play_key"]
+        assert int(r["es_episode_id"]) == record.episode_id(P.DATASET, r["play_key"])
+        assert r["play_key"].startswith(f"{arm}:s2:acc:exp|")
 
 
 def _row(arm: str, world: str, units: float, regime: str = "calm", dead: bool = False) -> dict[str, Any]:

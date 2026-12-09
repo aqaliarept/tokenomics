@@ -19,6 +19,10 @@ equal to `s2`'s; every row's episode in the dataset; the dataset verifies; `acce
 `accept_parallel_by_tier.sql` equal to the rows cell by cell; EXP-0169 amendment 2's dataset verifies against its committed manifest; the shortest play
 replayed exact.
 
+**The dataset's `arm` column** reads `s2:acc:exp` for both arms (amendment 1's play path names the episode by the
+student and decode); the driver and any query split the arms by episode id (`es_episode_id` in the rows) or by
+`episodes.job_key` (the play key, `<arm>:s2:acc:exp|<world>|<episode>`), never by `arm`.
+
 **Reported, never deciding:** per cell the paired units and guards against `s2` (`rb_dagger.paired`); per world-episode
 units against `s2`'s and R's; orders delivered in full; the declines by supplier tier (`accept_rule`); the bids per
 producer-cycle and the turns with more bids than the accept slots at 12 (bids beyond the slots are declined by the
@@ -157,14 +161,10 @@ def play_job(args: tuple[dict, str, str]) -> dict[str, Any]:
 
     job, out, models = args
     arm = job["arm"]
-    saved = A.DATASET
-    A.DATASET = DATASET
     rule = MeasuredStockNet() if arm == "stocknet" else None
-    try:
-        with A2.own_state_heads(), (_accept_replaced(rule) if rule is not None else contextlib.nullcontext()):
-            row = A.play_labelled((job, models, DECODE, out, arm, False))
-    finally:
-        A.DATASET = saved
+    with A2.own_state_heads(), (_accept_replaced(rule) if rule is not None else contextlib.nullcontext()):
+        A.DATASET = DATASET  # inside: `own_state_heads` sets amendment 2's name on entry and restores on exit
+        row = A.play_labelled((job, models, DECODE, out, arm, False))
     by_tier: dict[str, dict[str, int]] = {}
     parallel: dict[str, dict[str, int]] = {}
     bids = {"turns": 0, "max": 0, "over_slots": 0}
