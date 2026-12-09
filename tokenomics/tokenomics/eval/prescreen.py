@@ -62,7 +62,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from statistics import fmean
-from typing import Callable, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from .gate import CALM, REGIMES, SHOCKED, EpisodeRow
 from .registry import (
@@ -897,10 +897,12 @@ def v4_candidates(v3: Registry, *, splits: Sequence[str] = SPLITS, sizes: Sequen
 
 def _play_fixed(out: Path, spec: dict, cands: Sequence[tuple[WorldEntry, WorldEntry, Draw]], horizon: int,
                 workers: int, run_job_fn: Callable[[dict], dict[str, str]],
-                log: Callable[[str], None]) -> dict[str, dict] | None:
+                log: Callable[[str], None], events: Mapping[str, Any] | None = None) -> dict[str, dict] | None:
     """Every candidate decided by `r10` in stages from the rows on disk (a rerun resumes); None on a contract
-    failure (the spec is marked invalid)."""
+    failure (the spec is marked invalid). With `events` ({"dataset", "sizes", "con"}), the jobs at those sizes record
+    and each wave's episodes close into one segment (`gate_events`)."""
     from . import gate_cli as g
+    from . import gate_events as ge
 
     episodes = out / "episodes.csv"
     wave = 0
@@ -917,12 +919,17 @@ def _play_fixed(out: Path, spec: dict, cands: Sequence[tuple[WorldEntry, WorldEn
                 decisions[e.id] = dec
             else:
                 jobs += selection_jobs(c, V4_RULE, stage)
+        if events is not None:
+            jobs = ge.mark_jobs(jobs, out, events["dataset"], events["sizes"])
+            ge.close_batch(out, events["con"], log)  # a batch a crash left unmerged (rows on disk) first
         if not jobs:
             return decisions
         wave += 1
         keys = {g.job_key(j["world"], j["episode"], j["subject"], j["replicate"]) for j in jobs}
         log(f"[prescreen] rejudge wave {wave}: {len(cands) - len(decisions)} worlds undecided, {len(jobs)} jobs")
         g._execute(out, spec, rows, jobs, keys, workers, (horizon, None, None), run_job_fn, log)
+        if events is not None:
+            ge.close_batch(out, events["con"], log)
         failures = g.read_failures(out)
         if failures:
             spec["status"] = g.INVALID
@@ -970,7 +977,8 @@ def rejudge_doc(v3: Registry, cands: Sequence[tuple[WorldEntry, WorldEntry, Draw
 def rejudge(out: Path, *, workers: int, horizon: int = 100, source_commit: str | None = None, dry_run: bool = False,
             splits: Sequence[str] = SPLITS, sizes: Sequence[int] = SIZES, families: Sequence[str] | None = None,
             regimes: Sequence[str] = REGIMES, max_worlds: int | None = None, registry: Path = REGISTRY_V3,
-            reference: Path | None = None, run_job_fn: Callable[[dict], dict[str, str]] | None = None,
+            reference: Path | None = None, record_events: bool = False, event_sizes: Sequence[int] = SIZES,
+            dataset: str | None = None, run_job_fn: Callable[[dict], dict[str, str]] | None = None,
             log: Callable[[str], None] = print) -> int:
     """add-gate-v4 D2 / task 2.1: the v3 hard-family worlds judged again under the v4 rules. 0 = selection locked
     (short cells listed in it), 2 = invalid (contract failures)."""
@@ -994,7 +1002,9 @@ def rejudge(out: Path, *, workers: int, horizon: int = 100, source_commit: str |
         "format": V4_FORMAT, "mode": "rejudge", "max_worlds": max_worlds, "rules": v4_rule_pins(),
         "source_registry": {"file": registry.name, "sha256": sha256_file(str(registry)), "version": v3.version},
         "reference_selection": ref_sha, "worlds": [e.id for e, _, _ in cands],
-        "source": {"tree_sha256": source["tree_sha256"], "commit": source["commit"]}}
+        "source": {"tree_sha256": source["tree_sha256"], "commit": source["commit"]}} | (
+        {"events": {"dataset": dataset or out.name, "sizes": sorted(int(s) for s in event_sizes)}}
+        if record_events else {})
     for k in ("fund_mechanism", "partial_delivery"):  # the v3 values `selection_pins` names; the rules say v4's
         pins.pop(k)
     out.mkdir(parents=True, exist_ok=True)
@@ -1009,9 +1019,29 @@ def rejudge(out: Path, *, workers: int, horizon: int = 100, source_commit: str |
         "pins": pins, "rosters": [r.payload() | {"content_hash": r.version} for r in rosters], "source": source})
     g._write_spec(out, spec)
     g.ensure_failures_file(out)
-    decisions = _play_fixed(out, spec, cands, horizon, workers, run_job_fn, log)
+    events = None
+    if record_events:
+        from .events import store
+
+        events = {"dataset": dataset or out.name, "sizes": tuple(int(s) for s in event_sizes),
+                  "con": store.connect()}
+    decisions = _play_fixed(out, spec, cands, horizon, workers, run_job_fn, log, events)
     if decisions is None:
         return 2
+    if events is not None:
+        from . import gate_events as ge
+
+        man = ge.finish(out, events["con"], source["commit"] or "", events["dataset"])
+        bad = ge.verify(out, events["con"])
+        if bad:
+            raise ValueError(f"the event dataset does not verify against its manifest: {bad[:3]}")
+        rows = [{"world": r.world, "episode": r.episode, "subject": r.subject, "replicate": r.replicate,
+                 "size": r.size} for r in g.read_rows(out / "episodes.csv")]
+        gap = ge.missing_episodes(out, events["con"], rows, events["dataset"], events["sizes"])
+        if gap:
+            raise ValueError(f"the event dataset and the rows disagree: {gap[:3]} ({len(gap)} in all)")
+        spec["events"] = {"dataset": events["dataset"], "files": len(man.get("files", [])),
+                          "manifest": "events/manifest.json"}
     doc = rejudge_doc(v3, cands, decisions, pins, ref_doc)
     text = (json.dumps(doc, indent=1, sort_keys=True) + "\n").encode()
     digest = sha256_bytes(text)
@@ -1091,6 +1121,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--allow-dry-run-selection", action="store_true", help="draft: tests and dry runs only")
     ap.add_argument("--max-worlds", type=int, help="rejudge dry run: each cell's first n worlds")
     ap.add_argument("--reference", help="rejudge: EXP-0153's locked selection.json, reported beside each cell")
+    ap.add_argument("--record-events", action="store_true",
+                    help="rejudge: record the event record of the plays at --event-sizes (gate_events)")
+    ap.add_argument("--event-sizes", default="12,42", help="rejudge: the sizes whose plays record")
+    ap.add_argument("--dataset", help="rejudge: the event dataset's name (default: the out directory's)")
     a = ap.parse_args(argv)
     if a.mode == "draft-v4":
         if not a.out:
@@ -1119,7 +1153,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             code = rejudge(out, workers=a.workers, horizon=a.horizon, source_commit=a.source_commit,
                            dry_run=a.dry_run, splits=a.splits.split(","), sizes=[int(x) for x in a.sizes.split(",")],
                            families=a.families.split(",") if a.families else None, regimes=a.regimes.split(","),
-                           max_worlds=a.max_worlds, reference=Path(a.reference) if a.reference else None)
+                           max_worlds=a.max_worlds, reference=Path(a.reference) if a.reference else None,
+                           record_events=a.record_events,
+                           event_sizes=[int(x) for x in a.event_sizes.split(",")], dataset=a.dataset)
         except ValueError as exc:
             print(f"[prescreen] refused: {exc}", file=sys.stderr)
             _exit_marker(out, "rejudge", 2, str(exc))

@@ -54,6 +54,7 @@ import json
 import shutil
 import os
 import sys
+import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, replace
 from statistics import fmean
@@ -399,8 +400,16 @@ def _run_job(job: Job) -> dict[str, str]:
            else TokenomicsAECEnv(config=cfg, horizon=horizon))
     prod, order = _policies(job)
     monitor = ContractMonitor(env)
+    recorded = bool(job.get("es_work"))  # add-gate-v4: the opt-in event record (`eval/gate_events.py`)
+    if recorded:
+        env.record_events = True
+    t0 = time.perf_counter()
     run_episode(env, prod, order, seed=job["episode"], action_seed=job["action_seed"],
                 monitor=monitor)
+    if recorded:
+        from .gate_events import record_episode
+
+        record_episode(job, env, time.perf_counter() - t0)
     stats = env.episode_stats
     monitor.verify(dead=bool(stats["dead"]), cycles=stats["cycles"], horizon=horizon)
     schedule = None
