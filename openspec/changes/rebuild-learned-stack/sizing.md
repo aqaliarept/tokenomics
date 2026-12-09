@@ -166,6 +166,11 @@
   stack that holds at one size only) moves into stage 3 (room **7.992**); the reserve (3.61) untouched. **EXP-0173**
   (round B, `rb_prereg_dagger_42b_v1`): allowance **7.7** from stage 3 (ruling 74's 7.5 raised by the superviser under
   ruling 36); round A's measured prices, s3's states priced like the reactive driver's (not measured); the cut 16 → 14 → 12.
+  Its freeze's ledger worker (ccx23 179656874 at aa1be656, 91 files, rc 0): **0.922** → **the reserve** (the director,
+  2026-12-09; the standing rule below); EXP-0173 launched with GUARD 7.992 (stage 3's room).
+- **Standing rule (the director, 2026-12-09): the ledger worker a pre-registration's freeze triggers is booked to the
+  reserve as infrastructure, by default, not to the stage of the run that follows it.** The superviser is told when the
+  reserve falls under 1.5.
 - **The reserve (10.127; rulings 54, 56):** 2.7 held for DAgger's round 3 (EXP-0164) if its rule fires. **EXP-0165** (ruling
   56, the fund signal read; ccx23 179485052 at ae4a6068, allowance 7.4, estimate 4.42, GUARD 7, the 42 part cut by the
   pinned order): run rc 0 in 1,497 s, recompute MATCH; worker life **1.917** → the reserve (billed **1.917**). **EXP-0167** (ruling 58 as amended, the use-factor read; ccx23 179530777 at f0c91cb4, allowance 6, estimate 3.93,
@@ -173,6 +178,7 @@
   **4.574**).
   Ledger workers for ruling 58's world value and the events-first modules (fcd9f1eb, 6b343944; ccx23): **1.071** and
   **0.874** → the reserve (billed **6.519**).
+  EXP-0173's ledger worker (standing rule above): **0.922** → the reserve (billed **7.441**, left **2.686**).
 - **Stage 4 → 6 (the director, 2026-12-08):** EXP-0166's allowance of 9 comes wholly from stage 4 (15 → 6), none from
   the reserve (its room went to the ledger workers). Booked inside that 9 and against stage 4: the ledger worker at
   b768e259 (EXP-0166's freeze, 166 files; ccx23 179548836; `test_rb_receipts_v_read` failed there on two tests still
