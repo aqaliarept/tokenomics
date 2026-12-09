@@ -6,7 +6,9 @@ plays exactly the default accept turn.
 
 **Inputs per bid** (own state, all known before the head acts; `bid_inputs`):
 - **capacity:** the capacity left after the higher-priced bids the default accepts (today's auction budget,
-  `ProducingAgent._new_work_budget`), minus the bid's need, over its need, at the binding type;
+  `ProducingAgent._new_work_budget`), minus the bid's need, over its need, at the binding type; it is >= 0 for every
+  bid the head sees by construction (the default accepted it, so it fit; ruling 46's form: the head corrects the
+  default, it never accepts what the default rejects);
 - **stock:** the supplier's stock net of the inputs promised to its held claims (carried reservations and pending
   claims, each at its full need) and to the higher-priced composite bids the default accepts, minus the bid's input
   need, over that need, at the binding input (`eval/stock_net_parallel.py`'s netting; the superviser's (1a));

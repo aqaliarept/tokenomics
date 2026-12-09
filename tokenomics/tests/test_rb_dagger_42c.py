@@ -139,3 +139,107 @@ def test_the_offplan_table_is_read_by_a_query(tmp_path: Path) -> None:
     got = C._query(con, "accept_offplan_by_tier.sql")
     for k in ("bids", "routed", "off_plan", "off_plan_composite", "unrouted"):
         assert sum(int(r[k]) for r in got) == sum(r[k] for r in rows)
+
+
+class _Stop(Exception):
+    pass
+
+
+def test_a_rerun_after_a_killed_fit_skips_the_rollouts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The superviser's insurance: a fit killed after the rollouts; a rerun on the same out-dir plays no rollout again
+    and runs the fits from the saved records."""
+    import contextlib
+
+    from tokenomics.eval.events import rb_record as rr
+
+    calls = {"c": 0, "12": 0, "level": 0, "accept": 0}
+
+    class Segs:
+        def __init__(self, *a: Any) -> None:
+            pass
+
+        def close(self, *a: Any) -> None:
+            pass
+
+    def rec(kind: str) -> Any:
+        def f(args: Any) -> dict:
+            calls[kind] += 1
+            job = args[0]
+            return {"job_id": job["job_id"], "dead": False, "labeller": {"solves": 0, "solve_s": 0.0},
+                    "records": {"producer": 0, "orderer": 0, "accept": 0}, "accept_declines": 0,
+                    "es_episode_id": "1", "es_work": str(tmp_path / "none")}
+        return f
+
+    def level(*a: Any, **k: Any) -> dict:
+        calls["level"] += 1
+        if calls["level"] == 1:
+            raise _Stop("killed")  # the first fit dies after the rollouts
+        return {"diverged": None}
+
+    def accept_fit(*a: Any, **k: Any) -> dict:
+        calls["accept"] += 1
+        return {"held": [{}], "played_epoch": 0}
+
+    def gate(*a: Any) -> dict:
+        raise _Stop("the gate: past the fits")
+
+    monkeypatch.setattr(rr, "Segments", Segs)
+    monkeypatch.setattr(C, "record_c", rec("c"))
+    monkeypatch.setattr(C, "record_12", rec("12"))
+    monkeypatch.setattr(C.D, "files12", lambda *a: [])
+    monkeypatch.setattr(C, "aggregate_c", lambda *a: ({}, {}, {}, {}))
+    monkeypatch.setattr(C, "fit_level_c", level)
+    monkeypatch.setattr(C.A2, "own_state_heads", contextlib.nullcontext)
+    monkeypatch.setattr(C.A2, "load_level", lambda p: (None, None))
+    monkeypatch.setattr(C.A2, "save_level", lambda p, a, b: (p.parent.mkdir(parents=True, exist_ok=True),
+                                                            p.write_text("m"), "sha")[-1])
+    monkeypatch.setattr(C, "accept_sets", lambda *a: {"train": None, "held42": None, "held12": ([], [])})
+    monkeypatch.setattr(C.H, "fit_accept", accept_fit)
+    monkeypatch.setattr(C.H, "save_head", lambda p, h: (p.write_text("h"), "sha")[-1])
+    monkeypatch.setattr(C, "play5", gate)
+    kw = dict(records_r0=tmp_path, records_r12=tmp_path, records_a=tmp_path, records_b=tmp_path, sizes={}, workers=1,
+              source_commit="0" * 40, dry=True, filt={"worlds": 2, "acc12": 2, "gate": 1, "v42": 1, "v12": 1})
+    with pytest.raises(_Stop, match="killed"):
+        C.run(tmp_path / "out", **kw)
+    assert (calls["c"], calls["12"], calls["level"], calls["accept"]) == (2, 2, 1, 0)
+    assert '"level_fit"' in (tmp_path / "out" / "phase.json").read_text()
+    with pytest.raises(_Stop, match="the gate"):
+        C.run(tmp_path / "out", **kw)
+    assert (calls["c"], calls["12"], calls["level"], calls["accept"]) == (2, 2, 2, 1)  # rollouts skipped, fits ran
+
+
+def test_the_reads_play_the_learned_head_never_the_rule(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tokenomics.eval import rb_accept12_probe as P
+
+    seen = []
+
+    def replaced(policy: Any) -> Any:
+        seen.append(policy)
+        raise _Stop("captured")
+
+    monkeypatch.setattr(P, "_accept_replaced", replaced)
+    monkeypatch.setattr(C.H, "load_head", lambda p: H.make_head())
+    with pytest.raises(_Stop):
+        C.play5(({}, "m.pt", "h.pt", "/tmp", "v42"))
+    assert len(seen) == 1 and type(seen[0]) is H.StudentAccept
+    assert not isinstance(seen[0], C.RuleWithLabels)
+
+
+def test_the_memory_estimate_and_its_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    pr = C.prices()
+    m = C.memory_estimate(pr)
+    assert m["ratio"] > 1.0 and m["peak_mb"] > pr["level_fit_peak_mb"]  # more 42-producer records than round B
+    assert m["records_42"]["train"]["orderer"] == int(C.ORDERER_CAP_42 * dg.SAMPLE["orderer"])
+    monkeypatch.setattr(C, "MEMORY_LINE_MB", m["peak_mb"] - 1)
+    p = C.size_plan()
+    assert not p["run"] and not p["memory"]["under_line"]
+
+
+def test_the_head_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    q = [{"episode_id": 1, "composites": 10, "declined": 2}]
+    monkeypatch.setattr(C, "_query", lambda con, name: q)
+    plays = [{"es_episode_id": "1", "head_composites": 10, "head_declines": 2, "play_key": "a"},
+             {"es_episode_id": "2", "head_composites": 0, "head_declines": 0, "play_key": "b"}]
+    assert C.head_check(None, plays) == []
+    plays[0]["head_declines"] = 3
+    assert C.head_check(None, plays) == ["accept_head a: query (10, 2) != row (10, 3)"]

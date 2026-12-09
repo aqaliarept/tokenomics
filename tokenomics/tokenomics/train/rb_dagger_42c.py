@@ -54,7 +54,12 @@ and play whose row is kept and every fit whose model is saved, so a fit killed a
 from the saved records. The driver writes the phase it is in (`phase.json`: rollouts, level_fit, accept_fit, gate,
 reads) before each; the job script names a kill (rc 137) inside a fit `fit_killed` (exit 11), apart from the run's
 stop; the superviser then decides on a ccx33 fit-only resume from the pulled out-dir. The fits' peak RSS is in
-`reading.json` (`fit.peak_rss_mb`, `accept_fit.peak_rss_mb`).
+`reading.json` (`fit.peak_rss_mb`, `accept_fit.peak_rss_mb`). **Memory, estimated before the run**
+(`memory_estimate`): round B's measured 11.7 GB scaled by the records the level fit holds, each weighted by its rows
+(round C's records per rollout taken equal to round B's on the same world-episodes; the 42-producer producer records
+whole, the orderer ones capped, the held ones whole over three rounds); above `MEMORY_LINE_MB` (13.5 GB) the size says
+`run: false` and the step goes back to the superviser. **The reads' accept head:** its declines per play are recorded
+in `accept_head` and checked against the rows by `accept_head_by_episode.sql` (a difference = `invalid`).
 """
 
 from __future__ import annotations
@@ -97,6 +102,7 @@ ROUND_B_FIT = "experiments/EXP-0173-rb-dagger42b/artifacts/run/read/fits/s4.json
 EXP0175_ROWS = "experiments/EXP-0175-rb-accept12/artifacts/run/read/rows.jsonl"
 ORDERER_CAP_42 = 0.46  # the superviser's (2): round B's 45.6% share of the orderer sample
 PARALLEL_LINE = 0.05  # the superviser's (1a)
+MEMORY_LINE_MB = 13500  # the superviser: a level-fit peak estimated above it -> run: false, back to the superviser
 PREDICTION = {"family": "ws_wide", "tier": "intermediate", "above": 5.50}  # ruling 77
 RULE_OVERHEAD = 9.8 / 9.1  # EXP-0174's measured stocknet / own at 42
 ACCEPT_FIT_S_PER_ROW_EPOCH = 7.0e-7  # measured: 400 k rows x 8 epochs in 2.2 s on the research VM (one thread)
@@ -624,7 +630,57 @@ def event_readings(con: Any, rollout_ids: set[int], rows_c: Sequence[Mapping[str
             "offplan": {"by_tier": off, "share_of_routed": offs}}, problems
 
 
+def head_check(con: Any, plays: Sequence[Mapping[str, Any]]) -> list[str]:
+    """`accept_head_by_episode.sql` against each play's `head_composites` / `head_declines`, keyed by episode id."""
+    q = {int(r["episode_id"]): r for r in _query(con, "accept_head_by_episode.sql")}
+    out = []
+    for r in plays:
+        e = int(r["es_episode_id"])
+        got = q.get(e)
+        want = (int(r.get("head_composites", 0)), int(r.get("head_declines", 0)))
+        have = (int(got["composites"]), int(got["declined"])) if got else (0, 0)
+        if want != have:
+            out.append(f"accept_head {r.get('play_key')}: query {have} != row {want}")
+    return out + [f"accept_head on an episode with no play row: {e}" for e in sorted(set(q) - {int(r["es_episode_id"])
+                                                                                                 for r in plays})]
+
+
 # --- size ---
+
+
+def memory_estimate(pr: Mapping[str, Any]) -> dict[str, Any]:
+    """Round C's level-fit peak from round B's measured 11.7 GB scaled by the records the fit holds, each weighted by its
+    rows (a 42-producer record holds `rb_dagger_42.ROW_RATIO` x a 12-producer one's): round B's training and held counts
+    (`fits/s4.json`), round C's records per rollout taken equal to round B's on the same world-episodes (its rows), the
+    42-producer producer training records whole, the orderer ones capped, the held ones whole over three rounds."""
+    fb = json.loads((REPO / ROUND_B_FIT).read_text())
+    c42 = fb["counts"]["round_a"]  # rounds A and B at 42 (the key keeps EXP-0172's name)
+    held42 = dg.heldout_worlds([{"world": str(e.id)} for e in D.worlds()["round"]])
+    add = {"train": {"producer": 0, "orderer": 0}, "held": {"producer": 0, "orderer": 0}}
+    for r in dg._read(REPO / ROUND_B_ROWS):
+        part = "held" if r["world"] in held42 else "train"
+        for k in ("producer", "orderer"):
+            add[part][k] += int(r["records"][k])
+    rr = D.ROW_RATIO
+
+    def units(n_train: Mapping[str, int], n42_train: Mapping[str, int], n_held: Mapping[str, int],
+              n42_held: Mapping[str, int]) -> float:
+        return sum((n_train[k] - n42_train[k]) + rr[k] * n42_train[k] + (n_held[k] - n42_held[k]) + rr[k] * n42_held[k]
+                   for k in ("producer", "orderer"))
+
+    b = units(fb["decisions"], c42["train"], fb["heldout_decisions"], c42["held"])
+    tr42 = {"producer": c42["train"]["producer"] + add["train"]["producer"],
+            "orderer": min(int(ORDERER_CAP_42 * dg.SAMPLE["orderer"]),
+                           c42["train"]["orderer"] + add["train"]["orderer"])}
+    h42 = {k: c42["held"][k] + add["held"][k] for k in ("producer", "orderer")}
+    held_all = {k: fb["heldout_decisions"][k] + add["held"][k] for k in ("producer", "orderer")}
+    c = units(dict(dg.SAMPLE), tr42, held_all, h42)
+    peak = pr["level_fit_peak_mb"] * c / b
+    return {"peak_mb": round(peak), "round_b_mb": pr["level_fit_peak_mb"], "ratio": round(c / b, 4),
+            "line_mb": MEMORY_LINE_MB, "under_line": peak <= MEMORY_LINE_MB,
+            "records_42": {"train": tr42, "held": h42}, "round_b_42": c42,
+            "fallback": "a fit killed by memory: fit_killed (exit 11), the superviser's ccx33 fit-only resume"}
+
 
 
 def prices() -> dict[str, Any]:
@@ -658,15 +714,15 @@ def size_plan(type_: str = "ccx23", accept_rows: int = ACCEPT_ROWS_EST) -> dict[
     work = (max((sum(roll) + sum(r12)) / w, max(roll)) + loads + fit + afit + max(sum(plays) / w, max(plays)))
     est = (work + SETUP_S) * w / 3600
     guard = f * est
-    return {"run": guard <= ALLOWANCE, "type": type_, "workers": w, "estimate_vcpu_h": round(est, 3),
+    mem = memory_estimate(pr)
+    return {"run": guard <= ALLOWANCE and mem["under_line"], "type": type_, "workers": w,
+            "estimate_vcpu_h": round(est, 3),
             "guard_vcpu_h": round(guard, 3), "work_s": round(work), "stop_s": int(f * work), "allowance": ALLOWANCE,
             "parts_s": {"rollouts_42": round(sum(roll)), "longest_42": round(max(roll)), "rollouts_12": round(sum(r12)),
                         "loads": round(loads), "level_fit": round(fit), "accept_fit": round(afit),
                         "plays": round(sum(plays))},
             "accept_rows": accept_rows, "accept_fit_s_per_row_epoch": ACCEPT_FIT_S_PER_ROW_EPOCH,
-            "memory": {"level_fit_peak_mb_round_b": pr["level_fit_peak_mb"], "line_mb": 13500,
-                       "basis": "the cap keeps the 42-producer orderer training count at round B's; aggregation in two "
-                                "passes holds only the kept records"},
+            "memory": mem,
             "rule": "DIAGNOSTICS 61: each class at its measured seconds x 1.5; guard = 1.5 x estimate"}
 
 
@@ -720,6 +776,10 @@ def run(out: Path, records_r0: Path, records_r12: Path, records_a: Path, records
             ev, bad = event_readings(con, {int(r["es_episode_id"]) for r in rows_c}, rows_c)
             d["round_c_events"] = ev
             ver += bad
+        plays = [r for f in row_files[2:] for r in dg._read(out / f)]
+        if plays:
+            driver_tables.attach_views(con, str(out / "events" / "dataset"))
+            ver += head_check(con, plays)
         d["events"] = {"manifest_sha256": store.manifest_sha256(man), "verify": ver or "MATCH"}
         if ver:
             d |= {"status": "invalid", "invalid": list(d.get("invalid") or []) + [f"dataset: {x}" for x in ver]}
@@ -888,7 +948,7 @@ def document() -> dict[str, Any]:
         "gate_worlds": [str(e.id) for e in ws["gate"]],
         "dense_to": DENSE_TO, "spacing": SPACING, "decode": DECODE, "s3_gate_sum": B.S3_GATE_SUM,
         "orderer_cap_42": ORDERER_CAP_42, "parallel_line": PARALLEL_LINE, "prediction": PREDICTION,
-        "rule_overhead": RULE_OVERHEAD, "accept_fit_s_per_row_epoch": ACCEPT_FIT_S_PER_ROW_EPOCH,
+        "rule_overhead": RULE_OVERHEAD, "memory_line_mb": MEMORY_LINE_MB, "accept_fit_s_per_row_epoch": ACCEPT_FIT_S_PER_ROW_EPOCH,
         "accept_head": {"n_in": H.N_IN, "hidden": H.HIDDEN, "start_bias": H.START_BIAS, "clip": H.CLIP, "fit": H.FIT},
         "allowance_vcpu_h": ALLOWANCE, "setup_s": SETUP_S, "stop_factor": STOP_FACTOR, "dataset": DATASET,
         "sample": dict(dg.SAMPLE), "line_42": D.LINE_42, "min_42": D.MIN_42, "jobs12": len(jobs12()),
@@ -903,7 +963,7 @@ def document() -> dict[str, Any]:
             "rb_accept12_probe": _sha(Path(P.__file__)),
             "driver_schema_v5": _sha(Path(driver_tables.__file__).parent / "driver_schema_v5.sql"),
             **{q: _sha(an / q) for q in ("label_levels_by_tier.sql", "accept_parallel_by_tier.sql",
-                                         "accept_offplan_by_tier.sql")}},
+                                         "accept_offplan_by_tier.sql", "accept_head_by_episode.sql")}},
         "x86": True, "source_sha256": hashlib.sha256(body.encode()).hexdigest()}))
 
 
