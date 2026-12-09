@@ -64,6 +64,10 @@ def test_the_queries_on_a_recorded_play(tmp_path: Path) -> None:
                         "AND order_kind IN ('consumer', 'replenishment')").fetchone()[0]
     assert sum(int(r["declined"]) for r in de) == n_dec > 0
     assert all(0 <= int(r["even_short"]) <= int(r["declined"]) for r in de)
+    rr_ = R.query(con, "reroute_share.sql")
+    tot = con.execute("SELECT sum(quantity) FROM bid_routed WHERE inputs <> '[]'").fetchone()[0]
+    assert sum(int(r["routed_qty"]) for r in rr_) == tot
+    assert all(0 <= int(r["rerouted_qty"] or 0) <= int(r["routed_qty"]) for r in rr_)
 
 
 def _row(cycle: int, p: str, label: float, rec: float, g: int = 7) -> dict[str, Any]:

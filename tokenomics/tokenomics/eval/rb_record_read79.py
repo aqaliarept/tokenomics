@@ -25,7 +25,9 @@ agree within 15% (`AGREE`: the received-weighted mean of |r - 1| at most 0.15) *
 label with orders received is under `CORR_LINE` (0.30); else **`to_director`** with the tables.
 
 **The window, named:** the level is the plan's consumption over three cycles from the state it is asked on (ruling 77),
-so the routed need is summed over cycles c .. c + 2.
+so the routed need is summed over cycles c .. c + 2. **Caveat found on the first run (reported, never deciding):** a
+declined sub-order is routed again the next cycle while its order lives, so the routed need counts such an order once
+per routing (`reroute_share.sql`).
 """
 
 from __future__ import annotations
@@ -47,7 +49,7 @@ AGREE = 0.15
 CORR_LINE = 0.30
 DATASET = Path("/srv/research/event-data/EXP-0176-rb-dagger42c/run/read/events/dataset")  # outside git
 MANIFEST = "experiments/EXP-0176-rb-dagger42c/artifacts/run/events/manifest.json"
-QUERIES = ("label_assignment.sql", "declined_even_share.sql")
+QUERIES = ("label_assignment.sql", "declined_even_share.sql", "reroute_share.sql")
 
 
 def _key(r: Mapping[str, Any]) -> str:
@@ -114,6 +116,19 @@ def even_share(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     return out
 
 
+def reroute(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Reported, never deciding (added after the first run): per order kind over round C's rollouts, the share of the
+    routed quantity that is an order routed again in a later cycle; measure 1's routed need counts it each time."""
+    out: dict[str, dict[str, float]] = {}
+    for r in rows:
+        if not str(r["job_key"]).startswith("roundC:"):
+            continue
+        c = out.setdefault(str(r["order_kind"]), {"routed": 0.0, "rerouted": 0.0})
+        c["routed"] += float(r["routed_qty"] or 0)
+        c["rerouted"] += float(r["rerouted_qty"] or 0)
+    return {k: v | {"share": v["rerouted"] / v["routed"] if v["routed"] else None} for k, v in out.items()}
+
+
 def reading(la: Sequence[Mapping[str, Any]], de: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     rc = [r for r in la if str(r["job_key"]).startswith("roundC:")]
     m1, m2 = per_product(rc), within_product(rc)
@@ -141,6 +156,7 @@ def read(dataset: Path = DATASET) -> dict[str, Any]:
     driver_tables.attach_views(con, str(dataset))
     res = {q: query(con, q) for q in QUERIES}
     doc = reading(res["label_assignment.sql"], res["declined_even_share.sql"])
+    doc["reroute_share"] = reroute(res["reroute_share.sql"])
     return {"format": FORMAT, "status": "valid", "invalid": [], "manifest_sha256": store.manifest_sha256(man),
             "queries": list(QUERIES),
             "label_records": "in the event store (label_decision); no enrichment needed"} | doc

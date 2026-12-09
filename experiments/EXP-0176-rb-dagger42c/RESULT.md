@@ -110,6 +110,37 @@ never declines). What differs is how much is lost and where:
 Run: ccx13 179696305 at 11c4bcd1, 29 s, rc 0, recompute MATCH; worker life **0.158** → RB-2's step. Files:
 `artifacts/record-read78/` (`reading.json` with every table).
 
+## The read of round C's labels (rebuild ruling 79): `to_director`; the labels do not follow the orders received, and a re-routing caveat sits on the per-product sums
+
+**Question.** Is the level taught to the wrong producers? On round C's labelled states (the 16 rollouts; the level
+labels are in the event store, `label_decision`), per product the final tier's summed level labels against the input
+need routed to it in the labels' window (cycles c .. c + 2, the plan's three-cycle consumption), and within a product and
+cycle the label against the need each producer received; on `s5`'s V plays, how often an even share of the tier's stock
+could not make a declined sub-order. `eval/rb_record_read79.py`, queries `label_assignment.sql`,
+`declined_even_share.sql` (committed before the first run, no exploratory run) and `reroute_share.sql` (added after the
+first run, reported only). **Pre-stated:** `assignment` when the received-weighted mean of |r - 1| per product is at most
+0.15 and the within-product correlation of label with orders received is under 0.30; else to the director.
+
+**Reading: `to_director`** (per-product deviation **0.366** > 0.15; correlation **0.057** < 0.30).
+- **Per product:** the final tier's labels sum to **0.634** of the routed input need (184 world-episode x product cells,
+  every one under 1: quartiles 0.59 / 0.65 / 0.74, max 0.99; `ws_wide` 0.585, `ws_loaded` 0.741).
+- **Caveat on that measure:** a declined sub-order is routed again the next cycle while its order lives, and the routed
+  need counts it each time. In round C **39.4%** of the routed consumer quantity (the final tier's input need comes from
+  consumer bids) and 57.9% of the input-order quantity is an order routed again in a later cycle
+  (`reroute_share.sql`). Counted once per order the final tier's ratio would be near 0.634 / (1 - 0.394) = 1.05, inside
+  the 15% line (an estimate, not the pre-stated measure).
+- **Within a product: the labels do not follow the orders received** (pooled within-group correlation 0.057 over 4,358
+  of 4,844 product-cycle groups); 13.8% of the label mass sits on producers that received no order in the window.
+- **Even shares at the final tier are too thin:** of `s5`'s declined final-tier sub-orders on V at 42, **42.7%** could not
+  be made by an even share of the declarers' mean stock (calm-001 0.75, calm-005 0.39, the panel 0.17 to 0.19); at the
+  intermediate tier 8.2%.
+- **For the director:** the within-product half of `assignment` holds clearly (labels independent of where orders
+  land); the per-product half fails by the letter, and the measure double-counts re-routed orders by about the margin it
+  misses by.
+
+Run: on the research VM (27 s, 1.7 GB, at the memory gate; no worker, no vCPU-h), recompute MATCH; EXP-0176's dataset
+verified against its manifest. Files: `artifacts/record-read79/reading.json`.
+
 ## Run
 
 - Pre-registration `rb_prereg_dagger_42c_v1` **616d7b7d** (frozen at 04e2fe6a after the review and the superviser's
