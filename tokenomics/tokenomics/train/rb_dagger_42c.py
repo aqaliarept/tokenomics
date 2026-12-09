@@ -114,7 +114,7 @@ SETUP_S = D.SETUP_S
 STOP_FACTOR = D.STOP_FACTOR
 TYPES = D.TYPES
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_dagger_42c_v1.json"
-PREREG_SHA256 = ""
+PREREG_SHA256 = "86c13d9e61bbaae6eb47d4d0baa7971a6fe20aacf9333f9abb9106b8142359e4"
 
 
 def _sha(p: Path) -> str:
