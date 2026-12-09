@@ -2512,3 +2512,26 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       - **budget:** after round B about 9 is left in stage 5 and about 2.5 in the reserve; the accept head's
         round and reads are sized by the superviser before anything is built, and a follow-on tranche is the
         director's to open with that size.
+    - **Settled on the superviser's answers from the code (2026-12-09):**
+      - **a declined bid is retried, an accepted bid that fails is lost:** the declined quantity stays
+        unresolved and the order is placed again each cycle of its lifetime (`domain/order.py`); an accepted
+        quantity that fails can never be bid again, can sink the whole order, and its reservation holds
+        capacity until it expires. Declining what cannot be stocked is strictly better; the diagnostic arm
+        stands;
+      - **the labeller's own acceptance is input-blind on off-plan bids** (a bid beyond what its routing
+        would send is accepted on capacity left only), and under a student's routing many bids may be
+        off-plan; labels taken from it as it is could teach the blind acceptance. So: the off-plan share is
+        recorded per tier in the arm's plays and in the next round's driver; **the labeller's off-plan
+        acceptance is made stock-aware only if the arm reads `acceptance`** (an off-plan composite bid
+        accepted only when its input need is covered by stock net of the inputs promised to the plan's own
+        production and to held reservations), as a labeller variant read on V at 12 against the labeller's
+        recorded rows before it labels (ruling 64); if the arm does not read `acceptance`, none of it is built;
+      - **sizes, provisional:** the arm 0.9 (guard 1.4); a round with accept labels 5.5 to 6 (guard 8.5 to 9);
+        together about 10.4 guarded against about 11.5 left. Nothing past the arm is built before round B's
+        result and firm sizes; the director then opens a follow-on tranche.
+      - **round A's level labels by driver** (`label_levels_by_tier.sql`): on `ws_wide` the labels on `s2`'s
+        own states are 0.68 (intermediate tier) and 0.56 (final tier) of the labels on the reactive driver's
+        states, which sit near the labeller's own level in its 42 plays (9.5 against 10.5 by the positive
+        mean); on `ws_loaded` the two drivers agree. The low level `s3` learnt on `ws_wide` came from the
+        collapsed states of round A; round B's healthier states should raise it, and that prediction is read
+        against round B's result.
