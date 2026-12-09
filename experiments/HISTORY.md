@@ -2113,3 +2113,8 @@ after the pilot).
   the input need of the orders a producer is sent (`follow:1`) on 9 of 9, pooled 1.046 of R, full orders 1.040 of R's;
   `s5`'s level x 1.5 on 8 of 9 (`more_stock_enough`). The thin final-tier stock was the cause; the labeller variant is
   designed from the arm that lifts (ruling 80).
+- **The relabelled fit (EXP-0179, ruling 81): the line met at 42.** The final tier's level labels of every round's
+  records were replaced by `follow:1`'s rule on each record's own columns (3 x the routed input need; exact because every
+  final product has one input) and `s5` refitted with one more zero-weight own-state input: `s6` passes the gate
+  (+11.6%), holds at 42 (9 of 9 at 0.95 of R, pooled 1.053, full orders 1.044 of R's, no death) and stays ahead of R at
+  12. The first learned stack to meet the pre-stated line at 42.
