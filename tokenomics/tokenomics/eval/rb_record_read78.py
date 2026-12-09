@@ -19,7 +19,12 @@ more than 0.50 of the unfilled units of consumer and input orders sit with a las
 `like_capacity`, as ruled), the reading is **`routing`** (the play-only orderer check follows); otherwise
 **`to_director`**. The stricter share (`like_stock` or `like_capacity_inputs`: the like supplier also held the inputs,
 net of its reservations' promised inputs) is reported beside it, and the same shares for the labeller and the base
-stack, so the measure's discrimination can be read.
+stack (by tier and class, and in absolute units per world-episode next to each stack's unit gap to R), so the measure's
+discrimination can be read: the criterion alone does not discriminate (with twelve like suppliers one nearly always
+has free capacity; the superviser), and the orderer check goes ahead only on the director's call.
+
+**Recorded plainly (the superviser's (a)):** the query ran once on `s5`'s dataset (91% / 89% on these world-episodes)
+before the threshold was committed; the threshold is the ruling's "most" (0.50), unchanged.
 """
 
 from __future__ import annotations
@@ -87,6 +92,17 @@ def shares(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
             "by_kind_group_tier_class": dict(sorted(by.items()))}
 
 
+def unit_rows() -> dict[str, dict[str, Mapping[str, Any]]]:
+    """Each stack's recorded V-42 rows (units, deaths) and R's: `s5` (EXP-0176), the labeller, the base stack and `s2`
+    (`rb_dagger_42.v42_refs`)."""
+    from ..train import rb_dagger as dg
+    from ..train import rb_dagger_42 as D
+
+    refs = D.v42_refs()
+    s5 = {_key(r): r for r in dg._read(REPO / "experiments/EXP-0176-rb-dagger42c/artifacts/run/read/v42_rows.jsonl")}
+    return {"s5": s5, "labeller": refs["labeller"], "base": refs["base"], "s2": refs["s2"], "R": refs["R"]}
+
+
 def read(datasets: Mapping[str, Mapping[str, Any]] = DATASETS) -> dict[str, Any]:
     from .events import driver_tables, store
 
@@ -113,10 +129,16 @@ def read(datasets: Mapping[str, Mapping[str, Any]] = DATASETS) -> dict[str, Any]
         res = cache[spec["dataset"]]
         sel = {q: [r for r in res[q] if _key(r) in WORLD_EPISODES and spec["pick"](r)] for q in QUERIES}
         keys = sorted({_key(r) for r in sel["like_supplier_slack.sql"]})
+        units = unit_rows()
+
+        def gap(k: str) -> dict[str, Any]:
+            st, R = units[name].get(k), units["R"].get(k)
+            return {"units": st and float(st["units"]), "R_units": R and float(R["units"]),
+                    "gap_to_R": (float(R["units"]) - float(st["units"])) if st and R else None}
         out[name] = {"manifest_sha256": res["manifest_sha256"], "world_episodes": keys,
                      "like_supplier": shares(sel["like_supplier_slack.sql"]),
                      "per_world_episode": {k: shares([r for r in sel["like_supplier_slack.sql"] if _key(r) == k])
-                                           for k in keys},
+                                           | gap(k) for k in keys},
                      "lost_by_reason": sel["lost_by_reason.sql"], "level_cut_by_tier": sel["level_cut_by_tier.sql"],
                      "failed_ttl_inputs": sel["failed_ttl_inputs.sql"]}
     doc: dict[str, Any] = {"format": FORMAT, "status": "invalid" if problems else "valid", "invalid": problems,
