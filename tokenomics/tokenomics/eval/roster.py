@@ -76,12 +76,27 @@ CONTRACTS = (JOINT_STACK, LEGACY)
 
 RANDOM_POLICY = "random"
 
+# add-gate-v4 D3: keyed routers a roster may name. They are `routing_diagnostics.DIAGNOSTIC_ROUTERS` entries, never
+# `ORDERING_BASELINES` (M4 D3), and draw from the job's `DrawKey(world, episode seed, replicate)` (`set_draw_key`,
+# `eval/gate_v4.py`), so a member holding one is stochastic: its replicates draw with their own keys.
+KEYED_ORDERING = ("mww_keyed",)
+
 
 def is_stochastic(producing: str, ordering: str) -> bool:
     """A member runs R replicates when either policy draws from the action-space RNG
-    (`STOCHASTIC_BASELINES`, add-gate-v3 D1). For every v1 / v2 member this is `random` in the
-    pair, so their stored `random` flags (and hashes) are unchanged."""
-    return producing in STOCHASTIC_BASELINES or ordering in STOCHASTIC_BASELINES
+    (`STOCHASTIC_BASELINES`, add-gate-v3 D1) or its router draws from the job's key (`KEYED_ORDERING`, add-gate-v4
+    D3). For every v1 / v2 member this is `random` in the pair, so their stored `random` flags (and hashes) are
+    unchanged."""
+    return producing in STOCHASTIC_BASELINES or ordering in STOCHASTIC_BASELINES or ordering in KEYED_ORDERING
+
+
+def ordering_policy(name: str) -> Policy:
+    """A member's router: an ordering baseline, or (add-gate-v4 D3) a keyed router from `routing_diagnostics`."""
+    if name in KEYED_ORDERING:
+        from .routing_diagnostics import DIAGNOSTIC_ROUTERS
+
+        return DIAGNOSTIC_ROUTERS[name]
+    return ORDERING_BASELINES[name]
 
 DEFAULT_REPLICATES = 5  # R, tasks.md 10.1 sizing
 DEVELOPMENT = "development"
@@ -116,6 +131,27 @@ NEVER_ARGMAX_TWO_WAVE_R9_TEXT = (
     "wave-1 episode, plus every entity_planner_buyahead_k5_rf5_ex member, both entity_planner_buyahead_k5_rf5 selection "
     "members and the pinned wave-2 list (add-gate-v3 R10 ruling 9); entity_planner members are in W2 only through wave 1 "
     "or the list."
+)
+# add-gate-v4 D3: roster v4's draft = gate v3's frozen roster (H36) + the uncapped members (U11): `k5_rf5x_nocap` with
+# the nine routers `k5_rf5x` holds in H36 and `mww_keyed`, and `k5_rf5x` with `mww_keyed` (the rebuild's R members).
+# Wave 2 (42 producers) = H36, the U11 members that set a hindsight baseline on a 12-producer world-episode of wave 1,
+# and U4 always.
+K5X = "entity_planner_buyahead_k5_rf5_ex"
+K5X_NOCAP = "entity_planner_buyahead_k5_rf5_ex_nocap"
+U11_NOCAP_ORDERING = ("blend_0.5", "even_split", "even_split_rotating", "makeable_split", "obs_price", "proportional",
+                      "random", "round_robin", "shock_reactive", "mww_keyed")
+U11 = tuple(f"{K5X_NOCAP}/{o}" for o in U11_NOCAP_ORDERING) + (f"{K5X}/mww_keyed",)
+# U4 (gate-screen-size-82 section 10.2): the rebuild's three R members and `k5_rf5x_nocap` x `random` (its capped twin
+# set 52 of 64 gate baselines at 42 in EXP-0154). PENDING the director: design.md D3 lists `nocap` x MWW in place of
+# `k5_rf5x` x `mww_keyed`, a member U11 does not hold.
+U4 = (f"{K5X_NOCAP}/makeable_split", f"{K5X_NOCAP}/mww_keyed", f"{K5X}/mww_keyed",
+      f"{K5X_NOCAP}/random")
+NEVER_ARGMAX_TWO_WAVE_V4_RULE = "never-argmax-two-wave-v4"
+NEVER_ARGMAX_TWO_WAVE_V4_TEXT = (
+    "As never-argmax-two-wave-v2 (keep a member iff it is in W2 and is the per-episode argmax on at least one admitted "
+    "episode of either wave), except that W2 = the members that are the per-episode argmax on at least one admitted "
+    "wave-1 (12-producer) episode, plus every member of gate v3's frozen roster (H36) and the four uncapped members U4 "
+    "(add-gate-v4 D3); no member is always in through its producer."
 )
 NEVER_ARGMAX_TEXT = (
     "Drop a member that is never the per-episode argmax on any development episode at any "
@@ -311,7 +347,7 @@ class Roster:
         for m in self.members:
             if m.producing not in PRODUCING_BASELINES and m.producing not in EXTRA_PRODUCING:
                 raise ValueError(f"{m.id}: unknown producing baseline {m.producing!r}")
-            if m.ordering not in ORDERING_BASELINES:
+            if m.ordering not in ORDERING_BASELINES and m.ordering not in KEYED_ORDERING:
                 raise ValueError(f"{m.id}: unknown ordering baseline {m.ordering!r}")
             if m.contract != contract_for(m.producing, m.ordering):
                 raise ValueError(
@@ -451,9 +487,29 @@ def build_pilot_roster_v3(replicates: int = DEFAULT_REPLICATES) -> Roster:
                   + _cross(PILOT_K5_ORDERING, producing=(V3_EXTRA_PRODUCING[1],)))
 
 
+def build_roster_v4(replicates: int = DEFAULT_REPLICATES, v3: str | Path = ROSTER_V3) -> Roster:
+    """Draft roster v4 (add-gate-v4 D3; the user, 2026-12-09, ruling 83): gate v3's frozen roster's 36 members (H36,
+    read from `roster_v3.json`, which must load under its hash) plus the 11 uncapped members (`U11`), 47 members,
+    unfrozen and unpruned. The v4 screen (two waves by size, `wave2_always_v4`) prunes and freezes it."""
+    h36 = load_roster(v3)
+    u11 = tuple(RosterMember(p, o, contract_for(p, o), is_stochastic(p, o))
+                for p, o in (mid.split("/", 1) for mid in U11))
+    return Roster(name="roster-v4", replicates=replicates, members=h36.members + u11)
+
+
+def wave2_always_v4(roster: Roster, v3: str | Path = ROSTER_V3) -> tuple[str, ...]:
+    """W2's always-in part on a v4 roster (D3): every H36 member and U4, in roster order. A v4 roster must hold all of
+    them (refused otherwise: W2 would silently lose a member)."""
+    want = set(load_roster(v3).member_ids) | set(U4)
+    missing = sorted(want - set(roster.member_ids))
+    if missing:
+        raise ValueError(f"roster {roster.name!r} lacks wave-2 members {missing[:3]} (H36 + U4, add-gate-v4 D3)")
+    return tuple(mid for mid in roster.member_ids if mid in want)
+
+
 def member_policies(m: RosterMember) -> tuple[Policy, Policy]:
     """(producing, ordering) policies of a member."""
-    return producing_policy(m.producing), ORDERING_BASELINES[m.ordering]
+    return producing_policy(m.producing), ordering_policy(m.ordering)
 
 
 def member_env(m: RosterMember, config: Configuration, horizon: int) -> TokenomicsAECEnv:
@@ -627,9 +683,12 @@ def prune_two_wave(roster: Roster, wave1_rows: Collection[DevRow],
     def order(k: EpisodeKey) -> tuple[int, str, int]:
         return (k.size, k.world, k.episode)
 
+    v4 = roster.version_tag >= 4  # add-gate-v4 D3: W2 = wave-1 winners + H36 + U4, named by its own rule
     record = PruningRecord(
-        rule=NEVER_ARGMAX_TWO_WAVE_RULE if planner_always else NEVER_ARGMAX_TWO_WAVE_R9_RULE,
-        rule_text=NEVER_ARGMAX_TWO_WAVE_TEXT if planner_always else NEVER_ARGMAX_TWO_WAVE_R9_TEXT,
+        rule=(NEVER_ARGMAX_TWO_WAVE_V4_RULE if v4 else NEVER_ARGMAX_TWO_WAVE_RULE if planner_always
+              else NEVER_ARGMAX_TWO_WAVE_R9_RULE),
+        rule_text=(NEVER_ARGMAX_TWO_WAVE_V4_TEXT if v4 else NEVER_ARGMAX_TWO_WAVE_TEXT if planner_always
+                   else NEVER_ARGMAX_TWO_WAVE_R9_TEXT),
         parent_version=roster.version,
         episodes=tuple(sorted([*ep1, *ep2], key=order)),
         rows_digest=rows_digest([*wave1_rows, *wave2_rows]),

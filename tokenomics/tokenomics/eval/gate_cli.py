@@ -166,6 +166,8 @@ from .roster import (
     WAVE2_ALWAYS_R9,
     WAVE2_ALWAYS_R10,
     WAVE2_K5X_PRODUCER,
+    NEVER_ARGMAX_TWO_WAVE_V4_RULE,
+    wave2_always_v4,
     WAVE2_PRODUCING,
     DevRow,
     Roster,
@@ -420,7 +422,9 @@ def _run_job(job: Job) -> dict[str, str]:
     else:
         env = (joint_stack_env(cfg, horizon) if job["contract"] == JOINT_STACK
                else TokenomicsAECEnv(config=cfg, horizon=horizon))
-        prod, order = _policies(job)
+        from .gate_v4 import policies
+
+        prod, order = policies(job, env, _policies)  # add-gate-v4 D3: keyed routers; else `_policies`, unchanged
     monitor = ContractMonitor(env)
     recorded = bool(job.get("es_work"))  # add-gate-v4: the opt-in event record (`eval/gate_events.py`)
     if recorded:
@@ -1545,6 +1549,12 @@ def run_screen(
 # --- the two-wave v3 screen (add-gate-v3 task 3.1, design D3 / D4) ---
 
 MEMBER_WAVES_V3 = "v3"
+# add-gate-v4 D3 (task 1.3): a v4 roster's screen names its wave-2 rule and the keyed routers' draw key in its pins
+V4_ROSTER_PINS = {
+    "wave2_rule": NEVER_ARGMAX_TWO_WAVE_V4_RULE,
+    "draw_key": "routing_diagnostics.DrawKey(job world, job episode seed, job replicate), set by gate_v4.policies "
+                "on every job whose router is keyed (KEYED_ORDERING)",
+}
 # The per-world routing reading (D3 step 4): the input-aware routers against the blind ones, all
 # with the entity_planner producer; a world counts at a relative gain >= 0.05 above its floor; a
 # family reads `routing_matters` when >= 1/3 of its admitted worlds count. Reported, never gating.
@@ -1758,7 +1768,10 @@ def plan_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow], *,
         raise ValueError("an extra wave-2 list belongs to the screen by size (a registry with guard worlds)")
     k5x = tuple(m.id for m in roster.members if m.producing == WAVE2_K5X_PRODUCER)
     planner_always = not (scope.guard_worlds() and k5x)  # R10 ruling 9 on a roster holding k5_rf5x
-    if planner_always:  # ruling 17 (+ ruling 4's k5_rf5x pair when present); an R9 member is never skipped
+    if roster.version_tag >= 4:  # add-gate-v4 D3: W2 = wave-1 winners + H36 + U4 (`never-argmax-two-wave-v4`)
+        planner_always = False
+        base = wave2_always_v4(roster)
+    elif planner_always:  # ruling 17 (+ ruling 4's k5_rf5x pair when present); an R9 member is never skipped
         r10_only = tuple(m for m in WAVE2_ALWAYS_R10 if m not in WAVE2_ALWAYS_R9)
         base = WAVE2_ALWAYS_R9 + tuple(m for m in r10_only if m in set(roster.member_ids))
     else:  # ruling 9: both k5_rf5 selection members + every k5_rf5x member; entity_planner not always in
@@ -2270,6 +2283,7 @@ def _screen_v3_setup(
             "path": str(src.resolve()), "episodes_sha256": sha256_file(str(src / "episodes.csv"))},
         "shock_profile": shock_profile, "worlds_per_family": worlds_per_family,
         **rule_pin(registry),
+        **(V4_ROSTER_PINS if roster.version_tag >= 4 else {}),  # add-gate-v4 D3: absent from v1-v3 pins
     }
     extra: tuple[str, ...] = ()
     if wave2_extra is not None:  # R9 ruling 18: pinned only when given, so ruling 17's screens keep their pins
