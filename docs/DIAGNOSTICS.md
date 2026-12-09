@@ -3282,3 +3282,11 @@ and `suite.py affected --why <file>` reading "the input set itself changed" with
 - **This shape:** the re-run is the rule today (a changed digest is re-run; the ledger is never edited by hand).
 - **Possible remedy (not built; the director's list):** a digest-only-shrink rule in the selector: a test whose input
   set only lost files, every remaining input unchanged, stays green.
+- **Rule (the superviser, 2026-12-09):** name a new package data file literally in its consuming module in the commit
+  that adds it, so it is owned from its first commit and never shifts the other modules' input sets.
+- **Second case, cause unknown (2026-12-09; the director's list as a selector task):** at cfa3a3bc every new query file
+  was already named literally in its consuming module (no unnamed file changed ownership; the six unnamed `.sql` files
+  in the package are all older), yet `suite.py affected` listed 98 of 193 test files (3,017 recorded CPU-s) while
+  `suite.py affected --since 5b2f62f8` (the last complete ledger) listed 2, and `--why tests/test_accept_slots.py` read
+  "the input set itself changed" with no input named; that file's ledger entry was recorded at 0e2a65e3. Re-run on a
+  small worker (ccx23 179693751), booked to RB-2's reserve. Not diagnosed mid-step.
