@@ -146,3 +146,39 @@ when a development report passes.
      rebuild ruling 36 was 9.35); G2 9.570 of 110. The departure (the tail finished on the VM by
      `prescreen --mode rejudge-finish`, 93ab7c46, after DuckDB's 400 MB cap failed the manifest on a 284 MB
      file) goes into the RESULT with a DIAGNOSTICS entry.
+
+2. **The preview's form (3.1 read, `notes/3.1.md`); recording is priced at recorded seconds; the widening's
+   price is noted** (2026-12-09).
+   - **Measured by the superviser:** a recorded gate play costs 2.17 / 2.01 times the unrecorded one at 12
+     producers and 1.74 times at 42, rows equal. EXP-0166's seconds were play-only, which is EXP-0180's overrun.
+     D8's preview as designed is 2,900 plays, estimate 31.0: it does not fit.
+   - **Checked by the director:** the overlap episodes are the first three (registry positions 0 to 2) of each
+     of the four `dev-ws_loaded-12-shocked` worlds, and those four worlds are the whole 12 shocked gate cell.
+     "Shocked worlds at their first three episodes" would make that cell the very 12 world-episodes `s6` was
+     selected on (EXP-0179's V-12 shocked rows).
+   - **Ruling, the preview plays:**
+     - members: the candidate, U4, the **seven** most frequent baseline-setting members at 12 and the **five**
+       at 42 (coverage of v3's baseline-setters 0.75 / 0.95 at 12 calm / shocked, 1.00 / 1.00 at 42; three at
+       12 cover 0.38 of the calm cell, three at 42 cover 0.75 of the calm cell where the candidate is weakest);
+     - one replicate (replicate 0) for stochastic members; calm worlds at every episode; shocked worlds at
+       three episodes: **positions 3 to 5 at 12** (free of the overlap), the first three at 42 (no overlap
+       world is left there);
+     - recorded: every 12-producer play, and at 42 **the candidate's plays only**. The members' plays at 42
+       are unrecorded on the measured cost (1.74 times on the largest block); a member's episode on a world
+       the candidate loses is replayed recorded if the diagnosis needs it. The record names this.
+     - Allowance for step 3: estimate at most 7.0, stop 1.5 times the estimate (D8's "at most 8" was set on
+       play-only seconds). A price above 7.0 comes back to the director.
+   - **How the preview is read.** Two biases oppose, so its ratio is not a clean bound: fewer members lower its
+     hindsight baseline, single replicates of stochastic members raise it. The preview therefore reports each
+     cell's ratio twice: against the best of all its members, and against the best of its deterministic members
+     only; with the coverage per cell. D8's pre-stated line is read on the first; a cell that passes on one
+     and fails on the other is named, and the director records which he follows and why. The headroom
+     pre-check of ruling 1 is reported from the preview's own rows, U4 included.
+   - **The screen is priced again before it is ordered:** D8's 47.19 / 70.78 is play-only. The superviser
+     prices step 4 at recorded seconds in two forms (every 12-producer play recorded; stochastic members
+     recorded on replicate 0 only), from the preview's measured seconds.
+   - **The widening of `ws_wide` 42 shocked** needs a code task (`rejudge-widen`), a ledger of about 1.3 and a
+     run of estimate 2.3 to 5.4 for one world of 23 (keep chance about 0.06 a candidate). Ruling 1 stands: it
+     is decided when step 4 is ordered, no code before. The director's lean is not to widen the development
+     set unless the preview shows the 42 shocked cell decides; the code is needed for the sealed cells anyway
+     if a development report passes.
