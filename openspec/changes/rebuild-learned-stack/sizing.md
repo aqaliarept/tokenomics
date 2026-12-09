@@ -209,7 +209,10 @@
   - **EXP-0178** (the level arms, ruling 80; `rb_prereg_level_arms42_v1` e0fdfd41; allowance 2.0, estimate 1.089, guard
     1.634): ccx13 179706770 at 11b60fac, run 1,192 s, rc 0, recompute MATCH; worker life **0.810** → the step. Its freeze
     ledger ran on the VM.
-  - **RB-2 billed: 8.349** (step 6.819 of 10.0, left 3.181; reserve 1.530 of 6.0, left 4.470; unallocated 24.0).
+  - **The step raised to 10.76 for EXP-0179** (rebuild ruling 81; the superviser's ruling-36 raise of 0.35, then the
+    director's yes to 3.94 of room: EXP-0179's measured freeze-time guard 3.936, the relabel pass priced at its measured
+    1.07 s per 12-producer file and 3.76 s per 42-producer file): 0.76 from the unallocated (24.0 -> 23.24).
+  - **RB-2 billed: 8.349** (step 6.819 of 10.76, left 3.941; reserve 1.530 of 6.0, left 4.470; unallocated 23.24).
 - **Standing rule (the director, 2026-12-09): the ledger worker a pre-registration's freeze triggers is booked to the
   reserve as infrastructure, by default, not to the stage of the run that follows it.** The superviser is told when the
   reserve falls under 1.5.
