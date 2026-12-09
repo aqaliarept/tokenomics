@@ -35,8 +35,9 @@ with the nine orderers and `mww_keyed`, and `k5_rf5x` with `mww_keyed`).
 - **Pruning** by v3's rule (`never-argmax-two-wave-v2`), on development evidence only.
 - **Two waves by size.** Wave 1: every 12-producer world with the whole draft. Wave 2: every 42-producer world
   with H36, the U11 members that set a hindsight baseline on at least one 12-producer world-episode in wave 1,
-  and four U members always (U4: `k5_rf5x_nocap` with `makeable_split`, `makeable_weighted_whole`,
-  `mww_keyed` and `random`; the capped twin of the last set 52 of 64 gate baselines at 42 in EXP-0154). H36 stays
+  and four U members always (U4, as the sizing note's section 10.2 has it: `k5_rf5x_nocap` with
+  `makeable_split`, `mww_keyed` and `random`, and `k5_rf5x` with `mww_keyed`; the capped twin of
+  `k5_rf5x_nocap` × `random` set 52 of 64 gate baselines at 42 in EXP-0154). H36 stays
   whole at 42: every one of its members has set a hindsight baseline.
 - **Not taken, with the reason:** R 2 for stochastic members (it raises a stochastic member's replicate noise
   1.58 times where that member sets the baseline, which falls on `no_losing_world`, the clause the candidate is
@@ -182,3 +183,9 @@ when a development report passes.
      is decided when step 4 is ordered, no code before. The director's lean is not to widen the development
      set unless the preview shows the 42 shocked cell decides; the code is needed for the sealed cells anyway
      if a development report passes.
+
+3. **U4 corrected to its source** (2026-12-09). D3 as first written named `k5_rf5x_nocap` ×
+   `makeable_weighted_whole` in U4; that member is in neither U11 nor H36 (roster v3 pruned `k5_rf5x` × MWW,
+   which never set a baseline). The director's slip: the sizing note's section 10.2 defines U4 as the rebuild's
+   three R members and `k5_rf5x_nocap` × `random`. U4 = `k5_rf5x_nocap` × `makeable_split`, × `mww_keyed`,
+   × `random`, and `k5_rf5x` × `mww_keyed`. U11, the draft's 47 members and the preview's price are unchanged.
