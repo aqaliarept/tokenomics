@@ -2859,3 +2859,27 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         report needs the gate revision and a new screen either way. The superviser sizes that screen under
         both answers (the planner in the roster costs solves on every 42-producer world-episode) from
         measured seconds.
+
+83. **The user's decision on the roster: hand-written stacks only; the planner is reported beside the gate, not
+    in its hindsight baseline** (2026-12-09, by the ask tool: "Только рукописные").
+    - **Put to him with EXP-0179's numbers:** the gate asks a candidate for 5% (calm) and 10% (shocked) more
+      units than the hindsight baseline and for no losing world; the standing rule sends the strongest known
+      policy into the next roster; the stage-B planner is centralised (one optimisation over every producer's
+      state a cycle), 9 to 12% over R at 12 and 6 to 27% at 42, and the candidate is at 0.94 to 0.985 of it.
+      Offered: hand-written stacks only; the planner in the roster; the planner in the roster with a parity
+      threshold.
+    - **Decided:** the roster holds decentralised hand-written stacks, the uncapped reference members
+      included. The planner does not set the hindsight baseline; every gate report lists it apart as a
+      reference level, as the clairvoyant bound is listed. The standing rule "the roster holds the strongest
+      policy" reads "the strongest decentralised hand-written stack".
+    - **What follows, the director's:**
+      - the gate revision is written on this (one revision: the world rules of new world sets with the fund
+        signal of ADR-0076, `headroom` and the uncapped reference members, the working-capacity guard with
+        its projection reported, the accept slots and producer turns in a candidate's report, the planner as
+        a reported reference); the glossary and CLAUDE.md lines on the roster follow in the commit that
+        carries it;
+      - the new screen is sized by the superviser for the hand-written roster only; the planner's rows are
+        played on the report's worlds as a reference, sized apart;
+      - `s6` stands where ruling 82 puts it against the gate's unit clauses: the calm margin at 42 and
+        `no_losing_world` are not met on V. Whether the next step is the development report as it stands or
+        more learning at 42 first is decided with the screen's size.
