@@ -18,9 +18,13 @@ planners), and `s5` buys lean; a swap that does not help does not show routing i
 
 **The pre-stated reading, per arm** (ruling 78 as the director called it): **`routing`** when the arm reaches 0.95 of R
 on at least 7 of the 9 with no death (the line, `rb_dagger_42.v42_reading`) **and** both `ws_wide` calm world-episodes
-(calm-001, calm-005) rise against `s5`'s own EXP-0176 rows; **`partly`** when both rise and the line is not met;
-**`not_routing`** otherwise. Validity (a miss = `invalid`, exit 2): one row per planned play; digests equal to EXP-0176's
-`s5` rows; `own` equal to EXP-0176's row; every row's episode in the dataset; the dataset verifies; the head's declines
+(calm-001, calm-005) rise against `s5`'s own EXP-0176 rows (**rise**: the arm's units strictly above `s5`'s on the same
+world-episode, one play each (replicate 0), no floor); **`partly`** when both rise and the line is not met;
+**`not_routing`** otherwise. A death is named beside the label (`deaths`; a death fails the line, so an arm with
+both rises and a death reads `partly`, the rule as stated). Validity (a miss = `invalid`, exit 2): one row per planned play; digests equal to EXP-0176's
+`s5` rows; `own` equal to EXP-0176's row (units, death, the full-order fields, the head's declines and composites);
+the stock tables' head counts per arm and world-episode equal to the rows' (and `s5`'s own on EXP-0176 to its rows);
+every row's episode in the dataset; the dataset verifies; the head's declines
 in the rows equal `accept_head_by_episode.sql`; EXP-0176's dataset verifies against its committed manifest; the
 shortest play replayed exact.
 
@@ -33,7 +37,8 @@ lower stock, or only from sending orders to whoever holds stock.
 `episodes.job_key` (`<arm>:s5:acc:exp|<world>|<episode>`) or episode id.
 
 **Size (DIAGNOSTICS 61):** each play at 1.5 x `s5`'s measured seconds on that world-episode (EXP-0176's V-42 rows) x
-the arm's measured orderer overhead (`OVERHEAD`, from the dry run) + the recording at 42; guard = 1.5 x estimate inside
+the arm's measured orderer overhead (`OVERHEAD`: one horizon-15 sample on calm-004, rounded up) + the recording at
+42; guard = 1.5 x estimate inside
 `ALLOWANCE` (1.5 of ruling 77's step).
 """
 
@@ -169,6 +174,32 @@ def _s5_rows() -> dict[str, dict[str, Any]]:
     return {_key(r): r for r in tr._read(REPO / S5_V42)}
 
 
+def _own_fields(r: Mapping[str, Any]) -> tuple:
+    """The fields `own` must reproduce: units, death, the full-order counts, the head's declines and composites."""
+    g = r.get("gate_row") or {}
+    return (float(r["units"]), bool(r["dead"]), str(g.get("orders_full")), str(g.get("orders_placed")),
+            int(r.get("head_declines", -1)), int(r.get("head_composites", -1)))
+
+
+def head_problems(tables: Mapping[str, Any], rows: Sequence[Mapping[str, Any]],
+                  s5: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    """Per arm and world-episode the stock tables' head counts summed over the tiers against the rows' (and `s5`'s own
+    on EXP-0176 against its rows)."""
+    out = []
+    want = {(r["arm"], _key(r)): r for r in rows} | {("s5_exp0176", k): r for k, r in s5.items()}
+    for arm, per in tables.items():
+        for k, tiers in per.items():
+            r = want.get((arm, k))
+            if r is None:
+                out.append(f"stock tables {arm} {k}: no row")
+                continue
+            got = (sum(t["head_declined"] for t in tiers.values()), sum(t["head_composites"] for t in tiers.values()))
+            if got != (int(r.get("head_declines", -1)), int(r.get("head_composites", -1))):
+                out.append(f"stock tables {arm} {k}: head {got} != row "
+                           f"{(r.get('head_declines'), r.get('head_composites'))}")
+    return out
+
+
 def arm_reading(rows: Mapping[str, Mapping[str, Any]], s5: Mapping[str, Mapping[str, Any]],
                 refs: Mapping[str, Any], n: int = 9) -> dict[str, Any]:
     """`routing` / `partly` / `not_routing` for one arm (module docstring)."""
@@ -179,7 +210,7 @@ def arm_reading(rows: Mapping[str, Mapping[str, Any]], s5: Mapping[str, Mapping[
     both = all(v is True for v in rise.values())
     holds = line["reading"] == "holds_at_42"
     label = "routing" if holds and both else "partly" if both else "not_routing"
-    return {"reading": label, "line": line, "calm_wide_rise": rise}
+    return {"reading": label, "line": line, "calm_wide_rise": rise, "deaths": sorted(line.get("deaths") or [])}
 
 
 def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]], dry: bool = False,
@@ -195,8 +226,7 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
         if not dry and (ref is None or (ref["demand_digest"], ref["shock_digest"]) !=
                         (r["demand_digest"], r["shock_digest"])):
             invalid.append(f"{r['job_id']}: digests differ from s5's EXP-0176 row (or none)")
-        if not dry and r["arm"] == "own" and (ref is None or (float(ref["units"]), bool(ref["dead"])) !=
-                                              (float(r["units"]), bool(r["dead"]))):
+        if not dry and r["arm"] == "own" and (ref is None or _own_fields(ref) != _own_fields(r)):
             invalid.append(f"{r['job_id']}: own differs from s5's EXP-0176 row")
     doc: dict[str, Any] = {"format": FORMAT, "status": "invalid" if invalid else "valid", "invalid": invalid}
     if invalid:
@@ -334,6 +364,8 @@ def run(out: Path, js: Sequence[dict], workers: int, source_commit: str, dry: bo
         problems.append(f"EXP-0176's dataset is missing: {exp0176_dataset}")
     doc = reading(rows, js, dry)
     doc["stock_and_head"] = stock_tables(con, rows, con176)
+    problems += head_problems(doc["stock_and_head"], rows, {k: v for k, v in s5.items()
+                                                             if k in {_key(r) for r in rows}})
     doc["stock_query"] = "eval/events/analyses/stock_and_head_by_tier.sql"
     if problems:
         doc |= {"status": "invalid", "invalid": list(doc.get("invalid") or []) + problems}

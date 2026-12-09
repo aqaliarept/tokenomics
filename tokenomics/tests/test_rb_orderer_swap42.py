@@ -78,3 +78,16 @@ def test_the_stock_query_on_a_recorded_play(tmp_path: Path) -> None:
     assert sum(int(r["producer_cycles"]) for r in got) == 20 * len(env.system.producing_agents)
     held = con.execute("SELECT sum(quantity) FROM producer_stock").fetchone()[0]
     assert sum(float(r["stock_mean"]) * int(r["producer_cycles"]) for r in got) == pytest.approx(float(held))
+
+
+def test_the_head_counts_and_the_own_fields() -> None:
+    rows = [{"arm": "base_orderer", "world": "w", "episode": 1, "head_declines": 3, "head_composites": 10}]
+    tables = {"base_orderer": {"w|1": {"final": {"head_declined": 1, "head_composites": 4, "stock_mean": 0.0},
+                                       "intermediate": {"head_declined": 2, "head_composites": 6, "stock_mean": 0.0}}}}
+    assert S.head_problems(tables, rows, {}) == []
+    tables["base_orderer"]["w|1"]["final"]["head_declined"] = 2
+    assert S.head_problems(tables, rows, {}) == ["stock tables base_orderer w|1: head (4, 10) != row (3, 10)"]
+    a = {"units": 5.0, "dead": False, "gate_row": {"orders_full": 3, "orders_placed": 4}, "head_declines": 1,
+         "head_composites": 2}
+    assert S._own_fields(a) == S._own_fields(dict(a, gate_row={"orders_full": "3", "orders_placed": "4"}))
+    assert S._own_fields(a) != S._own_fields(dict(a, head_declines=2))
