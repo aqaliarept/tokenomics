@@ -196,7 +196,10 @@
   - **EXP-0175 ran** (ccx13 179677327 at 18a09121, foreground, alive check passed): 290 s, rc 0, recompute MATCH,
     `accept_at_12`; worker life **0.292** → the step.
   - EXP-0176's freeze ledger worker (ccx23 179681601 at ac13abbe, 27 files, rc 0, check_rc 0): **0.291** → the reserve.
-  - **RB-2 billed: 0.882** (step 0.292 of 10.0; reserve 0.590 of 6.0, left 5.410; unallocated 24.0).
+  - **EXP-0176** (round C, items 4-6; `rb_prereg_dagger_42c_v1` 616d7b7d; estimate 6.40, guard 9.60 within 9.708):
+    ccx23 179683048 at 5b2f62f8, foreground, alive check passed; run 4,093 s, rc 0, recompute MATCH; worker life
+    **4.846** → the step. The re-freeze's ledger ran on the VM (no worker).
+  - **RB-2 billed: 5.728** (step 5.138 of 10.0, left 4.862; reserve 0.590 of 6.0, left 5.410; unallocated 24.0).
 - **Standing rule (the director, 2026-12-09): the ledger worker a pre-registration's freeze triggers is booked to the
   reserve as infrastructure, by default, not to the stage of the run that follows it.** The superviser is told when the
   reserve falls under 1.5.

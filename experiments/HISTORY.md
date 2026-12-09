@@ -2094,3 +2094,10 @@ after the pilot).
   the default's accepts, not the rule's own) agrees with the rule on 99.6% of the composites the default accepts. The
   accept head is taught at 12 and 42; round C follows.
 
+
+- **Round C (EXP-0176, ruling 77 items 4-6).** Driven by `s3` with the stock-net rule and taught the accept turn from
+  the rule's labels (a correction head, 0.999 agreement on held rows), `s5` is the first student to pass the gate at 42
+  (+2.6% over `s3`) and reaches R pooled on V at 42 (0.992, paired parity; 1.16 x `s3`; orders in full 0.79), one
+  world-episode short of the line (6 of 9 at 0.95, `not_yet_at_42`); the `ws_wide` calm worlds stay behind (0.84,
+  0.91). At 12 no regression in units, lower working capacity at the end on calm worlds. The labels did not rise
+  (5.43, the prediction > 5.50 not met).

@@ -1,0 +1,110 @@
+# EXP-0176: DAgger at 42 producers, round C (rebuild ruling 77, items 4-6): valid; the gate passed (`s5` 50,008 against `s3`'s 48,734); V at 42 `not_yet_at_42` (6 of 9 at 0.95 of R; pooled 0.992 of R); V at 12 `no_regression`
+
+**Plain English.** At 42 producers the students lost units because suppliers took orders they had no inputs for
+(EXP-0174), and the labels taught on those starved states asked for lean stock (ruling 77). Round C changed both: the
+round's rollouts were driven by `s3` with the stock-net accept rule (decline an order whose inputs the stock, net of
+what is already promised, cannot cover), and the students learned the accept turn themselves from that rule's labels.
+The new student `s5` is `s3`'s level and routing refitted on all rounds plus a small **accept head**: a correction on
+the default acceptance that may decline an order the default would take. The pre-stated gate asked whether `s5` beats
+`s3` on 4 held-out 42-producer worlds: **it does (50,008 against 48,734, +2.6%)**, so the reads ran. On the nine V
+world-episodes at 42 `s5` reaches 0.95 of R on **6** (the line asks 7): **`not_yet_at_42`**, but pooled it is **0.992 of
+R** (paired: parity, −20 units, SE 647), 1.16 × `s3`, no death, with 79% of orders delivered in full (`s3` 51%). At 12 it
+does not regress against `s2` (`no_regression`), though its working capacity at the end is lower on the calm worlds
+(a guard reported, not deciding). The prediction that round C's `ws_wide` intermediate labels average above 5.50 **did
+not hold** (5.43).
+
+## Results
+
+**The gate** (EXP-0172's 4 held-out 42-producer world-episodes, demand digests equal to `s3`'s rows):
+
+| world-episode | `s5` | `s3` |
+|---|---|---|
+| ws_loaded calm-001 | 19,780 | 21,460 |
+| ws_loaded calm-006 | 18,287 | 18,309 |
+| ws_loaded shocked-256 | 2,270 | 1,563 |
+| ws_wide calm-004 | 9,671 | 7,402 |
+| **sum** | **50,008** | **48,734** |
+
+**V at 42** (EXP-0170's nine; `holds_at_42` needs 0.95 of R on at least 7 and no death):
+
+| world-episode | / R | / `s3` | / labeller | / base | orders in full (`s3`) |
+|---|---|---|---|---|---|
+| ws_wide shocked-259 | **1.107** | 1.213 | 0.857 | 1.382 | 0.71 (0.38) |
+| ws_loaded calm-005 | **1.036** | 0.993 | 0.984 | 1.068 | 0.98 (0.98) |
+| ws_loaded calm-004 | **0.998** | 1.812 | 0.933 | 0.966 | 0.89 (0.20) |
+| panel shocked-00, 1778699018 | **0.995** | 1.172 | 0.905 | 1.057 | 0.81 (0.59) |
+| ws_wide shocked-271 | **0.988** | 1.244 | 0.802 | 0.957 | 0.67 (0.31) |
+| panel shocked-00, 533770213 | **0.957** | 1.103 | 0.879 | 0.985 | 0.81 (0.65) |
+| panel shocked-00, 652186053 | 0.945 | 1.075 | 0.871 | 0.967 | 0.79 (0.70) |
+| ws_wide calm-005 | 0.911 | 1.658 | 0.857 | 0.899 | 0.75 (0.35) |
+| ws_wide calm-001 | 0.843 | 1.207 | 0.781 | 0.882 | 0.68 (0.42) |
+
+- Pooled **0.992 of R**, **1.162 of `s3`**; no death. Paired per world (7 worlds): against R `parity` (−20, SE 647, no
+  guard worse; working capacity at the end +8,835, SE 1,960); against `s3` `better` (+3,109, SE 868); against the base
+  stack `parity`; against the labeller `short` (−2,641, SE 594; full-order share and worst fill worse).
+- Orders delivered in full: mean **0.79** against `s3`'s 0.51.
+- In the reads the head declined 158,946 of 483,986 default-accepted composites at 42 (32.8%) and 21,599 of 287,551 at
+  12 (7.5%) (`accept_head_by_episode.sql`, equal to the rows).
+
+**V at 12** (against `s2`'s recorded rows, 3 SE per cell): `no_regression`; calm `parity` (−12.3, SE 16.4), shocked
+`parity` (−234, SE 166). **Guard reported:** on calm, working capacity at the end is lower than `s2`'s (−378, SE 103;
+the same against `s3`: −361, SE 113); full-order share and worst fill are not worse. The reading counts units only.
+
+**Round C** (16 rollouts, no death): 421 labeller solves (5,969 s), 17,682 producer and 94,833 orderer records, 783,731
+accept rows (the rule declines 455,224, 58%); the 12-producer accept rollouts (83, no death): 431,704 rows, 35,357
+declines (8.2%).
+
+- **The prediction did not hold:** round C's `ws_wide` intermediate `level_mean` is **5.43** against 5.50 (round B);
+  `ws_wide` final 3.76, `ws_loaded` intermediate 7.96, final 5.98 (`label_levels_by_tier.sql`).
+- **The parallel stock input against the rule** (`accept_parallel_by_tier.sql`): differs on **0.31%** (final) and
+  **0.41%** (intermediate) of default-accepted composites; under the 0.05 line.
+- **The off-plan share** (`accept_offplan_by_tier.sql`, labelled cycles): **80%** of routed bids at the final tier, **86%**
+  intermediate, 86% raw, are beyond the units the labeller's routing would send that producer.
+
+**The fits:**
+- Level and routing (`s5`, warm from `s3`): 4 epochs, **played epoch 3** chosen on the held 42-producer records
+  (summed held-42 loss 4.627 → 4.476 → **4.372** → 4.500); 595 s wall; **peak RSS 12,343 MB** (estimate 12,324); the
+  42-producer orderer records capped at 138,000 of 218,668 (46.0% of the sample), producer records 45,612 (15.2%).
+- The accept head: 1,127,860 training rows, 57,473 held 42-producer rows; played epoch 8; 2.2 s. **Against the rule on the
+  held 42-producer rows: agreement 0.9993** (final 0.9997, intermediate 0.9990); decline rate head 0.311 against the
+  rule's 0.310. On the held 12-producer rows: agreement 0.9989, 0.137 against 0.136.
+
+## Run
+
+- Pre-registration `rb_prereg_dagger_42c_v1` **616d7b7d** (frozen at 04e2fe6a after the review and the superviser's
+  per-tier addition; the first freeze 86c13d9e was never run); run commit 5b2f62f8; ccx23 179683048 (AMD EPYC-Milan),
+  launched in the foreground, alive check passed.
+- Size (measured seconds): estimate 6.40, guard 9.60 within 9.708, stop 8,319 s, memory estimate 12,324 MB. Run 4,093 s
+  (rollouts 2,844 s, level fit 612 s, gate 131 s, reads 473 s), rc 0, recompute **MATCH**; worker life **4.846** → RB-2,
+  ruling 77's step. Ledger workers: the first freeze's 0.291 → RB-2's reserve; the re-freeze's on the VM.
+
+## Events
+
+Dataset **`EXP-0176-dagger42c`** at `/srv/research/event-data/EXP-0176-rb-dagger42c/run/read/events/dataset` (outside
+git) with the driver tables `label_decision`, `decision_intent`, `accept_rule`, `accept_parallel`, `accept_offplan` and
+`accept_head` (schema version 5); verify MATCH. Manifest `artifacts/run/events/manifest.json` (sha256 2d1071a0…). Queries:
+`label_levels_by_tier.sql`, `accept_parallel_by_tier.sql`, `accept_offplan_by_tier.sql`, `accept_head_by_episode.sql`
+(each checked against the rows). Round C's record files (level, orderer and accept rows) at
+`/srv/research/event-data/EXP-0176-rb-dagger42c/run/read/records`, outside git. The dataset's `arm` names the driver
+or the student, not the arm of a read: split by `episodes.job_key`.
+
+## Files
+
+- `artifacts/run/read/`: `reading.json`, the rows (`round_c_rows.jsonl`, `acc12_rows.jsonl`, `gate_rows.jsonl`,
+  `v42_rows.jsonl`, `v12_rows.jsonl`), `fits/` (`s5.json`, `s5_accept.json`), `models/` (`s5.pt`, `s5_accept.pt`, every
+  epoch of both), the size and exit markers, `phase.json`; `artifacts/run/`: stamps, host, logs.
+
+## Conclusions
+
+- **The gate passed for the first time at 42:** learning the accept turn with a refitted level beats `s3` by 2.6% on
+  the held-out training worlds.
+- **`not_yet_at_42` by one world-episode** (6 of 9 at 0.95; the panel's 652186053 at 0.945), but **parity with R pooled
+  (0.992) and paired**, 1.16 × `s3`, no death, orders in full 0.79. What remains is the `ws_wide` calm worlds (0.84,
+  0.91), as after EXP-0174.
+- **The head learns the rule almost exactly** (0.999 agreement on held rows at both sizes); the remaining gap is not the
+  acceptance.
+- **The labels did not rise** (5.43 against the predicted > 5.50): healthier driving states did not lift the
+  `ws_wide` intermediate level the labeller asks for.
+- **At 12 no regression in units, but lower working capacity at the end on calm worlds** (−378 per world, 3.7 SE):
+  reported for the director.
+- **Next:** the director's.
