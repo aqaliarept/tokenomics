@@ -178,6 +178,8 @@
   run's own stage, the superviser): its ledger worker (ccx23 179670755 at 0e2a65e3, 94 files re-run on the selector's
   ownership shift, DIAGNOSTICS 69; rc 0): **1.064** → stage 3 (billed **64.975**, room **3.495**); the check on a ccx13,
   cap 0.45 (estimate 0.286, guard 0.429).
+  **Check (a) ran** (ccx13 179673553 at a9049404): 136 s, rc 0, recompute MATCH, reading `elsewhere`; worker life
+  **0.227** → stage 3 (billed **65.202**, room **3.268**).
 - **Standing rule (the director, 2026-12-09): the ledger worker a pre-registration's freeze triggers is booked to the
   reserve as infrastructure, by default, not to the stage of the run that follows it.** The superviser is told when the
   reserve falls under 1.5.

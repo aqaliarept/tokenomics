@@ -46,6 +46,46 @@ s; the 42-producer records 10.0% of the producer and 45.6% of the orderer traini
 The dense early cycles cost 6-7 x the later ones on `ws_wide` (the trailing utilisation is still empty there); the
 longest rollout took 1,272 s.
 
+## Check (a) of the fit (ruling 76): `elsewhere`
+
+**Question.** Does `s4`'s level head reproduce the labels it was fitted on at 42, or does it under-predict them (a fit
+that the pooled 12-producer records diluted)? `train/rb_fit_check42.py` evaluated `s4` at its played epoch on the kept
+42-producer records (48 files: round B, round A by driver, and the two held world-episodes' files, `held42`), no play,
+no refit; pre-stated: `fit_at_42` when its mean predicted level on round B's records is under 0.8 of the mean label in
+the `ws_wide` intermediate cell or over all of round B. The per-epoch reading (selection against dilution) cannot be
+made from this fit: it kept only the played epoch's checkpoint.
+
+**Answer: `elsewhere`.** On round B the predicted level is 0.978 of the label in the `ws_wide` intermediate cell and
+1.005 over all of round B; the head beats each cell's constant predictor (deviance ratio 0.31-0.69 on round B).
+
+| cell (round B) | predicted level | label | deviance / constant's |
+|---|---|---|---|
+| ws_wide intermediate | 5.39 | 5.50 | 0.43 |
+| ws_wide final | 3.61 | 3.35 | 0.69 |
+| ws_loaded intermediate | 7.26 | 7.36 | 0.31 |
+| ws_loaded final | 4.87 | 4.97 | 0.54 |
+
+- Round A by driver: the same, within -9% to +24% (the reactive-driven `ws_loaded` intermediate 1.24, the `s2`-driven
+  `ws_wide` intermediate 0.91).
+- **Held-out 42-producer worlds:** the head over-predicts (1.09-1.36 of the label) and on `ws_wide` intermediate does
+  worse than the constant (deviance ratio 1.15): it does not generalise well to unseen 42-producer worlds.
+- Shares of the 42-producer level deviance: round B 0.53, round A reactive-driven 0.26, `s2`-driven 0.21.
+- One opposite pull: `ws_wide` intermediate at position 3-5, the reactive-driven labels below the prediction (-0.80)
+  and the `s2`-driven above (+0.60).
+- The label means per arm x family x tier reproduced from the recorded `label_decision` rows (EXP-0172's and this
+  dataset, verified against their manifests) equal the records' in all twelve cells.
+
+**Reading.** The student reproduces the labels on the states it was labelled on; it is not under-fitted at 42. The
+labels themselves ask for less there: round B's `ws_wide` intermediate labels average 5.5 against the labeller's own
+10.5 in its V-42 plays (the labeller labels the student's leaner states with a leaner level). What keeps `s4` under R
+is not the fit of the level head: it is the states the students reach (and their acceptance, EXP-0174), and how a
+level labelled on lean states carries to the student's own play.
+
+**Run.** ccx13 179673553 (AMD EPYC-Milan) at a9049404, launched in the foreground, alive check passed; size estimate
+0.286, guard 0.429, stop 451 s; run 136 s, rc 0, recompute MATCH; worker life **0.227** → stage 3 (billed **65.202**,
+room **3.268**). Its ledger worker 1.064 → stage 3 (DIAGNOSTICS 69). Files: `artifacts/fitcheck/` (`reading.json`,
+`raw.json`, size, exits, stamps, host).
+
 ## Run
 
 - Pre-registration `rb_prereg_dagger_42b_v1` **7b1c9b09** (frozen at aa1be656; the superviser's pricing: `s3`'s states
