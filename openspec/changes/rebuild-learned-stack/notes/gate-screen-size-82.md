@@ -99,25 +99,27 @@ Every development stop is above 40, so by the standing rule it goes to the direc
 planner on a `ws_wide` shocked world (2,948 s measured), well inside every wall above.
 
 **Where the cost sits** (development, roster (i)): at 42 the `ws_wide` worlds take 27.7 of 41.3 (30 of their 42
-world-episodes are the three shocked worlds × 10 episodes); the five stochastic members at R 5 take 18.7 of 41.3. The
+world-episodes are the three shocked worlds × 10 episodes); the five stochastic members at R 5 take 15.6 of 41.3. The
 planner (own plays) adds 39.5 at 42, of which `ws_wide` shocked 23.5 and the guard worlds 8.9.
 
 ## 5. Per member and size (compute vCPU-h; roster (ii), own-plays basis for the planner)
 
 | member | dev 12 | dev 42 | sealed 12 | sealed 42 |
 |---|---:|---:|---:|---:|
-| each deterministic planning member of H36 (`entity_planner`, `k4`, `k5_rf5`, `k5_rf5x` × an orderer; 30) | 0.09-0.11 | 0.67-0.93 (obs_price 0.34-0.45) | 0.14-0.17 | 1.34-1.85 (0.68-0.89) |
-| `stock_aware` × even splits (2) | 0.08 | 0.63-0.64 | 0.13 | 1.26-1.29 |
-| `obs_stock_aware` × even splits (2) | 0.04 | 0.19-0.22 | 0.06 | 0.38-0.44 |
-| `k5_rf5x` × `random` (R 5) | 0.51 | 3.77 | 0.78 | 7.54 |
-| `random` × MWW (R 5) | 0.46 | 3.62 | 0.71 | 7.24 |
-| each deterministic `k5_rf5x_nocap` × orderer (8) | 0.09-0.11 | 0.45-0.93 | 0.15-0.17 | 0.89-1.85 |
-| `k5_rf5x_nocap` × `random` (R 5) | 0.51 | 3.77 | 0.78 | 7.54 |
-| `k5_rf5x_nocap` × `mww_keyed` (R 5) | 0.50 | 3.75 | 0.77 | 7.50 |
-| `k5_rf5x` × `mww_keyed` (R 5) | 0.50 | 3.75 | 0.77 | 7.50 |
-| **stage-B planner** (own plays; round B/C basis) | 0.90 (0.90) | **47.39** (21.42) | 1.52 (1.52) | **94.79** (42.83) |
+| each deterministic planning member of H36 (`entity_planner`, `k4`, `k5_rf5`, `k5_rf5x` × an orderer; 30) | 0.07-0.09 | 0.56-0.77 (obs_price 0.28-0.37) | 0.11-0.14 | 1.12-1.54 (0.57-0.74) |
+| `stock_aware` × even splits (2) | 0.07 | 0.53-0.54 | 0.11 | 1.05-1.07 |
+| `obs_stock_aware` × even splits (2) | 0.03 | 0.16-0.18 | 0.05 | 0.32-0.37 |
+| `k5_rf5x` × `random` (R 5) | 0.42 | 3.14 | 0.65 | 6.29 |
+| `random` × MWW (R 5) | 0.38 | 3.02 | 0.59 | 6.04 |
+| each deterministic `k5_rf5x_nocap` × orderer (8) | 0.08-0.09 | 0.37-0.77 | 0.12-0.14 | 0.74-1.54 |
+| `k5_rf5x_nocap` × `random` (R 5) | 0.42 | 3.14 | 0.65 | 6.29 |
+| `k5_rf5x_nocap` × `mww_keyed` (R 5) | 0.42 | 3.12 | 0.65 | 6.25 |
+| `k5_rf5x` × `mww_keyed` (R 5) | 0.42 | 3.12 | 0.65 | 6.25 |
+| **stage-B planner** (own plays; round B/C basis) | 0.75 (0.75) | **39.49** (17.85) | 1.27 (1.27) | **78.99** (35.69) |
 
-The full per-member list is the script's output (`size82.py`, the "per member" block).
+The full per-member list is the script's output (`size82.py`, the "per member" block). **Corrected after 1248dccd:**
+this table and the stochastic members' share (18.7) had been copied from a run still carrying R12's × 1.2, which section 2
+drops; the totals in sections 4 and 6 were already without it.
 
 ## 6. Trims (development compute, 12 / 42)
 
@@ -162,3 +164,75 @@ gate-design question for the director, not a trim.
   keeps EXP-0154's W2 (39), which the new rules would change.
 - Event data: about 0.4 MB an episode at 12 (EXP-0166), so a development screen recording every 12-producer play of
   roster (i) holds about 3.4 GB; at 42 about 2 MB an episode if recorded.
+
+## 9. Addendum (rebuild ruling 83): the plan under the user's roster
+
+The user decided (ruling 83): the roster holds **decentralised hand-written stacks only**, the uncapped references
+included, which is roster (i). The stage-B planner is not a roster member and never sets the hindsight baseline. Every
+gate report lists it apart as a reference level, as the clairvoyant bound is. Roster (ii) and its figures in sections 4-6
+are withdrawn.
+
+### 9.1 The screen, roster (i): H36 + U11, 67 plays per world-episode
+
+| split | size | world-episodes | compute | estimate | **stop** | billed | wall on ccx53 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| development | 12 | 128 | 5.35 | 5.88 | 8.82 | 8.02 | 11 min |
+| development | 42 | 128 | 41.31 | 41.84 | 62.76 | 43.97 | 78 min |
+| **development** | **both (one run)** | 256 | 46.66 | **47.19** | **70.78** | 49.32 | 88 min |
+| **sealed** | **12** (R12's scope) | 216 | 8.27 | **8.80** | **13.20** | 10.93 | 17 min |
+| sealed | 42 | 256 | 82.61 | 83.15 | 124.72 | 85.28 | 156 min |
+
+The per-member costs are section 5's rows without the planner; the trims are section 6's roster (i) column.
+
+### 9.2 The stage-B planner as a reference, apart
+
+- **What it plays:** one play per world-episode (it is deterministic) on **the report's development worlds only**, at
+  12 and at 42. That is the report's played set (`played_worlds` = gate + guard), not the screen's candidates. Until
+  the new screen freezes the revised set, the stand-in is v3's frozen development gate + guard worlds: 128
+  world-episodes at 12 and 128 at 42. The planner is priced on `ws_loaded`'s seconds on the `sparse_wide` guard
+  worlds, where it is unmeasured.
+- **Its rows** carry the gate row format and the events (the events-first rule). They are compared with the
+  candidate's and the hindsight baseline's per world-episode as a reported level only, never entering the verdict.
+
+| basis | size | compute | worker | estimate | **stop** | billed | wall | longest play |
+|---|---|---:|---|---:|---:|---:|---:|---:|
+| own plays (EXP-0166) | 12 | 0.75 | ccx33 (8) | 0.88 | 1.33 | 1.42 | 7 min | 25 s |
+| own plays | 42 | 39.49 | ccx53 (32) | 40.03 | **60.04** | 42.16 | 75 min | 2,948 s |
+| own plays | 42 | 39.49 | ccx33 (8) | 39.63 | 59.44 | 40.16 | 5.0 h | 2,948 s |
+| **own plays** | **12 + 42 (one run)** | 40.24 | ccx53 (32) | **40.78** | **61.17** | 42.91 | 76 min | 2,948 s |
+| round B/C | 12 | 0.75 | ccx33 (8) | 0.88 | 1.33 | 1.42 | 7 min | 25 s |
+| round B/C | 42 | 17.85 | ccx53 (32) | 18.38 | 27.57 | 20.51 | 34 min | 1,142 s |
+| **round B/C** | **12 + 42 (one run)** | 18.60 | ccx53 (32) | **19.13** | **28.69** | 21.26 | 36 min | 1,142 s |
+
+- At 42, `ws_wide` shocked takes 23.5 of the 39.5 own-plays compute (30 world-episodes at about 47 min each), and the
+  `sparse_wide` guard worlds take 8.9 (unmeasured; one timing play per guard size settles it before a stop is set).
+- **The basis for the stop:** the planner's own plays, the same thing measured (stop 61.2 for both sizes on a ccx53).
+  The round B/C basis prices solves on students' states and runs 1.2-3.9 x lower; a stop set on it (28.7) would be
+  likely to stop the run.
+
+### 9.3 Where it runs: on its own worker after the report
+
+Recommendation: **its own worker, after the report** (or beside it once the revised set is frozen; it needs no
+report row).
+- Its rows never enter the verdict. A failure, a stop or a slow solve must not invalidate or hold up the report.
+- Its seconds are the least certain part of the plan (the two bases differ by up to 3.9 x, plus the unmeasured guard
+  worlds). On its own they get their own stop; inside the report they would roughly double the report's 42-producer
+  compute and stretch its stop.
+- It needs the new-rules env and the planner's own player (EXP-0166's job path), not the gate harness's subjects. The
+  report's driver would otherwise grow a non-roster subject kind.
+- At 12 alone (0.75 compute, stop 1.33) it would fit inside the report cheaply; one rule for both sizes keeps it
+  simple, so it stays apart there too.
+
+### 9.4 Reuse of EXP-0153 / EXP-0154 / EXP-0157 under the roster (i) plan
+
+Section 7 stands; in brief:
+- **Worlds and seeds:** carried as candidates into a revised registry with the four rule fields (new hash). The seeds
+  stay reserved for training; no sealed seed is in any rebuild row; five development gate worlds are in the rebuild's
+  V and are named in the report.
+- **EXP-0153's selection:** the ordered list only. Its keep decisions were under `spend_cutoff`; either re-play the
+  three selection members under the new rules (about 1,000 plays, about 5 vCPU-h) or let the screen's headroom check
+  refuse.
+- **EXP-0154's rows:** not reusable (another rule; the resume and `--mode rederive` refuse). They serve as the pricing
+  basis and the pruning prior: roster (i) starts from H36, not the 121-member draft.
+- **EXP-0157:** the decisions carry over (paired guards, margins 0.95, Z 0.95, G 0.98); X / Y and the stand-in table
+  are derived again by the new screen.

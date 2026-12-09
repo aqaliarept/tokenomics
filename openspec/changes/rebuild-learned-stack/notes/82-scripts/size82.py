@@ -147,3 +147,39 @@ if __name__ == "__main__":
     srcs = collections.Counter(old_s(m.replace("_nocap", "").replace("mww_keyed", "makeable_weighted_whole"), f, z)[1]
                                for m, _ in H36 + U for f, z in CELLS)
     print("pricing sources", srcs)
+
+
+# --- ruling 83 addendum: the stage-B planner as a reference, apart (not in the roster), on the report's development
+# worlds only (stand-in: v3's frozen development gate + guard worlds, one play per world-episode) ---
+LONGEST_OWN = {("ws_loaded", "calm"): 433.1, ("ws_loaded", "shocked"): 694.8, ("ws_wide", "calm"): 1576.0,
+               ("ws_wide", "shocked"): 2948.4}  # EXP-0166's longest own play per class at 42
+LONGEST_12 = 25.0  # the longest planner play at 12 (EXP-0166 / EXP-0169)
+
+
+def planner_reference(basis: str, sizes: tuple[int, ...], w: int) -> dict:
+    cpu = longest = 0.0
+    n = 0
+    for e in reg:
+        if e["split"] != "development" or e["status"] not in ("gate", "guard") or e["size"] not in sizes:
+            continue
+        s = planner_s(e["family"], e["size"], e["regime"], basis)
+        k = len(e["episode_seeds"])
+        cpu, n = cpu + s * k, n + k
+        if e["size"] == 12:
+            longest = max(longest, LONGEST_12)
+        else:
+            f = "ws_loaded" if e["family"] == "sparse_wide" else e["family"]
+            longest = max(longest, LONGEST_OWN[(f, e["regime"])] if basis == "own" else s)
+    wall = max(cpu / w, longest) + 60.0
+    est = w * wall / 3600.0
+    return {"world_episodes": n, "compute": cpu / 3600, "wall_min": wall / 60, "estimate": est, "stop": 1.5 * est,
+            "billed": est + w * 240.0 / 3600}
+
+
+if __name__ == "__main__":
+    print("\nplanner reference (development gate + guard, v3 stand-in)")
+    for basis in ("own", "bc"):
+        for sizes in ((12,), (42,), (12, 42)):
+            for w in (32, 8):
+                r = planner_reference(basis, sizes, w)
+                print(basis, sizes, f"W{w}", {k: round(v, 2) for k, v in r.items()})
