@@ -20,6 +20,13 @@ pytest.importorskip("torch")
 
 PKG = Path(__file__).resolve().parents[1] / "tokenomics"
 NEEDS_ARGUMENTS = {"tokenomics.train.m6_final_read", "tokenomics.train.order_es"}  # checked statically below
+# `order_es`'s M4 pre-registrations (its check validates a supplied document; the files are pinned here by sha256)
+ORDER_ES_PREREGS = {
+    "PREREG_PATH": "b9d449c15db6860950aab8dbc49bc0e3d67635d4d50e6f1c817d1e04fedcbabf",  # es_prereg_m4_v1.json
+    "PREREG_V2_PATH": "511e939a41213dd401d390637bc7e5be1c3725f32fb1de3a9e70d7b1385ceeae",  # es_prereg_m4_v2.json
+    "PREREG_V3_PATH": "edd6efc2c325edac003e352c1a2e0a66e8ce72c67afacf86c8e1076ac3ffa850",  # es_prereg_m4_v3.json
+    "PREREG_V4_PATH": "3f067e9afd7a8fac19907436786bef89fa7e9d1b445bd5f15b9f4a3d3784d927",  # es_prereg_m4_v4.json
+}
 
 
 def _modules() -> list[str]:
@@ -67,10 +74,8 @@ def test_checks_taking_arguments_hold_their_pinned_files() -> None:
     from tokenomics.train import order_es as oe
 
     assert hashlib.sha256(fr.PREREG_V20_PATH.read_bytes()).hexdigest() == fr.PREREG_V20_SHA256
-    paths = [v for k, v in vars(oe).items() if k.startswith("PREREG") and k.endswith("PATH")]
-    assert len(paths) >= 4
-    for p in paths:
-        assert isinstance(json.loads(Path(p).read_text()), dict), p
+    paths = {k: v for k, v in vars(oe).items() if k.startswith("PREREG") and k.endswith("PATH")}
+    assert {k: hashlib.sha256(Path(v).read_bytes()).hexdigest() for k, v in paths.items()} == ORDER_ES_PREREGS
 
 
 def test_the_gate_functions_the_ceiling_read_pins_are_checked_here() -> None:

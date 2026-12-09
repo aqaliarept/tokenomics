@@ -21,6 +21,11 @@ from tokenomics.eval.roster import Roster, RosterMember
 from tokenomics.eval.routing_audit import config_digest
 
 PACKAGED = {1: R.REGISTRY_V1, 2: R.REGISTRY_V2, 3: R.REGISTRY_V3}
+REPO = Path(__file__).resolve().parents[2]
+# EXP-0153's locked selection and its lock (the reference of the re-judging; one literal per path for the selector)
+EXP0153_SELECTION = REPO / "experiments/EXP-0153-gate-v3-prescreen-r10/artifacts/prescreen/selection.json"
+EXP0153_LOCK = REPO / "experiments/EXP-0153-gate-v3-prescreen-r10/artifacts/prescreen/selection_lock.json"
+EXP0153_FIRST = REPO / "experiments/EXP-0153-gate-v3-prescreen-r10/artifacts/prescreen/selection_a4e5c69469ba.json"
 V3_HASH = "9ffec6053fb29422e39be027bec217058fd24751f33f3bdb236d1782720f3d38"
 ONE = Roster(name="t-roster", replicates=1, members=(
     RosterMember("entity_planner_buyahead_k5_rf5_ex", "makeable_split", "joint_stack", False),))
@@ -117,13 +122,18 @@ def test_a_v4_job_plays_and_reports_its_rules_in_force(v4: R.Registry, size: int
                                                   "accept_slots": slots}
 
 
-def test_a_rule_value_not_in_force_is_a_contract_failure(v4: R.Registry, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("rule", ["fund_use", "replenish_bound", "accept_slots"])
+def test_a_rule_value_not_in_force_is_a_contract_failure(v4: R.Registry, monkeypatch: pytest.MonkeyPatch,
+                                                         rule: str) -> None:
+    """A builder that drops one value plays a world without it; the read-back names it. At 42 producers: at 12 a
+    dropped slots value cannot be told from the record, since the default slots (64 / 48 / 48) are the set's value
+    there and are stored unset."""
     g._worker_init(2, None, None)
-    (job,) = g.build_jobs([_first(v4, 12)], ONE, None)
+    (job,) = g.build_jobs([_first(v4, 42)], ONE, None)
     real = g.job_rules
-    monkeypatch.setattr(g, "job_rules", lambda j: real(j) | {"fund_use": None})  # a builder that drops the factor
+    monkeypatch.setattr(g, "job_rules", lambda j: real(j) | {rule: None})
     row = g.run_job(job)
-    assert (row.get("check"), row.get("error_type")) == ("fund_use", "ContractViolation"), row
+    assert (row.get("check"), row.get("error_type")) == (rule, "ContractViolation"), row
 
 
 def test_rule_problems_reads_the_slots_by_size(tmp_path: Path, v4: R.Registry) -> None:
@@ -173,6 +183,16 @@ def _stub(fill: Fill) -> Callable[[dict], dict[str, str]]:
     return run
 
 
+def test_the_carried_worlds_are_exp0153s_and_a_difference_is_named(v3: R.Registry) -> None:
+    ref, sha = p.load_selection(EXP0153_SELECTION)
+    cands = p.v4_candidates(v3)
+    assert p.reference_problems(cands, ref, sha) == []
+    e, c, d = cands[0]
+    bad = [(e, c, replace(d, seed=d.seed + 1))] + list(cands[1:])
+    (problem,) = p.reference_problems(bad, ref, sha)
+    assert e.id in problem
+
+
 def test_a_staged_rejudging_locks_and_drafts(tmp_path: Path, v3: R.Registry) -> None:
     cands = p.v4_candidates(v3, splits=["development"], sizes=[12], regimes=["calm"])
     first, second = cands[0][1].id, cands[1][1].id
@@ -194,6 +214,9 @@ def test_a_staged_rejudging_locks_and_drafts(tmp_path: Path, v3: R.Registry) -> 
     assert by[second]["decision"] == "kept" and by[second]["staged_stop"] is False
     assert cell["carried"] == len(cands) and cell["kept"] == len(cands) - 1
     assert [x["world"] for x in cell["gates"]] == [e.id for e, _, _ in cands[1:cell["target_gates"] + 1]]
+    first_reserve = next(e.id for e, _, _ in cands if e.status == "reserve")  # the dropped gate's place
+    assert cell["promoted"] == [first_reserve] and doc["promoted"] == [first_reserve]
+    assert "kept once" in cell["keep_share_denominator"]
     with pytest.raises(ValueError, match="dry run"):
         p.write_draft_v4(out / p.SELECTION_FILE, tmp_path / "w.json")
     p.write_draft_v4(out / p.SELECTION_FILE, tmp_path / "w.json", allow_dry_run=True)
@@ -205,11 +228,13 @@ def test_a_staged_rejudging_locks_and_drafts(tmp_path: Path, v3: R.Registry) -> 
                      regimes=["calm"], run_job_fn=_stub(fill), log=lambda s: None) == 0  # resumes, same lock
 
 
-def test_a_real_rejudging_refuses_filters_and_a_missing_commit(tmp_path: Path) -> None:
+def test_a_real_rejudging_refuses_filters_a_missing_commit_and_no_reference(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="filters"):
         p.rejudge(tmp_path / "a", workers=1, sizes=[12])
     with pytest.raises(ValueError, match="source-commit"):
         p.rejudge(tmp_path / "b", workers=1)
+    with pytest.raises(ValueError, match="--reference"):
+        p.rejudge(tmp_path / "c", workers=1, source_commit="a" * 40)
 
 
 def test_draft_v4_refuses_a_v3_selection(tmp_path: Path) -> None:

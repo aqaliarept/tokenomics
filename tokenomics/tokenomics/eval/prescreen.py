@@ -895,6 +895,26 @@ def v4_candidates(v3: Registry, *, splits: Sequence[str] = SPLITS, sizes: Sequen
     return out
 
 
+def reference_problems(cands: Sequence[tuple[WorldEntry, WorldEntry, Draw]], ref: Mapping, ref_sha: str) -> list[str]:
+    """Each carried world against EXP-0153's locked selection (the review of 1.4): its v3 entry names that selection,
+    and the selection's cell lists it (gates or reserves) with the same draw index, seed, choice and candidate."""
+    cells = {(c["split"], c["family"], c["size"], c["regime"]): c for c in ref.get("cells", [])}
+    out = []
+    for e, _, d in cands:
+        if (e.region or {}).get("selection") != ref_sha:
+            out.append(f"{e.id}: its region names selection {(e.region or {}).get('selection')!r}, the reference "
+                       f"is {ref_sha[:12]}")
+            continue
+        cell = cells.get((e.split, e.family, e.size, e.regime))
+        listed = [x for x in (cell or {}).get("gates", []) + (cell or {}).get("reserves", [])
+                  if x.get("candidate") == d.candidate]
+        if len(listed) != 1 or (listed[0]["index"], listed[0]["seed"], listed[0]["choice"]) != (d.index, d.seed,
+                                                                                                d.choice):
+            out.append(f"{e.id}: candidate {d.candidate} (index {d.index}, seed {d.seed}, {d.choice}) is not the "
+                       f"reference cell's record {listed}")
+    return out
+
+
 def _play_fixed(out: Path, spec: dict, cands: Sequence[tuple[WorldEntry, WorldEntry, Draw]], horizon: int,
                 workers: int, run_job_fn: Callable[[dict], dict[str, str]],
                 log: Callable[[str], None], events: Mapping[str, Any] | None = None) -> dict[str, dict] | None:
@@ -960,6 +980,7 @@ def rejudge_doc(v3: Registry, cands: Sequence[tuple[WorldEntry, WorldEntry, Draw
         gates, reserves = kept[:target], kept[target:target + R9_RESERVES]
         cell = {"split": split, "family": family, "size": size, "regime": regime, "target_gates": target,
                 "carried": len(item), "kept": len(kept), "keep_share": len(kept) / len(item) if item else None,
+                "keep_share_denominator": "worlds kept once (v3's gates and reserves of the cell)",
                 "decided": {r: sum(i["decision"] == r for i in item) for r in (KEEP, LINE, FLOOR_DROP, DEATH)},
                 "worlds": item, "gates": gates, "reserves": reserves, "short_gates": target - len(gates),
                 "short_reserves": R9_RESERVES - len(reserves), "trimmed": 0, "short": False}
@@ -968,10 +989,14 @@ def rejudge_doc(v3: Registry, cands: Sequence[tuple[WorldEntry, WorldEntry, Draw
             cell["exp0153"] = {"candidates_used": r.get("candidates_used"),
                                "kept": len(r["gates"]) + len(r["reserves"]),
                                "keep_rate": ((len(r["gates"]) + len(r["reserves"])) / r["candidates_used"]
-                                             if r.get("candidates_used") else None)}
+                                             if r.get("candidates_used") else None),
+                               "keep_rate_denominator": "candidates read from the drawn stream (EXP-0153, staged)"}
         cells.append(cell)
     short = trim_to_ratio(cells)
-    return {"format": V4_FORMAT, "pins": dict(pins), "source_registry": v3.version, "cells": cells, "short": short}
+    for c in cells:  # the review of 1.4: a former reserve that became a gate because a v3 gate dropped, by id
+        c["promoted"] = [x["world"] for x in c["gates"] if x["v3_status"] == RESERVE]
+    return {"format": V4_FORMAT, "pins": dict(pins), "source_registry": v3.version, "cells": cells, "short": short,
+            "promoted": [w for c in cells for w in c["promoted"]]}
 
 
 def rejudge(out: Path, *, workers: int, horizon: int = 100, source_commit: str | None = None, dry_run: bool = False,
@@ -991,12 +1016,18 @@ def rejudge(out: Path, *, workers: int, horizon: int = 100, source_commit: str |
                          "need --dry-run")
     if not dry_run and (not source_commit or len(source_commit) != 40):
         raise ValueError("a real re-judging needs a 40-hex --source-commit")
+    if not dry_run and reference is None:
+        raise ValueError("a real re-judging needs --reference (EXP-0153's locked selection)")
     v3 = load_registry(registry)
     ref_doc, ref_sha = load_selection(reference) if reference is not None else (None, None)
     run_job_fn = run_job_fn or g.run_job
     rosters = selection_rosters(V4_RULE)
     source = source_fingerprint(source_commit or None)
     cands = v4_candidates(v3, splits=splits, sizes=sizes, families=families, regimes=regimes, max_worlds=max_worlds)
+    if ref_doc is not None:
+        bad = reference_problems(cands, ref_doc, ref_sha)  # type: ignore[arg-type]
+        if bad:
+            raise ValueError(f"{len(bad)} carried world(s) differ from the reference selection: {bad[:3]}")
     pins = selection_pins(horizon=horizon, dry_run=dry_run, splits=splits, sizes=sizes, families=families,
                           regimes=regimes, scale=1, rule=V4_RULE) | {
         "format": V4_FORMAT, "mode": "rejudge", "max_worlds": max_worlds, "rules": v4_rule_pins(),
@@ -1064,8 +1095,9 @@ def rejudge(out: Path, *, workers: int, horizon: int = 100, source_commit: str |
     spec["result"] = {"selection_sha256": digest, "short": short,
                       "cells": [{k: c[k] for k in ("split", "family", "size", "regime", "target_gates", "carried",
                                                    "kept", "keep_share", "decided", "short_gates", "short_reserves",
-                                                   "trimmed")} | ({"exp0153": c["exp0153"]} if "exp0153" in c else {})
-                                for c in doc["cells"]],
+                                                   "trimmed", "promoted")}
+                                | ({"exp0153": c["exp0153"]} if "exp0153" in c else {}) for c in doc["cells"]],
+                      "promoted": doc["promoted"],
                       "note": "dry run: not a selection to draft from" if dry_run else ""}
     g._write_spec(out, spec)
     log(f"[prescreen] re-judging {digest} locked; short cells: {short or 'none'}")
