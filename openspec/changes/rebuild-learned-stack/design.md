@@ -2578,3 +2578,49 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       intermediate cell or overall; else **`elsewhere`** (the states `s4` visits, or the decode), back to the
       director. `selection` against `dilution` is read from the next fit, which selects on held 42-producer
       records and so shows the 42-only curve by epoch at no further cost; that fit saves every epoch.
+
+77. **EXP-0174 and the fit check read: acceptance is worth a tenth at 42 and the fit is faithful; the lean
+    level comes from the lean states the labels are asked on; the students learn their acceptance next, and
+    the round is labelled on states that acceptance has made healthy** (2026-12-09).
+    - **Read by the director from the rows** (`/srv/research/event-data/EXP-0174-rb-accept42/run/`: exit 0,
+      `valid`, no death, the unchanged arm equal to EXP-0172's row; 0.640 vCPU-h from stage 5):
+      - **`s3` with the stock-aware accept rule on V at 42:** pooled **0.935 of R** against 0.853 (1.096 × its
+        own units; 0.836 of the labeller); by world-episode 1.093 / 1.013 / 0.938 to 0.951 (panel) / 0.873 /
+        0.812 / 0.765 / 0.716; **three of nine at 0.95, so `not_acceptance` by the pre-stated line.** Accepted
+        bids that expire: none (about 3,900 on calm-004 alone without the rule); orders in full 0.51 → 0.71.
+        The rule declines 36 to 68% of what the default accepts at the intermediate tier;
+      - **the fit check** (`reading.json`, `elsewhere`; 0.227 vCPU-h): on round B's 42-producer records `s4`'s
+        predicted level is 0.978 of the label in the `ws_wide` intermediate cell and 1.005 overall; on held
+        42-producer worlds it over-predicts (1.09 to 1.36). The level head learns its labels.
+    - **Cause of the lean level, from three drivers of rising health:** on `ws_wide` at the intermediate tier
+      the labeller's mean label is 3.46 on `s2`'s collapsed states, 5.06 on the reactive driver's and 5.50 on
+      `s3`'s. The label is the plan's consumption over three cycles **from the state it is asked on**; a
+      state that has lost its stock to accepted orders it could not make gets a lean answer, a student fitted
+      on lean answers stays lean, and more rounds of the same kind settle there. The fit, its weighting and
+      the labels' spacing are each ruled out. What keeps the states lean is the acceptance.
+    - **Rulings:**
+      - **the students learn the accept turn now** (ruling 46's form: a correction on the default decision,
+        equal to it before any fit; two own-state inputs: the capacity left after higher-priced bids, and the
+        supplier's stock net of the inputs already promised against the bid's input need). **Its teacher is
+        the stock-aware rule of EXP-0174** (decline a composite bid whose input need exceeds stock net of
+        promised inputs): the labeller's own acceptance is blind on off-plan bids (ruling 75), the rule is a
+        function of the supplier's own state, and its labels need no solve, so every bid of every cycle of a
+        rollout is labelled. A rule as a teacher is the standing arrangement; no rule enters a student;
+      - **first, play only: the rule at 12.** `s2` with the rule on V at 12 (28 world-episodes) against
+        `s2`'s recorded rows: not behind by the 3 SE floor in either cell and no death, else the accept head is
+        taught at 42 only and the question comes back to the director;
+      - **round C at 42:** the 16 training world-episodes, **driven by `s3` with the rule as the driver's
+        acceptance** (a driver of states, as the reactive bit was), β 0; the labeller labels the level, the
+        toggles and the routing on every cycle up to 16 and every eighth after; accept labels on every cycle;
+        the off-plan share recorded per tier. Accept labels at 12 come from rollouts of `s2` with the rule on
+        the 12-producer training worlds (no solve). The next student is fitted warm from `s3` on all rounds,
+        the epoch chosen on held 42-producer records, every epoch saved, the fit sized for memory first;
+      - **gate and reading as before:** units over the four held-out 42-producer world-episodes above `s3`'s
+        48,734; V at 42 with the line (0.95 of R on at least seven of nine, no candidate death) and the
+        guards; V at 12 against `s2` for no regression. **Prediction to be read against the result:** round
+        C's `ws_wide` intermediate labels average above 5.50;
+      - **budget: a follow-on tranche RB-2 of 40 vCPU-h is opened by the director** (the first tranche ends
+        with 3.27 in stage 3, about 8.4 in stage 5 and 1.75 in the reserve, which RB-2 takes over). Its
+        purpose is a stack that holds at 42 without losing 12, and the gate report after it. Allowance for
+        this step (the rule at 12, round C, the fit, the gate and both reads) 10.0, sized from measured
+        seconds before the build is frozen.
