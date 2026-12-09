@@ -2683,3 +2683,14 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         and on the full-order share. Otherwise it comes back to the director with the tables;
       - **the gate revision and the roster question for the user wait** until the full-order share at 42 is
         within the gate's margin: a development report would fail that clause today.
+    - **The branch corrected (2026-12-09, the superviser's objection, accepted).** "Most of the lost quantity
+      with a like supplier holding slack" fires for any stack: with about twelve like suppliers of a product
+      one almost always has slack (91% of `s5`'s unfilled units in an exploratory run made before the threshold
+      was committed, and recorded as such). It measures the background. So the read reports the same shares
+      for the labeller and the base stack, in units beside each stack's gap to R, and **the orderer swap is
+      built now as the discriminating test:** `s5` on V at 42 with its orderer replaced by the base stack's and
+      by `makeable_split` (allowance 1.5). Pre-stated, each arm on its own: **`routing`** when it is at 0.95
+      of R or more on at least seven of the nine and both `ws_wide` calm world-episodes rise against `s5`'s
+      own rows; **`partly`** when both rise and the line is not met; **`not_routing`** otherwise. Reported:
+      the full-order ratio to R per world-episode, declines per tier and the stock held per supplier (both
+      routers were built for stacks that buy heavily; `s5` buys lean).
