@@ -64,6 +64,21 @@ played epoch 3 chosen on the held 42-producer records; 598 s; peak RSS 12.3 GB; 
 SE 49.6; no guard worse); **against R `better`** (+678 units a world, SE 127, 20 worlds; working capacity at the end
 +2,354, full-order share +0.072, worst fill +0.098; no guard worse).
 
+## Against gate v3's clauses, as far as these rows go (rebuild ruling 82)
+
+`s6` (with `acc:exp`) is the rebuild's candidate in place of `s5` (ruling 82): a **candidate for a development report**;
+"would pass" is not claimed. R here is the best of four reference members; the gate's roster is larger.
+
+- **Units, calm:** the margin 1.05 is met at 12 (1.071) and **not at 42**: the four calm world-episodes average 1.018,
+  and one (`ws_wide` calm-001) sits at 0.980, which would also fail `no_losing_world`.
+- **Units, shocked:** the margin 1.10 is 1.092 at 12 (about 1.07 to 1.12 at 42).
+- **Full orders:** the mean ratio to R at 42 is 1.044, inside the 0.95 `full_orders` margin.
+- **The director's figures from the rows:** at 42 pooled 0.942 of the labeller; held stock 0.26 of R's; working capacity
+  at the end 1.88 x R's (the least 1.47 x). At 12, calm +530 units a world (SE 113, 16 of 16, ratio 1.071) and shocked
+  +1,270 (SE 335, 4 of 4, 1.092); 0.985 and 0.977 of the labeller; orders in full 0.955 / 0.930 against R's 0.891 /
+  0.826; the worst-served consumer's fill 0.942 / 0.898 against 0.853 / 0.763; working capacity 1.70 to 1.77 x R's;
+  held stock half of R's.
+
 ## Run
 
 - Pre-registration `rb_prereg_dagger_42d_v1` **499ec010** (frozen at 2a757ba8 after one review round and its fixes at
@@ -95,5 +110,5 @@ outside git), with `decision_intent` and `accept_head`; verify MATCH. Manifest `
 - **The cause and the remedy are named:** the final tier's level now follows the orders a producer receives (taught
   from an own-state rule on the records already held, no new rollout or solve); the head declines fewer orders and the
   full-order share passes R's.
-- **Next:** the director's (the gate revision and the roster question for the user waited on the full-order share at 42
-  coming within the gate's margin, ruling 78).
+- **Next (ruling 82):** `s6` is the candidate; the roster question goes to the user before any gate work, and the
+  gate revision's screen is sized under both answers before anything is built.
