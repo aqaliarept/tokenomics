@@ -22,7 +22,8 @@ dataset, the dataset verifies, the shortest play replayed exact.
 
 **Reported, never deciding:** per world-episode units against R, `s4` own (EXP-0173), the labeller and the base stack
 (EXP-0170); orders delivered in full; deaths; the declines by supplier tier (`accept_rule`: bids declined by the rule
-and their units, against the default's accepted bids).
+and their units, against the default's accepted bids; query `accept_rule_by_tier.sql`); the accepted-then-failed bids
+the rule leaves, against `s3`'s (EXP-0172) through `failed_ttl_inputs.sql` on this dataset.
 
 **Size (DIAGNOSTICS 61):** each play at 1.5 x `s4`'s measured seconds on that world-episode in EXP-0173 (`s3`'s in
 EXP-0172 where none) + the recording at 42, a `stocknet` play also x the rule's measured overhead (`RULE_OVERHEAD`);
@@ -62,7 +63,7 @@ S3_V42 = "experiments/EXP-0172-rb-dagger42/artifacts/resume/read/v42_rows.jsonl"
 EXP0170_ROWS = T.EXP0170_ROWS if hasattr(T, "EXP0170_ROWS") else \
     "experiments/EXP-0170-rb-transfer42/artifacts/run/read/rows.jsonl"
 RULE_OVERHEAD = 9.8 / 9.1  # the stock-net rule's measured cost: a 42-producer play at horizon 15, stocknet / own
-ALLOWANCE = 1.4  # rebuild ruling 75 (step 2: estimate 0.9, guard 1.4)
+ALLOWANCE = 1.4  # rebuild ruling 75 (step 2: estimate 0.9, guard 1.4); booked to stage 5 (the superviser)
 SETUP_S = T.SETUP_S
 STOP_FACTOR = T.STOP_FACTOR
 TYPES = T.TYPES
