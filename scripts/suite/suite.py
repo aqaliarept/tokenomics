@@ -487,7 +487,54 @@ def why(repo: Repo, test: str, now: dict[str, tuple[str, set[str]]]) -> list[str
     out = [p for p in sorted(now[test][1]) if old.get(p) != current_blob(repo, p)]
     if entry.get("env") and entry["env"] != env_string(repo):
         out.append("(environment)")
-    return out or ["(inputs as at the ledger's commit; the input set itself changed)"]
+    if out:
+        return out
+    moved = moved_data_inputs(repo, test, entry["commit"])
+    return moved or ["(inputs as at the ledger's commit; the input set itself changed)"]
+
+
+def data_inputs_at(repo: Repo, rev: str, mods: dict[str, Path]) -> dict[str, set[str]]:
+    """`data_inputs` as the tree at `rev` had it: the package data files tracked at `rev` and today's modules' texts at
+    `rev` (a module absent there names nothing), under the same naming rule (DIAGNOSTICS 69)."""
+    pkg_rel = repo.rel(repo.pkg)
+    tree = blobs_at(repo, rev)
+    data = [p for p in tree if p.startswith(pkg_rel + "/") and Path(p).suffix in DATA_SUFFIXES and not p.endswith(".py")]
+    rels = {m: repo.rel(p) for m, p in mods.items()}
+    want = [r for r in rels.values() if r in tree]
+    texts: dict[str, str] = {}
+    if want:
+        proc = subprocess.run(["git", "-C", str(repo.root), "cat-file", "--batch"], capture_output=True, check=True,
+                              input="".join(f"{rev}:{r}\n" for r in want).encode())
+        buf, i = proc.stdout, 0
+        for r in want:
+            nl = buf.index(b"\n", i)
+            size = int(buf[i:nl].split()[2])
+            texts[r] = buf[nl + 1:nl + 1 + size].decode(errors="ignore")
+            i = nl + 1 + size + 1
+    src = {m: texts.get(r, "") for m, r in rels.items()}
+    out: dict[str, set[str]] = {m: set() for m in mods}
+    for d in data:
+        named = [m for m, text in src.items() if Path(d).name in text]
+        if not named:
+            pdir = (repo.root / d).parent
+            while not (pdir / "__init__.py").exists() and pdir != repo.pkg.parent:
+                pdir = pdir.parent
+            named = [m for m, p in mods.items() if pdir in p.resolve().parents or p.resolve().parent == pdir]
+        for m in named:
+            out[m].add(d)
+    return out
+
+
+def moved_data_inputs(repo: Repo, test: str, rev: str) -> list[str]:
+    """The package data files that joined or left `test`'s inputs since `rev` with no blob changed: a data file's
+    owner changed (a module began or stopped naming it; DIAGNOSTICS 69). Today's import closure, both ownerships."""
+    g = build_graph(repo)
+    mods = closure(imports_of(repo.root / test, None, g.mods), g.graph)
+    at = data_inputs_at(repo, rev, g.mods)
+    now_d = set().union(*(g.data[m] for m in mods)) if mods else set()
+    old_d = set().union(*(at[m] for m in mods)) if mods else set()
+    return ([f"data input left (now owned elsewhere): {p}" for p in sorted(old_d - now_d)] +
+            [f"data input joined: {p}" for p in sorted(now_d - old_d)])
 
 
 # --- running ---

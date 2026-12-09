@@ -424,3 +424,17 @@ def test_a_chain_piece_is_not_a_bare_experiment_name(tree: Path) -> None:
     assert affected(tree) == set()
     edit(tree, "experiments/EXP-0003-z/artifacts/a/f.json", "2\n")
     assert affected(tree) == {"test_chain"}
+
+
+def test_why_names_a_data_file_whose_owner_changed(tree: Path) -> None:
+    """DIAGNOSTICS 69: a new module naming the unnamed `sub/unnamed.sql` moves it out of `sub.d`'s inputs; no blob of
+    test_d's inputs changed, and `why` names the file that left."""
+    green_all(tree)
+    (tree / "tokenomics/tokenomics/sub/namer.py").write_text("Q = 'unnamed.sql'\n")
+    _git(tree, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
+    _git(tree, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "namer")
+    r = repo(tree)
+    now = S.digests(r)
+    assert "test_d" in {Path(t).stem for t in S.not_green(r, now)}
+    assert S.why(r, "tokenomics/tests/test_d.py", now) == [
+        "data input left (now owned elsewhere): tokenomics/tokenomics/sub/unnamed.sql"]

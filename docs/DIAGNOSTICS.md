@@ -3284,9 +3284,19 @@ and `suite.py affected --why <file>` reading "the input set itself changed" with
   set only lost files, every remaining input unchanged, stays green.
 - **Rule (the superviser, 2026-12-09):** name a new package data file literally in its consuming module in the commit
   that adds it, so it is owned from its first commit and never shifts the other modules' input sets.
-- **Second case, cause unknown (2026-12-09; the director's list as a selector task):** at cfa3a3bc every new query file
-  was already named literally in its consuming module (no unnamed file changed ownership; the six unnamed `.sql` files
-  in the package are all older), yet `suite.py affected` listed 98 of 193 test files (3,017 recorded CPU-s) while
-  `suite.py affected --since 5b2f62f8` (the last complete ledger) listed 2, and `--why tests/test_accept_slots.py` read
-  "the input set itself changed" with no input named; that file's ledger entry was recorded at 0e2a65e3. Re-run on a
-  small worker (ccx23 179693751), booked to RB-2's reserve. Not diagnosed mid-step.
+- **Second case (2026-12-09), cause found: the same mechanism, through an existing file.** At cfa3a3bc `suite.py
+  affected` listed 98 of 193 test files (3,017 recorded CPU-s) while `--since 5b2f62f8` (the last complete ledger) listed
+  2, and `--why tests/test_accept_slots.py` named no input. The new module `eval/rb_record_read78.py` (a3fa177c) named
+  two **existing** query files that no module had named before, `lost_by_reason.sql` and `level_cut_by_tier.sql` (used
+  only from notes and RESULTs until then; `git grep` at 5b2f62f8: 0 modules each). Both moved out of every
+  `eval/events` module's inputs into the new module's: the input sets of 96 test files shrank with no blob changed.
+  The first record of this case said "no unnamed file changed ownership"; that checked the new files only, and was
+  wrong. Re-run on a small worker (ccx23 179693751, 0.940 vCPU-h, RB-2's reserve).
+  - **Why `--since` and `--why` missed it:** both compare the blobs of today's inputs only (`affected_since`, `why`); a
+    path that left the input set has no blob to compare. **`--why` now names it** (`suite.moved_data_inputs`: the
+    package data files' ownership rebuilt at the ledger entry's commit from today's modules' texts there, the same
+    naming rule; reported as "data input left (now owned elsewhere)" / "data input joined"); on `test_accept_slots` it
+    names exactly the two files. Selection is unchanged (a diagnostic, not a rule).
+  - **Check, extended:** before committing a module that names a package data file, `git grep -l <file name>` at HEAD
+    over the package: zero modules = the file is unowned today and naming it shifts every module under its package
+    directory (the rule above covers new files; this covers existing ones).
