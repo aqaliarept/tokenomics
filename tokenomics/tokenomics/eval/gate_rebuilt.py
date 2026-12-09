@@ -27,6 +27,11 @@ MODELS_SHA256 = "577afd0a2d10754c2f34642c8d676988c5ff2aeeb04526b7d1c03342c3980d3
 HEAD_SHA256 = "148593487673329d528a792f6f8eb8ca56999bd64ef00391113f2582f32fba83"
 CHECKPOINT_KEYS = ("rebuilt_models", "rebuilt_head")
 PINS = {"rebuilt_models": MODELS_SHA256, "rebuilt_head": HEAD_SHA256}
+# add-gate-v4 D7: the development gate worlds that sat in the rebuild's validation set (three of their ten episodes
+# each; played in validation, monitoring and probes, never in a training rollout or record). A development report of
+# this subject names them and reports each cell with and without them.
+OVERLAP_WORLDS = ("dev-ws_loaded-12-shocked-00", "dev-ws_loaded-12-shocked-01", "dev-ws_loaded-12-shocked-02",
+                  "dev-ws_loaded-12-shocked-03", "dev-ws_loaded-42-shocked-00")
 
 
 def checkpoint_problems(paths: Mapping[str, str | None], hashes: Mapping[str, str]) -> list[str]:

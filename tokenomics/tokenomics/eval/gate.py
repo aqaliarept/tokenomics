@@ -918,6 +918,13 @@ class GateReport:
     # add-gate-v3 R11 (left out of `to_dict` when None): with the paired guards, the episodes below X and the consumers
     # below Y (replicate means, the absolute clauses' rule), monitored, never deciding
     xy_monitored: tuple[Failure, ...] | None = None
+    # add-gate-v4 D4 (left out of `to_dict` when None): reference subjects (`reference:<name>`, the stage-B planner)
+    # listed apart, per world and cell against the hindsight baseline and the candidate; never in a baseline, a clause
+    # or the verdict
+    reference: dict[str, object] | None = None
+    # add-gate-v4 D7 (left out of `to_dict` when None): the overlap worlds present and every cell with and without them;
+    # the verdict is decided with them
+    overlap: dict[str, object] | None = None
 
     def clause(self, name: str) -> ClauseVerdict:
         for c in self.clauses:
@@ -944,7 +951,9 @@ class GateReport:
         }) | ({} if self.orders is None else {
             "orders": [dict(zip(("size", "regime", "subject", *ORDER_COLUMNS), o)) for o in self.orders],
         }) | ({} if self.guards is None else {"guards": [g.to_dict() for g in self.guards]}) | (
-            {} if self.xy_monitored is None else {"xy_monitored": [f.to_dict() for f in self.xy_monitored]})
+            {} if self.xy_monitored is None else {"xy_monitored": [f.to_dict() for f in self.xy_monitored]}) | (
+            {} if self.reference is None else {"reference": self.reference}) | (
+            {} if self.overlap is None else {"overlap": self.overlap})
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), indent=2, sort_keys=True) + "\n"
@@ -1033,6 +1042,98 @@ def split_twins(rows: Sequence[EpisodeRow]) -> tuple[list[EpisodeRow], list[Epis
             raise DigestMismatch(f"{where}: the shock-free twin has {t.shock_events} shock "
                                  f"events (shock digest {t.shock_digest})")
     return judged, twins
+
+
+# add-gate-v4 D4: a reference subject's rows (the stage-B planner) carry `reference:<name>`; listed apart, never judged.
+REFERENCE_PREFIX = "reference:"
+
+
+def is_reference(subject: str) -> bool:
+    return subject.startswith(REFERENCE_PREFIX)
+
+
+def split_references(rows: Sequence[EpisodeRow]) -> tuple[list[EpisodeRow], list[EpisodeRow]]:
+    """(rows the verdict reads, reference rows) (add-gate-v4 D4)."""
+    return [r for r in rows if not is_reference(r.subject)], [r for r in rows if is_reference(r.subject)]
+
+
+def _mean_of(vals: Iterable[float | None]) -> float | None:
+    v = [x for x in vals if x is not None]
+    return fmean(v) if v else None
+
+
+def reference_section(by_world: Mapping[str, Mapping[int, Sequence[EpisodeRow]]], refs: Sequence[EpisodeRow],
+                      roster: Roster, guard_worlds: Collection[str]) -> dict[str, object]:
+    """add-gate-v4 D4: each reference subject per world on the world-episodes it played (a reference may play fewer
+    than the report: one episode a world at 42), against the hindsight baseline and the candidate on the same
+    episodes (replicate means; world = mean over those episodes), and per cell (size, regime, gate / guard) the
+    equal-weight means over its worlds. A reference row must sit on a reported world-episode with the members' demand
+    digest. Reported only."""
+    out: dict[str, object] = {}
+    for name in sorted({r.subject for r in refs}):
+        eps: dict[str, dict[int, list[EpisodeRow]]] = {}
+        for r in refs:
+            if r.subject != name:
+                continue
+            rows = by_world.get(r.world, {}).get(r.episode)
+            if rows is None:
+                raise ValueError(f"{name}: {r.world}/{r.episode} is not a reported world-episode")
+            if r.demand_digest != rows[0].demand_digest:
+                raise DigestMismatch(f"{name}: {r.world}/{r.episode} saw demand digest {r.demand_digest}, the "
+                                     f"report's rows {rows[0].demand_digest}")
+            eps.setdefault(r.world, {}).setdefault(r.episode, []).append(r)
+        worlds: list[dict[str, object]] = []
+        cells: dict[tuple[int, str, str], list[dict[str, object]]] = {}
+        for world in sorted(eps):
+            played = sorted(eps[world])
+            ref = fmean([_subject_value(eps[world][ep], name) for ep in played])
+            base = fmean([episode_baseline({m: _subject_value(by_world[world][ep], m) for m in roster.member_ids})
+                          for ep in played])
+            cand = fmean([_subject_value(by_world[world][ep], CANDIDATE) for ep in played])
+            first = by_world[world][played[0]][0]
+            row: dict[str, object] = {
+                "world": world, "size": first.size, "regime": first.regime,
+                "status": GUARD if world in guard_worlds else "gate", "episodes": played, "units": ref,
+                "baseline": base, "candidate": cand,
+                "deaths": sum(1 for ep in played for r in eps[world][ep] if r.dead),
+                "over_baseline": ref / base if base else None,
+                "candidate_over_reference": cand / ref if ref else None}
+            worlds.append(row)
+            cells.setdefault((first.size, first.regime, str(row["status"])), []).append(row)
+        out[name] = {"worlds": worlds, "cells": [
+            {"size": z, "regime": g, "status": st, "worlds": len(ws),
+             "over_baseline": _mean_of(w["over_baseline"] for w in ws),  # type: ignore[misc]
+             "candidate_over_reference": _mean_of(w["candidate_over_reference"] for w in ws)}  # type: ignore[misc]
+            for (z, g, st), ws in sorted(cells.items())]}
+    return out
+
+
+def overlap_section(worlds: Sequence[WorldResult], overlap: Collection[str],
+                    gate_sizes: Collection[int]) -> dict[str, object] | None:
+    """add-gate-v4 D7: the overlap worlds the report holds and every gate cell (size, regime; gating non-guard worlds)
+    holding one, with them and without them: the equal-weight means of the worlds' units ratio, full-order ratio and
+    paired-guard ratios (None where no world has one). None when the report holds no overlap world."""
+    named = set(overlap)
+    present = sorted(w.world for w in worlds if w.world in named)
+    if not present:
+        return None
+
+    def means(group: Sequence[WorldResult]) -> dict[str, float | None]:
+        return {"mean_ratio": _mean_of(w.ratio for w in group),
+                "full_orders_ratio": _mean_of(w.full_order_ratio for w in group),
+                "run_down_ratio": _mean_of(w.run_down_ratio for w in group),
+                "worst_fill_ratio": _mean_of(w.worst_fill_ratio for w in group)}
+
+    cells = []
+    for size in sorted(gate_sizes):
+        for regime in REGIMES:
+            group = [w for w in worlds if w.size == size and w.regime == regime and w.gating and w.status != GUARD]
+            held = [w.world for w in group if w.world in named]
+            if held:
+                rest = [w for w in group if w.world not in named]
+                cells.append({"size": size, "regime": regime, "overlap_worlds": held, "worlds": len(group),
+                              "with": means(group), "without": means(rest) if rest else None})
+    return {"worlds": present, "cells": cells}
 
 
 def _subject_value(rows: Sequence[EpisodeRow], subject: str) -> float:
@@ -1299,7 +1400,7 @@ def _paired_cell(group: Sequence[WorldResult], what: str, margin: float, size: i
 def compute_report(
     rows: Sequence[EpisodeRow], roster: Roster, params: SideEffectParams, registry_version: str,
     gate_sizes: Collection[int] = GATE_SIZES, world_family: Mapping[str, str] | None = None,
-    guard_worlds: Collection[str] = (),
+    guard_worlds: Collection[str] = (), overlap_worlds: Collection[str] = (),
 ) -> GateReport:
     """The gate report and verdict, a pure function of the rows and the frozen versions (D6).
     `gate_sizes` defaults to the acceptance sizes; only fixtures narrow it. Twin rows are
@@ -1313,6 +1414,7 @@ def compute_report(
     if not gate_sizes:
         raise ValueError("no gate sizes")
     judged, _ = split_twins(rows)
+    judged, refs = split_references(judged)  # add-gate-v4 D4: listed apart, outside the verdict
     by_world = _check_rows(judged, roster, gate_sizes)
     v3 = params.per_family
     if v3:
@@ -1494,6 +1596,8 @@ def compute_report(
         families=params.families, replicate_violations=tuple(rep_violations) if v3 else None,
         orders=order_totals(judged), guards=None if guards is None else tuple(guards),
         xy_monitored=tuple(xy_monitored) if paired else None,
+        reference=reference_section(by_world, refs, roster, guard_worlds) if refs else None,
+        overlap=overlap_section(worlds, overlap_worlds, gate_sizes) if overlap_worlds else None,
     )
 
 
@@ -1575,12 +1679,12 @@ def order_totals(rows: Sequence[EpisodeRow]) -> tuple[tuple[int, str, str, int, 
 def recompute_from_csv(
     text: str, roster: Roster, params: SideEffectParams, registry_version: str,
     gate_sizes: Collection[int] = GATE_SIZES, world_family: Mapping[str, str] | None = None,
-    guard_worlds: Collection[str] = (),
+    guard_worlds: Collection[str] = (), overlap_worlds: Collection[str] = (),
 ) -> GateReport:
     """`--mode recompute` core (D6): the report rebuilt from `episodes.csv` text alone (plus the
     pinned world families under v3+ parameters and the pinned guard worlds, R9)."""
     return compute_report(rows_from_csv(text), roster, params, registry_version, gate_sizes,
-                          world_family, guard_worlds)
+                          world_family, guard_worlds, overlap_worlds)
 
 
 # --- resilience rows (add-shocks-i-drift D6, D10; gate-harness "Resilience rows in a report") ---

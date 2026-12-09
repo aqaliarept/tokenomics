@@ -79,6 +79,7 @@ from .gate import (
     TWIN,
     DigestMismatch,
     EpisodeBest,
+    is_reference,
     EpisodeRow,
     FamilyCalibration,
     GateReport,
@@ -598,6 +599,74 @@ def regime_table(report: GateReport) -> list[dict[str, object]]:
     return [{k: _flat(v) for k, v in r.to_dict().items()} for r in report.regimes]
 
 
+def overlap_pin(subject: str, split: str) -> dict[str, list[str]]:
+    """add-gate-v4 D7: a development report of the rebuilt subject pins the overlap worlds it reports with and without
+    (`gate_rebuilt.OVERLAP_WORLDS`); every other report pins nothing new."""
+    if subject != REBUILT or split != DEVELOPMENT:
+        return {}
+    from .gate_rebuilt import OVERLAP_WORLDS
+
+    return {"overlap_worlds": list(OVERLAP_WORLDS)}
+
+
+# add-gate-v4 D4: reference rows (`reference:<name>`, the stage-B planner) merged into a finished report, apart from
+# `episodes.csv`; the verdict's decision never reads them (`gate.split_references`)
+REFERENCE_FILE = "reference.csv"
+
+
+def reference_problem(out: Path, spec: Mapping[str, object]) -> str | None:
+    """A merged reference file that is not the one the spec records (or one the spec does not record)."""
+    path, rec = out / REFERENCE_FILE, spec.get("reference")
+    if not path.exists():
+        return None if rec is None else f"{path} is missing; the spec records reference rows"
+    if not isinstance(rec, Mapping) or rec.get("sha256") != sha256_file(str(path)):
+        return f"{path} is not the reference file the spec records"
+    return None
+
+
+def merge_reference(out_dir: str | Path, reference_rows: str | Path, log: Callable[[str], None] = print) -> int:
+    """`--mode reference` (add-gate-v4 D4): merge a reference subject's rows (gate row format, every subject
+    `reference:<name>`, played after the report on its own worker) into a finished, valid report. The report is
+    recomputed with them; its decision (worlds, cells, clauses, verdict) must equal the recorded one, else nothing
+    is written (exit 2). Writes `reference.csv`, `verdict.json` with the `reference` section, and the spec's
+    `reference` record (file hash, rows, subjects). Returns the exit status."""
+    out = Path(out_dir)
+    spec = json.loads((out / "spec.json").read_text())
+    if spec.get("status") != "complete":
+        log(f"[gate] reference refused: {out} is not a complete report")
+        return CONTRACT_INVALID
+    if (out / REFERENCE_FILE).exists():
+        log(f"[gate] reference refused: {out / REFERENCE_FILE} exists (one merge per report)")
+        return CONTRACT_INVALID
+    refs = read_rows(Path(reference_rows))
+    bad = sorted({r.subject for r in refs if not is_reference(r.subject)})
+    if not refs or bad:
+        log(f"[gate] reference refused: {'no rows' if not refs else f'subjects {bad[:3]} are not reference:<name>'}")
+        return CONTRACT_INVALID
+    before = recompute_details(out)
+    if before.report is None or not before.ok:
+        log(f"[gate] reference refused: the report does not recompute MATCH ({before.status})")
+        return CONTRACT_INVALID
+    pins = spec["pins"]
+    roster = roster_from_dict(spec["roster"])
+    params = params_from_dict(spec["side_effect_params"])
+    grid = pins["grid"]
+    rows = read_rows(out / "episodes.csv")
+    after = compute_report(rows + refs, roster, params, pins["registry_version"], guard_worlds=grid_guards(grid),
+                           world_family=grid_families(grid) if params.per_family else None,
+                           overlap_worlds=pins.get("overlap_worlds", ()))
+    if replace(after, reference=None).to_json() != before.report.to_json():
+        log("[gate] reference refused: the report's decision changed with the reference rows")
+        return CONTRACT_INVALID
+    shutil.copyfile(reference_rows, out / REFERENCE_FILE)
+    (out / "verdict.json").write_text(after.to_json())
+    spec["reference"] = {"sha256": sha256_file(str(out / REFERENCE_FILE)), "rows": len(refs),
+                         "subjects": sorted({r.subject for r in refs})}
+    _write_spec(out, spec)
+    log(f"[gate] reference merged: {len(refs)} rows of {', '.join(spec['reference']['subjects'])}")
+    return 0
+
+
 def write_report_files(out: Path, report: GateReport, resilience: str) -> None:
     _write_table(out / "worlds.csv", world_table(report))
     _write_table(out / "regimes.csv", regime_table(report))
@@ -987,7 +1056,7 @@ def run_report(
         "source": {"tree_sha256": source["tree_sha256"], "commit": source["commit"]},
         "candidate_replicates": candidate_replicates, "grid": grid, **rule_pin(registry),
     } | ({"events": {"dataset": dataset or out.name, "sizes": sorted(int(s) for s in event_sizes)}}
-         if record_events else {})
+         if record_events else {}) | overlap_pin(subject, split)
     expected = expected_keys(grid, roster, candidate_replicates)
     old_spec, done = _prepare_resume(out, pins, grid, expected)
     if split == SEALED:
@@ -1041,7 +1110,7 @@ def run_report(
         try:
             report = compute_report(rows, roster, params, registry.version, guard_worlds=grid_guards(grid),
                                     world_family=grid_families(grid) if params.per_family
-                                    else None)
+                                    else None, overlap_worlds=pins.get("overlap_worlds", ()))
         except DigestMismatch as exc:  # the pure re-check; the live one should have caught it
             append_failure(out, run_failure(DIGEST, exc))
             raise
@@ -1214,8 +1283,13 @@ def recompute_details(out_dir: str | Path) -> Recomputed:
     if params.version != pins["params_version"]:
         raise ValueError(f"embedded params hashes to {params.version}, spec pins "
                          f"{pins['params_version']}")
-    report = compute_report(rows, roster, params, pins["registry_version"], guard_worlds=grid_guards(grid),
-                            world_family=grid_families(grid) if params.per_family else None)
+    ref_problem = reference_problem(out, spec)  # add-gate-v4 D4: the reference rows as merged, by hash
+    if ref_problem:
+        raise ValueError(ref_problem)
+    report = compute_report(rows + read_rows(out / REFERENCE_FILE), roster, params, pins["registry_version"],
+                            guard_worlds=grid_guards(grid),
+                            world_family=grid_families(grid) if params.per_family else None,
+                            overlap_worlds=pins.get("overlap_worlds", ()))
     recorded = (out / "verdict.json").read_text()
     table = resilience_table(rows, grid_resilience(grid))
     res_path = out / "resilience.csv"
@@ -2912,7 +2986,9 @@ def _csv_strs(s: str | None) -> list[str] | None:
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m tokenomics.eval.gate", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--mode", choices=("report", "recompute", "screen", "probe", REDERIVE), required=True)
+    ap.add_argument("--mode", choices=("report", "recompute", "screen", "probe", REDERIVE, "reference"),
+                    required=True)
+    ap.add_argument("--reference-rows", help="reference: the reference subject's rows (gate row format, add-gate-v4 D4)")
     ap.add_argument("--from", dest="from_dir", help="rederive: the finished two-wave screen's directory (its play "
                     "record: spec.json + episodes.csv), derived again with this code, playing nothing (17.2)")
     ap.add_argument("--out-dir", required=True)
@@ -3005,6 +3081,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         for p in problems:
             print(f"[gate] rederive refused: {p}", file=sys.stderr)
         return code
+    if args.mode == "reference":
+        if not args.reference_rows:
+            ap.error("--mode reference needs --reference-rows")
+        return merge_reference(args.out_dir, args.reference_rows)
     if args.mode == "recompute":
         r = recompute_details(args.out_dir)
         if r.status == INVALID:
