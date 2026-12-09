@@ -13,7 +13,10 @@ stop inside the round loses at most the rollouts still running.
 **The fit:** warm from `s3` as it is (no copy re-choice: amendment 2's second round did not re-choose either); rounds
 0-2 at 12 (EXP-0169's kept records, counts checked against `s2`'s fit) and rounds A (EXP-0172's 32 files, by digest) and
 B at 42; held out: `s2`'s 12-producer worlds and every 10th round-A world by id. Round A and B's training records are
-kept whole; the 12-producer records thinned to `rb_dagger.SAMPLE` less them.
+kept whole; the 12-producer records thinned to `rb_dagger.SAMPLE` less them. Memory (not measured ahead; peak RSS
+recorded in the fit): with round B the 42-producer records are about 11% of the producer and 56% of the orderer sample
+(round A alone 4.9% / 21.9%), 2.2 x / 3.1 x the rows per record of 12's; the in-memory sample about doubles against
+`s3`'s fit; a ccx23 holds 16 GB.
 
 **The gate:** `s4`'s units summed over EXP-0172's 4 held-out world-episodes exceed `s3`'s recorded 48,734 (EXP-0172's
 gate rows, the demand digests checked equal), else stop (exit 3) and to the director.
@@ -87,6 +90,12 @@ PREREG_SHA256 = ""
 
 def _sha(p: Path) -> str:
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
+
+def _peak_rss_mb() -> float:
+    import resource
+
+    return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
 
 
 def labelled_cycles(job_key: str, horizon: int) -> list[int]:
@@ -238,7 +247,8 @@ def play(args: tuple[dict, str, str, str]) -> dict[str, Any]:
 
 
 def pool_append(fn: Any, items: Sequence[Any], workers: int, path: Path, on_row: Any) -> None:
-    """`rb_dagger._pool` with each row appended (and handed to `on_row`) as its job ends (ruling 74)."""
+    """`rb_dagger._pool` with each row appended (and handed to `on_row`) as its job ends (ruling 74); when a job raises,
+    the jobs not yet started are cancelled, the running ones finish and are appended, then the error is raised."""
     from concurrent.futures import ProcessPoolExecutor, as_completed
     from multiprocessing import get_context
 
@@ -250,11 +260,25 @@ def pool_append(fn: Any, items: Sequence[Any], workers: int, path: Path, on_row:
             dg._append(path, [r])
             on_row(r)
         return
+    from concurrent.futures import CancelledError
+
+    errors: list[BaseException] = []
     with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as ex:
-        for fut in as_completed([ex.submit(fn, x) for x in items]):
-            r = fut.result()
+        futs = [ex.submit(fn, x) for x in items]
+        for fut in as_completed(futs):
+            try:
+                r = fut.result()
+            except CancelledError:
+                continue
+            except Exception as exc:  # noqa: BLE001 - re-raised below once the running jobs are kept
+                errors.append(exc)
+                for f in futs:  # the jobs not yet started are dropped; the running ones finish and are kept
+                    f.cancel()
+                continue
             dg._append(path, [r])
             on_row(r)
+    if errors:
+        raise errors[0]
 
 
 # --- readings ---
@@ -307,7 +331,7 @@ def size_plan(type_: str = "ccx23") -> dict[str, Any]:
     w = TYPES[type_]
     f = STOP_FACTOR
     pr = prices()
-    n_lab = len(labelled_cycles("x", L.HORIZON))
+    n_lab = max(len(labelled_cycles(j["job_id"], L.HORIZON)) for j in round_jobs(D.worlds()["round"]))
     s3p = {k: max(float(r["seconds"]) for r in s3_rows(k).values()) for k in S3_ROWS}
     p42 = f * (max(s3p["gate"], s3p["v42"]) + T.RECORD_42_S)
     plays = [p42] * (4 + 9) + [f * s3p["v12"] + L.RECORD_S] * 28
@@ -315,7 +339,8 @@ def size_plan(type_: str = "ccx23") -> dict[str, Any]:
     tried = []
     for n in ROUND_CUTS:
         es = D.worlds()["round"][:n]
-        roll = [f * (pr[D._cls(e)]["play_s"] + n_lab * pr[D._cls(e)]["solve_s"] + T.RECORD_42_S) for e in es]
+        roll = [f * (pr[D._cls(e)]["play_s"] + len(labelled_cycles(j["job_id"], L.HORIZON)) * pr[D._cls(e)]["solve_s"]
+                     + T.RECORD_42_S) for e, j in zip(es, round_jobs(es))]
         n_files = D.N12_FILES + 32 + n
         agg = f * 2 * n_files * LOAD_PASS_S
         b_rec = {"producer": 42 * n_lab * n, "orderer": D.ORDERER_RECORDS_42 * n_lab * n}
@@ -358,8 +383,14 @@ def run(out: Path, records_r0: Path, records_r12: Path, records_a: Path, sizes: 
     def write(d: Mapping[str, Any]) -> None:
         from ..eval.events import store
 
+        sweep()
         man = segs.finish(source_commit)
-        ver = store.verify(store.connect(), out / "events" / "dataset", man)
+        con = store.connect()
+        ver = store.verify(con, out / "events" / "dataset", man)
+        store.attach_views(con, str(out / "events" / "dataset"))
+        have = {int(x[0]) for x in con.execute("SELECT episode_id FROM episodes").fetchall()}
+        ver = list(ver or []) + [f"row {r.get('job_id') or r.get('play_key')}: episode not in the dataset"
+                                 for f in row_files for r in dg._read(out / f) if int(r["es_episode_id"]) not in have]
         d = dict(d) | {"events": {"manifest_sha256": store.manifest_sha256(man), "verify": ver or "MATCH"}}
         if ver:
             d |= {"status": "invalid", "invalid": list(d.get("invalid") or []) + [f"dataset: {x}" for x in ver]}
@@ -370,11 +401,21 @@ def run(out: Path, records_r0: Path, records_r12: Path, records_a: Path, sizes: 
     def close(r: Mapping[str, Any]) -> None:
         segs.close([(int(r["es_episode_id"]), Path(r["es_work"]))])
 
+    row_files = ("round_b_rows.jsonl", "gate_rows.jsonl", "v42_rows.jsonl", "v12_rows.jsonl")
+
+    def sweep() -> None:
+        """Close every row whose work directory still exists (a stop between a row's append and its close)."""
+        pend = [(int(r["es_episode_id"]), Path(r["es_work"])) for f in row_files for r in dg._read(out / f)
+                if Path(r.get("es_work", "")).exists()]
+        if pend:
+            segs.close(pend)
+
     def pooled(fn: Any, items: Sequence[Any], key_of: Any, path: Path, row_key: str) -> list[dict]:
         done = {r[row_key] for r in dg._read(path)}
         pool_append(fn, [x for x in items if key_of(x) not in done], workers, path, close)
         return dg._read(path)
 
+    sweep()  # a resume first closes what a stop left open
     # round B
     ws = D.worlds()
     n = filt.get("worlds") or int(sizes.get("round_worlds") or 0)
@@ -410,7 +451,8 @@ def run(out: Path, records_r0: Path, records_r12: Path, records_a: Path, sizes: 
         with A2.own_state_heads():
             sp, so = A2.load_level(str(REPO / S3))
             train, hold, counts = D.aggregate([(w, p) for w, p, _d in f12], f42, held)
-            fr = L.fit_level(sp, so, train, hold) | {"counts": counts, "warm": S3, "wall_s": round(time.time() - t0, 1)}
+            fr = L.fit_level(sp, so, train, hold) | {"counts": counts, "warm": S3, "wall_s": round(time.time() - t0, 1),
+                                                     "peak_rss_mb": _peak_rss_mb()}
             fr["models_sha256"] = A2.save_level(mp, sp, so)
         (fits / "s4.json").write_text(json.dumps(fr, indent=1, sort_keys=True, default=str) + "\n")
         del train, hold
@@ -559,6 +601,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 L.prereg_problems() + L.copied_problems()
             if any(v is not None for v in filt.values()) or a.horizon != L.HORIZON:
                 problems.append("a filter needs --dry-run")
+            if sum(float(r["units"]) for r in s3_rows("gate").values()) != S3_GATE_SUM or len(s3_rows("gate")) != 4:
+                problems.append("s3's pinned gate rows do not sum to S3_GATE_SUM")
             if a.mode == "run" and len(a.source_commit) != 40:
                 problems.append("a real run needs a 40-hex --source-commit")
             if platform.machine() not in ("x86_64", "AMD64"):
