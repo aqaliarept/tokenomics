@@ -2088,4 +2088,9 @@ after the pilot).
   stock net of promised inputs cannot cover) removes the accepted-then-failed loss and lifts `s3` from 0.853 to 0.935
   of R at 42 (orders in full 0.51 to 0.71), but reaches 0.95 on 3 of 9 world-episodes (`not_acceptance`): blind
   acceptance is about a tenth of the units at 42, not the whole gap.
+- **The rule at 12 (EXP-0175, ruling 77 item 3).** Before the students learn the accept turn from the stock-net rule
+  (ruling 77), `s2` played V at 12 with the rule: parity with its own recorded rows in both cells (0.990 / 0.972 pooled,
+  no death, no guard worse; `accept_at_12`), every accepted-then-failed bid gone. The head's parallel stock input (net of
+  the default's accepts, not the rule's own) agrees with the rule on 99.6% of the composites the default accepts. The
+  accept head is taught at 12 and 42; round C follows.
 
