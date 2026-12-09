@@ -193,7 +193,9 @@ def test_a_rerun_after_a_killed_fit_skips_the_rollouts(tmp_path: Path, monkeypat
     monkeypatch.setattr(C.A2, "load_level", lambda p: (None, None))
     monkeypatch.setattr(C.A2, "save_level", lambda p, a, b: (p.parent.mkdir(parents=True, exist_ok=True),
                                                             p.write_text("m"), "sha")[-1])
-    monkeypatch.setattr(C, "accept_sets", lambda *a: {"train": None, "held42": None, "held12": ([], [])})
+    monkeypatch.setattr(C, "accept_sets", lambda *a: {"train": None, "held42": ([], []), "held12": ([], []),
+                                                       "held42_tier": [], "held12_tier": []})
+    monkeypatch.setattr(C, "head_against_rule", lambda *a: {})
     monkeypatch.setattr(C.H, "fit_accept", accept_fit)
     monkeypatch.setattr(C.H, "save_head", lambda p, h: (p.write_text("h"), "sha")[-1])
     monkeypatch.setattr(C, "play5", gate)
@@ -243,3 +245,13 @@ def test_the_head_check(monkeypatch: pytest.MonkeyPatch) -> None:
     assert C.head_check(None, plays) == []
     plays[0]["head_declines"] = 3
     assert C.head_check(None, plays) == ["accept_head a: query (10, 2) != row (10, 3)"]
+
+
+def test_the_head_against_the_rule_by_tier() -> None:
+    head = H.make_head()  # unfitted: declines nothing
+    x = np.zeros((4, H.N_IN), np.float32)
+    y = np.asarray([1, 0, 1, 0], np.float32)
+    r = C.head_against_rule(head, x, y, np.asarray(["final", "final", "intermediate", "intermediate"]))
+    assert r["rows"] == 4 and r["agree"] == 0.5 and r["head_decline"] == 0.0 and r["rule_decline"] == 0.5
+    assert r["by_tier"]["final"] == {"rows": 2, "agree": 0.5, "rule_decline": 0.5, "head_decline": 0.0}
+    assert C.head_against_rule(head, x[:0], y[:0], np.zeros(0, dtype=str)) == {"rows": 0}

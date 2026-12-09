@@ -59,7 +59,10 @@ stop; the superviser then decides on a ccx33 fit-only resume from the pulled out
 (round C's records per rollout taken equal to round B's on the same world-episodes; the 42-producer producer records
 whole, the orderer ones capped, the held ones whole over three rounds); above `MEMORY_LINE_MB` (13.5 GB) the size says
 `run: false` and the step goes back to the superviser. **The reads' accept head:** its declines per play are recorded
-in `accept_head` and checked against the rows by `accept_head_by_episode.sql` (a difference = `invalid`).
+in `accept_head` and checked against the rows by `accept_head_by_episode.sql` (a difference = `invalid`). **The
+head against the rule** (reported, never deciding; the superviser): the played head's agreement with the rule's labels
+and both decline rates, overall and per supplier tier, on the held 42-producer rows (`accept_fit.held42_against_rule`)
+and the held 12-producer rows (`accept_fit.held12`).
 """
 
 from __future__ import annotations
@@ -114,7 +117,7 @@ SETUP_S = D.SETUP_S
 STOP_FACTOR = D.STOP_FACTOR
 TYPES = D.TYPES
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_dagger_42c_v1.json"
-PREREG_SHA256 = "86c13d9e61bbaae6eb47d4d0baa7971a6fe20aacf9333f9abb9106b8142359e4"
+PREREG_SHA256 = ""
 
 
 def _sha(p: Path) -> str:
@@ -571,7 +574,27 @@ def accept_sets(files_c: Sequence[tuple[str, Path]], files_12: Sequence[tuple[st
         (h42 if w in held42 else tr_).append(load_accept(p))
     for w, p in files_12:
         (h12 if w in held12 else tr_).append(load_accept(p))
-    return {"train": H.stack_rows(tr_), "held42": H.stack_rows(h42), "held12": H.stack_rows(h12)}
+    def tiers(parts: Sequence[Mapping[str, np.ndarray]]) -> np.ndarray:
+        ts = [p["tier"] for p in parts if len(p["tier"])]
+        return np.concatenate(ts, 0) if ts else np.zeros(0, dtype=str)
+
+    return {"train": H.stack_rows(tr_), "held42": H.stack_rows(h42), "held12": H.stack_rows(h12),
+            "held42_tier": tiers(h42), "held12_tier": tiers(h12)}
+
+
+def head_against_rule(head: Any, x: np.ndarray, y: np.ndarray, tier: np.ndarray) -> dict[str, Any]:
+    """The played head's agreement with the rule's labels and both decline rates, overall and per supplier tier
+    (reported, never deciding; the superviser)."""
+    if not len(x):
+        return {"rows": 0}
+    d = H.head_declines(head, x)
+    lab = y > 0.5
+
+    def cell(m: np.ndarray) -> dict[str, Any]:
+        return {"rows": int(m.sum()), "agree": float((d[m] == lab[m]).mean()), "rule_decline": float(lab[m].mean()),
+                "head_decline": float(d[m].mean())}
+
+    return cell(np.ones(len(d), bool)) | {"by_tier": {str(t): cell(tier == t) for t in sorted(set(tier.tolist()))}}
 
 
 # --- readings ---
@@ -854,10 +877,8 @@ def run(out: Path, records_r0: Path, records_r12: Path, records_a: Path, records
                            [(j["world"], _rec_path(out, j, "r12_accept")) for j in j12], held42, held12)
         head = H.make_head()
         fa = H.fit_accept(head, sets["train"], sets["held42"], out / "models" / "accept_epochs")
-        if len(sets["held12"][0]):
-            d12 = H.head_declines(head, sets["held12"][0])
-            fa["held12"] = {"rows": int(len(d12)), "agree": float((d12 == (sets["held12"][1] > 0.5)).mean()),
-                            "rule_decline": float(sets["held12"][1].mean()), "head_decline": float(d12.mean())}
+        fa["held42_against_rule"] = head_against_rule(head, *sets["held42"], sets["held42_tier"])
+        fa["held12"] = head_against_rule(head, *sets["held12"], sets["held12_tier"])
         fa["peak_rss_mb"] = B._peak_rss_mb()
         fa["sha256"] = H.save_head(hp, head)
         (fits / "s5_accept.json").write_text(json.dumps(fa, indent=1, sort_keys=True, default=str) + "\n")
