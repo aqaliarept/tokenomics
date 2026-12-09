@@ -1,0 +1,103 @@
+# Design: gate v4
+
+Sources: `openspec/changes/rebuild-learned-stack/design.md` rulings 37, 47, 61, 70, 82, 83;
+`openspec/changes/rebuild-learned-stack/notes/gate-screen-size-82.md` (sizes, sections 5, 9, 10);
+`openspec/changes/add-gate-v3/design.md` (R8 to R12, rulings 14 to 18); ADR-0072, ADR-0074, ADR-0075, ADR-0076.
+Words: `/srv/research/tokenomics/GLOSSARY.md`.
+
+## D1. World rules are recorded values of a gate set
+
+Set v4 plays under: `fund_mechanism = spend_receipts`, `fund_use = asked`, `partial_delivery = by_part`,
+`replenish_bound = headroom`, `accept_slots` 64 / 48 / 48 at 12 producers and 1,024 / 128 / 96 at 42, TTL 2,
+v3's horizons, `shocks-i`. `headroom` binds only stacks that ask past the old cap (a candidate and the uncapped
+members); the capped members stay capped by their own program. The accept slots bite only under the accept turn.
+
+Today `gate_cli.RULE_COLUMNS` and `registry.with_world_rules` carry `fund_mechanism` and `partial_delivery`
+only. The registry, every job row and the spec of a report or screen carry all five values. Each is applied when
+the world is built and read back at every reset; a value not in force is a contract failure of the job. A value
+that is unset is left out of every hash and row, so sets v1 to v3 and their reports are byte-identical (tested on
+the packaged files).
+
+## D2. Worlds: v3's candidates, the hard families selected again
+
+Every world and seed of `worlds_v3.json` is carried into the v4 draft with the new rule values and a new hash.
+No world or seed is drawn. The hard families' keep decisions (EXP-0153) were taken under `spend_cutoff`; they
+are taken again under the new rules by v3's pre-screen with its staged reading (R10 ruling 8), on the 89
+hard-family gate and reserve worlds (development 35, sealed 54), the rule `r10` unchanged. Estimate 5.89, stop
+8.84 (one ccx33). The guard worlds (`sparse_wide`) carry over unchanged.
+
+## D3. Roster v4 draft
+
+The user's decision of 2026-12-09: the roster holds decentralised hand-written stacks, the uncapped reference
+members included. The draft is roster v3's 36 members (H36) plus the 11 uncapped members (U11: `k5_rf5x_nocap`
+with the nine orderers and `mww_keyed`, and `k5_rf5x` with `mww_keyed`).
+
+- **Pruning** by v3's rule (`never-argmax-two-wave-v2`), on development evidence only.
+- **Two waves by size.** Wave 1: every 12-producer world with the whole draft. Wave 2: every 42-producer world
+  with H36, the U11 members that set a hindsight baseline on at least one 12-producer world-episode in wave 1,
+  and four U members always (U4: `k5_rf5x_nocap` with `makeable_split`, `makeable_weighted_whole`,
+  `mww_keyed` and `random`; the capped twin of the last set 52 of 64 gate baselines at 42 in EXP-0154). H36 stays
+  whole at 42: every one of its members has set a hindsight baseline.
+- **Not taken, with the reason:** R 2 for stochastic members (it raises a stochastic member's replicate noise
+  1.58 times where that member sets the baseline, which falls on `no_losing_world`, the clause the candidate is
+  nearest to failing); fewer episodes per shocked world (the registry's entries change and `no_losing_world`
+  loses most power); U11 cut to three members by hand (the roster rule is pruning on evidence, not a chosen
+  list).
+
+## D4. The stage-B planner is a reference level, not a member
+
+The spec already bars search teachers from the roster; the user confirmed it for the planner. A report lists the
+planner apart, as the clairvoyant bound is listed. Its rows are played on the report's development worlds only:
+every gate world at 12, and at 42 the gate worlds only with one episode a world. They run on their own worker
+after the report, through EXP-0166's planner job path, and never enter the hindsight baseline, a clause or the
+verdict. The superviser prices this cut on both bases before it is ordered.
+
+## D5. The run-down guard reads working capacity
+
+The user, 2026-12-07: a stack that upgrades raises its maximum, so current over max can fall while its working
+capacity is above the reference's. In a v4 parameter file (`run_down_measure = working_capacity`) the paired
+guard's statistic is the candidate's working capacity at the end (the sum over producers of current capacity)
+over the hindsight-baseline member's on the same world-episode, capped at 1, with the margin 0.95 and the cell
+rule of ADR-0072 unchanged. The projection 20 cycles past the end under restoration alone is reported and never
+decides (rebuild ruling 48). A file without the field decides as today. A new ADR records the measure.
+
+## D6. The subject `rebuilt`
+
+A new subject beside `portable`, in a module of its own: it builds the rebuilt stack's env (producer turns, the
+learned accept head, the market view, the level head with its position decode, the accumulator decode of the
+toggles) from one checkpoint pinned by SHA-256. It records events on every 12-producer episode (the events-first
+rule) and names the dataset in the report's spec. **Neutrality check before any reading:** two of `s6`'s recorded
+validation world-episodes replayed through the subject equal EXP-0179's rows. `portable` and the baseline
+subjects are untouched.
+
+## D7. The overlap with the rebuild is named
+
+Five development gate worlds sat in the rebuild's validation set, three of their ten episodes each
+(`dev-ws_loaded-12-shocked-00` to `-03`, `dev-ws_loaded-42-shocked-00`); they were played in validation,
+monitoring and probes, never in a training rollout or record. No sealed world, reserve or seed is shared. Every
+development report of a rebuilt candidate names them and reports each cell with and without them.
+
+## D8. Staging and tranche G2
+
+Tranche **G2 = 110 vCPU-h** for this change. Freeze ledgers are booked to its reserve line (10).
+
+| step | what | estimate | stop |
+|---|---|---|---|
+| 1 | code: rule values, the measure, the subject, the roster draft (no play beyond dry runs) | — | — |
+| 2 | the re-selection of the hard families (D2) | 5.89 | 8.84 |
+| 3 | **the preview read** | sized in task 3.1 | at most 8 |
+| 4 | the development screen (D3) | 47.19 | 70.78 |
+| 5 | the development report of the candidate, then the planner's reference rows (D4) | sized after 4 | — |
+
+**The preview read (step 3)** is a dry run, marked "not an acceptance read": on the development gate worlds
+kept by step 2, the candidate, U4 and the three members that most often set v3's hindsight baseline in each
+size. It gives the candidate's unit ratios against a hindsight baseline that can only be lower than the
+screen's.
+
+**The director orders step 4 on the preview's tables.** Pre-stated: the screen is bought when the candidate is
+at the calm and shocked margins in both 12-producer cells and within 0.03 of them in both 42-producer cells;
+otherwise the director decides between more learning at 42 first and a report that is expected to fail, and
+records why.
+
+Sealed worlds are not played in this change (sealed at 12: stop 13.2; at 42 about 83). They are sized again
+when a development report passes.

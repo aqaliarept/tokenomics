@@ -1,0 +1,75 @@
+# Tasks
+
+Local budget: 2 cores, about 3.8 GB RAM; large scratch under `/srv/research/scratch`. Classes: local |
+local-exclusive | remote:<profile>. Every task is one kind: **code** or **experiment**.
+
+Rules for every task: `/srv/research/tokenomics/CLAUDE.md` and design.md. Sets v1 to v3, their reports and every
+pre-registration pin stay byte-identical; code a pre-registration with data pins is not edited (a module beside
+it under a drift guard). Every reading is frozen in a pre-registration before its run. A new data file is named
+literally in its module in the commit that adds it (DIAGNOSTICS 69). Launches run in the foreground with the
+guard and watchdog checked alive. Real runs on dedicated `ccx` machines; stop = 1.5 × the measured estimate
+inside tranche G2 (110 vCPU-h; freeze ledgers on its reserve line). One review round per code task. New terms
+go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses them.
+
+## 1. Code (no play beyond dry runs)
+
+- [ ] 1.1 **code, local.** World rule values (D1): the registry, job rows and spec carry `fund_mechanism`,
+      `fund_use`, `partial_delivery`, `replenish_bound`, `accept_slots`; applied at build, read back at reset, a
+      value not in force is a contract failure. Tests: every packaged v1 / v2 / v3 file, report spec and hash
+      byte-identical; a v4 draft world reports all five in force; a job with one value off fails by contract.
+- [ ] 1.2 **code, local.** The run-down measure (D5): `run_down_measure = working_capacity` in v4 parameter
+      files, the statistic, the reported 20-cycle projection; ADR for the measure; the glossary row. Tests: a v3
+      file decides as today (byte-identical verdict on EXP-0157's rows); a hand-built row pair where current
+      over max falls and working capacity rises passes under the new measure and fails under the old.
+- [ ] 1.3 **code, local.** Roster v4 draft (D3): H36 + U11 as `build_roster_v4()`, the wave-2 rule for 42
+      (H36, the U members that set a baseline at 12, U4 always), pruning rule named in the screen's spec. Tests:
+      the draft's hash, wave-2 membership on a hand-built wave-1 table, v3's roster unchanged.
+- [ ] 1.4 **code, local.** Registry v4 draft (D2): v3's entries carried with the rule values, a new hash, the
+      draft writer; the pre-screen accepts the v4 rules with rule `r10` unchanged. Tests: the same worlds and
+      seeds as v3 entry by entry; the dry pre-screen of the change's notes runs under the new rules.
+- [ ] 1.5 **code, local-exclusive.** The subject `rebuilt` (D6) in a module of its own: env build, checkpoint
+      pin, events on 12-producer episodes, refusal of a checkpoint that does not hash. Tests: a horizon-12 dry
+      report with the subject; `portable` and baseline subjects byte-identical on their dry runs.
+- [ ] 1.6 **code, local.** The reference rows (D4) and the overlap (D7) in the report: a `reference` section
+      listed apart and outside the verdict; the five overlap worlds named, each cell reported with and without
+      them. Tests: the verdict is equal with and without reference rows; recompute MATCH on a dry report.
+
+## 2. The re-selection
+
+- [ ] 2.1 **experiment, remote:ccx33.** Pre-register and run the staged pre-screen on the 89 hard-family gate
+      and reserve worlds under the v4 rules (D2); estimate 5.89, stop 8.84. Output: the locked selection, the
+      keep rate per cell against EXP-0153's, the v4 draft registry built from it. A cell short of its gates is
+      reported to the director before any widening.
+
+## 3. The preview read
+
+- [ ] 3.1 **experiment, local.** Size the preview from measured seconds (the candidate's plays of EXP-0179,
+      the members' of EXP-0166 and EXP-0154): the development gate worlds kept by 2.1, the candidate, U4 and the
+      three most frequent baseline-setting members per size. At most 8 vCPU-h; bring the size to the director
+      if it does not fit.
+- [ ] 3.2 **experiment, remote:ccx23.** The neutrality check of the subject (two of `s6`'s validation
+      world-episodes equal EXP-0179's rows through the gate subject), then the preview read as a dry run marked
+      "not an acceptance read", events recorded. Output per size and regime: the candidate's unit ratio to the
+      preview's hindsight baseline, losing worlds, the paired guards under the new measure, the full-order
+      ratio; each cell with and without the overlap worlds.
+- [ ] 3.3 **experiment, local.** The director reads 3.2 against D8's pre-stated line and orders step 4 or
+      records why not. No run.
+
+## 4. The development screen (ordered by the director only)
+
+- [ ] 4.1 **experiment, remote:ccx53.** Pre-register and run the two-wave development screen of roster v4 on
+      the v4 draft registry; estimate 47.19, stop 70.78, re-sized from wave 1's measured seconds before wave 2.
+      Output: the frozen candidate files of set v4, `screening.json`, `headroom.csv`, the paired stand-in
+      table, events on the 12-producer episodes.
+- [ ] 4.2 **experiment, remote:cpx or ccx23.** An unconditional `full` of the suite before the set is frozen,
+      then the director's freeze and packaging decision, recorded with reasons. The defaults stay v2.
+
+## 5. The development report
+
+- [ ] 5.1 **experiment, remote:ccx23 or ccx33.** Size, pre-register and run the development report of the
+      candidate with the subject `rebuilt` on set v4; recompute MATCH on the worker. Not sealed.
+- [ ] 5.2 **experiment, remote:ccx23.** The planner's reference rows on the report's development worlds by
+      D4's cut, on their own worker after 5.1, priced on both bases first; added to the report's `reference`
+      section.
+- [ ] 5.3 **experiment, local.** The record: the EXP directories, the index rows, a HISTORY paragraph, the
+      DIAGNOSTICS entries for any cause found; the director's reading to the user in plain words.
