@@ -52,5 +52,5 @@ ssh -n $SSHO root@$IP "mkdir -p /srv/research/tokenomics/runs/rbd42/read" && rsy
 ssh -n $SSHO root@$IP "setsid -f bash /root/rbd42/d42r_job.sh $TYPE $(cat created) ${STAGE3_BASE:?} > /var/log/job.log 2>&1 < /dev/null"
 setsid -f bash scripts/watchdog.sh "$ID" "$IP" /srv/research/tokenomics/runs/rbd42 "$TARGET" job.exit "$(cat created)" $V $(echo "${GUARD:?} - 0.2" | bc) "$SP/watchdog.log" > /dev/null 2>&1 < /dev/null
 trap - EXIT
-sleep 3; echo "launched $NAME server $ID $TYPE $IP created $(date -u -d @$(cat created) +%T)"
-ps -eo pid,args | awk -v id=$ID '$3 ~ /(guard|watchdog).sh$/ && $4==id {print $3, "pid", $1}'
+echo "launched $NAME server $ID $TYPE $IP created $(date -u -d @$(cat created) +%T)"
+bash $ROOT/scripts/suite/worker/alive_check.sh "$ID" 60  # exit 4 when the guard or watchdog died (DIAGNOSTICS 66)

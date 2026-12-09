@@ -74,3 +74,4 @@ setsid -f bash scripts/watchdog.sh "$ID" "$IP" /srv/research/tokenomics/runs/sui
 trap - EXIT
 echo "[small_worker] $NAME (server $ID, $T, $IP) playing '$MODE' at ${C:0:8}; watchdog log $SP/watchdog.log; results $SP/out"
 echo "[small_worker] after the pull: ./.venv/bin/python scripts/suite/suite.py merge --ledger $SP/out/suite_ledger.json; commit the ledger"
+bash "$ROOT/scripts/suite/worker/alive_check.sh" "$ID" 60  # exit 4 when the guard or watchdog died (DIAGNOSTICS 66)

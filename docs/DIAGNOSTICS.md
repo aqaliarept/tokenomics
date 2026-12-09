@@ -3221,3 +3221,27 @@ shows both with the server's ID; the watchdog log keeps advancing (a periodic pu
   command from then on.
 - **The sweep's state file missing:** write it with `scripts/suite/worker/guard_state.sh`, so the 10-minute sweep
   stops the server at its stop if everything else fails.
+
+## 67. Labels compared row by row at 42 disagree where the plan's choice between like producers is arbitrary
+
+**Problem (plain English).** Two solves of the planning labeller on the same 42-producer state (or a sparse and a dense
+labeller, EXP-0172) can give one producer quite different level labels while agreeing on everything that matters: at
+42 producers about 12 like producers declare a product, and the program's split of the work between them is arbitrary
+(an optimum with many equal solutions). A row-by-row agreement measure then reads that arbitrariness as label noise.
+Measured (EXP-0172's approximation check, `check_rows.jsonl`, ruling 73): integer levels within one unit on only 0.453
+of input rows and a level correlation of 0.47 overall (0.70 at the intermediate tier, 0.29 at the final tier), while the
+totals agree: sparse over dense summed per tier 1.000 intermediate, 1.003 final; per tier and cycle the median
+difference 0.2 %, none reaching 10 %. What the sparse labeller does change shows elsewhere: the first labelled cycles'
+toggles (at cycle 10, 17 restorations and 15 upgrades against the dense 42 and 42; from cycle 18 within 2 a cycle).
+
+**Check.** Before reading a label difference at 42 as noise or as an approximation's error, compare **totals** per tier
+(and per tier and cycle) and the **count of toggles on** per cycle, not rows: equal totals with low row agreement = the
+plan's arbitrary choice; a bias in the totals or in the early cycles' toggles = a real difference. A dense solve of the
+same state run twice would show much of the row-level difference.
+
+**Outcome branches.**
+- **Totals equal, rows differ:** the labels carry the arbitrary choice; nothing to fix in the labeller; a student
+  imitating them row by row learns a spread, the units it delivers are what to judge.
+- **Early cycles' toggles differ (trailing utilisation built from too few solves):** solve every cycle up to the
+  window's fill (ruling 73: every cycle up to cycle 16, then every eighth).
+- **Totals biased:** the approximation (or the labeller) is wrong; fix it before labelling.

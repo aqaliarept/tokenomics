@@ -150,8 +150,8 @@ def test_a_sparse_rollout(tmp_path: Path) -> None:
 
 
 def _rows(toggles: list[list[bool]], levels: list[tuple[int, int]]) -> list[dict]:
-    out = [{"dense": {"toggles": [True, False, True], "level": []}, "sparse": {"toggles": t, "level": []}}
-           for t in toggles]
+    out = [{"cycle": 2 + 8 * (i % 2), "dense": {"toggles": [True, False, True], "level": []},
+            "sparse": {"toggles": t, "level": []}} for i, t in enumerate(toggles)]
     out[0]["dense"]["level"] = [a for a, _b in levels]
     out[0]["sparse"]["level"] = [b for _a, b in levels]
     return out
@@ -162,12 +162,15 @@ def test_the_checks_lines() -> None:
     r = D.check_summary(_rows([same] * 20, [(3, 4)] * 19 + [(3, 6)]))
     assert r["toggle_agree"] == [1.0, 1.0, 1.0] and r["level_within_share"] == 0.95 and r["at_line"]
     assert r["toggle_agree_dense_on"] == [1.0, None, 1.0] and r["dense_on"] == [20, 0, 20]
+    assert r["toggles_by_cycle"] == {"2": {"dense": [10, 0, 10], "sparse": [10, 0, 10]},
+                                     "10": {"dense": [10, 0, 10], "sparse": [10, 0, 10]}}
+    assert r["level_total_ratio"] == pytest.approx(82 / 60, abs=1e-4)  # sparse 19 x 4 + 6 over dense 20 x 3
     r = D.check_summary(_rows([same] * 19 + [[True, False, False]], [(3, 3)]))
     assert r["toggle_agree"][2] == 0.95 and r["at_line"]
     r = D.check_summary(_rows([same] * 18 + [[True, False, False]] * 2, [(3, 3)]))
     assert not r["at_line"] and r["toggle_agree_dense_on"][2] == 0.9
     r = D.check_summary(_rows([same] * 20, [(3, 4)] * 18 + [(3, 6)] * 2))
-    assert r["level_within_share"] == 0.9 and not r["at_line"] and r["round_b_spacing"] == 4
+    assert r["level_within_share"] == 0.9 and not r["at_line"] and r["round_b"] == {"spacing": 8, "dense_to_cycle": 16}
 
 
 def _save(path: Path, n_prod: int, n_ord: int, tag: str) -> Path:

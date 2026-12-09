@@ -20,7 +20,10 @@ terminal value) is the mean of the plan's own utilisation over the solved cycles
 (`ws_loaded` calm) `s2` drives one more rollout, a job of round A's pool beside the rollouts; a dense labeller solves
 every cycle and a sparse one only the labelled cycles at spacing 8, on the same states. Reported with the reading: each
 toggle's share of labelled producer decisions on which the two agree, and the share of input rows whose integer levels
-are within one unit. Under 0.95 on any of the four it is named, and a round B would label every fourth cycle.
+are within one unit, with the level totals and the toggles per labelled cycle. Read (ruling 73): agreement row by row
+is not the measure at 42 (about 12 like producers a product; the program's choice between them is arbitrary, DIAGNOSTICS
+67); the totals and the first labelled cycles' toggles are. A round B labels every eighth cycle with every cycle solved
+up to cycle 16 (`ROUND_B`).
 
 **Round A** (beta 0, two drivers on each world-episode): `s2` as it is, and `s2` with its expansion bit set by "the
 producer's own wanted asks were cut by its headroom in the previous cycle" (`reactive`, EXP-0171's arm; a driver of
@@ -107,7 +110,7 @@ SETUP_S = 214
 STOP_FACTOR = 1.5
 TYPES = {"ccx23": 4, "ccx33": 8}
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_dagger_42_v2.json"
-PREREG_SHA256 = "b0a76808bdd4faa205ccf84667aa0df62464df350d611d0702d824fc0e29e585"
+PREREG_SHA256 = "0126de3ebdd84ee5a057a33f4b894925cf2645bd898968a16fbde9b9c826e114"
 # v2 (the superviser's go, 2026-12-09): v1's run (ea7763ed, run commit 4489c59f) refused after its fit on a bug in the
 # 12-producer counts check (`counts_problems`: round A subtracted twice); v2 fixes it and resumes on v1's kept files,
 # each checked by hash: round A's rows and records, the check, the fit (s3.pt), the copies, v1's timing and size.
@@ -126,6 +129,7 @@ RESUME_PINS = {
 RESUME_RECORDS = {"files": 32,  # records/rA
                   "digest": "f2a7b31a078bc22e9dcd06923806f2d9a7dcbc042fdb8a2de246ab0835f7e4a2"}
 RESUME_ALLOWANCE = 4.245  # stage 3's room after v1's worker life (8.533)
+ROUND_B = {"spacing": SPACING, "dense_to_cycle": 16}  # ruling 73: every cycle solved up to cycle 16, then every 8th
 
 
 def _sha(p: Path) -> str:
@@ -419,8 +423,8 @@ def check_job(job: dict, out: str) -> dict[str, Any]:
 
 def check_summary(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Per toggle the share of labelled producer decisions where the two labellers agree; the share of input rows whose
-    integer levels are within `CHECK["level_within"]`; `at_line` when all four reach 0.95 (else named: a round B would
-    label every fourth cycle)."""
+    integer levels are within `CHECK["level_within"]`; `at_line` when all four reach 0.95; the level totals (sparse
+    over dense), the levels' correlation and each labelled cycle's toggles on (dense / sparse): what ruling 73 reads."""
     n = len(rows)
     agree = [sum(r["dense"]["toggles"][i] == r["sparse"]["toggles"][i] for r in rows) / n if n else 0.0
              for i in range(3)]
@@ -431,8 +435,17 @@ def check_summary(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     within = sum(abs(a - b) <= CHECK["level_within"] for a, b in pairs) / len(pairs) if pairs else 0.0
     keep = bool(n) and all(x >= CHECK["toggle_agree"] for x in agree) and within >= CHECK["level_share"]
     return {"decisions": n, "level_rows": len(pairs), "toggle_agree": [round(x, 4) for x in agree],
-            "level_within_share": round(within, 4), "at_line": keep, "round_b_spacing": SPACING if keep else 4,
-            "toggle_agree_dense_on": agree_pos, "dense_on": [len(x) for x in pos]}
+            "level_within_share": round(within, 4), "at_line": keep, "round_b": ROUND_B,
+            "toggle_agree_dense_on": agree_pos, "dense_on": [len(x) for x in pos],
+            "level_total_ratio": round(sum(b for _a, b in pairs) / sum(a for a, _b in pairs), 4)
+            if pairs and sum(a for a, _b in pairs) else None,
+            "level_corr": round(float(np.corrcoef([a for a, _b in pairs], [b for _a, b in pairs])[0, 1]), 4)
+            if len(pairs) > 1 and len({a for a, _b in pairs}) > 1 and len({b for _a, b in pairs}) > 1 else None,
+            "toggles_by_cycle": {str(c): {"dense": [sum(r["dense"]["toggles"][i] for r in rows if r["cycle"] == c)
+                                                    for i in range(3)],
+                                          "sparse": [sum(r["sparse"]["toggles"][i] for r in rows if r["cycle"] == c)
+                                                     for i in range(3)]}
+                                 for c in sorted({int(r["cycle"]) for r in rows})}}
 
 
 def timing_job(job: dict) -> dict[str, Any]:
@@ -824,7 +837,7 @@ def run(out: Path, records_r0: Path, records_r12: Path, sizes: Mapping[str, Any]
         [("rollout", j, str(out)) for j in rj]  # the check first: the longest job
     rows = pooled(_round_item, items, lambda x: x[1]["job_id"], out / "round_a_rows.jsonl", "job_id")
     rows_a = [r for r in rows if r["kind"] == "rollout"]
-    doc["check"] = [r for r in rows if r["kind"] == "check"][0]
+    doc["check"] = [r for r in rows if r["kind"] == "check"][0] | check_summary(dg._read(out / "check_rows.jsonl"))
     doc["round_a"] = {"rollouts": len(rows_a), "world_episodes": n, "spacing": SPACING,
                       "labeller": {"solves": sum(r["labeller"]["solves"] for r in rows_a),
                                    "solve_s": round(sum(r["labeller"]["solve_s"] for r in rows_a), 1)},
@@ -883,11 +896,12 @@ def run(out: Path, records_r0: Path, records_r12: Path, sizes: Mapping[str, Any]
     g = gate_reading({L._key(r): r for r in rows_g if r["models"] == "s3"},
                      {L._key(r): r for r in rows_g if r["models"] == "s2"}, len(gj))
     doc["gate"] = g
-    if not doc["check"].get("at_line"):  # the superviser (2026-12-09): a named limitation beside the gate
-        chk = doc["check"]
-        doc["limitations"] = [f"round A's labels at spacing {SPACING} are an approximation under its line: level "
-                              f"labels within one unit of a dense solve's on {chk['level_within_share']:.3f} of rows, "
-                              f"toggles {chk['toggle_agree']}; s3 was fitted on them"]
+    if not doc["check"].get("at_line"):  # ruling 73: one named limitation beside the gate
+        doc["limitations"] = ["s3's early-cycle investment labels at 42 are too few: the sparse labeller's first "
+                              "labelled cycles fire fewer restorations and upgrades than a dense solve of the same "
+                              "states (ruling 73; check.toggles_by_cycle); its levels are unbiased "
+                              "(check.level_total_ratio), their row-by-row difference being the plan's arbitrary "
+                              "choice between like producers (DIAGNOSTICS 67)"]
     stamps["gate"] = time.time()
     if not g["continue"] and not dry:
         write(doc | {"status": "stopped", "stop": "no_convergence"})
