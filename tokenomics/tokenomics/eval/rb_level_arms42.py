@@ -34,8 +34,16 @@ and on EXP-0176's; R's plays at 42 are not in the record, so R enters by its row
 world-episodes. The dataset's `arm` reads `s5:acc:exp` for every arm: split by `episodes.job_key`.
 
 **Size (DIAGNOSTICS 61):** each play at 1.5 x `s5`'s measured seconds on that world-episode (EXP-0176's V-42 rows) x
-the arm's measured overhead (`OVERHEAD`: one horizon-15 sample on calm-004, 0.83 to 0.92 of `own`; priced at 1.0) + the
-recording at 42; guard = 1.5 x estimate inside `ALLOWANCE` (2.0 of ruling 77's step).
+the arm's measured overhead (`OVERHEAD`: one horizon-15 sample on calm-004, 0.83 to 0.92 of `own`; priced at 1.0;
+`scale:1.5` may run longer at horizon 200, its larger stock; the guard's 18% margin under 2.0 covers it) + the recording
+at 42; guard = 1.5 x estimate inside `ALLOWANCE` (2.0 of ruling 77's step).
+
+**The hook fired (validity):** every arm play records how many final-tier decisions the hook changed (`hook`:
+final calls, final changed, other calls); an arm play with none changed, or an `own` play that ran a hook, is `invalid`;
+a mismatch between the producers' ids and `producer_roles`' keys raises. A full-order ratio to R missing on any of the
+nine world-episodes means `lifts` cannot hold (named in `full_ratio_missing`). The pre-registration pins amendments 1
+and 2 (their play path and heads run every job) and the module hash of `rb_orderer_swap42.py` (its helpers run here:
+any later edit there voids this pre-registration).
 """
 
 from __future__ import annotations
@@ -142,7 +150,11 @@ def _finals(env: Any, cache: dict) -> set[str]:
         from .fund_trace import producer_roles
 
         cache.clear()
-        cache[key] = {str(p) for p, t in producer_roles(env.system).items() if t == "final"}
+        finals = {str(p) for p, t in producer_roles(env.system).items() if t == "final"}
+        ids = {str(p) for p in env.system.producing_agents}
+        if not finals or not finals <= ids:  # a key mismatch must not pass silently (the review)
+            raise ValueError(f"producer_roles' final producers {sorted(finals)[:3]} are not the system's producer ids")
+        cache[key] = finals
     return cache[key]
 
 
@@ -162,18 +174,25 @@ def level_hook(arm: str) -> LevelHook | None:
         return None
     kind, k = arm.split(":")
     factor = float(k)
+    if kind not in ("scale", "follow"):
+        raise ValueError(f"unknown arm {arm}")
     cache: dict = {}
+    stats = {"final_calls": 0, "final_changed": 0, "other_calls": 0}
 
     def hook(env: Any, pid: str, f: dict, lev: np.ndarray) -> np.ndarray:
         if str(pid) not in _finals(env, cache) or not len(lev):
+            stats["other_calls"] += 1
             return lev
+        stats["final_calls"] += 1
         if kind == "scale":
-            return lev * factor
-        if kind == "follow":
+            new = lev * factor
+        else:
             need = routed_need(env.system.producer_entity_view(pid))
-            return np.asarray([factor * FOLLOW_WINDOW * need.get(int(g), 0.0) for g in f["inputs"]], np.float64)
-        raise ValueError(f"unknown arm {arm}")
+            new = np.asarray([factor * FOLLOW_WINDOW * need.get(int(g), 0.0) for g in f["inputs"]], np.float64)
+        stats["final_changed"] += int(not np.array_equal(new, lev))
+        return new
 
+    hook.stats = stats  # type: ignore[attr-defined]
     return hook
 
 
@@ -210,7 +229,8 @@ def play(job: dict, out: str, models: str, head_path: str, dataset: str) -> dict
         driver_tables.write(w, int(row["es_episode_id"]), {"accept_head": [dict(r, seq=i)
                                                                            for i, r in enumerate(pol.rows)]})
         w.close()
-    return dict(row) | {"job_id": job["job_id"], "arm": job["arm"],
+    hs = dict(getattr(hook, "stats", {"final_calls": 0, "final_changed": 0, "other_calls": 0}))
+    return dict(row) | {"job_id": job["job_id"], "arm": job["arm"], "hook": hs,
                         "head_declines": int(sum(r["declined"] for r in pol.rows)),
                         "head_composites": int(sum(r["composites"] for r in pol.rows))}
 
@@ -283,18 +303,37 @@ def arm_reading(rows: Mapping[str, Mapping[str, Any]], refs: Mapping[str, Any], 
         fs, fr = tr._full_share(r), tr._full_share(R)
         full[k] = fs / fr if fs is not None and fr else None
     at = sum(v >= LINE for v in of_r.values())
-    fr_ = [v for v in full.values() if v is not None]
-    mean_full = sum(fr_) / len(fr_) if fr_ else None
+    missing = sorted(k for k in rows if full.get(k) is None)
+    mean_full = None if missing or not full else sum(full.values()) / len(full)  # all n ratios, else no mean
     lifts = len(of_r) == n and at >= MIN_AT and mean_full is not None and mean_full >= FULL_LINE
     return {"reading": "lifts" if lifts else "not_lifts", "at_line": at, "of": len(of_r), "needed": MIN_AT,
-            "mean_full_ratio": mean_full, "full_line": FULL_LINE,
+            "mean_full_ratio": mean_full, "full_line": FULL_LINE, "full_ratio_missing": missing,
             "deaths": sorted(k for k, r in rows.items() if r["dead"]), "of_R": of_r, "full_ratio_to_R": full}
+
+
+def _ratio(a: float | None, b: float | None) -> float | None:
+    return a / b if a is not None and b else None
+
+
+def hook_problems(rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """The hook fired: every arm play changed the level of final-tier decisions and never touched another tier's
+    (non-final calls pass through by construction; `own` has no hook)."""
+    out = []
+    for r in rows:
+        h = r.get("hook") or {}
+        if r["arm"] == "own":
+            if h.get("final_calls", 0) or h.get("final_changed", 0):
+                out.append(f"{r['job_id']}: own ran a hook")
+        elif not h.get("final_changed"):
+            out.append(f"{r['job_id']}: the hook changed no final-tier level")
+    return out
 
 
 def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]], dry: bool = False,
             s5: Mapping[str, Mapping[str, Any]] | None = None, refs: Mapping[str, Any] | None = None
             ) -> dict[str, Any]:
     from ..train import rb_dagger_42 as D
+    from . import rb_teacher_read as tr
 
     S = _S()
     s5 = s5 if s5 is not None else S._s5_rows()
@@ -307,7 +346,7 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
             invalid.append(f"{r['job_id']}: digests differ from s5's EXP-0176 row (or none)")
         if not dry and r["arm"] == "own" and (ref is None or S._own_fields(ref) != S._own_fields(r)):
             invalid.append(f"{r['job_id']}: own differs from s5's EXP-0176 row")
-    invalid += copied_problems()
+    invalid += copied_problems() + hook_problems(rows)
     doc: dict[str, Any] = {"format": FORMAT, "status": "invalid" if invalid else "valid", "invalid": invalid}
     if invalid:
         return doc
@@ -320,6 +359,8 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
         rd = arm_reading(ar, refs, 9 if not dry else len(ar))
         rd["per_world_episode"] = {k: {"units": r["units"], "of_s5": float(r["units"]) / float(s5[k]["units"])
                                        if k in s5 else None, "dead": bool(r["dead"]),
+                                       "full_ratio_to_s5": _ratio(tr._full_share(r), tr._full_share(s5[k]))
+                                       if k in s5 else None, "hook": r.get("hook"),
                                        "head_declines": r.get("head_declines"),
                                        "head_composites": r.get("head_composites")} for k, r in sorted(ar.items())}
         rd["calm_wide"] = {k: rd["per_world_episode"].get(k) for k in S.CALM_WIDE}
@@ -438,6 +479,8 @@ def recompute(out: Path) -> int:
 def document() -> dict[str, Any]:
     from ..train import rb_accept_head as H
     from ..train import rb_dagger_42c as C
+    from ..train import rb_dagger_level_amend as A
+    from ..train import rb_dagger_level_amend2 as A2
     from .events import driver_tables
 
     S = _S()
@@ -452,7 +495,8 @@ def document() -> dict[str, Any]:
         "overhead": dict(OVERHEAD), "follow_window": FOLLOW_WINDOW, "decode_source_sha256": DECODE_SOURCE_SHA256,
         "inputs": {p: hashlib.sha256((S.REPO / p).read_bytes()).hexdigest()
                    for p in (S.S5, S.S5_HEAD, S.S5_V42, S.EXP0176_MANIFEST)},
-        "pins": {"dagger42c": C.PREREG_SHA256, "orderer_swap42": S.PREREG_SHA256},
+        "pins": {"dagger42c": C.PREREG_SHA256, "orderer_swap42": S.PREREG_SHA256, "amend1": A.PREREG_SHA256,
+                 "amend2": A2.PREREG_SHA256},
         "module_sha256": {"rb_accept_head": hashlib.sha256(Path(H.__file__).read_bytes()).hexdigest(),
                           "rb_orderer_swap42": hashlib.sha256(Path(S.__file__).read_bytes()).hexdigest(),
                           **{q: hashlib.sha256((an / q).read_bytes()).hexdigest()
