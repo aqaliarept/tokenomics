@@ -25,12 +25,15 @@ the units the labeller's routing would send the producer, `rb_teacher_offplan`'s
 - **The accept head** (`rb_accept_head`; (1b): priorities stay the default's, only the accept bit is fitted, as a
   correction; (1c): it declines only default-accepted composites, everything else stays default by construction):
   on round C's accept rows of the training worlds and the 12-producer rows of the worlds not held at 12; the epoch
-  chosen on round C's held-world rows; every epoch saved. Its rows are compact (4 numbers a bid) and kept whole.
+  chosen on round C's held-world rows; every epoch saved. Its rows are compact (4 numbers a bid, about 2 MB a
+  42-producer rollout, about 60 MB in all) and kept whole: no thinning (the superviser's ruling). Its optimiser
+  settings: start bias -2 (any negative bias with zero weights declines nothing) and lr 1e-2, measured on a 400 k-row
+  threshold task at 0.999 held agreement (start bias -12 and lr 1e-3 reached 0.93).
 
 **Gate and reading (item 6), as before:** `s5` with its accept head (`StudentAccept`) plays EXP-0172's 4 held-out
 42-producer world-episodes; its units summed must exceed `s3`'s recorded 48,734 (demand digests equal), else stop
-(exit 3) and to the director. Then V at 42 (EXP-0170's nine; **`holds_at_42`** when no play dies and it reaches 0.95 of R
-on at least 7 of the 9, `rb_dagger_42.v42_reading`) and V at 12 (no regression against `s2`,
+(exit 3) and to the director. Then V at 42 (EXP-0170's nine; **`holds_at_42`** when no play dies and it reaches
+0.95 of R on at least 7 of the 9, `rb_dagger_42.v42_reading`) and V at 12 (no regression against `s2`,
 `rb_dagger_42.v12_reading`). **Prediction to be read against the result** (ruling 77): round C's `ws_wide`
 intermediate labels average above 5.50 (`label_levels_by_tier.sql`'s `level_mean`, as round B's 5.50). Reported, never
 deciding: the off-plan share per tier, the parallel input's disagreement per tier, the accept head's held agreement
@@ -45,6 +48,13 @@ rollouts at EXP-0175's largest measured `stocknet` play; the record loads at rou
 pass; the level fit at round B's measured wall (its composition kept by the cap); the accept fit at the dry run's
 measured seconds per row and epoch; the plays at `s3`'s and `s2`'s measured largest x the head's overhead (the rule's);
 each class x 1.5; guard = 1.5 x estimate inside `ALLOWANCE`.
+
+**Resume and a killed fit (the superviser's ruling):** a rerun of `--mode run` on the same out-dir skips every rollout
+and play whose row is kept and every fit whose model is saved, so a fit killed after the rollouts reruns only the fits
+from the saved records. The driver writes the phase it is in (`phase.json`: rollouts, level_fit, accept_fit, gate,
+reads) before each; the job script names a kill (rc 137) inside a fit `fit_killed` (exit 11), apart from the run's
+stop; the superviser then decides on a ccx33 fit-only resume from the pulled out-dir. The fits' peak RSS is in
+`reading.json` (`fit.peak_rss_mb`, `accept_fit.peak_rss_mb`).
 """
 
 from __future__ import annotations
@@ -90,6 +100,8 @@ PARALLEL_LINE = 0.05  # the superviser's (1a)
 PREDICTION = {"family": "ws_wide", "tier": "intermediate", "above": 5.50}  # ruling 77
 RULE_OVERHEAD = 9.8 / 9.1  # EXP-0174's measured stocknet / own at 42
 ACCEPT_FIT_S_PER_ROW_EPOCH = 7.0e-7  # measured: 400 k rows x 8 epochs in 2.2 s on the research VM (one thread)
+# EXP-0174: 26k-129k default-accepted composites a 42-producer rollout (16 x mean 67k); EXP-0175: ~10.6k a 12 one (x 83)
+ACCEPT_ROWS_EST = 2_000_000
 LOAD_PASS_S = B.LOAD_PASS_S
 ALLOWANCE = 9.708  # ruling 77's step (10.0) less EXP-0175's 0.292 (the superviser)
 SETUP_S = D.SETUP_S
@@ -116,7 +128,8 @@ def round_jobs(entries: Sequence[Any], horizon: int = L.HORIZON) -> list[dict]:
     out = []
     for e in entries:
         j = D._job(e, horizon, "round_c")
-        out.append(j | {"driver": "s3rule", "round": "C", "beta": 0.0, "job_id": f"roundC:s3rule|{e.id}|{j['episode']}"})
+        out.append(j | {"driver": "s3rule", "round": "C", "beta": 0.0,
+                        "job_id": f"roundC:s3rule|{e.id}|{j['episode']}"})
     return out
 
 
@@ -347,7 +360,8 @@ def record_c(args: tuple[dict, str]) -> dict[str, Any]:
     solves = [{"cycle": int(x["cycle"]), "seconds": round(float(x["seconds"]), 3)} for x in teacher.solves]
     return dict(row) | {"job_id": job["job_id"], "driver": "s3rule", "labelled_cycles": len(lab),
                         "offset": D.offset(job["job_id"], SPACING),
-                        "records": {"producer": len(prod_recs), "orderer": len(orde_recs), "accept": int(len(acc["y"]))},
+                        "records": {"producer": len(prod_recs), "orderer": len(orde_recs),
+                                    "accept": int(len(acc["y"]))},
                         "accept_declines": int(acc["y"].sum()),
                         "parallel_by_tier": _by_tier(accept.rule.parallel, tiers,
                                                      ("composites", "rule", "parallel", "differ")),
@@ -622,7 +636,7 @@ def prices() -> dict[str, Any]:
             "s3_play_s": {k: max(float(r["seconds"]) for r in B.s3_rows(k).values()) for k in ("gate", "v42", "v12")}}
 
 
-def size_plan(type_: str = "ccx23", accept_rows: int = 0) -> dict[str, Any]:
+def size_plan(type_: str = "ccx23", accept_rows: int = ACCEPT_ROWS_EST) -> dict[str, Any]:
     from ..eval import rb_transfer42_read as T
 
     w = TYPES[type_]
@@ -657,6 +671,14 @@ def size_plan(type_: str = "ccx23", accept_rows: int = 0) -> dict[str, Any]:
 
 
 # --- run ---
+
+
+def _phase(out: Path, name: str) -> None:
+    """The phase the run is in, for the job script (a kill inside a fit is named `fit_killed`)."""
+    tmp = out / "phase.json.tmp"
+    tmp.write_text(json.dumps({"phase": name, "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}) + "\n")
+    tmp.replace(out / "phase.json")
+
 
 
 def run(out: Path, records_r0: Path, records_r12: Path, records_a: Path, records_b: Path, sizes: Mapping[str, Any],
@@ -714,6 +736,7 @@ def run(out: Path, records_r0: Path, records_r12: Path, records_a: Path, records
         return dg._read(path)
 
     sweep()
+    _phase(out, "rollouts")
     # round C and the 12-producer accept rollouts (one pool each; round C first, the longest)
     ws = D.worlds()
     n = filt.get("worlds") or 16
@@ -732,6 +755,7 @@ def run(out: Path, records_r0: Path, records_r12: Path, records_a: Path, records
                     "accept_rows": sum(r["records"]["accept"] for r in rows_12),
                     "accept_declines": sum(r["accept_declines"] for r in rows_12)}
     stamps["rollouts"] = time.time()
+    _phase(out, "level_fit")
     # the fits
     f12 = D.files12(records_r0, records_r12)
     a_jobs = D.round_jobs(ws["round"][:n] if filt.get("worlds") else ws["round"], SPACING, horizon)
@@ -764,6 +788,7 @@ def run(out: Path, records_r0: Path, records_r12: Path, records_a: Path, records
     fr = json.loads((fits / "s5.json").read_text())
     doc["fit"] = fr
     stamps["level_fit"] = time.time()
+    _phase(out, "accept_fit")
     if not hp.exists():
         sets = accept_sets([(j["world"], _rec_path(out, j, "rC_accept")) for j in rj],
                            [(j["world"], _rec_path(out, j, "r12_accept")) for j in j12], held42, held12)
@@ -782,6 +807,7 @@ def run(out: Path, records_r0: Path, records_r12: Path, records_a: Path, records
         write(doc | {"status": "stopped", "stop": "s5 diverged"})
         return 3
     # the gate
+    _phase(out, "gate")
     gj = [D._job(e, horizon, "gate") for e in ws["gate"]][:filt.get("gate") or 4]
     items = [(j, str(mp), str(hp), str(out), "gate_s5") for j in gj]
     rows_g = pooled(play5, items, lambda x: D.play_key(x[4], x[1], x[0]), out / "gate_rows.jsonl", "play_key")
@@ -792,6 +818,7 @@ def run(out: Path, records_r0: Path, records_r12: Path, records_a: Path, records
         write(doc | {"status": "stopped", "stop": "no_convergence"})
         return 3
     # the V reads
+    _phase(out, "reads")
     v42 = [j for j in T.jobs(horizon) if j["stack"] == "s2"][:filt.get("v42") or 9]
     rows_42 = {L._key(r): r for r in pooled(play5, [(j, str(mp), str(hp), str(out), "v42") for j in v42],
                                             lambda x: D.play_key(x[4], x[1], x[0]), out / "v42_rows.jsonl",
@@ -813,7 +840,8 @@ def run(out: Path, records_r0: Path, records_r12: Path, records_a: Path, records
 
 
 def recompute(out: Path) -> int:
-    """The gate and the reads rebuilt from the rows; the event readings re-run over the dataset: MATCH 0 / MISMATCH 2."""
+    """The gate and the reads rebuilt from the rows; the event readings re-run over the dataset: MATCH 0 / MISMATCH
+    2."""
     from ..eval.events import driver_tables, store
 
     old = json.loads((out / "reading.json").read_text())
@@ -856,7 +884,8 @@ def document() -> dict[str, Any]:
     return json.loads(json.dumps({
         "format": "rb-prereg-dagger-42c-v1", "driver": DRIVER, "ruling": "rebuild ruling 77 items 4-6 (the director; "
                                                                          "the superviser's (1a)-(1c), (2), (3))",
-        "method": __doc__, "round_worlds": [str(e.id) for e in ws["round"]], "gate_worlds": [str(e.id) for e in ws["gate"]],
+        "method": __doc__, "round_worlds": [str(e.id) for e in ws["round"]],
+        "gate_worlds": [str(e.id) for e in ws["gate"]],
         "dense_to": DENSE_TO, "spacing": SPACING, "decode": DECODE, "s3_gate_sum": B.S3_GATE_SUM,
         "orderer_cap_42": ORDERER_CAP_42, "parallel_line": PARALLEL_LINE, "prediction": PREDICTION,
         "rule_overhead": RULE_OVERHEAD, "accept_fit_s_per_row_epoch": ACCEPT_FIT_S_PER_ROW_EPOCH,
@@ -901,7 +930,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--records-r12", default=D.RECORDS_R12, help="EXP-0169 amendment 2's records dir (r1, r2)")
     ap.add_argument("--records-a", default=RECORDS_A, help="EXP-0172's round-A records (outside git)")
     ap.add_argument("--records-b", default=RECORDS_B, help="EXP-0173's round-B records (outside git)")
-    ap.add_argument("--accept-rows", type=int, default=0, help="size: the accept rows the fit will hold (measured)")
+    ap.add_argument("--accept-rows", type=int, default=ACCEPT_ROWS_EST, help="size: the accept rows the fit holds")
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--type", default="ccx23", choices=tuple(TYPES))
     ap.add_argument("--source-commit", default="0" * 40)

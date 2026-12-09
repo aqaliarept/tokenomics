@@ -18,8 +18,8 @@ accepts, so the two differ on a few bids (EXP-0175: 0.39-0.40% of default-accept
 enters a student; only its labels do.
 
 **The head:** a two-layer MLP on the standardised inputs (mean and spread from the training rows, kept in the head)
-to one decline logit; the last layer starts at zero weight and bias `START_BIAS`, so before any fit every logit is below 0
-(no decline). Fitted alone (the level model is untouched by it), binary cross-entropy, every epoch saved, the
+to one decline logit; the last layer starts at zero weight and bias `START_BIAS`, so before any fit every logit is
+below 0 (no decline). Fitted alone (the level model is untouched by it), binary cross-entropy, every epoch saved, the
 epoch chosen on held 42-producer rows (`fit_accept`).
 """
 
@@ -37,7 +37,8 @@ N_IN = 4
 HIDDEN = 16
 START_BIAS = -2.0  # any negative bias with zero weights declines nothing (a decline needs a logit above 0)
 CLIP = 4.0
-FIT = {"epochs": 8, "lr": 1e-2, "batch": 4096, "seed": 0}  # measured on a 400 k-row threshold task: 0.999 held agreement
+# lr 1e-2 with START_BIAS -2: 0.999 held agreement on a 400 k-row threshold task (lr 1e-3 with -12: 0.93)
+FIT = {"epochs": 8, "lr": 1e-2, "batch": 4096, "seed": 0}
 
 
 def bid_inputs(pa: Any) -> tuple[list[int], np.ndarray]:
