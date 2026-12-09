@@ -1111,6 +1111,64 @@ def rejudge(out: Path, *, workers: int, horizon: int = 100, source_commit: str |
     return 0
 
 
+def recompute_rejudge(out: Path, *, reference: Path | None = None, registry: Path = REGISTRY_V3) -> list[str]:
+    """A finished re-judging rebuilt from its rows (add-gate-v4 2.1, the director's checks before intermediates go):
+    the source registry by sha256, the carried worlds equal to the pinned list, every world decided from
+    `episodes.csv` by `r10` in stages, the selection document rebuilt from the spec's own pins byte-equal to the locked
+    `selection.json`; with recorded events, the dataset against its manifest and its episodes against the rows. Empty:
+    MATCH. Plays nothing, writes nothing."""
+    from . import gate_cli as g
+    from . import gate_events as ge
+    from .provenance import sha256_file
+
+    spec = json.loads((out / "spec.json").read_text())
+    pins = spec["pins"]
+    problems = []
+    if sha256_file(str(registry)) != pins["source_registry"]["sha256"]:
+        problems.append(f"{registry.name}: not the pinned source registry")
+        return problems
+    v3 = load_registry(registry)
+    cands = v4_candidates(v3, splits=pins["splits"], sizes=pins["sizes"], families=pins["families"] or None,
+                          regimes=pins["regimes"], max_worlds=pins["max_worlds"])
+    if [e.id for e, _, _ in cands] != pins["worlds"]:
+        problems.append("the carried worlds are not the pinned list")
+    ref_doc = None
+    if pins["reference_selection"] is not None:
+        if reference is None:
+            return problems + ["the run pins a reference selection: pass --reference"]
+        ref_doc, ref_sha = load_selection(reference)
+        if ref_sha != pins["reference_selection"]:
+            return problems + [f"{reference}: not the pinned reference {pins['reference_selection'][:12]}"]
+    rows = g.read_rows(out / "episodes.csv")
+    by: dict[str, list[EpisodeRow]] = {}
+    for r in rows:
+        by.setdefault(r.world, []).append(r)
+    decisions = {}
+    for e, c, _ in cands:
+        dec, _stage = staged_decision(by.get(c.id, []), c.regime, V4_RULE)
+        if dec is None:
+            problems.append(f"{e.id}: undecided from the rows")
+        else:
+            decisions[e.id] = dec
+    if problems:
+        return problems
+    doc = rejudge_doc(v3, cands, decisions, pins, ref_doc)
+    text = (json.dumps(doc, indent=1, sort_keys=True) + "\n").encode()
+    lock = json.loads((out / LOCK_FILE).read_text())["selection_sha256"]
+    if sha256_bytes(text) != lock or (out / SELECTION_FILE).read_bytes() != text:
+        problems.append(f"the selection rebuilt from the rows ({sha256_bytes(text)[:12]}) is not the locked {lock[:12]}")
+    ev = pins.get("events")
+    if ev is not None:
+        from .events import store
+
+        con = store.connect()
+        problems += [f"dataset: {x}" for x in ge.verify(out, con)]
+        problems += [f"dataset: {x}" for x in ge.missing_episodes(
+            out, con, [{"world": r.world, "episode": r.episode, "subject": r.subject, "replicate": r.replicate,
+                        "size": r.size} for r in rows], ev["dataset"], ev["sizes"])]
+    return problems
+
+
 def write_draft_v4(selection: Path | None, out: Path, *, registry: Path = REGISTRY_V3,
                    allow_dry_run: bool = False) -> str:
     """The v4 draft (`registry.draft_worlds_v4`) from registry v3 and, when given, a locked v4 re-judging of it."""
@@ -1142,7 +1200,8 @@ def _exit_marker(out: Path | None, mode: str, code: int, error: str = "") -> Non
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
-    ap.add_argument("--mode", choices=("run", "draft", "widen", "rejudge", "draft-v4"), default="run")
+    ap.add_argument("--mode", choices=("run", "draft", "widen", "rejudge", "rejudge-recompute", "draft-v4"),
+                    default="run")
     ap.add_argument("--out-dir", help="run: the pre-screen directory")
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--horizon", type=int, default=100)
@@ -1187,6 +1246,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not a.out_dir:
         ap.error("--mode run needs --out-dir")
     out = Path(a.out_dir)
+    if a.mode == "rejudge-recompute":
+        bad = recompute_rejudge(out, reference=Path(a.reference) if a.reference else None)
+        print("[prescreen] rejudge recompute " + ("MATCH" if not bad else "MISMATCH: " + "; ".join(bad[:5])))
+        _exit_marker(out, "recompute", 0 if not bad else 2, "; ".join(bad[:5]))
+        return 0 if not bad else 2
     if a.mode == "rejudge":
         try:
             code = rejudge(out, workers=a.workers, horizon=a.horizon, source_commit=a.source_commit,

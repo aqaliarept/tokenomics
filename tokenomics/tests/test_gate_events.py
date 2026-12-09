@@ -149,3 +149,20 @@ def test_a_real_rejudging_must_record_every_play(tmp_path: Path) -> None:
     for kw in ({}, {"record_events": True, "event_sizes": [12]}):
         with pytest.raises(ValueError, match="--record-events"):
             p.rejudge(tmp_path / "r", workers=1, source_commit="a" * 40, reference=ref, **kw)  # type: ignore[arg-type]
+
+
+def test_a_finished_rejudging_recomputes_match_and_a_changed_row_is_named(tmp_path: Path) -> None:
+    out = tmp_path / "rj"
+    assert p.rejudge(out, dataset="t-rc", **KW) == 0  # type: ignore[arg-type]
+    assert p.recompute_rejudge(out) == []
+    import csv
+
+    with (out / "episodes.csv").open(newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    rows[0] |= {"units": "0.0", "fulfilled_units": "0.0"}  # a row edited after the lock
+    with (out / "episodes.csv").open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]), lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+    problems = p.recompute_rejudge(out)
+    assert problems and any("not the locked" in x for x in problems), problems
