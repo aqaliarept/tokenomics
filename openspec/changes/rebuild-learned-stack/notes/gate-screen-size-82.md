@@ -237,3 +237,127 @@ Section 7 stands; in brief:
   basis and the pruning prior: roster (i) starts from H36, not the 121-member draft.
 - **EXP-0157:** the decisions carry over (paired guards, margins 0.95, Z 0.95, G 0.98); X / Y and the stand-in table
   are derived again by the new screen.
+
+## 10. Second addendum (the director's asks after ruling 83; no screen launched, nothing built)
+
+The gate revision becomes its own OpenSpec change, written by the director. This section restates the screen under
+what gate v3 already allows; section 9.2 (the planner as a reference, development only, at 12 / 42, both bases) stands.
+Figures: `82-scripts/size82.py` ("second addendum" block); the overlap check: `82-scripts/overlap83.py`.
+
+### 10.1 Roster (i) under v3's own procedure
+
+- **Two waves by size (ruling 17): no saving for roster (i), on the stand-in.** Wave 1 plays every 12-producer world ×
+  the whole roster; wave 2 plays the 42-producer worlds × W2 = the wave-1 winners ∪ the always-lists. The stand-in is
+  EXP-0154's measured W2 (39 members). **Every member of H36 is in it** (H36 is the set of members that ever set the
+  hindsight baseline, so each was played at 42); only three W2 members were pruned (`k5_rf5` × MWW, `k5_rf5x` ×
+  `random_whole`, `k5_rf5x` × MWW). U11 is always-in on the stand-in, as every `k5_rf5x` member is. So W2 ∩ roster (i)
+  = the whole roster, and wave 2 plays 67 runs per world-episode, as sections 4 and 9.1 priced.
+  - The waves save only against an unpruned draft: the 121-member draft + U11 costs 20.52 / 50.37 (12 / 42,
+    development) with W2 = 39 + U11, against 5.35 / 41.31 for roster (i).
+  - Under the new rules W2 can only be smaller if some U11 or H36 member neither wins at 12 nor sits on an always-list.
+    That is not known before wave 1 runs.
+- **Re-selecting the hard worlds under the new rules, staged (R10 ruling 8):** the three selection members
+  (`k5_rf5x` × makeable_split R 1, × MWW R 2, `random` × makeable_split R 1, in that order, 3 selection seeds) on every
+  hard-family gate and reserve world, at EXP-0153's seconds × the new rules' ratio. Upper = every world still kept (all
+  three read: 12 plays); lower = every world dropped after the first member (3 plays):
+
+  | split | worlds | upper compute | lower compute | ccx33 estimate / stop (upper) |
+  |---|---:|---:|---:|---|
+  | development | 35 (24 gate + 11 reserve) | 2.18 | 0.62 | 2.31 / 3.47 |
+  | sealed | 54 (44 gate + 10 reserve) | 3.58 | 1.01 | 3.71 / 5.57 |
+  | both, one run | 89 | 5.76 | 1.63 | **5.89 / 8.84** (billed 6.42, 44 min) |
+
+  Staging saves only on worlds that now fail (a `k5_rf5x` death or a fill at the line). A world that fails is
+  replaced by reading on in its stream (100-216 candidates unread per cell), each further candidate costing about 0.02
+  to 0.06 compute.
+- **The plan (roster (i), one ccx53):** development, one run: estimate **47.19**, stop **70.78** (12: 5.88 / 8.82; 42:
+  41.84 / 62.76). Sealed at 12: estimate **8.80**, stop **13.20**. Sealed at 42: estimate **83.2** (a number only).
+  Add the re-selection run above before either.
+
+### 10.2 Rule changes: what each saves and what the screen loses
+
+Compute vCPU-h (development 12 / 42; sealed 12; sealed 42 as a number), roster (i); estimate = compute + 0.53, stop =
+1.5 × estimate:
+
+| change | dev 12 / 42 | dev estimate / stop | sealed 12 estimate / stop | sealed 42 compute |
+|---|---|---|---|---:|
+| none (the plan) | 5.35 / 41.31 | 47.19 / 70.78 | 8.80 / 13.20 | 82.61 |
+| stochastic members at R 2 (not 5) | 4.11 / 31.98 | 36.62 / 54.93 | 6.89 / 10.34 | 63.95 |
+| shocked worlds at 7 episodes (not 10) | 4.35 / 33.19 | 38.07 / 57.11 | 7.52 / 11.28 | 66.38 |
+| shocked worlds at 5 episodes | 3.68 / 27.77 | 31.98 / 47.97 | 6.67 / 10.01 | 55.55 |
+| U11 → the rebuild's three R members | 4.34 / 33.70 | 38.57 / 57.86 | 7.24 / 10.86 | 67.40 |
+| all three (R 2, 5 episodes, three R members) | 2.31 / 17.66 | 20.50 / 30.75 | 4.39 / 6.59 | 35.31 |
+
+What the screen and the report lose with each change. Under R11, X / Y are monitored and never decide. What decides
+in the screen: the zero-baseline / death replacement, the headroom check (per family × size, median over worlds of
+the argmax member's fill < 0.95), pruning. What decides in the report: the hindsight baseline per world-episode (the
+argmax member's replicate-mean units), the margins, `full_orders`, `no_regression`, the paired guards, and
+`no_losing_world` (every gating world's ratio ≥ 1.0, `gate.py` 1291 / 1340).
+
+- **R 2 for the stochastic members.**
+  - **The hindsight baseline's noise** rises where a stochastic member sets it. Each replicate mean's SE grows by
+    √(5/2) = 1.58. In EXP-0154, `k5_rf5x` × `random` set the 42-producer gate baseline on 52 of 64 episodes. The
+    baseline is an argmax over noisy means, so it also rises (winner's curse): the bar is higher and noisier, which
+    falls on `no_losing_world` (floor 1.0 per world) and on the margins.
+  - **The paired guards:** the reference run-down and worst fill (the baseline member's replicate means) get noisier.
+  - **The screen:** pruning can keep a stochastic member on a lucky win. The headroom check's fills are biased up
+    slightly. X / Y (monitored only) come from noisier means.
+  - This is a gate-rule change (v3 freezes R = 5).
+- **Fewer episodes per shocked world (7 or 5 of 10).**
+  - **Episodes per cell:** world counts are unchanged; the shocked world-episodes per cell fall to 70% or 50%
+    (development 12: 40 → 28 / 20; 42 `ws_wide` 30 → 21 / 15, `ws_loaded` 10 → 7 / 5).
+  - **`no_losing_world`** loses power the most. Each shocked world's ratio rests on fewer episodes (SE × 1.20 / 1.41),
+    so a world falls below 1.0 by noise more often.
+  - **The other clauses:** the shocked margin (1.10, an equal-weight mean over the same worlds) and `full_orders`
+    (shocked) read noisier world means. Resilience rows drop by the same share, with fewer shock draws per world.
+  - **The screen:** the headroom check's per-world best fill rests on fewer episodes. The 5% quantiles behind X / Y
+    (monitored only) move one rank nearer the minimum (`ws_wide`: the 2nd lowest of 33 or 27 episodes, not the 3rd of
+    42).
+  - It changes the registry's entries (the world set), so it belongs to the revision's design.
+- **U11 → the rebuild's three R members** (`k5_rf5x_nocap` × makeable_split, × `mww_keyed`; `k5_rf5x` × `mww_keyed`).
+  - **The hindsight baseline:** if a dropped uncapped member would set it, the bar is lower and the gate is easier
+    than "the best decentralised hand-written stack". The likeliest is `k5_rf5x_nocap` × `random`: its capped twin set
+    52 of 64 gate baselines at 42 in EXP-0154.
+  - **Keeping that one** (U4) costs 0.42 / 3.14 more, giving 4.76 / 36.84 development compute. It keeps most of the
+    saving and the likeliest baseline setter.
+  - **No statistic thins:** the roster rule (the user, ruling 83: uncapped references included) is what is given up.
+
+### 10.3 Three facts from the code
+
+- **(a) Confirmed: the gate cannot play `s6` yet. That is a code task before any report, and a second one sits beside
+  it.**
+  - **The subject:** `eval/gate_cli.py:330-344` (`_worker_init`) builds the `portable` subject from two checkpoints
+    only: `producer_scorer.load_producer_score_model` + `orderer_scorer.load_scorer`. `_policies` (347-353) returns
+    them or a roster pair.
+  - **The env:** `_run_job` (367-389) builds `joint_stack_env(cfg, horizon)` or a plain `TokenomicsAECEnv`. There are
+    no producer turns, no accept head, no market view (`market_env.enable_market_view` is never called), no
+    `rb_dagger_level` decode (`acc:exp`) and no event recording.
+  - **The world rules (the second code task):** the registry and the jobs carry only two world rules.
+    `gate_cli.py:186-188` has `RULE_COLUMNS = (fund_mechanism, partial_delivery)`; `eval/registry.py:165-174`
+    (`with_world_rules`) applies only those two. `fund_use`, `replenish_bound` and `accept_slots` cannot be recorded
+    in a registry, applied to a job or checked in force today.
+- **(b) Confirmed: the five development gate worlds are the only overlap.** `overlap83.py` read:
+  - every `*.jsonl` / `*.csv` row under EXP-0156 to EXP-0179 (16,526 rows with a world or an episode);
+  - every event dataset's `episodes` table under `/srv/research/event-data/EXP-0156`... to `EXP-0179` (280 files,
+    1,639 episodes, world, world seed and episode seed);
+  - T (`rb_worlds.train_list()`, every training draw), V (`valid_worlds.json`) and V's extension draws;
+
+  against every entry of `worlds_v3.json` (all splits and statuses, reserves included), by world id, by (generator,
+  world seed) and by episode seed.
+  - **Matches:** `dev-ws_loaded-12-shocked-00` to `-03` and `dev-ws_loaded-42-shocked-00` only, each on 3 of its 10
+    episodes, by id and episode seed.
+  - **No sealed world, no reserve, no other development world.** No T or V draw shares a world seed or an episode seed
+    with the registry.
+  - **How they were played:** only as validation, monitoring and probe plays (EXP-0156, 0160, 0163, 0164, 0166,
+    0169-0172, 0174-0179: `monitor`, `transfer42`, `member`, `teacher` and probe kinds). None is a training rollout or
+    record (rounds A-C and the accept-head rollouts used T).
+  - **What follows:** they decided the students' selection, so a development report names them.
+- **(c) Confirmed: the working-capacity measure is in no frozen file.**
+  - **The guard's reading:** `gate.run_down_statistic` (`eval/gate.py:1057-1064`) reads the replicate mean of
+    `r_end / r_start`, and `paired_world` (1105) applies it.
+  - **What `r` is:** `env/side_effects.py:68-78` (`capacity_ratio`), the mean over producers of current / max
+    capacity, read at reset (`env/aec_env.py:353`) and after each played cycle (538).
+  - **The parameter file:** `side_effect_params_v3.json` holds `run_down_margin` 0.95 and no measure field, so its
+    margin applies to that ratio.
+  - **The gate code:** nothing in `gate.py` or `gate_cli.py` reads absolute working capacity. The rebuild rows'
+    `capacity.cap_end` is the rebuild's own report.

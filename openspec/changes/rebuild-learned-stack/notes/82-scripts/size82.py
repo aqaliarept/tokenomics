@@ -183,3 +183,55 @@ if __name__ == "__main__":
             for w in (32, 8):
                 r = planner_reference(basis, sizes, w)
                 print(basis, sizes, f"W{w}", {k: round(v, 2) for k, v in r.items()})
+
+
+# --- ruling 83 second addendum (the director's asks) ---
+def cost_variant(members: list[tuple[str, int]], split: str, sizes: tuple[int, ...], shocked_eps: int | None = None,
+                 r_stoch: int = 5) -> float:
+    """CPU-s of roster `members` on `split`'s gate + guard worlds at `sizes`; shocked worlds at their first
+    `shocked_eps` episodes; stochastic members at `r_stoch` replicates."""
+    cpu = 0.0
+    for e in reg:
+        if e["split"] != split or e["status"] not in ("gate", "guard") or e["size"] not in sizes:
+            continue
+        n = len(e["episode_seeds"])
+        if shocked_eps and e["regime"] == "shocked":
+            n = min(n, shocked_eps)
+        for m, r in members:
+            cpu += n * (r_stoch if r > 1 else 1) * member_s(m, e["family"], e["size"])
+    return cpu
+
+
+SEL = [("k5_rf5_ex/makeable_split", 1), ("k5_rf5_ex/makeable_weighted_whole", 2), ("random/makeable_split", 1)]
+SEL_SEEDS = 3
+
+
+def reselect(split: str) -> tuple[float, float, int]:
+    """The pre-screen's three selection members re-played under the new rules on every hard-family gate and reserve
+    world of `split` (staged, R10 ruling 8): upper = all three members read (a world still kept), lower = the first
+    member only (a world dropped after it)."""
+    up = lo = 0.0
+    k = 0
+    for e in reg:
+        if e["split"] != split or e["family"] == "sparse_wide" or e["status"] not in ("gate", "reserve"):
+            continue
+        k += 1
+        for i, (m, r) in enumerate(SEL):
+            s = SEL_SEEDS * r * old_s(m, e["family"], e["size"])[0] * RF[e["size"]]
+            up += s
+            lo += s if i == 0 else 0.0
+    return up, lo, k
+
+
+if __name__ == "__main__":
+    print("\nsecond addendum (vCPU-h compute)")
+    U3 = [("k5_rf5_ex_nocap/makeable_split", 1), ("k5_rf5_ex_nocap/mww_keyed", 5), ("k5_rf5_ex/mww_keyed", 5)]
+    for name, mem, kw in [("plan", H36 + U, {}), ("R2", H36 + U, {"r_stoch": 2}), ("shocked5", H36 + U, {"shocked_eps": 5}),
+                          ("shocked7", H36 + U, {"shocked_eps": 7}), ("U3", H36 + U3, {}),
+                          ("all: R2+shocked5+U3", H36 + U3, {"r_stoch": 2, "shocked_eps": 5})]:
+        d12, d42 = (cost_variant(mem, "development", (z,), **kw) / 3600 for z in (12, 42))
+        s12, s42 = (cost_variant(mem, "sealed", (z,), **kw) / 3600 for z in (12, 42))
+        print(f"{name:22s} dev12 {d12:6.2f} dev42 {d42:6.2f} sealed12 {s12:6.2f} sealed42 {s42:7.2f}")
+    for split in ("development", "sealed"):
+        up, lo, k = reselect(split)
+        print("reselect", split, "worlds", k, "upper", round(up / 3600, 2), "lower", round(lo / 3600, 2))
