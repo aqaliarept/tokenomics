@@ -216,8 +216,9 @@ Recommendation: **its own worker, after the report** (or beside it once the revi
 report row).
 - Its rows never enter the verdict. A failure, a stop or a slow solve must not invalidate or hold up the report.
 - Its seconds are the least certain part of the plan (the two bases differ by up to 3.9 x, plus the unmeasured guard
-  worlds). On its own they get their own stop; inside the report they would roughly double the report's 42-producer
-  compute and stretch its stop.
+  worlds). On its own they get their own stop; inside the report they would be about ten times the candidate's own plays
+  at 42 (`s6` takes 66-157 s a play, EXP-0179: about 3 vCPU-h over the 128 world-episodes; the report itself is not
+  yet sized) and would set its stop.
 - It needs the new-rules env and the planner's own player (EXP-0166's job path), not the gate harness's subjects. The
   report's driver would otherwise grow a non-roster subject kind.
 - At 12 alone (0.75 compute, stop 1.33) it would fit inside the report cheaply; one rule for both sizes keeps it
