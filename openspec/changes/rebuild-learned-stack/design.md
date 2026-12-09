@@ -2822,3 +2822,40 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         for no regression, with its lead over R reported;
       - **budget:** inside this step's 3.181 (the arm at 12 about 0.3; the fit, the gate and the reads sized
         from EXP-0176's measured seconds).
+
+82. **EXP-0179 read: `s6` holds at 42 and stays ahead of R at 12; it is the rebuild's candidate; the roster
+    question goes to the user before any gate work** (2026-12-09).
+    - **Read by the director from the rows** (`/srv/research/event-data/EXP-0179-rb-dagger42d/run/`: exit 0,
+      `valid`, no death in 37 plays; 2.023 vCPU-h; RB-2 billed 10.372, unallocated 23.24):
+      - **`follow_at_12` passed** (`s5` with the rule against `s5`: calm −19 ± 11, shocked +44 ± 60);
+      - **the gate:** `s6` 55,816 units over the four held-out 42-producer world-episodes against `s5`'s
+        50,008 (+11.6%);
+      - **V at 42: `holds_at_42`.** Nine of nine world-episodes at 0.95 of R (1.035 / 1.028 / 1.054 / 1.033 /
+        1.034 / 0.980 / 1.023 / 1.152 / 1.098), **pooled 1.053 of R and 0.942 of the labeller**; the mean
+        full-order ratio to R 1.044 (the least 0.979); working capacity at the end 1.88 × R's (the least
+        1.47 ×); held stock 0.26 of R's;
+      - **V at 12: no regression against `s5`, and ahead of R:** calm +530 units (SE 113, 16 of 16, ratio
+        1.071), shocked +1,270 (SE 335, 4 of 4, 1.092); 0.985 and 0.977 of the labeller; orders in full 0.955
+        / 0.930 against R's 0.891 / 0.826; the worst-served consumer's fill 0.942 / 0.898 against 0.853 /
+        0.763; working capacity 1.70 to 1.77 × R's; held stock half of R's.
+    - **What `s6` is.** The producer's level head (the intermediate tier taught by the stage-B planner with
+      level buying, the final tier by the own-state rule of ruling 81), its investment toggles and the
+      orderer (taught by the planner), and the accept turn (taught by the stock-aware rule), fitted on the
+      rounds at 12 and at 42; every decision in play is a learned head's. On validation worlds it delivers
+      more units than the best hand-written member in hindsight at both sizes, with every guard better and
+      less stock.
+    - **Against gate v3's clauses, as far as these rows go** (R here is the best of four reference members;
+      the gate's roster is larger): the calm margin 1.05 is met at 12 (1.071) and not at 42 (the four calm
+      world-episodes average 1.018, one at 0.980, which also fails `no_losing_world`); the shocked margin 1.10
+      is 1.092 at 12 and about 1.07 to 1.12 at 42. The stage-B planner itself is 1.061 of R on V calm at 42.
+    - **Rulings:**
+      - **`s6` (with `acc:exp`) is the rebuild's candidate stack,** in place of `s5`;
+      - **the roster question is put to the user now** (ruling 70): the stage-B planner is the strongest
+        known policy and by the standing rule enters the next roster, which sets the hindsight baseline at a
+        centralised planner that the candidate imitates (0.94 to 0.985 of it) and asks the candidate to beat
+        it by 5 to 10%. What the gate measures is his;
+      - **no gate report and no screen before his answer.** Gate v3's world set is frozen under
+        `spend_cutoff`; the candidate is built under the world rules of new world sets, so a development
+        report needs the gate revision and a new screen either way. The superviser sizes that screen under
+        both answers (the planner in the roster costs solves on every 42-producer world-episode) from
+        measured seconds.
