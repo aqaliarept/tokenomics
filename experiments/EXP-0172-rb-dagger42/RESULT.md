@@ -88,6 +88,39 @@ producer and orderer records; the start exact against `s2`); 6 epochs, not diver
 producer and 21.9% of the orderer training sample (kept whole; the 12-producer records thinned to the rest; their counts
 equal `s2`'s fit, 355,200 / 840,743 train).
 
+## Read at 42 from the events (ruling 74; no new play)
+
+Queries `eval/events/analyses/level_cut_by_tier.sql` and `lost_by_reason.sql` (test
+`tests/test_event_level_cut_lost.py`) on this dataset (`s3:acc:exp`) and on EXP-0166's 42-producer labeller dataset
+(`invest:utilg`, the same world-episodes):
+
+| V world-episode | tier | `s3` level / labeller's | `s3` cut share / labeller's | `s3` input asks / labeller's |
+|---|---|---|---|---|
+| ws_loaded calm-004 | intermediate | 6.4 / 9.6 | 0.10 / 0.24 | 4,501 / 8,043 (0.56) |
+| ws_loaded calm-004 | final | 3.6 / 11.7 | 0.00 / 0.08 | 6,279 / 8,072 (0.78) |
+| ws_wide calm-005 | intermediate | 4.7 / 8.1 | 0.07 / 0.23 | 11,718 / 20,812 (0.56) |
+| ws_wide calm-005 | final | 3.4 / 9.1 | 0.03 / 0.10 | 19,356 / 20,847 (0.93) |
+
+Where the unfilled units are lost (the last failing sub-order's group):
+
+| V world-episode | order kind (buyer) | `s3` unfilled / placed | of it `failed:ttl` | labeller unfilled / placed |
+|---|---|---|---|---|
+| ws_loaded calm-004 | consumer (final) | 3,761 / 7,658 (0.49) | 0.96 | 32 / 7,658 |
+| ws_loaded calm-004 | input (final buys from intermediate) | 2,349 / 6,279 (0.37) | 0.85 | 146 / 8,072 |
+| ws_loaded calm-004 | input (intermediate buys from raw) | 218 / 4,501 (0.05) | 0 (displaced) | 34 / 8,043 |
+| ws_wide calm-005 | consumer (final) | 9,694 / 19,804 (0.49) | 0.96 | 41 / 19,804 |
+| ws_wide calm-005 | input (final buys from intermediate) | 9,043 / 19,356 (0.47) | 0.96 | 376 / 20,847 |
+| ws_wide calm-005 | input (intermediate buys from raw) | 362 / 11,718 (0.03) | 0 (displaced) | 68 / 20,812 |
+
+**Reading.** The asks are no longer cut at 42 (cut shares 0.00–0.10, below the labeller's own): the expansion head
+works. The units are lost one link up: the final tier's consumer orders and its input orders fail as `failed:ttl`
+(accepted, not made before the order's lifetime ran out), while the intermediate tier buys about **0.56 of the
+labeller's raw inputs** on both worlds and its level is 0.6 of the labeller's. The intermediate suppliers accept the
+final tier's input orders they cannot make in time. Two parts are in play: the intermediate tier's level (what labels
+teach, so another round can move it), and the default accept rule that accepts orders the supplier holds no inputs
+for (what labels do not teach; the accept head is stage 4's, ruling 46). Which of the two binds is not separated by
+these queries; a query of the `failed:ttl` bids against the supplier's input stock and inbound at acceptance would.
+
 ## Run
 
 - **v1** (`rb_prereg_dagger_42_v1` ea7763ed, run commit 4489c59f; ccx23 179632810): timing (one solve per family ×
