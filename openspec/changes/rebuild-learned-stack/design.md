@@ -2640,3 +2640,46 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         42-producer set whole), expected peak 12.7 GB;
       - **sizes, provisional:** the rule at 12 (EXP-0175) 0.310, guard 0.465; round C with its fit, gate and
         reads about 6.4, guard about 9.6.
+
+78. **EXP-0176 (round C) read: the student with a learned accept turn is level with R at 42 pooled and stays
+    ahead at 12; the pre-stated line at 42 is missed by one world-episode; `s5` is the candidate; the two
+    `ws_wide` calm worlds and the full-order share at 42 are diagnosed from the record next** (2026-12-09).
+    - **Read by the director from the rows** (`/srv/research/event-data/EXP-0176-rb-dagger42c/run/`: exit 0,
+      `valid`, no death; 4.846 vCPU-h; RB-2 billed 5.728, this step 5.138 of 10.0):
+      - **the gate:** `s5` 50,008 units over the four held-out 42-producer world-episodes against `s3`'s
+        48,734 (+2.6%);
+      - **V at 42: `not_yet_at_42`,** six of nine world-episodes at 0.95 of R (seven needed): 1.107 / 1.036 /
+        0.998 / 0.995 / 0.988 / 0.957, then the panel's third episode at **0.945**, `ws_wide` calm-005 at
+        0.911 and calm-001 at 0.843. **Pooled 0.992 of R** (`s3` 0.853, `s2` 0.461) and 0.887 of the labeller;
+        paired against R −20 units (SE 647). **Orders delivered in full are still under R's on eight of the
+        nine** (0.67 to 0.89 against 0.75 to 0.93; the mean of the nine ratios is 0.91, under gate v3's 0.95
+        margin), though not worse by the paired floor;
+      - **V at 12: `no_regression`** against `s2` (calm −12 ± 16, shocked −234 ± 166), **and still ahead of
+        R:** calm +549 (SE 120, 16 of 16, ratio 1.073), shocked +1,237 (SE 343, 4 of 4, 1.090). Working
+        capacity at the end is 6 to 7% under `s2`'s and 1.70 to 1.73 × R's;
+      - **the accept head** agrees with its teacher rule on 0.999 of held decisions at both sizes and declines
+        32.8% of default-accepted composite bids at 42 and 7.5% at 12 in play.
+    - **The prediction of ruling 77 failed:** round C's `ws_wide` intermediate labels average 5.43, not above
+      5.50. Healthier states did not raise what the labeller asks there. Ruling 77's reading of the lean level
+      ("the states the labels are asked on") holds for the collapsed states of round A and does not explain
+      what is left. **Measured beside it: 80 to 86% of the bids routed in a tier are off the labeller's plan.**
+      The plan decides which of twelve like producers makes a product and sends the orders there; a producer's
+      level label follows the plan's assignment, while the orders it receives follow the students' routing.
+      On the wide worlds the two need not meet (DIAGNOSTICS 67).
+    - **Rulings:**
+      - **`s5` (level, toggles and routing refitted on all rounds, the learned accept head, `acc:exp`) is the
+        rebuild's candidate stack,** in place of `s2`: ahead of R at 12 by 7 to 9% and level with it at 42.
+        The line at 42 stands as pre-stated and reads `not_yet_at_42`;
+      - **the next step is a read of the record, no play** (the superviser's proposal): on `ws_wide` calm-001
+        and calm-005 and on the panel world, where `s5` leaves units and full orders against R's and the
+        labeller's plays of the same world-episodes, by reason and tier (`lost_by_reason.sql`,
+        `level_cut_by_tier.sql`, `failed_ttl_inputs.sql`), with one addition: **for each declined or partly
+        delivered order, whether a like supplier of the same product held unused stock or capacity in that
+        cycle;**
+      - **pre-stated branch:** if most of the lost quantity sits with suppliers that declined while like
+        suppliers could have made it, the cause is where the orders are sent, and the check that follows is
+        play only: `s5` on V at 42 with its orderer replaced by the base stack's orderer and by the reference
+        router `makeable_split` (two arms, allowance 1.5 of this step's remaining 4.86), read on the same line
+        and on the full-order share. Otherwise it comes back to the director with the tables;
+      - **the gate revision and the roster question for the user wait** until the full-order share at 42 is
+        within the gate's margin: a development report would fail that clause today.
