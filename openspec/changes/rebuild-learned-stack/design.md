@@ -2477,3 +2477,38 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       too low and the default accept rule taking orders the supplier holds no inputs for; two queries on the
       record separate them (input stock and inbound at acceptance for each such bid; round A's level labels
       by driver against the labeller's own level), beside round B.
+
+75. **At 42 the units are lost by suppliers that accept orders they hold no inputs for; the student buys lean
+    like its labeller and accepts like the default rule; round B launches as frozen, and the accept turn is the
+    next part of the stack to be learnt** (2026-12-09).
+    - **From the record** (`eval/events/analyses/failed_ttl_inputs.sql`, `s3` on the nine V world-episodes at
+      42; the acceptance code read by the director, `domain/producing_agent.py` step 3): of the bids accepted
+      and failed at the order's lifetime at the intermediate tier, 22,555 came where the supplier's stock
+      covered that bid but not all it had accepted, 151 where only stock with inbound covered it, 871 where
+      nothing did, and 3 where the stock covered everything accepted; at the final tier 19,947 / 7,586 /
+      1,796. The labeller on the same world-episodes has 196 and 16 such failures. **The default accept rule
+      checks capacity and never the inputs:** a composite bid accepted without inputs holds its capacity as a
+      reservation until its lifetime ends.
+    - **Reading.** The two causes of ruling 74 are one mismatch. The labeller buys to its plan and accepts to
+      its plan. R and the base stack buy heavily (they hold about twice the stock), so the default rule rarely
+      meets an empty shelf. The student took the labeller's lean buying and kept the default rule's blind
+      acceptance. At 12 that did not bite (orders in full 0.95); at 42 a product has about twelve like
+      suppliers, the plan's choice of which of them stocks and which receives the orders is not reproduced by
+      students that each learn the even share (DIAGNOSTICS 67), and a supplier is sent more than it can make.
+    - **Rulings:**
+      - **the world's default acceptance is not put to the user for change:** the references play it without
+        this loss, and the user's stated direction is that producers learn their acceptance (the accept turn,
+        ADR-0062);
+      - **round B launches as frozen.** It gives level and routing labels on healthier states; it is not
+        expected to remove this loss by itself, and its reading says so;
+      - **a diagnostic arm on round B's student, V at 42, play only** (as the reactive bit was for the
+        expansion): the accept turn declines a composite bid whose input need exceeds the supplier's stock net
+        of the inputs already promised to its held reservations. Pre-stated: `acceptance` when it is at 0.95
+        of R or more on at least seven of the nine; it enters no student;
+      - **the accept head is the next learnt part** (ruling 46's correction on the default decision, with two
+        own-state inputs: the capacity left after higher-priced bids, and the stock net of promised inputs):
+        the labeller's accept-turn decisions are written at the labelled cycles of the next round's rollouts
+        (no further solve), so that the same round labels the level, the routing and the acceptance;
+      - **budget:** after round B about 9 is left in stage 5 and about 2.5 in the reserve; the accept head's
+        round and reads are sized by the superviser before anything is built, and a follow-on tranche is the
+        director's to open with that size.
