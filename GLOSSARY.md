@@ -315,6 +315,7 @@ are frozen and keep their words; section 2 maps them.
 | **research VM** | The small machine that holds the code, the records and the agent sessions. It runs nothing over about 2 minutes. | исследовательская машина |
 | **worker** | An ephemeral Hetzner x86 machine for one run, deleted after its results are pulled. | облачная машина |
 | **pod** | A rented Runpod machine (GPU runs; CPU runs moved to workers in November 2026). | под |
+| **conversion intermediates** | An event dataset's conversion inputs: the JSON-lines segments (`segments_json/`) and the jobs' work directories (`work/`, `event_work/`). Not the dataset: deletable once `verify` against the committed manifest, the run's recompute and one exact replay from the Parquet tables all MATCH (the director, 2026-12-09). Parquet tables, manifests and anything under a listed dataset directory never are. | промежуточные файлы конвертации |
 | **watchdog** | The detached process on the research VM that pulls a run's files and deletes the worker when the run's **exit marker** appears. | сторож |
 | **dry run** | A driver run with filters at a short horizon, marked "not a reading". | пробный прогон |
 | **run commit** | The 40-hex commit a run's code tree equals, recorded in its files. | коммит запуска |
