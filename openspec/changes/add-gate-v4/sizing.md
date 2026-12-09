@@ -1,0 +1,19 @@
+# Sizing and the tranche G2 ledger (add-gate-v4)
+
+Tranche **G2 = 110 vCPU-h** (design.md D8), with a reserve line of **10** for freeze ledgers. Stops = 1.5 × the
+measured estimate; every booking is a worker's billed life.
+
+## Ledger
+
+| date | step | what | billed vCPU-h | step total | G2 total | reserve used |
+|---|---|---|---:|---:|---:|---:|
+| 2026-12-09 | 0 | pin check (`notes/pin-check.md`), on the research VM | 0 | 0 | 0 | 0 |
+
+## Planned (from `rebuild-learned-stack/notes/gate-screen-size-82.md`, sections 10 and 10.4)
+
+| step | what | estimate | stop |
+|---|---|---:|---:|
+| 2 | the staged re-selection of the hard families (89 worlds, ccx33) | 5.89 | 8.84 |
+| 3 | the preview read (sized in task 3.1; the director's 12902429: the candidate, U4, three members at 12, five at 42, the two extra at 42 dropped if the size passes 8) | ≤ 8 | — |
+| 4 | the development screen (ordered by the director only) | 47.19 | 70.78 |
+| 5.2 | the planner reference: 64 development gate world-episodes at 12, the 12 gate worlds at 42 at their first episode; own-plays basis, ccx23 | 4.74 | 7.11 |
