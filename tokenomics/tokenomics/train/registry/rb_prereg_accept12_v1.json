@@ -1,0 +1,35 @@
+{
+ "allowance_vcpu_h": 0.6,
+ "arms": [
+  "own",
+  "stocknet"
+ ],
+ "dataset": "EXP-0175-accept12",
+ "decode": "acc:exp",
+ "driver": "tokenomics.eval.rb_accept12_probe",
+ "format": "rb-prereg-accept12-v1",
+ "inputs": {
+  "experiments/EXP-0169-rb-dagger-level/artifacts/amend2/events/manifest.json": "551e5f8b216cd57a54b4438af08cc23c557d8567ab251179494130916bbe2d1a",
+  "experiments/EXP-0169-rb-dagger-level/artifacts/amend2/read/models/s2.pt": "1176097e4b0002bc52ef5d3195c3adb324fc1bbb2ed98a7d4f09e7615e18d277",
+  "experiments/EXP-0169-rb-dagger-level/artifacts/amend2/read/plays/v12_s2.jsonl": "0f2ff92fccadec7c332c57437aca22e7614437f3f620f20437c2cc5f8f02beff"
+ },
+ "method": "EXP-0175: the stock-net accept rule at 12 (rebuild ruling 77, item 3): play only, events recorded. Before the students\nlearn the accept turn from the stock-net rule (EXP-0174's), does the rule cost the 12-producer student anything? `s2`\n(EXP-0169 amendment 2's student, the best at 12) plays V at 12 (EXP-0166's 28 world-episodes, `rb_dagger_level.v12_jobs`)\nwith the rule as its accept turn, against `s2`'s recorded rows on the same world-episodes.\n\n**Arms**, each `s2` through amendment 2's own-state heads with the `acc:exp` decode, on amendment 2's own play path\n(`rb_dagger_level_amend.play_labelled`, labels off, exactly as `s2`'s V-12 rows were played), the only change the accept\npolicy (the path's decode policies wrapped for the job, restored after):\n- `own`: unchanged (the default accept turn), the neutrality check, on one world-episode (`OWN_WORLD_EPISODES`); its row\n  must equal `s2`'s recorded row (units, death), else the run is `invalid`;\n- `stocknet`: the stock-net rule (`eval/stock_net_accept.py`, unchanged; EXP-0174's arm) on all 28; its declines per\n  accept turn recorded in the driver table `accept_rule`.\n\n**The reading (pre-stated, ruling 77):** **`accept_at_12`** when `stocknet` is not `short` against `s2`'s recorded rows\nby the 3 SE floor (paired per world, `rb_dagger.paired`) in either cell (V calm, the shocked panel) and no `stocknet` play\ndies; else **`accept_at_42_only`**: the accept head is taught at 42 only and the question goes back to the director.\nValidity (a miss = `invalid`, exit 2): one row per planned play; digests equal to `s2`'s recorded row; the `own` row\nequal to `s2`'s; every row's episode in the dataset; the dataset verifies; `accept_rule_by_tier.sql` and\n`accept_parallel_by_tier.sql` equal to the rows cell by cell; EXP-0169 amendment 2's dataset verifies against its committed manifest; the shortest play\nreplayed exact.\n\n**The dataset's `arm` column** reads `s2:acc:exp` for both arms (amendment 1's play path names the episode by the\nstudent and decode); the driver and any query split the arms by episode id (`es_episode_id` in the rows) or by\n`episodes.job_key` (the play key, `<arm>:s2:acc:exp|<world>|<episode>`), never by `arm`.\n\n**Reported, never deciding:** per cell the paired units and guards against `s2` (`rb_dagger.paired`); per world-episode\nunits against `s2`'s and R's; orders delivered in full; the declines by supplier tier (`accept_rule`); the bids per\nproducer-cycle and the turns with more bids than the accept slots at 12 (bids beyond the slots are declined by the\ndomain under either arm); the accepted-then-failed bids the rule leaves (`failed_ttl_inputs.sql` on this dataset) against\n`s2`'s on EXP-0169 amendment 2's dataset; **the head's parallel stock input** (`eval/stock_net_parallel.py`, the\nsuperviser's settlement of ruling 77's composition question): per supplier tier the share of default-accepted composite\nbids on which the per-bid decision from the default-ordered net stock differs from the rule's (above 0.05 in any tier\ngoes to the superviser before round C is frozen); recorded per accept turn in the driver table `accept_parallel`\n(schema version 4) and checked: `accept_parallel_by_tier.sql` equal to the rows cell by cell, else `invalid`.\n\n**Size (DIAGNOSTICS 61):** each play at 1.5 x `s2`'s measured seconds on that world-episode (EXP-0169 amendment 2's\nrows) + the recording at 12, a `stocknet` play also x the rule's measured overhead at 42 (`RULE_OVERHEAD`; not measured\nat 12); guard = 1.5 x estimate inside `ALLOWANCE` (RB-2, ruling 77's step allowance of 10.0).\n",
+ "module_sha256": {
+  "accept_parallel_by_tier": "08b3e28e0dac985caa72ed9fc7cb178ef7456fc4251f40f4c2aed345b28fafd5",
+  "driver_schema_v4": "0c020f31dddc717ba8776f1b359e569b3d9ea4f24175461caf089ef37fa8a4c6",
+  "rb_accept42_probe": "2a1eca95be6d7dba8871e784ced42718e293bc9f67466cd2d14ae63cfd9c6eca",
+  "stock_net_accept": "5226e2ee6e5d41e4aad2127bbb7e4c2d33ec02a0d473c1fba4601cdd15f4ca16",
+  "stock_net_parallel": "c08ca9dd626add38d5f10c7e975dd3a2d47c6c63397841c435040bf631d8c1af"
+ },
+ "own_world_episodes": [
+  "rb-v-ws_loaded-12-calm-020|451129306"
+ ],
+ "parallel_line": 0.05,
+ "pins": {
+  "rb_accept42_probe": "b1ee3b0962311a23feb76a3b7b0a7e77d16a9e437a10342ef92cf1d56eb6804f",
+  "rb_dagger_level_amend2": "8d0e7336765e4df99d005f4373bf46e74aa846ccae5d68e8f5b94e2960564364"
+ },
+ "ruling": "rebuild ruling 77, item 3 (the director)",
+ "source_sha256": "fb1a771151d2050aa79c64c7c94894eda58ec1f6fd7cec75e14db54b6536d6a0",
+ "x86": true
+}
