@@ -34,3 +34,27 @@ def test_routed_need_and_the_hooks(monkeypatch: pytest.MonkeyPatch) -> None:
     assert np.allclose(M.level_hook("scale:1.5")(env, "p_final", f, lev), [6.0, 7.5])
     assert np.allclose(M.level_hook("follow:1")(env, "p_final", f, lev), [21.0, 6.0])  # 3 x the per-cycle need
     assert np.allclose(M.level_hook("follow:1.5")(env, "p_mid", f, lev), lev)  # not the final tier: unchanged
+
+
+def _r(units: float, full: int = 9, dead: bool = False) -> dict:
+    return {"units": units, "dead": dead, "gate_row": {"orders_full": full, "orders_placed": 10}}
+
+
+def test_the_arm_and_pair_readings() -> None:
+    ks = [f"w{i}|1" for i in range(9)]
+    refs = {"R": {k: _r(100.0) for k in ks}}
+    good = {k: _r(96.0) for k in ks}
+    assert M.arm_reading(good, refs)["reading"] == "lifts"
+    thin_full = {k: _r(96.0, full=8) for k in ks}  # full-order ratio 0.889 < 0.95
+    assert M.arm_reading(thin_full, refs)["reading"] == "not_lifts"
+    six = dict(good, **{k: _r(90.0) for k in ks[:3]})
+    assert M.arm_reading(six, refs)["at_line"] == 6 and M.arm_reading(six, refs)["reading"] == "not_lifts"
+    assert M.PAIR[(True, False)] == "follow_orders" and M.PAIR[(True, True)] == "more_stock_enough"
+    assert M.PAIR[(False, True)] == "carrier_suspect" and M.PAIR[(False, False)] == "neither"
+
+
+def test_the_plan_and_size() -> None:
+    js = M.jobs()
+    assert len(js) == 19 and sum(j["arm"] == "own" for j in js) == 1
+    p = M.size_plan(js)
+    assert p["run"] and p["guard_vcpu_h"] <= M.ALLOWANCE
