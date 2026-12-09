@@ -15,7 +15,7 @@ from tokenomics.eval import rb_accept42_probe as E  # noqa: E402
 from tokenomics.eval import rb_receipts_v_read as rv  # noqa: E402
 from tokenomics.eval import rb_transfer42_read as T  # noqa: E402
 
-S3 = "experiments/EXP-0172-rb-dagger42/artifacts/resume/read/models/s3.pt"  # the stand-in student before EXP-0173
+S3 = "experiments/EXP-0172-rb-dagger42/artifacts/resume/read/models/s3.pt"  # the student (ruling 76)
 
 
 def test_the_plan() -> None:

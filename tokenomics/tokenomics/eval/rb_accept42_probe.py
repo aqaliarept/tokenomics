@@ -1,14 +1,15 @@
-"""EXP-0174: the accept arm at 42 (rebuild ruling 75, step 2): play only, events recorded. Does round B's student `s4`
-reach R at 42 producers when its suppliers stop accepting composite orders they hold no inputs for?
+"""EXP-0174: the accept arm at 42 (rebuild ruling 75, step 2): play only, events recorded. Does the best student at 42,
+`s3` reach R at 42 producers when its suppliers stop accepting composite orders they hold no inputs for?
 
 **Arms** on EXP-0170's nine 42-producer world-episodes (`rb_transfer42_read.jobs`: the same jobs, world rules and accept
-slots), each playing `s4` (EXP-0173's student) through amendment 2's own-state heads with the `acc:exp` decode:
+slots), each playing `s3` (EXP-0172's student; ruling 76: round B's `s4` did not pass its gate) through amendment 2's
+own-state heads with the `acc:exp` decode:
 - `own`: unchanged (the default accept turn), the neutrality check, on one world-episode (`OWN_WORLD_EPISODES`); its row
-  must equal EXP-0173's recorded V-42 row of `s4` (units, death), else the run is `invalid`;
+  must equal EXP-0172's recorded V-42 row of `s3` (units, death), else the run is `invalid`;
 - `stocknet`: the accept turn as the default decision except that a composite bid the default accepts is declined when
   its input need exceeds the supplier's stock net of the inputs promised to its carried reservations, its pending claims
   and the bids it accepted before it this turn (`eval/stock_net_accept.py`); priorities, routing, buying and investment
-  as `s4` decides them. Conservative by rule, in three ways: a claim still waiting for inputs nets its full need; a
+  as `s3` decides them. Conservative by rule, in three ways: a claim still waiting for inputs nets its full need; a
   reservation that fails at its lifetime this cycle is still netted (the default's `_new_work_budget` releases its
   capacity); capacity a decline frees is not offered to bids the default rejected (the rule only turns accepts into
   declines). Netting the pending claims and the bids accepted earlier this turn extends the ruling's "held
@@ -21,10 +22,10 @@ else **`not_acceptance`**. What follows (ruling 75, as the director ruled on the
 build is a stock-aware variant of the labeller's off-plan acceptance, read on V-12 against the labeller's recorded rows,
 with the off-plan share recorded in that round's driver (the director's follow-on tranche); `not_acceptance` -> nothing
 more is built and the arm's tables go to the director. Validity (a miss = `invalid`, exit 2): one row per planned play,
-the `own` row equal to EXP-0173's, digests equal to the present teacher's row (EXP-0166), every row's episode in the
+the `own` row equal to EXP-0172's, digests equal to the present teacher's row (EXP-0166), every row's episode in the
 dataset, the dataset verifies, the shortest play replayed exact.
 
-**Reported, never deciding:** per world-episode units against R, `s4` own (EXP-0173), the labeller and the base stack
+**Reported, never deciding:** per world-episode units against R, `s3` own (EXP-0172), the labeller and the base stack
 (EXP-0170); orders delivered in full (the episode statistics' `orders_full` / `orders_placed`, partial delivery's
 counts); deaths; the declines by supplier tier (`accept_rule`: bids declined by the rule
 and their units, against the default's accepted bids; query `accept_rule_by_tier.sql`); the accepted-then-failed bids
@@ -32,9 +33,9 @@ the rule leaves, against `s3`'s (EXP-0172) through `failed_ttl_inputs.sql` on th
 against its committed manifest first; a miss = `invalid`). The declines by tier are checked: `accept_rule_by_tier.sql`
 on the run's dataset equals every row's `declines_by_tier` cell by cell, else `invalid`.
 
-**Size (DIAGNOSTICS 61):** each play at 1.5 x `s4`'s measured seconds on that world-episode in EXP-0173 (`s3`'s in
-EXP-0172 where none) + the recording at 42, a `stocknet` play also x the rule's measured overhead (`RULE_OVERHEAD`);
-guard = 1.5 x estimate inside `ALLOWANCE`.
+**Size (DIAGNOSTICS 61):** each play at 1.5 x `s3`'s measured seconds on that world-episode in EXP-0172 + the recording
+at 42, a `stocknet` play also x the rule's measured overhead (`RULE_OVERHEAD`); guard = 1.5 x estimate inside
+`ALLOWANCE`.
 """
 
 from __future__ import annotations
@@ -63,10 +64,9 @@ OWN_WORLD_EPISODES: tuple[str, ...] = ("rb-v-ws_loaded-42-calm-004|1654544087",)
 LINE = 0.95
 MIN_WORLD_EPISODES = 7
 DECODE = "acc:exp"
-EXP0173 = "experiments/EXP-0173-rb-dagger42b/artifacts/run/read"
-S4 = f"{EXP0173}/models/s4.pt"
-S4_V42 = f"{EXP0173}/v42_rows.jsonl"
-S3_V42 = "experiments/EXP-0172-rb-dagger42/artifacts/resume/read/v42_rows.jsonl"
+EXP0172 = "experiments/EXP-0172-rb-dagger42/artifacts/resume/read"
+STUDENT = f"{EXP0172}/models/s3.pt"  # ruling 76: s3 (round B's s4 did not pass its gate)
+STUDENT_V42 = f"{EXP0172}/v42_rows.jsonl"  # s3's recorded V-42 rows: the neutrality reference and the prices
 EXP0172_MANIFEST = "experiments/EXP-0172-rb-dagger42/artifacts/resume/events/manifest.json"
 EXP0172_DATASET = Path("/srv/research/event-data/EXP-0172-rb-dagger42/resume/read/events/dataset")  # outside git
 EXP0170_ROWS = T.EXP0170_ROWS if hasattr(T, "EXP0170_ROWS") else \
@@ -98,7 +98,7 @@ def jobs(horizon: int = tr.HORIZON) -> list[dict]:
 
 
 def play_job(args: tuple[dict, str, str]) -> dict[str, Any]:
-    """One `s4` play under amendment 2's own-state heads and `acc:exp`, recorded with its intent; `stocknet` replaces
+    """One `s3` play under amendment 2's own-state heads and `acc:exp`, recorded with its intent; `stocknet` replaces
     the default accept turn by the stock-net rule and records its declines (`accept_rule`)."""
     import torch
 
@@ -225,7 +225,8 @@ def exp0172_failed_ttl(dataset: Path, keys: set[str]) -> tuple[dict[str, Any], l
 def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]], dry: bool = False,
             own_ref: Mapping[str, Mapping[str, Any]] | None = None) -> dict[str, Any]:
     refs = T.references()
-    own_ref = own_ref if own_ref is not None else {rv._key(r): r for r in tr._read(REPO / S4_V42)}
+    own_ref = own_ref if own_ref is not None else {rv._key(r): r for r in tr._read(REPO / STUDENT_V42)
+                                                   if r.get("models", "s3") == "s3"}
     by_id = {r["job_id"]: r for r in rows}
     invalid = [f"{j['job_id']}: no row" for j in plan if j["job_id"] not in by_id]
     for r in rows:
@@ -236,7 +237,7 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
             if r["arm"] == "own":
                 e = own_ref.get(rv._key(r))
                 if e is None or (float(e["units"]), bool(e["dead"])) != (float(r["units"]), bool(r["dead"])):
-                    invalid.append(f"{r['job_id']}: own differs from EXP-0173's s4 row")
+                    invalid.append(f"{r['job_id']}: own differs from EXP-0172's s3 row")
     doc: dict[str, Any] = {"format": FORMAT, "status": "invalid" if invalid else "valid", "invalid": invalid}
     if invalid:
         return doc
@@ -248,7 +249,7 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
         g = r["gate_row"]
         per.setdefault(k, {})[r["arm"]] = {
             "units": r["units"], "of_R": r["units"] / R["units"], "dead": bool(r["dead"]),
-            "of_s4_own": r["units"] / own["units"] if own else None,
+            "of_s3_own": r["units"] / own["units"] if own else None,
             "of_labeller": r["units"] / lab["units"] if lab else None,
             "of_base": r["units"] / base70[k]["units"] if k in base70 else None,
             "full_share": float(g["orders_full"]) / max(1.0, float(g["orders_placed"])),
@@ -267,13 +268,11 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
 
 
 def price(job: Mapping[str, Any]) -> float:
-    """`s4`'s measured seconds on the world-episode (EXP-0173), else `s3`'s (EXP-0172), + the recording at 42."""
-    for path in (S4_V42, S3_V42):
-        if (REPO / path).exists():
-            ref = {rv._key(r): r for r in tr._read(REPO / path)}
-            if rv._key(job) in ref:
-                return float(ref[rv._key(job)]["seconds"]) + T.RECORD_42_S
-    raise ValueError(f"no measured seconds for {rv._key(job)}")
+    """`s3`'s measured seconds on the world-episode (EXP-0172) + the recording at 42."""
+    ref = {rv._key(r): r for r in tr._read(REPO / STUDENT_V42) if r.get("models", "s3") == "s3"}
+    if rv._key(job) not in ref:
+        raise ValueError(f"no measured seconds for {rv._key(job)}")
+    return float(ref[rv._key(job)]["seconds"]) + T.RECORD_42_S
 
 
 def size_plan(js: Sequence[Mapping[str, Any]], type_: str = "ccx23") -> dict[str, Any]:
@@ -285,7 +284,7 @@ def size_plan(js: Sequence[Mapping[str, Any]], type_: str = "ccx23") -> dict[str
     return {"run": guard <= ALLOWANCE, "type": type_, "workers": w, "plays": len(cs), "cpu_s": round(sum(cs), 1),
             "longest_s": round(max(cs), 1), "work_s": round(work, 1), "estimate_vcpu_h": round(est, 3),
             "guard_vcpu_h": round(guard, 3), "stop_s": int(STOP_FACTOR * work), "allowance": ALLOWANCE,
-            "priced_on": S4_V42 if (REPO / S4_V42).exists() else S3_V42,
+            "priced_on": STUDENT_V42,
             "rule": "DIAGNOSTICS 61: each play at 1.5 x its measured seconds + the recording; guard = 1.5 x estimate"}
 
 
@@ -370,19 +369,20 @@ def recompute(out: Path) -> int:
 
 
 def document() -> dict[str, Any]:
-    from ..train import rb_dagger_42b as Bm
+    from ..train import rb_dagger_42 as Dm
     from ..train import rb_dagger_level_amend2 as A2
     from . import stock_net_accept
 
     src = Path(__file__).read_text().splitlines()
     body = "\n".join(x for x in src if not x.startswith("PREREG_SHA256 = "))
     return json.loads(json.dumps({
-        "format": "rb-prereg-accept42-v1", "driver": DRIVER, "ruling": "rebuild ruling 75, step 2 (the director)",
+        "format": "rb-prereg-accept42-v1", "driver": DRIVER,
+        "ruling": "rebuild rulings 75 (step 2) and 76 (s3; the director)",
         "method": __doc__, "arms": list(ARMS), "own_world_episodes": list(OWN_WORLD_EPISODES), "line": LINE,
         "min_world_episodes": MIN_WORLD_EPISODES, "decode": DECODE, "dataset": DATASET, "allowance_vcpu_h": ALLOWANCE,
-        "inputs": {p: _sha(REPO / p) for p in (S4, S4_V42, EXP0170_ROWS, T.EXP0166_ROWS, T.EXP0166_42_ROWS)},
+        "inputs": {p: _sha(REPO / p) for p in (STUDENT, STUDENT_V42, EXP0170_ROWS, T.EXP0166_ROWS, T.EXP0166_42_ROWS)},
         "pins": {"rb_transfer42_read": T.PREREG_SHA256, "rb_dagger_level_amend2": A2.PREREG_SHA256,
-                 "rb_dagger_42b": Bm.PREREG_SHA256},
+                 "rb_dagger_42_v2": Dm.PREREG_SHA256},
         "module_sha256": {"stock_net_accept": _sha(Path(stock_net_accept.__file__)),
                           "rb_transfer42_read": _sha(Path(T.__file__))},
         "x86": True, "source_sha256": hashlib.sha256(body.encode()).hexdigest()}))
@@ -410,7 +410,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--type", default="ccx23", choices=tuple(TYPES))
     ap.add_argument("--source-commit", default="0" * 40)
-    ap.add_argument("--models", default=str(REPO / S4), help="the student (dry runs may name another)")
+    ap.add_argument("--models", default=str(REPO / STUDENT), help="the student (dry runs may name another)")
     ap.add_argument("--exp0172-dataset", default=str(EXP0172_DATASET), help="EXP-0172's dataset (outside git)")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--horizon", type=int, default=tr.HORIZON)
@@ -442,7 +442,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         js = js[:a.plays] if a.plays else js
         if not a.dry_run:
             problems = prereg_problems() + T.prereg_problems()
-            if a.plays is not None or a.horizon != tr.HORIZON or Path(a.models) != REPO / S4:
+            if a.plays is not None or a.horizon != tr.HORIZON or Path(a.models) != REPO / STUDENT:
                 problems.append("a filter or another student needs --dry-run")
             if a.mode == "run" and len(a.source_commit) != 40:
                 problems.append("a real run needs a 40-hex --source-commit")
