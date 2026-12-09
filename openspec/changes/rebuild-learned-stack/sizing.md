@@ -172,6 +172,8 @@
   the gate), recompute MATCH; worker life **3.433** → stage 3 (billed **63.911**, room **4.559**).
   **EXP-0174** (rulings 75-76: the stock-net accept arm on `s3` at V-42; `rb_prereg_accept42_v1` b1ee3b09 at 77941da2):
   booked to **stage 5** (6.0 of its 15 moved to stage 3: 9 left), allowance 1.4; size estimate 0.665, guard 0.998.
+  **EXP-0174 ran** (ccx23 179668151 at 9808bad6): 356 s, rc 0, recompute MATCH; worker life **0.640** → stage 5
+  (billed **0.640** of 9).
 - **Standing rule (the director, 2026-12-09): the ledger worker a pre-registration's freeze triggers is booked to the
   reserve as infrastructure, by default, not to the stage of the run that follows it.** The superviser is told when the
   reserve falls under 1.5.

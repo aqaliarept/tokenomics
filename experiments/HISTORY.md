@@ -2084,4 +2084,8 @@ after the pilot).
   intermediate level on `ws_wide` (6.60 against round A's `s2`-driven 4.29), but `s4` keeps `s3`'s level and loses
   1.9% at the gate (`no_convergence`). Together with ruling 75's finding (the default acceptance takes orders without
   inputs, which labels do not teach), more rounds of the same kind are not the remedy at 42.
+- **The accept arm (EXP-0174, rulings 75-76).** Played on `s3`, a stock-net accept rule (decline a composite bid the
+  stock net of promised inputs cannot cover) removes the accepted-then-failed loss and lifts `s3` from 0.853 to 0.935
+  of R at 42 (orders in full 0.51 to 0.71), but reaches 0.95 on 3 of 9 world-episodes (`not_acceptance`): blind
+  acceptance is about a tenth of the units at 42, not the whole gap.
 
