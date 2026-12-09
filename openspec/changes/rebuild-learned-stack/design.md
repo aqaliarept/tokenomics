@@ -2694,3 +2694,41 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       own rows; **`partly`** when both rise and the line is not met; **`not_routing`** otherwise. Reported:
       the full-order ratio to R per world-episode, declines per tier and the stock held per supplier (both
       routers were built for stacks that buy heavily; `s5` buys lean).
+
+79. **The record read and EXP-0177 read: replacing the orderer does not help; at 42 the final tier holds thin
+    stock by its own choice and declines the consumer orders it cannot make; one read of the labels decides
+    whether the level is taught to the wrong producers** (2026-12-09).
+    - **Read by the director** (the record read's `reading.json`; EXP-0177's rows: exit 0, no death, the
+      unchanged arm equal to `s5`'s row; RB-2 billed 7.539, this step 3.991 left):
+      - **the orderer swap: both arms `not_routing`.** With the base stack's orderer `s5` is at 0.95 of R on
+        five of nine world-episodes, pooled 0.960 (`s5` itself six, 0.992); with `makeable_split` three,
+        pooled 0.936. On `ws_wide` calm-001 both arms fall (8,715 and 8,688 against 10,549); the full-order
+        ratio to R falls from 0.908 to 0.879 and 0.844. The final tier's stock stays where `s5` keeps it;
+      - **the record:** `s5`'s unfilled consumer units (15,099) are almost all final producers declining
+        orders they hold no inputs for (15,036). Its final-tier level is 7.05 a producer against the
+        labeller's 21.76, with asks cut on 0.025 of producer-cycles: lean by its own asking, not by a limit.
+        No accepted bid expires. "A like supplier could have made it" holds for 0.909 of the unfilled units
+        and for nearly every lost order of any stack: with about twelve like suppliers it is the background.
+    - **Hypothesis, not yet shown (the superviser's, sharpening ruling 78).** The plan gives a product's
+      production to a few of its like producers and a level near zero to the rest (round C's `ws_wide`
+      final-tier label mean is 3.76). A fit that seeks the mean teaches every producer the even share. The
+      orders a producer receives are whole sub-orders; an even share of stock may be too thin to make one, so
+      it declines, and another lean producer declines it the next cycle. The hand-written stack does not
+      meet this: it buys ahead of the orders it has itself received and its router follows what a producer
+      can make, so stock and orders gather on the same producers. In the student the level does not follow the
+      orders received.
+    - **Ruling: one read of round C's labelled states, no play** (this step, at most 0.3):
+      - per product, the sum of the final tier's level labels against the input need of the orders routed
+        to that tier;
+      - within a product, per producer and cycle, the level label against the orders that producer received
+        under the student's routing (correlation, and the label mass sitting on producers that received
+        none);
+      - for the declined consumer sub-orders of `s5`'s V plays: the sub-order's input need against the stock
+        a producer of that product held on average (how often an even share cannot make one sub-order).
+      **Pre-stated:** **`assignment`** when the per-product sums agree within 15% and the within-product
+      correlation of label with orders received is under 0.3; else back to the director with the tables.
+    - **What `assignment` would lead to, stated now and not ordered:** a labeller variant whose per-producer
+      level is the plan's total for the product split by the orders each producer has received, read by play
+      against `invest:utilg` before it labels anything (ruling 64), together with routing labels from a router
+      that follows what a producer can make. It changes the labeller, so its size and its teacher-side read
+      come to the director first.
