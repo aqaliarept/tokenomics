@@ -3251,8 +3251,8 @@ same state run twice would show much of the row-level difference.
 **Problem (plain English).** A frozen pre-registration pins files by their whole bytes (a module, a schema, an input).
 Editing such a file for new work (here an additive table in `eval/events/driver_schema.sql`, which
 `rb_prereg_dagger_level_amend_v1` hashes whole) passes every test that exercises the code, yet the pin check of the
-frozen pre-registration now fails: every real mode of every driver that checks it (`rb_dagger_42`, `rb_dagger_42b`:
-their recomputes and resumes too) refuses at HEAD. The suite did not run the pin checks, so the break was found only by
+frozen pre-registration now fails: the real `size` and `run` modes of every driver that checks it (`rb_dagger_42`,
+`rb_dagger_42b`; a resume is a `run`) refuse at HEAD (their `recompute` returns before the pin checks). The suite did not run the pin checks, so the break was found only by
 review (EXP-0174's first round, 2026-12-09: 75b433dc → fca00789).
 
 **Check.** `tests/test_prereg_pins.py`: every live rebuild pre-registration's `prereg_problems()` at this commit (a
