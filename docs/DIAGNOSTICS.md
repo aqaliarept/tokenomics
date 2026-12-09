@@ -3300,3 +3300,14 @@ and `suite.py affected --why <file>` reading "the input set itself changed" with
   - **Check, extended:** before committing a module that names a package data file, `git grep -l <file name>` at HEAD
     over the package: zero modules = the file is unowned today and naming it shifts every module under its package
     directory (the rule above covers new files; this covers existing ones).
+- **What the mechanism costs (selector cost, part 2; 2026-12-09):** rebuilt with `moved_data_inputs` against each
+  previous green ledger, **7 of the last 8 large ledgers** (78 to 146 test files each) came from an unowned data file
+  joining or leaving every module's inputs: queries committed unnamed and named later (`expansion_trigger.sql`,
+  `level_from_asks.sql`, `label_levels_by_tier.sql`, `lost_by_reason.sql`, `level_cut_by_tier.sql`) and a superseded
+  pin read only by a computed name (`rb_prereg_dagger_42_v1.json`): **about 6.5 vCPU-h in 36 hours**, none of the moved
+  files read by the tests re-run. **The task's premise was wrong:** a pre-registration that its module names literally
+  touches a handful of tests at a freeze (EXP-0177's: one file); it is unowned files, not freezes, that cost.
+- **Guard (the director, option (A)):** `tokenomics/tests/test_unowned_data_files.py` keeps the unowned package data
+  files equal to a committed allow-list (eleven on 2026-12-09: six queries, `eval/manifests/heldout_v1_base.json`, four
+  registry files read by a computed name, left unnamed); a new unnamed file fails the suite, and an entry leaves the list
+  only with the commit that names the file, whose message says a one-time re-run is expected. No selector rule changed.
