@@ -135,6 +135,13 @@ when a development report passes.
         fill among its members, against the registry's saturation ceiling (0.95), and the worlds at or above
         it. Pre-stated: a family and size whose median reaches 0.95 would stop the screen without frozen files
         (exit 3); step 4 is then not ordered as designed and the question comes to the director first.
+   - **D7 after the re-selection:** `dev-ws_loaded-42-shocked-00` dropped at the line (0.885), so the overlap
+     with the rebuild's validation set is the four `dev-ws_loaded-12-shocked` worlds; the report's with /
+     without split applies to the 12 shocked cell alone.
+   - **Recorded by the superviser** (91324dcd): the three checks on the dataset passed (verify, recompute
+     MATCH, one episode replayed exactly); the conversion intermediates of both pulls were deleted under the
+     director's rule (5.4 GB). The first run's partial Parquet copy (`run/rejudge/events/dataset`, 1.3 GB,
+     superseded by the resume's complete dataset) is kept: Parquet tables are the user's to delete.
    - **Cost:** step 2 billed 8.272 (6.584 + 1.688; 2.1's own stop was 7.79, the superviser's extension under
      rebuild ruling 36 was 9.35); G2 9.570 of 110. The departure (the tail finished on the VM by
      `prescreen --mode rejudge-finish`, 93ab7c46, after DuckDB's 400 MB cap failed the manifest on a 284 MB
