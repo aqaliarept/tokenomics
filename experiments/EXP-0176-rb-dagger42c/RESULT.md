@@ -141,6 +141,16 @@ first run, reported only). **Pre-stated:** `assignment` when the received-weight
 Run: on the research VM (27 s, 1.7 GB, at the memory gate; no worker, no vCPU-h), recompute MATCH; EXP-0176's dataset
 verified against its manifest. Files: `artifacts/record-read79/reading.json`.
 
+### The total settled (rebuild ruling 80, task 1): `split_only`
+
+Measure (1) repaired as ruled: each order counted once, at its first routing (`label_assignment_first.sql`; the line
+committed before its first run at c9d04bcf: the pooled ratio of the final tier's summed labels to that need within
+[0.85, 1.15] `split_only`, under `total_short`, above `total_over`). **Pooled ratio 1.144: `split_only`** (just inside
+the line): the tier's labels hold about the input need of the orders routed to it, so the fault is the split across
+producers, not the total. Per family `ws_loaded` 1.120, `ws_wide` 1.158; cells: quartiles 1.08 / 1.19 / 1.31, min 0.91,
+max 2.06; received-weighted mean |r - 1| 0.152. On the VM, recompute MATCH; `artifacts/record-read79/reading.json`
+(the `total` key).
+
 ## Run
 
 - Pre-registration `rb_prereg_dagger_42c_v1` **616d7b7d** (frozen at 04e2fe6a after the review and the superviser's
