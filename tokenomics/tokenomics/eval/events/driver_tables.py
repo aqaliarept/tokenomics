@@ -20,7 +20,7 @@ from typing import Any
 from . import store
 
 SCHEMA_PATH = Path(__file__).parent / "driver_schema.sql"
-SCHEMA_VERSION = 2  # 2: + decision_intent (rebuild ruling 68); additive, version-1 datasets read as before
+SCHEMA_VERSION = 3  # 2: + decision_intent (ruling 68); 3: + accept_rule (ruling 75); additive
 
 
 def parse_schema() -> dict[str, list[tuple[str, str]]]:

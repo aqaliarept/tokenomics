@@ -9,6 +9,9 @@
 --   before decode (JSON: a producer's wanted asks before the headroom fit, after the 64x cap, its level L-hat
 --   per input, the probability per toggle, the toggles fired and the toggle decode's state), so what the policy wanted
 --   is never inferred from what decode let through.
+-- accept_rule (schema version 3, rebuild ruling 75): on every accept turn a diagnostic accept rule played (EXP-0174's
+--   stock-net rule), the producer's bids, the default's accepted bids, the bids the rule declined and their units.
 CREATE TABLE label_decision (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, agent VARCHAR, role VARCHAR, driver_action VARCHAR, label_action VARCHAR, acted_by VARCHAR);
 CREATE TABLE plan_investment (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, producer VARCHAR, kind VARCHAR, wanted DOUBLE, placed BOOLEAN);
 CREATE TABLE decision_intent (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, agent VARCHAR, role VARCHAR, intent VARCHAR);
+CREATE TABLE accept_rule (episode_id UBIGINT, cycle USMALLINT, seq UINTEGER, producer VARCHAR, bids INTEGER, default_accepted INTEGER, declined INTEGER, declined_units BIGINT);
