@@ -2767,3 +2767,18 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       - **the labeller variant is designed from the arm that lifts** (a larger level, or a level split by the
         orders received) and is sized and read by play before it labels (ruling 64). If no arm lifts, it
         comes back to the director with the tables.
+    - **Settled before EXP-0178's build (2026-12-09):**
+      - **the total, counted once, reads `split_only`** (the line committed before the run): the final tier's
+        level labels sum to 1.144 of the input need of the orders routed to it, each order counted at its
+        first routing (`ws_loaded` 1.120, `ws_wide` 1.158; the line is 1.15). The tier's total is right; the
+        fault is how it is split across producers;
+      - **a producer's own view holds no record of the orders it received in past cycles** (its bid list is
+        this cycle's and comes after the producing turn). The `follow` arm reads the nearest own-view field,
+        `ProductRow.recent_routed_qty`, an average (factor 0.3) of the units routed to the producer per
+        product it declares, taken through the recipes to a per-cycle input need, times three; it weighs about
+        five to six cycles and counts re-routed orders again, both named in the method. A three-cycle record
+        in the view would change what a producer observes and is not added for a diagnostic;
+      - **two arms inside the 2.0, one of each form:** `follow:1` and `scale:1.5` (four arms size to a guard
+        of 3.9). Read as a pair: `follow:1` alone lifts → the level has to follow the orders received; both
+        lift → more stock is enough; only `scale:1.5` lifts → the average is the wrong carrier; neither →
+        back to the director with stock held and declines per tier.
