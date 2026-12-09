@@ -155,8 +155,11 @@
   fit complete, then `invalid` at 23:12Z on a bug in the driver's 12-producer counts check (round A subtracted twice;
   the counts equal `s2`'s); the guard and watchdog had died with the launching background task (DIAGNOSTICS 66), the
   server idled until deleted by hand at 00:30Z: worker life **8.533** → stage 3 (billed **58.225**, room **4.245**).
-  **EXP-0172 v2** (`rb_prereg_dagger_42_v2`, the fix; resumes on v1's kept files by hash): the gate and the two V reads
-  only, guard inside 4.245.
+  **EXP-0172 v2** (`rb_prereg_dagger_42_v2` 0126de3e at e57622f1, the fix and ruling 73; resumes on v1's kept files by
+  hash): the gate and the two V reads only, guard inside 4.245. Ledger workers (the registry file an input of 146 test
+  files): at 2104b021 (ccx23 179649351, superseded by ruling 73, deleted by hand) **0.222** and at e57622f1 (ccx23
+  179650324, rc 0) **1.126** → stage 3 (billed **59.573**, room **2.897**); size-resume estimate 1.518, guard 2.277;
+  launched with GUARD 2.897.
 - **The reserve (10.127; rulings 54, 56):** 2.7 held for DAgger's round 3 (EXP-0164) if its rule fires. **EXP-0165** (ruling
   56, the fund signal read; ccx23 179485052 at ae4a6068, allowance 7.4, estimate 4.42, GUARD 7, the 42 part cut by the
   pinned order): run rc 0 in 1,497 s, recompute MATCH; worker life **1.917** → the reserve (billed **1.917**). **EXP-0167** (ruling 58 as amended, the use-factor read; ccx23 179530777 at f0c91cb4, allowance 6, estimate 3.93,
