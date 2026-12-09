@@ -361,3 +361,28 @@ argmax member's replicate-mean units), the margins, `full_orders`, `no_regressio
     margin applies to that ratio.
   - **The gate code:** nothing in `gate.py` or `gate_cli.py` reads absolute working capacity. The rebuild rows'
     `capacity.cap_end` is the rebuild's own report.
+
+### 10.4 The planner reference, cut (the director, after ruling 83)
+
+It replaces section 9.2's development-wide plan, which had a stop of 61.2. The planner plays at 12 on every
+development world as in 9.2: gate + guard, 128 world-episodes (gate only, 64, is shown beside it). At 42 it plays the
+**development gate worlds only, the first episode of each, no guard worlds**: 12 plays (`ws_loaded` 4 calm + 1
+shocked, `ws_wide` 4 calm + 3 shocked). No `sparse_wide` timing play is needed. It runs on its own worker after the
+report. Wall = longest-first schedule of the plays + 60 s; estimate = vCPU × wall; stop = 1.5 × estimate; billed adds
+4 minutes.
+
+| basis | plays | compute | worker | wall | estimate | **stop** | billed |
+|---|---|---:|---|---:|---:|---:|---:|
+| own plays (EXP-0166) | 12 (128) + 42 gate (12) | 5.04 | **ccx23 (4)** | 77 min | **5.11** | **7.67** | 5.38 |
+| own plays | the same | 5.04 | ccx33 (8) | 48 min | 6.40 | 9.60 | 6.94 |
+| own plays | 12 gate only (64) + 42 gate (12) | 4.66 | ccx23 (4) | 71 min | 4.74 | 7.11 | 5.00 |
+| round B/C | 12 (128) + 42 gate (12) | 3.24 | **ccx23 (4)** | 50 min | **3.32** | **4.98** | 3.58 |
+| round B/C | 12 gate only (64) + 42 gate (12) | 2.86 | ccx23 (4) | 44 min | 2.94 | 4.41 | 3.21 |
+| (parts, own plays, ccx23) | 12 alone (128): 0.82 / 1.23, 12 min; 42 alone (12): 4.66 / 6.98, 70 min | | | | | | |
+
+- **What drives it:** the three `ws_wide` shocked plays, measured at 2,693-2,948 s each on the planner's own states.
+  The wall is set by them (one each on three of the four cores) and by the four `ws_wide` calm plays (1,044-1,576 s).
+- **The stop's basis:** the own plays (7.67). The round B/C basis prices a `ws_wide` shocked play at 1,142 s, under
+  half of what was measured, so its stop (4.98) would likely be reached.
+- A ccx23 is enough: with 12 long plays at 42, more cores shorten the wall only from 77 to 48 minutes and raise the
+  billed vCPU-h.

@@ -235,3 +235,44 @@ if __name__ == "__main__":
     for split in ("development", "sealed"):
         up, lo, k = reselect(split)
         print("reselect", split, "worlds", k, "upper", round(up / 3600, 2), "lower", round(lo / 3600, 2))
+
+
+# --- the planner reference, cut (the director, after ruling 83): 12 = every development world as in 9.2 (gate + guard;
+# gate only reported), 42 = development gate worlds only, one (the first) episode per world, no guard worlds ---
+def lpt(jobs: list[float], w: int) -> float:
+    """Makespan of longest-first scheduling on `w` workers."""
+    import heapq
+
+    free = [0.0] * w
+    for s in sorted(jobs, reverse=True):
+        t = heapq.heappop(free)
+        heapq.heappush(free, t + s)
+    return max(free)
+
+
+def planner_cut_jobs(basis: str, size: int, gate_only: bool) -> list[float]:
+    out: list[float] = []
+    for e in reg:
+        if e["split"] != "development" or e["size"] != size:
+            continue
+        if e["status"] != "gate" and (gate_only or e["status"] != "guard"):
+            continue
+        n = 1 if size == 42 else len(e["episode_seeds"])
+        out += [planner_s(e["family"], size, e["regime"], basis)] * n
+    return out
+
+
+if __name__ == "__main__":
+    print("\nplanner reference, cut")
+    for basis in ("own", "bc"):
+        parts = {"12 gate+guard": planner_cut_jobs(basis, 12, False), "12 gate": planner_cut_jobs(basis, 12, True),
+                 "42 gate, 1 ep": planner_cut_jobs(basis, 42, True)}
+        parts["12 gate+guard + 42"] = parts["12 gate+guard"] + parts["42 gate, 1 ep"]
+        parts["12 gate + 42"] = parts["12 gate"] + parts["42 gate, 1 ep"]
+        for name, jobs in parts.items():
+            for w in (4, 8):
+                wall = lpt(jobs, w) + 60.0
+                est = w * wall / 3600
+                print(basis, f"{name:20s}", "plays", len(jobs), "compute", round(sum(jobs) / 3600, 2), f"W{w}",
+                      "wall min", round(wall / 60), "estimate", round(est, 2), "stop", round(1.5 * est, 2),
+                      "billed", round(est + w * 240 / 3600, 2))
