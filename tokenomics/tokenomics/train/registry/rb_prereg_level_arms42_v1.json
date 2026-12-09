@@ -1,0 +1,49 @@
+{
+ "allowance_vcpu_h": 2.0,
+ "arms": [
+  "own",
+  "follow:1",
+  "scale:1.5"
+ ],
+ "dataset": "EXP-0178-level-arms42",
+ "decode_source_sha256": "da161538ed7c2494c08df07cb46e8fc56def40c9b9ad18301bb0f3cbbe9e524d",
+ "driver": "tokenomics.eval.rb_level_arms42",
+ "follow_window": 3,
+ "format": "rb-prereg-level-arms42-v1",
+ "full_line": 0.95,
+ "inputs": {
+  "experiments/EXP-0176-rb-dagger42c/artifacts/run/events/manifest.json": "2d1071a0684b38b221e814a8a264a64c55c6e2ebe0bad8f459786c5c7f75e9e7",
+  "experiments/EXP-0176-rb-dagger42c/artifacts/run/read/models/s5.pt": "247488977353f5865d0a300b824a9ad392b39dfe9339d82d571bb84e675ee0e8",
+  "experiments/EXP-0176-rb-dagger42c/artifacts/run/read/models/s5_accept.pt": "148593487673329d528a792f6f8eb8ca56999bd64ef00391113f2582f32fba83",
+  "experiments/EXP-0176-rb-dagger42c/artifacts/run/read/v42_rows.jsonl": "ce8cc8cd417b3a46f1ca02b6eeb4340fa247e2ccce8e07f151bb4f73c959fcc6"
+ },
+ "line": 0.95,
+ "method": "EXP-0178: play-only level arms on `s5` at 42 (rebuild ruling 80, the director's (i) with (B)). Does `s5` reach the\nline at 42 when only its final tier's level changes? Only the final tier's predicted level L-hat changes, before\nthe position subtraction; everything else in `s5` stays (the intermediate tier's level, the toggles, the orderer, the\nlearned accept head). Diagnostic arms; none enters a student.\n\n**The decode copy:** `decode_policies_hooked` is `rb_dagger_level_amend.decode_policies` (pinned by EXP-0169's\namendment; its source hash `DECODE_SOURCE_SHA256` is checked, `copied_problems`) with one hook, `level_hook(env, pid, f,\nlev) -> lev`, applied to L-hat per input row of `f[\"inputs\"]`; the ask max(0, L-hat - p), the 64x cap\nmin(64, ask / m) and the env's inventory-headroom fit (ADR-0025) are unchanged. Without a hook it plays `s5` exactly.\n\n**Arms** on EXP-0170's nine 42-producer world-episodes (final-tier producers only, the tier by what the producer\ndeclares, `fund_trace.producer_roles`):\n- `own`: `s5` unchanged, the neutrality check on calm-004; its row must equal EXP-0176's `s5` row (units, death, the\n  full-order fields, the head's declines and composites), else `invalid`;\n- `follow:1`: L-hat replaced by 1 x 3 x the per-cycle input need of the orders routed to the producer, from its own view\n  at the producing turn: for input g, the sum over the products x it declares of `ProductRow.recent_routed_qty` times\n  `Relations.product_input_required[(x, g)]`. `recent_routed_qty` is domain telemetry (`routed_ema`): an EMA, alpha\n  0.3, whose effective weight is about 5 to 6 cycles; it counts a re-routed order again each time it is routed; it is\n  what a producer sees today (its view holds no record of the orders received in the last three cycles);\n- `scale:1.5`: L-hat x 1.5.\n\n**The reading, each arm on its own (pre-stated, ruling 80):** **`lifts`** when it is at 0.95 of R or more on at least 7\nof the 9 world-episodes **and** the mean full-order ratio to R over the nine is 0.95 or more; else `not_lifts` (deaths\nnamed beside). **The pair reading:** `follow:1` lifts only -> **`follow_orders`**; both lift -> **`more_stock_enough`**;\n`scale:1.5` lifts only -> **`carrier_suspect`**; neither -> **`neither`** (with the tables, to the director).\nValidity (a miss = `invalid`, exit 2): one row per planned play; digests equal to EXP-0176's `s5` rows; `own` equal;\nevery row's episode in the dataset; the dataset verifies; the head's declines equal `accept_head_by_episode.sql`; the\nstock tables' head counts equal to the rows (and `s5`'s own on EXP-0176); EXP-0176's dataset verifies against its\ncommitted manifest; the shortest play replayed exact; the decode copy's drift guard.\n\n**Reported, never deciding:** per arm and world-episode the units and the full-order share against R and against `s5`;\nper tier the stock held and the head's declines against `s5`'s own play (`stock_and_head_by_tier.sql` on this dataset\nand on EXP-0176's; R's plays at 42 are not in the record, so R enters by its rows only); the two `ws_wide` calm\nworld-episodes. The dataset's `arm` reads `s5:acc:exp` for every arm: split by `episodes.job_key`.\n\n**Size (DIAGNOSTICS 61):** each play at 1.5 x `s5`'s measured seconds on that world-episode (EXP-0176's V-42 rows) x\nthe arm's measured overhead (`OVERHEAD`: one horizon-15 sample on calm-004, 0.83 to 0.92 of `own`; priced at 1.0;\n`scale:1.5` may run longer at horizon 200, its larger stock; the guard's 18% margin under 2.0 covers it) + the recording\nat 42; guard = 1.5 x estimate inside `ALLOWANCE` (2.0 of ruling 77's step).\n\n**The hook fired (validity):** every arm play records how many final-tier decisions the hook changed (`hook`:\nfinal calls, final changed, other calls); an arm play with none changed, or an `own` play that ran a hook, is `invalid`;\na mismatch between the producers' ids and `producer_roles`' keys raises. A full-order ratio to R missing on any of the\nnine world-episodes means `lifts` cannot hold (named in `full_ratio_missing`). The pre-registration pins amendments 1\nand 2 (their play path and heads run every job) and the module hash of `rb_orderer_swap42.py` (its helpers run here:\nany later edit there voids this pre-registration).\n",
+ "min_at": 7,
+ "module_sha256": {
+  "accept_head_by_episode.sql": "38b5dd218d72475a3aada1c2260f6cfa32bd4943da7ce26758edcf2823c356eb",
+  "rb_accept_head": "a97867c2ac775cef93d60982f0f6f7480d069d1b10ea612888064dd427b0b673",
+  "rb_orderer_swap42": "73b60f3e7f50e15da809d91c5a544e04b92dfbc8e6a8ef669264b7a5b3919439",
+  "stock_and_head_by_tier.sql": "b761dfb6149f21372f55c4bbd5bd59973a3f5d3a85581cb4a23bb348068af927"
+ },
+ "overhead": {
+  "follow:1": 1.0,
+  "own": 1.0,
+  "scale:1.5": 1.0
+ },
+ "pair": {
+  "False|False": "neither",
+  "False|True": "carrier_suspect",
+  "True|False": "follow_orders",
+  "True|True": "more_stock_enough"
+ },
+ "pins": {
+  "amend1": "76d6e08ac0c74910e04229c39b5bee16ff09d381ab770aa941a828a9b7ebcfc3",
+  "amend2": "8d0e7336765e4df99d005f4373bf46e74aa846ccae5d68e8f5b94e2960564364",
+  "dagger42c": "616d7b7dd51ceb93d4c611480ab0cf7b3ca1e5d6b55d97bc313d9e32693c51f0",
+  "orderer_swap42": "f86ee58f512936c3199abfd22d90d76dbe9b95ab4d19979a8624a922843dac70"
+ },
+ "ruling": "rebuild ruling 80 (the director: (i) with (B))",
+ "source_sha256": "717bbdbb8248ca9c1d470b54cd3c379b7eded091c0547d3cfd6525c788857794",
+ "x86": true
+}
