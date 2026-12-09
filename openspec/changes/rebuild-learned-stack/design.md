@@ -2883,3 +2883,14 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       - `s6` stands where ruling 82 puts it against the gate's unit clauses: the calm margin at 42 and
         `no_losing_world` are not met on V. Whether the next step is the development report as it stands or
         more learning at 42 first is decided with the screen's size.
+    - **The screen's size, and what is done with it (2026-12-09;
+      `notes/gate-screen-size-82.md`).** Under the world rules of new world sets a development screen of the
+      hand-written roster (v3's 36 members and 11 uncapped references, 67 plays a world-episode) is estimated
+      at 47.2 vCPU-h with a stop of 70.8; sealed at 12 a stop of 13.2; sealed at 42 a stop of 124.7. None of
+      EXP-0154's rows can be reused (old rules); the worlds and seeds carry over as candidates under a new
+      hash; EXP-0153's keep decisions were taken under `spend_cutoff`. Five development gate worlds sat in the
+      rebuild's V and decided its students (`dev-ws_loaded-12-shocked-00` to `-03`, and the 42-producer panel
+      world), to be named in any development report. **No screen is launched on these sizes.** The gate
+      revision is written by the director as its own OpenSpec change with its own tranche; the superviser
+      re-sizes the hand-written roster with v3's two waves by size and the pre-screen's staged reading, and
+      names each trim that is a rule change with its saving and its loss.
