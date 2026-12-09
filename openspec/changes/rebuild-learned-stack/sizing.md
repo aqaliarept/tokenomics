@@ -170,6 +170,8 @@
   2026-12-09; the standing rule below); EXP-0173 launched with GUARD 7.992 (stage 3's room).
   **EXP-0173 ran** (ccx23 179659137 at ef06c7d6, foreground, alive check passed): 2,871 s, rc 3 (`stopped:no_convergence`,
   the gate), recompute MATCH; worker life **3.433** → stage 3 (billed **63.911**, room **4.559**).
+  **EXP-0174** (rulings 75-76: the stock-net accept arm on `s3` at V-42; `rb_prereg_accept42_v1` b1ee3b09 at 77941da2):
+  booked to **stage 5** (6.0 of its 15 moved to stage 3: 9 left), allowance 1.4; size estimate 0.665, guard 0.998.
 - **Standing rule (the director, 2026-12-09): the ledger worker a pre-registration's freeze triggers is booked to the
   reserve as infrastructure, by default, not to the stage of the run that follows it.** The superviser is told when the
   reserve falls under 1.5.
@@ -181,6 +183,8 @@
   Ledger workers for ruling 58's world value and the events-first modules (fcd9f1eb, 6b343944; ccx23): **1.071** and
   **0.874** → the reserve (billed **6.519**).
   EXP-0173's ledger worker (standing rule above): **0.922** → the reserve (billed **7.441**, left **2.686**).
+  EXP-0174's ledger worker (ccx23 179666065 at 77941da2, 94 files, rc 0; standing rule): **0.936** → the reserve (billed
+  **8.377**, left **1.750**).
 - **Stage 4 → 6 (the director, 2026-12-08):** EXP-0166's allowance of 9 comes wholly from stage 4 (15 → 6), none from
   the reserve (its room went to the ledger workers). Booked inside that 9 and against stage 4: the ledger worker at
   b768e259 (EXP-0166's freeze, 166 files; ccx23 179548836; `test_rb_receipts_v_read` failed there on two tests still
