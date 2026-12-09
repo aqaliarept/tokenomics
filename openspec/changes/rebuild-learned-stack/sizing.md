@@ -192,7 +192,8 @@
   - **Unallocated** until this step is read: **24.0**.
   - **Item 3, EXP-0175** (the stock-net rule at 12, `rb_prereg_accept12_v1`): allowance 0.6 of the step's 10.0, ccx13;
     size estimate 0.310, guard 0.465 (29 plays at `s2`'s measured V-12 seconds × 1.077, the recording at 12).
-  - **RB-2 billed: 0.000** (step 0.000 of 10.0; reserve 0.000 of 6.0; unallocated 24.0).
+  - EXP-0175's freeze ledger worker (ccx23 179676441 at 6aa7b50c, 26 files, rc 0, check_rc 0): **0.299** → the reserve.
+  - **RB-2 billed: 0.299** (step 0.000 of 10.0; reserve 0.299 of 6.0, left 5.701; unallocated 24.0).
 - **Standing rule (the director, 2026-12-09): the ledger worker a pre-registration's freeze triggers is booked to the
   reserve as infrastructure, by default, not to the stage of the run that follows it.** The superviser is told when the
   reserve falls under 1.5.
