@@ -195,7 +195,8 @@
   - EXP-0175's freeze ledger worker (ccx23 179676441 at 6aa7b50c, 26 files, rc 0, check_rc 0): **0.299** → the reserve.
   - **EXP-0175 ran** (ccx13 179677327 at 18a09121, foreground, alive check passed): 290 s, rc 0, recompute MATCH,
     `accept_at_12`; worker life **0.292** → the step.
-  - **RB-2 billed: 0.591** (step 0.292 of 10.0; reserve 0.299 of 6.0, left 5.701; unallocated 24.0).
+  - EXP-0176's freeze ledger worker (ccx23 179681601 at ac13abbe, 27 files, rc 0, check_rc 0): **0.291** → the reserve.
+  - **RB-2 billed: 0.882** (step 0.292 of 10.0; reserve 0.590 of 6.0, left 5.410; unallocated 24.0).
 - **Standing rule (the director, 2026-12-09): the ledger worker a pre-registration's freeze triggers is booked to the
   reserve as infrastructure, by default, not to the stage of the run that follows it.** The superviser is told when the
   reserve falls under 1.5.
