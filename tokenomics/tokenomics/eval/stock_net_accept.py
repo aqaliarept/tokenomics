@@ -10,6 +10,11 @@ capacity as a reservation until it expires (EXP-0172's `failed_ttl_inputs.sql`).
 for inputs nets its **full** input need, although it consumes nothing until all its inputs are present; so a bid is
 declined whenever the stock does not cover every claim already promised, even claims that may wait further.
 
+Two more, by construction: a carried reservation that fails at its lifetime this cycle is still netted (the default's
+`_new_work_budget` releases its capacity); and capacity a decline frees is not offered to bids the default rejected
+(the rule only turns accepts into declines). Netting the pending claims and the bids accepted earlier this turn extends
+the ruling's "held reservations".
+
 **Order:** the bids are walked in the accept turn's slot order, `turn_lists().bids`, which is price-descending (stable,
 as the auction sorts; asserted), the order the default decision accepts them in: of two composites competing for the
 same stock the higher-priced keeps it.

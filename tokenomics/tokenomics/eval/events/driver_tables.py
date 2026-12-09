@@ -19,12 +19,13 @@ from typing import Any
 
 from . import store
 
-SCHEMA_PATH = Path(__file__).parent / "driver_schema.sql"
+SCHEMA_PATH = Path(__file__).parent / "driver_schema.sql"  # hashed whole by a frozen pre-registration: never edited
+SCHEMA_V3_PATH = Path(__file__).parent / "driver_schema_v3.sql"  # tables added from version 3 on (ruling 75)
 SCHEMA_VERSION = 3  # 2: + decision_intent (ruling 68); 3: + accept_rule (ruling 75); additive
 
 
 def parse_schema() -> dict[str, list[tuple[str, str]]]:
-    return store.parse_schema(SCHEMA_PATH)
+    return store.parse_schema(SCHEMA_PATH) | store.parse_schema(SCHEMA_V3_PATH)
 
 
 TABLES = tuple(parse_schema())
@@ -96,6 +97,8 @@ def build_manifest(con: Any, dataset: Path | str, *, source_commit: str, name: s
             man["files"].append({"path": f"{table}/{p.name}", "sha256": sha, "bytes": size, "rows": int(rows)})
     man["driver_tables"] = {"tables": tables, "schema_version": SCHEMA_VERSION,
                             "schema_sha256": hashlib.sha256(SCHEMA_PATH.read_bytes()).hexdigest()}
+    if set(tables) & set(store.parse_schema(SCHEMA_V3_PATH)):  # only datasets holding a version-3 table name it
+        man["driver_tables"]["schema_v3_sha256"] = hashlib.sha256(SCHEMA_V3_PATH.read_bytes()).hexdigest()
     return man
 
 

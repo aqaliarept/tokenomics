@@ -3245,3 +3245,22 @@ same state run twice would show much of the row-level difference.
 - **Early cycles' toggles differ (trailing utilisation built from too few solves):** solve every cycle up to the
   window's fill (ruling 73: every cycle up to cycle 16, then every eighth).
 - **Totals biased:** the approximation (or the labeller) is wrong; fix it before labelling.
+
+## 68. An edit to a file a frozen pre-registration hashes whole passes the suite, then refuses every real run
+
+**Problem (plain English).** A frozen pre-registration pins files by their whole bytes (a module, a schema, an input).
+Editing such a file for new work (here an additive table in `eval/events/driver_schema.sql`, which
+`rb_prereg_dagger_level_amend_v1` hashes whole) passes every test that exercises the code, yet the pin check of the
+frozen pre-registration now fails: every real mode of every driver that checks it (`rb_dagger_42`, `rb_dagger_42b`:
+their recomputes and resumes too) refuses at HEAD. The suite did not run the pin checks, so the break was found only by
+review (EXP-0174's first round, 2026-12-09: 75b433dc → fca00789).
+
+**Check.** `tests/test_prereg_pins.py`: every live rebuild pre-registration's `prereg_problems()` at this commit (a
+module not yet frozen is listed apart); it runs whenever a pinned file changes, because the pin checks read them.
+
+**Outcome branches.**
+- **A pin fails on an additive change:** restore the pinned file byte for byte and put the addition beside it in a new
+  file read in addition (as `eval/events/driver_schema_v3.sql`); never edit a file a frozen pre-registration hashes.
+- **A pin fails on a fix the frozen driver needs:** a new version of the pre-registration names its predecessor (as
+  `rb_prereg_dagger_42_v2`), or the pin is retired by the record (`train/registry/retired.json`, the director's).
+- **A module drops out of the test's list:** look before relaxing its count: a removed pin check is a removed guard.

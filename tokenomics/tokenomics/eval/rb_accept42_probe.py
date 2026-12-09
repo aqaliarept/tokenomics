@@ -8,8 +8,11 @@ slots), each playing `s4` (EXP-0173's student) through amendment 2's own-state h
 - `stocknet`: the accept turn as the default decision except that a composite bid the default accepts is declined when
   its input need exceeds the supplier's stock net of the inputs promised to its carried reservations, its pending claims
   and the bids it accepted before it this turn (`eval/stock_net_accept.py`); priorities, routing, buying and investment
-  as `s4` decides them. Conservative by rule: a claim still waiting for inputs nets its full need. A diagnostic rule: it
-  enters no student. Each producer-cycle's declines are recorded in the
+  as `s4` decides them. Conservative by rule, in three ways: a claim still waiting for inputs nets its full need; a
+  reservation that fails at its lifetime this cycle is still netted (the default's `_new_work_budget` releases its
+  capacity); capacity a decline frees is not offered to bids the default rejected (the rule only turns accepts into
+  declines). Netting the pending claims and the bids accepted earlier this turn extends the ruling's "held
+  reservations". A diagnostic rule: it enters no student. Each producer-cycle's declines are recorded in the
   driver table `accept_rule`.
 
 **The reading (pre-stated):** **`acceptance`** when `stocknet` reaches at least `LINE` (0.95) of R's units on at least
@@ -22,9 +25,12 @@ the `own` row equal to EXP-0173's, digests equal to the present teacher's row (E
 dataset, the dataset verifies, the shortest play replayed exact.
 
 **Reported, never deciding:** per world-episode units against R, `s4` own (EXP-0173), the labeller and the base stack
-(EXP-0170); orders delivered in full; deaths; the declines by supplier tier (`accept_rule`: bids declined by the rule
+(EXP-0170); orders delivered in full (the episode statistics' `orders_full` / `orders_placed`, partial delivery's
+counts); deaths; the declines by supplier tier (`accept_rule`: bids declined by the rule
 and their units, against the default's accepted bids; query `accept_rule_by_tier.sql`); the accepted-then-failed bids
-the rule leaves, against `s3`'s (EXP-0172) through `failed_ttl_inputs.sql` on this dataset.
+the rule leaves, against `s3`'s (EXP-0172) through `failed_ttl_inputs.sql` on this dataset and on EXP-0172's (verified
+against its committed manifest first; a miss = `invalid`). The declines by tier are checked: `accept_rule_by_tier.sql`
+on the run's dataset equals every row's `declines_by_tier` cell by cell, else `invalid`.
 
 **Size (DIAGNOSTICS 61):** each play at 1.5 x `s4`'s measured seconds on that world-episode in EXP-0173 (`s3`'s in
 EXP-0172 where none) + the recording at 42, a `stocknet` play also x the rule's measured overhead (`RULE_OVERHEAD`);
@@ -61,6 +67,8 @@ EXP0173 = "experiments/EXP-0173-rb-dagger42b/artifacts/run/read"
 S4 = f"{EXP0173}/models/s4.pt"
 S4_V42 = f"{EXP0173}/v42_rows.jsonl"
 S3_V42 = "experiments/EXP-0172-rb-dagger42/artifacts/resume/read/v42_rows.jsonl"
+EXP0172_MANIFEST = "experiments/EXP-0172-rb-dagger42/artifacts/resume/events/manifest.json"
+EXP0172_DATASET = Path("/srv/research/event-data/EXP-0172-rb-dagger42/resume/read/events/dataset")  # outside git
 EXP0170_ROWS = T.EXP0170_ROWS if hasattr(T, "EXP0170_ROWS") else \
     "experiments/EXP-0170-rb-transfer42/artifacts/run/read/rows.jsonl"
 RULE_OVERHEAD = 9.8 / 9.1  # the stock-net rule's measured cost: a 42-producer play at horizon 15, stocknet / own
@@ -153,6 +161,64 @@ def play_job(args: tuple[dict, str, str]) -> dict[str, Any]:
                         "es_episode_id": str(eid), "es_work": str(work)}
 
 
+# --- the events (the events-first rule) ---
+
+
+def _query(con: Any, name: str) -> list[dict[str, Any]]:
+    from .events import store
+
+    sql = (Path(store.__file__).parent / "analyses" / name).read_text().rstrip().rstrip(";")
+    cur = con.execute(sql)
+    cols = [d[0] for d in cur.description]
+    return [dict(zip(cols, r)) for r in cur.fetchall()]
+
+
+def declines_check(con: Any, rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """`accept_rule_by_tier.sql` on the run's dataset against each `stocknet` row's `declines_by_tier`, cell by cell
+    (the same tier rule: the highest recipe level a producer declares)."""
+    by_q = {(f"{r['world']}|{int(r['episode'])}", r["tier"]): r for r in _query(con, "accept_rule_by_tier.sql")
+            if r["arm"] == "stocknet"}
+    by_py = {(rv._key(r), t): v for r in rows if r["arm"] == "stocknet"
+             for t, v in (r["declines_by_tier"] or {}).items()}
+    out = [f"accept_rule {k}: in the rows only" for k in sorted(set(by_py) - set(by_q))] + \
+        [f"accept_rule {k}: in the dataset only" for k in sorted(set(by_q) - set(by_py))]
+    for k in sorted(set(by_q) & set(by_py)):
+        for c in ("default_accepted", "declined", "declined_units"):
+            if int(by_q[k][c]) != int(by_py[k][c]):
+                out.append(f"accept_rule {k} {c}: query {by_q[k][c]} != row {by_py[k][c]}")
+    return out
+
+
+def failed_ttl(con: Any, keys: set[str], arm: str | None = None) -> dict[str, Any]:
+    """`failed_ttl_inputs.sql` summed per arm, supplier tier and class over the world-episodes `keys`."""
+    out: dict[str, Any] = {}
+    for r in _query(con, "failed_ttl_inputs.sql"):
+        if f"{r['world']}|{int(r['episode'])}" not in keys or (arm is not None and r["arm"] != arm):
+            continue
+        c = out.setdefault(r["arm"], {}).setdefault(f"{r['supplier_tier']}|{r['order_kind']}", {})
+        x = c.setdefault(r["class"], {"bids": 0, "units": 0, "held_all": 0})
+        for k in x:
+            x[k] += int(r[k] or 0)
+    return out
+
+
+def exp0172_failed_ttl(dataset: Path, keys: set[str]) -> tuple[dict[str, Any], list[str]]:
+    """`s3`'s accepted-then-failed bids on the same world-episodes, from EXP-0172's dataset after verifying it against
+    its committed manifest (a miss is returned and makes the run `invalid`)."""
+    from .events import store
+
+    if not dataset.exists():
+        return {}, [f"EXP-0172's dataset is missing: {dataset}"]
+    con = store.connect()
+    con.execute("SET threads = 1; SET memory_limit = '1GB'")
+    problems = [f"EXP-0172 dataset: {x}" for x in store.verify(con, dataset, json.loads(
+        (REPO / EXP0172_MANIFEST).read_text()))]
+    if problems:
+        return {}, problems
+    store.attach_views(con, str(dataset))
+    return failed_ttl(con, keys, "s3:acc:exp"), []
+
+
 # --- the reading ---
 
 
@@ -226,7 +292,8 @@ def size_plan(js: Sequence[Mapping[str, Any]], type_: str = "ccx23") -> dict[str
 # --- run ---
 
 
-def run(out: Path, js: Sequence[dict], workers: int, source_commit: str, dry: bool, models: str) -> int:
+def run(out: Path, js: Sequence[dict], workers: int, source_commit: str, dry: bool, models: str,
+        exp0172_dataset: Path = EXP0172_DATASET) -> int:
     from concurrent.futures import ProcessPoolExecutor, as_completed
     from multiprocessing import get_context
 
@@ -267,7 +334,17 @@ def run(out: Path, js: Sequence[dict], workers: int, source_commit: str, dry: bo
     diff = replay.compare_episode_row(tables["episodes"][0]["row"], row)
     if bad or diff:
         problems.append(f"the replay of {short['job_id']} differs")
+    from .events import driver_tables
+
+    driver_tables.attach_views(con, str(ev / "dataset"))
+    problems += declines_check(con, rows)
+    keys = {rv._key(j) for j in js}
+    ft_s3, p3 = exp0172_failed_ttl(exp0172_dataset, keys)
+    problems += p3
     doc = reading(rows, js, dry)
+    doc["failed_ttl"] = {"this_run": failed_ttl(con, keys), "s3_exp0172": ft_s3,
+                         "query": "eval/events/analyses/failed_ttl_inputs.sql"}
+    doc["declines_query"] = "eval/events/analyses/accept_rule_by_tier.sql (checked equal to the rows)"
     if problems:
         doc |= {"status": "invalid", "invalid": list(doc.get("invalid") or []) + problems}
     doc |= {"dry_run": dry, "source_commit": source_commit,
@@ -334,6 +411,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--type", default="ccx23", choices=tuple(TYPES))
     ap.add_argument("--source-commit", default="0" * 40)
     ap.add_argument("--models", default=str(REPO / S4), help="the student (dry runs may name another)")
+    ap.add_argument("--exp0172-dataset", default=str(EXP0172_DATASET), help="EXP-0172's dataset (outside git)")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--horizon", type=int, default=tr.HORIZON)
     ap.add_argument("--plays", type=int, help="dry run: the first n plays")
@@ -380,7 +458,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         sizes = json.loads((out / "sizes.json").read_text()) if (out / "sizes.json").exists() else {}
         if not a.dry_run and (sizes.get("prereg_sha256") != PREREG_SHA256 or not sizes.get("run")):
             raise ValueError("no real sizes.json under the pinned pre-registration that says run")
-        return exit_(run(out, js, a.workers, a.source_commit, a.dry_run, a.models))
+        return exit_(run(out, js, a.workers, a.source_commit, a.dry_run, a.models, Path(a.exp0172_dataset)))
     except ValueError as exc:
         print(f"[accept42] refused: {exc}", file=sys.stderr)
         return exit_(2, str(exc))
