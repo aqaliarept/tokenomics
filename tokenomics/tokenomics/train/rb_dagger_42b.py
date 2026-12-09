@@ -25,12 +25,16 @@ the guards, orders delivered in full.
 
 **Size (DIAGNOSTICS 61, round A's measured prices):** per world family x regime the largest seconds per solve and the
 largest play time without the solves among round A's rollouts of the driver `PRICE_DRIVER` (EXP-0172's
-`round_a_rows.jsonl`, pinned); each rollout = that play + its labelled cycles x that solve + the recording at 42; the
-aggregate's record loads at round A's measured seconds per file and pass; the fit at round A's measured 404 s scaled by
-the rows per record of the 42-producer share; `s4`'s plays at `s3`'s measured largest (EXP-0172); each class x 1.5;
-guard = 1.5 x estimate inside `ALLOWANCE` (7.5). **Cut order** (pre-registered, ruling 74): 16 -> 14 -> 12
-world-episodes from the end of the interleaved list; under 12 the size says `run: false` (exit 3) and the step goes to
-the director.
+`round_a_rows.jsonl`, pinned). **Pricing assumption (the superviser, 2026-12-09; not measured): `s3`-driven states solve
+like the reactive driver's states** (both expand the inventory limit: `s3` 232-1,066 expansions a play); the `s2`-driven
+states of round A solved up to 3x slower on `ws_wide` calm. Each rollout = that play + its labelled cycles x that solve
++ the recording at 42; the aggregate's record loads at round A's measured seconds per file and pass; the fit at round
+A's measured 404 s scaled by the rows per record of the 42-producer share; `s4`'s plays at `s3`'s measured largest
+(EXP-0172); each class x 1.5; guard = 1.5 x estimate inside `ALLOWANCE` (7.7: ruling 74's 7.5 raised under ruling 36).
+**Cut order** (pre-registered, ruling 74): 16 -> 14 -> 12 world-episodes from the end of the interleaved list; under 12
+the size says `run: false` (exit 3) and the step goes to the director. The run's stop is the backstop: rows are appended
+as each rollout ends, so a stop keeps every finished row; the measured per-solve seconds (`solves`) price any later
+step.
 """
 
 from __future__ import annotations
@@ -70,10 +74,10 @@ ROUND_A_ROWS = f"{EXP0172}/round_a_rows.jsonl"
 S3_FIT = f"{EXP0172}/fits/s3.json"
 RECORDS_A = "/srv/research/event-data/EXP-0172-rb-dagger42/resume/read/records/rA"  # outside git, by digest
 S3_GATE_SUM = 48734.0
-PRICE_DRIVER = "reactive"  # whose round-A rollouts price s3's states (the superviser's (a), pending)
+PRICE_DRIVER = "reactive"  # the superviser, 2026-12-09: s3's states priced like the reactive driver's (not measured)
 FIT_S_MEASURED = 404.0  # EXP-0172's fit of s3 (fits/s3.json "seconds")
 LOAD_PASS_S = 0.27  # EXP-0172: seconds per record file and pass, measured (aggregate and copies)
-ALLOWANCE = 7.5  # rebuild ruling 74: stage 3 (room 7.99)
+ALLOWANCE = 7.7  # rebuild ruling 74's 7.5 raised by the superviser under ruling 36 (stage 3 room 7.99)
 SETUP_S = D.SETUP_S
 STOP_FACTOR = D.STOP_FACTOR
 TYPES = D.TYPES
