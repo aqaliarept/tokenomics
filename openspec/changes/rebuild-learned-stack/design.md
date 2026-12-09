@@ -2732,3 +2732,38 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       against `invest:utilg` before it labels anything (ruling 64), together with routing labels from a router
       that follows what a producer can make. It changes the labeller, so its size and its teacher-side read
       come to the director first.
+
+80. **The labels read: a final producer's level label has no relation to the orders it receives; whether the
+    tier's total is also short is settled by counting each order once; the form of the remedy is chosen by
+    play on the candidate before any labeller is changed** (2026-12-09).
+    - **Read by the director** (`reading.json` of ruling 79's read; the threshold committed before the first
+      run; on the VM, no vCPU-h): by the letter `to_director`.
+      - **within a product the half of `assignment` holds:** the correlation of a final producer's level label
+        with the orders it received is **0.057** over 4,358 product-cycle groups (the line 0.30), and 13.8% of
+        the label mass sits on producers that received none;
+      - **per product the half fails as measured:** the final tier's labels sum to 0.634 of the input need
+        routed to it (the line is within 15%). The measure counts a declined sub-order again each cycle it is
+        routed; 39.4% of round C's routed consumer quantity is such a re-route (`reroute_share.sql`, added
+        after the first run), and counted once the ratio would be about 1.05. That is a post-hoc estimate;
+      - **an even share is often too thin:** 42.7% of `s5`'s declined final-tier sub-orders on V at 42 could
+        not be made from the mean stock of the product's declarers (0.75 on `ws_wide` calm-001, 0.17 to 0.19
+        on the panel; 8.2% at the intermediate tier).
+    - **Rulings:**
+      - **the total is settled first, as a pre-stated repair** (the superviser's (b), free): measure (1) with
+        each order counted once, at its first routing. Within 15% → the total is right and the fault is the
+        split; under 0.85 → the total is short as well;
+      - **the remedy's form is chosen by play on `s5`, V at 42, no solve and no fit** (this step, at most
+        2.0), since a labeller variant costs solves to try and two simple forms are open:
+        - **`scale:1.5` and `scale:2`:** the final tier's predicted level multiplied by the factor (a
+          decentralised stack may need more stock than a plan that chooses who holds it; stock is free,
+          ADR-0071, and is reported against R's);
+        - **`follow:1` and `follow:1.5`:** the final tier's level replaced by the factor times the input need
+          of the orders the producer itself received in the last three cycles (the level follows the orders
+          received, as the hand-written stack's buying does).
+        They are diagnostic arms; none enters a student. **Pre-stated, each arm on its own: `lifts`** when it
+        is at 0.95 of R or more on at least seven of the nine world-episodes **and** the mean full-order ratio
+        to R is 0.95 or more; reported: stock held against R's and against `s5`'s, declines per tier, the two
+        `ws_wide` calm world-episodes;
+      - **the labeller variant is designed from the arm that lifts** (a larger level, or a level split by the
+        orders received) and is sized and read by play before it labels (ruling 64). If no arm lifts, it
+        comes back to the director with the tables.
