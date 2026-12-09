@@ -2624,3 +2624,19 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         purpose is a stack that holds at 42 without losing 12, and the gate report after it. Allowance for
         this step (the rule at 12, round C, the fit, the gate and both reads) 10.0, sized from measured
         seconds before the build is frozen.
+    - **Settled on the superviser's pre-build answers (2026-12-09):**
+      - **RB-2 is 40 in total;** the 13.378 left of the first tranche (stage 3's 3.268, stage 5's 8.360, the
+        reserve's 1.750) is part of it, so 26.6 is new. Its lines: this step 10.0; the reserve for freeze
+        ledgers and infrastructure 6.0; 24.0 unallocated until this step is read. The superviser reports
+        when the reserve line falls under 1.5;
+      - **the accept head against the rule's sequential netting:** the rule nets each bid against the inputs
+        of bids it accepted earlier in the same turn, which a per-bid head cannot see; the head's second input
+        is the stock net of held claims minus the cumulative need of the higher-priced composite bids the
+        default accepts. Its disagreement with the rule is measured per tier (about 1% on the dry slice at
+        12); over 5% in a tier comes back before round C's freeze. The priority stays the default's; only the
+        accept bit is fitted, and only as declines of what the default accepts;
+      - **memory:** the accept records are thinned (every producer-cycle where the rule differs from the
+        default kept, a quarter of the rest; the 42-producer orderer records at round B's share; the held
+        42-producer set whole), expected peak 12.7 GB;
+      - **sizes, provisional:** the rule at 12 (EXP-0175) 0.310, guard 0.465; round C with its fit, gate and
+        reads about 6.4, guard about 9.6.
