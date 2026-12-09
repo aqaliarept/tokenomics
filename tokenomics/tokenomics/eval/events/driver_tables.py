@@ -22,11 +22,14 @@ from . import store
 SCHEMA_PATH = Path(__file__).parent / "driver_schema.sql"  # hashed whole by a frozen pre-registration: never edited
 SCHEMA_V3_PATH = Path(__file__).parent / "driver_schema_v3.sql"  # tables added from version 3 on (ruling 75)
 SCHEMA_V4_PATH = Path(__file__).parent / "driver_schema_v4.sql"  # tables added from version 4 on (ruling 77)
-SCHEMA_VERSION = 4  # 2: + decision_intent (ruling 68); 3: + accept_rule (ruling 75); 4: + accept_parallel (77); additive
+SCHEMA_V5_PATH = Path(__file__).parent / "driver_schema_v5.sql"  # tables added from version 5 on (ruling 77, round C)
+SCHEMA_VERSION = 5  # 2: + decision_intent (68); 3: + accept_rule (75); 4: + accept_parallel (77); 5: + accept_offplan,
+# accept_head (77, round C); additive
 
 
 def parse_schema() -> dict[str, list[tuple[str, str]]]:
-    return store.parse_schema(SCHEMA_PATH) | store.parse_schema(SCHEMA_V3_PATH) | store.parse_schema(SCHEMA_V4_PATH)
+    return store.parse_schema(SCHEMA_PATH) | store.parse_schema(SCHEMA_V3_PATH) | store.parse_schema(SCHEMA_V4_PATH) | \
+        store.parse_schema(SCHEMA_V5_PATH)
 
 
 TABLES = tuple(parse_schema())
@@ -102,6 +105,8 @@ def build_manifest(con: Any, dataset: Path | str, *, source_commit: str, name: s
         man["driver_tables"]["schema_v3_sha256"] = hashlib.sha256(SCHEMA_V3_PATH.read_bytes()).hexdigest()
     if set(tables) & set(store.parse_schema(SCHEMA_V4_PATH)):  # likewise version 4
         man["driver_tables"]["schema_v4_sha256"] = hashlib.sha256(SCHEMA_V4_PATH.read_bytes()).hexdigest()
+    if set(tables) & set(store.parse_schema(SCHEMA_V5_PATH)):  # likewise version 5
+        man["driver_tables"]["schema_v5_sha256"] = hashlib.sha256(SCHEMA_V5_PATH.read_bytes()).hexdigest()
     return man
 
 

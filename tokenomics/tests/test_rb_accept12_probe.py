@@ -176,7 +176,7 @@ def test_the_parallel_input_is_read_by_a_query(tmp_path: Path) -> None:
     segs = rr.Segments(tmp_path, "par-test")
     segs.close([(eid, tmp_path / "work" / str(eid))])
     man = segs.finish("0" * 40)
-    assert man["driver_tables"]["schema_version"] == 4 and "schema_v4_sha256" in man["driver_tables"]
+    assert man["driver_tables"]["schema_version"] >= 4 and "schema_v4_sha256" in man["driver_tables"]
     con = store.connect()
     store.attach_views(con, str(tmp_path / "dataset"))
     driver_tables.attach_views(con, str(tmp_path / "dataset"))
