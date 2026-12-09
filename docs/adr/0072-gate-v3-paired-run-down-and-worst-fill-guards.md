@@ -2,6 +2,9 @@
 
 Status: accepted (the user, 2026-12-01, asked with the tool; add-gate-v3 design.md R11)
 
+Amended by ADR-0077: in a parameter file with `run_down_measure = working_capacity` (every v4 file) the run-down
+clause reads working capacity at the end instead of r_end / r_start; files without the field are unchanged.
+
 ## Context
 
 Gate v1 and v2 guard two side effects with absolute lines calibrated on the roster: an episode must end at no

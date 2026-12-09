@@ -97,6 +97,15 @@ RUN_DOWN_RATIO_CLAUSE = "run_down_ratio"
 WORST_FILL_RATIO_CLAUSE = "worst_fill_ratio"
 PAIRED_GUARD_MARGIN = 0.95  # both margins, fixed by the director (R11 ruling 1); never derived from rows
 PAIRED_FIELDS = ("run_down_margin", "worst_fill_margin")
+# add-gate-v4 D5 (ADR-0077): the run-down guard's statistic. A parameter file with `run_down_measure = working_capacity`
+# (with the paired guards only) reads the subject's working capacity at the end (the sum over producers of current
+# capacity, replicate mean) over the hindsight-baseline member's, capped at 1, margin and cell rule as R11; the working
+# capacity projected `PROJECTION_CYCLES` past the end under restoration alone is reported beside it, never deciding
+# (rebuild ruling 48). A file without the field reads r_end / r_start, as v3 decides.
+RUN_DOWN_MEASURE_FIELD = "run_down_measure"
+WORKING_CAPACITY = "working_capacity"
+RUN_DOWN_MEASURES = (WORKING_CAPACITY,)
+PROJECTION_CYCLES = 20
 
 ACCEPT = "accept"
 REJECT = "reject"
@@ -166,6 +175,8 @@ class SideEffectParams:
     # add-gate-v3 R11: the paired guards' margins (both or neither; None = X / Y decide, as before)
     run_down_margin: float | None = None
     worst_fill_margin: float | None = None
+    # add-gate-v4 D5 (ADR-0077): the run-down guard's statistic (None = r_end / r_start, as v3)
+    run_down_measure: str | None = None
 
     @property
     def paired(self) -> bool:
@@ -176,6 +187,11 @@ class SideEffectParams:
         tag = name_version_tag(self.name)
         if (self.run_down_margin is None) != (self.worst_fill_margin is None):
             raise ValueError("run_down_margin and worst_fill_margin come together (add-gate-v3 R11)")
+        if self.run_down_measure is not None:
+            if self.run_down_measure not in RUN_DOWN_MEASURES:
+                raise ValueError(f"run_down_measure {self.run_down_measure!r} is none of {RUN_DOWN_MEASURES}")
+            if self.run_down_margin is None:
+                raise ValueError("run_down_measure belongs to parameters with the paired guards (add-gate-v4 D5)")
         for m in PAIRED_FIELDS:
             v = getattr(self, m)
             if v is not None:
@@ -297,18 +313,23 @@ def side_effect_params_payload_v3(
     method: str = "", evidence: Mapping[str, object] | None = None, screened_on: str,
     full_orders_margin: float = FULL_ORDERS_MARGIN, no_regression_margin: float = NO_REGRESSION_MARGIN,
     run_down_margin: float | None = None, worst_fill_margin: float | None = None,
+    run_down_measure: str | None = None,
 ) -> dict:
     """The v3+ file payload (no hash, add-gate-v3 D4): `families` = {family: {x, y, evidence}},
     each family's evidence holding its value and distinct-value counts, whether each quantile is
-    the minimum, and `small_sample`. With the paired guards' margins (R11; both or neither) the file carries them."""
+    the minimum, and `small_sample`. With the paired guards' margins (R11; both or neither) the file carries them, and
+    with a run-down measure (add-gate-v4 D5; paired guards only) the measure; left out when None."""
     if (run_down_margin is None) != (worst_fill_margin is None):
         raise ValueError("run_down_margin and worst_fill_margin come together (add-gate-v3 R11)")
+    if run_down_measure is not None and (run_down_measure not in RUN_DOWN_MEASURES or run_down_margin is None):
+        raise ValueError(f"run_down_measure {run_down_measure!r}: one of {RUN_DOWN_MEASURES}, with the paired guards")
     return {"name": name, "q": float(q), "rule": rule, "method": method,
             "evidence": dict(evidence or {}), SCREENED_ON: screened_on,
             "full_orders_margin": float(full_orders_margin),
             "no_regression_margin": float(no_regression_margin),
             **({} if run_down_margin is None else {"run_down_margin": float(run_down_margin),
                                                     "worst_fill_margin": float(worst_fill_margin)}),  # type: ignore[arg-type]
+            **({} if run_down_measure is None else {RUN_DOWN_MEASURE_FIELD: str(run_down_measure)}),
             "families": {f: {"x": float(v["x"]), "y": float(v["y"]),  # type: ignore[arg-type]
                              "evidence": dict(v["evidence"])}  # type: ignore[call-overload]
                          for f, v in sorted(families.items())}}
@@ -357,6 +378,8 @@ def params_from_dict(d: Mapping[str, object]) -> SideEffectParams:
             | ({SCREENED_ON} if tag >= 2 else set()))
     if tag >= FAMILY_PARAMS_VERSION and set(d) == want | set(PAIRED_FIELDS):
         want = want | set(PAIRED_FIELDS)  # add-gate-v3 R11: the paired guards' margins, both or neither
+    elif tag >= FAMILY_PARAMS_VERSION and set(d) == want | set(PAIRED_FIELDS) | {RUN_DOWN_MEASURE_FIELD}:
+        want = want | set(PAIRED_FIELDS) | {RUN_DOWN_MEASURE_FIELD}  # add-gate-v4 D5: the measure, paired only
     if set(d) != want:
         raise ValueError(f"side-effect parameter file {d.get('name')!r} fields {sorted(d)} != "
                          f"{sorted(want)}")
@@ -370,7 +393,8 @@ def params_from_dict(d: Mapping[str, object]) -> SideEffectParams:
                                 full_orders_margin=d["full_orders_margin"],  # type: ignore[arg-type]
                                 no_regression_margin=d["no_regression_margin"],  # type: ignore[arg-type]
                                 run_down_margin=d.get("run_down_margin"),  # type: ignore[arg-type]
-                                worst_fill_margin=d.get("worst_fill_margin"))  # type: ignore[arg-type]
+                                worst_fill_margin=d.get("worst_fill_margin"),  # type: ignore[arg-type]
+                                run_down_measure=d.get(RUN_DOWN_MEASURE_FIELD))  # type: ignore[arg-type]
     return SideEffectParams(x=d["x"], y=d["y"], version=str(recorded),  # type: ignore[arg-type]
                             name=str(d["name"]), screened_on=d.get(SCREENED_ON))  # type: ignore[arg-type]
 
@@ -446,6 +470,11 @@ class EpisodeRow:
     orders_full: int | None = None
     orders_partial: int | None = None
     partial_units: int | None = None
+    # add-gate-v4 D5 (ADR-0077): the producers' summed current capacity at the end of the episode and that sum
+    # projected `PROJECTION_CYCLES` past the end under restoration alone. Both or none: written only on rows of a set
+    # that records the later world rule values (v4), whose columns are otherwise left out (`WORKING_COLUMNS`).
+    working_end: int | None = None
+    working_projected: int | None = None
 
     def __post_init__(self) -> None:
         if self.regime not in REGIMES:
@@ -482,6 +511,10 @@ class EpisodeRow:
             if self.orders_full + self.orders_partial > self.orders_placed:  # type: ignore[operator]
                 raise ValueError(f"{where}: orders in full {self.orders_full} + partly delivered "
                                  f"{self.orders_partial} > placed {self.orders_placed}")
+        working = [getattr(self, c) for c in WORKING_COLUMNS]
+        if any(v is not None for v in working) and any(
+                v is None or isinstance(v, bool) or not isinstance(v, int) or v < 0 for v in working):
+            raise ValueError(f"{where}: working capacity cells must both be ints >= 0, got {working!r}")
         for name in ("r_start", "r_end", *MONITORED, "ordered_units", "fulfilled_units"):
             object.__setattr__(self, name, _opt_float(getattr(self, name), f"{where} {name}"))
         rates = self.consumer_fill_rate
@@ -532,9 +565,12 @@ def row_from_stats(
 ORDER_COLUMNS = ("orders_placed", "orders_full", "orders_partial", "partial_units")
 ORDER_STATS = dict(zip(ORDER_COLUMNS, ("consumer_orders_placed", "consumer_orders_full", "consumer_orders_partial",
                                        "consumer_partial_units")))
-# CSV columns, in file order (the `episodes.csv` header of task 8.1), without the optional order counts.
-CSV_COLUMNS = tuple(f.name for f in fields(EpisodeRow) if f.name not in ORDER_COLUMNS)
-_INT_COLUMNS = ("size", "episode", "replicate", "shock_events", *ORDER_COLUMNS)
+# The working capacity cells (add-gate-v4 D5), written after the order counts only when a row carries them.
+WORKING_COLUMNS = ("working_end", "working_projected")
+# CSV columns, in file order (the `episodes.csv` header of task 8.1), without the optional order counts and working
+# capacity cells.
+CSV_COLUMNS = tuple(f.name for f in fields(EpisodeRow) if f.name not in ORDER_COLUMNS + WORKING_COLUMNS)
+_INT_COLUMNS = ("size", "episode", "replicate", "shock_events", *ORDER_COLUMNS, *WORKING_COLUMNS)
 _STR_COLUMNS = ("world", "regime", "subject", "demand_digest", "shock_digest")
 # Columns added by add-shocks-i-drift 5.2. A CSV written before them (a v1 report such as
 # EXP-0045) lacks all four and reads as rows without shocks; a CSV with only some is refused.
@@ -570,9 +606,18 @@ def has_order_counts(row: EpisodeRow) -> bool:
     return row.orders_placed is not None
 
 
+def has_working(row: EpisodeRow) -> bool:
+    return row.working_end is not None
+
+
+def _optional_names(row: EpisodeRow) -> tuple[str, ...]:
+    return (ORDER_COLUMNS if has_order_counts(row) else ()) + (WORKING_COLUMNS if has_working(row) else ())
+
+
 def row_to_dict(row: EpisodeRow) -> dict[str, str]:
-    """A row as CSV-ready strings, keyed by `CSV_COLUMNS`, then `ORDER_COLUMNS` when the row carries them."""
-    names = CSV_COLUMNS + (ORDER_COLUMNS if has_order_counts(row) else ())
+    """A row as CSV-ready strings, keyed by `CSV_COLUMNS`, then `ORDER_COLUMNS` and `WORKING_COLUMNS` when the row
+    carries them."""
+    names = CSV_COLUMNS + _optional_names(row)
     return {name: _cell(name, getattr(row, name)) for name in names}
 
 
@@ -588,7 +633,11 @@ def row_from_dict(d: Mapping[str, str]) -> EpisodeRow:
     if present and len(present) != len(ORDER_COLUMNS):
         raise ValueError(f"episode row holds order columns {present}, not all of {list(ORDER_COLUMNS)}")
     counted = bool(present) and any(d[c] != "" for c in ORDER_COLUMNS)
-    for name in CSV_COLUMNS + (ORDER_COLUMNS if counted else ()):
+    present_w = [c for c in WORKING_COLUMNS if c in d]
+    if present_w and len(present_w) != len(WORKING_COLUMNS):
+        raise ValueError(f"episode row holds working columns {present_w}, not all of {list(WORKING_COLUMNS)}")
+    working = bool(present_w) and any(d[c] != "" for c in WORKING_COLUMNS)
+    for name in CSV_COLUMNS + (ORDER_COLUMNS if counted else ()) + (WORKING_COLUMNS if working else ()):
         if legacy and name in SHOCK_COLUMNS:
             continue
         s = d[name]
@@ -614,7 +663,8 @@ def row_from_dict(d: Mapping[str, str]) -> EpisodeRow:
 def rows_to_csv(rows: Iterable[EpisodeRow]) -> str:
     rows = list(rows)
     buf = io.StringIO()
-    names = CSV_COLUMNS + (ORDER_COLUMNS if any(has_order_counts(r) for r in rows) else ())
+    names = (CSV_COLUMNS + (ORDER_COLUMNS if any(has_order_counts(r) for r in rows) else ())
+             + (WORKING_COLUMNS if any(has_working(r) for r in rows) else ()))
     w = csv.DictWriter(buf, fieldnames=names, lineterminator="\n")
     w.writeheader()
     for r in rows:
@@ -702,6 +752,7 @@ class ClauseVerdict:
 V3_WORLD_FIELDS = ("family", "replicate_violations", "full_order_share", "baseline_full_order_share",
                    "full_order_ratio", "status", "episodes_below_x", "consumers_below_y", "run_down_ratio", "worst_fill_ratio", "candidate_run_down",
                    "reference_run_down", "candidate_worst_fill", "reference_worst_fill")
+V4_WORLD_FIELDS = ("candidate_projected", "reference_projected", "projected_ratio")
 
 
 @dataclass(frozen=True)
@@ -748,10 +799,14 @@ class WorldResult:
     reference_run_down: float | None = None
     candidate_worst_fill: float | None = None
     reference_worst_fill: float | None = None
+    # add-gate-v4 D5, under `working_capacity` only (reported, never deciding): the projection past the end
+    candidate_projected: float | None = None
+    reference_projected: float | None = None
+    projected_ratio: float | None = None
 
     def to_dict(self) -> dict[str, object]:
         d = {f.name: getattr(self, f.name) for f in fields(self)
-             if not (f.name in V3_WORLD_FIELDS and getattr(self, f.name) is None)}
+             if not (f.name in V3_WORLD_FIELDS + V4_WORLD_FIELDS and getattr(self, f.name) is None)}
         d["episodes"] = list(self.episodes)
         d["monitored"] = dict(self.monitored)
         return d
@@ -778,11 +833,16 @@ class RegimeResult:
     worst_fill_ratio: float | None = None
     worst_fill_margin: float | None = None
     worst_fill_passed: bool | None = None
+    # add-gate-v4 D5 (left out of `to_dict` without a run-down measure): the measure, and the cell's projection ratio
+    # (the equal-weight mean of the worlds' projected ratios; reported, never deciding)
+    run_down_measure: str | None = None
+    projected_ratio: float | None = None
 
     def to_dict(self) -> dict[str, object]:
         d = {f.name: getattr(self, f.name) for f in fields(self)
              if not (f.name in V3_REGIME_FIELDS and self.full_orders_margin is None)
-             and not (f.name in PAIRED_CELL_FIELDS and self.run_down_margin is None)}
+             and not (f.name in PAIRED_CELL_FIELDS and self.run_down_margin is None)
+             and not (f.name in MEASURE_CELL_FIELDS and self.run_down_measure is None)}
         d["worlds"] = list(self.worlds)
         return d
 
@@ -790,6 +850,7 @@ class RegimeResult:
 V3_REGIME_FIELDS = ("full_orders_ratio", "full_orders_margin", "full_orders_passed")
 PAIRED_CELL_FIELDS = ("run_down_ratio", "run_down_margin", "run_down_passed", "worst_fill_ratio", "worst_fill_margin",
                       "worst_fill_passed")
+MEASURE_CELL_FIELDS = ("run_down_measure", "projected_ratio")
 
 
 @dataclass(frozen=True)
@@ -815,11 +876,16 @@ class GuardResult:
     worst_fill_ratio: float | None = None
     worst_fill_margin: float | None = None
     worst_fill_passed: bool | None = None
+    # add-gate-v4 D5 (left out of `to_dict` without a run-down measure): the measure, and the cell's projection ratio
+    # (the equal-weight mean of the worlds' projected ratios; reported, never deciding)
+    run_down_measure: str | None = None
+    projected_ratio: float | None = None
 
     def to_dict(self) -> dict[str, object]:
         d = {f.name: getattr(self, f.name) for f in fields(self)
              if not (f.name in V3_REGIME_FIELDS and self.full_orders_margin is None)
-             and not (f.name in PAIRED_CELL_FIELDS and self.run_down_margin is None)}
+             and not (f.name in PAIRED_CELL_FIELDS and self.run_down_margin is None)
+             and not (f.name in MEASURE_CELL_FIELDS and self.run_down_measure is None)}
         d["worlds"] = list(self.worlds)
         return d
 
@@ -1054,10 +1120,19 @@ def reference_member(rows: Sequence[EpisodeRow], roster: Roster) -> str:
     return min(mid for mid, v in values.items() if v == best)
 
 
-def run_down_statistic(reps: Sequence[EpisodeRow]) -> tuple[bool, float | None]:
+def run_down_statistic(reps: Sequence[EpisodeRow], measure: str | None = None) -> tuple[bool, float | None]:
     """(measurable, value) of one subject's run-down on one world-episode (R11 ruling 1, D6's statistic): the
     replicate mean of r_end / r_start over replicates with r_start > 0. Unmeasurable when some replicate has r_start
-    or r_end None; value None when measurable but no replicate has r_start > 0."""
+    or r_end None; value None when measurable but no replicate has r_start > 0.
+
+    Under `measure = working_capacity` (add-gate-v4 D5, ADR-0077) the replicate mean of the working capacity at the
+    end; unmeasurable when some replicate lacks it."""
+    if measure == WORKING_CAPACITY:
+        if not reps or any(r.working_end is None for r in reps):
+            return False, None
+        return True, fmean([float(r.working_end) for r in reps])  # type: ignore[arg-type]
+    if measure is not None:
+        raise ValueError(f"run_down_measure {measure!r} is none of {RUN_DOWN_MEASURES}")
     if not reps or any(r.r_start is None or r.r_end is None for r in reps):
         return False, None
     ratios = [r.r_end / r.r_start for r in reps if r.r_start]  # type: ignore[operator]
@@ -1100,15 +1175,34 @@ class PairedWorld:
     reference_worst_fill: float | None
     unmeasurable: tuple[int, ...]
     references: tuple[tuple[int, str], ...]
+    # add-gate-v4 D5, under `working_capacity` only (reported, never deciding): the subject's and the reference's
+    # working capacity projected past the end (means over the episodes that have it) and the world's ratio (mean over
+    # its episodes of the capped episode ratios)
+    candidate_projected: float | None = None
+    reference_projected: float | None = None
+    projected_ratio: float | None = None
+
+
+def unmeasurable_detail(measure: str | None) -> str:
+    """A run-down unmeasurable failure's text under `measure` (v3's text without one)."""
+    return ("run-down unmeasurable (working capacity at the end is None in some replicate)"
+            if measure == WORKING_CAPACITY else "run-down unmeasurable (r_start or r_end is None in some replicate)")
+
+
+def _projection(reps: Sequence[EpisodeRow]) -> float | None:
+    v = [float(r.working_projected) for r in reps if r.working_projected is not None]
+    return fmean(v) if v else None
 
 
 def paired_world(eps: Mapping[int, Sequence[EpisodeRow]], episodes: Sequence[int], roster: Roster,
-                 subject: str = CANDIDATE) -> PairedWorld:
+                 subject: str = CANDIDATE, measure: str | None = None) -> PairedWorld:
     """`subject`'s paired guards on one world against the member that sets each episode's hindsight baseline (R11
     ruling 1). A subject that is itself the reference on an episode gets ratio 1 there. A measurable run-down with no
     replicate of r_start > 0 has no statistic and counts as ratio 1 (as X's check passes it); an episode where none
-    of the subject's consumers ordered is skipped by worst fill."""
+    of the subject's consumers ordered is skipped by worst fill. `measure` picks the run-down statistic
+    (`run_down_statistic`); under `working_capacity` the projection past the end is reported beside it."""
     rd_r, wf_r, c_rd, r_rd, c_wf, r_wf = [], [], [], [], [], []
+    c_pr, r_pr, pr_r = [], [], []
     unmeasurable, refs = [], []
     for ep in episodes:
         rows = eps[ep]
@@ -1116,8 +1210,15 @@ def paired_world(eps: Mapping[int, Sequence[EpisodeRow]], episodes: Sequence[int
         refs.append((ep, ref))
         mine = sorted((r for r in rows if r.subject == subject), key=lambda r: r.replicate)
         theirs = sorted((r for r in rows if r.subject == ref), key=lambda r: r.replicate)
-        ok, c = run_down_statistic(mine)
-        ref_ok, rv = run_down_statistic(theirs)
+        ok, c = run_down_statistic(mine, measure)
+        ref_ok, rv = run_down_statistic(theirs, measure)
+        if measure == WORKING_CAPACITY:
+            cp, rp = _projection(mine), _projection(theirs)
+            if rp is not None:
+                r_pr.append(rp)
+            if cp is not None:
+                c_pr.append(cp)
+                pr_r.append(capped_ratio(cp, rp))
         rv = rv if ref_ok else None
         if rv is not None:
             r_rd.append(rv)
@@ -1134,11 +1235,12 @@ def paired_world(eps: Mapping[int, Sequence[EpisodeRow]], episodes: Sequence[int
             c_wf.append(cw)
             wf_r.append(capped_ratio(cw, rw))
     m = lambda v: fmean(v) if v else None  # noqa: E731
-    return PairedWorld(m(rd_r), m(wf_r), m(c_rd), m(r_rd), m(c_wf), m(r_wf), tuple(unmeasurable), tuple(refs))
+    return PairedWorld(m(rd_r), m(wf_r), m(c_rd), m(r_rd), m(c_wf), m(r_wf), tuple(unmeasurable), tuple(refs),
+                       m(c_pr), m(r_pr), m(pr_r))
 
 
 def paired_stand_in(rows: Sequence[EpisodeRow], roster: Roster,
-                    statuses: Mapping[str, str]) -> list[dict[str, object]]:
+                    statuses: Mapping[str, str], measure: str | None = None) -> list[dict[str, object]]:
     """R11 ruling 4 (reported with the screen, never deciding): per cell (size, regime, status gate / guard) both
     paired-guard ratios of every roster member played as a stand-in candidate against the member that sets each
     episode's hindsight baseline, aggregated as the clauses aggregate (world = mean over its episodes, cell =
@@ -1164,7 +1266,7 @@ def paired_stand_in(rows: Sequence[EpisodeRow], roster: Roster,
         for world in worlds:
             eps = eps_by_world[world]
             for m in roster.member_ids:
-                per_member[m].append(paired_world(eps, sorted(eps), roster, subject=m))
+                per_member[m].append(paired_world(eps, sorted(eps), roster, subject=m, measure=measure))
             for _, ref in per_member[roster.member_ids[0]][-1].references:
                 refs[ref] = refs.get(ref, 0) + 1
         for m in roster.member_ids:
@@ -1235,6 +1337,11 @@ def compute_report(
         {RUN_DOWN_CLAUSE: RUN_DOWN_RATIO_CLAUSE, STARVATION_CLAUSE: WORST_FILL_RATIO_CLAUSE}.get(c, c) for c in CLAUSES)
     clause_names = (base_clauses + ((FULL_ORDERS_CLAUSE,) if z is not None else ())
                     + ((NO_REGRESSION_CLAUSE,) if g_margin is not None else ()))
+    measure = params.run_down_measure  # add-gate-v4 D5
+    if measure is not None and not all(has_working(r) for eps in by_world.values() for rs in eps.values()
+                                       for r in rs):
+        raise ValueError(f"side-effect parameters {params.name!r} read run-down as {measure}, but some rows carry no "
+                         "working capacity (rows of a set without the v4 world rule values)")
     if z is not None and not all(has_order_counts(r) for eps in by_world.values() for rs in eps.values()
                                  for r in rs):
         raise ValueError(f"side-effect parameters {params.name!r} set a full-order margin, but some rows carry no "
@@ -1274,10 +1381,9 @@ def compute_report(
         if paired:  # R11 ruling 2: X / Y no longer decide; ruling 1: the paired guards' unmeasurable run-down does
             xy_fail = [f for f in ep_fail if f.clause != ZERO_DEATH_CLAUSE]
             ep_fail = [f for f in ep_fail if f.clause == ZERO_DEATH_CLAUSE]
-            pw = paired_world(eps, episodes, roster)
-            ep_fail += [Failure(RUN_DOWN_RATIO_CLAUSE, "run-down unmeasurable (r_start or r_end is None in some "
-                                "replicate)", None, params.run_down_margin, size=size, regime=regime, world=world,
-                                episode=ep) for ep in pw.unmeasurable]
+            pw = paired_world(eps, episodes, roster, measure=measure)
+            ep_fail += [Failure(RUN_DOWN_RATIO_CLAUSE, unmeasurable_detail(measure), None, params.run_down_margin,
+                                size=size, regime=regime, world=world, episode=ep) for ep in pw.unmeasurable]
         gating = baseline != 0
         ratio = world_ratio(cand_mean, baseline) if gating else None
         shares = _full_order_shares(eps, episodes, roster) if z is not None else (None, None, None)
@@ -1309,7 +1415,9 @@ def compute_report(
                 consumers_below_y=len({(f.episode, f.consumer) for f in xy_fail if f.clause == STARVATION_CLAUSE}),
                 run_down_ratio=pw.run_down_ratio, worst_fill_ratio=pw.worst_fill_ratio,
                 candidate_run_down=pw.candidate_run_down, reference_run_down=pw.reference_run_down,
-                candidate_worst_fill=pw.candidate_worst_fill, reference_worst_fill=pw.reference_worst_fill)),
+                candidate_worst_fill=pw.candidate_worst_fill, reference_worst_fill=pw.reference_worst_fill,
+                candidate_projected=pw.candidate_projected, reference_projected=pw.reference_projected,
+                projected_ratio=pw.projected_ratio)),
         ))
 
     regimes: list[RegimeResult] = []
@@ -1398,8 +1506,13 @@ def _paired_fields(params: SideEffectParams, group: Sequence[WorldResult], size:
                              failures)
     wf, wf_ok = _paired_cell(group, "worst_fill_ratio", params.worst_fill_margin, size, regime, where,  # type: ignore[arg-type]
                              failures)
-    return dict(run_down_ratio=rd, run_down_margin=params.run_down_margin, run_down_passed=rd_ok,
-                worst_fill_ratio=wf, worst_fill_margin=params.worst_fill_margin, worst_fill_passed=wf_ok)
+    out: dict[str, object] = dict(
+        run_down_ratio=rd, run_down_margin=params.run_down_margin, run_down_passed=rd_ok,
+        worst_fill_ratio=wf, worst_fill_margin=params.worst_fill_margin, worst_fill_passed=wf_ok)
+    if params.run_down_measure is not None:  # add-gate-v4 D5: the projection, reported
+        pr = [w.projected_ratio for w in group if w.projected_ratio is not None]
+        out |= dict(run_down_measure=params.run_down_measure, projected_ratio=regime_ratio(pr) if pr else None)
+    return out
 
 
 def guard_ratio(group: Sequence[WorldResult], how: str = "world_mean") -> float:

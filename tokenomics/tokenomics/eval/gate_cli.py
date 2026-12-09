@@ -71,6 +71,9 @@ from .gate import (
     PARAMS_V2,
     CSV_COLUMNS,
     ORDER_COLUMNS,
+    PROJECTION_CYCLES,
+    WORKING_CAPACITY,
+    WORKING_COLUMNS,
     DEFAULT_PARAMS,
     EMPTY_SHOCK_DIGEST,
     TWIN,
@@ -446,6 +449,8 @@ def _run_job(job: Job) -> dict[str, str]:
                          job["subject"], job["replicate"], env.episode_stats,
                          shock_schedule=schedule)
     row = with_order_counts(row, env.episode_stats)  # add-gate-v3 14.4: under partial delivery only
+    if any(c in job for c in RULE_COLUMNS[2:]):  # add-gate-v4 D5: rows of a set that records the later rule values
+        row = replace(row, **working_cells(env.system))
     rules = [c for c in RULE_COLUMNS if c in job]
     if not rules:
         return row_to_dict(row)  # v1 / v2: today's rules, today's row
@@ -467,7 +472,8 @@ def _run_job(job: Job) -> dict[str, str]:
 def _append_row(path: Path, row: Mapping[str, str]) -> None:
     new = not path.exists() or path.stat().st_size == 0
     with path.open("a", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=CSV_COLUMNS + tuple(c for c in (*ORDER_COLUMNS, *RULE_COLUMNS) if c in row),
+        w = csv.DictWriter(fh, fieldnames=CSV_COLUMNS + tuple(c for c in (*ORDER_COLUMNS, *WORKING_COLUMNS, *RULE_COLUMNS)
+                                                              if c in row),
                            lineterminator="\n")
         if new:
             w.writeheader()
@@ -488,6 +494,20 @@ def read_rows(path: Path) -> list[EpisodeRow]:
     if not text.strip():
         return []
     return [row_from_dict(d) for d in csv.DictReader(text.splitlines())]
+
+
+def working_cells(system: object) -> dict[str, int]:
+    """add-gate-v4 D5 (ADR-0077): the producers' summed current capacity at the end of the episode, and that sum
+    projected `PROJECTION_CYCLES` past the end under restoration alone (`rb_teacher_grid.CapacityProbe.debt`, rebuild
+    ruling 48, by import), read from the system after the episode (not an `episode_stats` key: pinned drivers compare
+    those field by field)."""
+    from .rb_teacher_grid import CapacityProbe
+
+    probe = CapacityProbe()
+    probe._sys = system  # the probe's end-of-episode reader; nothing is wrapped or attached
+    producers = system.producing_agents.values()  # type: ignore[attr-defined]
+    return {"working_end": int(sum(sum(p.capacities.values()) for p in producers)),
+            "working_projected": int(probe.debt(PROJECTION_CYCLES)["cap_projected_20"])}
 
 
 def job_rules(job: Mapping[str, object]) -> dict[str, object]:
@@ -2002,14 +2022,16 @@ def screen_outcome_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow
         rule=CALIBRATION_RULE_V3, method=cals[0].calibration.method,
         evidence={"roster_version": frozen.version, "registry_version": screened.version,
                   "excluded": sorted(f"{f}/{z}" for f, z in plan.excluded)},
-        screened_on=screened_on, run_down_margin=PAIRED_GUARD_MARGIN, worst_fill_margin=PAIRED_GUARD_MARGIN)
+        screened_on=screened_on, run_down_margin=PAIRED_GUARD_MARGIN, worst_fill_margin=PAIRED_GUARD_MARGIN,
+        run_down_measure=WORKING_CAPACITY if tag >= 4 else None)  # add-gate-v4 D5: v4 files read working capacity
     v2 = load_side_effect_params(PARAMS_V2)
     tables["x_members"] = x_members(episode_bests(cal_rows, frozen), {w: e for w, (e, _) in admitted.items()}, cals)
     tables["xy_compare"] = [{"family": c.family, "x_v3": c.calibration.x,
                              "y_v3": c.calibration.y, "x_v2": v2.x, "y_v2": v2.y,
                              "small_sample": c.small_sample} for c in cals]
     tables["paired_stand_in"] = paired_stand_in(  # R11 ruling 4: reported, never deciding
-        cal_rows, frozen, {w: e.status for w, (e, _) in admitted.items()})
+        cal_rows, frozen, {w: e.status for w, (e, _) in admitted.items()},
+        measure=WORKING_CAPACITY if tag >= 4 else None)
     return V3Outcome(plan, screened, True, frozen, cals, params, tables)
 
 
