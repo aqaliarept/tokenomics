@@ -1,4 +1,4 @@
-# EXP-0176: DAgger at 42 producers, round C (rebuild ruling 77, items 4-6): valid; the gate passed (`s5` 50,008 against `s3`'s 48,734); V at 42 `not_yet_at_42` (6 of 9 at 0.95 of R; pooled 0.992 of R); V at 12 `no_regression`
+# EXP-0176: DAgger at 42 producers, round C (rebuild ruling 77, items 4-6): valid; the gate passed (`s5` 50,008 against `s3`'s 48,734); V at 42 `not_yet_at_42` (6 of 9 at 0.95 of R; pooled 0.992 of R; full orders under R's on 8 of 9); V at 12 `no_regression`; `s5` the candidate (ruling 78)
 
 **Plain English.** At 42 producers the students lost units because suppliers took orders they had no inputs for
 (EXP-0174), and the labels taught on those starved states asked for lean stock (ruling 77). Round C changed both: the
@@ -8,7 +8,8 @@ The new student `s5` is `s3`'s level and routing refitted on all rounds plus a s
 the default acceptance that may decline an order the default would take. The pre-stated gate asked whether `s5` beats
 `s3` on 4 held-out 42-producer worlds: **it does (50,008 against 48,734, +2.6%)**, so the reads ran. On the nine V
 world-episodes at 42 `s5` reaches 0.95 of R on **6** (the line asks 7): **`not_yet_at_42`**, but pooled it is **0.992 of
-R** (paired: parity, −20 units, SE 647), 1.16 × `s3`, no death, with 79% of orders delivered in full (`s3` 51%). At 12 it
+R** (paired: parity, −20 units, SE 647), 1.16 × `s3`, no death, with 79% of orders delivered in full (`s3` 51%) **but still under R's full-order share on 8 of
+the 9** (mean of the nine ratios 0.91, under gate v3's 0.95 `full_orders` margin). At 12 it
 does not regress against `s2` (`no_regression`), though its working capacity at the end is lower on the calm worlds
 (a guard reported, not deciding). The prediction that round C's `ws_wide` intermediate labels average above 5.50 **did
 not hold** (5.43).
@@ -42,7 +43,11 @@ not hold** (5.43).
 - Pooled **0.992 of R**, **1.162 of `s3`**; no death. Paired per world (7 worlds): against R `parity` (−20, SE 647, no
   guard worse; working capacity at the end +8,835, SE 1,960); against `s3` `better` (+3,109, SE 868); against the base
   stack `parity`; against the labeller `short` (−2,641, SE 594; full-order share and worst fill worse).
-- Orders delivered in full: mean **0.79** against `s3`'s 0.51.
+- Orders delivered in full: mean **0.79** against `s3`'s 0.51, **but under R's on 8 of the 9** (`s5` 0.67-0.89 against
+  R's 0.75-0.93; ratio per world-episode 0.758 (`ws_wide` calm-001), 0.807 (calm-005), 0.891-0.974 elsewhere, 1.042 on
+  `ws_loaded` calm-005); **the mean of the nine ratios is 0.91, under gate v3's 0.95 `full_orders` margin.** Not worse
+  than R by the paired 3 SE floor (−0.083, SE 0.034), but a development report would fail that clause today (ruling
+  78).
 - In the reads the head declined 158,946 of 483,986 default-accepted composites at 42 (32.8%) and 21,599 of 287,551 at
   12 (7.5%) (`accept_head_by_episode.sql`, equal to the rows).
 
@@ -98,13 +103,19 @@ or the student, not the arm of a read: split by `episodes.job_key`.
 
 - **The gate passed for the first time at 42:** learning the accept turn with a refitted level beats `s3` by 2.6% on
   the held-out training worlds.
-- **`not_yet_at_42` by one world-episode** (6 of 9 at 0.95; the panel's 652186053 at 0.945), but **parity with R pooled
-  (0.992) and paired**, 1.16 × `s3`, no death, orders in full 0.79. What remains is the `ws_wide` calm worlds (0.84,
-  0.91), as after EXP-0174.
+- **`not_yet_at_42` by one world-episode** (6 of 9 at 0.95; the panel's 652186053 at 0.945); the line stands as
+  pre-stated. **Parity with R pooled (0.992) and paired** in units, 1.16 × `s3`, no death; **the full-order share is
+  under R's on 8 of 9 (mean ratio 0.91, under gate v3's 0.95 margin)**. What remains is the `ws_wide` calm worlds
+  (0.84, 0.91 of R in units; 0.76, 0.81 in full orders), as after EXP-0174.
 - **The head learns the rule almost exactly** (0.999 agreement on held rows at both sizes); the remaining gap is not the
   acceptance.
 - **The labels did not rise** (5.43 against the predicted > 5.50): healthier driving states did not lift the
   `ws_wide` intermediate level the labeller asks for.
-- **At 12 no regression in units, but lower working capacity at the end on calm worlds** (−378 per world, 3.7 SE):
-  reported for the director.
-- **Next:** the director's.
+- **At 12 no regression in units against `s2`, and still ahead of R** (the director's read, ruling 78: calm +549, SE
+  120, 16 of 16, ratio 1.073; shocked +1,237, SE 343, 4 of 4, 1.090). **Working capacity at the end on calm worlds is
+  lower than `s2`'s** (−378 per world, 3.7 SE; 6 to 7% under `s2`'s, 1.70 to 1.73 × R's): recorded, not acted on.
+- **`s5` is the rebuild's candidate stack, in place of `s2`** (ruling 78: ahead of R at 12 by 7 to 9%, level with it
+  at 42 in units).
+- **Next (ruling 78):** a read of the record, no play, on `ws_wide` calm-001 and calm-005 and the panel world: where
+  `s5` leaves units and full orders against R's and the labeller's plays, and whether a like supplier could have made
+  what was declined.
