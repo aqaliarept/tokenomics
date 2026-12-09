@@ -151,6 +151,12 @@
   of 40, the last booking ruling 38's accept check); it moves into stage 3 (room 9.16 + 3.618 = **12.778**); the reserve
   untouched. **EXP-0172** (ruling 72, option (a); DAgger at 42, `rb_prereg_dagger_42_v1`): allowance **12.5** from stage
   3; round A cut 16 → 14 → 12 world-episodes when the worker's timed guard passes it, under 12 no run.
+  **EXP-0172 v1 ran** (ccx23 179632810 at 4489c59f, size estimate 5.658, guard 8.486, stop 7,248 s): round A and the
+  fit complete, then `invalid` at 23:12Z on a bug in the driver's 12-producer counts check (round A subtracted twice;
+  the counts equal `s2`'s); the guard and watchdog had died with the launching background task (DIAGNOSTICS 66), the
+  server idled until deleted by hand at 00:30Z: worker life **8.533** → stage 3 (billed **58.225**, room **4.245**).
+  **EXP-0172 v2** (`rb_prereg_dagger_42_v2`, the fix; resumes on v1's kept files by hash): the gate and the two V reads
+  only, guard inside 4.245.
 - **The reserve (10.127; rulings 54, 56):** 2.7 held for DAgger's round 3 (EXP-0164) if its rule fires. **EXP-0165** (ruling
   56, the fund signal read; ccx23 179485052 at ae4a6068, allowance 7.4, estimate 4.42, GUARD 7, the 42 part cut by the
   pinned order): run rc 0 in 1,497 s, recompute MATCH; worker life **1.917** → the reserve (billed **1.917**). **EXP-0167** (ruling 58 as amended, the use-factor read; ccx23 179530777 at f0c91cb4, allowance 6, estimate 3.93,

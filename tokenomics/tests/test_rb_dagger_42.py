@@ -251,3 +251,25 @@ def test_the_preregistration_document_is_stable() -> None:
     assert json.loads(json.dumps(doc)) == doc
     assert doc["records"]["rounds12_digest"] == D.R12_DIGEST and doc["records"]["s2_fit_counts"] == D.s2_fit_counts()
     assert len(doc["worlds"]["round"]) == 16
+
+
+def test_the_counts_check_reads_the_12_producer_counts_as_they_are() -> None:
+    """EXP-0172 v1's refusal: `rb_dagger.aggregate`'s `train` / `held` count the 12-producer files only; the check
+    compares them with `s2`'s fit as they are (v1 subtracted round A from them a second time)."""
+    s2 = D.s2_fit_counts()
+    counts = {"train": dict(s2["train"]), "held": dict(s2["held"]),  # v1's fit counts, as recorded
+              "round_a": {"train": {"orderer": 65661, "producer": 14742}, "held": {"orderer": 11107, "producer": 2100}}}
+    assert D.counts_problems(counts) == []
+    old = {k: {kk: counts[k][kk] - counts["round_a"][k][kk] for kk in counts[k]} for k in ("train", "held")}
+    assert D.counts_problems(old | {"round_a": counts["round_a"]})  # the old double subtraction fails
+    assert D.counts_problems(dict(counts, train={"orderer": 1, "producer": 1}))
+
+
+def test_the_resume(tmp_path: Path) -> None:
+    """v2 resumes on v1's kept files by hash: an empty directory names every pinned file; the resume's size (the gate
+    and the two V reads only) is inside its allowance."""
+    bad = D.resume_problems(tmp_path)
+    assert len(bad) == len(D.RESUME_PINS) + 1 and all("missing" in b for b in bad[:-1])
+    plan = D.resume_size({"jobs": []})
+    assert plan["plays"] == 45 and plan["run"] and plan["guard_vcpu_h"] <= D.RESUME_ALLOWANCE
+    assert D.document()["predecessor"] == D.V1

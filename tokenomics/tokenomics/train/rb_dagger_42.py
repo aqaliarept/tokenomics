@@ -106,8 +106,26 @@ ALLOWANCE = 12.5  # rebuild ruling 72 as settled at eb5b99e4: stage 3 (room 12.7
 SETUP_S = 214
 STOP_FACTOR = 1.5
 TYPES = {"ccx23": 4, "ccx33": 8}
-PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_dagger_42_v1.json"
-PREREG_SHA256 = "ea7763ed027974d44294b1eb940509c7e16d9efcb85cea275b3c995308beacf4"
+PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_dagger_42_v2.json"
+PREREG_SHA256 = "b0a76808bdd4faa205ccf84667aa0df62464df350d611d0702d824fc0e29e585"
+# v2 (the superviser's go, 2026-12-09): v1's run (ea7763ed, run commit 4489c59f) refused after its fit on a bug in the
+# 12-producer counts check (`counts_problems`: round A subtracted twice); v2 fixes it and resumes on v1's kept files,
+# each checked by hash: round A's rows and records, the check, the fit (s3.pt), the copies, v1's timing and size.
+V1 = {"name": "rb_prereg_dagger_42_v1", "sha256": "ea7763ed027974d44294b1eb940509c7e16d9efcb85cea275b3c995308beacf4"}
+RESUME_PINS = {
+    "timing.json": "d22e0cd58175ea15f8598b24d263d33573441b7198692fec35caa0da082d53e5",
+    "sizes.json": "37cc5d92b6ad8deff0775b5a291dc8e3033a6b34d1d69ee50b2068cd8d2e62b1",
+    "round_a_rows.jsonl": "c8e81dcf4768e6d95cb46cfeb08c97adf85c18c71f2edc695e7e96451361c5b2",
+    "check_rows.jsonl": "9e1cb272bc6dc499237d71fde7f046e0ca72e2dae0f7e5b191dc9cde76179a80",
+    "models/s3.pt": "4b8de211d613d5a42ae0237d77d5a6a050bd9348c7dc19f543172673c40e15b4",
+    "models/s2_widened.pt": "6ed8735c255cd431e2a97ff4d0896beb0e26c213def86911d7b58a41d17f2a7e",
+    "fits/s3.json": "a3a7d618cdbc4f6e6588aee1cc29b356846516395fbfe75b193a052235a16516",
+    "fits/copies.json": "bf2e860f40ff491eabfddf33fcf68eafb542bf0a94ce7f8708a76cc421286a27",
+    "fits/start_check.json": "1203ba58ddc018d9ae06194861d6cb843bee195bebc4611f1daaa62293a5e02b",
+}
+RESUME_RECORDS = {"files": 32,  # records/rA
+                  "digest": "f2a7b31a078bc22e9dcd06923806f2d9a7dcbc042fdb8a2de246ab0835f7e4a2"}
+RESUME_ALLOWANCE = 4.245  # stage 3's room after v1's worker life (8.533)
 
 
 def _sha(p: Path) -> str:
@@ -631,6 +649,45 @@ def aggregate(f12: Sequence[tuple[str, Path]], f42: Sequence[tuple[str, Path]], 
 # --- readings ---
 
 
+def counts_problems(counts: Mapping[str, Any]) -> list[str]:
+    """The fit's 12-producer record counts against `s2`'s fit: `rb_dagger.aggregate`'s `train` / `held` count the
+    12-producer files only (round A is counted apart, under `round_a`), so they must equal `s2`'s as they are."""
+    c12 = {k: dict(counts[k]) for k in ("train", "held")}
+    want = s2_fit_counts()
+    return [] if c12 == want else [f"12-producer record counts {c12} differ from s2's fit {want}"]
+
+
+def resume_problems(out: Path) -> list[str]:
+    """v1's kept files, each by its pinned hash (v2 resumes on them byte for byte)."""
+    from . import rb_dagger_level_amend as A_
+
+    bad = [f"{n}: {'missing' if not (out / n).exists() else 'not the pinned sha256'}"
+           for n, h in RESUME_PINS.items() if not (out / n).exists() or _sha(out / n) != h]
+    recs = [(None, p, None) for p in sorted((out / "records" / "rA").glob("*.pkl.gz"))]
+    if len(recs) != RESUME_RECORDS["files"] or A_.records_digest(recs) != RESUME_RECORDS["digest"]:
+        bad.append("records/rA: not the pinned files")
+    return bad
+
+
+def resume_size(timing: Mapping[str, Any], type_: str = "ccx23") -> dict[str, Any]:
+    """The resume's size (DIAGNOSTICS 61, measured prices): the gate's 8 plays and V at 42 (9) at EXP-0170's largest
+    `s2` play at 42 + the recording, V at 12 (28) at the student's V-12 price; each x 1.5; the guard inside
+    `RESUME_ALLOWANCE` (round A and the fit are kept)."""
+    from ..eval import rb_transfer42_read as T
+
+    w = TYPES[type_]
+    f = STOP_FACTOR
+    s70 = [r for r in T.tr._read(REPO / EXP0170_ROWS) if r["stack"] == "s2"]
+    p42 = f * (max(float(r["seconds"]) for r in s70) + T.RECORD_42_S)
+    plays = [p42] * (8 + 9) + [f * L.PRICE["student_v12"] + L.RECORD_S] * 28
+    work = max(sum(plays) / w, max(plays))
+    est = (work + SETUP_S) * w / 3600
+    guard = f * est
+    return {"run": guard <= RESUME_ALLOWANCE, "type": type_, "workers": w, "plays": len(plays),
+            "work_s": round(work), "estimate_vcpu_h": round(est, 3), "guard_vcpu_h": round(guard, 3),
+            "stop_s": int(f * work), "allowance": RESUME_ALLOWANCE, "timing_sha256": RESUME_PINS["timing.json"]}
+
+
 def gate_reading(new: Mapping[str, Mapping[str, Any]], old: Mapping[str, Mapping[str, Any]], n: int = 4
                  ) -> dict[str, Any]:
     keys = sorted(set(new) & set(old))
@@ -807,11 +864,10 @@ def run(out: Path, records_r0: Path, records_r12: Path, sizes: Mapping[str, Any]
     doc["fit"] = fr
     doc["copies"] = json.loads((fits / "copies.json").read_text())
     doc["start_check"] = json.loads((fits / "start_check.json").read_text())
-    c12 = {k: {kk: fr["counts"][k][kk] - fr["counts"]["round_a"][k][kk] for kk in fr["counts"][k]}
-           for k in ("train", "held")}
-    doc["counts_12"] = c12
-    if not dry and c12 != s2_fit_counts():
-        write(doc | {"status": "invalid", "invalid": [f"12-producer record counts {c12} differ from s2's fit"]})
+    doc["counts_12"] = {k: fr["counts"][k] for k in ("train", "held")}
+    bad = counts_problems(fr["counts"])
+    if not dry and bad:
+        write(doc | {"status": "invalid", "invalid": bad})
         return 2
     stamps["fit"] = time.time()
     if not doc["start_check"]["equal"] and not dry:
@@ -827,6 +883,11 @@ def run(out: Path, records_r0: Path, records_r12: Path, sizes: Mapping[str, Any]
     g = gate_reading({L._key(r): r for r in rows_g if r["models"] == "s3"},
                      {L._key(r): r for r in rows_g if r["models"] == "s2"}, len(gj))
     doc["gate"] = g
+    if not doc["check"].get("at_line"):  # the superviser (2026-12-09): a named limitation beside the gate
+        chk = doc["check"]
+        doc["limitations"] = [f"round A's labels at spacing {SPACING} are an approximation under its line: level "
+                              f"labels within one unit of a dense solve's on {chk['level_within_share']:.3f} of rows, "
+                              f"toggles {chk['toggle_agree']}; s3 was fitted on them"]
     stamps["gate"] = time.time()
     if not g["continue"] and not dry:
         write(doc | {"status": "stopped", "stop": "no_convergence"})
@@ -891,7 +952,9 @@ def document() -> dict[str, Any]:
                     "s2_fit_counts": s2_fit_counts()},
         "pins": {"amend2": A2.PREREG_SHA256, "amend1": A.PREREG_SHA256, "v1": L.PREREG_SHA256,
                  "transfer42": T.PREREG_SHA256},
-        "x86": True, "source_sha256": hashlib.sha256(body.encode()).hexdigest()}))
+        "x86": True, "source_sha256": hashlib.sha256(body.encode()).hexdigest(),
+        "predecessor": V1, "resume": {"pins": RESUME_PINS, "records": RESUME_RECORDS,
+                                      "allowance_vcpu_h": RESUME_ALLOWANCE}}))
 
 
 def prereg_problems() -> list[str]:
@@ -911,7 +974,7 @@ def freeze() -> str:
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
-    ap.add_argument("--mode", choices=("timing", "size", "run", "recompute", "freeze"), required=True)
+    ap.add_argument("--mode", choices=("timing", "size", "size-resume", "run", "recompute", "freeze"), required=True)
     ap.add_argument("--out-dir")
     ap.add_argument("--records-r0", help="EXP-0169's round-0 records (outside git)")
     ap.add_argument("--records-r12", default=RECORDS_R12, help="EXP-0169 amendment 2's records dir (r1, r2)")
@@ -970,6 +1033,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             (out / "timing.json").write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
             print(json.dumps({"solves": {r["class"]: r["solve_s"] for r in res}}))
             return exit_(0)
+        if a.mode == "size-resume":
+            if not a.dry_run and resume_problems(out):
+                raise ValueError("v1's kept files: " + "; ".join(resume_problems(out)))
+            plan = resume_size(json.loads((out / "timing.json").read_text()), a.type) | {
+                "prereg_sha256": PREREG_SHA256, "dry_run": a.dry_run}
+            (out / "resume_sizes.json").write_text(json.dumps(plan, indent=1, sort_keys=True) + "\n")
+            print(json.dumps(plan))
+            return exit_(0 if plan["run"] else 3)
         if a.mode == "size":
             timing = json.loads((out / "timing.json").read_text())
             if not a.dry_run and (timing.get("dry_run") or timing.get("prereg_sha256") != PREREG_SHA256):
@@ -981,8 +1052,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             return exit_(0 if plan["run"] else 3)
         sizes = json.loads((out / "sizes.json").read_text()) if (out / "sizes.json").exists() else {}
         if not a.dry_run:
-            if sizes.get("prereg_sha256") != PREREG_SHA256 or sizes.get("dry_run"):
-                raise ValueError("no real sizes.json under the pinned pre-registration")
+            v1_kept = sizes.get("prereg_sha256") == V1["sha256"] and _sha(out / "sizes.json") == \
+                RESUME_PINS["sizes.json"]
+            if (sizes.get("prereg_sha256") != PREREG_SHA256 and not v1_kept) or sizes.get("dry_run"):
+                raise ValueError("no real sizes.json under the pinned pre-registration (or v1's kept one)")
+            if v1_kept and resume_problems(out):
+                raise ValueError("v1's kept files: " + "; ".join(resume_problems(out)))
             if not sizes.get("run"):
                 return exit_(3, "sizes.json says run: false")
             if sizes.get("timing_sha256") != _sha(out / "timing.json"):

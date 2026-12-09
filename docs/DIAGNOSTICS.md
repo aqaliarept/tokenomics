@@ -3199,3 +3199,25 @@ selection.
   wanted (e.g. zero or not, then a quantity given positive), so that the loss's minimiser and the needed total agree.
 - **The response is right and the totals match, yet the stack loses:** not this entry; look at the other heads (check
   (a)) or at the states the student reaches.
+
+## 66. A worker runs on idle after its job ended: the guard and the watchdog died with the launching shell
+
+**Problem (plain English).** A Hetzner run's job ends and writes its exit marker, but nothing pulls its results or
+deletes the server: the server keeps billing. The launch script starts the guard (deletes the server at its vCPU-h
+stop) and the watchdog (pulls and deletes on the exit marker) with `setsid`, but when the script itself is run as a
+**harness background task**, the end of that task kills its whole process tree, the detached guard and watchdog with it.
+(Failure seen: EXP-0172 v1, 2026-12-08: launched as a background task; the watchdog log stops after its first pull at
+22:25Z, neither process alive later; the job exited at 23:12Z and the ccx23 idled until it was found at 00:30Z, about
+5.3 of its 8.53 vCPU-h.)
+
+**Check.** After every launch, once the launch command has returned: `ps -eo pid,args | grep -E "(guard|watchdog).sh"`
+shows both with the server's ID; the watchdog log keeps advancing (a periodic pull line); the sweep's state file
+`/var/tmp/worker-guards/<server ID>` exists.
+
+**Outcome branches.**
+- **Both alive, log advancing:** nothing to do.
+- **Either missing:** pull the run directory by hand and delete the server at its exit marker (or restart the watchdog
+  with the launch's arguments from the scratch directory's `server` / `ip` / `created`); launch only as a foreground
+  command from then on.
+- **The sweep's state file missing:** write it with `scripts/suite/worker/guard_state.sh`, so the 10-minute sweep
+  stops the server at its stop if everything else fails.
