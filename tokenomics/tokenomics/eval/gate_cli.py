@@ -135,6 +135,8 @@ from .registry import (
     SPLITS,
     WS_WIDE,
     Registry,
+    registry_rules,
+    slots_text,
     with_world_rules,
     ReplacementPlan,
     ScreeningRecord,
@@ -185,7 +187,10 @@ Job = dict  # one (world, episode, subject, replicate) run; plain data so it pic
 # on a registry that records one (v3); v1 / v2 rows and files keep today's columns.
 FUND_COLUMN = "fund_mechanism"
 PARTIAL_COLUMN = "partial_delivery"  # add-gate-v3 R6 (ADR-0069)
-RULE_COLUMNS = (FUND_COLUMN, PARTIAL_COLUMN)  # the world rules a registry may record, in row and pin order
+# The world rules a registry may record, in row and pin order (add-gate-v3 R1, R6; add-gate-v4 D1 adds the fund's use
+# factor, the replenish bound and the accept slots). A column is written only when its job carries it: v1 to v3 rows,
+# specs and pins stay byte-identical.
+RULE_COLUMNS = (FUND_COLUMN, PARTIAL_COLUMN, "fund_use", "replenish_bound", "accept_slots")
 
 
 # --- subject ---
@@ -250,6 +255,10 @@ def build_jobs(worlds: Sequence[WorldEntry], roster: Roster, subject: str | None
                 base["fund_mechanism"] = e.fund_mechanism
             if e.partial_delivery is not None:  # R6: the registry's partial-delivery rule (absent on v1 / v2)
                 base["partial_delivery"] = e.partial_delivery
+            for c in RULE_COLUMNS[2:]:  # add-gate-v4 D1: the later rule values (absent on v1 to v3)
+                v = getattr(e, c)
+                if v is not None:
+                    base[c] = slots_text(v) if c == "accept_slots" else v
             cand: list[Job] = []
             if subject is None:
                 pass
@@ -380,7 +389,9 @@ def _run_job(job: Job) -> dict[str, str]:
         g = job["generator"]
         cfg = REPRODUCERS[g["generator"]](job["world_seed"], **g.get("params", {}))
         cfg.validate()
-        cfg = with_world_rules(cfg, job.get(FUND_COLUMN), job.get(PARTIAL_COLUMN))  # add-gate-v3 R1, R6
+        rules = job_rules(job)  # add-gate-v3 R1, R6 positionally (v1 to v3 call it as before); add-gate-v4 D1's later
+        later = {c: rules[c] for c in RULE_COLUMNS[2:] if rules[c] is not None}  # values only when the job has them
+        cfg = with_world_rules(cfg, rules[FUND_COLUMN], rules[PARTIAL_COLUMN], **later)
         configs[key] = shock_free_twin(cfg) if twin else cfg
     cfg = configs[key]
     horizon = _W["horizon"]
@@ -411,7 +422,7 @@ def _run_job(job: Job) -> dict[str, str]:
     # partial-delivery rule there), in the row; a rule not in force is a contract failure naming it
     out = row_to_dict(row)
     for c in rules:
-        in_force = getattr(env.system, c, None)
+        in_force = rule_in_force(env, c)
         if in_force != job[c]:
             raise ContractViolation(c, f"{job['world']}/{job['episode']}: the system ran under {c} "
                                        f"{in_force!r}, the registry records {job[c]!r}")
@@ -448,10 +459,41 @@ def read_rows(path: Path) -> list[EpisodeRow]:
     return [row_from_dict(d) for d in csv.DictReader(text.splitlines())]
 
 
-def rule_pin(registry: Registry) -> dict[str, str]:
-    """The registry's world rules as pins (add-gate-v3 R1 fund mechanism, R6 partial delivery); only those it
-    records, so v1 / v2 pins stay as they were."""
-    return {c: getattr(registry, c) for c in RULE_COLUMNS if getattr(registry, c) is not None}
+def job_rules(job: Mapping[str, object]) -> dict[str, object]:
+    """A job's world rule cells as `with_world_rules` keyword arguments (add-gate-v4 D1): the slots cell parsed."""
+    out: dict[str, object] = {c: job.get(c) for c in RULE_COLUMNS}
+    if out["accept_slots"] is not None:
+        out["accept_slots"] = tuple(int(x) for x in str(out["accept_slots"]).split("/"))
+    return out
+
+
+def rule_in_force(env: object, column: str) -> object:
+    """A world rule as the episode's system and spec run it, read after the episode (built at reset): the fund
+    mechanism and partial delivery on the system (add-gate-v3 R1, R6); from v4 (add-gate-v4 D1) the use factor on the
+    use-factor system (`used_signal`, None on any other), the replenish bound and the slots on the env's spec (the
+    domain's default slots when the world sets none)."""
+    from ..domain.config import DEFAULT_ACCEPT_SLOTS
+
+    sysm = env.system  # type: ignore[attr-defined]
+    if column == "fund_use":
+        return getattr(sysm, "used_signal", None)
+    if column == "replenish_bound":
+        return env.spec_.replenish_bound  # type: ignore[attr-defined]
+    if column == "accept_slots":
+        return slots_text(env.spec_.accept_slots or DEFAULT_ACCEPT_SLOTS)  # type: ignore[attr-defined]
+    return getattr(sysm, column, None)
+
+
+def rule_pin(registry: Registry) -> dict[str, object]:
+    """The registry's world rules as pins (add-gate-v3 R1 fund mechanism, R6 partial delivery; add-gate-v4 D1 the use
+    factor, the replenish bound and the slots by size as {"12": "64/48/48", ...}); only those it records, so v1 to v3
+    pins stay as they were."""
+    out: dict[str, object] = {}
+    for c in RULE_COLUMNS:
+        v = getattr(registry, c)
+        if v is not None:
+            out[c] = {str(k): slots_text(s) for k, s in v.items()} if c == "accept_slots" else v
+    return out
 
 
 def rule_problems(path: Path, pinned: Mapping[str, object]) -> list[str]:
@@ -462,9 +504,13 @@ def rule_problems(path: Path, pinned: Mapping[str, object]) -> list[str]:
         return []
     with path.open(newline="") as fh:
         rows = list(csv.DictReader(fh))
+    def want(d: Mapping[str, str], c: str) -> object:
+        v = pinned.get(c)
+        return v.get(str(d.get("size"))) if c == "accept_slots" and isinstance(v, Mapping) else v
+
     return [f"{d.get('world')}/{d.get('episode')} {d.get('subject')} r{d.get('replicate')}: "
-            f"{c} {d.get(c) or None!r}, pinned {pinned.get(c)!r}"
-            for d in rows for c in RULE_COLUMNS if (d.get(c) or None) != pinned.get(c)]
+            f"{c} {d.get(c) or None!r}, pinned {want(d, c)!r}"
+            for d in rows for c in RULE_COLUMNS if (d.get(c) or None) != want(d, c)]
 
 
 def _write_table(path: Path, rows: Sequence[Mapping[str, object]]) -> None:
@@ -1294,8 +1340,7 @@ def run_screen(
                          entries=tuple(cut(e) for e in (*gate, *extra)),
                          saturation_ceiling=registry.saturation_ceiling,
                          shock_profiles=registry.shock_profiles,
-                         fund_mechanism=registry.fund_mechanism,
-                         partial_delivery=registry.partial_delivery)
+                         **registry_rules(registry))
     else:
         scope = registry
     # wave 1: gate worlds (plus every reserve when eager); the pinned grid is wave 1's.
@@ -1466,8 +1511,7 @@ def _sub_registry(scope: Registry, keep: Callable[[WorldEntry], bool]) -> Regist
         return None
     return Registry(name=scope.name, seed_ranges=scope.seed_ranges, entries=entries,
                     saturation_ceiling=scope.saturation_ceiling,
-                    shock_profiles=scope.shock_profiles, fund_mechanism=scope.fund_mechanism,
-                         partial_delivery=scope.partial_delivery)
+                    shock_profiles=scope.shock_profiles, **registry_rules(scope))
 
 
 def _apply(scope: Registry, plan: ReplacementPlan) -> dict[str, WorldEntry]:
@@ -1841,8 +1885,7 @@ def screen_outcome_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow
     screened = Registry(name=scope.name, seed_ranges=scope.seed_ranges,
                         entries=tuple(updated.values()), screening=record,
                         saturation_ceiling=scope.saturation_ceiling,
-                        shock_profiles=scope.shock_profiles, fund_mechanism=scope.fund_mechanism,
-                         partial_delivery=scope.partial_delivery)
+                        shock_profiles=scope.shock_profiles, **registry_rules(scope))
     screened = record_headroom(screened, plan.headroom1 + plan.headroom2)
     screened = record_exclusions(screened)
     screened = replace(screened, screened_on=screened_on)
@@ -2098,8 +2141,7 @@ def _screen_v3_setup(
         scope = Registry(name=f"{reg.name}-dry-run", seed_ranges=reg.seed_ranges,
                          entries=tuple(cut(e) for e in (*gate, *extra)),
                          saturation_ceiling=reg.saturation_ceiling,
-                         shock_profiles=reg.shock_profiles, fund_mechanism=reg.fund_mechanism,
-                         partial_delivery=reg.partial_delivery)
+                         shock_profiles=reg.shock_profiles, **registry_rules(reg))
         epw = None  # the scope already holds the cut episodes
     else:
         scope, epw = reg, None
@@ -2622,8 +2664,7 @@ def run_probe(
         scope = Registry(name=f"{registry.name}-probe", seed_ranges=registry.seed_ranges,
                          entries=tuple(worlds), saturation_ceiling=registry.saturation_ceiling,
                          shock_profiles=registry.shock_profiles,
-                         fund_mechanism=registry.fund_mechanism,
-                         partial_delivery=registry.partial_delivery)
+                         **registry_rules(registry))
         sub = out / f"scale-{sc:g}"
         grid = job_grid(worlds, episodes_per_world)
         expected = expected_keys(grid, roster, 0)

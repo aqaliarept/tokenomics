@@ -44,6 +44,9 @@ Usage (from tokenomics/):
     python -m tokenomics.eval.prescreen --mode run --workers N --source-commit C --out-dir D
     python -m tokenomics.eval.prescreen --mode draft --selection D/selection.json --out worlds_v3_draft.json
     python -m tokenomics.eval.prescreen --mode widen --workers N --source-commit C --out-dir D   (R9 ruling 16)
+    python -m tokenomics.eval.prescreen --mode rejudge --workers N --source-commit C --out-dir D \
+        [--reference EXP-0153/artifacts/prescreen/selection.json]        (add-gate-v4 D2: v3's hard worlds, v4 rules)
+    python -m tokenomics.eval.prescreen --mode draft-v4 [--selection D/selection.json] --out worlds_v4_draft.json
 Dry runs (`--dry-run`, never a selection to draft from) allow `--splits --sizes --families --regimes --horizon
 --scale` (gate counts divided by `--scale`, at least 1)."""
 
@@ -71,15 +74,24 @@ from .registry import (
     R9_RESERVES,
     R9_RHO_MAX,
     R9_SELECTION_EPISODES,
+    REGION_FAMILIES,
+    REGISTRY_V3,
+    RESERVE,
+    RULE_FIELDS,
     SEALED,
     SPLITS,
     V3_FUND_MECHANISM,
     V3_PARTIAL_DELIVERY,
+    V4_RULES,
     WORLD_SPACE_GENERATOR,
+    Registry,
     WorldEntry,
     _region_draw,
     _rho,
     draft_worlds_v3_r9,
+    draft_worlds_v4,
+    load_registry,
+    slots_for,
     r9_choice,
     r9_families,
     selection_seed,
@@ -240,9 +252,10 @@ def candidate_id(split: str, family: str, size: int, regime: str, k: int) -> str
     return f"pre-{split[:3]}-{family}-{size}-{regime}-c{k:03d}"
 
 
-def candidate_entry(split: str, family: str, size: int, regime: str, d: Draw) -> WorldEntry:
+def candidate_entry(split: str, family: str, size: int, regime: str, d: Draw,
+                    rules: Mapping[str, object] | None = None) -> WorldEntry:
     """The candidate as a world the gate's job runner plays: the region generator ref (as `r9_region_entry`), the
-    selection episode seeds, v3's rules."""
+    selection episode seeds, v3's rules (or `rules`, add-gate-v4 D2: the v4 re-judging's)."""
     from .shock_profiles import SHOCKS_I
 
     shocks, pattern = _shock_levers(regime)
@@ -256,7 +269,9 @@ def candidate_entry(split: str, family: str, size: int, regime: str, d: Draw) ->
         episode_seeds=tuple(selection_seed(stream_of(split, family), size, d.index, j)
                             for j in range(R9_SELECTION_EPISODES)),
         generator={"generator": WORLD_SPACE_GENERATOR, "params": params}, status=GATE,
-        fund_mechanism=V3_FUND_MECHANISM, partial_delivery=V3_PARTIAL_DELIVERY)
+        **({"fund_mechanism": V3_FUND_MECHANISM, "partial_delivery": V3_PARTIAL_DELIVERY} if rules is None
+           else {f: rules.get(f) for f in RULE_FIELDS} | {
+               "accept_slots": slots_for(rules.get("accept_slots"), size)}))  # type: ignore[arg-type]
 
 
 def reserved_seeds() -> set[int]:
@@ -832,6 +847,220 @@ def write_draft(selection: Path, out: Path, *, allow_dry_run: bool = False) -> s
     return reg.version
 
 
+# --- add-gate-v4 D2: the hard families' keep decisions taken again under the v4 rules ---
+#
+# The 89 hard-family gate and reserve worlds of registry v3 (development 35, sealed 54) are played again by the keep
+# rule `r10` (unchanged, read in stages: R10 ruling 8) on their own selection episode seeds, under the v4 rule values
+# (`registry.V4_RULES`). Nothing is drawn: each world is the pre-screen candidate it was (same draw, choice, candidate
+# number and id `pre-...-cNNN`). A cell keeps, in v3 order (its gates by id, then its reserves by position), the worlds
+# still kept: the first v3 gate count become gates, the next `R9_RESERVES` reserves; R9 ruling 11's calm-to-shocked
+# trim applies. A cell short of its gates is reported, never filled from the stream here (the director decides any
+# widening, add-gate-v4 task 2.1). `selection.json` + `selection_lock.json` as the v3 pre-screen writes them;
+# `--mode draft-v4` builds the v4 draft from the locked re-judging.
+
+V4_FORMAT = "gate-v4-rejudge-v1"
+V4_RULE = "r10"
+
+
+def v4_rule_pins(rules: Mapping[str, object] = V4_RULES) -> dict:
+    """The rule values as JSON pins (slots by size as "12": [bids, reservations, pending])."""
+    return {f: ({str(k): list(v) for k, v in rules[f].items()} if f == "accept_slots" else rules[f])  # type: ignore
+            for f in RULE_FIELDS}
+
+
+def v4_candidates(v3: Registry, *, splits: Sequence[str] = SPLITS, sizes: Sequence[int] = SIZES,
+                  families: Sequence[str] | None = None, regimes: Sequence[str] = REGIMES,
+                  max_worlds: int | None = None, rules: Mapping[str, object] = V4_RULES
+                  ) -> list[tuple[WorldEntry, WorldEntry, Draw]]:
+    """(v3 entry, the candidate under `rules`, its draw) for every hard-family gate and reserve world of `v3` inside
+    the filters, per cell in v3 order (gates by id, reserves by position); `max_worlds` keeps a cell's first n (dry
+    runs). The candidate is the pre-screen's own: its draw, choice and world seed must equal the v3 entry's."""
+    out = []
+    cells: dict[tuple, list[WorldEntry]] = {}
+    for e in v3.entries:
+        if (e.family in REGION_FAMILIES and e.status in (GATE, RESERVE) and e.split in splits and e.size in sizes
+                and (not families or e.family in families) and e.regime in regimes):
+            cells.setdefault((e.split, e.family, e.size, e.regime), []).append(e)
+    for key in sorted(cells):
+        es = sorted(cells[key], key=lambda e: (e.status != GATE, e.reserve_position or 0, e.id))
+        for e in es[:max_worlds] if max_worlds else es:
+            rec, region = e.region["record"], e.region  # type: ignore[index]
+            d = Draw(index=rec["index"], seed=rec["seed"], choice=e.generator["params"]["levers"]["choice"],
+                     rho=(rec.get("coordinates") or {}).get("rho"), candidate=region["candidate"])
+            c = candidate_entry(e.split, e.family, e.size, e.regime, d, rules)
+            if (c.world_seed, c.generator) != (e.world_seed, e.generator):
+                raise ValueError(f"{e.id}: candidate {c.id} is not the same world (seed {c.world_seed} against "
+                                 f"{e.world_seed}); refusing")
+            out.append((e, c, d))
+    return out
+
+
+def _play_fixed(out: Path, spec: dict, cands: Sequence[tuple[WorldEntry, WorldEntry, Draw]], horizon: int,
+                workers: int, run_job_fn: Callable[[dict], dict[str, str]],
+                log: Callable[[str], None]) -> dict[str, dict] | None:
+    """Every candidate decided by `r10` in stages from the rows on disk (a rerun resumes); None on a contract
+    failure (the spec is marked invalid)."""
+    from . import gate_cli as g
+
+    episodes = out / "episodes.csv"
+    wave = 0
+    while True:
+        rows = g.read_rows(episodes) if episodes.exists() and episodes.stat().st_size else []
+        by_cand: dict[str, list[EpisodeRow]] = {}
+        for r in rows:
+            by_cand.setdefault(r.world, []).append(r)
+        decisions: dict[str, dict] = {}
+        jobs: list[dict] = []
+        for e, c, _ in cands:
+            dec, stage = staged_decision(by_cand.get(c.id, []), c.regime, V4_RULE)
+            if dec is not None:
+                decisions[e.id] = dec
+            else:
+                jobs += selection_jobs(c, V4_RULE, stage)
+        if not jobs:
+            return decisions
+        wave += 1
+        keys = {g.job_key(j["world"], j["episode"], j["subject"], j["replicate"]) for j in jobs}
+        log(f"[prescreen] rejudge wave {wave}: {len(cands) - len(decisions)} worlds undecided, {len(jobs)} jobs")
+        g._execute(out, spec, rows, jobs, keys, workers, (horizon, None, None), run_job_fn, log)
+        failures = g.read_failures(out)
+        if failures:
+            spec["status"] = g.INVALID
+            spec["result"] = {"status": g.INVALID, "contract_failures": len(failures)}
+            g._write_spec(out, spec)
+            log(f"[prescreen] {len(failures)} contract failure(s): invalid")
+            return None
+
+
+def rejudge_doc(v3: Registry, cands: Sequence[tuple[WorldEntry, WorldEntry, Draw]], decisions: Mapping[str, dict],
+                pins: Mapping, reference: Mapping | None = None) -> dict:
+    """The v4 selection: per cell the v3 worlds carried, the decisions, the gates and reserves kept (v3 order, R9
+    ruling 11's trim), shortfalls; with `reference` (EXP-0153's locked selection) its cell's candidates read and kept
+    beside it."""
+    ref = {(c["split"], c["family"], c["size"], c["regime"]): c for c in (reference or {}).get("cells", [])}
+    cells = []
+    by: dict[tuple, list[tuple[WorldEntry, WorldEntry, Draw]]] = {}
+    for x in cands:
+        e = x[0]
+        by.setdefault((e.split, e.family, e.size, e.regime), []).append(x)
+    for key in sorted(by):
+        xs = by[key]
+        split, family, size, regime = key
+        target = sum(e.status == GATE for e, _, _ in xs)
+        item = [{"world": e.id, "candidate_id": c.id, "candidate": d.candidate, "index": d.index, "seed": d.seed,
+                 "choice": d.choice, "rho": d.rho, "v3_status": e.status, **decisions[e.id]} for e, c, d in xs]
+        kept = [i for i in item if i["decision"] == KEEP]
+        gates, reserves = kept[:target], kept[target:target + R9_RESERVES]
+        cell = {"split": split, "family": family, "size": size, "regime": regime, "target_gates": target,
+                "carried": len(item), "kept": len(kept), "keep_share": len(kept) / len(item) if item else None,
+                "decided": {r: sum(i["decision"] == r for i in item) for r in (KEEP, LINE, FLOOR_DROP, DEATH)},
+                "worlds": item, "gates": gates, "reserves": reserves, "short_gates": target - len(gates),
+                "short_reserves": R9_RESERVES - len(reserves), "trimmed": 0, "short": False}
+        if key in ref:
+            r = ref[key]
+            cell["exp0153"] = {"candidates_used": r.get("candidates_used"),
+                               "kept": len(r["gates"]) + len(r["reserves"]),
+                               "keep_rate": ((len(r["gates"]) + len(r["reserves"])) / r["candidates_used"]
+                                             if r.get("candidates_used") else None)}
+        cells.append(cell)
+    short = trim_to_ratio(cells)
+    return {"format": V4_FORMAT, "pins": dict(pins), "source_registry": v3.version, "cells": cells, "short": short}
+
+
+def rejudge(out: Path, *, workers: int, horizon: int = 100, source_commit: str | None = None, dry_run: bool = False,
+            splits: Sequence[str] = SPLITS, sizes: Sequence[int] = SIZES, families: Sequence[str] | None = None,
+            regimes: Sequence[str] = REGIMES, max_worlds: int | None = None, registry: Path = REGISTRY_V3,
+            reference: Path | None = None, run_job_fn: Callable[[dict], dict[str, str]] | None = None,
+            log: Callable[[str], None] = print) -> int:
+    """add-gate-v4 D2 / task 2.1: the v3 hard-family worlds judged again under the v4 rules. 0 = selection locked
+    (short cells listed in it), 2 = invalid (contract failures)."""
+    from . import gate_cli as g
+    from .provenance import source_fingerprint, sha256_file
+
+    if not dry_run and (horizon != 100 or tuple(splits) != SPLITS or tuple(sizes) != SIZES or families
+                        or tuple(regimes) != REGIMES or max_worlds):
+        raise ValueError("a real re-judging plays every split, size, family and regime at horizon 100; filters "
+                         "need --dry-run")
+    if not dry_run and (not source_commit or len(source_commit) != 40):
+        raise ValueError("a real re-judging needs a 40-hex --source-commit")
+    v3 = load_registry(registry)
+    ref_doc, ref_sha = load_selection(reference) if reference is not None else (None, None)
+    run_job_fn = run_job_fn or g.run_job
+    rosters = selection_rosters(V4_RULE)
+    source = source_fingerprint(source_commit or None)
+    cands = v4_candidates(v3, splits=splits, sizes=sizes, families=families, regimes=regimes, max_worlds=max_worlds)
+    pins = selection_pins(horizon=horizon, dry_run=dry_run, splits=splits, sizes=sizes, families=families,
+                          regimes=regimes, scale=1, rule=V4_RULE) | {
+        "format": V4_FORMAT, "mode": "rejudge", "max_worlds": max_worlds, "rules": v4_rule_pins(),
+        "source_registry": {"file": registry.name, "sha256": sha256_file(str(registry)), "version": v3.version},
+        "reference_selection": ref_sha, "worlds": [e.id for e, _, _ in cands],
+        "source": {"tree_sha256": source["tree_sha256"], "commit": source["commit"]}}
+    for k in ("fund_mechanism", "partial_delivery"):  # the v3 values `selection_pins` names; the rules say v4's
+        pins.pop(k)
+    out.mkdir(parents=True, exist_ok=True)
+    spec_path = out / "spec.json"
+    old = json.loads(spec_path.read_text()) if spec_path.exists() else None
+    if old is not None and old.get("pins") != pins:
+        raise ValueError(f"{out} holds a re-judging with other pins; refusing to resume")
+    if (out / "episodes.csv").exists() and old is None:
+        raise ValueError(f"{out}/episodes.csv exists without spec.json; refusing to resume")
+    spec = g._open_spec(out, old, workers, {
+        "experiment": out.name, "driver": DRIVER, "mode": "rejudge", "kind": "dry-run" if dry_run else "rejudge",
+        "pins": pins, "rosters": [r.payload() | {"content_hash": r.version} for r in rosters], "source": source})
+    g._write_spec(out, spec)
+    g.ensure_failures_file(out)
+    decisions = _play_fixed(out, spec, cands, horizon, workers, run_job_fn, log)
+    if decisions is None:
+        return 2
+    doc = rejudge_doc(v3, cands, decisions, pins, ref_doc)
+    text = (json.dumps(doc, indent=1, sort_keys=True) + "\n").encode()
+    digest = sha256_bytes(text)
+    lock = out / LOCK_FILE
+    if lock.exists():
+        locked = json.loads(lock.read_text())["selection_sha256"]
+        if locked != digest:
+            raise ValueError(f"{lock} locks selection {locked}, the rows give {digest}: refusing to overwrite")
+    else:
+        sel_tmp = out / (SELECTION_FILE + ".tmp")
+        sel_tmp.write_bytes(text)
+        sel_tmp.replace(out / SELECTION_FILE)
+        tmp = lock.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"format": V4_FORMAT, "selection_sha256": digest, "dry_run": dry_run,
+                                   "evaluation": "staged", "locked_at": datetime.now(timezone.utc).isoformat()},
+                                  indent=1) + "\n")
+        tmp.replace(lock)
+    short = _shortfalls(doc)
+    spec["status"] = "complete"
+    spec["result"] = {"selection_sha256": digest, "short": short,
+                      "cells": [{k: c[k] for k in ("split", "family", "size", "regime", "target_gates", "carried",
+                                                   "kept", "keep_share", "decided", "short_gates", "short_reserves",
+                                                   "trimmed")} | ({"exp0153": c["exp0153"]} if "exp0153" in c else {})
+                                for c in doc["cells"]],
+                      "note": "dry run: not a selection to draft from" if dry_run else ""}
+    g._write_spec(out, spec)
+    log(f"[prescreen] re-judging {digest} locked; short cells: {short or 'none'}")
+    return 0
+
+
+def write_draft_v4(selection: Path | None, out: Path, *, registry: Path = REGISTRY_V3,
+                   allow_dry_run: bool = False) -> str:
+    """The v4 draft (`registry.draft_worlds_v4`) from registry v3 and, when given, a locked v4 re-judging of it."""
+    v3 = load_registry(registry)
+    if selection is None:
+        reg = draft_worlds_v4(v3)
+    else:
+        doc, digest = load_selection(selection)
+        if doc.get("format") != V4_FORMAT:
+            raise ValueError(f"{selection} is not a v4 re-judging ({doc.get('format')!r})")
+        if doc["pins"]["dry_run"] and not allow_dry_run:
+            raise ValueError(f"{selection} is a dry run's selection; the v4 draft is built from a real one")
+        if doc["source_registry"] != v3.version:
+            raise ValueError(f"{selection} re-judged registry {doc['source_registry'][:12]}, not {v3.version[:12]}")
+        reg = draft_worlds_v4(v3, doc, digest)
+    out.write_text(reg.to_json())
+    return reg.version
+
+
 def _exit_marker(out: Path | None, mode: str, code: int, error: str = "") -> None:
     if out is None:
         return
@@ -844,7 +1073,7 @@ def _exit_marker(out: Path | None, mode: str, code: int, error: str = "") -> Non
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
-    ap.add_argument("--mode", choices=("run", "draft", "widen"), default="run")
+    ap.add_argument("--mode", choices=("run", "draft", "widen", "rejudge", "draft-v4"), default="run")
     ap.add_argument("--out-dir", help="run: the pre-screen directory")
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--horizon", type=int, default=100)
@@ -860,7 +1089,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--selection", help="draft: a locked selection.json")
     ap.add_argument("--out", help="draft: the registry file to write")
     ap.add_argument("--allow-dry-run-selection", action="store_true", help="draft: tests and dry runs only")
+    ap.add_argument("--max-worlds", type=int, help="rejudge dry run: each cell's first n worlds")
+    ap.add_argument("--reference", help="rejudge: EXP-0153's locked selection.json, reported beside each cell")
     a = ap.parse_args(argv)
+    if a.mode == "draft-v4":
+        if not a.out:
+            ap.error("--mode draft-v4 needs --out (and --selection for a draft from a re-judging)")
+        try:
+            print(write_draft_v4(Path(a.selection) if a.selection else None, Path(a.out),
+                                 allow_dry_run=a.allow_dry_run_selection))
+        except ValueError as exc:
+            print(f"[prescreen] refused: {exc}", file=sys.stderr)
+            return 2
+        return 0
     if a.mode == "draft":
         if not a.selection or not a.out:
             ap.error("--mode draft needs --selection and --out")
@@ -873,6 +1114,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not a.out_dir:
         ap.error("--mode run needs --out-dir")
     out = Path(a.out_dir)
+    if a.mode == "rejudge":
+        try:
+            code = rejudge(out, workers=a.workers, horizon=a.horizon, source_commit=a.source_commit,
+                           dry_run=a.dry_run, splits=a.splits.split(","), sizes=[int(x) for x in a.sizes.split(",")],
+                           families=a.families.split(",") if a.families else None, regimes=a.regimes.split(","),
+                           max_worlds=a.max_worlds, reference=Path(a.reference) if a.reference else None)
+        except ValueError as exc:
+            print(f"[prescreen] refused: {exc}", file=sys.stderr)
+            _exit_marker(out, "rejudge", 2, str(exc))
+            return 2
+        except Exception:  # noqa: BLE001 - the watchdog needs a marker
+            _exit_marker(out, "rejudge", 1, traceback.format_exc()[-2000:])
+            raise
+        _exit_marker(out, "rejudge", code)
+        return code
     if a.mode == "widen":
         try:
             code = widen(out, workers=a.workers, source_commit=a.source_commit)

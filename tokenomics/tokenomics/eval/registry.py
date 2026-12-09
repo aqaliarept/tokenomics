@@ -45,8 +45,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Collection, Iterable, Mapping, Sequence
 
-from ..domain.config import (FUND_MECHANISMS, PARTIAL_DELIVERY_RULES, Configuration, validate_fund_mechanism,
-                             validate_partial_delivery)
+from ..domain.config import (DEFAULT_ACCEPT_SLOTS, FUND_MECHANISMS, FUND_USES, PARTIAL_DELIVERY_RULES,
+                             REPLENISH_BOUNDS, Configuration, validate_accept_slots, validate_fund_mechanism,
+                             validate_fund_use, validate_partial_delivery, validate_replenish_bound)
 from .families import (CALM, DENSE, FAMILIES, NEUTRAL_CAPACITY_SCALE, REGIMES, SHOCKED,
                        SPARSE_WIDE, check_capacity_scale)
 from .gate import CANDIDATE, EpisodeRow, Headroom, episode_baseline, world_baseline
@@ -141,6 +142,15 @@ R9_SELECTION_SALT = "gate-v3-prescreen"
 # registry level and applied to every job's rebuilt configuration; v1 / v2 record none.
 V3_FUND_MECHANISM = "spend_cutoff"
 V3_PARTIAL_DELIVERY = "by_part"  # add-gate-v3 R6 (ADR-0069): the v3 worlds are screened under partial delivery
+# add-gate-v4 D1: the world rule values a registry may record, in row and pin order (v3 records the first two; a value a
+# registry does not record stays out of every hash, row and pin, so v1 to v3 are byte-identical).
+RULE_FIELDS = ("fund_mechanism", "partial_delivery", "fund_use", "replenish_bound", "accept_slots")
+# add-gate-v4 D1: set v4 plays under the world rules of new world sets: ADR-0076's fund rule, ADR-0069's partial
+# delivery, ADR-0074's replenish bound, and ADR-0075's accept slots per size (12: the default 64 / 48 / 48, recorded so
+# every row names it; 42: 1,024 / 128 / 96).
+V4_RULES: dict[str, object] = {"fund_mechanism": "spend_receipts", "partial_delivery": "by_part", "fund_use": "asked",
+                               "replenish_bound": "headroom",
+                               "accept_slots": {12: DEFAULT_ACCEPT_SLOTS, 42: (1024, 128, 96)}}
 REGION_WORLD_COUNTS = {
     DEVELOPMENT: {CALM: (4, 3), SHOCKED: (2, 10)},
     SEALED: {CALM: (8, 3), SHOCKED: (4, 10)},
@@ -163,15 +173,54 @@ def with_fund_mechanism(cfg: Configuration, mechanism: str | None) -> Configurat
 
 
 def with_world_rules(cfg: Configuration, fund_mechanism: str | None = None,
-                     partial_delivery: str | None = None) -> Configuration:
+                     partial_delivery: str | None = None, *, fund_use: str | None = None,
+                     replenish_bound: str | None = None,
+                     accept_slots: Sequence[int] | None = None) -> Configuration:
     """`cfg` under a registry's world rules: its fund mechanism (add-gate-v3 R1) and its partial-delivery rule
-    (R6, ADR-0069), each validated; `cfg` itself when the registry records neither (v1 / v2: today's rules)."""
+    (R6, ADR-0069), and from v4 on (add-gate-v4 D1) the fund's use factor (ADR-0076), the replenish bound (ADR-0074)
+    and the accept slots (ADR-0075), each validated by its own validator; `cfg` itself for every value not recorded
+    (v1 / v2: today's rules; v3 the first two only). Slots equal to the default are the default (stored unset, as the
+    loader stores them)."""
     out = with_fund_mechanism(cfg, fund_mechanism)
-    if partial_delivery is None:
-        return out
-    out = replace(out, partial_delivery=partial_delivery)
-    validate_partial_delivery(out)
+    if partial_delivery is not None:
+        out = replace(out, partial_delivery=partial_delivery)
+        validate_partial_delivery(out)
+    if fund_use is not None:
+        out = replace(out, fund_use=fund_use)
+        validate_fund_use(out)
+    if replenish_bound is not None:
+        out = replace(out, replenish_bound=None if replenish_bound == REPLENISH_BOUNDS[0] else replenish_bound)
+        validate_replenish_bound(out)
+    if accept_slots is not None:
+        slots = tuple(int(x) for x in accept_slots)
+        out = replace(out, accept_slots=None if slots == DEFAULT_ACCEPT_SLOTS else slots)
+        validate_accept_slots(out)
     return out
+
+
+def slots_text(slots: Sequence[int]) -> str:
+    """Accept slots as a row cell and pin ("bids/reservations/pending", add-gate-v4 D1)."""
+    return "/".join(str(int(x)) for x in slots)
+
+
+def slots_for(slots_by_size: Mapping[int, Sequence[int]] | None, size: int) -> tuple[int, int, int] | None:
+    """A registry's accept slots at one size (None when it records none)."""
+    if slots_by_size is None:
+        return None
+    if size not in slots_by_size:
+        raise ValueError(f"the registry records accept slots for sizes {sorted(slots_by_size)}, not {size}")
+    return tuple(int(x) for x in slots_by_size[size])  # type: ignore[return-value]
+
+
+def entry_rules(e: "WorldEntry") -> dict[str, object]:
+    """An entry's world rules as `with_world_rules` keyword arguments (the values it does not record are None)."""
+    return {f: getattr(e, f) for f in RULE_FIELDS}
+
+
+def registry_rules(reg: "Registry") -> dict[str, object]:
+    """A registry's world rules as `Registry` keyword arguments, for a registry derived from it (a dry-run scope, a
+    screened copy): every recorded value carried, so a derived set plays under its source's rules."""
+    return {f: getattr(reg, f) for f in RULE_FIELDS}
 
 
 class RegistryHashMismatch(ValueError):
@@ -210,6 +259,11 @@ class WorldEntry:
     fund_mechanism: str | None = field(default=None, compare=False)
     # The registry's partial-delivery rule (add-gate-v3 R6, ADR-0069), stamped and kept like `fund_mechanism`.
     partial_delivery: str | None = field(default=None, compare=False)
+    # add-gate-v4 D1: the registry's fund use factor, replenish bound and accept slots (the latter at this entry's
+    # size), stamped and kept like `fund_mechanism`; None on v1 to v3.
+    fund_use: str | None = field(default=None, compare=False)
+    replenish_bound: str | None = field(default=None, compare=False)
+    accept_slots: tuple[int, int, int] | None = field(default=None, compare=False)
 
     @property
     def group(self) -> tuple[str, str, int, str]:
@@ -223,7 +277,7 @@ class WorldEntry:
             raise KeyError(f"{self.id}: unknown generator {name!r}")
         cfg = REPRODUCERS[name](self.world_seed, **self.generator.get("params", {}))
         cfg.validate()
-        return with_world_rules(cfg, self.fund_mechanism, self.partial_delivery)
+        return with_world_rules(cfg, **entry_rules(self))  # type: ignore[arg-type]
 
     def to_dict(self) -> dict:
         return {
@@ -349,16 +403,32 @@ class Registry:
     # The partial-delivery rule every world of this registry plays under (add-gate-v3 R6, ADR-0069), recorded and
     # stamped as `fund_mechanism` is: None on v1 / v2 (all-or-nothing) and omitted then; v3 records `by_part`.
     partial_delivery: str | None = None
+    # add-gate-v4 D1: the fund's use factor (ADR-0076), the replenish bound (ADR-0074) and the accept slots by size
+    # (ADR-0075: {12: (bids, reservations, pending), 42: ...}), recorded and stamped as `fund_mechanism` is (an entry
+    # gets its size's slots); None on v1 to v3 and omitted from the payload then, so their hashes are unchanged.
+    fund_use: str | None = None
+    replenish_bound: str | None = None
+    accept_slots: Mapping[int, tuple[int, int, int]] | None = None
 
     def __post_init__(self) -> None:
-        for rule, label in (("fund_mechanism", "fund mechanism"), ("partial_delivery", "partial-delivery rule")):
+        if self.accept_slots is not None:  # a canonical, hashable-in-payload form: sizes as ints, slots as tuples
+            object.__setattr__(self, "accept_slots", {int(k): tuple(int(x) for x in v)
+                                                      for k, v in sorted(self.accept_slots.items())})
+        for rule, label in (("fund_mechanism", "fund mechanism"), ("partial_delivery", "partial-delivery rule"),
+                            ("fund_use", "fund use factor"), ("replenish_bound", "replenish bound")):
             own = getattr(self, rule)
             carried = {getattr(e, rule) for e in self.entries} - {None}
             if carried and carried != {own}:
                 raise ValueError(f"registry {self.name!r} ({label} {own!r}) is built from entries of a registry "
                                  f"under {sorted(carried)}: a derived registry must carry its source's {label}")
+        for e in self.entries:
+            if e.accept_slots is not None and e.accept_slots != slots_for(self.accept_slots, e.size):
+                raise ValueError(f"registry {self.name!r}: entry {e.id} carries accept slots {e.accept_slots}, the "
+                                 f"registry {slots_for(self.accept_slots, e.size)} at size {e.size}")
         object.__setattr__(self, "entries", tuple(sorted(
-            (replace(e, fund_mechanism=self.fund_mechanism, partial_delivery=self.partial_delivery)
+            (replace(e, fund_mechanism=self.fund_mechanism, partial_delivery=self.partial_delivery,
+                     fund_use=self.fund_use, replenish_bound=self.replenish_bound,
+                     accept_slots=slots_for(self.accept_slots, e.size))
              for e in self.entries),
             key=lambda e: e.id)))
         object.__setattr__(self, "seed_ranges", tuple(sorted(self.seed_ranges)))
@@ -384,6 +454,21 @@ class Registry:
         if self.partial_delivery is not None and self.partial_delivery not in PARTIAL_DELIVERY_RULES:
             raise ValueError(f"registry {self.name!r}: partial-delivery rule {self.partial_delivery!r} is "
                              f"none of {PARTIAL_DELIVERY_RULES}")
+        if self.fund_use is not None and (self.fund_use not in FUND_USES or self.fund_mechanism != "spend_receipts"):
+            raise ValueError(f"registry {self.name!r}: fund use factor {self.fund_use!r} needs one of {FUND_USES} "
+                             f"under spend_receipts (the fund mechanism is {self.fund_mechanism!r})")
+        if self.replenish_bound is not None and self.replenish_bound not in REPLENISH_BOUNDS:
+            raise ValueError(f"registry {self.name!r}: replenish bound {self.replenish_bound!r} is none of "
+                             f"{REPLENISH_BOUNDS}")
+        if self.accept_slots is not None:
+            sizes = {e.size for e in self.entries}
+            if not sizes <= set(self.accept_slots):
+                raise ValueError(f"registry {self.name!r}: accept slots recorded for sizes "
+                                 f"{sorted(self.accept_slots)}, the entries hold {sorted(sizes)}")
+            for size, s in self.accept_slots.items():
+                if len(s) != 3 or any(x < d for x, d in zip(s, DEFAULT_ACCEPT_SLOTS)):
+                    raise ValueError(f"registry {self.name!r}: accept slots {s} at size {size} must be three counts "
+                                     f"of at least {DEFAULT_ACCEPT_SLOTS}")
         if self.screened_on is not None:
             if self.screening is None or self.version_tag < 2:
                 raise ValueError(f"registry {self.name!r}: screened_on is recorded only on a "
@@ -562,6 +647,11 @@ class Registry:
         if rec.get("partial_delivery") != e.partial_delivery:  # R6: and under the partial-delivery rule
             raise ValueError(f"{e.id}: world record names partial-delivery rule "
                              f"{rec.get('partial_delivery')!r}, the registry {e.partial_delivery!r}")
+        for f in RULE_FIELDS[2:]:  # add-gate-v4 D1: and under every later rule value the registry records
+            got_rule = rec.get(f)
+            own = e.accept_slots if f == "accept_slots" else getattr(e, f)
+            if (tuple(got_rule) if f == "accept_slots" and got_rule is not None else got_rule) != own:
+                raise ValueError(f"{e.id}: world record names {f} {got_rule!r}, the registry {own!r}")
         rho = (rec.get("coordinates") or {}).get("rho")
         lo, hi = (0.0, R9_RHO_MAX) if r9 else RHO_BAND
         if not isinstance(rho, (int, float)) or not lo < rho <= hi:
@@ -815,7 +905,11 @@ class Registry:
         } | ({} if self.shock_profiles is None else {"shock_profiles": self.shock_profiles}) | (
             {} if self.screened_on is None else {"screened_on": self.screened_on}) | (
             {} if self.fund_mechanism is None else {"fund_mechanism": self.fund_mechanism}) | (
-            {} if self.partial_delivery is None else {"partial_delivery": self.partial_delivery})
+            {} if self.partial_delivery is None else {"partial_delivery": self.partial_delivery}) | (
+            {} if self.fund_use is None else {"fund_use": self.fund_use}) | (
+            {} if self.replenish_bound is None else {"replenish_bound": self.replenish_bound}) | (
+            {} if self.accept_slots is None else {"accept_slots": {str(k): list(v)
+                                                                    for k, v in self.accept_slots.items()}})
 
     @property
     def version(self) -> str:
@@ -847,6 +941,10 @@ def registry_from_dict(d: dict) -> Registry:
         screened_on=d.get("screened_on"),
         fund_mechanism=d.get("fund_mechanism"),
         partial_delivery=d.get("partial_delivery"),
+        fund_use=d.get("fund_use"),
+        replenish_bound=d.get("replenish_bound"),
+        accept_slots=(None if d.get("accept_slots") is None
+                      else {int(k): tuple(v) for k, v in d["accept_slots"].items()}),
     )
     if reg.version != recorded:
         raise RegistryHashMismatch(
@@ -1210,6 +1308,60 @@ def draft_worlds_v3_r9(selection: Mapping, selection_sha256: str) -> Registry:
                     fund_mechanism=V3_FUND_MECHANISM, partial_delivery=V3_PARTIAL_DELIVERY)
 
 
+def v4_entry(e: WorldEntry, rules: Mapping[str, object], selection: str | None = None) -> WorldEntry:
+    """A v3 entry carried into the v4 draft (add-gate-v4 D2): the same id, generator, world and episode seeds; a
+    region entry's world record re-stamped with the v4 rule values and its configuration hash under them (and, from a
+    v4 re-judging, the hash of that selection). The rules themselves are stamped by the `Registry` that holds it."""
+    e = replace(e, **{f: None for f in RULE_FIELDS})  # the source registry's stamp; the v4 registry stamps its own
+    if e.region is None:
+        return e
+    from .routing_audit import config_digest
+    from .world_space import point_from_record
+
+    slots = slots_for(rules.get("accept_slots"), e.size)  # type: ignore[arg-type]
+    kw = {f: rules.get(f) for f in RULE_FIELDS} | {"accept_slots": slots}
+    record = copy.deepcopy(e.region["record"]) | {f: v for f, v in kw.items()} | {
+        "accept_slots": None if slots is None else list(slots),
+        "config_sha256": config_digest(with_world_rules(point_from_record(e.region["record"]).config(),
+                                                        **kw))}  # type: ignore[arg-type]
+    region = copy.deepcopy(e.region) | {"record": record}
+    if selection is not None:
+        region["selection"] = selection
+    return replace(e, region=region)
+
+
+def draft_worlds_v4(v3: Registry, selection: Mapping | None = None, selection_sha256: str | None = None,
+                    rules: Mapping[str, object] = V4_RULES) -> Registry:
+    """Draft registry v4 (add-gate-v4 D2): every world and seed of registry v3 under the v4 rule values, a new hash.
+    Without a selection, every v3 entry keeps its status (the candidate draft). With a v4 re-judging (`prescreen
+    --mode rejudge`, locked), each hard-family cell takes the worlds that selection lists, its gates then its
+    reserves, keeping their v3 ids and episode seeds; a v3 hard-family world it does not list is left out. The guard
+    worlds (`sparse_wide`) carry over unchanged. Nothing is drawn."""
+    if v3.version_tag != 3:
+        raise ValueError(f"the v4 draft carries registry v3's worlds; got {v3.name!r}")
+    status: dict[str, tuple[str, int | None]] | None = None
+    if selection is not None:
+        if selection_sha256 is None:
+            raise ValueError("a v4 draft from a selection needs the selection's sha256")
+        status = {}
+        for cell in selection["cells"]:
+            for c in cell["gates"]:
+                status[c["world"]] = (GATE, None)
+            for j, c in enumerate(cell["reserves"]):
+                status[c["world"]] = (RESERVE, j)
+    entries = []
+    for e in v3.entries:
+        if e.family in REGION_FAMILIES and status is not None:
+            if e.id not in status:
+                continue
+            st, pos = status[e.id]
+            e = replace(e, status=st, reserve_position=pos)
+        entries.append(v4_entry(e, rules, selection_sha256))
+    return Registry(name="worlds-v4", seed_ranges=v3.seed_ranges, entries=tuple(entries),
+                    saturation_ceiling=v3.saturation_ceiling, shock_profiles=v3.shock_profiles,
+                    **{f: rules.get(f) for f in RULE_FIELDS})  # type: ignore[arg-type]
+
+
 ACCEPTANCE_COLUMNS = ("split", "family", "size", "regime", "slot", "choice", "draw_index", "seed",
                       "rho", "accepted", "world")
 
@@ -1243,7 +1395,7 @@ def smoke_variant(e: WorldEntry) -> WorldEntry:
     # to a full `world_space.world_record` of the smoke point.
     record = copy.deepcopy(e.region["record"]) | {
         "shock_window": list(SMOKE_START_WINDOW),
-        "config_sha256": config_digest(with_world_rules(point.config(), e.fund_mechanism, e.partial_delivery))}
+        "config_sha256": config_digest(with_world_rules(point.config(), **entry_rules(e)))}  # type: ignore[arg-type]
     return replace(e, generator=g, region=e.region | {"record": record})  # R9 keeps candidate + selection
 
 
@@ -1406,8 +1558,7 @@ def screen_zero_baselines(
     return Registry(name=registry.name, seed_ranges=registry.seed_ranges,
                     entries=tuple(updated.values()), screening=record,
                     saturation_ceiling=registry.saturation_ceiling,
-                    shock_profiles=registry.shock_profiles, fund_mechanism=registry.fund_mechanism,
-                    partial_delivery=registry.partial_delivery)
+                    shock_profiles=registry.shock_profiles, **registry_rules(registry))
 
 
 def _check_headroom(h: Headroom, ceiling: float) -> None:
