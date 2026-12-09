@@ -1,0 +1,94 @@
+{
+ "allowance_vcpu_h": 4.0,
+ "columns": [
+  0,
+  3,
+  4,
+  5,
+  7
+ ],
+ "dataset": "EXP-0179-dagger42d",
+ "driver": "tokenomics.train.rb_dagger_42d",
+ "follow_arm": "follow:1",
+ "follow_window": 3,
+ "format": "rb-prereg-dagger-42d-v1",
+ "gate_worlds": [
+  "rb-t-ws_loaded-42-calm-001",
+  "rb-t-ws_loaded-42-calm-006",
+  "rb-t-ws_wide-42-calm-004",
+  "rb-t-ws_loaded-42-shocked-256"
+ ],
+ "heads_source_sha256": "320450adc2f235789e9acabff171eabb216f27e54c956de96a359b10f4596d37",
+ "inputs": {
+  "experiments/EXP-0170-rb-transfer42/artifacts/run/read/rows.jsonl": "91862a2c5ef7c2de153e4dffbba2cfd863114938c2e0f824abf67650b38edace",
+  "experiments/EXP-0176-rb-dagger42c/artifacts/run/read/fits/s5.json": "ea2189dcaca7edb33f387d65cb5b47ec5e58139c38839afb502e6db5606d04ce",
+  "experiments/EXP-0176-rb-dagger42c/artifacts/run/read/gate_rows.jsonl": "522b5c2883f902721c515a3703c02a0e3411a008698e122d60b39091f5ecfb65",
+  "experiments/EXP-0176-rb-dagger42c/artifacts/run/read/models/s5.pt": "247488977353f5865d0a300b824a9ad392b39dfe9339d82d571bb84e675ee0e8",
+  "experiments/EXP-0176-rb-dagger42c/artifacts/run/read/models/s5_accept.pt": "148593487673329d528a792f6f8eb8ca56999bd64ef00391113f2582f32fba83",
+  "experiments/EXP-0176-rb-dagger42c/artifacts/run/read/v12_rows.jsonl": "72df6e184614a0fbbac608de9ad3bf65ff609f895164b223520234e53a702a3e",
+  "experiments/EXP-0176-rb-dagger42c/artifacts/run/read/v42_rows.jsonl": "ce8cc8cd417b3a46f1ca02b6eeb4340fa247e2ccce8e07f151bb4f73c959fcc6"
+ },
+ "line_42": 0.95,
+ "method": "EXP-0179: the final tier's level taught from `follow:1`'s rule (rebuild ruling 81). No rollout, no solve: the level\nlabels of every round's records relabelled for the final tier, one fit, the gate and the reads.\n\n**Step 1, play only, the rule at 12 (a stop condition):** `s5` (EXP-0176) with `follow:1` (EXP-0178's arm,\n`eval/rb_level_arms42`: the final tier's L-hat = 1 x 3 x the per-cycle input need of the orders routed to the producer,\nfrom its own view) on V at 12 (the 28 world-episodes, `rb_dagger_level.v12_jobs`), plus `own` on one world-episode (must\nequal EXP-0176's `s5` V-12 row: units, death, the full-order fields, the head's counts). **`follow_at_12`** when it is\nnot `short` against `s5`'s recorded V-12 rows by the 3 SE floor in either cell (`rb_dagger_42.v12_reading`) and no play\ndies; else stop (exit 3, `follow_not_at_12`): the fallback is sized and goes to the director.\n\n**Step 2, the relabelled records.** Every producer record of every round (0-2 at 12, EXP-0169's kept records; A, B, C\nat 42, EXP-0172 / 0173 / 0176's) is copied with the **final tier's** level labels replaced by the rule's value on the\nrecord's own state, everything else unchanged:\n- the final tier: a producer that declares (product column 0) a product at the world's top `product_depth` (product\n  column 3, `log1p`) over the records of its world file; cross-checked against `fund_trace.producer_roles` on the\n  world's configuration: the two sets must be equal and non-empty, and a world outside the training list refuses the\n  run;\n- y_g = 3 x sum over the producer's product rows x with an edge x -> g (`prod_in_ix`) of `recent_routed_qty`(x) (product\n  column 7, `expm1`) x `recipe_input_units`(x) (column 5, `expm1`), over m (`max_replenish`, global `COL_MAXR`), the\n  label's own scale (L / m); exact because every final product has one input (`recipe_input_count`, column 4, is 1: a\n  final product with more refuses the run);\n- the mask, the toggles, the intermediate tier's levels and the orderer records unchanged.\n\n**The labels are continuous** (the rule's value, as `follow:1` played it; the labeller's were integers, ceil'd): the\nlevel head's loss is the Poisson deviance on y = L / m (`rb_dagger_level.level_deviance`), whose saturated term y - y\nlog y is defined for any y >= 0, so a continuous y needs no change; the decode is unchanged (the ask max(0, L-hat - p)\ncontinuous, the wanted units rounded). **The relabel's effect is reported before the fit** (`relabel`, per family on the\nfinal tier: the mean old label against the mean new one, in units of m).\n\n**Step 3, one fit, warm from `s5`:** the level head gets **one more own-state input on its input rows at zero weight**\n(`level_own`, a `Linear(1, 1)` without bias summed onto the head's raw output: the start equal bit for bit, checked):\nlog1p of the routed need a cycle over m (the same sum without the factor 3; for a product with several inputs its units\nsplit evenly over them), computed in the forward pass from the recorded columns as the toggles' margin and fill are.\nRound C's aggregation (`rb_dagger_42c.aggregate_c`: the 42-producer orderer records capped at 46%) and fit\n(`fit_level_c`: the epoch chosen on held 42-producer records, every epoch saved) on the relabelled records; `s5`'s\nlearned accept head kept as it is. The student is `s6`.\n\n**Step 4, the gate:** `s6` (with `s5`'s accept head) over EXP-0172's 4 held-out 42-producer world-episodes above `s5`'s\nrecorded **50,008** (demand digests equal), else stop (exit 3) and to the director.\n\n**Step 5, the reading:** V at 42 (EXP-0170's nine) **`holds_at_42`** when no play dies, `s6` is at 0.95 of R or more on\nat least 7 of the 9 **and** its mean full-order ratio to R (all nine) is 0.95 or more (`rb_level_arms42.arm_reading`\nplus the death clause); else `not_yet_at_42`. V at 12 against `s5`'s recorded rows for no regression\n(`rb_dagger_42.v12_reading`), with the lead over R reported. Reported: `s6` against `s5`, the full-order ratios, the\ncalm-wide world-episodes.\n\n**Size (DIAGNOSTICS 61, EXP-0176's measured seconds):** the V-12 plays at `s5`'s measured V-12 seconds, the relabel\npass at its measured seconds per file (`RELABEL_S`: 1.07 s a 12-producer file, 3.76 s a 42-producer one, in parallel),\nthe fit at round C's measured level-fit wall (595 s, peak 12.3 GB: a ccx23) plus the routed-need input's measured 16 s,\nthe gate and V-42 plays at `s5`'s measured 42-producer seconds; each class x 1.5; guard = 1.5 x estimate inside\n`ALLOWANCE` (4.00: the director's room 3.94, the superviser's extension to 4.00 for the measured fit cost). Events\nrecorded on every play.\n",
+ "min_42": 7,
+ "orderer_cap_42": 0.46,
+ "own_v12": [
+  "rb-v-ws_loaded-12-calm-020|451129306"
+ ],
+ "pins": {
+  "amend1": "76d6e08ac0c74910e04229c39b5bee16ff09d381ab770aa941a828a9b7ebcfc3",
+  "amend2": "8d0e7336765e4df99d005f4373bf46e74aa846ccae5d68e8f5b94e2960564364",
+  "dagger42c": "616d7b7dd51ceb93d4c611480ab0cf7b3ca1e5d6b55d97bc313d9e32693c51f0",
+  "level_arms42": "e0fdfd4192cb0f48fcddb70c916b7e1e6e4288b2c3d97556c0fa93cd5f0a2113",
+  "orderer_swap42": "f86ee58f512936c3199abfd22d90d76dbe9b95ab4d19979a8624a922843dac70",
+  "v1": "264a8d4d7cb4fa4445dcaf8a20acdd5cb2e53172ace8a9b98cf3255c4ab045b6"
+ },
+ "records": {
+  "round0_digest": "516c8c5dd6bdce1e7e980ac3ccd2c18f0d231fc850a22a403358140d71185824",
+  "round_a": {
+   "digest": "f2a7b31a078bc22e9dcd06923806f2d9a7dcbc042fdb8a2de246ab0835f7e4a2",
+   "files": 32
+  },
+  "round_b": {
+   "digest": "c72fc9be99d5476175cfef385f8f8af1357b9faa2db172747c293af248f04f1d",
+   "files": 16
+  },
+  "round_c": {
+   "digest": "f8fcbc48fd81fb87fb2f98ca74f8c175aa8cddc9fddc91935c300f07a11f20e6",
+   "files": 16
+  },
+  "rounds12_digest": "25cace43262a8d91eba92eecd36074ad22dd9d13826943567a02875db0052d71"
+ },
+ "relabel_s": {
+  "12": 1.07,
+  "42": 3.76
+ },
+ "round_worlds": [
+  "rb-t-ws_loaded-42-calm-002",
+  "rb-t-ws_wide-42-calm-002",
+  "rb-t-ws_loaded-42-shocked-257",
+  "rb-t-ws_wide-42-shocked-256",
+  "rb-t-ws_loaded-42-calm-003",
+  "rb-t-ws_wide-42-calm-003",
+  "rb-t-ws_loaded-42-calm-004",
+  "rb-t-ws_loaded-42-shocked-258",
+  "rb-t-ws_wide-42-calm-005",
+  "rb-t-ws_loaded-42-calm-005",
+  "rb-t-ws_wide-42-calm-006",
+  "rb-t-ws_wide-42-shocked-257",
+  "rb-t-ws_loaded-42-calm-007",
+  "rb-t-ws_loaded-42-shocked-259",
+  "rb-t-ws_wide-42-calm-007",
+  "rb-t-ws_loaded-42-calm-008"
+ ],
+ "routed_need_fit_s": 16.0,
+ "ruling": "rebuild ruling 81 (the director)",
+ "s5_gate_sum": 50008.0,
+ "sample": {
+  "orderer": 300000,
+  "producer": 300000
+ },
+ "source_sha256": "b619ae10587423e4b3a1f520d51e105c4762897a6a02552fbb528e015b202991",
+ "tier_check_s": 0.05,
+ "x86": true
+}

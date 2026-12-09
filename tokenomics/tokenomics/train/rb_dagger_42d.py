@@ -103,7 +103,7 @@ SETUP_S = D.SETUP_S
 STOP_FACTOR = D.STOP_FACTOR
 TYPES = D.TYPES
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_dagger_42d_v1.json"
-PREREG_SHA256 = ""
+PREREG_SHA256 = "499ec0107c467a054c04d34edd9760f8d6274f0abee70e4638b6a59e672e8c3c"
 
 
 HEADS_SOURCE_SHA256 = "320450adc2f235789e9acabff171eabb216f27e54c956de96a359b10f4596d37"  # A2.heads_batch, copied
