@@ -3328,6 +3328,8 @@ and `suite.py affected --why <file>` reading "the input set itself changed" with
 - **Check (in the size step of any recorded run):** the largest table file the plan will write (bytes per episode and
   table × the episodes in one segment, from a timing play or an earlier dataset) against half the DuckDB cap the run's
   events connection uses. Over it: raise the cap, or close segments of fewer episodes.
-- **Related, to confirm (add-gate-v4 follow-up):** the same run priced its plays on seconds that leave out the
-  recording's table writing (EXP-0166's play-only timer), about 37% low at 42 producers. A timing split of play against
-  table writing comes first; the size of a recorded run then prices both.
+- **Related, confirmed 2026-12-09 (add-gate-v4 3.1, `notes/3.1.md` section 1):** the same run priced its plays on
+  seconds that leave out the recording's table writing (EXP-0166's play-only timer). Measured on the gate path, the
+  same job unrecorded and recorded, rows equal: recording multiplies a hand-written play by **2.0–2.2 at 12 producers
+  (+4 s) and 1.74 at 42 (+9.6 s)**. **Check:** a recorded run's size prices plays at recorded seconds (a recorded timing
+  play, or play-only seconds × these ratios), never at play-only seconds alone.
