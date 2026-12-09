@@ -3311,3 +3311,23 @@ and `suite.py affected --why <file>` reading "the input set itself changed" with
   files equal to a committed allow-list (eleven on 2026-12-09: six queries, `eval/manifests/heldout_v1_base.json`, four
   registry files read by a computed name, left unnamed); a new unnamed file fails the suite, and an entry leaves the list
   only with the commit that names the file, whose message says a one-time re-run is expected. No selector rule changed.
+
+## 70. A recorded run's manifest step runs out of memory on a large Parquet file
+
+- **Problem (plain English):** the event store's manifest hashes each Parquet file whole through DuckDB
+  (`store.file_sha256`: `read_blob`), and `store.connect()` caps DuckDB at 400 MB. A table file over about 200 MB makes
+  DuckDB ask for a buffer it cannot have, and the run's tail fails after every play is done. The manifest, the dataset
+  verify and anything written after them (EXP-0180: the selection and its lock) are then missing. Seen in EXP-0180
+  (add-gate-v4 2.1, 2026-12-09): `telemetry_state/seg_0001.parquet`, 284 MB at 42 producers, asked for 512 MiB.
+  `store.py` is pinned whole by pre-registrations v34 to v38, so its default stays.
+- **Fix:** pass a larger cap on the events connection of any driver that records at 42 producers
+  (`prescreen.MANIFEST_MEMORY`, 2 GB on a worker; `--duckdb-memory` on the finish and recompute modes; 1 GB on the
+  research VM under `systemd-run --user --scope -p MemoryMax=1500M`). A run whose plays finished but whose tail failed is
+  completed from its rows with the same tail code (`prescreen --mode rejudge-finish`), playing nothing; the departure
+  is recorded in its RESULT and spec (`finished_by`).
+- **Check (in the size step of any recorded run):** the largest table file the plan will write (bytes per episode and
+  table × the episodes in one segment, from a timing play or an earlier dataset) against half the DuckDB cap the run's
+  events connection uses. Over it: raise the cap, or close segments of fewer episodes.
+- **Related, to confirm (add-gate-v4 follow-up):** the same run priced its plays on seconds that leave out the
+  recording's table writing (EXP-0166's play-only timer), about 37% low at 42 producers. A timing split of play against
+  table writing comes first; the size of a recorded run then prices both.
