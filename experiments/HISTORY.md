@@ -2107,3 +2107,9 @@ after the pilot).
   order of every stack, so the measure alone does not discriminate. The swap does: neither the base stack's orderer nor
   `makeable_split` lifts `s5` (both `not_routing`, both below `s5` pooled). Routing is not the cause; the final tier's
   lean level is the open reading.
+- **The labels read and the level arms (rulings 79-80; EXP-0176's sections, EXP-0178).** Counted once per order, round
+  C's final-tier labels hold about the routed need (1.144, `split_only`) but bear no relation to the orders each
+  producer receives (correlation 0.057). Raising only the final tier's level in play lifts `s5` to the line at 42: 3 x
+  the input need of the orders a producer is sent (`follow:1`) on 9 of 9, pooled 1.046 of R, full orders 1.040 of R's;
+  `s5`'s level x 1.5 on 8 of 9 (`more_stock_enough`). The thin final-tier stock was the cause; the labeller variant is
+  designed from the arm that lifts (ruling 80).
