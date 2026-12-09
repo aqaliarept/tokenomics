@@ -7,6 +7,8 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
+import pytest
+
 from tokenomics.env import TokenomicsAECEnv
 from tokenomics.env.producer_turns import default_fund_policy
 from tokenomics.eval import baselines as bl
@@ -82,3 +84,49 @@ def test_the_declines_are_read_by_a_query(tmp_path: Any) -> None:
     for k in ("bids", "default_accepted", "declined", "declined_units"):
         assert sum(r[k] for r in rows) == sum(x[k] for x in acc.rows)
     assert sum(r["declined"] for r in rows) > 0 and {r["tier"] for r in rows} <= {"raw", "intermediate", "final"}
+
+
+class _Bid:
+    def __init__(self, price: float, inputs: dict, qty: int = 1) -> None:
+        self.p, self.inputs, self.quantity, self.capacities = price, inputs, qty, {"c": 1}
+
+    def capacity_unit_price(self) -> float:
+        return self.p
+
+    def is_composite(self) -> bool:
+        return bool(self.inputs)
+
+
+class _Res:
+    def __init__(self, inputs: dict) -> None:
+        self.bid = _Bid(0.0, inputs)
+
+
+class _PA:
+    def __init__(self, bids: list, held: list, stock: dict) -> None:
+        from tokenomics.domain.producing_agent import TurnDecision, TurnLists
+
+        self.inventory = stock
+        self._lists = TurnLists(tuple(bids), tuple(held), ())
+        n = len(bids)
+        self._d = TurnDecision(tuple([True] * n), tuple(float(n - i) for i in range(n)), tuple(0.0 for _ in held), ())
+
+    def turn_lists(self) -> Any:
+        return self._lists
+
+    def default_turn_decision(self) -> Any:
+        return self._d
+
+
+def test_two_composites_competing_for_one_unit() -> None:
+    """The higher-priced composite keeps the one unit of stock, the lower-priced is declined; a held reservation's full
+    need is netted first (the rule's conservatism); a primal bid is never declined."""
+    hi, lo, raw = _Bid(5.0, {7: 1}), _Bid(2.0, {7: 1}), _Bid(1.0, {})
+    dec, declined = S.stock_net_decision(_PA([hi, lo, raw], [], {7: 1}))
+    assert dec.accept == (True, False, True) and declined == [1]
+    dec, declined = S.stock_net_decision(_PA([hi, lo, raw], [_Res({7: 1})], {7: 1}))
+    assert dec.accept == (False, False, True) and declined == [0, 1]
+    dec, _ = S.stock_net_decision(_PA([hi, lo], [], {7: 2}))
+    assert dec.accept == (True, True)
+    with pytest.raises(ValueError):
+        S.stock_net_decision(_PA([lo, hi], [], {7: 1}))  # not price-descending

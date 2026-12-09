@@ -8,7 +8,8 @@ slots), each playing `s4` (EXP-0173's student) through amendment 2's own-state h
 - `stocknet`: the accept turn as the default decision except that a composite bid the default accepts is declined when
   its input need exceeds the supplier's stock net of the inputs promised to its carried reservations, its pending claims
   and the bids it accepted before it this turn (`eval/stock_net_accept.py`); priorities, routing, buying and investment
-  as `s4` decides them. A diagnostic rule: it enters no student. Each producer-cycle's declines are recorded in the
+  as `s4` decides them. Conservative by rule: a claim still waiting for inputs nets its full need. A diagnostic rule: it
+  enters no student. Each producer-cycle's declines are recorded in the
   driver table `accept_rule`.
 
 **The reading (pre-stated):** **`acceptance`** when `stocknet` reaches at least `LINE` (0.95) of R's units on at least

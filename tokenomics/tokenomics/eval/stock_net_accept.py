@@ -6,8 +6,17 @@ stay the default's. A diagnostic rule played by a driver (it enters no student);
 only, never input stock (`domain/producing_agent.py` step 3), so an accepted composite without inputs holds its
 capacity as a reservation until it expires (EXP-0172's `failed_ttl_inputs.sql`).
 
+**Conservative by rule (the director's: net of promised inputs):** a carried reservation or pending claim still waiting
+for inputs nets its **full** input need, although it consumes nothing until all its inputs are present; so a bid is
+declined whenever the stock does not cover every claim already promised, even claims that may wait further.
+
+**Order:** the bids are walked in the accept turn's slot order, `turn_lists().bids`, which is price-descending (stable,
+as the auction sorts; asserted), the order the default decision accepts them in: of two composites competing for the
+same stock the higher-priced keeps it.
+
 A declined bid's quantity stays unresolved and is routed again the next cycle while its order lives
-(`Order.sub_rejected`); nothing in the domain changes.
+(`Order.sub_rejected`); nothing in the domain changes. The declines are recorded per accept turn in the driver table
+`accept_rule` (`StockNetAccept.rows`, written by the driver) and read by `eval/events/analyses/accept_rule_by_tier.sql`.
 """
 
 from __future__ import annotations
@@ -23,6 +32,9 @@ def stock_net_decision(pa: ProducingAgent) -> tuple[TurnDecision, list[int]]:
     """The default decision with the stock-net declines; and the slots it declined (bids the default accepted)."""
     d = pa.default_turn_decision()
     lists = pa.turn_lists()
+    prices = [b.capacity_unit_price() for b in lists.bids]
+    if any(a < b for a, b in zip(prices, prices[1:])):
+        raise ValueError("turn_lists().bids must be price-descending (the default decision's order)")
     net = dict(pa.inventory)
     for r in (*lists.reservations, *lists.pending):
         for p, q in r.bid.inputs.items():
