@@ -81,7 +81,7 @@ SETUP_S = T.SETUP_S
 STOP_FACTOR = T.STOP_FACTOR
 TYPES = {"ccx13": 2, "ccx23": 4}
 PREREG = Path(__file__).resolve().parents[1] / "train" / "registry" / "rb_prereg_orderer_swap42_v1.json"
-PREREG_SHA256 = ""
+PREREG_SHA256 = "f86ee58f512936c3199abfd22d90d76dbe9b95ab4d19979a8624a922843dac70"
 
 
 def _sha(p: Path) -> str:
