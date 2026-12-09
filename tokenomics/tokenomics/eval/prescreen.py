@@ -1182,7 +1182,8 @@ def finish_rejudge(out: Path, *, reference: Path | None, source_commit: str, mem
                            pins["source"]["commit"] or "", log)
 
 
-def recompute_rejudge(out: Path, *, reference: Path | None = None, registry: Path = REGISTRY_V3) -> list[str]:
+def recompute_rejudge(out: Path, *, reference: Path | None = None, registry: Path = REGISTRY_V3,
+                      memory: str = MANIFEST_MEMORY) -> list[str]:
     """A finished re-judging rebuilt from its rows (add-gate-v4 2.1, the director's checks before intermediates go):
     the source registry by sha256, the carried worlds equal to the pinned list, every world decided from
     `episodes.csv` by `r10` in stages, the selection document rebuilt from the spec's own pins byte-equal to the locked
@@ -1232,7 +1233,7 @@ def recompute_rejudge(out: Path, *, reference: Path | None = None, registry: Pat
     if ev is not None:
         from .events import store
 
-        con = store.connect()
+        con = store.connect(memory=memory)  # the manifest's file hashes need more than the 400 MB default (EXP-0180)
         problems += [f"dataset: {x}" for x in ge.verify(out, con)]
         problems += [f"dataset: {x}" for x in ge.missing_episodes(
             out, con, [{"world": r.world, "episode": r.episode, "subject": r.subject, "replicate": r.replicate,
@@ -1304,7 +1305,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     help="rejudge: record the event record of the plays at --event-sizes (gate_events)")
     ap.add_argument("--event-sizes", default="12,42", help="rejudge: the sizes whose plays record")
     ap.add_argument("--dataset", help="rejudge: the event dataset's name (default: the out directory's)")
-    ap.add_argument("--duckdb-memory", default=MANIFEST_MEMORY, help="rejudge-finish: DuckDB's memory cap")
+    ap.add_argument("--duckdb-memory", default=MANIFEST_MEMORY,
+                    help="rejudge-finish / rejudge-recompute: DuckDB's memory cap")
     a = ap.parse_args(argv)
     if a.mode == "draft-v4":
         if not a.out:
@@ -1340,7 +1342,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         _exit_marker(out, "finish", code)
         return code
     if a.mode == "rejudge-recompute":
-        bad = recompute_rejudge(out, reference=Path(a.reference) if a.reference else None)
+        bad = recompute_rejudge(out, reference=Path(a.reference) if a.reference else None, memory=a.duckdb_memory)
         print("[prescreen] rejudge recompute " + ("MATCH" if not bad else "MISMATCH: " + "; ".join(bad[:5])))
         _exit_marker(out, "recompute", 0 if not bad else 2, "; ".join(bad[:5]))
         return 0 if not bad else 2
