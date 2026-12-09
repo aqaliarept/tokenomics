@@ -68,3 +68,84 @@ def test_a_recorded_rejudging_verifies_and_holds_its_rows(tmp_path: Path) -> Non
     assert p.rejudge(plain, **kw) == 0  # type: ignore[arg-type]
     assert not (plain / ge.EVENTS_DIR).exists() and "events" not in json.loads((plain / "spec.json").read_text())
     assert (plain / "episodes.csv").read_text() == (out / "episodes.csv").read_text()
+
+
+# --- the review of f743fed7: resume with orphans, the marker order, the negative checks, the real run's flag ---
+
+KW = dict(workers=1, horizon=3, dry_run=True, splits=["development"], sizes=[12], regimes=["calm"], max_worlds=1,
+          record_events=True, event_sizes=[12], log=lambda s: None)
+
+
+def _rows(out: Path) -> list[dict]:
+    return [{"world": r.world, "episode": r.episode, "subject": r.subject, "replicate": r.replicate, "size": r.size}
+            for r in g.read_rows(out / "episodes.csv")]
+
+
+def test_a_crash_between_the_tables_and_the_row_resumes_with_one_episode_per_row(tmp_path: Path) -> None:
+    import gzip
+
+    out = tmp_path / "rj"
+    calls: dict = {"n": 0}
+
+    def crashing(job: dict) -> dict:
+        row = g.run_job(job)  # records into the job's work directory
+        calls["n"] += 1
+        if calls["n"] == 2:  # killed after the tables, before the row is saved
+            work = calls["orphan"] = Path(job["es_work"])
+            victim = sorted(work.glob("*.jsonl.gz"))[0]
+            victim.write_bytes(victim.read_bytes()[: max(1, victim.stat().st_size // 2)])  # and mid-write
+            raise RuntimeError("simulated kill")
+        return row
+
+    with pytest.raises(RuntimeError, match="simulated kill"):
+        p.rejudge(out, dataset="t-crash", run_job_fn=crashing, **KW)  # type: ignore[arg-type]
+    orphan = calls["orphan"]
+    assert orphan.is_dir() and len(list((out / ge.EVENTS_DIR / ge.WORK).iterdir())) == 2  # the first job's too
+    with pytest.raises((OSError, EOFError)):
+        for f in orphan.glob("*.jsonl.gz"):
+            gzip.open(f).read()
+    stray = out / ge.EVENTS_DIR / ge.WORK / "12345"  # an orphan no job names
+    stray.mkdir()
+    (stray / "episodes.jsonl.gz").write_bytes(b"\x1f\x8b broken")
+    assert p.rejudge(out, dataset="t-crash", **KW) == 0  # type: ignore[arg-type]
+    con = store.connect()
+    rows = _rows(out)
+    assert ge.missing_episodes(out, con, rows, "t-crash", [12]) == []
+    assert len(ge.episode_ids(out, con)) == len(rows) and ge.verify(out, con) == []
+    assert not (out / ge.EVENTS_DIR / ge.WORK).exists() or not any((out / ge.EVENTS_DIR / ge.WORK).iterdir())
+
+
+def test_missing_episodes_names_a_row_without_its_episode_and_an_episode_without_its_row(tmp_path: Path) -> None:
+    out = tmp_path / "rj"
+    assert p.rejudge(out, dataset="t-neg", **KW) == 0  # type: ignore[arg-type]
+    con = store.connect()
+    rows = _rows(out)
+    extra = rows[0] | {"replicate": 99}
+    problems = ge.missing_episodes(out, con, rows[1:] + [extra], "t-neg", [12])
+    assert any(x.startswith("not recorded:") and "r99" in x for x in problems)
+    assert any(x.startswith("no row: episode") for x in problems) and len(problems) == 2
+
+
+def test_a_pending_marker_is_kept_only_when_its_merge_finished(tmp_path: Path) -> None:
+    from tokenomics.train import m6_event_slice as es
+    from tokenomics.train import m6_indep_read as ir
+
+    base = tmp_path / ge.EVENTS_DIR
+    seg = base / ir.SEGMENTS
+    seg.mkdir(parents=True)
+    (base / es.DATASET_DIR / "episodes").mkdir(parents=True)
+    (base / es.DATASET_DIR / "episodes" / "seg_0000.parquet").write_bytes(b"x")
+    done = seg / "event_0000.jsonl.pending"
+    done.write_text(json.dumps({"es_episode_id": "7"}) + "\n")
+    torn = seg / "event_0001.jsonl.pending"  # no Parquet for segment 1: its merge did not finish
+    torn.write_text(json.dumps({"es_episode_id": "8"}) + "\n")
+    ge._settle_pending(base)
+    assert (seg / "event_0000.jsonl").exists() and not done.exists() and not torn.exists()
+    assert not (seg / "event_0001.jsonl").exists()
+
+
+def test_a_real_rejudging_must_record_every_play(tmp_path: Path) -> None:
+    ref = Path(__file__).resolve().parents[2] / "experiments/EXP-0153-gate-v3-prescreen-r10/artifacts/prescreen/selection.json"
+    for kw in ({}, {"record_events": True, "event_sizes": [12]}):
+        with pytest.raises(ValueError, match="--record-events"):
+            p.rejudge(tmp_path / "r", workers=1, source_commit="a" * 40, reference=ref, **kw)  # type: ignore[arg-type]

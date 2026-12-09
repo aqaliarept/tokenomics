@@ -941,7 +941,9 @@ def _play_fixed(out: Path, spec: dict, cands: Sequence[tuple[WorldEntry, WorldEn
                 jobs += selection_jobs(c, V4_RULE, stage)
         if events is not None:
             jobs = ge.mark_jobs(jobs, out, events["dataset"], events["sizes"])
-            ge.close_batch(out, events["con"], log)  # a batch a crash left unmerged (rows on disk) first
+            done = [{"world": r.world, "episode": r.episode, "subject": r.subject, "replicate": r.replicate,
+                     "size": r.size} for r in rows]  # a batch a crash left unmerged: only episodes with rows
+            ge.close_batch(out, events["con"], ge.recorded_ids(done, events["dataset"], events["sizes"]), log)
         if not jobs:
             return decisions
         wave += 1
@@ -949,7 +951,9 @@ def _play_fixed(out: Path, spec: dict, cands: Sequence[tuple[WorldEntry, WorldEn
         log(f"[prescreen] rejudge wave {wave}: {len(cands) - len(decisions)} worlds undecided, {len(jobs)} jobs")
         g._execute(out, spec, rows, jobs, keys, workers, (horizon, None, None), run_job_fn, log)
         if events is not None:
-            ge.close_batch(out, events["con"], log)
+            done = [{"world": r.world, "episode": r.episode, "subject": r.subject, "replicate": r.replicate,
+                     "size": r.size} for r in g.read_rows(episodes)]
+            ge.close_batch(out, events["con"], ge.recorded_ids(done, events["dataset"], events["sizes"]), log)
         failures = g.read_failures(out)
         if failures:
             spec["status"] = g.INVALID
@@ -1018,6 +1022,9 @@ def rejudge(out: Path, *, workers: int, horizon: int = 100, source_commit: str |
         raise ValueError("a real re-judging needs a 40-hex --source-commit")
     if not dry_run and reference is None:
         raise ValueError("a real re-judging needs --reference (EXP-0153's locked selection)")
+    if not dry_run and (not record_events or sorted(int(s) for s in event_sizes) != list(SIZES)):
+        raise ValueError("a real re-judging records every play (--record-events, sizes 12 and 42; the events-first "
+                         "rule)")
     v3 = load_registry(registry)
     ref_doc, ref_sha = load_selection(reference) if reference is not None else (None, None)
     run_job_fn = run_job_fn or g.run_job

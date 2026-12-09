@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Callable, Collection, Mapping, Sequence
 
 EVENTS_DIR = "events"
 WORK = "work"
@@ -57,26 +57,81 @@ def record_episode(job: Mapping[str, Any], env: Any, seconds: float) -> None:
     writer.close()
 
 
-def close_batch(out: Path, con: Any, log: Callable[[str], None] = print) -> int:
-    """Merge every work directory under `<out>/events/work/` that holds files (the episodes recorded since the last
-    merge, a crash's left-overs included) into one segment; none: nothing written. A marker
-    `<out>/events/segments/event_NNNN.jsonl` names the segment's episodes (it also numbers the next segment). Returns
-    the episodes merged."""
+def _readable(d: Path) -> bool:
+    """Every table file of a work directory decompresses whole (a kill mid-write leaves a truncated member)."""
+    import gzip
+
+    try:
+        for p in d.glob("*.jsonl.gz"):
+            with gzip.open(p, "rb") as fh:
+                while fh.read(1 << 20):
+                    pass
+        return True
+    except (OSError, EOFError):
+        return False
+
+
+def _settle_pending(base: Path) -> None:
+    """A marker written before its merge (`event_NNNN.jsonl.pending`) after a crash: kept (renamed final) when its
+    segment's Parquet exists and none of its work directories remain (the merge finished), else removed (the merge
+    did not finish: its work directories are merged again under the same number)."""
+    from ..train import m6_event_slice as es
+    from ..train import m6_indep_read as ir
+
+    seg = base / ir.SEGMENTS
+    for pending in sorted(seg.glob(f"{es.EVENT_SEGMENT}_*.jsonl.pending")) if seg.is_dir() else []:
+        n = int(pending.name.split("_")[1].split(".")[0])
+        ids = [json.loads(x)["es_episode_id"] for x in pending.read_text().splitlines() if x.strip()]
+        merged = ((base / es.DATASET_DIR / "episodes" / f"seg_{n:04d}.parquet").exists()
+                  and not any((base / WORK / str(i)).exists() for i in ids))
+        if merged:
+            pending.replace(pending.with_suffix(""))
+        else:
+            pending.unlink()
+
+
+def close_batch(out: Path, con: Any, keep: Collection[int], log: Callable[[str], None] = print) -> int:
+    """Merge into one segment every work directory under `<out>/events/work/` whose episode id is in `keep` (the
+    episodes whose rows are on disk) and whose files read whole; every other one is deleted (an orphan of a crash
+    between the tables and the row: its job is played again, so merging it too would double its episode). The marker
+    `<out>/events/segments/event_NNNN.jsonl` names the segment's episodes; it is written (as `.pending`) before
+    `close_segment` deletes the work directories and made final after, so a crash cannot reuse a segment number.
+    Returns the episodes merged."""
+    import shutil
+
     from ..train import m6_event_slice as es
     from ..train import m6_indep_read as ir
 
     base = out / EVENTS_DIR
     root = base / WORK
-    rows = [{"es_work": str(d), "es_episode_id": d.name} for d in sorted(root.iterdir())
-            if d.is_dir() and any(d.iterdir())] if root.is_dir() else []
+    _settle_pending(base)
+    rows = []
+    for d in sorted(root.iterdir()) if root.is_dir() else []:
+        if not d.is_dir():
+            continue
+        if d.name.isdigit() and int(d.name) in keep and any(d.iterdir()) and _readable(d):
+            rows.append({"es_work": str(d), "es_episode_id": d.name})
+        else:
+            shutil.rmtree(d)
     if not rows:
         return 0
-    entry = es.close_segment(base, rows, con, None, log)
     seg = base / ir.SEGMENTS
     seg.mkdir(parents=True, exist_ok=True)
-    ir._write_atomic(seg / f"{es.EVENT_SEGMENT}_{entry['segment']:04d}.jsonl",
-                     "".join(json.dumps({"es_episode_id": r["es_episode_id"]}) + "\n" for r in rows))
+    n = len(list(seg.glob(f"{es.EVENT_SEGMENT}_*.jsonl")))  # close_segment numbers the segment the same way
+    pending = seg / f"{es.EVENT_SEGMENT}_{n:04d}.jsonl.pending"
+    ir._write_atomic(pending, "".join(json.dumps({"es_episode_id": r["es_episode_id"]}) + "\n" for r in rows))
+    entry = es.close_segment(base, rows, con, None, log)
+    if entry["segment"] != n:
+        raise RuntimeError(f"segment numbered {entry['segment']}, its marker {n}")  # internal invariant
+    pending.replace(pending.with_suffix(""))
     return len(rows)
+
+
+def recorded_ids(rows: Sequence[Mapping[str, Any]], dataset: str, sizes: Collection[int]) -> set[int]:
+    """The episode ids of the rows at the recorded sizes (what a merge keeps)."""
+    from .events import record
+
+    return {record.episode_id(dataset, job_key_text(r)) for r in rows if int(r["size"]) in sizes}
 
 
 def finish(out: Path, con: Any, source_commit: str, dataset: str) -> dict[str, Any]:
