@@ -2389,3 +2389,40 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         its list, to 14 and then 12; under 12 the step stops and comes to the director;
       - the 12-producer records are thinned so that round A's 42-producer records stay whole within 300 k a
         kind, the share of 42-producer records in the fit reported; held-out worlds are chosen per size.
+
+73. **EXP-0172 ended `invalid` on a counting bug in its own check, with round A and the fit sound; the resume
+    is approved; the sparse-label check reads differently from its headline** (2026-12-09).
+    - **What happened** (`/srv/research/event-data/EXP-0172-rb-dagger42/run/`: `job.exit` 2, `invalid`): the
+      validity check compared the fit's 12-producer record counts with `s2`'s after subtracting round A's
+      records twice; the real counts equal `s2`'s. Round A (32 rollouts and the check, no death), the records
+      and the fitted student `s3` (6 epochs, not diverged, start check exact) are kept. **The launch was run
+      as a background task; when it ended it took the guard and the watchdog with it, and the server idled
+      from 23:12Z until it was found at 00:30Z: about 5.3 vCPU-h lost** (life 8.533; stage 3 billed 58.225,
+      room 4.245). Launches run in the foreground and the two PIDs are checked after the launch returns.
+    - **The resume is approved as the superviser set it:** the one-line fix with a test that runs the check, a
+      re-freeze naming v1 and reusing round A, the records and `s3` byte for byte, then the gate (8 plays),
+      V at 42 (9) and V at 12 (28); guard about 2.4, the whole step about 10.9 of the 12.5.
+    - **The sparse-label check, read by the director from `check_rows.jsonl`** (one `ws_loaded` calm
+      training world-episode, 13 sparse cycles against the dense solve of the same states):
+      - **level labels: no bias, and the tier's total is the same.** Sparse over dense by sum 1.000
+        (intermediate tier) and 1.003 (final tier); summed over a tier and a cycle the two differ by 0.2% at
+        the median and never by 10%. What differs is the row of one producer: correlation 0.70 at the
+        intermediate tier and **0.29 at the final tier**, within one unit on 0.61 and 0.30 of rows. **Two
+        solves of nearly the same state give the same total and hand it to different producers.** At 42 a
+        product has about twelve like producers (four at 12), and the program's choice between them is
+        arbitrary. So "0.453 within one unit" is not the approximation's error; a dense solve run twice would
+        show much of it. A mean-seeking fit of such labels learns the even share;
+      - **toggles: the approximation shows in the first labelled cycles only.** At cycle 10 the sparse labels
+        hold 17 restorations and 15 upgrades against the dense 42 and 42 (the trailing utilisation there rests
+        on the one solve of cycle 2); from cycle 18 on the counts agree within two a cycle.
+    - **Rulings:**
+      - the check's headline is recorded with this reading beside it; `s3` is judged as fitted, with the one
+        named limitation that its early-cycle investment labels at 42 are too few;
+      - **for a round B the labels stay on every eighth cycle, with every cycle solved up to cycle 16**
+        (early solves are the cheap ones), which removes the early bias; "every fourth cycle" (ruling 72) is
+        withdrawn, since spacing was not the cause;
+      - **the plan's choice between like producers is entered in DIAGNOSTICS as a measured property of the
+        labels** (per-producer level labels at 42 agree between two solves at 0.29 at the final tier while the
+        tier's total agrees to 0.2%). Whether the labeller should break that tie evenly, so that a producer's
+        label follows from its own state, is decided after `s3`'s read at 42; it would be a new labeller
+        variant and would need its own read.
