@@ -66,6 +66,11 @@ unit on 0.453 of 1,128 input rows (under the 0.95 line, so `at_line` false). The
 | V ws_wide shocked-259 | 0.913 | 8.48 | 0.707 | 1.140 | 1,066 |
 | V ws_wide shocked-271 | 0.794 | 3.87 | 0.645 | 0.770 | 683 |
 
+**Pooled over the nine** (ruling 74): `s3` at **0.853 of R** (`s2` 0.461), **0.763 of the labeller**, 0.893 of the
+base stack. **Orders delivered in full** (share of placed orders): 0.20 / 0.42 / 0.35 / 0.31 / 0.38 on `ws_loaded`
+calm-004, `ws_wide` calm-001 / calm-005, `ws_wide` shocked-271 / -259 and 0.59–0.70 on the panel's three, against R's
+0.75–0.93; 0.98 only on calm-005: **the units come back before the full orders do.**
+
 Paired over the nine (3 SE floor): against R `parity` (−3,129 ± 1,133 units), full-order share and worst fill worse;
 against the base stack `parity` (−2,141 ± 1,564), full-order share worse; against the labeller `short` (−5,750 ± 1,278);
 against `s2` `parity` (+7,430 ± 2,844, just under the floor), no guard worse. No death; working capacity not worse.
