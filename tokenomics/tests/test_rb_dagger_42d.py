@@ -73,3 +73,64 @@ def test_the_plan_and_size() -> None:
     assert len(X.follow12_jobs()) == 29
     p = X.size_plan()
     assert p["guard_vcpu_h"] == pytest.approx(1.5 * p["estimate_vcpu_h"], abs=2e-3)
+
+
+def test_the_record_rule_equals_the_hook_on_a_real_play() -> None:
+    """The review's item 1: on a 12-producer world stepped a few cycles (the routed EMAs nonzero), 3 x the record
+    form's need on each final producer's stripped live features equals the play hook's need (rel 1e-5), and the level
+    head's own-state input is nonzero somewhere."""
+    p = X.REPO / X.S5
+    if not p.exists() or p.stat().st_size < 10_000:
+        pytest.fail(f"{p} is not present (git lfs content)")
+    from tokenomics.env.producer_turns import default_accept_policy, default_fund_policy
+    from tokenomics.eval import baselines as bl
+    from tokenomics.eval import rb_level_arms42 as M
+    from tokenomics.eval.rotation_routers import ordering_round_robin
+    from tokenomics.eval.runner import run_episode
+    from tokenomics.train import rb_dagger_level as L
+    from tokenomics.train import rb_dagger_level_amend2 as A2
+    from tokenomics.train import rb_student_v2 as v2
+
+    job = L.v12_jobs(1, 5)[0]
+    with A2.own_state_heads():
+        env = L.env_for(job)
+        run_episode(env, bl.producing_policy("entity_planner_buyahead_k5_rf5"), ordering_round_robin,
+                    seed=int(job["episode"]), fund_policy=default_fund_policy, accept_policy=default_accept_policy)
+        sp, _so = A2.load_level(str(p))
+        finals = M._finals(env, {})
+        checked, fs = 0, []
+        for pid in env.system.producing_agents:
+            view = env.system.producer_entity_view(pid)
+            f = L._strip_copies(v2.producer_features(env, pid, view, sp), sp.copies)
+            fs.append(f)
+            if str(pid) not in finals:
+                continue
+            hook = M.routed_need(view)
+            rec = X.routed_need(f)
+            want = np.asarray([hook.get(int(g), 0.0) for g in f["inputs"]])
+            if want.sum() > 0:
+                assert 3 * rec == pytest.approx(3 * want, rel=1e-5)
+                checked += 1
+        assert checked > 0
+        m = np.concatenate([np.full(len(L.position_and_m(f)[0]), L.position_and_m(f)[1]) for f in fs])
+        assert float(X.need_input(fs, m).abs().sum()) > 0
+        net = X.widen_level(sp)
+        assert X.start_check(sp, net, fs)["equal"]  # with a nonzero routed-need input
+
+
+def test_a_world_outside_the_list_and_a_tier_mismatch_refuse(tmp_path: pytest.TempPathFactory) -> None:
+    from pathlib import Path
+
+    from tokenomics.train import rb_dagger as dg
+
+    rec = Path(str(tmp_path)) / "r.pkl.gz"
+    dg.save_records(rec, {"producer": [_rec("p_fin", 3, 2.0, 3.0), _rec("p_mid", 2, 5.0, 1.0)], "orderer": []})
+    q = Path(str(tmp_path)) / "out" / "r.pkl.gz"
+    with pytest.raises(ValueError, match="outside the training list"):
+        X.relabel_one(("w", str(rec), str(q), None))
+    with pytest.raises(ValueError, match="is not producer_roles"):
+        X.relabel_one(("w", str(rec), str(q), ["p_fin", "p_other"]))
+    st = X.relabel_one(("w", str(rec), str(q), ["p_fin"]))
+    assert X._kept(q) and st["copy_sha256"]
+    q.write_bytes(b"tampered")
+    assert not X._kept(q)  # a copy that does not match its stats is redone

@@ -13,7 +13,8 @@ at 42, EXP-0172 / 0173 / 0176's) is copied with the **final tier's** level label
 record's own state, everything else unchanged:
 - the final tier: a producer that declares (product column 0) a product at the world's top `product_depth` (product
   column 3, `log1p`) over the records of its world file; cross-checked against `fund_trace.producer_roles` on the
-  world's configuration (a mismatch refuses the run);
+  world's configuration: the two sets must be equal and non-empty, and a world outside the training list refuses the
+  run;
 - y_g = 3 x sum over the producer's product rows x with an edge x -> g (`prod_in_ix`) of `recent_routed_qty`(x) (product
   column 7, `expm1`) x `recipe_input_units`(x) (column 5, `expm1`), over m (`max_replenish`, global `COL_MAXR`), the
   label's own scale (L / m); exact because every final product has one input (`recipe_input_count`, column 4, is 1: a
@@ -43,10 +44,12 @@ plus the death clause); else `not_yet_at_42`. V at 12 against `s5`'s recorded ro
 (`rb_dagger_42.v12_reading`), with the lead over R reported. Reported: `s6` against `s5`, the full-order ratios, the
 calm-wide world-episodes.
 
-**Size (DIAGNOSTICS 61, EXP-0176's measured seconds):** the V-12 plays at `s5`'s measured V-12 seconds, the relabel pass
-at its measured seconds per file (`RELABEL_S`, in parallel), the fit at round C's measured level-fit wall (595 s, peak 12.3 GB: a
-ccx23), the gate and V-42 plays at `s5`'s measured 42-producer seconds; each class x 1.5; guard = 1.5 x estimate inside
-`ALLOWANCE`. Events recorded on every play.
+**Size (DIAGNOSTICS 61, EXP-0176's measured seconds):** the V-12 plays at `s5`'s measured V-12 seconds, the relabel
+pass at its measured seconds per file (`RELABEL_S`: 1.07 s a 12-producer file, 3.76 s a 42-producer one, in parallel),
+the fit at round C's measured level-fit wall (595 s, peak 12.3 GB: a ccx23) plus the routed-need input's measured 16 s,
+the gate and V-42 plays at `s5`'s measured 42-producer seconds; each class x 1.5; guard = 1.5 x estimate inside
+`ALLOWANCE` (4.00: the director's room 3.94, the superviser's extension to 4.00 for the measured fit cost). Events
+recorded on every play.
 """
 
 from __future__ import annotations
@@ -92,14 +95,26 @@ FOLLOW_ARM = "follow:1"
 FOLLOW_WINDOW = 3
 # product row columns (`producer_scorer._product_features`, log1p'd quantities) and the global m column
 COL_ELIG, COL_DEPTH, COL_COUNT, COL_UNITS, COL_ROUTED = 0, 3, 4, 5, 7
+ROUTED_NEED_FIT_S = 16.0  # measured: 11.1 us a call on a round-C record, about 1.4 M calls over the fit's batches
 TIER_CHECK_S = 0.05  # measured 0.01-0.02 s a world (a fresh system and producer_roles), rounded up
 RELABEL_S = {"12": 1.07, "42": 3.76}  # measured on the research VM: one record file loaded, relabelled and saved
-ALLOWANCE = 3.181  # ruling 81: this step's room
+ALLOWANCE = 4.00  # ruling 81: room 3.94 (the director), up to 4.00 for the measured fit cost (the superviser)
 SETUP_S = D.SETUP_S
 STOP_FACTOR = D.STOP_FACTOR
 TYPES = D.TYPES
 PREREG = Path(__file__).resolve().parent / "registry" / "rb_prereg_dagger_42d_v1.json"
 PREREG_SHA256 = ""
+
+
+HEADS_SOURCE_SHA256 = "320450adc2f235789e9acabff171eabb216f27e54c956de96a359b10f4596d37"  # A2.heads_batch, copied
+
+
+def copied_problems() -> list[str]:
+    import inspect
+
+    got = hashlib.sha256(inspect.getsource(A2.heads_batch).encode()).hexdigest()
+    return [] if got == HEADS_SOURCE_SHA256 else [f"rb_dagger_level_amend2.heads_batch changed since it was copied "
+                                                  f"({HEADS_SOURCE_SHA256[:12]} -> {got[:12]})"]
 
 
 def _sha(p: Path) -> str:
@@ -122,11 +137,12 @@ def routed_need(f: Mapping[str, Any]) -> np.ndarray:
     out = np.zeros(n_in, np.float64)
     if not n_in or not P.shape[0]:
         return out
-    routed, units = np.expm1(P[:, COL_ROUTED]), np.round(np.expm1(P[:, COL_UNITS]))
-    count = np.maximum(1.0, np.round(np.expm1(P[:, COL_COUNT])))
+    per_unit = np.expm1(P[:, COL_ROUTED]) * np.round(np.expm1(P[:, COL_UNITS])) / \
+        np.maximum(1.0, np.round(np.expm1(P[:, COL_COUNT])))
     edges = f["prod_in_ix"] if "prod_in_ix" in f else f["prod_in"]  # a record holds the array, a live view the list
-    for xi, gi in np.asarray(edges, np.int64).reshape(-1, 2):
-        out[int(gi)] += routed[int(xi)] * units[int(xi)] / count[int(xi)]
+    e = np.asarray(edges, np.int64).reshape(-1, 2)
+    if e.shape[0]:
+        np.add.at(out, e[:, 1], per_unit[e[:, 0]])  # vectorised (the fit calls it on every record of every batch)
     return out
 
 
@@ -187,14 +203,24 @@ def relabel_one(args: tuple[str, str, str, list[str] | None]) -> dict[str, Any]:
     w, p, q, expected = args
     r = dg.load_records(Path(p))
     fin = final_pids(r["producer"])
-    if expected is not None and fin and not fin <= set(expected):
+    if expected is None:
+        raise ValueError(f"{w}: a world outside the training list")
+    if not fin or fin != set(expected):
         raise ValueError(f"{w}: final tier from the records {sorted(fin)} is not producer_roles' {sorted(expected)}")
     prod, st = relabel(r["producer"], fin)
     dg.save_records(Path(q), {"producer": prod, "orderer": r["orderer"]})
     fam = next((x for x in ("ws_wide", "ws_loaded", "sparse_wide") if x in w), "other")
-    st = st | {"file": Path(p).name, "finals": sorted(fin), "family": fam}
-    Path(str(q) + ".stats.json").write_text(json.dumps(st, sort_keys=True) + "\n")  # kept for a resume
+    st = st | {"file": Path(p).name, "finals": sorted(fin), "family": fam, "copy_sha256": _sha(Path(q))}
+    Path(str(q) + ".stats.json").write_text(json.dumps(st, sort_keys=True) + "\n")  # after the copy, with its hash
     return st
+
+
+def _kept(q: Path) -> bool:
+    """A relabelled copy is reused only with its stats and its hash matching them."""
+    s = Path(str(q) + ".stats.json")
+    if not q.exists() or not s.exists():
+        return False
+    return json.loads(s.read_text()).get("copy_sha256") == _sha(q)
 
 
 def relabel_files(files: Sequence[tuple[str, Path]], dest: Path, workers: int = 1
@@ -209,7 +235,7 @@ def relabel_files(files: Sequence[tuple[str, Path]], dest: Path, workers: int = 
     entries = {str(e.id): e for e in ri.train_list()}
     expected = {w: sorted(world_finals(w, entries)) for w in sorted({w for w, _p in files}) if w in entries}
     out = [(w, dest / Path(p).parent.name / Path(p).name) for w, p in files]
-    todo = [(w, str(p), str(q), expected.get(w)) for (w, p), (_w, q) in zip(files, out) if not q.exists()]
+    todo = [(w, str(p), str(q), expected.get(w)) for (w, p), (_w, q) in zip(files, out) if not _kept(q)]
     if workers <= 1:
         for x in todo:
             relabel_one(x)
@@ -441,7 +467,7 @@ def size_plan(type_: str = "ccx23") -> dict[str, Any]:
     v12 = [f * (float(r["seconds"]) + L.RECORD_S) for r in s5["v12"].values()]
     p1 = v12 + [max(v12)]  # 28 follow plays and own
     relabel = f * (D.N12_FILES * RELABEL_S["12"] + (32 + 16 + 16) * RELABEL_S["42"]) / w  # in parallel
-    fit = f * float(json.loads((REPO / S5_FIT).read_text())["wall_s"])  # round C's fit wall, its loads included
+    fit = f * (float(json.loads((REPO / S5_FIT).read_text())["wall_s"]) + ROUTED_NEED_FIT_S)  # loads included
     p42 = [f * (float(r["seconds"]) + T.RECORD_42_S) for k in ("gate", "v42") for r in s5[k].values()]
     plays = p42 + v12
     tier = f * TIER_CHECK_S * 120  # about 110 worlds, measured 0.02 s each
@@ -642,6 +668,8 @@ def document() -> dict[str, Any]:
                                                                                COL_UNITS, COL_ROUTED],
         "allowance_vcpu_h": ALLOWANCE, "dataset": DATASET, "sample": dict(dg.SAMPLE),
         "orderer_cap_42": C.ORDERER_CAP_42, "line_42": D.LINE_42, "min_42": D.MIN_42,
+        "heads_source_sha256": HEADS_SOURCE_SHA256, "relabel_s": dict(RELABEL_S), "tier_check_s": TIER_CHECK_S,
+        "routed_need_fit_s": ROUTED_NEED_FIT_S,
         "inputs": {p: _sha(REPO / p) for p in (S5, S5_HEAD, S5_FIT, *S5_ROWS.values(), D.EXP0170_ROWS)},
         "records": {"round_a": dict(D.RESUME_RECORDS), "round_b": dict(C.RECORDS_B_PIN), "round_c": dict(RECORDS_C_PIN),
                     "round0_digest": A.pinned_records_digest(), "rounds12_digest": D.R12_DIGEST},
@@ -710,7 +738,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not a.dry_run:
             from ..eval import rb_level_arms42 as M
 
-            problems = prereg_problems() + M.copied_problems() + L.prereg_problems() + L.copied_problems()
+            problems = prereg_problems() + copied_problems() + M.copied_problems() + L.prereg_problems() + \
+                L.copied_problems()
+            if sum(float(r["units"]) for r in s5_rows("gate").values()) != S5_GATE_SUM or len(s5_rows("gate")) != 4:
+                problems.append("s5's pinned gate rows do not sum to S5_GATE_SUM")
             if any(v is not None for v in filt.values()) or a.horizon != L.HORIZON:
                 problems.append("a filter needs --dry-run")
             if a.mode == "run" and len(a.source_commit) != 40:
