@@ -90,9 +90,11 @@ Tranche **G2 = 110 vCPU-h** for this change. Freeze ledgers are booked to its re
 | 5 | the development report of the candidate, then the planner's reference rows (D4) | sized after 4 | — |
 
 **The preview read (step 3)** is a dry run, marked "not an acceptance read": on the development gate worlds
-kept by step 2, the candidate, U4 and the three members that most often set v3's hindsight baseline in each
-size. It gives the candidate's unit ratios against a hindsight baseline that can only be lower than the
-screen's.
+kept by step 2, the candidate, U4 and the members that most often set v3's hindsight baseline: three at 12
+and five at 42, where the margin is thinnest (the two more at 42 are dropped if the size passes 8). Its
+hindsight baseline is the largest over these members only, so it can only be lower than the screen's and the
+preview's ratios are an upper bound on the report's. The preview states how tight the bound is: the share of
+EXP-0154's gate world-episodes whose baseline-setting member is in the preview's list, per size and regime.
 
 **The director orders step 4 on the preview's tables.** Pre-stated: the screen is bought when the candidate is
 at the calm and shocked margins in both 12-producer cells and within 0.03 of them in both 42-producer cells;
