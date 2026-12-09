@@ -16,6 +16,12 @@ share of the 42-producer level deviance, and the **opposite pulls**: per family 
 at the decision: 0, 1-2, 3-5, 6-10, 11+), sources whose mean residual (label - prediction, level units) differs in
 sign, each with at least `PULL_MIN_ROWS` rows and |mean| at least `PULL_MIN` units.
 
+**Checks (a miss = `invalid`, exit 2):** `s4.pt` equals `fits/s4.json`'s `models_sha256`; round A's records equal
+`rb_dagger_42.RESUME_RECORDS`' digest and round B's `RECORDS_B_PIN`; the label means per arm (the rollout's driver) x
+family x tier reproduced from the recorded labels (`label_decision` in EXP-0172's and EXP-0173's datasets, each verified
+against its committed manifest; `eval/events/analyses/label_levels_by_tier.sql`) equal the records' within
+`LABEL_TOL`. The opposite pulls are a proxy: inside a position bin other state differs.
+
 **The reading (pre-stated, ruling 76):** **`fit_at_42`** when `s4`'s mean predicted level on round B's records is under
 `LINE` (0.8) of the mean label in the `ws_wide` intermediate cell or over all of round B's cells; else **`elsewhere`**.
 The next fit selects on held 42-producer records and saves every epoch, so selection against dilution is read there.
@@ -46,15 +52,20 @@ REPO = L.REPO
 S3 = "experiments/EXP-0172-rb-dagger42/artifacts/resume/read/models/s3.pt"
 S4 = "experiments/EXP-0173-rb-dagger42b/artifacts/run/read/models/s4.pt"
 S4_FIT = "experiments/EXP-0173-rb-dagger42b/artifacts/run/read/fits/s4.json"
+RECORDS_B_PIN = {"files": 16, "digest": "c72fc9be99d5476175cfef385f8f8af1357b9faa2db172747c293af248f04f1d"}
+DATASET_A = "/srv/research/event-data/EXP-0172-rb-dagger42/resume/read/events/dataset"  # outside git
+DATASET_B = "/srv/research/event-data/EXP-0173-rb-dagger42b/run/read/events/dataset"  # outside git
+MANIFEST_A = "experiments/EXP-0172-rb-dagger42/artifacts/resume/events/manifest.json"
+MANIFEST_B = "experiments/EXP-0173-rb-dagger42b/artifacts/run/events/manifest.json"
+LABEL_TOL = 1e-4  # relative: the records keep the level / m as float32
 RECORDS_A = "/srv/research/event-data/EXP-0172-rb-dagger42/resume/read/records/rA"
 RECORDS_B = "/srv/research/event-data/EXP-0173-rb-dagger42b/run/read/records/rB"
 LINE = 0.8
-POS_BINS = (0, 1, 3, 6, 11)
+POS_BINS = (0, 1, 3, 6, 11, 31)  # 0, 1-2, 3-5, 6-10, 11-30, 31+ (ws_loaded holds large stocks)
 PULL_MIN_ROWS = 30
 PULL_MIN = 0.5
 BATCH = 512
-DRY_CPU_S_PER_FILE = 2 * (35.4 - 17.3) / 4 / 2  # measured on the VM: 8 files 35.4 s, 4 files 17.3 s wall (2 workers,
-# two models): the marginal CPU-seconds per file, halved for one model
+DRY_CPU_S_PER_FILE = 2 * 26.8 / 8  # measured on the VM: 8 files, s4 alone, 26.8 s wall on 2 workers (start-up in)
 ALLOWANCE = 0.45  # rebuild ruling 76 (check (a), stage 3)
 SETUP_S = 214
 STOP_FACTOR = 1.5
@@ -125,6 +136,7 @@ def evaluate(models: Mapping[str, str], files: Sequence[tuple[str, str, Path]]) 
     for n in nets.values():
         n.eval()
     acc: dict[str, dict[str, dict[str, float]]] = {k: {} for k in nets}
+    labels: dict[str, dict[str, float]] = {}
     pulls: dict[str, dict[str, dict[str, float]]] = {k: {} for k in nets}
     tier_cache: dict[str, dict[str, str]] = {}
     for src, world, path in files:
@@ -133,12 +145,19 @@ def evaluate(models: Mapping[str, str], files: Sequence[tuple[str, str, Path]]) 
             continue
         tmap = tier_cache.setdefault(world, tiers(world))
         fam = family(world)
+        arm = ("roundB:s3" if path.name.startswith("roundB_") else
+               "roundA:reactive" if path.name.startswith("roundA_reactive_") else "roundA:s2")
         for i in range(0, len(recs), BATCH):
             chunk = recs[i:i + BATCH]
             fs = [f for f, _ in chunk]
             y = np.concatenate([np.asarray(r["level"], np.float64) for _, r in chunk])
             mask = np.concatenate([np.asarray(r["mask"], np.float64) for _, r in chunk])
             pid = np.concatenate([[str(r["pid"])] * len(r["level"]) for _, r in chunk])
+            m_rows = np.concatenate([np.full(len(pp), mm) for pp, mm in (L.position_and_m(f) for f in fs)])
+            for j in np.flatnonzero(mask > 0):  # the records' labels per arm x family x tier (model-free)
+                lab = labels.setdefault(f"{arm}|{fam}|{tmap.get(pid[j], 'unknown')}", {"rows": 0, "label": 0.0})
+                lab["rows"] += 1
+                lab["label"] += float(y[j] * m_rows[j])
             for name, net in nets.items():
                 with torch.no_grad(), A2.own_state_heads():
                     _g, raw, p, m = L.heads_batch(net, fs)  # records hold the base features (as the fit reads them)
@@ -164,7 +183,7 @@ def evaluate(models: Mapping[str, str], files: Sequence[tuple[str, str, Path]]) 
                     b = pulls[name].setdefault(f"{fam}|{tier}|{_bin(float(p[j]))}|{src}", {"rows": 0, "resid": 0.0})
                     b["rows"] += 1
                     b["resid"] += float(y[j] * m[j] - lev[j] * m[j])
-    return {"cells": acc, "pulls": pulls}
+    return {"cells": acc, "pulls": pulls, "labels": {"records": labels}}
 
 
 def _one(args: tuple[dict[str, str], list[tuple[str, str, str]]]) -> dict[str, Any]:
@@ -174,10 +193,10 @@ def _one(args: tuple[dict[str, str], list[tuple[str, str, str]]]) -> dict[str, A
 
 def merge(parts: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """The workers' accumulators summed cell by cell."""
-    out: dict[str, Any] = {"cells": {}, "pulls": {}}
+    out: dict[str, Any] = {"cells": {}, "pulls": {}, "labels": {}}
     for part in parts:
-        for kind in ("cells", "pulls"):
-            for name, d in part[kind].items():
+        for kind in ("cells", "pulls", "labels"):
+            for name, d in part.get(kind, {}).items():
                 tgt = out[kind].setdefault(name, {})
                 for k, c in d.items():
                     t = tgt.setdefault(k, {kk: 0.0 for kk in c})
@@ -259,7 +278,65 @@ def reading(cells: Mapping[str, Mapping[str, float]]) -> dict[str, Any]:
                                 "all_round_b": None if ratio_all is None else round(ratio_all, 4)}}
 
 
-def run(out: Path, records_a: Path, records_b: Path, workers: int, dry: bool, n_files: int | None = None) -> int:
+def label_check(records: Mapping[str, Mapping[str, float]], datasets: Sequence[tuple[Path, str]]
+                ) -> tuple[dict[str, Any], list[str]]:
+    """The label means per arm x family x tier from the recorded `label_decision` rows (each dataset verified against
+    its committed manifest first) against the records' (`records`: arm|family|tier -> rows, label sum)."""
+    from ..eval.events import driver_tables, store
+
+    sql = (Path(store.__file__).parent / "analyses" / "label_levels_by_tier.sql").read_text().rstrip().rstrip(";")
+    problems: list[str] = []
+    q: dict[str, dict[str, float]] = {}
+    for ds, man in datasets:
+        if not Path(ds).exists():
+            problems.append(f"dataset missing: {ds}")
+            continue
+        con = store.connect()
+        con.execute("SET threads = 1; SET memory_limit = '1GB'")
+        bad = store.verify(con, Path(ds), json.loads((REPO / man).read_text()))
+        if bad:
+            problems += [f"{man}: {x}" for x in bad]
+            continue
+        store.attach_views(con, str(ds))
+        driver_tables.attach_views(con, str(ds))
+        cur = con.execute(sql)
+        cols = [d[0] for d in cur.description]
+        for r in (dict(zip(cols, x)) for x in cur.fetchall()):
+            if str(r["arm"]).startswith("round"):
+                q[f"{r['arm']}|{r['family']}|{r['tier']}"] = {"rows": int(r["labels"]), "mean": float(r["level_mean"])}
+    out = {}
+    for k in sorted(set(q) | set(records)):
+        rec = records.get(k)
+        rm = rec["label"] / rec["rows"] if rec and rec["rows"] else None
+        qq = q.get(k)
+        ok = rec is not None and qq is not None and rec["rows"] == qq["rows"] and \
+            abs(rm - qq["mean"]) <= LABEL_TOL * max(1.0, abs(qq["mean"]))
+        out[k] = {"records_rows": rec["rows"] if rec else None, "records_mean": None if rm is None else round(rm, 6),
+                  "query_rows": qq["rows"] if qq else None, "query_mean": None if qq is None else round(qq["mean"], 6),
+                  "equal": bool(ok)}
+        if not ok:
+            problems.append(f"label means {k}: records {out[k]['records_rows']} / {out[k]['records_mean']}, "
+                            f"query {out[k]['query_rows']} / {out[k]['query_mean']}")
+    return out, problems
+
+
+def pin_problems(records_a: Path, records_b: Path) -> list[str]:
+    """`s4.pt` against its fit's `models_sha256`; the record files against their pinned digests."""
+    from . import rb_dagger_level_amend as A
+
+    out = []
+    want = json.loads((REPO / S4_FIT).read_text()).get("models_sha256")
+    if hashlib.sha256((REPO / S4).read_bytes()).hexdigest() != want:
+        out.append("s4.pt differs from fits/s4.json's models_sha256")
+    for d, pin, name in ((records_a, D.RESUME_RECORDS, "round A"), (records_b, RECORDS_B_PIN, "round B")):
+        fs = [(None, p, None) for p in sorted(d.glob("*.pkl.gz"))]
+        if len(fs) != pin["files"] or A.records_digest(fs) != pin["digest"]:
+            out.append(f"{name}'s records differ from their pinned digest")
+    return out
+
+
+def run(out: Path, records_a: Path, records_b: Path, workers: int, dry: bool, n_files: int | None = None,
+        source_commit: str = "0" * 40, datasets: Sequence[tuple[Path, str]] = ()) -> int:
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     files = sources(records_a, records_b)
@@ -277,17 +354,22 @@ def run(out: Path, records_a: Path, records_b: Path, workers: int, dry: bool, n_
            "cells": summarise(ev),
            "shares_42_level_deviance": {k: shares_42(ev["cells"][k]) for k in models},
            "opposite_pulls": {k: opposite_pulls(ev["pulls"][k]) for k in models},
-           "reading": reading(ev["cells"]["s4_played"]),
+           "reading": reading(ev["cells"]["s4_played"]), "source_commit": source_commit,
            "seconds": round(time.time() - t0, 1), "host": platform.node(), "machine": platform.machine(),
            "cpu": _cpu()}
+    lc, problems = label_check(ev["labels"].get("records", {}), datasets)
+    if dry and n_files:  # a dry run reads a few files only: its label means are partial by construction
+        problems = [x for x in problems if not x.startswith("label means")]
+    doc |= {"label_check": lc, "status": "invalid" if problems else "valid", "invalid": problems}
     (out / "reading.json").write_text(json.dumps(doc, indent=1, sort_keys=True, default=str) + "\n")
     (out / "raw.json").write_text(json.dumps(ev, sort_keys=True) + "\n")
-    return 0
+    return 2 if problems else 0
 
 
 def size_plan(n_files: int, type_: str = "ccx13") -> dict[str, Any]:
-    """DIAGNOSTICS 61: every file at the dry run's measured CPU-seconds (model loads and imports included) x 1.5, the
-    files spread over the type's vCPU; guard = 1.5 x estimate inside `ALLOWANCE`."""
+    """DIAGNOSTICS 61: every file at the measured one-model CPU-seconds (`DRY_CPU_S_PER_FILE`: 8 files with `s4`
+    alone, 26.8 s wall on 2 workers, start-up included) x 1.5, the files spread over the type's vCPU, plus 60 s for the
+    two datasets' verification and query (measured 6 s); guard = 1.5 x estimate inside `ALLOWANCE`."""
     w = TYPES[type_]
     cpu = STOP_FACTOR * DRY_CPU_S_PER_FILE * n_files
     work = cpu / w + 60.0
@@ -315,6 +397,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--records-a", default=RECORDS_A)
     ap.add_argument("--records-b", default=RECORDS_B)
     ap.add_argument("--workers", type=int, default=1)
+    ap.add_argument("--dataset-a", default=DATASET_A, help="EXP-0172's dataset (outside git)")
+    ap.add_argument("--dataset-b", default=DATASET_B, help="EXP-0173's dataset (outside git)")
+    ap.add_argument("--source-commit", default="0" * 40)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--files", type=int, help="dry run: the first n files per source")
     a = ap.parse_args(argv)
@@ -329,9 +414,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(plan))
             rc = 0 if plan["run"] else 3
         else:
-            if a.files is not None and not a.dry_run:
-                raise ValueError("--files needs --dry-run")
-            rc = run(out, Path(a.records_a), Path(a.records_b), a.workers, a.dry_run, a.files)
+            if not a.dry_run:
+                problems = pin_problems(Path(a.records_a), Path(a.records_b))
+                if a.files is not None:
+                    problems.append("--files needs --dry-run")
+                if len(a.source_commit) != 40:
+                    problems.append("a real run needs a 40-hex --source-commit")
+                if problems:
+                    print("[fit_check42] refused: " + "; ".join(problems), file=sys.stderr)
+                    (out / "run.exit").write_text(json.dumps({"exit_code": 2, "error": "; ".join(problems)}) + "\n")
+                    return 2
+            rc = run(out, Path(a.records_a), Path(a.records_b), a.workers, a.dry_run, a.files, a.source_commit,
+                     ((Path(a.dataset_a), MANIFEST_A), (Path(a.dataset_b), MANIFEST_B)))
     except Exception:  # noqa: BLE001 - the watchdog needs a marker
         (out / f"{a.mode}.exit").write_text(json.dumps({"exit_code": 1,
                                                     "error": traceback.format_exc()[-2000:]}) + "\n")

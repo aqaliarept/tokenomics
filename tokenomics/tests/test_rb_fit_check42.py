@@ -66,3 +66,28 @@ def test_the_sources_hold_the_held_worlds_apart(tmp_path: Path) -> None:
     held = {w for src, w, _p in s if src == "held42"}
     assert len(held) == 2 and not any(w in held for src, w, _p in s if src != "held42")
     assert sum(src == "held42" for src, _w, _p in s) == 6  # two worlds x (two round-A drivers + round B)
+
+
+def test_the_pins_refuse_a_mismatch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import hashlib
+    import json
+
+    (tmp_path / "m.pt").write_bytes(b"model")
+    (tmp_path / "fit.json").write_text(json.dumps({"models_sha256": hashlib.sha256(b"model").hexdigest()}))
+    monkeypatch.setattr(F, "REPO", tmp_path)
+    monkeypatch.setattr(F, "S4", "m.pt")
+    monkeypatch.setattr(F, "S4_FIT", "fit.json")
+    a, b = tmp_path / "rA", tmp_path / "rB"
+    a.mkdir()
+    b.mkdir()
+    got = F.pin_problems(a, b)
+    assert got == ["round A's records differ from their pinned digest",
+                   "round B's records differ from their pinned digest"]
+    (tmp_path / "m.pt").write_bytes(b"other")
+    assert "s4.pt differs from fits/s4.json's models_sha256" in F.pin_problems(a, b)
+
+
+def test_the_label_check_compares_rows_and_means() -> None:
+    rec = {"roundB:s3|ws_wide|intermediate": {"rows": 4, "label": 20.0}}
+    out, problems = F.label_check(rec, ())  # no dataset: the query side is missing
+    assert problems and not out["roundB:s3|ws_wide|intermediate"]["equal"]

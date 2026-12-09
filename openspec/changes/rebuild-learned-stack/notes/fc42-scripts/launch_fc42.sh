@@ -21,7 +21,7 @@ git lfs ls-files -n "$C" > "$SP/lfs_files"; miss=0
 while read -r f; do oid=$(git show "$C:$f" | awk '/^oid sha256:/ {sub("sha256:","",$2); print $2}'); o=$(git rev-parse --git-common-dir)/lfs/objects/${oid:0:2}/${oid:2:2}/$oid
   if [ -n "$oid" ] && [ -f "$o" ]; then cp "$o" "$SP/pin/$f"; else miss=$((miss+1)); fi; done < "$SP/lfs_files"
 echo "LFS objects not on this machine (left as pointers): $miss"
-for f in experiments/EXP-0173-rb-dagger42b/artifacts/run/read/models/s4.pt experiments/EXP-0173-rb-dagger42b/artifacts/run/read/fits/s4.json; do
+for f in experiments/EXP-0173-rb-dagger42b/artifacts/run/read/models/s4.pt experiments/EXP-0173-rb-dagger42b/artifacts/run/read/fits/s4.json experiments/EXP-0172-rb-dagger42/artifacts/resume/events/manifest.json experiments/EXP-0173-rb-dagger42b/artifacts/run/events/manifest.json; do
   head -c 40 "$SP/pin/$f" | grep -q "git-lfs" && { echo "REFUSED: $f is a pointer"; rm -rf "$SP"; exit 3; }; done
 (cd "$SP/pin" && find . -type f -not -path './tokenomics/tokenomics.egg-info/*' | LC_ALL=C sort | xargs -d '\n' sha256sum) > "$SP/manifest"
 D=$ROOT/openspec/changes/rebuild-learned-stack/notes/2.2-scripts
@@ -44,6 +44,8 @@ rm -rf "$SP/pin"
 ssh -n $SSHO root@$IP "mkdir -p /root/rbfc42 /srv/research/tokenomics/runs/rbfc42" && scp -q $SSHO scripts/fc42_job.sh root@$IP:/root/rbfc42/
 ssh -n $SSHO root@$IP "mkdir -p /root/rbfc42/inputs" && rsync -a -e "ssh $SSHO" /srv/research/event-data/EXP-0172-rb-dagger42/resume/read/records/rA/ root@$IP:/root/rbfc42/inputs/rA/
 rsync -a -e "ssh $SSHO" /srv/research/event-data/EXP-0173-rb-dagger42b/run/read/records/rB/ root@$IP:/root/rbfc42/inputs/rB/
+rsync -a -e "ssh $SSHO" /srv/research/event-data/EXP-0172-rb-dagger42/resume/read/events/dataset/ root@$IP:/root/rbfc42/inputs/dsA/
+rsync -a -e "ssh $SSHO" /srv/research/event-data/EXP-0173-rb-dagger42b/run/read/events/dataset/ root@$IP:/root/rbfc42/inputs/dsB/
 ssh -n $SSHO root@$IP "setsid -f bash /root/rbfc42/fc42_job.sh $TYPE $(cat created) ${STAGE_BASE:?} > /var/log/job.log 2>&1 < /dev/null"
 setsid -f bash scripts/watchdog.sh "$ID" "$IP" /srv/research/tokenomics/runs/rbfc42 "$TARGET" job.exit "$(cat created)" $V $(echo "${GUARD:?} - 0.2" | bc) "$SP/watchdog.log" > /dev/null 2>&1 < /dev/null
 trap - EXIT

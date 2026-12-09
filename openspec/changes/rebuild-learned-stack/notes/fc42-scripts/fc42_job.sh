@@ -24,7 +24,7 @@ rc=$?; stamp "SIZE_END rc=$rc"
 case $rc in 0) ;; 3) fin 3 size_no_run;; *) fin 7 size;; esac
 S=$(python3 -c "import json; print(int(json.load(open('$O/sizes.json'))['stop_s']))")
 stamp "RUN_START stop_s=$S"
-timeout --kill-after=60 $S "${P[@]}" --mode run --workers $N --records-a /root/rbfc42/inputs/rA --records-b /root/rbfc42/inputs/rB > $RDIR/run.log 2>&1
+timeout --kill-after=60 $S "${P[@]}" --mode run --workers $N --records-a /root/rbfc42/inputs/rA --records-b /root/rbfc42/inputs/rB --dataset-a /root/rbfc42/inputs/dsA --dataset-b /root/rbfc42/inputs/dsB --source-commit $C > $RDIR/run.log 2>&1
 rc=$?; stamp "RUN_END rc=$rc"
 # rc 2: a refusal (a pin, input or filter: run.exit carries the error) or an invalid run
 REFUSED=$(python3 -c "import json; print('refused' if json.load(open('$O/run.exit')).get('error') else 'invalid')" 2>/dev/null || echo invalid)
