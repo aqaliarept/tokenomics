@@ -1,9 +1,12 @@
-"""`level_cut_by_tier.sql` and `lost_by_reason.sql` (rebuild ruling 74's read of EXP-0172 at 42): the first equals
-`level_from_asks.sql`'s rows aggregated by tier; the second's unfilled units are placed - delivered, split without
-remainder over the last failing sub-order's group, and its totals equal the recorded orders."""
+"""`level_cut_by_tier.sql`, `lost_by_reason.sql`, `failed_ttl_inputs.sql` and `label_levels_by_tier.sql` (rebuild
+ruling 74's read of EXP-0172 at 42): the first equals `level_from_asks.sql`'s rows aggregated by tier; the second's
+unfilled units are placed - delivered, split without remainder over the last failing sub-order's group, and its totals
+equal the recorded orders; the third puts every accepted-then-failed bid in exactly one class; the fourth counts every
+level label once."""
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -16,13 +19,15 @@ pytest.importorskip("duckdb")
 from tokenomics.env import TokenomicsAECEnv  # noqa: E402
 from tokenomics.eval import baselines as bl  # noqa: E402
 from tokenomics.eval.events import rb_record as rr  # noqa: E402
-from tokenomics.eval.events import record, store  # noqa: E402
+from tokenomics.eval.events import driver_tables, record, store  # noqa: E402
 from tokenomics.eval.rotation_routers import ordering_round_robin  # noqa: E402
 from tokenomics.eval.runner import run_episode  # noqa: E402
 
 AN = Path(store.__file__).parent / "analyses"
 HORIZON = 30
-GROUPS = ("failed_ttl", "rejected_displaced", "rejected_no_fit", "rejected_outage", "failed_dropped", "unrouted", "other")
+LABELS: list[dict] = []
+GROUPS = ("failed_ttl", "rejected_displaced", "rejected_no_fit", "rejected_outage", "failed_dropped", "unrouted",
+          "other")
 
 
 def _rows(con: Any, sql: str) -> list[dict]:
@@ -49,13 +54,23 @@ def con(tmp_path_factory: pytest.TempPathFactory) -> Any:
     run_episode(env, policy, ordering_round_robin, seed=1)
     eid = record.episode_id("lost-test", "bar")
     segs = rr.Segments(out, "lost-test")
+    labels = []  # synthetic level labels on the played producers: label_levels_by_tier.sql's input
+    for c in (1, 2, 3):
+        for i, (pid, pa) in enumerate(sorted(env.system.producing_agents.items())):
+            ins = sorted({int(g) for x in pa.produces if x in pa.sheets for g in pa.sheets[x].inputs})
+            labels.append({"cycle": c, "seq": i, "agent": pid, "role": "producer", "acted_by": "student",
+                           "driver_action": json.dumps({}),
+                           "label_action": json.dumps({"toggles": [False] * 3,
+                                                       "level": {str(g): float((c + i + g) % 4) for g in ins}})})
+    LABELS.extend(labels)
     rr.write_job(out / "work" / str(eid), eid, rr.job_tables(env, dataset="lost-test", job_key="bar", arm="bar",
                                                               world="w-a", world_seed=3, seed=1, horizon=HORIZON,
-                                                              seconds=0.0))
+                                                              seconds=0.0), {"label_decision": labels})
     segs.close([(eid, out / "work" / str(eid))])
     segs.finish("0" * 40)
     c = store.connect()
     store.attach_views(c, str(out / "dataset"))
+    driver_tables.attach_views(c, str(out / "dataset"))
     return c
 
 
@@ -90,3 +105,29 @@ def test_lost_by_reason_accounts_for_every_unit(con: Any) -> None:
         if r["kind"] == "consumer":
             assert r["buyer_tier"] == "final"
     assert sum(r["unfilled"] for r in rows if r["kind"] == "consumer") > 0  # losses exercised
+
+
+def test_failed_ttl_inputs_partitions_the_failed_bids(con: Any) -> None:
+    """`failed_ttl_inputs.sql`: every accepted-then-failed (ttl) bid with a reservation falls in exactly one class; the
+    classes follow the supplier's stock and inbound at acceptance; `held_all` only among `held` bids."""
+    rows = _rows(con, (AN / "failed_ttl_inputs.sql").read_text())
+    n = con.execute("SELECT count(DISTINCT f.bid_key) FROM bid_outcome f "
+                    "JOIN bid_outcome a ON a.episode_id = f.episode_id AND a.bid_key = f.bid_key "
+                    "AND a.outcome = 'accepted' "
+                    "JOIN reservation_state r ON r.episode_id = f.episode_id AND r.bid_key = f.bid_key "
+                    "WHERE f.outcome = 'failed' AND f.reason = 'ttl'").fetchone()[0]
+    assert n > 0 and sum(r["bids"] for r in rows) == n
+    assert {r["class"] for r in rows} <= {"held", "inbound", "missing", "no_inputs"}
+    for r in rows:
+        assert 0 <= r["held_all"] <= r["bids"] and (r["held_all"] == 0 or r["class"] == "held")
+
+
+def test_label_levels_by_tier_aggregates_every_label(con: Any) -> None:
+    """`label_levels_by_tier.sql`: every (decision, input) label counted once, with its mean and positive share."""
+    rows = _rows(con, (AN / "label_levels_by_tier.sql").read_text())
+    vals = [v for x in LABELS for v in json.loads(x["label_action"])["level"].values()]
+    assert vals and sum(r["labels"] for r in rows) == len(vals)
+    assert sum(r["level_mean"] * r["labels"] for r in rows) == pytest.approx(sum(vals))
+    assert sum(r["positive_share"] * r["labels"] for r in rows) == pytest.approx(sum(v > 0 for v in vals))
+    assert {r["tier"] for r in rows} <= {"raw", "intermediate", "final"}
+    assert {r["family"] for r in rows} == {"ws_loaded"}

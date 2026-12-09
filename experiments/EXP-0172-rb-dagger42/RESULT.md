@@ -121,6 +121,30 @@ teach, so another round can move it), and the default accept rule that accepts o
 for (what labels do not teach; the accept head is stage 4's, ruling 46). Which of the two binds is not separated by
 these queries; a query of the `failed:ttl` bids against the supplier's input stock and inbound at acceptance would.
 
+**The discriminating check (rulings 74-75; `failed_ttl_inputs.sql`, same test file).** For every bid accepted and then
+failed at the order's lifetime, the supplier's position at its acceptance decision: `held` (stock covered that bid),
+`inbound` (only stock with inbound did), `missing` (nothing did); `held_all` = its stock at the end of the acceptance
+cycle still covered all its held reservations' inputs. On the nine V world-episodes at 42:
+
+| supplier tier | held | inbound | missing | held_all |
+|---|---|---|---|---|
+| intermediate (the final tier's input orders) | 22,555 bids | 151 | 871 | 3 |
+| final (consumer orders) | 19,947 | 7,586 | 1,796 | 6 |
+
+The labeller on the same world-episodes: 196 such failures at the intermediate tier and 16 at the final tier. **The
+default acceptance (`domain/producing_agent.py` step 3, both paths) checks capacity only, never input stock:** a
+composite bid accepted without its inputs takes its capacity and waits as a reservation; the held reservations' claims
+then consume stock in priority order, and the losers age to `failed:ttl`, keeping their capacity until they expire. The
+labeller buys to its plan and accepts to its plan; the student took the labeller's lean buying and kept the default
+rule's blind acceptance (ruling 75). A declined bid's quantity is routed again the next cycle while its order lives
+(`order.py` `sub_rejected` / `unresolved_quantity`), an accepted-then-failed quantity never is.
+
+**Where the low level came from (ruling 74's label question; `label_levels_by_tier.sql`, same test file).** Round A's
+level labels by driver, mean of the positive labels: on `ws_wide` the `s2`-driven labels are 4.29 (intermediate) and
+2.74 (final) against the reactive-driven 9.49 and 5.32 (the labeller's own level in its V-42 plays, the same family:
+10.5 / 10.4); on `ws_loaded` the drivers agree (9.52 / 8.42 against 10.55 / 8.60). Half of round A's `ws_wide` labels
+came from `s2`'s collapsed states, where the plan has the intermediate tier make little: they taught the low level.
+
 ## Run
 
 - **v1** (`rb_prereg_dagger_42_v1` ea7763ed, run commit 4489c59f; ccx23 179632810): timing (one solve per family ×
