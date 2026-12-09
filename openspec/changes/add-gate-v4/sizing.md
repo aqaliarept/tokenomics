@@ -8,6 +8,7 @@ measured estimate; every booking is a worker's billed life.
 | date | step | what | billed vCPU-h | step total | G2 total | reserve used |
 |---|---|---|---:|---:|---:|---:|
 | 2026-12-09 | 0 | pin check (`notes/pin-check.md`), on the research VM | 0 | 0 | 0 | 0 |
+| 2026-12-09 | reserve | suite ledger of 1.1 / 1.4 + recording at 18d3657c (small worker 179746072, ccx23) | 1.298 | — | 1.298 | 1.298 |
 
 ## Planned (from `rebuild-learned-stack/notes/gate-screen-size-82.md`, sections 10 and 10.4)
 
