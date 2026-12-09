@@ -2101,3 +2101,9 @@ after the pilot).
   world-episode short of the line (6 of 9 at 0.95, `not_yet_at_42`); the `ws_wide` calm worlds stay behind (0.84,
   0.91). At 12 no regression in units, lower working capacity at the end on calm worlds. The labels did not rise
   (5.43, the prediction > 5.50 not met).
+- **The record read and the orderer swap (ruling 78; EXP-0176's section, EXP-0177).** The record shows `s5` losing its
+  consumer units at the final tier by declining orders it holds no inputs for (final-tier level 7.05 against the
+  labeller's 21.76), while a like producer could have made them; but a like producer could have made nearly every lost
+  order of every stack, so the measure alone does not discriminate. The swap does: neither the base stack's orderer nor
+  `makeable_split` lifts `s5` (both `not_routing`, both below `s5` pooled). Routing is not the cause; the final tier's
+  lean level is the open reading.

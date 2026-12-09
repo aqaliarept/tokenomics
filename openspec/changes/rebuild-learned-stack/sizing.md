@@ -203,7 +203,9 @@
     DIAGNOSTICS 69's second case): **0.940** → the reserve.
   - Ruling 78's record read ran (ccx13 179696305 at 11c4bcd1, 29 s, rc 0, recompute MATCH): **0.158** → the step.
     EXP-0177's freeze ledger ran on the VM (one file, no worker).
-  - **RB-2 billed: 6.826** (step 5.296 of 10.0, left 4.704; reserve 1.530 of 6.0, left 4.470; unallocated 24.0).
+  - **EXP-0177** (the orderer swap, ruling 78; `rb_prereg_orderer_swap42_v1` f86ee58f; allowance 1.5, estimate 0.961,
+    guard 1.441): ccx13 179697894 at 9feb7759, run 994 s, rc 0, recompute MATCH; worker life **0.713** → the step.
+  - **RB-2 billed: 7.539** (step 6.009 of 10.0, left 3.991; reserve 1.530 of 6.0, left 4.470; unallocated 24.0).
 - **Standing rule (the director, 2026-12-09): the ledger worker a pre-registration's freeze triggers is booked to the
   reserve as infrastructure, by default, not to the stage of the run that follows it.** The superviser is told when the
   reserve falls under 1.5.
