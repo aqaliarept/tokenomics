@@ -174,6 +174,10 @@
   booked to **stage 5** (6.0 of its 15 moved to stage 3: 9 left), allowance 1.4; size estimate 0.665, guard 0.998.
   **EXP-0174 ran** (ccx23 179668151 at 9808bad6): 356 s, rc 0, recompute MATCH; worker life **0.640** → stage 5
   (billed **0.640** of 9).
+- **Check (a) of round B's fit** (ruling 76; `train/rb_fit_check42.py`, no pre-registration: its ledger belongs to the
+  run's own stage, the superviser): its ledger worker (ccx23 179670755 at 0e2a65e3, 94 files re-run on the selector's
+  ownership shift, DIAGNOSTICS 69; rc 0): **1.064** → stage 3 (billed **64.975**, room **3.495**); the check on a ccx13,
+  cap 0.45 (estimate 0.286, guard 0.429).
 - **Standing rule (the director, 2026-12-09): the ledger worker a pre-registration's freeze triggers is booked to the
   reserve as infrastructure, by default, not to the stage of the run that follows it.** The superviser is told when the
   reserve falls under 1.5.

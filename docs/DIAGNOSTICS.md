@@ -3264,3 +3264,21 @@ module not yet frozen is listed apart); it runs whenever a pinned file changes, 
 - **A pin fails on a fix the frozen driver needs:** a new version of the pre-registration names its predecessor (as
   `rb_prereg_dagger_42_v2`), or the pin is retired by the record (`train/registry/retired.json`, the director's).
 - **A module drops out of the test's list:** look before relaxing its count: a removed pin check is a removed guard.
+
+## 69. Naming an unowned package data file in one module re-runs every test that held it
+
+**Problem (plain English).** The test selector (`scripts/suite/suite.py`, `data_inputs`) gives a package data file that
+no module names to every module under its package directory. When one module starts naming it (a literal file name),
+the file moves into that module's inputs only and leaves every other module's: those tests' input sets shrink, their
+digests change with no input changed, and the ledger asks for a full re-run. (Seen 2026-12-09: commit 869a5e14 made
+`train/rb_fit_check42.py` name `label_levels_by_tier.sql`; 94 test files, 2,697 recorded CPU-s, flagged "the input set
+itself changed"; `test_accept_slots` had zero inputs differing from its ledger commit; `suite.py affected --since
+32791788` listed one file; the re-run on a small worker cost 1.064 vCPU-h, all green.)
+
+**Check.** `suite.py affected --since <the previous commit>` against `suite.py affected`: many more files in the second,
+and `suite.py affected --why <file>` reading "the input set itself changed" with no input listed = this.
+
+**Outcome branches.**
+- **This shape:** the re-run is the rule today (a changed digest is re-run; the ledger is never edited by hand).
+- **Possible remedy (not built; the director's list):** a digest-only-shrink rule in the selector: a test whose input
+  set only lost files, every remaining input unchanged, stays green.
