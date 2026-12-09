@@ -2463,3 +2463,17 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         against the labeller's, the share of producer-cycles with asks cut, and where the unfilled part of
         orders is lost on calm-004 and `ws_wide` calm-005; it tells whether another round is the whole remedy
         or a part of the stack needs more than labels.
+    - **Settled before round B's launch (2026-12-09):** the superviser priced round B at the reactive driver's
+      measured class (`s3` expands as that driver did) and raised its allowance to 7.7 under ruling 36
+      (estimate 5.086, guard 7.629, all 16 world-episodes); accepted. **The ledger worker of a
+      pre-registration freeze is booked to the reserve as infrastructure** (a freeze touches about 146 test
+      files through the packaged registry, about 1.1 vCPU-h, a cost of the packaging and not of the
+      experiment); the reserve goes from 3.61 to about 2.5, and the superviser reports when it falls under
+      1.5. **From the events of `s3` on V at 42** (`level_cut_by_tier.sql`, `lost_by_reason.sql`): asks are no
+      longer cut (0.00 to 0.10 against the labeller's 0.08 to 0.24); the units are lost as bids accepted and
+      not made before the order's lifetime ended, at the intermediate suppliers (final-tier consumer orders
+      0.49 unfilled, 96% of it that reason; the labeller 0.004); the intermediate tier asks 0.56 of the
+      labeller's raw inputs and its level is about 0.6 of the labeller's. Two causes are open, a level taught
+      too low and the default accept rule taking orders the supplier holds no inputs for; two queries on the
+      record separate them (input stock and inbound at acceptance for each such bid; round A's level labels
+      by driver against the labeller's own level), beside round B.
