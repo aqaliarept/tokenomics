@@ -15,8 +15,8 @@ policy (the path's decode policies wrapped for the job, restored after):
 by the 3 SE floor (paired per world, `rb_dagger.paired`) in either cell (V calm, the shocked panel) and no `stocknet` play
 dies; else **`accept_at_42_only`**: the accept head is taught at 42 only and the question goes back to the director.
 Validity (a miss = `invalid`, exit 2): one row per planned play; digests equal to `s2`'s recorded row; the `own` row
-equal to `s2`'s; every row's episode in the dataset; the dataset verifies; `accept_rule_by_tier.sql` equal to the rows'
-declines cell by cell; EXP-0169 amendment 2's dataset verifies against its committed manifest; the shortest play
+equal to `s2`'s; every row's episode in the dataset; the dataset verifies; `accept_rule_by_tier.sql` and
+`accept_parallel_by_tier.sql` equal to the rows cell by cell; EXP-0169 amendment 2's dataset verifies against its committed manifest; the shortest play
 replayed exact.
 
 **Reported, never deciding:** per cell the paired units and guards against `s2` (`rb_dagger.paired`); per world-episode
@@ -26,8 +26,8 @@ domain under either arm); the accepted-then-failed bids the rule leaves (`failed
 `s2`'s on EXP-0169 amendment 2's dataset; **the head's parallel stock input** (`eval/stock_net_parallel.py`, the
 superviser's settlement of ruling 77's composition question): per supplier tier the share of default-accepted composite
 bids on which the per-bid decision from the default-ordered net stock differs from the rule's (above 0.05 in any tier
-goes to the superviser before round C is frozen); counted in the rows only (round C's driver records it in its event
-table).
+goes to the superviser before round C is frozen); recorded per accept turn in the driver table `accept_parallel`
+(schema version 4) and checked: `accept_parallel_by_tier.sql` equal to the rows cell by cell, else `invalid`.
 
 **Size (DIAGNOSTICS 61):** each play at 1.5 x `s2`'s measured seconds on that world-episode (EXP-0169 amendment 2's
 rows) + the recording at 12, a `stocknet` play also x the rule's measured overhead at 42 (`RULE_OVERHEAD`; not measured
@@ -119,7 +119,7 @@ class MeasuredStockNet:
         pa = env.system.producing_agents[pid]
         _d, declined = stock_net_decision(pa)
         par = parallel_declines(pa)
-        self.parallel.append({"producer": pid, "composites": default_composites(pa), "rule": len(declined),
+        self.parallel.append({"cycle": int(env.system.cycle_counter), "producer": pid, "composites": default_composites(pa), "rule": len(declined),
                               "parallel": len(par), "differ": len(set(par) ^ set(declined))})
         return self.rule(env, agent)
 
@@ -189,8 +189,9 @@ def play_job(args: tuple[dict, str, str]) -> dict[str, Any]:
                 t[k] += int(x[k])
         if rule.rows:
             w = store.SegmentWriter(Path(row["es_work"]))
-            driver_tables.write(w, int(row["es_episode_id"]), {"accept_rule": [dict(x, seq=i)
-                                                                               for i, x in enumerate(rule.rows)]})
+            driver_tables.write(w, int(row["es_episode_id"]), {
+                "accept_rule": [dict(x, seq=i) for i, x in enumerate(rule.rows)],
+                "accept_parallel": [dict(x, seq=i) for i, x in enumerate(rule.parallel)]})
             w.close()
     return dict(row) | {"job_id": job["job_id"], "arm": arm, "declines_by_tier": by_tier,
                         "parallel_by_tier": parallel, "bids": bids}
@@ -279,6 +280,25 @@ def declines_check(con: Any, rows: Sequence[Mapping[str, Any]]) -> list[str]:
         for c in ("default_accepted", "declined", "declined_units"):
             if int(by_q[k][c]) != int(by_py[k][c]):
                 out.append(f"accept_rule {k} {c}: query {by_q[k][c]} != row {by_py[k][c]}")
+    return out
+
+
+def parallel_check(con: Any, rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """`accept_parallel_by_tier.sql` against each `stocknet` row's `parallel_by_tier`, cell by cell, keyed by episode
+    id (the reported shares are the rows'; this makes them the dataset's)."""
+    arm = _arm_of(rows)
+    q = E._query(con, "accept_parallel_by_tier.sql")
+    out = [f"accept_parallel on an {arm.get(int(r['episode_id']))} episode {r['episode_id']}" for r in q
+           if arm.get(int(r["episode_id"])) != "stocknet"]
+    by_q = {(int(r["episode_id"]), r["tier"]): r for r in q if arm.get(int(r["episode_id"])) == "stocknet"}
+    by_py = {(int(r["es_episode_id"]), t): v for r in rows if r["arm"] == "stocknet"
+             for t, v in (r["parallel_by_tier"] or {}).items()}
+    out += [f"accept_parallel {k}: in the rows only" for k in sorted(set(by_py) - set(by_q))] + \
+        [f"accept_parallel {k}: in the dataset only" for k in sorted(set(by_q) - set(by_py))]
+    for k in sorted(set(by_q) & set(by_py)):
+        for c in ("composites", "rule", "parallel", "differ"):
+            if int(by_q[k][c]) != int(by_py[k][c]):
+                out.append(f"accept_parallel {k} {c}: query {by_q[k][c]} != row {by_py[k][c]}")
     return out
 
 
@@ -388,7 +408,7 @@ def run(out: Path, js: Sequence[dict], workers: int, source_commit: str, dry: bo
     if bad or diff:
         problems.append(f"the replay of {short['job_id']} differs")
     driver_tables.attach_views(con, str(ev / "dataset"))
-    problems += declines_check(con, rows)
+    problems += declines_check(con, rows) + parallel_check(con, rows)
     keys = {_key(j) for j in js}
     ft_s2, p2 = amend2_failed_ttl(amend2_dataset, keys)
     problems += p2
@@ -396,6 +416,7 @@ def run(out: Path, js: Sequence[dict], workers: int, source_commit: str, dry: bo
     doc["failed_ttl"] = {"this_run": failed_ttl(con, rows), "s2_amend2": ft_s2,
                          "query": "eval/events/analyses/failed_ttl_inputs.sql"}
     doc["declines_query"] = "eval/events/analyses/accept_rule_by_tier.sql (checked equal to the rows)"
+    doc["parallel_query"] = "eval/events/analyses/accept_parallel_by_tier.sql (checked equal to the rows)"
     if problems:
         doc |= {"status": "invalid", "invalid": list(doc.get("invalid") or []) + problems}
     doc |= {"dry_run": dry, "source_commit": source_commit,
@@ -434,7 +455,11 @@ def document() -> dict[str, Any]:
         "pins": {"rb_dagger_level_amend2": A2.PREREG_SHA256, "rb_accept42_probe": E.PREREG_SHA256},
         "module_sha256": {"stock_net_accept": _sha(Path(stock_net_accept.__file__)),
                           "stock_net_parallel": _sha(Path(stock_net_parallel.__file__)),
-                          "rb_accept42_probe": _sha(Path(E.__file__))},
+                          "rb_accept42_probe": _sha(Path(E.__file__)),
+                          "driver_schema_v4": _sha(Path(stock_net_accept.__file__).parent / "events" /
+                                                   "driver_schema_v4.sql"),
+                          "accept_parallel_by_tier": _sha(Path(stock_net_accept.__file__).parent / "events" /
+                                                          "analyses" / "accept_parallel_by_tier.sql")},
         "x86": True, "source_sha256": hashlib.sha256(body.encode()).hexdigest()}))
 
 

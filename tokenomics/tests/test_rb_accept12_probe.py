@@ -104,6 +104,8 @@ def test_both_arms_play_one_world_episode(tmp_path: Path) -> None:
     work = Path(rows["stocknet"]["es_work"])
     with gzip.open(work / "accept_rule.jsonl.gz", "rt") as fh:
         assert sum(1 for _ in fh) == 4 * 12
+    with gzip.open(work / "accept_parallel.jsonl.gz", "rt") as fh:
+        assert sum(1 for _ in fh) == 4 * 12
     assert not (Path(rows["own"]["es_work"]) / "accept_rule.jsonl.gz").exists()
 
 
@@ -135,3 +137,45 @@ def test_the_size_prices_measured_plays() -> None:
     p = P.size_plan(P.jobs())
     assert p["plays"] == 29 and p["type"] == "ccx13" and p["run"]
     assert p["guard_vcpu_h"] == pytest.approx(1.5 * p["estimate_vcpu_h"], abs=2e-3)
+
+
+def test_the_parallel_input_is_read_by_a_query(tmp_path: Path) -> None:
+    """A recorded play with the measured rule (hand-written stack, no checkpoint): `accept_parallel_by_tier.sql` sums to
+    the policy's own rows, and the manifest names schema version 4."""
+    from dataclasses import replace
+
+    from tokenomics.env import TokenomicsAECEnv
+    from tokenomics.env.producer_turns import default_fund_policy
+    from tokenomics.eval import baselines as bl
+    from tokenomics.eval.events import driver_tables, record, store
+    from tokenomics.eval.events import rb_record as rr
+    from tokenomics.eval.rotation_routers import ordering_round_robin
+    from tokenomics.eval.runner import run_episode
+
+    cfg = replace(record.world_config(3, regime="calm"), fund_mechanism="spend_receipts")
+    env = TokenomicsAECEnv(config=cfg, horizon=20, producer_turns=True)
+    env.record_events = True
+    acc = P.MeasuredStockNet()
+    run_episode(env, bl.producing_policy("entity_planner_buyahead_k5_rf5"), ordering_round_robin, seed=1,
+                fund_policy=default_fund_policy, accept_policy=acc)
+    eid = record.episode_id("par-test", "stocknet")
+    rr.write_job(tmp_path / "work" / str(eid), eid,
+                 rr.job_tables(env, dataset="par-test", job_key="stocknet", arm="stocknet", world="w-a", world_seed=3,
+                               seed=1, horizon=20, seconds=0.0),
+                 {"accept_rule": [dict(x, seq=i) for i, x in enumerate(acc.rows)],
+                  "accept_parallel": [dict(x, seq=i) for i, x in enumerate(acc.parallel)]})
+    segs = rr.Segments(tmp_path, "par-test")
+    segs.close([(eid, tmp_path / "work" / str(eid))])
+    man = segs.finish("0" * 40)
+    assert man["driver_tables"]["schema_version"] == 4 and "schema_v4_sha256" in man["driver_tables"]
+    con = store.connect()
+    store.attach_views(con, str(tmp_path / "dataset"))
+    driver_tables.attach_views(con, str(tmp_path / "dataset"))
+    sql = (Path(store.__file__).parent / "analyses" / "accept_parallel_by_tier.sql").read_text()
+    cur = con.execute(sql)
+    cols = [d[0] for d in cur.description]
+    rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+    for k in ("composites", "rule", "parallel", "differ"):
+        assert sum(r[k] for r in rows) == sum(x[k] for x in acc.parallel)
+    assert sum(r["rule"] for r in rows) > 0 and {r["tier"] for r in rows} <= {"raw", "intermediate", "final"}
+    assert all(x["rule"] <= x["parallel"] and x["differ"] == x["parallel"] - x["rule"] for x in acc.parallel)
