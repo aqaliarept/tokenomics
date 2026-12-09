@@ -2426,3 +2426,40 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         tier's total agrees to 0.2%). Whether the labeller should break that tie evenly, so that a producer's
         label follows from its own state, is decided after `s3`'s read at 42; it would be a new labeller
         variant and would need its own read.
+
+74. **EXP-0172 read: one round at 42 takes the student from 0.46 to 0.85 of R there and costs nothing at 12; it
+    does not yet hold at 42; round B is ordered** (2026-12-09).
+    - **Read by the director from the rows** (`/srv/research/event-data/EXP-0172-rb-dagger42/resume/`: exit 0,
+      recompute MATCH, `valid`, no death; the resume 0.905 vCPU-h; stage 3 billed 60.478, room 1.992):
+      - **the gate (4 held-out 42-producer training world-episodes):** `s3` 48,734 units against `s2`'s 30,823
+        (+58%): the procedure converges at 42. By world-episode 21,460 / 18,309 / 7,402 / 1,563 against 6,917 /
+        18,360 / 2,960 / 2,586 (the shocked one is lower);
+      - **V at 42 (nine world-episodes): `not_yet_at_42`.** `s3` against R: 1.043 on `ws_loaded` calm-005,
+        0.551 on calm-004, 0.698 and 0.550 on `ws_wide` calm, 0.913 and 0.794 on `ws_wide` shocked, 0.849 to
+        0.880 on the panel's three; one of nine at 0.95 (the line is seven). **Pooled 0.853 of R (`s2` 0.461)
+        and 0.763 of the labeller.** Orders delivered in full 0.20 to 0.70 on the eight (0.98 on calm-005): the
+        units come back before the full orders do. The expansion head fires (232 to 1,066 expansions a play).
+        On calm-004 `s3` is under `s2` (0.80 of it);
+      - **V at 12 (28 world-episodes): `no_regression`** against `s2` (calm +7.1 ± 10.0, shocked −35.9 ± 38.6,
+        no guard worse).
+    - **What this says.** Labels on 42-producer states were what the students lacked there, as the labels on
+      their own states were at 12; one round closed most of the way to R and the 12-producer result is
+      untouched. At 12 the second round took the closure from 0.63 to 0.96. The student is still 24% under its
+      labeller at 42 and delivers too few orders whole.
+    - **Rulings:**
+      - **round B is ordered, as settled:** the 16 world-episodes of round A, driven by `s3`, β 0, labels on
+        every cycle up to cycle 16 and every eighth after; the next student fitted on rounds 0 to 2 at 12 and
+        rounds A and B at 42, warm from `s3`; **the gate** is its units over the 4 held-out world-episodes
+        above `s3`'s 48,734; **the reading** is V at 42 with the same line (0.95 of R on at least seven of
+        nine, no candidate death) and the guards, and V at 12 against `s2` for no regression;
+      - **the driver appends each rollout's row as its job ends and writes each solve's cycle and seconds**
+        (the implementer's amendment), so a stop inside the round loses one rollout and the next size rests on
+        prices by cycle;
+      - **budget:** stage 5 is the gate report's, which cannot be written for a stack that holds at one size
+        only; **6.0 of its 15 moves into stage 3** (room 7.99). Allowance for round B 7.5, sized from round
+        A's measured seconds; the reserve (3.61) stays untouched; the cut order is the world-episodes, 16 to
+        14 to 12, by the interleaved list;
+      - **with the size, from the recorded events and no new play:** for `s3` on V at 42, by tier, its level
+        against the labeller's, the share of producer-cycles with asks cut, and where the unfilled part of
+        orders is lost on calm-004 and `ws_wide` calm-005; it tells whether another round is the whole remedy
+        or a part of the stack needs more than labels.
