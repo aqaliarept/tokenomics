@@ -103,3 +103,39 @@ records why.
 
 Sealed worlds are not played in this change (sealed at 12: stop 13.2; at 42 about 83). They are sized again
 when a development report passes.
+
+## Rulings
+
+1. **2.1 read (EXP-0180): the selection stands, no widening now, the preview carries a headroom pre-check**
+   (2026-12-09).
+   - **Checked from the rows by the director**
+     (`/srv/research/event-data/EXP-0180-gate-v4-rejudge/resume/rejudge/`): 933 rows on 89 worlds,
+     `contract_failures.csv` header only, every row under the five v4 rule values of its size; the keep decision
+     re-derived per world from `episodes.csv` (fills, members played, rule `r10` with its staged reading) equals
+     `selection.json` on all 89 worlds; lock `c3f313c4…`.
+   - **64 of 89 worlds are kept. All 25 drops are `line`:** under the new rules the best of the three selection
+     members reaches the pre-screen line (0.93 calm, 0.88 shocked); none drops by death or by the fill floor, and
+     about three in five of the dropped sit within 0.01 of the line. Keep share per cell 0.38 to 1.00, lowest in
+     shocked `ws_wide` at 42 (0.40 development, 0.38 sealed).
+   - **Gates:** development 23 of 24 (short by one: `ws_wide` 42 shocked, 2 of 3, so the 42 shocked cell has 3
+     gate worlds where v3 had 4), reserves 4 of 12; sealed 37 of 44 (short: `ws_loaded` 12 shocked 1,
+     `ws_loaded` 42 calm 1, `ws_wide` 42 calm 2, `ws_wide` 42 shocked 3), reserves 0 of 12. Ten reserves were
+     promoted to gates.
+   - **Ruling.**
+     1. The selection stands as locked; the draft registry v4 is built from it.
+     2. **No widening now.** D2 draws no world. The sealed cells are not played in this change; their widening
+        is sized with them when a development report passes. The one short development cell is decided when
+        step 4 is ordered, before the screen (a world added after it would need the roster's rows on it). The
+        superviser prices that widening meanwhile, with no code: whether `--mode widen` reads a re-selection
+        lock, how many candidates the cell's stream is expected to take at its new keep share, and the vCPU-h
+        under the staged reading.
+     3. **The preview reads the headroom the screen will demand.** The selection's members are capped; the
+        roster's uncapped members are not; 9 of the 27 kept development worlds sit within 0.03 of the line. The
+        preview (3.1, 3.2) reports per family and size the median over the development gate worlds of the best
+        fill among its members, against the registry's saturation ceiling (0.95), and the worlds at or above
+        it. Pre-stated: a family and size whose median reaches 0.95 would stop the screen without frozen files
+        (exit 3); step 4 is then not ordered as designed and the question comes to the director first.
+   - **Cost:** step 2 billed 8.272 (6.584 + 1.688; 2.1's own stop was 7.79, the superviser's extension under
+     rebuild ruling 36 was 9.35); G2 9.570 of 110. The departure (the tail finished on the VM by
+     `prescreen --mode rejudge-finish`, 93ab7c46, after DuckDB's 400 MB cap failed the manifest on a 284 MB
+     file) goes into the RESULT with a DIAGNOSTICS entry.
