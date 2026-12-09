@@ -2782,3 +2782,43 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         of 3.9). Read as a pair: `follow:1` alone lifts → the level has to follow the orders received; both
         lift → more stock is enough; only `scale:1.5` lifts → the average is the wrong carrier; neither →
         back to the director with stock held and declines per tier.
+
+81. **EXP-0178 read: with the final tier's level following the orders a producer receives, the candidate is
+    ahead of R at 42 on every world-episode; the final tier's level is taught from that own-state rule, on the
+    records already held** (2026-12-09).
+    - **Read by the director from the rows** (`/srv/research/event-data/EXP-0178*/run/`: exit 0, `valid`, no
+      death, the unchanged arm equal to EXP-0176's row; 0.810 vCPU-h; RB-2 billed 8.349, this step 3.181 left):
+      - **`follow:1`** (the final tier's level = three cycles of the input need of the units routed to the
+        producer, by its own-view average): **nine of nine world-episodes at 0.95 of R (the least 0.969),
+        pooled 1.046 of R and 0.936 of the labeller; the mean full-order ratio to R 1.040 (the least 0.961);
+        held stock 0.27 of R's.** The two `ws_wide` calm world-episodes go from 0.843 and 0.911 to 0.969 and
+        1.013; the head's declines at the final tier fall from 34.3% to 21.3%;
+      - **`scale:1.5`:** eight of nine (calm-001 0.925), pooled 1.047, full-order ratio 1.031 (the least
+        0.883), final-tier stock 47.3 a producer against `follow:1`'s 34.3 and `s5`'s 23.7;
+      - both `lifts`; the pair reads `more_stock_enough`. `follow:1` is the better form: every world-episode,
+        with a quarter less final-tier stock.
+    - **What this says.** At 42 the one thing left between the candidate and R was the final tier's stock, and
+      the fault was where it sat (ruling 80: the total right, the split unrelated to the orders received). A
+      level that follows a producer's own orders repairs it with about a quarter of R's stock.
+    - **Rulings:**
+      - **the final tier's level is taught from the rule of `follow:1`, not from the plan's assignment.** The
+        plan's per-producer level at the final tier is an arbitrary choice between like producers (rulings 73,
+        80); the rule is a function of what the producer sees. The labeller keeps the intermediate tier's
+        level, the toggles and the routing; the accept turn keeps its rule. A rule as a teacher is the standing
+        arrangement, and no rule enters a student. The superviser's variant (the plan's total split by the
+        received-orders signal, with a buffer factor) is the fallback, and costs solves to read;
+      - **the level head gets one more own-state input on its input rows, at zero weight:** the routed need a
+        cycle (the producer's own-view average of routed units taken through its recipes), computed in the
+        forward pass from recorded columns, as the margin and the fill were for the toggles;
+      - **first, play only: the rule at 12.** `s5` with `follow:1` on V at 12 (28 world-episodes) against
+        `s5`'s recorded rows: `follow_at_12` when it is not behind by the 3 SE floor in either cell and no
+        play dies; else the fallback is sized and comes to the director;
+      - **then one fit, no rollout and no solve:** on the records of every round, the final tier's level
+        labels replaced by the rule's value on each record's own state, the rest unchanged; warm from `s5`;
+        the epoch chosen on held 42-producer records, every epoch saved;
+      - **gate and reading:** units over the four held-out 42-producer world-episodes above `s5`'s 50,008;
+        **V at 42: `holds_at_42`** when no candidate play dies, the student is at 0.95 of R or more on at
+        least seven of the nine **and** its mean full-order ratio to R is 0.95 or more; V at 12 against `s5`
+        for no regression, with its lead over R reported;
+      - **budget:** inside this step's 3.181 (the arm at 12 about 0.3; the fit, the gate and the reads sized
+        from EXP-0176's measured seconds).
