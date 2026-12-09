@@ -94,7 +94,7 @@ never declines). What differs is how much is lost and where:
 | stack | unfilled order units (consumer / input) | declined with a like supplier able | consumer units unfilled | level at the final tier (labeller 21.8) |
 |---|---|---|---|---|
 | `s5` | 26,220 | 23,821 (0.909) | 15,099 (all `rejected:declined` at the final tier) | 7.05 |
-| labeller | 5,302 | 2,078 (0.392) | 1,087 | 21.76 |
+| labeller | 5,302 | 2,081 (0.392) | 1,087 | 21.76 |
 | base stack | 109,647 | 0 (no declines: `failed:ttl` 40,060, `displaced` 66,437) | 11,636 | 45.94 |
 | `s2` | 110,249 | 0 (`failed:ttl` 91,225) | 73,741 | 5.18 |
 
