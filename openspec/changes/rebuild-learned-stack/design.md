@@ -2566,3 +2566,15 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         stage 5;
       - a further round adds records to a fit that peaked at 11.7 GB on a 16 GB machine: the next fit is
         sized for memory first.
+    - **The offline check as it can be run (settled 2026-12-09, on the superviser's facts from the code).**
+      Corrected: the held-out score is not blind to 42; two of the sixteen round world-episodes are held and
+      their records join the 12-producer held set, at 9.1% of its producer part and 22.9% of its orderer part,
+      and the epoch is picked on the pooled mean. No per-epoch checkpoint was saved, so a per-epoch curve needs
+      an exact re-fit (about 1.9, guard 2.9). **Taken: the check without a re-fit** (about 0.3, cap 0.45,
+      stage 3): `s4` at its played epoch against the labels, by family and tier, on round B's 42-producer
+      records, round A's by driver and the held 42-producer records, with the loss share by source and the
+      sources that pull the level in opposite directions named. **Pre-stated:** **`fit_at_42`** when on round
+      B's 42-producer records `s4`'s mean predicted level is under 0.8 of the mean label in the `ws_wide`
+      intermediate cell or overall; else **`elsewhere`** (the states `s4` visits, or the decode), back to the
+      director. `selection` against `dilution` is read from the next fit, which selects on held 42-producer
+      records and so shows the 42-only curve by epoch at no further cost; that fit saves every epoch.
