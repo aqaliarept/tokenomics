@@ -1,5 +1,5 @@
 {
-  "content_hash": "28bdc321ef844035264e9637a6abf011a738d853ea04c7055f2fc9bb54869581",
+  "content_hash": "72a2084cb084b302a01404eee87d0d2fde2e12b2a4c6373354831979d4dbd150",
   "evidence": {
     "excluded": [],
     "registry_version": "9ffec6053fb29422e39be027bec217058fd24751f33f3bdb236d1782720f3d38",
@@ -57,7 +57,7 @@
   },
   "full_orders_margin": 0.95,
   "method": "nearest-rank",
-  "name": "side-effect-params-v3-preview-v4-measure",
+  "name": "side-effect-params-v3-working-capacity-preview-only",
   "no_regression_margin": 0.98,
   "q": 0.05,
   "rule": "add-gate-v3 D4: X and Y per gate family (sparse_wide pooled over its admitted sizes), each by the D4 rule (`gate.CALIBRATION_RULE`) over that family's admitted final development episodes, with the pruned two-wave roster; excluded family x size episodes enter no family.",

@@ -34,7 +34,7 @@ M12="$U4,$P/makeable_split,$P/blend_0.5,$P/even_split,$P/random,$K5/even_split,$
 M42="$U4,$P/random,$P/even_split,$P/makeable_split,$K4/makeable_split,random/makeable_weighted_whole"
 COMMON="--mode report --dry-run --subject rebuilt --rebuilt-models $MODELS --rebuilt-head $HEAD \
   --registry $E/EXP-0180-gate-v4-rejudge/artifacts/worlds_v4_draft.json --roster $X/roster_v4_draft.json \
-  --params $X/preview_params.json --split development --replicates 1 --record-events --workers $N --source-commit $C"
+  --params $X/params_v3_working_capacity_preview_only.json --split development --replicates 1 --record-events --workers $N --source-commit $C"
 END=$(( $(date +%s) + PLAY_S ))
 stamp "PLAY42_START deadline=$END"
 timeout --kill-after=60 $(( END - $(date +%s) )) ../.venv/bin/python -u -m tokenomics.eval.gate $COMMON --sizes 42 \
