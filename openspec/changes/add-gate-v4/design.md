@@ -250,3 +250,57 @@ when a development report passes.
           from outcomes), a stronger planner, or what the margins should ask under the new rules.
         The 42 calm losing worlds are read apart: labeller against the member that set the baseline.
      5. **The widening** of `ws_wide` 42 shocked stays undecided with step 4.
+
+5. **3.5: the labeller clears (EXP-0182); at 42 the events name the orderer's spread over like suppliers; a
+   play-only routing check comes before any round D** (2026-12-14).
+   - **Checked by the director from the rows** (`experiments/EXP-0182-gate-v4-labeller/artifacts/rows.jsonl`
+     against EXP-0181's baseline A per world-episode): the labeller reads 1.130 at 12 shocked, 1.093 at 42 calm,
+     1.135 at 42 shocked (lowest world 1.071 / 1.069 / 1.113), `s6` 1.094 / 1.021 / 1.048 on the same episodes.
+     `teacher_clears` in all three cells: the gap is imitation, as ruling 4 pre-stated. The labeller delivers
+     96 to 99% of consumer demand at 42. At 42 each cell rests on one episode a world.
+   - **What differs at 42, from the recorded events** (the student's plays of EXP-0181 against the labeller's
+     and the members' of EXP-0182 on the same 11 episodes; scratch `/srv/research/scratch/pv182/`:
+     `tier_compare.py`, `util.py`, `overload.py`):
+     - **not capacity:** working capacity is 0.88 to 1.02 of the labeller's per tier, and both stacks use 16 to
+       20% of it (the members 48 to 68% at the raw and intermediate tiers);
+     - **not investments:** applied restorations, upgrades and inventory expansions are within 5% of the
+       labeller's per tier, but restorations at the raw tier of `ws_wide` (−12%);
+     - **not blind acceptance** (ruling 4), **not the inventory limit** (stock is 0.20 to 0.58 of it);
+     - **the spread of orders over like suppliers.** `ws_wide`, raw tier: 48% of supplier-cycles receive no
+       bid (labeller 14%), 52% of the asked capacity units land on overloaded supplier-cycles (labeller 2%),
+       31.5% of asked units are outbid (labeller 0.1%), with asked over capacity at 0.23 in total.
+       `ws_loaded-42-calm-03`, final tier: 33% of supplier-cycles idle (labeller 16%), 9.8% overloaded (4.7%),
+       and the tier asks 0.91 of consumer demand where the labeller asks 1.00. In the other `ws_loaded` worlds
+       the spread equals the labeller's.
+     - **12 shocked shows no concentration** (idle 0 to 2% at every tier): its gap (1.094 against 1.130) has
+       another cause, not named by these queries.
+   - **Why no DAgger round is ordered yet.** The head the events name is the orderer. Its labels among like
+     producers are the planner's arbitrary choice (rebuild ruling 73, DIAGNOSTICS 67): a centrally planned
+     assignment spreads by construction, and an orderer that sees one buyer learns a mean score, which an
+     argmax decode turns into the same supplier for every buyer. More imitation of those labels need not teach
+     the spread. EXP-0177 read `not_routing` on `s5`; the final tier's level, its limit then, is fixed in `s6`,
+     so the swap is read again.
+   - **Ruling: one play-only check (task 3.6), no fit**, on EXP-0182's 11 episodes at 42 and its 12
+     world-episodes at 12 shocked, `s6`'s producer net unchanged, events recorded on every play:
+     - `o:sampled`: `s6`'s orderer scores with a keyed sampled-whole decode in place of its present decode;
+     - `o:mwwk:inputs`: `mww_keyed` for the producers' ordering agents, `s6`'s orderer for the consumers';
+     - `o:mwwk`: `mww_keyed` for every ordering agent.
+     The implementer states `s6`'s present decode before the freeze; if it already samples, `o:sampled` is
+     replaced by the argmax decode and the question comes back. Allowance from G2: estimate at most 3.0, stop
+     1.5 times it.
+   - **Pre-stated reading**, per 42 cell against baseline A, beside the labeller on the same episodes:
+     - `decode`: `o:sampled` reaches the gate's margin with no losing world. The stack with that decode is the
+       candidate `s7`, no fit; the preview's 42 cells and 12 shocked cell are read again on it before anything
+       else.
+     - `orderer`: `o:sampled` does not, and an `mww_keyed` arm closes at least half of `s6`'s gap to the
+       labeller in both 42 cells. The learned orderer is the head: round D relabels routing with a keyed spread
+       and is ordered by the director on that. A hand-written orderer is never the candidate's (the user:
+       hand-written stacks are baselines and teachers only).
+     - `not_routing`: no arm closes half. The concentration is a symptom; round D at 42 is driven by `s6` on
+       the producer's heads, as ruling 4 pre-stated.
+     - 12 shocked is reported for every arm (no regression; whether a routing arm moves it). Its own cause is
+       read from the events after, if the cell is still short.
+     The spread measures (idle and overloaded supplier-cycles, asked units on overloaded ones, units outbid,
+     per tier and family) are reported for every arm from a query committed under `eval/events/analyses/`.
+   - **Cost so far:** EXP-0182 4.343 (estimate 3.97); G2 20.219 of 110. One fault after play (the real-run guard
+     applied to `--mode recompute` on the worker), fixed in 8401c16a, recompute MATCH on the VM.

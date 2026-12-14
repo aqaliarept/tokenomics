@@ -57,7 +57,7 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
 
 ## 3b. The labeller's level on the gate worlds (ruling 4)
 
-- [ ] 3.4 **experiment, remote:ccx23 or ccx33.** Pre-register and run ruling 4's discriminating run on the
+- [x] 3.4 **experiment, remote:ccx23 or ccx33.** Pre-register and run ruling 4's discriminating run on the
       preview's own world-episodes: the labeller (the stage-B planner with level buying, as EXP-0179 played it)
       recorded on the 12 shocked cell's 12 world-episodes and on the first played episode of each 42-producer
       world; recorded replays at 42 of `k5_rf5x` × `random` replicate 0 and `k5_rf5x_nocap` × `mww_keyed` on
@@ -65,8 +65,16 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
       cell: the labeller's ratio to EXP-0181's baseline A, the label `teacher_clears` / `teacher_short`, the
       losing 42 calm worlds apart; per tier the student against the labeller and the member from the events
       (the director's raw-tier query committed under `eval/events/analyses/`).
-- [ ] 3.5 **experiment, local.** The director reads 3.4 by ruling 4's pre-stated reading: a round D at 42, or
+- [x] 3.5 **experiment, local.** The director reads 3.4 by ruling 4's pre-stated reading: a round D at 42, or
       the question to the user. No run.
+
+- [ ] 3.6 **experiment, remote:ccx23 or ccx33.** Pre-register and run ruling 5's play-only routing check on
+      EXP-0182's world-episodes (11 at 42, 12 at 12 shocked): `s6`'s producer net with the arms `o:sampled`,
+      `o:mwwk:inputs`, `o:mwwk`, recorded. Estimate at most 3.0, stop 1.5 times it. Output per cell: each arm's
+      ratio to EXP-0181's baseline A beside `s6`'s and the labeller's, losing worlds, the label `decode` /
+      `orderer` / `not_routing`; the spread measures per tier and family from a committed query (the
+      director's `/srv/research/scratch/pv182/overload.py`).
+- [ ] 3.7 **experiment, local.** The director reads 3.6 by ruling 5's pre-stated reading. No run.
 
 ## 4. The development screen (ordered by the director only; not ordered by ruling 4)
 
