@@ -27,6 +27,7 @@ REPO = Path(__file__).resolve().parents[2]
 S6_MODELS = REPO / "experiments/EXP-0179-rb-dagger42d/artifacts/run/read/models/s6.pt"
 S6_HEAD = REPO / "experiments/EXP-0176-rb-dagger42c/artifacts/run/read/models/s5_accept.pt"
 V4_DRAFT = REPO / "experiments/EXP-0180-gate-v4-rejudge/artifacts/worlds_v4_draft.json"
+RESILIENCE_ONLY = ("fulfilled_trace", "shock_schedule")
 ONE = Roster(name="t-roster", replicates=1, members=(
     RosterMember("entity_planner_buyahead_k5_rf5_ex", "makeable_split", "joint_stack", False),))
 
@@ -61,9 +62,28 @@ def test_the_subject_plays_as_the_rebuild_played(tmp_path: Path) -> None:
     assert "check" not in row, row
     ref = R42.play6((job, str(S6_MODELS), str(S6_HEAD), str(tmp_path), "t"))
     gr_ = ref["gate_row"]
-    for k in ("units", "r_end", "orders_full", "orders_placed", "demand_digest"):
-        assert str(row[k]) == str(gr_[k]) or float(row[k]) == float(gr_[k]), k
-    assert str(row["dead"]).lower() == str(gr_["dead"]).lower()
+    # every column both rows hold but `subject` (the arm's name there) and the candidate-only resilience inputs, which
+    # an arm's row leaves empty
+    shared = [k for k in gr_ if k in row and k != "subject" and not (k in RESILIENCE_ONLY and gr_[k] == "")]
+    assert len(shared) >= 25
+    assert {k: str(row[k]) for k in shared} == {k: str(gr_[k]) for k in shared}
+    # the gate job's configuration is the rebuild's (the v4 rule values applied the same way)
+    from tokenomics.eval.routing_audit import config_digest
+
+    assert config_digest(g._W["configs"][(cand["world"], False)]) == config_digest(L.env_for(job).config)
+
+
+def test_the_subject_reads_the_v4_values_back_at_42() -> None:
+    reg = R.load_registry(V4_DRAFT)
+    e = next(x for x in reg.entries if x.size == 42 and x.family == "ws_loaded" and x.status == "gate")
+    (cand,) = [j for j in g.build_jobs([replace(e, episode_seeds=e.episode_seeds[:1])], ONE, grb.SUBJECT)
+               if j["subject"] == g.CANDIDATE]
+    g._init_worker(2, None, None, (str(S6_MODELS), str(S6_HEAD)))
+    row = g.run_job(cand)
+    assert "check" not in row, row
+    assert {c: row[c] for c in ("accept_slots", "fund_use", "replenish_bound", "fund_mechanism", "partial_delivery")} == {
+        "accept_slots": "1024/128/96", "fund_use": "asked", "replenish_bound": "headroom",
+        "fund_mechanism": "spend_receipts", "partial_delivery": "by_part"}
 
 
 def test_a_dry_report_records_every_12_producer_play(tmp_path: Path) -> None:
