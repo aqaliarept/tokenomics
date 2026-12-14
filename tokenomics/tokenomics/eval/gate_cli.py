@@ -81,6 +81,7 @@ from .gate import (
     DigestMismatch,
     EpisodeBest,
     is_reference,
+    rows_from_csv,
     EpisodeRow,
     FamilyCalibration,
     GateReport,
@@ -651,43 +652,59 @@ def reference_problem(out: Path, spec: Mapping[str, object]) -> str | None:
 
 def merge_reference(out_dir: str | Path, reference_rows: str | Path, log: Callable[[str], None] = print) -> int:
     """`--mode reference` (add-gate-v4 D4): merge a reference subject's rows (gate row format, every subject
-    `reference:<name>`, played after the report on its own worker) into a finished, valid report. The report is
-    recomputed with them; its decision (worlds, cells, clauses, verdict) must equal the recorded one, else nothing
-    is written (exit 2). Writes `reference.csv`, `verdict.json` with the `reference` section, and the spec's
-    `reference` record (file hash, rows, subjects). Returns the exit status."""
+    `reference:<name>`, played after the report on its own worker) into a finished report without contract failures
+    whose verdict recomputes from its rows. The report is recomputed with them; its decision (worlds, cells, clauses,
+    verdict) must equal the recorded one, else nothing is written. Writes `reference.csv`, `verdict.json` with the
+    `reference` section and the spec's `reference` record (file hash, rows, subjects), each staged and renamed in that
+    order. A merge of the same file again (an interrupted one included) completes; another file is refused. The input
+    is read as given (never trimmed). Returns the exit status: 0 merged, 2 refused (logged)."""
     out = Path(out_dir)
+
+    def refuse(why: str) -> int:
+        log(f"[gate] reference refused: {why}")
+        return CONTRACT_INVALID
+
     spec = json.loads((out / "spec.json").read_text())
     if spec.get("status") != "complete":
-        log(f"[gate] reference refused: {out} is not a complete report")
-        return CONTRACT_INVALID
-    if (out / REFERENCE_FILE).exists():
-        log(f"[gate] reference refused: {out / REFERENCE_FILE} exists (one merge per report)")
-        return CONTRACT_INVALID
-    refs = read_rows(Path(reference_rows))
+        return refuse(f"{out} is not a complete report")
+    src = Path(reference_rows)
+    digest = sha256_file(str(src))
+    if (out / REFERENCE_FILE).exists() and sha256_file(str(out / REFERENCE_FILE)) != digest:
+        return refuse(f"{out / REFERENCE_FILE} holds other rows (one merge per report)")
+    try:
+        refs = rows_from_csv(src.read_text())
+    except (ValueError, KeyError) as exc:
+        return refuse(f"{src}: {exc}")
     bad = sorted({r.subject for r in refs if not is_reference(r.subject)})
     if not refs or bad:
-        log(f"[gate] reference refused: {'no rows' if not refs else f'subjects {bad[:3]} are not reference:<name>'}")
-        return CONTRACT_INVALID
-    before = recompute_details(out)
-    if before.report is None or not before.ok:
-        log(f"[gate] reference refused: the report does not recompute MATCH ({before.status})")
-        return CONTRACT_INVALID
+        return refuse("no rows" if not refs else f"subjects {bad[:3]} are not reference:<name>")
+    if read_failures(out):
+        return refuse(f"{out} has contract failures")
     pins = spec["pins"]
     roster = roster_from_dict(spec["roster"])
     params = params_from_dict(spec["side_effect_params"])
     grid = pins["grid"]
     rows = read_rows(out / "episodes.csv")
-    after = compute_report(rows + refs, roster, params, pins["registry_version"], guard_worlds=grid_guards(grid),
-                           world_family=grid_families(grid) if params.per_family else None,
-                           overlap_worlds=pins.get("overlap_worlds", ()))
-    if replace(after, reference=None).to_json() != before.report.to_json():
-        log("[gate] reference refused: the report's decision changed with the reference rows")
-        return CONTRACT_INVALID
-    shutil.copyfile(reference_rows, out / REFERENCE_FILE)
-    (out / "verdict.json").write_text(after.to_json())
-    spec["reference"] = {"sha256": sha256_file(str(out / REFERENCE_FILE)), "rows": len(refs),
-                         "subjects": sorted({r.subject for r in refs})}
-    _write_spec(out, spec)
+    kw = dict(guard_worlds=grid_guards(grid), world_family=grid_families(grid) if params.per_family else None,
+              overlap_worlds=pins.get("overlap_worlds", ()))
+    before = compute_report(rows, roster, params, pins["registry_version"], **kw)
+    recorded = json.loads((out / "verdict.json").read_text())
+    recorded.pop("reference", None)
+    if json.dumps(recorded, indent=2, sort_keys=True) + "\n" != before.to_json():
+        return refuse("the report's verdict does not recompute from its rows")
+    try:
+        after = compute_report(rows + refs, roster, params, pins["registry_version"], **kw)
+    except (ValueError, DigestMismatch) as exc:  # a row off the report, a demand digest that differs
+        return refuse(str(exc))
+    if replace(after, reference=None).to_json() != before.to_json():
+        return refuse("the report's decision changed with the reference rows")
+    spec["reference"] = {"sha256": digest, "rows": len(refs), "subjects": sorted({r.subject for r in refs})}
+    staged = [(out / REFERENCE_FILE, src.read_bytes()), (out / "verdict.json", after.to_json().encode()),
+              (out / "spec.json", (json.dumps(spec, indent=2, sort_keys=True) + "\n").encode())]
+    for path, data in staged:
+        path.with_name(path.name + ".tmp").write_bytes(data)
+    for path, _ in staged:
+        os.replace(path.with_name(path.name + ".tmp"), path)
     log(f"[gate] reference merged: {len(refs)} rows of {', '.join(spec['reference']['subjects'])}")
     return 0
 
@@ -1689,6 +1706,9 @@ def run_screen(
 # --- the two-wave v3 screen (add-gate-v3 task 3.1, design D3 / D4) ---
 
 MEMBER_WAVES_V3 = "v3"
+# the name suffixes the CLI gives a roster it cuts for a dry run or a probe (`--max-members`, `--members`,
+# `--replicates`); a v4 W2 then takes the always-members the cut kept (add-gate-v4 review of 1.3)
+DERIVED_ROSTER_SUFFIXES = ("-dry-run", "-probe")
 # add-gate-v4 D3 (task 1.3): a v4 roster's screen names its wave-2 rule and the keyed routers' draw key in its pins
 V4_ROSTER_PINS = {
     "wave2_rule": NEVER_ARGMAX_TWO_WAVE_V4_RULE,
@@ -1910,7 +1930,7 @@ def plan_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow], *,
     planner_always = not (scope.guard_worlds() and k5x)  # R10 ruling 9 on a roster holding k5_rf5x
     if roster.version_tag >= 4:  # add-gate-v4 D3: W2 = wave-1 winners + H36 + U4 (`never-argmax-two-wave-v4`)
         planner_always = False
-        base = wave2_always_v4(roster)
+        base = wave2_always_v4(roster, present_only=roster.name.endswith(DERIVED_ROSTER_SUFFIXES))
     elif planner_always:  # ruling 17 (+ ruling 4's k5_rf5x pair when present); an R9 member is never skipped
         r10_only = tuple(m for m in WAVE2_ALWAYS_R10 if m not in WAVE2_ALWAYS_R9)
         base = WAVE2_ALWAYS_R9 + tuple(m for m in r10_only if m in set(roster.member_ids))

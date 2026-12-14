@@ -109,7 +109,32 @@ def test_a_merged_reference_recomputes_match(tmp_path: Path) -> None:
     after = json.loads((out / "verdict.json").read_text())
     assert after.pop("reference") and json.dumps(after, indent=2, sort_keys=True) + "\n" == before
     assert g.recompute(out)[1] is True
-    assert g.merge_reference(out, ref, log=lambda s: None) == g.CONTRACT_INVALID  # one merge per report
+    assert g.merge_reference(out, ref, log=lambda s: None) == 0  # the same file again completes, idempotent
+    assert g.recompute(out)[1] is True
+    other = tmp_path / "other.csv"
+    other.write_text(ref.read_text().replace(",1.0,", ",3.0,"))
+    assert g.merge_reference(out, other, log=lambda s: None) == g.CONTRACT_INVALID  # one merge per report
     (out / g.REFERENCE_FILE).write_text((out / g.REFERENCE_FILE).read_text().replace(",1.0,", ",2.0,"))
     with pytest.raises(ValueError, match="not the reference file"):
         g.recompute(out)
+
+
+def test_a_bad_reference_is_a_logged_refusal_and_its_input_untouched(tmp_path: Path) -> None:
+    out = tmp_path / "rep"
+    _dry_report(out)
+    with (out / "episodes.csv").open() as fh:
+        member = next(d for d in csv.DictReader(fh) if d["subject"] not in (G.CANDIDATE, G.TWIN))
+    logged: list[str] = []
+    for name, cells, tail, word in (("off", {"episode": "7"}, "", "not a reported world-episode"),
+                                    ("digest", {"demand_digest": "other"}, "", "demand digest"),
+                                    ("torn", {}, "torn,line", "")):
+        ref = tmp_path / f"{name}.csv"
+        with ref.open("w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(member), lineterminator="\n")
+            w.writeheader()
+            w.writerow(member | {"subject": PLANNER} | cells)
+        ref.write_text(ref.read_text() + tail)  # a torn last line is refused, never trimmed from the caller's file
+        before = ref.read_bytes()
+        assert g.merge_reference(out, ref, log=logged.append) == g.CONTRACT_INVALID, name
+        assert ref.read_bytes() == before and not (out / g.REFERENCE_FILE).exists()
+        assert logged[-1].startswith("[gate] reference refused") and word in logged[-1], logged[-1]

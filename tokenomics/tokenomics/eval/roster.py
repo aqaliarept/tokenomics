@@ -496,12 +496,13 @@ def build_roster_v4(replicates: int = DEFAULT_REPLICATES, v3: str | Path = ROSTE
     return Roster(name="roster-v4", replicates=replicates, members=h36.members + u11)
 
 
-def wave2_always_v4(roster: Roster, v3: str | Path = ROSTER_V3) -> tuple[str, ...]:
+def wave2_always_v4(roster: Roster, v3: str | Path = ROSTER_V3, present_only: bool = False) -> tuple[str, ...]:
     """W2's always-in part on a v4 roster (D3): every H36 member and U4, in roster order. A v4 roster must hold all of
-    them (refused otherwise: W2 would silently lose a member)."""
+    them (refused otherwise: W2 would silently lose a member), unless `present_only` (a roster cut for a dry run or a
+    probe), which takes the ones it holds."""
     want = set(load_roster(v3).member_ids) | set(U4)
     missing = sorted(want - set(roster.member_ids))
-    if missing:
+    if missing and not present_only:
         raise ValueError(f"roster {roster.name!r} lacks wave-2 members {missing[:3]} (H36 + U4, add-gate-v4 D3)")
     return tuple(mid for mid in roster.member_ids if mid in want)
 

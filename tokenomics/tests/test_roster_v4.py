@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -15,6 +16,7 @@ from tokenomics.eval import roster as ro
 from tokenomics.eval.roster import DevRow
 
 V4_DRAFT_HASH = "80c838b73bb707f1046df68d4d24c4536d8fc29b128bf577c5935b76916c0b6c"
+V4_DRAFT = Path(__file__).resolve().parents[2] / "experiments/EXP-0180-gate-v4-rejudge/artifacts/worlds_v4_draft.json"
 V3_DRAFT_HASH = "142f6375aca54534fda14425c14ce1a308e3a67e48f28876dbe0611216278435"
 
 
@@ -80,3 +82,15 @@ def test_a_keyed_member_plays_with_its_draw_key() -> None:
     assert all("check" not in r for r in rows), rows
     again = g.run_job(jobs[0])
     assert again == rows[0]  # the key, not a process RNG, decides the draws
+
+
+def test_a_dry_run_cut_of_the_v4_roster_plans_wave_two(v4: ro.Roster) -> None:
+    """The CLI names a roster it cuts `<name>-dry-run`; W2 then takes the always-members the cut kept. A cut that keeps
+    the real name is refused (a real screen never runs a cut roster)."""
+    scope = R.load_registry(V4_DRAFT)
+    cut = replace(v4, name="roster-v4-dry-run", members=v4.members[:3])
+    plan = g.plan_v3(scope, cut, [])
+    assert set(plan.always) <= set(cut.member_ids)
+    with pytest.raises(ValueError, match="lacks wave-2 members"):
+        g.plan_v3(scope, replace(v4, members=v4.members[:3]), [])
+
