@@ -1,5 +1,5 @@
 #!/bin/bash
-# launch_rt.sh — bash launch_rt.sh (FOREGROUND only, DIAGNOSTICS 66; one ccx23, guard 2.71 fixed here): add-gate-v4 task 3.6
+# launch_rt.sh — bash launch_rt.sh (FOREGROUND only, DIAGNOSTICS 66; one ccx23, guard 3.5 fixed here): add-gate-v4 task 3.6
 # (EXP-0183), the routing check on s6 (rulings 5, 6) (notes/3.6.md, frozen; its sha256
 # checked below). The
 # tree pinned at HEAD with every LFS object this machine holds; a guard deletes the server by ID at GUARD vCPU-h; the
@@ -8,7 +8,7 @@
 set -eu
 ROOT=/srv/research/tokenomics
 TYPE=ccx23   # notes/3.6.md: the size, PLAY_S in rt_job.sh and the guard are a ccx23's; no other type
-GUARD=2.71   # stop = 1.5 x estimate 1.81 (notes/3.6.md); never read from the environment
+GUARD=3.5    # stop = 1.5 x estimate 2.33 (notes/3.6.md); never read from the environment
 PREREG_SHA=__FROZEN_3_6_SHA256__
 echo "$PREREG_SHA  $ROOT/openspec/changes/add-gate-v4/notes/3.6.md" | sha256sum -c --quiet || { echo "notes/3.6.md is not the frozen pre-registration"; exit 9; }
 bash $ROOT/scripts/suite/prelaunch.sh

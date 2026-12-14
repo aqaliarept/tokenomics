@@ -23,8 +23,9 @@ longest first). After the plays `SPREAD_QUERY` and `SPLIT_QUERY` run over the da
 **Reading (ruling 5, pre-stated in notes/3.6.md)**, the 42 cells deciding, against EXP-0181's baseline A on the same
 world-episodes, beside `s6` (EXP-0181) and the labeller (EXP-0182): `decode` when `o:sampled` reaches the gate's margin
 with no losing world in both 42 cells; else `orderer` when an `mww_keyed` arm closes at least half of `s6`'s gap to the
-labeller in both 42 cells; else `not_routing`; `undefined` with any planned episode unplayed. 12 shocked reported only;
-`o:argmax_whole` reported only."""
+labeller in both 42 cells; else `not_routing`; `undefined` with any planned episode unplayed, or (not `decode`) when a 42
+cell has no labeller value or `s6` no positive gap to it. 12 shocked reported only; `o:argmax_whole` reported only.
+`--mode recompute` rebuilds the reading, verifies the dataset and re-runs both queries against `queries.json`."""
 
 from __future__ import annotations
 
@@ -261,7 +262,8 @@ def finalise(out: Path, dataset: str, source_commit: str, horizon: int, con: Any
     return 0 if doc["status"] == "valid" else 2
 
 
-def queries(out: Path, con: Any) -> None:
+def query_results(out: Path, con: Any) -> dict[str, Any]:
+    """Both queries over the run's dataset, as `queries.json` holds them (JSON-normalised for comparison)."""
     from ..train import m6_event_slice as es
     from .events import store
 
@@ -272,6 +274,11 @@ def queries(out: Path, con: Any) -> None:
         cols = [d[0] for d in cur.description]
         res[q.name] = {"sha256": LB._sha(q), "rows": [dict(zip(cols, [LB._plain(v) for v in r]))
                                                       for r in cur.fetchall()]}
+    return json.loads(json.dumps(res, sort_keys=True, default=str))
+
+
+def queries(out: Path, con: Any) -> None:
+    res = query_results(out, con)
     LB._write_atomic(out / "queries.json", json.dumps(res, indent=1, sort_keys=True, default=str) + "\n")
 
 
@@ -336,8 +343,9 @@ def reading(out: Path, rows: Sequence[Mapping[str, Any]], horizon: int) -> dict[
             continue
         s6r, s6lose, _ = _cell_ratio(s6, base, keys)
         labr, lablose, _ = _cell_ratio(lab, base, keys) if all(k in lab for k in keys) else (None, [], {})
+        gap = (labr - s6r) if labr is not None and s6r is not None else None
         cell: dict[str, Any] = {"margin": LB.MARGINS[regime], "s6": s6r, "s6_losing": s6lose, "labeller": labr,
-                                "labeller_losing": lablose, "arms": {}}
+                                "labeller_losing": lablose, "gap": gap, "arms": {}}
         for arm in ARMS:
             ks = planned.get((arm, size, regime), [])
             if not ks:
@@ -348,7 +356,6 @@ def reading(out: Path, rows: Sequence[Mapping[str, Any]], horizon: int) -> dict[
                 continue
             units = {k: played[(arm, k)]["units"] for k in ks}
             ratio, losing, wr = _cell_ratio(units, base, ks)
-            gap = (labr - s6r) if labr is not None and s6r is not None else None
             closed = ((ratio - s6r) / gap) if gap and gap > 0 else None
             cell["arms"][arm] = {"ratio": ratio, "losing": losing, "worlds": wr, "gap_closed": closed,
                                  "clears": ratio >= LB.MARGINS[regime] and not losing,
@@ -362,7 +369,8 @@ def reading(out: Path, rows: Sequence[Mapping[str, Any]], horizon: int) -> dict[
 
 def _label(cells: Mapping[str, Any]) -> tuple[str, str]:
     """Ruling 5: `decode` / `orderer` / `not_routing` from the two 42 cells; `undefined` when a deciding arm or cell is
-    incomplete. `o:argmax_whole` never decides."""
+    incomplete, or (not `decode`) when a 42 cell has no labeller value or no positive gap from `s6` to it, so that
+    the half-gap test is not defined. `o:argmax_whole` never decides."""
     deciding = [cells.get(f"{z}:{g_}") for z, g_ in DECIDING_CELLS]
     if any(c is None for c in deciding):
         return "undefined", "a 42 cell was not planned"
@@ -373,8 +381,13 @@ def _label(cells: Mapping[str, Any]) -> tuple[str, str]:
                 return "undefined", f"{arm} has unplayed episodes"
     if all(c["arms"]["o:sampled"]["clears"] for c in deciding):
         return "decode", "o:sampled reaches the margin with no losing world in both 42 cells"
+    for z_g, c in zip(DECIDING_CELLS, deciding):
+        if c.get("labeller") is None:
+            return "undefined", f"no labeller value in the {z_g[0]}:{z_g[1]} cell"
+        if c.get("gap") is None or c["gap"] <= 0:
+            return "undefined", f"s6 has no gap to the labeller in the {z_g[0]}:{z_g[1]} cell (gap {c.get('gap')})"
     for arm in MWWK_ARMS:
-        if all((c["arms"][arm]["gap_closed"] or 0.0) >= HALF for c in deciding):
+        if all(c["arms"][arm]["gap_closed"] >= HALF for c in deciding):
             return "orderer", f"{arm} closes at least half of s6's gap to the labeller in both 42 cells"
     return "not_routing", "no mww_keyed arm closes half of the gap in both 42 cells"
 
@@ -410,8 +423,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     doc = reading(out, LB._rows(out), pins["horizon"])
     old = json.loads((out / "reading.json").read_text())
     vbad = ge.verify(out, con)
-    ok = not vbad and all(doc[k] == old[k] for k in ("status", "label", "cells"))
-    print(f"[routing] recompute {'MATCH' if ok else 'MISMATCH'}" + (f"; verify: {vbad[:2]}" if vbad else ""))
+    qok = query_results(out, con) == json.loads((out / "queries.json").read_text())
+    ok = not vbad and qok and all(doc[k] == old[k] for k in ("status", "label", "cells"))
+    print(f"[routing] recompute {'MATCH' if ok else 'MISMATCH'}" + (f"; verify: {vbad[:2]}" if vbad else "")
+          + ("" if qok else "; queries differ from queries.json"))
     return 0 if ok else 2
 
 

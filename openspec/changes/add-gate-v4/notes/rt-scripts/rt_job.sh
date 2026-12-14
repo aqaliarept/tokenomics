@@ -8,7 +8,7 @@ RDIR=/srv/research/tokenomics/runs/rt
 W=/srv/research/tokenomics
 C=__RUN_COMMIT__
 O=$RDIR/routing
-PLAY_S=1800  # 30 min of play inside the 2.71 vCPU-h stop (40.6 min of ccx23 life; the watchdog deletes at 2.51, ~37.6 min)
+PLAY_S=2400  # 40 min of play inside the 3.5 vCPU-h stop (52.5 min of ccx23 life; the watchdog deletes at 3.3, ~49.5 min)
 mkdir -p $O; rm -f $RDIR/job.exit
 N=$(nproc)
 stamp(){ echo "$1 $(date -u +%FT%TZ) $(date +%s)" >> $RDIR/stamps; }

@@ -1,6 +1,7 @@
 """add-gate-v4 rulings 5 / 6, task 3.6 (`eval/gate_v4_routing.py`): the arm-free play equals `gate_rebuilt.play` (its
 source pinned), a configuration off the gate job's is a contract failure, the plan (one constant arm list, longest
-first), `o:mwwk:inputs` routes the producers' orders whole and the consumers' by `s6`, and ruling 5's label."""
+first), `o:mwwk:inputs` routes the producers' orders whole and the consumers' by `s6` (dispatch checked per agent in a
+played episode), and ruling 5's label (`undefined` without a labeller value or a positive gap)."""
 
 from __future__ import annotations
 
@@ -90,6 +91,37 @@ def test_the_producers_agents() -> None:
         False, True, True, False]
 
 
+def test_mwwk_inputs_dispatches_consumers_to_s6(monkeypatch: pytest.MonkeyPatch) -> None:
+    """In a played episode every consumer ordering agent acts by `s6`'s orderer (its action returned unchanged) and
+    every producer's by `mww_keyed`; both kinds act."""
+    from tokenomics.eval import routing_diagnostics as rd
+
+    calls: dict[str, set] = {"s6": set(), "mwwk": set()}
+    mww = rd.ordering_mww_keyed
+    def mwwk(env: Any, a: str) -> Any:
+        assert M.producers_agent(env, a), a
+        calls["mwwk"].add(a)
+        return mww(env, a)
+
+    monkeypatch.setattr(rd, "ordering_mww_keyed", mwwk)
+    orig = M.arm_order
+
+    def spy(arm: str | None, order: Any) -> Any:
+        def s6(env: Any, a: str) -> Any:
+            assert not M.producers_agent(env, a), a
+            calls["s6"].add(a)
+            return order(env, a)
+
+        return orig(arm, s6)
+
+    monkeypatch.setattr(M, "arm_order", spy)
+    monkeypatch.setattr(grb, "play", M.arm_play)
+    g._init_worker(3, None, None, (str(S6), str(HEAD)))
+    row = g.run_job(_job(3, "o:mwwk:inputs"))
+    assert "check" not in row, row
+    assert calls["s6"] and calls["mwwk"] and not calls["s6"] & calls["mwwk"]
+
+
 def test_mwwk_inputs_routes_producer_orders_whole(tmp_path: Path) -> None:
     out = tmp_path / "run"
     M.run(out, "t-routing", 1, 3, "", True, 1, (12,), log=lambda s: None)
@@ -98,11 +130,16 @@ def test_mwwk_inputs_routes_producer_orders_whole(tmp_path: Path) -> None:
     assert mine["replenishment"]["split_share"] == 0 and mine["consumer"]["split_share"] > 0
     assert all(r["split_share"] == 0 for r in rows if r["arm"] in ("routing:o:mwwk", "routing:o:sampled",
                                                                    "routing:o:argmax_whole"))
+    assert M.main(["--mode", "recompute", "--out-dir", str(out)]) == 0  # reading, dataset and both queries
+    q = json.loads((out / "queries.json").read_text())
+    q["order_split.sql"]["rows"][0]["routings"] += 1
+    (out / "queries.json").write_text(json.dumps(q))
+    assert M.main(["--mode", "recompute", "--out-dir", str(out)]) == 2  # a query differing from queries.json
 
 
 def _cells(sampled: tuple[float, list], mwwk: float, argmax_clears: bool = True) -> dict:
     def cell(margin: float) -> dict:
-        return {"margin": margin, "arms": {
+        return {"margin": margin, "labeller": 1.1, "gap": 0.07, "arms": {
             "o:sampled": {"clears": sampled[0] >= margin and not sampled[1], "gap_closed": 0.1},
             "o:argmax_whole": {"clears": argmax_clears, "gap_closed": 1.0},
             "o:mwwk:inputs": {"clears": False, "gap_closed": mwwk},
@@ -117,3 +154,10 @@ def test_the_label() -> None:
     c = _cells((1.0, []), 0.6)
     c["42:shocked"]["arms"]["o:mwwk"] = {"undefined": True}
     assert M._label(c)[0] == "undefined"
+    for gap, lab in ((0.0, 1.1), (-0.02, 1.1), (None, None)):  # no positive gap, or no labeller value: undefined
+        c = _cells((1.0, []), 0.6)
+        c["42:calm"] |= {"gap": gap, "labeller": lab}
+        assert M._label(c)[0] == "undefined", (gap, lab)
+    c = _cells((1.2, []), 0.0)
+    c["42:calm"] |= {"gap": None, "labeller": None}
+    assert M._label(c)[0] == "decode"  # decode needs no labeller
