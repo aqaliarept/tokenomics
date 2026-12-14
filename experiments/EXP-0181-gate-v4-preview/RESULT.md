@@ -97,8 +97,13 @@ Caution: the calibration ran 8 jobs at once on a ccx33; the screen runs 32 on a 
 
 - Datasets `EXP-0181-gate-v4-preview-12` (444 episodes) and `EXP-0181-gate-v4-preview-42` (42 episodes), 1.57 GB with
   intermediates, at `/srv/research/event-data/EXP-0181-gate-v4-preview/run/preview/rep{12,42}/events/` (outside
-  git). Manifests in `artifacts/rep{12,42}/manifest.json`. Intermediates kept until one episode is replayed from the
-  Parquet tables (the director's rule).
+  git). Manifests in `artifacts/rep{12,42}/manifest.json`.
+- **The three checks before intermediates were deleted** (the director's rule): both datasets verify against their
+  manifests; both reports recompute MATCH (on the worker); one candidate episode per dataset replayed exactly from its
+  Parquet tables on the research VM (`gate_events.replay_problems`: `dev-ws_loaded-12-calm-02`, 3.8 s;
+  `dev-ws_wide-42-calm-02`, 14.3 s; every episode in both datasets is marked replayable). Then `segments_json/` and
+  `work/` of both datasets were deleted, **1.14 GB** (670 MB + 472 MB + small work dirs); the Parquet tables and
+  manifests were not touched, and both datasets verify MATCH again afterwards. 425 MB remain.
 
 ## Conclusions
 
