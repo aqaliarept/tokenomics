@@ -963,10 +963,7 @@ def _execute(out: Path, spec: dict, done: Sequence[EpisodeRow], jobs: Sequence[J
     log(f"[gate] {len(jobs)} jobs, {len(jobs) - len(todo)} already done, {len(todo)} to run")
 
     def finish(d: dict[str, str]) -> None:
-        if JOB_SECONDS in d:  # add-gate-v4 ruling 2: the job's seconds, apart from the row
-            secs, rec = d.pop(JOB_SECONDS), d.pop("__recorded")
-            if not is_failure(d):
-                _append_seconds(out / JOB_SECONDS_FILE, d, secs, rec)
+        timed = d.pop(JOB_SECONDS, None), d.pop("__recorded", None)  # add-gate-v4 ruling 2: apart from the row
         if is_failure(d):
             f = failure_from_dict(d)
             append_failure(out, f)
@@ -976,6 +973,8 @@ def _execute(out: Path, spec: dict, done: Sequence[EpisodeRow], jobs: Sequence[J
         row = row_from_dict(d)
         pair(row)
         _append_row(episodes, d)
+        if timed[0] is not None:  # written after its row, so a resume (which skips the row's job) never doubles it
+            _append_seconds(out / JOB_SECONDS_FILE, d, timed[0], timed[1])  # type: ignore[arg-type]
         log(f"[gate] {row.world} ep={row.episode} {row.subject} r{row.replicate} "
             f"units={row.units:g} dead={row.dead}")
 
@@ -1086,6 +1085,8 @@ def run_report(
         pair_paths(rebuilt_models, rebuilt_head)  # refuses a missing path before anything
     worlds = select_worlds(registry, split, sizes=sizes, families=families, regimes=regimes,
                            max_worlds=max_worlds)
+    if event_candidate_sizes and not record_events:
+        raise ValueError("--event-candidate-sizes records the candidate's plays: it needs --record-events")
     if episode_positions is not None:  # add-gate-v4 ruling 2: a dry run's episodes by registry position
         if episodes_per_world is not None:
             raise ValueError("--episode-positions and --episodes-per-world exclude each other")
@@ -3088,7 +3089,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--rebuilt-head", help="report, subject rebuilt: the accept head (pinned sha256)")
     ap.add_argument("--record-events", action="store_true",
                     help="report: record the plays at --event-sizes (gate_events; the events-first rule)")
-    ap.add_argument("--event-sizes", default="12", help="report: the sizes whose plays record (default 12)")
+    ap.add_argument("--event-sizes", default=None,
+                    help="report: the sizes whose plays record (default 12; given explicitly with --event-candidate-sizes)")
     ap.add_argument("--event-candidate-sizes", default="",
                     help="report dry run: sizes where only the candidate's plays record (add-gate-v4 ruling 2)")
     ap.add_argument("--episode-positions",
@@ -3193,6 +3195,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         ap.error("--regimes filters a report or screen dry run")
     if args.regimes and set(_csv_strs(args.regimes) or []) - {"calm", "shocked"}:
         ap.error("--regimes takes calm and/or shocked")
+    if args.event_candidate_sizes and args.event_sizes is None:  # ruling 2: a 42-only report never pins [12] silently
+        ap.error("--event-candidate-sizes needs --event-sizes given explicitly (\"\" for none)")
     if args.mode == "report" and not args.params:
         ap.error("--mode report needs --params (the side-effect parameter file)")
     if args.reserves == "none" and not args.dry_run:
@@ -3257,7 +3261,8 @@ def _run_mode(args: argparse.Namespace, roster: Roster, source_commit: str, prob
             workers=args.workers, registry=load_registry(args.registry), roster=roster,
             params=params, params_payload=params_payload, prod_ckpt=args.prod_ckpt,
             orderer_ckpt=args.orderer_ckpt, rebuilt_models=args.rebuilt_models, rebuilt_head=args.rebuilt_head,
-            record_events=args.record_events, event_sizes=[int(x) for x in args.event_sizes.split(",") if x],
+            record_events=args.record_events,
+            event_sizes=[int(x) for x in (args.event_sizes if args.event_sizes is not None else "12").split(",") if x],
             event_candidate_sizes=[int(x) for x in args.event_candidate_sizes.split(",") if x],
             episode_positions=args.episode_positions,
             dataset=args.dataset, preregistration=args.preregistration,

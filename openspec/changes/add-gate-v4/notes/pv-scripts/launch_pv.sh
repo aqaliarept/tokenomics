@@ -1,5 +1,5 @@
 #!/bin/bash
-# launch_pv.sh — RUN_TYPE=ccx33 GUARD=8.58 bash launch_pv.sh (FOREGROUND only, DIAGNOSTICS 66): add-gate-v4 task 3.2
+# launch_pv.sh — bash launch_pv.sh (FOREGROUND only, DIAGNOSTICS 66; one ccx33, guard 8.58 fixed here): add-gate-v4 task 3.2
 # (EXP-0181), the neutrality check of the subject `rebuilt` and the preview read (notes/3.2.md, frozen; its sha256
 # checked below). The
 # tree pinned at HEAD with every LFS object this machine holds; a guard deletes the server by ID at GUARD vCPU-h; the
@@ -7,8 +7,8 @@
 # check (alive_check.sh) exits 4 when either died. Every 12-producer play and the candidate's 42-producer plays record.
 set -eu
 ROOT=/srv/research/tokenomics
-TYPE=${RUN_TYPE:?}
-case $TYPE in ccx23|ccx33|ccx43|ccx53) ;; *) echo "unknown type $TYPE"; exit 9;; esac
+TYPE=ccx33   # notes/3.2.md: the size, PLAY_S in pv_job.sh and the guard are a ccx33's; no other type
+GUARD=8.58   # stop = 1.5 x estimate 5.72 (notes/3.2.md); never read from the environment
 PREREG_SHA=__FROZEN_3_2_SHA256__
 echo "$PREREG_SHA  $ROOT/openspec/changes/add-gate-v4/notes/3.2.md" | sha256sum -c --quiet || { echo "notes/3.2.md is not the frozen pre-registration"; exit 9; }
 bash $ROOT/scripts/suite/prelaunch.sh
@@ -35,10 +35,10 @@ date +%s > created
 hcloud server create --name $NAME --type $TYPE --image ubuntu-24.04 --location hel1 --firewall worker-no-public --ssh-key research-worker --user-data-from-file ci.yaml > create.log 2>&1 || { rm -f ci.yaml; echo "no $TYPE created (create.log)"; exit 9; }
 rm -f ci.yaml
 ID=$(hcloud server describe "$NAME" -o format='{{.ID}}'); V=$(case $TYPE in ccx23) echo 4;; ccx33) echo 8;; ccx43) echo 16;; ccx53) echo 32;; esac)
-bash $ROOT/scripts/suite/worker/guard_state.sh "$ID" "$(cat created)" $V ${GUARD:?}
+bash $ROOT/scripts/suite/worker/guard_state.sh "$ID" "$(cat created)" $V $GUARD
 echo "$ID $TYPE $V $NAME" > server
 trap 'hcloud server delete "$ID" >/dev/null 2>&1; echo "server $ID deleted on early exit"' EXIT
-setsid nohup bash scripts/guard.sh "$ID" "$(cat created)" $V ${GUARD:?} "$SP/guard.log" > /dev/null 2>&1 < /dev/null &
+setsid nohup bash scripts/guard.sh "$ID" "$(cat created)" $V $GUARD "$SP/guard.log" > /dev/null 2>&1 < /dev/null &
 SSHO="-i $HOME/.ssh/hcloud_worker_ed25519 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10"; IP=""
 for i in $(seq 1 60); do IP=$(tailscale status | awk -v n=$NAME '$2==n && $0 !~ /offline/ {print $1}' | tail -1); if [ -n "$IP" ] && ssh -n $SSHO root@$IP 'test -f /var/lib/cloud/instance/env-ready' 2>/dev/null; then break; fi; IP=""; sleep 10; done
 [ -n "$IP" ] || { echo "never ready"; exit 9; }; echo $IP > ip
@@ -46,7 +46,7 @@ bash scripts/setup_worker.sh $IP > setup.log 2>&1 || { echo "setup failed ($SP/s
 rm -rf "$SP/pin"
 ssh -n $SSHO root@$IP "mkdir -p /root/pv /srv/research/tokenomics/runs/pv" && scp -q $SSHO scripts/pv_job.sh root@$IP:/root/pv/
 ssh -n $SSHO root@$IP "setsid -f bash /root/pv/pv_job.sh $TYPE $(cat created) > /var/log/job.log 2>&1 < /dev/null"
-setsid -f bash scripts/watchdog.sh "$ID" "$IP" /srv/research/tokenomics/runs/pv "$TARGET" job.exit "$(cat created)" $V $(echo "${GUARD:?} - 0.2" | bc) "$SP/watchdog.log" > /dev/null 2>&1 < /dev/null
+setsid -f bash scripts/watchdog.sh "$ID" "$IP" /srv/research/tokenomics/runs/pv "$TARGET" job.exit "$(cat created)" $V $(echo "$GUARD - 0.2" | bc) "$SP/watchdog.log" > /dev/null 2>&1 < /dev/null
 trap - EXIT
 echo "launched $NAME server $ID $TYPE $IP created $(date -u -d @$(cat created) +%T)"
 bash $ROOT/scripts/suite/worker/alive_check.sh "$ID" 60

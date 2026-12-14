@@ -69,6 +69,26 @@ def test_a_dry_report_at_positions_records_the_candidate_only(tmp_path: Path) ->
 
 def test_a_real_report_refuses_the_preview_options(tmp_path: Path) -> None:
     kw = _kw(tmp_path / "rep") | dict(sizes=None, families=None, regimes=None, max_worlds=None)
-    for extra in ({"episode_positions": "12:shocked:3-5"}, {"event_candidate_sizes": [42]}):
+    for extra in ({"episode_positions": "12:shocked:3-5"}, {"event_candidate_sizes": [42], "record_events": True}):
         with pytest.raises(ValueError, match="filters are set"):
             g.run_report(**kw, **extra, source_commit="0" * 40)
+
+
+def test_candidate_recording_needs_record_events_and_explicit_event_sizes(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="needs --record-events"):
+        g.run_report(**_kw(tmp_path / "a"), event_candidate_sizes=[12], dry_run=True)
+    with pytest.raises(SystemExit):
+        g.main(["--mode", "report", "--dry-run", "--subject", "baseline:entity_planner/even_split", "--params", "x",
+                "--record-events", "--event-candidate-sizes", "42", "--out-dir", str(tmp_path / "b")])
+
+
+def test_a_resumed_report_never_doubles_a_seconds_line(tmp_path: Path) -> None:
+    import csv
+
+    out = tmp_path / "rep"
+    g.run_report(**_kw(out), episode_positions="12:shocked:3-3", dry_run=True)
+    lines = (out / g.JOB_SECONDS_FILE).read_text().splitlines()
+    g.run_report(**_kw(out), episode_positions="12:shocked:3-3", dry_run=True)  # a resume: every job done
+    assert (out / g.JOB_SECONDS_FILE).read_text().splitlines() == lines
+    with (out / "episodes.csv").open() as fh:
+        assert len(lines) - 1 == len(list(csv.DictReader(fh)))

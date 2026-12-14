@@ -4,6 +4,7 @@
 # dry reports (12 and 42 producers; one deadline for both: PLAY_S), each recomputed and its dataset verified, then the
 # reading. Last act: job.exit.
 TYPE=$1 CREATED=$2
+[ "$TYPE" = ccx33 ] || { echo "pv_job.sh is sized for a ccx33, got $TYPE"; exit 9; }
 RDIR=/srv/research/tokenomics/runs/pv
 W=/srv/research/tokenomics
 C=__RUN_COMMIT__
