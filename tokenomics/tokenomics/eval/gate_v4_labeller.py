@@ -477,7 +477,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     a = ap.parse_args(argv)
     out = Path(a.out_dir)
     sizes = tuple(int(x) for x in a.labeller_sizes.split(",") if x)
-    if not a.dry_run and (a.horizon != HORIZON or a.limit or sizes != (12, 42) or len(a.source_commit) != 40):
+    if a.mode == "run" and not a.dry_run and (a.horizon != HORIZON or a.limit or sizes != (12, 42)
+                                              or len(a.source_commit) != 40):
         ap.error("a real run needs horizon 100, no filter and a 40-hex --source-commit")
     if a.mode == "finalise":  # after a play deadline: the dataset, queries and reading from the rows on disk
         from .events import store
