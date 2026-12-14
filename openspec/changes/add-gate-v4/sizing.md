@@ -14,6 +14,7 @@ measured estimate; every booking is a worker's billed life.
 | 2026-12-14 | reserve | suite ledger of 1.2 / 1.3 / 1.5 / 1.6, the preview options and their fixes at 2df270b9 (small worker 180518149, ccx23; 154 files green) | 1.275 | — | 10.845 | 2.573 |
 | 2026-12-14 | 3 | EXP-0181 preview, ccx33 180520714 (run commit beae3962; estimate 5.72, stop 8.58) | 5.031 | 5.031 | 15.876 | 2.573 |
 | 2026-12-14 | 3 | EXP-0182 labeller on the gate worlds, ccx23 180528053 (run commit 8d8796bd; estimate 3.97, stop 5.96) | 4.343 | 9.374 | 20.219 | 2.573 |
+| 2026-12-14 | 3 | EXP-0183 routing check on `s6`, ccx23 180540420 (run commit 9f0e83af; estimate 2.33, stop 3.5) | 1.580 | 10.954 | 21.799 | 2.573 |
 
 ## Planned (from `rebuild-learned-stack/notes/gate-screen-size-82.md`, sections 10 and 10.4)
 

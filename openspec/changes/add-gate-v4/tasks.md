@@ -68,12 +68,13 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
 - [x] 3.5 **experiment, local.** The director reads 3.4 by ruling 4's pre-stated reading: a round D at 42, or
       the question to the user. No run.
 
-- [ ] 3.6 **experiment, remote:ccx23 or ccx33.** Pre-register and run ruling 5's play-only routing check on
+- [x] 3.6 **experiment, remote:ccx23 or ccx33.** Pre-register and run ruling 5's play-only routing check on
       EXP-0182's world-episodes (11 at 42, 12 at 12 shocked): `s6`'s producer net with the arms `o:sampled`, `o:argmax_whole` (ruling 6, reported only),
       `o:mwwk:inputs`, `o:mwwk`, recorded. Estimate at most 3.0, stop 1.5 times it. Output per cell: each arm's
       ratio to EXP-0181's baseline A beside `s6`'s and the labeller's, losing worlds, the label `decode` /
       `orderer` / `not_routing`; the spread measures per tier and family from a committed query (the
       director's `/srv/research/scratch/pv182/overload.py`).
+      Done: EXP-0183 (run commit 9f0e83af, ccx23, 1.580 vCPU-h): `not_routing`, every arm below `s6` in every cell.
 - [ ] 3.7 **experiment, local.** The director reads 3.6 by ruling 5's pre-stated reading. No run.
 
 ## 4. The development screen (ordered by the director only; not ordered by ruling 4)
