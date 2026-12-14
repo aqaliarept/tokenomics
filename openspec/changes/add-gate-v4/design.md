@@ -318,3 +318,20 @@ when a development report passes.
      A fourth arm is added, **`o:argmax_whole`**: the same scores, each order whole to the highest score, no
      draw. It is reported and never decides a label; it says whether wholeness alone moves the cells. The
      labels and the allowance of ruling 5 are unchanged (estimate about 1.8 with the arm).
+
+7. **12 shocked: the student's shortfall against the labeller is at the start of the episode, not around the
+   shocks** (2026-12-14; read from the events for the answer to GitHub issue 1).
+   - **The read** (scratch `/srv/research/scratch/pv182/shock_gap.py`; consumer units by the cycle their order
+     resolved, `s6` of EXP-0181 against the labeller of EXP-0182 on the same 12 world-episodes; shock windows =
+     each shock's cycles and the five after, from EXP-0181's `resilience.csv`):
+     - shock windows hold 20% of the cycles and **13% of the gap** (2.8 units a cycle inside, 4.8 outside);
+     - **47% of the gap falls in cycles 0 to 14 and 72% in cycles 0 to 29**;
+     - against its own shock-free twin `s6` recovers from all 36 shocks (24 capacity hits: no dip; 12 outages:
+       mean dip 5.7% of the window's units, recovery within a cycle).
+   - **Reading:** the 12 shocked gap (1.094 against 1.130) is a slow start, not resilience. At 42 the same
+     direction shows in capacity (0.85 to 0.97 of the labeller's at cycle 24, level with it from cycle 49).
+     What in the start is slow is not named yet: the candidates are the warm-up of the follow rule's average
+     of routed units and the accumulator's start; the events of the first 30 cycles (asks, stock and
+     investments per tier, student against labeller) are read with 3.7.
+   - **Recorded for the user's question on readiness:** no reward or selection term credits recovery; the
+     twin-paired dip was never a training signal; the answer with its pointers is in the issue.
