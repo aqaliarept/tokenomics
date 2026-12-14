@@ -304,3 +304,17 @@ when a development report passes.
      per tier and family) are reported for every arm from a query committed under `eval/events/analyses/`.
    - **Cost so far:** EXP-0182 4.343 (estimate 3.97); G2 20.219 of 110. One fault after play (the real-run guard
      applied to `--mode recompute` on the worker), fixed in 8401c16a, recompute MATCH on the VM.
+
+6. **Ruling 5 corrected on the decode; a fourth arm separates its two effects** (2026-12-14).
+   - **The fact (the superviser, from the code and the events):** `s6`'s orderer does not send an order to the
+     argmax. `rb_student_v2.order()` writes one logit per eligible producer and `allocate_suborders` splits
+     each order over the eligible producers in proportion to softmax(logits), by largest remainder, with no
+     draw. At 42 `s6` splits 86.6% of consumer orders (4.8 suppliers an order; labeller 22.6%, 1.3) and 56.5% of
+     input orders (2.6; labeller 30.3%, 1.4).
+   - **The director's slip:** ruling 5 named an argmax decode. The mechanism is restated: every buyer splits in
+     the same proportions, so the high-score suppliers take large shares from every buyer at once and the
+     low-score ones little or nothing. The events of ruling 5 (idle and overloaded supplier-cycles) stand.
+   - **Consequence for 3.6:** `o:sampled` changes two things at once (split to whole, deterministic to drawn).
+     A fourth arm is added, **`o:argmax_whole`**: the same scores, each order whole to the highest score, no
+     draw. It is reported and never decides a label; it says whether wholeness alone moves the cells. The
+     labels and the allowance of ruling 5 are unchanged (estimate about 1.8 with the arm).
