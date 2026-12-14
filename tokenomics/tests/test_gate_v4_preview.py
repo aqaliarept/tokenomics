@@ -59,6 +59,12 @@ def test_a_dry_report_at_positions_records_the_candidate_only(tmp_path: Path) ->
     assert ge.missing_episodes(out, con, g._row_keys(rows), out.name, [], [12]) == []
     recorded = [r for r in g._row_keys(rows) if r["subject"] in (G.CANDIDATE, G.TWIN)]
     assert len(ge.episode_ids(out, con)) == len(recorded) == 6  # 3 candidate plays + 3 twins, no member
+    import csv
+
+    with (out / g.JOB_SECONDS_FILE).open() as fh:
+        secs = list(csv.DictReader(fh))
+    assert len(secs) == len(rows) and all(float(d["seconds"]) > 0 for d in secs)
+    assert {d["subject"] for d in secs if d["recorded"] == "true"} == {G.CANDIDATE, G.TWIN}
 
 
 def test_a_real_report_refuses_the_preview_options(tmp_path: Path) -> None:

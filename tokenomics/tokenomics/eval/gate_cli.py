@@ -393,6 +393,21 @@ def run_job(job: Job) -> dict[str, str]:
         return job_failure(job, exc).to_dict()
 
 
+# add-gate-v4 ruling 2: a report's per-job wall seconds, kept apart from `episodes.csv` (`job_seconds.csv`; reported,
+# never read by the verdict or a recompute) so step 4 is priced from measured plays
+JOB_SECONDS = "__job_seconds"
+JOB_SECONDS_FILE = "job_seconds.csv"
+JOB_SECONDS_COLUMNS = ("world", "size", "regime", "episode", "subject", "replicate", "recorded", "seconds")
+
+
+def run_job_timed(job: Job) -> dict[str, str]:
+    """`run_job` with the job's wall seconds under `JOB_SECONDS` (stripped by the parent before the row is written)."""
+    t0 = time.perf_counter()
+    d = run_job(job)
+    return {**d, JOB_SECONDS: repr(round(time.perf_counter() - t0, 3)),
+            "__recorded": "true" if job.get("es_work") else "false"}
+
+
 def _run_job(job: Job) -> dict[str, str]:
     from ..env import TokenomicsAECEnv
     from .joint_stack import joint_stack_env
@@ -486,6 +501,15 @@ def _append_row(path: Path, row: Mapping[str, str]) -> None:
         w.writerow(row)
         fh.flush()
         os.fsync(fh.fileno())
+
+
+def _append_seconds(path: Path, d: Mapping[str, str], seconds: str, recorded: str) -> None:
+    new = not path.exists() or path.stat().st_size == 0
+    with path.open("a", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=JOB_SECONDS_COLUMNS, lineterminator="\n")
+        if new:
+            w.writeheader()
+        w.writerow({**{c: d[c] for c in JOB_SECONDS_COLUMNS[:6]}, "recorded": recorded, "seconds": seconds})
 
 
 def read_rows(path: Path) -> list[EpisodeRow]:
@@ -922,6 +946,10 @@ def _execute(out: Path, spec: dict, done: Sequence[EpisodeRow], jobs: Sequence[J
     log(f"[gate] {len(jobs)} jobs, {len(jobs) - len(todo)} already done, {len(todo)} to run")
 
     def finish(d: dict[str, str]) -> None:
+        if JOB_SECONDS in d:  # add-gate-v4 ruling 2: the job's seconds, apart from the row
+            secs, rec = d.pop(JOB_SECONDS), d.pop("__recorded")
+            if not is_failure(d):
+                _append_seconds(out / JOB_SECONDS_FILE, d, secs, rec)
         if is_failure(d):
             f = failure_from_dict(d)
             append_failure(out, f)
@@ -1014,7 +1042,7 @@ def run_report(
     episode_positions: str | None = None,
     source_commit: str = "",
     dry_run: bool = False,
-    run_job_fn: Callable[[Job], dict[str, str]] = run_job,
+    run_job_fn: Callable[[Job], dict[str, str]] = run_job_timed,
     log: Callable[[str], None] = print,
 ) -> tuple[GateReport, dict[str, int]]:
     """Run (or resume) a report into `out_dir`; return the report and job counts.

@@ -1,0 +1,291 @@
+{
+  "content_hash": "80c838b73bb707f1046df68d4d24c4536d8fc29b128bf577c5935b76916c0b6c",
+  "frozen": false,
+  "members": [
+    {
+      "contract": "joint_stack",
+      "ordering": "blend_0.5",
+      "producing": "entity_planner",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split",
+      "producing": "entity_planner",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split_rotating",
+      "producing": "entity_planner",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "makeable_split",
+      "producing": "entity_planner",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "proportional",
+      "producing": "entity_planner",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "shock_reactive",
+      "producing": "entity_planner",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "blend_0.5",
+      "producing": "entity_planner_buyahead_k4",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split",
+      "producing": "entity_planner_buyahead_k4",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split_rotating",
+      "producing": "entity_planner_buyahead_k4",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "makeable_split",
+      "producing": "entity_planner_buyahead_k4",
+      "random": false
+    },
+    {
+      "contract": "legacy",
+      "ordering": "obs_price",
+      "producing": "entity_planner_buyahead_k4",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "proportional",
+      "producing": "entity_planner_buyahead_k4",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "round_robin",
+      "producing": "entity_planner_buyahead_k4",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "shock_reactive",
+      "producing": "entity_planner_buyahead_k4",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "blend_0.5",
+      "producing": "entity_planner_buyahead_k5_rf5",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split",
+      "producing": "entity_planner_buyahead_k5_rf5",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split_rotating",
+      "producing": "entity_planner_buyahead_k5_rf5",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "makeable_split",
+      "producing": "entity_planner_buyahead_k5_rf5",
+      "random": false
+    },
+    {
+      "contract": "legacy",
+      "ordering": "obs_price",
+      "producing": "entity_planner_buyahead_k5_rf5",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "proportional",
+      "producing": "entity_planner_buyahead_k5_rf5",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "round_robin",
+      "producing": "entity_planner_buyahead_k5_rf5",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "shock_reactive",
+      "producing": "entity_planner_buyahead_k5_rf5",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "blend_0.5",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split_rotating",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "makeable_split",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "mww_keyed",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": true
+    },
+    {
+      "contract": "legacy",
+      "ordering": "obs_price",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "proportional",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "random",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": true
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "round_robin",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "shock_reactive",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "blend_0.5",
+      "producing": "entity_planner_buyahead_k5_rf5_ex_nocap",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split",
+      "producing": "entity_planner_buyahead_k5_rf5_ex_nocap",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split_rotating",
+      "producing": "entity_planner_buyahead_k5_rf5_ex_nocap",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "makeable_split",
+      "producing": "entity_planner_buyahead_k5_rf5_ex_nocap",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "mww_keyed",
+      "producing": "entity_planner_buyahead_k5_rf5_ex_nocap",
+      "random": true
+    },
+    {
+      "contract": "legacy",
+      "ordering": "obs_price",
+      "producing": "entity_planner_buyahead_k5_rf5_ex_nocap",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "proportional",
+      "producing": "entity_planner_buyahead_k5_rf5_ex_nocap",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "random",
+      "producing": "entity_planner_buyahead_k5_rf5_ex_nocap",
+      "random": true
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "round_robin",
+      "producing": "entity_planner_buyahead_k5_rf5_ex_nocap",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "shock_reactive",
+      "producing": "entity_planner_buyahead_k5_rf5_ex_nocap",
+      "random": false
+    },
+    {
+      "contract": "legacy",
+      "ordering": "even_split",
+      "producing": "obs_stock_aware",
+      "random": false
+    },
+    {
+      "contract": "legacy",
+      "ordering": "even_split_rotating",
+      "producing": "obs_stock_aware",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "makeable_weighted_whole",
+      "producing": "random",
+      "random": true
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split",
+      "producing": "stock_aware",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split_rotating",
+      "producing": "stock_aware",
+      "random": false
+    }
+  ],
+  "name": "roster-v4",
+  "pruning": null,
+  "replicates": 5
+}
