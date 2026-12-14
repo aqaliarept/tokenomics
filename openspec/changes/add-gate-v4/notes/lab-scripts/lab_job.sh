@@ -1,14 +1,14 @@
 #!/bin/bash
 # lab_job.sh TYPE CREATED_EPOCH — add-gate-v4 task 3.4 (notes/3.4.md, frozen): on one ccx23, worker_check, host facts,
 # the labeller run (`eval/gate_v4_labeller.py`; play deadline PLAY_S), then on a deadline the finalise mode (the dataset,
-# queries and reading from the rows played), the recompute and the dataset verified. Last act: job.exit.
+# queries and reading from the rows played; the dataset verified there), the recompute. Last act: job.exit.
 TYPE=$1 CREATED=$2
 [ "$TYPE" = ccx23 ] || { echo "lab_job.sh is sized for a ccx23, got $TYPE"; exit 9; }
 RDIR=/srv/research/tokenomics/runs/lab
 W=/srv/research/tokenomics
 C=__RUN_COMMIT__
 O=$RDIR/labeller
-PLAY_S=4500  # 75 min of play inside the 5.96 vCPU-h stop (89 min of ccx23 life with setup)
+PLAY_S=4000  # 67 min of play inside the 5.96 vCPU-h stop (89 min of ccx23 life; the watchdog deletes at 5.76, ~86 min)
 mkdir -p $O; rm -f $RDIR/job.exit
 N=$(nproc)
 stamp(){ echo "$1 $(date -u +%FT%TZ) $(date +%s)" >> $RDIR/stamps; }
@@ -32,7 +32,5 @@ case $rc in
   *) fin 8 run;;
 esac
 ../.venv/bin/python -m tokenomics.eval.gate_v4_labeller --mode recompute --out-dir $O > $RDIR/recompute.log 2>&1 || fin 10 recompute
-../.venv/bin/python -m tokenomics.eval.events verify --dataset $O/events/dataset --manifest $O/events/manifest.json \
-  > $RDIR/verify.log 2>&1 || fin 10 dataset_verify
 stamp CHECKS_END
 case $rc in 0) fin 0 done;; 2) fin 2 invalid;; *) fin 8 run_stop_finalised;; esac

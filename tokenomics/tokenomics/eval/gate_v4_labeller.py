@@ -16,8 +16,8 @@ configuration must hash to the gate job's for the same entry, else a contract fa
 `rb_dagger_level.play_row`'s labeller branch, copied with this run's dataset (`rb_dagger_level` is pinned; a test holds
 the copy equal and pins the original's source).
 
-**Order and resumption.** The member replays and the 12-producer labeller plays first (cheap), then the 42-producer
-labeller plays, longest first. Each finished job's row goes to `rows.jsonl` and its recorded episode to the dataset at
+**Order and resumption.** Every job longest first by its expected seconds (the two `ws_wide` 42 shocked labeller plays
+first; the cheap member replays and 12-producer plays fill the pool around the long ones). Each finished job's row goes to `rows.jsonl` and its recorded episode to the dataset at
 once; a rerun on the same out-dir plays only what has no row. A guard kill leaves `plan.json` and the rows, so the
 record names what was played. A cell with an unplayed episode reads `undefined`.
 
@@ -115,8 +115,20 @@ def plan(horizon: int = HORIZON, limit: int | None = None, labeller_sizes: Seque
     if limit:
         lab12, lab42, mem = lab12[:limit], lab42[:limit], mem[:limit]
     lab12, lab42 = (lab12 if 12 in labeller_sizes else []), (lab42 if 42 in labeller_sizes else [])
-    lab42.sort(key=lambda j: -SECONDS_42[(j["family"], j["regime"])])
-    return mem + lab12 + lab42
+    jobs = mem + lab12 + lab42
+    return sorted(jobs, key=lambda j: -expected_seconds(j))  # longest first: the pool fills in around the long plays
+
+
+# expected seconds of the other jobs (recorded): the labeller at 12 (EXP-0169's 24.6 s + 4.3 s of recording); a member
+# replay at 42 (EXP-0181's measured mean, about 26 s, x 1.74 for recording)
+SECONDS_LAB12 = 28.9
+SECONDS_MEMBER42 = 45.0
+
+
+def expected_seconds(job: Mapping[str, Any]) -> float:
+    if job["kind"] == "member":
+        return SECONDS_MEMBER42
+    return SECONDS_42[(job["family"], job["regime"])] if int(job["size"]) == 42 else SECONDS_LAB12
 
 
 def labeller_job(e: Any, episode: int, size: int, horizon: int) -> dict:
@@ -279,10 +291,12 @@ def run(out: Path, dataset: str, workers: int, horizon: int, source_commit: str,
     con = store.connect(memory="2GB")
     done = _rows(out)
     done_keys = {r["key"] for r in done}
+    # rows whose merge a crash cut (their staged directories moved and merged first), then a crash's unfinished plays,
+    # whose jobs play again
+    _close(out, con, [r["es_episode_id"] for r in done if "es_episode_id" in r], log)
     staged = out / "events" / STAGING
-    if staged.is_dir():  # a crash's unfinished plays: their jobs play again
+    if staged.is_dir():
         shutil.rmtree(staged)
-    _close(out, con, [r["es_episode_id"] for r in done if "es_episode_id" in r], log)  # rows whose merge was cut
     todo = [j for j in jobs if j["key"] not in done_keys]
     log(f"[labeller] {len(jobs)} jobs, {len(done)} done, {len(todo)} to play")
 
@@ -424,9 +438,10 @@ def reading(out: Path, rows: Sequence[Mapping[str, Any]], horizon: int) -> dict[
     # baseline on the episode played here
     verdict = json.loads((EXP0181 / "rep42" / "verdict.json").read_text())
     apart = {}
+    grid42 = _grid(EXP0181_SPEC42)
     for w in verdict["worlds"]:
         if w["regime"] == "calm" and w["ratio"] is not None and w["ratio"] < 1:
-            ep = w["episodes"][0]
+            ep = grid42[w["world"]]["episodes"][0]  # the episode played here (the grid's first, registry order)
             eprows = [x for x in prev[(w["world"], ep)] if not G.is_twin(x.subject)]
             ref = G.reference_member(eprows, rosters[42])
             refu = G._subject_value(eprows, ref)
@@ -484,7 +499,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     con = store.connect(memory="2GB")
     vbad = ge.verify(out, con)
-    ok = not vbad and doc["status"] == old["status"] and doc["cells"] == old["cells"]
+    ok = (not vbad and doc["status"] == old["status"] and doc["cells"] == old["cells"]
+          and doc["losing_42_calm_apart"] == old["losing_42_calm_apart"])
     print(f"[labeller] recompute {'MATCH' if ok else 'MISMATCH'}" + (f"; verify: {vbad[:2]}" if vbad else ""))
     return 0 if ok else 2
 

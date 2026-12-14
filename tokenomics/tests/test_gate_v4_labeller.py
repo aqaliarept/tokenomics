@@ -68,13 +68,14 @@ def test_a_world_off_the_gate_job_is_a_contract_failure(tmp_path: Path, monkeypa
 def test_the_plan() -> None:
     jobs = M.plan()
     kinds = [j["kind"] for j in jobs]
-    assert len(jobs) == 45 and kinds[:22] == ["member"] * 22
+    assert len(jobs) == 45 and kinds.count("member") == 22
     lab12 = [j for j in jobs if j["kind"] == "labeller" and j["size"] == 12]
     lab42 = [j for j in jobs if j["kind"] == "labeller" and j["size"] == 42]
-    assert len(lab12) == 12 and len(lab42) == 11 and jobs.index(lab12[-1]) < jobs.index(lab42[0])
+    assert len(lab12) == 12 and len(lab42) == 11
     assert all("slots" not in j for j in lab12) and all(j["slots"] == [1024, 128, 96] for j in lab42)
-    secs = [M.SECONDS_42[(j["family"], j["regime"])] for j in lab42]
+    secs = [M.expected_seconds(j) for j in jobs]
     assert secs == sorted(secs, reverse=True)
+    assert [(j["family"], j["regime"]) for j in jobs[:2]] == [("ws_wide", "shocked")] * 2
     grid = json.loads(SPEC12.read_text())["pins"]["grid"]
     assert {(j["world"], j["episode"]) for j in lab12} == {(w, e) for w, x in grid.items() if x["regime"] == "shocked"
                                                            for e in x["episodes"]}
@@ -90,3 +91,36 @@ def test_an_unplayed_episode_leaves_its_cell_undefined(tmp_path: Path) -> None:
     assert doc["cells"]["12:shocked"]["label"] == "undefined" and doc["unplayed"] == [jobs[1]["key"]]
     rows.append(rows[0] | {"key": jobs[1]["key"], "episode": jobs[1]["episode"]})
     assert M.reading(tmp_path, rows, horizon=4)["cells"]["12:shocked"]["label"] == "teacher_clears"
+
+
+def test_the_losing_worlds_read_apart_on_the_played_episode(tmp_path: Path) -> None:
+    jobs = [j for j in M.plan() if j["kind"] == "labeller" and j["size"] == 42]
+    (tmp_path / "plan.json").write_text(json.dumps({"pins": {"jobs": [j["key"] for j in jobs]}}))
+    rows = [{"kind": "labeller", "key": j["key"], "world": j["world"], "episode": j["episode"], "units": 1000.0,
+             "dead": False, "demand_digest": "x", "shock_digest": "y"} for j in jobs]
+    apart = M.reading(tmp_path, rows, horizon=4)["losing_42_calm_apart"]
+    assert set(apart) == {"dev-ws_loaded-42-calm-03", "dev-ws_wide-42-calm-00", "dev-ws_wide-42-calm-02"}
+    grid = json.loads(SPEC42.read_text())["pins"]["grid"]
+    for w, a in apart.items():
+        assert a["episode"] == grid[w]["episodes"][0] and a["labeller_units"] == 1000.0 and a["reference_member"]
+
+
+def test_a_resume_keeps_a_finished_episode_whose_merge_was_cut(tmp_path: Path) -> None:
+    from tokenomics.eval import gate_events as ge
+    from tokenomics.eval.events import store
+
+    out, kw = tmp_path / "run", dict(horizon=2, limit=1, labeller_sizes=(12,))
+    M.run(out, "t-dataset", 1, kw["horizon"], "", True, kw["limit"], kw["labeller_sizes"], log=lambda s: None)
+    rows = M._rows(out)
+    # cut a merge: a new run directory holding the plan and one row whose episode is still staged
+    out2 = tmp_path / "run2"
+    out2.mkdir()
+    (out2 / "plan.json").write_text((out / "plan.json").read_text().replace(str(out), str(out2)))
+    job = next(j for j in M.plan(**kw) if j["kind"] == "labeller")
+    r = M.play((job, str(out2), "t-dataset"))
+    M._append(out2 / M.ROWS, r)
+    assert (out2 / "events" / M.STAGING / r["es_episode_id"]).is_dir()
+    M.run(out2, "t-dataset", 1, kw["horizon"], "", True, kw["limit"], kw["labeller_sizes"], log=lambda s: None)
+    con = store.connect()
+    have = ge.episode_ids(out2, con)
+    assert int(r["es_episode_id"]) in have and len(have) == len(rows) == len(M._rows(out2))
