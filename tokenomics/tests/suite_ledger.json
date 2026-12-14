@@ -1038,6 +1038,20 @@
    "server_type": "ccx23",
    "skipped": 0
   },
+  "tokenomics/tests/test_gate_v4_labeller.py": {
+   "arch": "x86_64",
+   "commit": "92591ca36fd68b983ff0357b807886a8866d276e",
+   "cpu": "AMD EPYC-Rome Processor",
+   "date": "2026-12-14T05:56:33+00:00",
+   "deselected": 0,
+   "digest": "1f4a5c779ff3cf033f849728c91e7d8937cbec26b75ee3f51cf00a6abc71947d",
+   "dirty": false,
+   "env": "python 3.12; arch x86_64; cloudpickle==3.1.3;duckdb==1.5.6;farama-notifications==0.0.6;filelock==4.3.2;fsspec==2026.9.0;gymnasium==1.4.0;iniconfig==2.3.1;jinja2==3.1.6;markupsafe==3.0.4;mpmath==1.3.0;networkx==3.7;numpy==2.5.5;packaging==26.4;pettingzoo==1.28.0;pluggy==1.7.0;pygments==2.21.0;pytest==9.2.0;scipy==1.18.1;setuptools==84.2.1;supersuit==3.11.0;sympy==1.14.0;tinyscaler==1.2.8;torch==2.15.0+cpu;typing-extensions==4.16.0",
+   "passed": 6,
+   "seconds": 18.03,
+   "server_type": "local",
+   "skipped": 0
+  },
   "tokenomics/tests/test_gate_v4_preview.py": {
    "arch": "x86_64",
    "commit": "2df270b946dfc9461a0d96dacdedd17a31ff9c15",
