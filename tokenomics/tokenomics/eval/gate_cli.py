@@ -65,6 +65,7 @@ from typing import Callable, Collection, Mapping, Sequence
 
 from .baselines import ORDERING_BASELINES, PRODUCING_BASELINES, Policy, producing_policy
 from .gate import (
+    REGIMES,
     CALIBRATION_RULE,
     CANDIDATE,
     MARGINS,
@@ -709,6 +710,34 @@ DRY_BANNER = ("> **DRY RUN — not an acceptance read.** Filtered worlds/episode
 Key = tuple[str, int, str, int]
 
 
+def parse_positions(text: str) -> dict[tuple[int, str], tuple[int, ...]]:
+    """`--episode-positions` (add-gate-v4 ruling 2, dry runs): `size:regime:a-b` items, comma-separated; a world of
+    that size and regime plays its registry episodes at positions a..b (0-based, inclusive); other worlds play all."""
+    out: dict[tuple[int, str], tuple[int, ...]] = {}
+    for item in text.split(","):
+        size, regime, span = item.strip().split(":")
+        a, _, b = span.partition("-")
+        lo, hi = int(a), int(b or a)
+        if regime not in REGIMES or lo < 0 or hi < lo or (int(size), regime) in out:
+            raise ValueError(f"--episode-positions item {item!r}: want size:regime:a-b (regime calm or shocked)")
+        out[(int(size), regime)] = tuple(range(lo, hi + 1))
+    return out
+
+
+def at_positions(worlds: Sequence[WorldEntry], positions: Mapping[tuple[int, str], Sequence[int]]
+                 ) -> list[WorldEntry]:
+    """The worlds with the episodes at the given registry positions (a world short of a position is refused)."""
+    out = []
+    for w in worlds:
+        pos = positions.get((w.size, w.regime))
+        if pos is not None:
+            if max(pos) >= len(w.episode_seeds):
+                raise ValueError(f"{w.id} has {len(w.episode_seeds)} episodes; no position {max(pos)}")
+            w = replace(w, episode_seeds=tuple(w.episode_seeds[i] for i in pos))
+        out.append(w)
+    return out
+
+
 def job_grid(worlds: Sequence[WorldEntry], episodes_per_world: int | None, *,
              twins: bool = False, families: bool = False) -> dict[str, dict]:
     """world -> {size, regime, episodes}: the episodes a report runs, pinned in `spec.json` so a
@@ -973,6 +1002,7 @@ def run_report(
     rebuilt_head: str | None = None,
     record_events: bool = False,
     event_sizes: Sequence[int] = (12,),
+    event_candidate_sizes: Sequence[int] = (),
     dataset: str | None = None,
     preregistration: str | None = None,
     access_log: str | Path = SEALED_ACCESS_LOG,
@@ -981,6 +1011,7 @@ def run_report(
     regimes: Sequence[str] | None = None,
     max_worlds: int | None = None,
     episodes_per_world: int | None = None,
+    episode_positions: str | None = None,
     source_commit: str = "",
     dry_run: bool = False,
     run_job_fn: Callable[[Job], dict[str, str]] = run_job,
@@ -1010,6 +1041,10 @@ def run_report(
         pair_paths(rebuilt_models, rebuilt_head)  # refuses a missing path before anything
     worlds = select_worlds(registry, split, sizes=sizes, families=families, regimes=regimes,
                            max_worlds=max_worlds)
+    if episode_positions is not None:  # add-gate-v4 ruling 2: a dry run's episodes by registry position
+        if episodes_per_world is not None:
+            raise ValueError("--episode-positions and --episodes-per-world exclude each other")
+        worlds = at_positions(worlds, parse_positions(episode_positions))
     if not dry_run:
         smoke = test_only_problem(worlds)
         problems = [msg for bad, msg in (
@@ -1019,7 +1054,7 @@ def run_report(
             (len(source_commit) != 40 or any(c not in "0123456789abcdef" for c in source_commit),
              "no full 40-hex source commit (--source-commit or --verify-source-commit)"),
             (any(f is not None for f in (sizes, families, regimes, max_worlds,
-                                         episodes_per_world)),
+                                         episodes_per_world, episode_positions)) or bool(event_candidate_sizes),
              "world/episode filters are set"),
             (smoke is not None, smoke or ""),
         ) if bad]
@@ -1055,7 +1090,9 @@ def run_report(
         "checkpoints": ckpt_hashes,
         "source": {"tree_sha256": source["tree_sha256"], "commit": source["commit"]},
         "candidate_replicates": candidate_replicates, "grid": grid, **rule_pin(registry),
-    } | ({"events": {"dataset": dataset or out.name, "sizes": sorted(int(s) for s in event_sizes)}}
+    } | ({"events": {"dataset": dataset or out.name, "sizes": sorted(int(s) for s in event_sizes)}
+                     | ({"candidate_sizes": sorted(int(s) for s in event_candidate_sizes)}
+                        if event_candidate_sizes else {})}
          if record_events else {}) | overlap_pin(subject, split)
     expected = expected_keys(grid, roster, candidate_replicates)
     old_spec, done = _prepare_resume(out, pins, grid, expected)
@@ -1087,20 +1124,21 @@ def run_report(
         from .events import store
 
         events = {"dataset": dataset or out.name, "sizes": tuple(int(s) for s in event_sizes),
+                  "cand": tuple(int(s) for s in event_candidate_sizes),
                   "con": store.connect(memory=REPORT_MANIFEST_MEMORY)}
-        jobs = ge.mark_jobs(jobs, out, events["dataset"], events["sizes"])
+        jobs = ge.mark_jobs(jobs, out, events["dataset"], events["sizes"], events["cand"])
     episodes = out / "episodes.csv"
     counts = {"jobs": len(jobs), "skipped": len(done), "run": len(jobs) - len(done)}
     ensure_failures_file(out)
     try:
         if events is not None:  # a batch a crash left unmerged: only the episodes whose rows are on disk
             ge.close_batch(out, events["con"], ge.recorded_ids(_row_keys(done), events["dataset"],
-                                                               events["sizes"]), log)
+                                                               events["sizes"], events["cand"]), log)
         _execute(out, spec, done, jobs, expected, workers, init, run_job_fn, log)
         rows = read_rows(episodes)
         if events is not None:
-            ge.close_batch(out, events["con"], ge.recorded_ids(_row_keys(rows), events["dataset"], events["sizes"]),
-                           log)
+            ge.close_batch(out, events["con"], ge.recorded_ids(_row_keys(rows), events["dataset"], events["sizes"],
+                                                               events["cand"]), log)
         check_rows(rows, grid, expected, complete=False)
         missing = expected - {job_key(r.world, r.episode, r.subject, r.replicate) for r in rows}
         failures = read_failures(out)
@@ -1122,7 +1160,7 @@ def run_report(
     if events is not None:  # the dataset closed and checked against its manifest and the rows
         man = ge.finish(out, events["con"], source["commit"] or "", events["dataset"])
         bad = ge.verify(out, events["con"]) + ge.missing_episodes(out, events["con"], _row_keys(rows),
-                                                                   events["dataset"], events["sizes"])
+                                                                   events["dataset"], events["sizes"], events["cand"])
         if bad:
             raise ValueError(f"the report's event dataset does not check: {bad[:3]}")
         spec["events"] = {"dataset": events["dataset"], "files": len(man.get("files", [])),
@@ -3003,6 +3041,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--record-events", action="store_true",
                     help="report: record the plays at --event-sizes (gate_events; the events-first rule)")
     ap.add_argument("--event-sizes", default="12", help="report: the sizes whose plays record (default 12)")
+    ap.add_argument("--event-candidate-sizes", default="",
+                    help="report dry run: sizes where only the candidate's plays record (add-gate-v4 ruling 2)")
+    ap.add_argument("--episode-positions",
+                    help="report dry run: size:regime:a-b items, the registry episode positions a world plays")
     ap.add_argument("--dataset", help="report: the event dataset's name (default: the out directory's)")
     # Defaults: the frozen v2 set (add-shocks-i-drift D8, task 10.1). The v1 set stays
     # selectable by passing all three v1 paths; recompute reads only spec.json.
@@ -3167,7 +3209,9 @@ def _run_mode(args: argparse.Namespace, roster: Roster, source_commit: str, prob
             workers=args.workers, registry=load_registry(args.registry), roster=roster,
             params=params, params_payload=params_payload, prod_ckpt=args.prod_ckpt,
             orderer_ckpt=args.orderer_ckpt, rebuilt_models=args.rebuilt_models, rebuilt_head=args.rebuilt_head,
-            record_events=args.record_events, event_sizes=[int(x) for x in args.event_sizes.split(",")],
+            record_events=args.record_events, event_sizes=[int(x) for x in args.event_sizes.split(",") if x],
+            event_candidate_sizes=[int(x) for x in args.event_candidate_sizes.split(",") if x],
+            episode_positions=args.episode_positions,
             dataset=args.dataset, preregistration=args.preregistration,
             access_log=args.access_log, sizes=_csv_ints(args.sizes),
             families=_csv_strs(args.families), regimes=_csv_strs(args.regimes),

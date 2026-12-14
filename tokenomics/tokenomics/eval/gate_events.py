@@ -26,13 +26,22 @@ def job_key_text(job: Mapping[str, Any]) -> str:
     return json.dumps([job["world"], int(job["episode"]), job["subject"], int(job["replicate"])])
 
 
-def mark_jobs(jobs: Sequence[dict], out: Path, dataset: str, sizes: Sequence[int]) -> list[dict]:
-    """The jobs, those at `sizes` marked to record into `<out>/events/work/<episode id>/`."""
+def recorded(size: object, subject: object, sizes: Collection[int], candidate_sizes: Collection[int] = ()) -> bool:
+    """Whether a play records: every play at `sizes`; at `candidate_sizes` only the candidate's plays (the candidate and
+    its shock-free twin; add-gate-v4 ruling 2: at 42 the preview records the candidate alone)."""
+    from .gate import CANDIDATE, TWIN
+
+    return int(size) in sizes or (int(size) in candidate_sizes and str(subject) in (CANDIDATE, TWIN))
+
+
+def mark_jobs(jobs: Sequence[dict], out: Path, dataset: str, sizes: Sequence[int],
+              candidate_sizes: Collection[int] = ()) -> list[dict]:
+    """The jobs that record (`recorded`) marked to record into `<out>/events/work/<episode id>/`."""
     from .events import record
 
     marked = []
     for j in jobs:
-        if int(j["size"]) in sizes:
+        if recorded(j["size"], j["subject"], sizes, candidate_sizes):
             eid = record.episode_id(dataset, job_key_text(j))
             j = {**j, "es_dataset": dataset, "es_episode_id": eid,
                  "es_work": str(out / EVENTS_DIR / WORK / str(eid))}
@@ -127,11 +136,13 @@ def close_batch(out: Path, con: Any, keep: Collection[int], log: Callable[[str],
     return len(rows)
 
 
-def recorded_ids(rows: Sequence[Mapping[str, Any]], dataset: str, sizes: Collection[int]) -> set[int]:
-    """The episode ids of the rows at the recorded sizes (what a merge keeps)."""
+def recorded_ids(rows: Sequence[Mapping[str, Any]], dataset: str, sizes: Collection[int],
+                 candidate_sizes: Collection[int] = ()) -> set[int]:
+    """The episode ids of the rows that record (what a merge keeps)."""
     from .events import record
 
-    return {record.episode_id(dataset, job_key_text(r)) for r in rows if int(r["size"]) in sizes}
+    return {record.episode_id(dataset, job_key_text(r)) for r in rows
+            if recorded(r["size"], r["subject"], sizes, candidate_sizes)}
 
 
 def finish(out: Path, con: Any, source_commit: str, dataset: str) -> dict[str, Any]:
@@ -160,12 +171,12 @@ def episode_ids(out: Path, con: Any) -> set[int]:
 
 
 def missing_episodes(out: Path, con: Any, rows: Sequence[Mapping[str, Any]], dataset: str,
-                     sizes: Sequence[int]) -> list[str]:
+                     sizes: Sequence[int], candidate_sizes: Collection[int] = ()) -> list[str]:
     """Rows at the recorded sizes whose episode is not in the dataset, and dataset episodes no row names."""
     from .events import record
 
     want = {record.episode_id(dataset, job_key_text(r)): f"{r['world']}/{r['episode']} {r['subject']} "
-            f"r{r['replicate']}" for r in rows if int(r["size"]) in sizes}
+            f"r{r['replicate']}" for r in rows if recorded(r["size"], r["subject"], sizes, candidate_sizes)}
     have = episode_ids(out, con)
     return ([f"not recorded: {w}" for i, w in sorted(want.items()) if i not in have]
             + [f"no row: episode {i}" for i in sorted(have - set(want))])

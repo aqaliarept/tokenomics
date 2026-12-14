@@ -141,9 +141,8 @@ K5X_NOCAP = "entity_planner_buyahead_k5_rf5_ex_nocap"
 U11_NOCAP_ORDERING = ("blend_0.5", "even_split", "even_split_rotating", "makeable_split", "obs_price", "proportional",
                       "random", "round_robin", "shock_reactive", "mww_keyed")
 U11 = tuple(f"{K5X_NOCAP}/{o}" for o in U11_NOCAP_ORDERING) + (f"{K5X}/mww_keyed",)
-# U4 (gate-screen-size-82 section 10.2): the rebuild's three R members and `k5_rf5x_nocap` x `random` (its capped twin
-# set 52 of 64 gate baselines at 42 in EXP-0154). PENDING the director: design.md D3 lists `nocap` x MWW in place of
-# `k5_rf5x` x `mww_keyed`, a member U11 does not hold.
+# U4 (gate-screen-size-82 section 10.2; add-gate-v4 ruling 3): the rebuild's three R members and `k5_rf5x_nocap` x
+# `random` (its capped twin set 52 of 64 gate baselines at 42 in EXP-0154).
 U4 = (f"{K5X_NOCAP}/makeable_split", f"{K5X_NOCAP}/mww_keyed", f"{K5X}/mww_keyed",
       f"{K5X_NOCAP}/random")
 NEVER_ARGMAX_TWO_WAVE_V4_RULE = "never-argmax-two-wave-v4"
