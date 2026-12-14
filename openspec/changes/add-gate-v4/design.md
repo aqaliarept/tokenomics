@@ -189,3 +189,64 @@ when a development report passes.
    which never set a baseline). The director's slip: the sizing note's section 10.2 defines U4 as the rebuild's
    three R members and `k5_rf5x_nocap` × `random`. U4 = `k5_rf5x_nocap` × `makeable_split`, × `mww_keyed`,
    × `random`, and `k5_rf5x` × `mww_keyed`. U11, the draft's 47 members and the preview's price are unchanged.
+
+4. **3.3: the preview read (EXP-0181); the screen is not ordered now; the labeller's level on the gate worlds is
+   measured first** (2026-12-14).
+   - **Checked by the director from the rows** (`experiments/EXP-0181-gate-v4-preview/artifacts/rep12|rep42/
+     episodes.csv`; scratch `/srv/research/scratch/preview_ruling4.py`): both ratios re-derived per world-episode
+     equal the reading: A (best of all preview members) 1.055 / 1.094 at 12 calm / shocked, 1.021 / 1.049 at 42;
+     B (deterministic members only) 1.054 / 1.075 at 42. Neutrality equal, no contract failure, both recomputes
+     MATCH, both datasets verify (the superviser's checks, markers seen).
+   - **D8's line is not met:** 12 shocked 1.094 against 1.10 (three of four worlds below; the cell's positions
+     3 to 5 agree with validation's positions 0 to 2, 1.092 against R alone, so this is the stack's level, not
+     noise), 42 shocked 1.049 against 1.07. **Against the gate's own margins** (1.05 calm, 1.10 shocked, no losing
+     world) the candidate would fail three cells of four: 12 shocked; 42 calm (1.021, three losing worlds of
+     eight: `ws_loaded-42-calm-03` 0.985, `ws_wide-42-calm-00` 0.949, `ws_wide-42-calm-02` 0.991); 42 shocked.
+     Guards hold everywhere. The headroom pre-check does not stop a screen (medians 0.885 to 0.910, no world at
+     0.95).
+   - **Ratio A or B at 42 (the superviser's question): A is the reading, B an upper bound.** `k5_rf5x` ×
+     `random` set 52 of 64 gate baselines at 42 on replicate means in EXP-0154 and sets 19 of 33 here, so the
+     best member at 42 is a stochastic one in truth; one replicate is an unbiased draw of its mean, and A's only
+     upward lean is the maximum over a few stochastic members. Even on B the candidate is under the gate's
+     margins at 42 (1.054 with one losing world; 1.075 against 1.10). The 42 shocked cell is a learning gap,
+     not a baseline artefact.
+   - **How much room the margins ask for** (the ratio a stack delivering every ordered unit would reach, per
+     cell): 1.096 at 12 calm (lowest world 1.063), 1.168 at 12 shocked (lowest 1.100), 1.116 at 42 calm (lowest
+     1.079), 1.168 at 42 shocked. The margins take 52% / 60% / 43% / 60% of that room; `s6` takes 57% / 56% /
+     18% / 29%. Under the new rules and with U4 the hindsight baseline fills 0.85 to 0.93 of demand.
+   - **Where `s6` loses at 42, from the recorded events** (`lost_by_reason.sql`; the director's
+     `/srv/research/scratch/pv181/raw_tier_bids_by_kind.sql`, to be committed with the diagnostic):
+     - every lost consumer unit is a decline by a supplier without stock (the learned accept head, 975,396
+       declined bids; 12 accepted bids expired in the whole dataset); nothing is lost to blind acceptance;
+     - in `ws_wide` the shortage starts at the raw tier: 18 to 41% of the intermediate tier's input bids are
+       outbid there (2 to 8% in `ws_loaded`), investment bids clear at 91 to 99%; the intermediate tier then
+       declines 9 to 31% of the final tier's input orders (1 to 3% in `ws_loaded`);
+     - `ws_loaded-42-calm-03` is the other shape: its inputs arrive (97%), and the final tier still declines 14%
+       of consumer units.
+     The members' plays at 42 are unrecorded (ruling 2), so the events do not yet say whether a hand-written
+     member or the labeller keeps the raw tier clear on those worlds.
+   - **Ruling.**
+     1. **Step 4 is not ordered.** A screen (estimate 38.6 to 45.5, stop 57.9 to 68.2) would freeze a set for a
+        report expected to fail in three cells, and any later world rule voids it, as v3's 44,032 rows were
+        voided. The prices of EXP-0181's record stand for the day it is ordered.
+     2. **No learning round is ordered either, before the cause is known** (the root-cause rule). Competing
+        explanations demand different moves: the student is short of its labeller (a DAgger round at 42 driven
+        by `s6`), or the labeller itself does not reach the margins on these worlds (no imitation round can
+        pass; the method beyond the teacher, or the margins, is then the user's question).
+     3. **The discriminating run (D4's reference rows moved ahead of the screen, play only, no fit):** on the
+        preview's own world-episodes, so every row pairs with EXP-0181's rows and baseline:
+        - the labeller as EXP-0179 played it (the stage-B planner with level buying), recorded: the 12 shocked
+          cell's 12 world-episodes, and at 42 the first played episode of each of the 11 worlds;
+        - recorded replays at 42 of `k5_rf5x` × `random` replicate 0 and `k5_rf5x_nocap` × `mww_keyed` on
+          those 11 episodes, each equal to its preview row (neutrality), so the raw tier can be compared.
+        Allowance from G2: estimate at most 5.0, stop 1.5 times it; a ccx23 or ccx33 by the size.
+     4. **Pre-stated reading**, per cell, the labeller's ratio to EXP-0181's baseline A on the same
+        world-episodes:
+        - `teacher_clears` (at or above the gate's margin, no losing world): the gap is imitation. The events
+          then name the head: per tier the student against the labeller on levels, raw-tier bids outbid by
+          kind, upgrades applied at the raw tier, declines. A round D at 42 is ordered on what they name.
+        - `teacher_short`: the labeller is below the margin, or loses a world a member wins. Imitation of this
+          labeller cannot pass that cell. The numbers go to the user: improving beyond the teacher (learning
+          from outcomes), a stronger planner, or what the margins should ask under the new rules.
+        The 42 calm losing worlds are read apart: labeller against the member that set the baseline.
+     5. **The widening** of `ws_wide` 42 shocked stays undecided with step 4.
