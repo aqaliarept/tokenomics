@@ -11,6 +11,7 @@ measured estimate; every booking is a worker's billed life.
 | 2026-12-09 | reserve | suite ledger of 1.1 / 1.4 + recording at 18d3657c (small worker 179746072, ccx23) | 1.298 | — | 1.298 | 1.298 |
 | 2026-12-09 | 2 | EXP-0180 re-judging, ccx33 179749824 (stopped at its play timeout, 823 of 933 plays) | 6.584 | 6.584 | 7.882 | 1.298 |
 | 2026-12-09 | 2 | EXP-0180 resume, ccx23 179758091 (110 plays; tail finished on the VM, 93ab7c46) | 1.688 | 8.272 | 9.570 | 1.298 |
+| 2026-12-14 | reserve | suite ledger of 1.2 / 1.3 / 1.5 / 1.6, the preview options and their fixes at 2df270b9 (small worker 180518149, ccx23; 154 files green) | 1.275 | — | 10.845 | 2.573 |
 
 ## Planned (from `rebuild-learned-stack/notes/gate-screen-size-82.md`, sections 10 and 10.4)
 
