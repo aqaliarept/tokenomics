@@ -9,7 +9,7 @@ set -eu
 ROOT=/srv/research/tokenomics
 TYPE=ccx33   # notes/3.2.md: the size, PLAY_S in pv_job.sh and the guard are a ccx33's; no other type
 GUARD=8.58   # stop = 1.5 x estimate 5.72 (notes/3.2.md); never read from the environment
-PREREG_SHA=__FROZEN_3_2_SHA256__
+PREREG_SHA=64735b43535c37603147a3a509aab0b1a36d0082899a8c4015bfacdf41c3da9a
 echo "$PREREG_SHA  $ROOT/openspec/changes/add-gate-v4/notes/3.2.md" | sha256sum -c --quiet || { echo "notes/3.2.md is not the frozen pre-registration"; exit 9; }
 bash $ROOT/scripts/suite/prelaunch.sh
 TARGET=/srv/research/event-data/EXP-0181-gate-v4-preview/run; mkdir -p "$TARGET"
