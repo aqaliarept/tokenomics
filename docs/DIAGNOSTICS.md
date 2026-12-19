@@ -3361,4 +3361,14 @@ and `suite.py affected --why <file>` reading "the input set itself changed" with
   it). The start-up router closes 0.28 at 42 (raw-tier outbidding in cycles 1 to 15 from 0.62 to 0.23 of a cycle's
   demand) and loses units and guards at 12. The zero first purchase is not the start's limit; the labeller fills 0.73
   of the demand placed in cycles 1 to 5 at 42 against at most 0.29 for every arm.
+- **Next hypothesis (rebuild ruling 85, 2026-12-19): in the start the orders do not fit what the receiving supplier can
+  make.** Check: `eval/events/analyses/stock_order_match.sql` (ported from the director's scratch
+  `/srv/research/scratch/pv183/match_v.py`, read by `match_v_read.py`): per supplier tier and cycle, the units routed
+  to a supplier that its input stock could make (met), over what could meet product by product, the holders and
+  receivers a product, and the routed units declined as larger than the supplier's stock. At 42 in `ws_wide`, cycles
+  2 to 5 / 6 to 15, `s6`'s met share is 0.40 / 0.54 against the labeller's 0.97 / 0.95; a whole-order router raises it
+  to 0.74 to 0.78 and then loses 0.24 to 0.36 of the routed units as larger than the stock. Discriminating run: the fit
+  check (`eval/rb_fit_check.py`, EXP-0185; arms `start:fit`, `fit:inputs`, `fit`, `msplit`, `mid:follow`, GLOSSARY):
+  `route_fits` → the orderer's teacher becomes the rule; `stock_follows` → the intermediate tier's level is taught from
+  the rule; `both_lift`, `start_only`, `fit_neither`, `unnamed` → back to the director.
 
