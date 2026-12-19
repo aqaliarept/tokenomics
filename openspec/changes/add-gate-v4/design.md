@@ -191,6 +191,28 @@ Allowance from G2: estimate at most 20, stop 1.5 times it; events on every 12-pr
 and the two members that most often set the baseline at 12 if the measured cost of recording every play passes
 the allowance (named in the record).
 
+## D12. Set v4 is selected from `ws_heavy`
+
+After the corner read (EXP-0187, ruling 16) the family is fixed and set v4 is built from it:
+
+- **The family.** `ws_heavy`: load (k_c x m_q) **above 13.6**, capacity scale 0.25 to 0.5, the other levers as
+  the world-space sampler draws them; calm worlds without shocks and with the sampler's demand pattern, shocked
+  worlds `drift` under `shocks-i` (ruling 15). Sizes 12 and 42, horizon 100.
+- **The registry admits the family** with its own sampler and seed source; the tightness band (ρ 0.28 to 3.1)
+  and "calm means `cyclic`" are rules of the old region families and do not apply to it (ρ and the pattern are
+  recorded per world). The balance of two calm gate worlds to one shocked per split and size stays, with v3's
+  counts of gates and reserves per split, size and regime.
+- **Keep rule `r11`** (the pre-screen, under W = 30): selection members `k5_rf5x_nocap` x `makeable_split` (one
+  replicate) and `k5_rf5x` x `random` (two), on three selection seeds; a candidate is kept when neither dies and
+  the best fill after W lies in [0.50, 0.93) calm or [0.50, 0.88) shocked; read in stages as `r10` was. Each
+  kept world records whether the best member is still rising.
+- **Guard worlds** stay v3's `sparse_wide` worlds. `ws_loaded` and `ws_wide` leave the set: they are filled
+  after the start.
+- **Rule values of the set:** D1's, with the accept slots 256 / 96 / 96 at 12 and 2,048 / 128 / 96 at 42 on
+  every world of the set (a list that fits is decided the same under any slot count).
+- **Order:** the code (registry, pre-screen, the draft), the pre-screen of both splits, the director's read and
+  the draft registry, then the screen of roster v4, priced again from the pre-screen's seconds.
+
 ## Rulings
 
 1. **2.1 read (EXP-0180): the selection stands, no widening now, the preview carries a headroom pre-check**
@@ -612,4 +634,31 @@ the allowance (named in the record).
       no rule for `shocks-i` on other patterns is written now. The read reports the calm cells by pattern kind.
       If the registry refuses a calm world whose pattern is not `cyclic`, that comes back to the director before
       any selection; the corner read plays through the probe's path and is not affected.
+
+16. **7.3: EXP-0187 reads `family_thin` and `no_refusal_stays_out`; the load floor is raised once and the family
+    goes to selection; the candidate is ahead wherever the family leaves room** (2026-12-19).
+    - **Checked by the director from the rows** (`experiments/EXP-0187-gate-v4-heavy/artifacts/rows.jsonl`, 1,024
+      play rows and 10 labeller rows): the classes re-derive on all 128 worlds. In band: 12 calm 8 of 48, 12
+      shocked 7 of 48, 42 calm 4 of 16, 42 shocked 6 of 16 (0.167 / 0.146 / 0.250 / 0.375 against the line of a
+      third); 90 saturated, 6 thin, 7 low, no death. 4.922 vCPU-h; G2 32.830 of 110.
+    - **Where the room is inside the corner.** The lowest third of the load holds none of it at 12 (0 of 33,
+      load under 13.8) and 1 of 11 at 42. Above 13.6 the in-band shares are 0.24 / 0.21 at 12 and 0.33 / 0.50 at
+      42. At 12 the room sits on worlds with two producers a product (`sparse_f2`: 12 in band and 4 low of 23
+      above the floor; `sparse_f4` and `dense` 3 of 40). The tightness ρ of the in-band worlds runs 2.0 to 15.5.
+    - **The roster.** `k5_rf3x_nocap` sets the baseline on none of the 25 in-band worlds: it stays out.
+      `k5_rf5x_nocap` x `makeable_split` sets it on 18 of them, `k5_rf5x` x `random` on 6.
+    - **The candidate and the labeller** (reported): `s6` is ahead of the best member on all 15 in-band worlds at
+      12 (median 1.25 times, 1.14 to 1.86) and on 9 of 10 at 42 (median 1.13, 0.97 to 1.46), with about 1.5
+      times the working capacity; 0.995 at the median on saturated worlds. The labeller on eight in-band worlds
+      at 12 reads 1.15 to 2.83 times the best member, and `s6` is within 0.11 of it on each: the room is
+      attainable and the candidate takes nearly all of it.
+    - **Rulings.**
+      1. **The one narrowing D11 allows: the load floor rises from 9.1 to 13.6.** Nothing else is narrowed: the
+         choice stays drawn, and the keep rule finds the worlds. The third was a proxy for the stream's cost; at
+         the measured keep rates the pre-screen is cheap at 12 and affordable at 42, so the family stands.
+      2. **D12 is added**: the registry admits `ws_heavy`, keep rule `r11`, the guards stay `sparse_wide`, the
+         accept slots of the set; tasks 8.1 to 8.3.
+      3. The `low` worlds (the best member under 0.50, `s6` 1.7 to 2.9 times it) stay out by the keep rule's
+         floor: a baseline that fills under half is not a measure of a candidate.
+      4. `s6` is still not fitted; the development report on the frozen set decides.
 

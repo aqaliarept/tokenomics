@@ -125,6 +125,20 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
       slots from a timing play, the corner read's driver and reading (D11). One review round; a dry run.
 - [x] 7.2 **experiment, remote:ccx.** The corner read at 12 and 42 with the labeller on eight worlds; priced
       from a timing step; recompute on the worker.
-- [ ] 7.3 **experiment, local.** The director reads 7.2 from the rows and the events by D11's pre-stated
+- [x] 7.3 **experiment, local.** The director reads 7.2 from the rows and the events by D11's pre-stated
       reading; the pre-screen of `ws_heavy` and the roster draft follow from it.
+      7.3 done: ruling 16 (`family_thin`, the load floor raised to 13.6, the family goes to selection).
+
+## 8. Set v4 from `ws_heavy` (D12; ruling 16)
+
+- [ ] 8.1 **code, local.** The registry admits `ws_heavy` (its sampler and seed source, no tightness band, the
+      calm pattern free, v3's counts and the two-to-one balance), the pre-screen's keep rule `r11` under W with
+      the staged reading and the rising flag, the v4 draft from a locked `r11` selection with the `sparse_wide`
+      guards, the set's accept slots. Additive: v1 to v3 and recorded runs byte-identical. One review round; dry
+      runs of the pre-screen at 12.
+- [ ] 8.2 **experiment, remote:ccx.** The pre-screen of `ws_heavy`, both splits and sizes, priced from a timing
+      step (allowance: estimate at most 15, stop 1.5 times it; more comes back to the director); events on the
+      12-producer plays; the locked selection.
+- [ ] 8.3 **experiment, local.** The director reads 8.2, builds the draft registry from the lock and orders the
+      screen of roster v4 on the superviser's new price.
 
