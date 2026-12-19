@@ -9,7 +9,7 @@ RDIR=/srv/research/tokenomics/runs/start
 W=/srv/research/tokenomics
 C=__RUN_COMMIT__
 O=$RDIR/read
-PLAY_S=2200  # 36.7 min of play (the size: 26 min with its 1.1 margin) inside the 3.25 stop (48.75 min of ccx23 life)
+PLAY_S=2100  # 35 min of play (the size: 26 min with its 1.1 margin) inside the 3.25 stop (48.75 min of ccx23 life; the watchdog at 3.05, 45.75 min: setup ~4 + 35 + finalise and recompute ~2.5 leaves ~4 min)
 mkdir -p $O; rm -f $RDIR/job.exit
 N=$(nproc)
 stamp(){ echo "$1 $(date -u +%FT%TZ) $(date +%s)" >> $RDIR/stamps; }

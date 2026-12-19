@@ -76,14 +76,34 @@ def test_the_queries_agree_with_the_rows(dry: Path) -> None:
         assert placed == ordered, arm
     assert set(rows) == {"start:seed", "start:floor", "start:route"}
     assert M.main(["--mode", "recompute", "--out-dir", str(dry)]) == 0
+    gain = json.loads((dry / "reading.json").read_text())["arms"]["start:seed"]["gain_by_block"]
+    assert set(next(iter(gain.values()))) == {"1-15", "16-end"}
 
 
 def test_own_equals_s6s_exp0179_row(tmp_path: Path) -> None:
-    from tokenomics.eval import rb_orderer_swap42 as S
-
     (j,) = [x for x in M.jobs(None, (12,), None, ("own",))]
     r = M.play(j, str(tmp_path), str(S6), str(HEAD), "t-start")
-    assert S._own_fields(r) == S._own_fields(M.s6_rows()[M._key(j)])
+    ref = M.s6_rows()[M._key(j)]
+    assert M.own_fields(r) == M.own_fields(ref)
+    assert "gate_row" in M.own_fields(r) and "capacity" in M.own_fields(r)
+
+
+def test_a_stale_work_dir_is_cleared_on_resume(tmp_path: Path) -> None:
+    """A play killed after its tables were written but before its row: the resume deletes them and plays again, so no
+    table holds the episode twice."""
+    js = M.jobs(12, (12,), 1, ("start:floor",))
+    out = tmp_path / "run"
+    ev = out / "events"
+    r = M.play(js[0], str(ev), str(S6), str(HEAD), M.DATASET)  # the tables, no row
+    assert Path(r["es_work"]) == M.work_dir(ev, js[0], str(S6)) and Path(r["es_work"]).exists()
+    assert M.run(out, js, 1, "", True, str(S6), str(HEAD), Path("/nonexistent"), log=lambda s: None) == 0
+    (row,) = map(json.loads, (out / "rows.jsonl").read_text().splitlines())
+    con = M._connect(ev / "dataset")
+    eid = int(row["es_episode_id"])
+    assert con.execute(f"SELECT count(*) FROM episodes WHERE episode_id = {eid}").fetchone()[0] == 1
+    placed = con.execute(f"SELECT sum(quantity) FROM order_placed WHERE episode_id = {eid} AND kind = 'consumer'"
+                         ).fetchone()[0]
+    assert float(placed) == float(row["gate_row"]["ordered_units"])
 
 
 def _view(rows: list[tuple[int, int, float]], declared: list[tuple[int, int, int, tuple, float]]) -> tuple[Any, Any]:

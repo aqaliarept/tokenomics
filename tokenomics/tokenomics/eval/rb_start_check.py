@@ -41,15 +41,20 @@ the labeller (EXP-0166's `invest:utilg` rows, the director's pairing, 37 of 37) 
   V at 42 is the form, `start:floor` when they are within 0.5% of each other (`form` in the reading);
 - **`start_route`**: neither `start:seed` nor `start:floor` lifts at 42, and `start:route` or `start:seed+route` does;
 - **`start_neither`**: no arm lifts at 42;
-- **`unnamed`**: any other outcome (a seed form lifting at 42 but not at 12 with no routing arm lifting at 42, say):
-  the ruling names no branch; back to the director with the tables.
+- **`unnamed`**: any other outcome, for example a seed form lifting at 42 but not at 12 with no routing arm lifting
+  at 42, or a seed form lifting at 12 only while a routing arm lifts at 42 (the seed form at 42 decides `start_route`
+  only when it does not lift there): the ruling names no branch; back to the director with the tables.
 Reported for every arm (never deciding): fill by placement block (1 to 5, 6 to 15, 16 to 30, 31 on) against `s6`'s;
-per tier in cycles 1 to 15 the input order units, the stock, the budget share and the outbid input-bid units
+the gain over `s6` in units of consumer orders placed in cycles 1 to 15 and from 16 on (`gain_by_block`; at 42 pooled
+over the nine, at 12 per cell): a seed or floor arm replaces `s6`'s level head by the rule for the whole episode, so a
+gain from 16 on is the rule's edge over the head, not the seed's; per tier in cycles 1 to 15 the input order units, the stock, the budget share and the outbid input-bid units
 (`startup_by_tier.sql`, against `s6`'s on EXP-0179's dataset); the held stock, the full-order ratio and the working
 capacity at the end against `s6`'s rows; the hook's and the router's counts.
 
 **Validity** (a miss = `invalid`, exit 2): one row per planned play, no failed job; every row's digests equal to
-`s6`'s EXP-0179 row; `own` equal to it; every seed / floor play changed some final-tier level and no other tier's;
+`s6`'s EXP-0179 row and to the labeller's EXP-0166 row of the same world-episode (each must exist); `own` equal to
+`s6`'s row on every field but the timing and the run's own (`own_fields`: the whole gate row, the capacity record,
+units, death, the head's counts, the probe, the decode); every seed / floor play changed some final-tier level and no other tier's;
 every route play routed some producer order by `mww_keyed` and none after cycle 15, no seed-free play changed a level;
 every row's episode in the dataset, the dataset verifies against its manifest; EXP-0179's dataset verifies against
 its committed manifest; the shortest play replayed exact; the decode copy's drift guard.
@@ -250,6 +255,20 @@ def play(job: dict, out: str, models: str, head_path: str, dataset: str) -> dict
                         "head_composites": int(sum(r["composites"] for r in pol.rows))}
 
 
+def play_key(job: Mapping[str, Any], models: str) -> str:
+    """Amendment 1's play key for this run's jobs (group = the arm): `<arm>:<form>:<decode>|<world>|<episode>`."""
+    from ..train import rb_dagger_42d as R42
+
+    return f"{job['arm']}:{Path(models).stem}:{R42.DECODE}|{_key(job)}"
+
+
+def work_dir(ev: Path, job: Mapping[str, Any], models: str) -> Path:
+    """The play's event work directory (`rb_dagger_level_amend.play_labelled`'s)."""
+    from .events import record as erec
+
+    return ev / "event_work" / str(erec.episode_id(DATASET, play_key(job, models)))
+
+
 def play_job(args: tuple[dict, str, str, str]) -> dict[str, Any]:
     import torch
 
@@ -390,6 +409,16 @@ def s6_of_key(job_key: str) -> str | None:
     return "s6" if job_key.split("|", 1)[0] in ("v42:s6:acc:exp", "v12:s6:acc:exp") else None
 
 
+def gain_by_block(fa: Mapping[str, Mapping[int, tuple[float, float]]], f6: Mapping[str, Mapping[int, tuple]],
+                  keys: Sequence[str]) -> dict[str, float]:
+    """The arm's consumer units minus `s6`'s over `keys`, by the cycle the order was placed: 1 to 15 and 16 on."""
+    def tot(f: Mapping, lo: int, hi: int) -> float:
+        return sum(v[1] for k in keys for c, v in f.get(k, {}).items() if lo <= c <= hi)
+
+    return {"1-15": tot(fa, 1, START_LAST) - tot(f6, 1, START_LAST),
+            "16-end": tot(fa, START_LAST + 1, 10_000) - tot(f6, START_LAST + 1, 10_000)}
+
+
 def blocks(f: Mapping[str, Mapping[int, tuple[float, float]]], keys: Sequence[str]) -> dict[str, float | None]:
     out = {}
     for a, b in BLOCKS:
@@ -434,7 +463,6 @@ def startup_table(rows: Sequence[Mapping[str, Any]], prefix: Callable[[str], str
 def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]], fill_rows: Sequence[Mapping],
             fill6_rows: Sequence[Mapping], startup_rows: Sequence[Mapping] = (),
             startup6_rows: Sequence[Mapping] = (), dry: bool = False) -> dict[str, Any]:
-    from . import rb_orderer_swap42 as S
     from . import rb_teacher_read as tr
 
     s6, lab = s6_rows(), lab_rows()
@@ -447,14 +475,20 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
         if not dry and (ref is None or (ref["demand_digest"], ref["shock_digest"]) !=
                         (r["demand_digest"], r["shock_digest"])):
             invalid.append(f"{r['job_id']}: digests differ from s6's EXP-0179 row (or none)")
-        if not dry and r["arm"] == "own" and (ref is None or S._own_fields(ref) != S._own_fields(r)):
-            invalid.append(f"{r['job_id']}: own differs from s6's EXP-0179 row")
+        if not dry and r["arm"] == "own" and (ref is None or own_fields(ref) != own_fields(r)):
+            d = sorted(k for k in set(own_fields(r)) | set(own_fields(ref or {}))
+                       if own_fields(r).get(k) != own_fields(ref or {}).get(k))
+            invalid.append(f"{r['job_id']}: own differs from s6's EXP-0179 row in {d[:6]}")
+        lr = lab.get(_key(r))
+        if not dry and (lr is None or (lr["demand_digest"], lr["shock_digest"]) !=
+                        (r["demand_digest"], r["shock_digest"])):
+            invalid.append(f"{r['job_id']}: no EXP-0166 labeller row with equal digests")
         h, rt = r.get("hook") or {}, r.get("route") or {}
         if r["arm"] in SEEDED and not h.get("final_changed"):
             invalid.append(f"{r['job_id']}: the hook changed no final-tier level")
         if r["arm"] not in SEEDED and (h.get("final_calls") or h.get("final_changed")):
             invalid.append(f"{r['job_id']}: a level hook ran on a seed-free arm")
-        if r["arm"] in ROUTED and (not rt.get("routed") or rt.get("producers_after") is None):
+        if r["arm"] in ROUTED and not rt.get("routed"):
             invalid.append(f"{r['job_id']}: the start router routed no producer order")
         if r["arm"] not in ROUTED and rt.get("routed"):
             invalid.append(f"{r['job_id']}: a router ran on a route-free arm")
@@ -493,7 +527,11 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
                       "hook": {x: y for x, y in (r.get("hook") or {}).items() if x != "n_seen"},
                       "route": r.get("route")}
         sizes_keys = {s: sorted(k for k, r in ar.items() if _size(r) == s) for s in (12, 42)}
-        arms[arm] = {"at_42": r42, "at_12": r12, "per_world_episode": per,
+        from ..train import rb_dagger_level as L
+
+        scopes = {"42": k42} | {f"12:{c}": ks for c, ks in L.cells_of({k: s6[k] for k in a12}).items()}
+        gain = {sc: gain_by_block(fa.get(arm, {}), f6, ks) for sc, ks in scopes.items() if ks}
+        arms[arm] = {"at_42": r42, "at_12": r12, "per_world_episode": per, "gain_by_block": gain,
                      "blocks": {str(s): {"arm": blocks(fa.get(arm, {}), ks), "s6": blocks(f6, ks)}
                                 for s, ks in sizes_keys.items() if ks}}
     lab_, form, why = label(lifts, units42)
@@ -510,6 +548,15 @@ def _ratio(a: Any, b: Any) -> float | None:
         return float(a) / float(b) if a not in (None, "") and b not in (None, "") and float(b) else None
     except (TypeError, ValueError):
         return None
+
+
+OWN_SKIP = frozenset({"seconds", "job_id", "es_episode_id", "es_work", "play_key", "group", "arm", "kind", "hook",
+                      "route", "models", "form", "part"})
+
+
+def own_fields(r: Mapping[str, Any]) -> dict[str, Any]:
+    """Every field of a row but the timing and the run's own (`OWN_SKIP`); the gate row whole."""
+    return json.loads(json.dumps({k: v for k, v in r.items() if k not in OWN_SKIP}, sort_keys=True, default=str))
 
 
 def n_seen_problems(rows: Sequence[Mapping[str, Any]]) -> list[str]:
@@ -583,18 +630,35 @@ def run(out: Path, js: Sequence[dict], workers: int, source_commit: str, dry: bo
     done = {r["job_id"] for r in tr._read(rows_path)} if rows_path.exists() else set()
     s6 = s6_rows()
     todo = sorted([j for j in js if j["job_id"] not in done], key=lambda j: -float(s6[_key(j)]["seconds"]))
+    from .events import rb_record as rr
+
     ev = out / "events"
     ev.mkdir(parents=True, exist_ok=True)
+    segs = rr.Segments(ev, DATASET)
+    for r in tr._read(rows_path) if rows_path.exists() else []:  # a row whose segment a crash left unclosed
+        if "failure" not in r and Path(r["es_work"]).exists():
+            segs.close([(int(r["es_episode_id"]), Path(r["es_work"]))])
+    for j in todo:  # a play killed after its tables were written but before its row: its tables go, it plays again
+        stale = work_dir(ev, j, models)
+        if stale.exists():
+            import shutil
+
+            shutil.rmtree(stale)
     log(f"[start] {len(js)} plays, {len(done)} done, {len(todo)} to play")
+
+    def finish(r: dict) -> None:
+        tr._append_row(rows_path, r)
+        if "failure" not in r:
+            segs.close([(int(r["es_episode_id"]), Path(r["es_work"]))])  # per row: the deadline's tail stays short
+        log(f"[start] {r['job_id']} {r.get('units', r.get('failure'))}")
+
     if workers <= 1:
         for j in todo:
-            tr._append_row(rows_path, play_job((j, str(ev), models, head)))
+            finish(play_job((j, str(ev), models, head)))
     else:
         with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as ex:
             for fu in as_completed([ex.submit(play_job, (j, str(ev), models, head)) for j in todo]):
-                r = fu.result()
-                tr._append_row(rows_path, r)
-                log(f"[start] {r['job_id']} {r.get('units', r.get('failure'))}")
+                finish(fu.result())
     return finalise(out, js, source_commit, dry, exp0179_dataset, log)
 
 
@@ -642,6 +706,7 @@ def finalise(out: Path, js: Sequence[dict], source_commit: str, dry: bool, exp01
     _dump(out / "queries.json", {"this": q, "exp0179": {k: [r for r in v if s6_of_key(r["job_key"])]
                                                         for k, v in q6.items()}})
     doc = reading(rows, js, q[FILL_QUERY], q6[FILL_QUERY], q[STARTUP_QUERY], q6[STARTUP_QUERY], dry)
+    doc["finalise_problems"] = problems
     if problems:
         doc |= {"status": "invalid", "invalid": list(doc.get("invalid") or []) + problems}
     doc |= {"source_commit": source_commit, "queries": [f"eval/events/analyses/{FILL_QUERY}",
@@ -673,6 +738,9 @@ def recompute(out: Path) -> int:
     rows = [r for r in tr._read(out / "rows.jsonl") if r["job_id"] in ids]
     new = reading(rows, js, qs["this"][FILL_QUERY], qs["exp0179"][FILL_QUERY], qs["this"][STARTUP_QUERY],
                   qs["exp0179"][STARTUP_QUERY], bool(plan["dry_run"]))
+    fin = list(old.get("finalise_problems") or [])  # the finalise checks a recompute does not repeat (replay, heads)
+    if fin:
+        new |= {"status": "invalid", "invalid": list(new.get("invalid") or []) + fin}
     from ..train import m6_event_slice as es
 
     mp = out / "events" / es.MANIFEST_FILE
@@ -686,7 +754,13 @@ def recompute(out: Path) -> int:
     diff = [k for k in keys if json.dumps(new.get(k), sort_keys=True, default=str) !=
             json.dumps(old.get(k), sort_keys=True, default=str)]
     ok = not diff and not vbad and qok
-    print("MATCH" if ok else f"MISMATCH {diff} verify {vbad[:2]} queries {'equal' if qok else 'differ'}")
+    if ok:
+        print("MATCH" + (f" (invalid, as recorded: {fin[:3]})" if fin else ""))
+    else:
+        named = [f"reading.{k}" for k in diff] + [f"verify: {x}" for x in vbad[:3]] + \
+            ([] if qok else ["queries differ from queries.json"]) + \
+            [f"recomputed invalid: {x}" for x in (new.get("invalid") or [])[:3] if "status" in diff]
+        print("MISMATCH " + "; ".join(named))
     return 0 if ok else 2
 
 
