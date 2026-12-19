@@ -12,7 +12,8 @@ seconds price the whole screen (`price`): every planned play, a recorded 12-prod
 the stochastic replicates 1-4 at the measured seconds, W2 at its upper end (the whole roster); wall = max(CPU-s /
 workers, the longest play x `LONGEST` (measured: 1.8 at 12, 2.6 at 42)) x `MARGIN` (1.2) + the serial conversion of the recorded plays + setup + tail; the estimate
 = the worker's billed life. The on-demand reserves are priced at their upper end beside it (`reserve_counts`,
-`reserves_upper`), not in it. **An estimate over `LINE` (55) stops the run before wave 1** (exit 3, `sizes.json`).
+`reserves_upper`), not in it; two reserves per 42-producer cell, by W2, are in it (`RESERVES_PRICED`). **An
+estimate over `LINE` (55) stops the run before wave 1** (exit 3, `sizes.json`).
 
 **The event record, form (b)** (ruling 18): every 12-producer play of replicate 0 records (every deterministic member,
 and each stochastic member's replicate 0); replicates 1-4 and the 42-producer plays do not. Each wave's recorded
@@ -35,6 +36,7 @@ import argparse
 import csv
 import json
 import platform
+import shutil
 import statistics
 import sys
 from datetime import datetime, timezone
@@ -168,24 +170,38 @@ def play_counts(reg: Any, roster: Any, w2: Sequence[str] | None, filters: Mappin
     return out
 
 
-def reserve_counts(reg: Any, roster: Any, filters: Mapping[str, Any] | None = None) -> list[tuple]:
-    """The on-demand reserve replacements at their upper end (the 9.1 review): every development reserve played by
-    the whole roster, recorded at 12 as wave 1's plays are. Reported beside the estimate (`reserves_upper`), not in
-    it: a reserve plays only for a zero-baseline or bar-dead world, and every `ws_heavy` world r11 kept had both
-    selection members alive with a best fill of at least 0.50 (EXP-0188); the re-size before wave 2 counts wave 1's
-    reserves as measured."""
+RESERVES_PRICED = {42: 2}  # the 9.2 review: two reserves per 42-producer cell, at W2, are in the estimate
+
+
+def reserve_counts(reg: Any, roster: Any, filters: Mapping[str, Any] | None = None,
+                   per_cell: Mapping[int, int] | None = None, w2: Sequence[str] | None = None) -> list[tuple]:
+    """On-demand reserve replacements (the 9.1 / 9.2 reviews), recorded at 12 as wave 1's plays are.
+    `per_cell` None: every development reserve by the whole roster, the upper end, reported beside the estimate
+    (`reserves_upper`). `per_cell` {size: n}: the first n reserves (by `reserve_position`) of each family x regime
+    cell of that size, by W2 at 42 (the whole roster while W2 is unknown); these are in the estimate
+    (`RESERVES_PRICED`: two per 42-producer cell, since bar-death replacement plays them). Wave 1's reserves, if any,
+    are counted as measured in the re-size before wave 2."""
     from .registry import DEVELOPMENT, RESERVE
 
-    eps: dict[tuple[str, int], int] = {}
+    cells: dict[tuple[str, int, str], list[Any]] = {}
     for e in reg.entries:
         if e.split != DEVELOPMENT or e.status != RESERVE or not _kept(e, filters or {}):
             continue
-        eps[(e.family, e.size)] = eps.get((e.family, e.size), 0) + len(e.episode_seeds)
+        if per_cell is not None and e.size not in per_cell:
+            continue
+        cells.setdefault((e.family, e.size, e.regime), []).append(e)
+    eps: dict[tuple[str, int], int] = {}
+    for (fam, size, _regime), es in cells.items():
+        if per_cell is not None:
+            es = sorted(es, key=lambda e: (e.reserve_position, e.id))[:per_cell[size]]
+        eps[(fam, size)] = eps.get((fam, size), 0) + sum(len(e.episode_seeds) for e in es)
     out = []
     for (fam, size), n in sorted(eps.items()):
         for m in roster.members:
-            r = roster.replicates_for(m)
-            out.append((fam, size, f"{m.producing}/{m.ordering}", n * r, n if size == EVENT_SIZE else 0))
+            mid = f"{m.producing}/{m.ordering}"
+            if size != EVENT_SIZE and w2 is not None and mid not in w2:
+                continue
+            out.append((fam, size, mid, n * roster.replicates_for(m), n if size == EVENT_SIZE else 0))
     return out
 
 
@@ -282,7 +298,7 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, dataset: str
             log("[screen_v4] a timing play failed: invalid")
             return 2
     secs = seconds_of(tdir, entries)
-    counts = play_counts(reg, ros, None, filters)
+    counts = play_counts(reg, ros, None, filters) + reserve_counts(reg, ros, filters, RESERVES_PRICED)
     timing_cpu = 0.0  # the superviser: the timing step's own cost counts toward the run, inside the stop
     tj = tdir / g.JOB_SECONDS_FILE
     if tj.exists():
@@ -290,7 +306,9 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, dataset: str
             timing_cpu = sum(float(r["seconds"]) for r in csv.DictReader(fh))
     sp = price(counts, secs, type_, done_cpu=timing_cpu) | {"timing_cpu_s": round(timing_cpu, 1)}
     rc = reserve_counts(reg, ros, filters)
-    up = price(list(counts) + rc, secs, type_, done_cpu=timing_cpu)
+    up = price(play_counts(reg, ros, None, filters) + rc, secs, type_, done_cpu=timing_cpu)
+    sp["reserves_priced"] = {"per_cell": {str(k): v for k, v in RESERVES_PRICED.items()},
+                             "plays": sum(c[3] for c in reserve_counts(reg, ros, filters, RESERVES_PRICED))}
     sp["reserves_upper"] = {"plays": sum(c[3] for c in rc), "decides": False,
                             "estimate_with_every_reserve_vcpu_h": up["estimate_vcpu_h"], "missing": up["missing"]}
     if dry_run:
@@ -320,7 +338,8 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, dataset: str
             with jp.open(newline="") as fh:
                 wave1_cpu = sum(float(r["seconds"]) for r in csv.DictReader(fh))
         # the timing step's CPU stays inside the re-sized estimate too (the superviser)
-        sp2 = resize(play_counts(reg, ros, list(plan.w2), filters), secs, type_,
+        sp2 = resize(play_counts(reg, ros, list(plan.w2), filters)
+                     + reserve_counts(reg, ros, filters, RESERVES_PRICED, list(plan.w2)), secs, type_,
                      wave1_cpu + float(sp.get("timing_cpu_s", 0.0)), sp["stop_vcpu_h"])
         if dry_run:
             sp2["run"] = True
@@ -349,7 +368,11 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, dataset: str
     if problems:
         frozen = sdir / "frozen"
         if frozen.is_dir():
-            frozen.rename(sdir / "frozen.invalid")
+            aside = sdir / "frozen.invalid"  # the 9.2 review: an earlier session's aside never stops the move
+            k = 1
+            while aside.exists():
+                aside, k = sdir / f"frozen.invalid.{k}", k + 1
+            frozen.rename(aside)
         log(f"[screen_v4] invalid: {problems[:3]}")
         return 2
     log(f"[screen_v4] screen exit {code}; dataset checked")
@@ -383,6 +406,8 @@ def recompute(out: Path) -> list[str]:
     sdir = out / SCREEN
     f = pins["filters"]
     target = out.parent / f"{out.name}-rederive"
+    if target.exists():  # the 9.2 review: an earlier recompute's re-derivation is cleared first
+        shutil.rmtree(target)
     code, problems = g.run_rederive_v3(
         from_dir=sdir, out_dir=target, registry_path=REGISTRY_V4_DRAFT, roster_path=out / "inputs" /
         "roster_v4_draft.json", horizon=pins["horizon"], q=0.05, reserves="on-demand", sizes=f.get("sizes"),

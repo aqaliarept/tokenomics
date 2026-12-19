@@ -126,6 +126,7 @@ WORLD_COUNTS = {
     DEVELOPMENT: {CALM: (8, 3), SHOCKED: (4, 10)},
     SEALED: {CALM: (16, 3), SHOCKED: (8, 10)},
 }
+DRY_SCOPE_SUFFIX = "-dry-run"  # a dry run's derived scope (`gate_cli.run_screen_v3`): the one place a cut is allowed
 RESERVES_PER_GROUP = 4  # per (split, family, size, regime)
 DEFAULT_SATURATION_CEILING = 0.95  # D10: headroom ceiling on the hindsight-baseline fill rate
 SPARSE_FANOUT = 2
@@ -545,7 +546,7 @@ class Registry:
             if e.family in REGION_FAMILIES:
                 self._check_region_entry(e)
             elif e.family == WS_HEAVY:
-                self._check_heavy_entry(e)
+                self._check_heavy_entry(e, dry_scope=self.name.endswith(DRY_SCOPE_SUFFIX))
             else:
                 if e.region is not None:
                     raise ValueError(f"{e.id}: a {e.family} entry carries no region record")
@@ -689,13 +690,14 @@ class Registry:
             raise ValueError(f"{e.id}: recorded rho {rho!r} outside ({lo}, {hi}]")
 
     @staticmethod
-    def _check_heavy_entry(e: WorldEntry) -> None:
+    def _check_heavy_entry(e: WorldEntry, dry_scope: bool = False) -> None:
         """A `ws_heavy` entry (add-gate-v4 D12): a `world_space` generator ref with params exactly {producers, levers,
         shock_window} plus `shock_profile` on shocked worlds; canonical levers inside the family (load k_c x m_q above
         `SELECT_LOAD_MIN`, capacity scale 0.25 to 0.5, k_c and m_q in their ranges); calm = shocks off with any demand
         pattern (ruling 15), shocked = `shocks-i` with its drift at the neutral shock levers; a region record naming
         draw `index` of its split and regime's stream at `SELECT_POOL`, whose levers and seed it replays, never an
-        excluded draw, with the leaf's registry episode seeds. No tightness band (the tightness is recorded)."""
+        excluded draw, with the leaf's registry episode seeds (a prefix of them only on a dry run's derived scope,
+        `dry_scope`: a registry named `...-dry-run`). No tightness band (the tightness is recorded)."""
         from . import gate_v4_worlds as V
         from .world_space import Levers, check_levers, check_shock_profile
 
@@ -741,9 +743,12 @@ class Registry:
         if point.levers.to_dict() != params["levers"] or point.seed != e.world_seed \
                 or list(point.shock_window) != params["shock_window"]:
             raise ValueError(f"{e.id}: levers, seed or window are not draw {index} of {region['stream']}")
-        full = V.registry_seeds(point, e.regime)  # a scope may keep a prefix (a dry run's episode cut)
-        if not e.episode_seeds or tuple(e.episode_seeds) != full[:len(e.episode_seeds)]:
-            raise ValueError(f"{e.id}: episode seeds are not a prefix of the draw's registry episode seeds")
+        full = V.registry_seeds(point, e.regime)  # only a dry run's scope may keep a prefix (its episode cut)
+        if dry_scope:
+            if not e.episode_seeds or tuple(e.episode_seeds) != full[:len(e.episode_seeds)]:
+                raise ValueError(f"{e.id}: episode seeds are not a prefix of the draw's registry episode seeds")
+        elif tuple(e.episode_seeds) != full:
+            raise ValueError(f"{e.id}: episode seeds are not the draw's registry episode seeds")
         rec = region["record"]
         if not isinstance(rec, dict) or (rec.get("atlas"), rec.get("index"), rec.get("seed")) != (
                 point.atlas, index, point.seed):

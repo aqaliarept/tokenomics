@@ -183,8 +183,10 @@ def test_the_registry_refuses_a_bad_ws_heavy_entry() -> None:
     lv = dict(e.generator["params"]["levers"]) | {"k_c": 1.8, "m_q": 2.0}  # load 3.6: below the floor
     with pytest.raises(ValueError, match="outside ws_heavy"):
         remake(replace(e, generator={"generator": "world_space", "params": e.generator["params"] | {"levers": lv}}))
-    with pytest.raises(ValueError, match="prefix of the draw.s registry episode seeds"):
+    with pytest.raises(ValueError, match="not the draw.s registry episode seeds"):
         remake(replace(e, episode_seeds=(1, 2, 3)))
+    with pytest.raises(ValueError, match="prefix of the draw.s registry episode seeds"):  # a dry run's scope
+        remake(replace(e, episode_seeds=(1, 2, 3)), name="worlds-v4" + R.DRY_SCOPE_SUFFIX)
     rec = dict(e.region["record"]) | {"fund_use": None}
     with pytest.raises(ValueError, match="world record names fund_use"):
         remake(replace(e, region=e.region | {"record": rec}))
@@ -229,3 +231,21 @@ def test_the_committed_v4_draft_is_the_lock_s(tmp_path: Path) -> None:
     assert out.read_bytes() == R.REGISTRY_V4_DRAFT.read_bytes()
     reg = R.load_registry(R.REGISTRY_V4_DRAFT)
     assert sum(e.family == "ws_heavy" for e in reg.entries) == 88 and reg.coverage_problems() == []
+
+
+def test_a_real_v4_registry_with_a_cut_seed_list_is_refused() -> None:
+    """The 9.2 review: a `ws_heavy` entry's episode seeds are the draw's registry seeds whole; a prefix (a dry run's
+    episode cut) is admitted only on a dry run's derived scope (`...-dry-run`)."""
+    from dataclasses import replace
+
+    import pytest
+
+    from tokenomics.eval import registry as R
+
+    reg = R.load_registry(R.REGISTRY_V4_DRAFT)
+    i = next(k for k, e in enumerate(reg.entries) if e.family == "ws_heavy")
+    cut = list(reg.entries)
+    cut[i] = replace(cut[i], episode_seeds=cut[i].episode_seeds[:1])
+    with pytest.raises(ValueError, match="not the draw's registry episode seeds"):
+        replace(reg, entries=tuple(cut))
+    replace(reg, name=reg.name + R.DRY_SCOPE_SUFFIX, entries=tuple(cut))  # a dry run's scope keeps the cut

@@ -63,6 +63,13 @@ def test_wave_2_counts_w2_only() -> None:
         if e.split == "development" and e.status == "reserve":
             eps[(e.family, e.size)] += len(e.episode_seeds)
     assert sum(c[3] for c in res) == sum(eps.values()) * sum(ros.replicates_for(m) for m in ros.members) > 0
+    priced = S.reserve_counts(reg, ros, None, S.RESERVES_PRICED, w2)  # two per 42-producer cell, by W2 (the 9.2 review)
+    cells = {(e.family, e.regime) for e in reg.entries if e.size == 42 and e.status == "reserve"
+             and e.split == "development"}
+    n42 = sum(len(e.episode_seeds) for e in reg.entries if e.size == 42 and e.status == "reserve"
+              and e.split == "development" and e.reserve_position < 2)
+    assert len(cells) == 4 and {c[1] for c in priced} == {42} and {c[2] for c in priced} == set(w2)
+    assert sum(c[3] for c in priced) == n42 * sum(ros.replicates_for(m) for m in ros.members[:3])
 
 
 def test_a_small_dry_run_screen_and_recompute(tmp_path: Path) -> None:
