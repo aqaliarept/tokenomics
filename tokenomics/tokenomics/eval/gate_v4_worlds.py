@@ -7,10 +7,12 @@ a driver (`gate_v4_probe`, `gate_v4_heavy`) leaves the seed tier's ~157 test fil
 - **The probe (D10, ruling 11; EXP-0186):** atlas `gate-v4-probe`, 12 producers, 256 worlds, one episode a world.
   Moved here unchanged from `gate_v4_probe`: the same points, episode seeds and reserved set.
 - **`ws_heavy` (D11, ruling 13):** the corner of heavy load on thin capacity. Two streams per size, one per regime:
-  - `gate-v4-heavy-calm`: no shocks, pattern `cyclic`;
-  - `gate-v4-heavy-shocked`: `shocks-i`, i.e. shocks at the neutral shock levers with the pattern `drift`.
+  - `gate-v4-heavy-calm`: no shocks, the demand pattern from the hypercube, every kind with its parameters, as the
+    probe drew it (ruling 15);
+  - `gate-v4-heavy-shocked`: `shocks-i`, i.e. shocks at the neutral shock levers with the pattern `drift`, as in every
+    gate set.
 
-  These are the two regimes of every gate set. Each stream is a Latin hypercube of `POOL[size]` rows over the atlas's
+  Each stream is a Latin hypercube of `POOL[size]` rows over the atlas's
   lever distribution, with three changes:
   - k_c and m_q are log-uniform on [9.1 / 8, 8];
   - capacity scale is log-uniform on [0.25, 0.5];
@@ -28,7 +30,7 @@ import math
 from dataclasses import replace
 from typing import Any
 
-from .world_space import (CHOICES, CYCLIC, DRIFT, LEVERS, LOG, SHOCK_LEVERS, SHOCKS_I_WINDOW, LeverRange, Levers,
+from .world_space import (CHOICES, DRIFT, LEVERS, LOG, PATTERNS, SHOCK_LEVERS, SHOCKS_I_WINDOW, LeverRange, Levers,
                           WorldPoint, check_levers, episode_seeds, lhs_columns, pattern_params, sample_worlds,
                           world_seed)
 
@@ -74,7 +76,7 @@ HEAVY_RANGES: dict[str, LeverRange] = {
     "m_q": LeverRange(LOAD_MIN / 8.0, 8.0, LOG, 1.0),
     "capacity_scale": LeverRange(0.25, 0.5, LOG, 0.5),
 }
-PATTERN_OF = {"calm": CYCLIC, "shocked": DRIFT}
+PATTERN_OF: dict[str, str | None] = {"calm": None, "shocked": DRIFT}  # None: from the hypercube (ruling 15)
 
 
 def heavy_stream(regime: str) -> str:
@@ -91,11 +93,11 @@ def load_of(point: Any) -> float:
 def _pool(size: int, regime: str, n: int) -> tuple[WorldPoint, ...]:
     stream = heavy_stream(regime)
     cols = lhs_columns(stream, size, n)
-    pattern = PATTERN_OF[regime]
     neutral = Levers()
     out = []
     for i in range(n):
         seed = world_seed(stream, size, i)
+        pattern = PATTERN_OF[regime] or PATTERNS[int(cols["pattern"][i])]
         values = {name: (HEAVY_RANGES.get(name) or rng).value(float(cols[name][i]))
                   for name, rng in LEVERS.items() if name not in SHOCK_LEVERS}
         lv = Levers(choice=CHOICES[size][int(cols["choice"][i])], shocks=regime == "shocked", pattern=pattern,

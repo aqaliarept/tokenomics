@@ -1,8 +1,8 @@
 """add-gate-v4 D11, ruling 13, tasks 7.1 / 7.2: the corner read of the hard family `ws_heavy` (heavy load on thin
 capacity) at 12 and 42 producers. Play only, no fit; not an acceptance read.
 
-**The sample** (`gate_v4_worlds`, the leaf module): per size two streams, calm (no shocks, `cyclic`) and shocked
-(`shocks-i`: `drift` with shocks at the neutral levers). Each is the atlas's lever distribution with k_c and m_q on
+**The sample** (`gate_v4_worlds`, the leaf module; rulings 14, 15): per size two streams, calm (no shocks, the demand
+pattern from the hypercube, every kind) and shocked (`shocks-i`: `drift` with shocks at the neutral levers). Each is the atlas's lever distribution with k_c and m_q on
 [9.1 / 8, 8] and the capacity scale on [0.25, 0.5], log-uniform, and a draw is kept when its load k_c x m_q is above
 9.1. The first 48 kept draws per regime at 12 and the first 16 at 42, in draw order. One episode a world (stage
 `gate-v4-heavy`), horizon 100, the world rules of D1 (`registry.V4_RULES`), W = 30. Every draw of the pools is reserved
@@ -16,11 +16,11 @@ play), eight a world:
 - `s6` as subject `rebuilt` (EXP-0179 `s6.pt` + EXP-0176 `s5_accept.pt`).
 
 **The family's accept slots** (D11 step 2; ADR-0075's rule): at 12, 256 / 96 / 96, from EXP-0186's recorded `s6` lists
-(`accept_lists.sql`: the longest bid list 75, reservations 2, pending 0); at 42, 2,048 / 128 / 96, because short local
-`s6` plays on the family's 42-producer worlds already reached 390 bids, near half of the v4 value of 1,024. Every job of
-the size carries them. **The timing step checks them first** on its `s6` plays (`accept_lists.sql` over the timing
+(`accept_lists.sql`: the longest bid list 75, reservations 2, pending 0); at 42, the v4 value 1,024 / 128 / 96, kept by
+ruling 14 (short local `s6` plays on the family's 42-producer worlds reached 390 bids, under the half line of 512).
+Every job of the size carries them. **The timing step checks them first** on its `s6` plays (`accept_lists.sql` over the timing
 episodes): any list longer than half its slots stops the run before the read (exit 3, back to the superviser): bids
-over 128 at 12 / 1,024 at 42, reservations over 48 / 64, pending over 48 / 48. The counts go to `timing.json`. In the
+over 128 at 12 / 512 at 42, reservations over 48 / 64, pending over 48 / 48. The counts go to `timing.json`. In the
 read, a world where any `s6` bid passed the slots (`env.turn_beyond_k`) is flagged and its `s6` cell not read.
 
 **The labeller** (the stage-B planner with level buying, `gate_v4_labeller`'s job path, its world configuration hashed
@@ -79,7 +79,7 @@ DATASET = "EXP-0187-gate-v4-heavy"
 S6_MODELS, S6_HEAD = P.S6_MODELS, P.S6_HEAD
 UNITS_QUERY = LB.ANALYSES / "fill_by_placement_v2.sql"
 LISTS_QUERY = LB.ANALYSES / "accept_lists.sql"  # named literally (DIAGNOSTICS 69)
-SLOTS = {12: (256, 96, 96), 42: (2048, 128, 96)}
+SLOTS = {12: (256, 96, 96), 42: (1024, 128, 96)}  # ruling 14
 LIST_KINDS = ("bids", "reservations", "pending")
 LINES = P.LINES
 SATURATED, FLOOR, RISE = P.SATURATED, P.FLOOR, P.RISE
@@ -376,6 +376,12 @@ def reading(pts: Sequence[Any], rows: Sequence[Mapping], fails: Sequence[Mapping
                                  "baseline_members": dict(sorted(base.items())),
                                  "s6_median_ratio": statistics.median(ratios) if ratios else None,
                                  "s6_flagged": sum(w["s6_flagged"] for w in ws)}
+            if r == "calm":  # ruling 15: the calm cells by pattern kind (reported)
+                kinds: dict[str, list[Mapping[str, Any]]] = {}
+                for w in ws:
+                    kinds.setdefault(w["levers"]["pattern"], []).append(w)
+                cells[f"{s}:{r}"]["by_pattern"] = {k: {"n": len(v), "in_band": sum(w["class"] in IN_BAND for w in v)
+                                                       / len(v)} for k, v in sorted(kinds.items())}
     short = sorted(k for k, c in cells.items() if c["in_band"] is None or c["in_band"] < STAND_SHARE)
     missing = [f"{s}:{r}" for s in SIZES for r in V.REGIMES if f"{s}:{r}" not in cells]
     family = "family_stands" if not short and not missing else "family_thin"

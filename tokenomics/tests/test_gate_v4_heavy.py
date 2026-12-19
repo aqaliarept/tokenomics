@@ -43,10 +43,12 @@ def test_the_sampler() -> None:
             for p in pool:
                 lv = p.levers
                 assert 9.1 / 8 <= lv.k_c <= 8 and 9.1 / 8 <= lv.m_q <= 8 and 0.25 <= lv.capacity_scale <= 0.5
-                assert lv.shocks == (r == "shocked") and lv.pattern == V.PATTERN_OF[r]
+                assert lv.shocks == (r == "shocked") and lv.pattern == (V.PATTERN_OF[r] or lv.pattern)
+                assert r == "calm" or lv.pattern == "drift"
                 assert (lv.shock_rate, lv.hit_magnitude, lv.outage_duration) == (1.0, 0.45, 3)  # shocks-i
             assert {p.levers.choice for p in kept} <= set(V.CHOICES[s])
     assert {p.world_id for p in V.heavy_points(12)} & {p.world_id for p in V.heavy_points(42)} == set()
+    assert len({p.levers.pattern for p in V.heavy_kept(12, "calm")}) >= 5  # ruling 15: every kind on calm worlds
 
 
 def test_the_seeds_are_reserved_in_the_newest_tier() -> None:
@@ -134,7 +136,7 @@ def test_the_labeller_order_alternates_the_regimes() -> None:
 
 
 def test_the_slot_check() -> None:
-    lists = {1: {"bids": 128, "reservations": 48, "pending": 48}, 2: {"bids": 1025, "reservations": 1, "pending": 0},
+    lists = {1: {"bids": 128, "reservations": 48, "pending": 48}, 2: {"bids": 513, "reservations": 1, "pending": 0},
              3: {"bids": 129, "reservations": 0, "pending": 0}}
     bad = H.slot_problems(lists, {1: 12, 2: 42, 3: 12})
     assert len(bad) == 2 and "episode 2 at 42: bids" in bad[0] and "episode 3 at 12: bids" in bad[1]
@@ -175,6 +177,6 @@ def test_a_small_run_and_recompute(tmp_path: Path) -> None:
     assert sizes["slot_problems"] == [] and len(sizes["timing_lists"]) == 2
     timing = json.loads((out / "timing.json").read_text())
     assert timing["slot_lines"]["12"] == {"bids": 128, "reservations": 48, "pending": 48}
-    assert timing["slot_lines"]["42"] == {"bids": 1024, "reservations": 64, "pending": 48}
+    assert timing["slot_lines"]["42"] == {"bids": 512, "reservations": 64, "pending": 48}  # ruling 14
     assert len(timing["labeller_s"]) == 2 and len(timing["s6_lists"]) == 2
     assert H.main(["--mode", "recompute", "--out-dir", str(out)]) == 0
