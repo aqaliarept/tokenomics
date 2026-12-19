@@ -2936,4 +2936,26 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       full-order ratio and the working capacity at the end.
     - **Budget:** RB-2 (billed 10.372 of 40): this check at an estimate of at most 2.0, stop 1.5 times it; a
       larger price comes back to the director.
+    - **Settled before the build (2026-12-19; the superviser's three answers).**
+      - **The cycle count is not a field of the producer's view, and none is added.** `cycle_progress` (in the
+        flat observation, unread by `s6`'s heads) is the cycle over the horizon: a head that reads it can learn
+        the labeller's end of the horizon, and it changes meaning with the horizon. A new market-view field
+        would change what the agent observes (the user's). **The seed's weight is taken from the view as it
+        is:** for a declared product x with placed demand, n_x = sum(`placed_history`) / `placed_mean` is the
+        number of cycles played, exact to 14 (ADR-0073: the mean is over the cycles played), and the weight is
+        0.7^(n_x - 1), zero from n_x = 14 on (0.7^13 < 0.01); a product with no placed demand has no share and
+        no seed. The pre-registration states the expression, and a test checks n_x against the true cycle on
+        recorded states. At a fit the seeded need is an input of the level head computed in the forward pass
+        from recorded own-view columns, as ruling 81's routed need is.
+      - **A fourth arm with no count at all, `start:floor`:** level = 3 x max(need_g, share_g). A final producer
+        never plans for less than its even share; one that receives no orders buys up to it once and holds it
+        (stock is free, ADR-0071). It is read as `start:seed` is. If both lift at both sizes, the one with more
+        pooled units on V at 42 is taken; within 0.5% of each other, `start:floor` (the simpler own-state rule).
+        The label `start_seed` then names the family and the record names the form. `start:seed+route` keeps
+        the decaying seed.
+      - **The labeller's rows on V** are EXP-0166's `invest:utilg` rows (30 at 12, 9 at 42); all 37 of
+        EXP-0179's `s6` world-episodes pair with equal digests. Pooled `s6` over the labeller: 0.942 at 42,
+        0.984 / 0.976 at 12 calm / shocked (ruling 82's 0.985 / 0.977 averaged per world).
+      - **Allowance:** four arms and two neutrality replays, estimate at most 2.5, stop 1.5 times it (the
+        superviser's price for three arms was 1.69 / 2.53 on a ccx23).
 
