@@ -183,7 +183,7 @@ def test_the_registry_refuses_a_bad_ws_heavy_entry() -> None:
     lv = dict(e.generator["params"]["levers"]) | {"k_c": 1.8, "m_q": 2.0}  # load 3.6: below the floor
     with pytest.raises(ValueError, match="outside ws_heavy"):
         remake(replace(e, generator={"generator": "world_space", "params": e.generator["params"] | {"levers": lv}}))
-    with pytest.raises(ValueError, match="registry episode seeds"):
+    with pytest.raises(ValueError, match="prefix of the draw.s registry episode seeds"):
         remake(replace(e, episode_seeds=(1, 2, 3)))
     rec = dict(e.region["record"]) | {"fund_use": None}
     with pytest.raises(ValueError, match="world record names fund_use"):

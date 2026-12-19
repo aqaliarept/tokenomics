@@ -741,8 +741,9 @@ class Registry:
         if point.levers.to_dict() != params["levers"] or point.seed != e.world_seed \
                 or list(point.shock_window) != params["shock_window"]:
             raise ValueError(f"{e.id}: levers, seed or window are not draw {index} of {region['stream']}")
-        if tuple(e.episode_seeds) != V.registry_seeds(point, e.regime):
-            raise ValueError(f"{e.id}: episode seeds are not the draw's registry episode seeds")
+        full = V.registry_seeds(point, e.regime)  # a scope may keep a prefix (a dry run's episode cut)
+        if not e.episode_seeds or tuple(e.episode_seeds) != full[:len(e.episode_seeds)]:
+            raise ValueError(f"{e.id}: episode seeds are not a prefix of the draw's registry episode seeds")
         rec = region["record"]
         if not isinstance(rec, dict) or (rec.get("atlas"), rec.get("index"), rec.get("seed")) != (
                 point.atlas, index, point.seed):

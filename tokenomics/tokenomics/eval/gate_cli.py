@@ -61,7 +61,7 @@ from statistics import fmean
 from datetime import datetime, timezone
 from multiprocessing import get_context
 from pathlib import Path
-from typing import Callable, Collection, Mapping, Sequence
+from typing import Any, Callable, Collection, Mapping, Sequence
 
 from .baselines import ORDERING_BASELINES, PRODUCING_BASELINES, Policy, producing_policy
 from .gate import (
@@ -143,6 +143,7 @@ from .registry import (
     SEALED,
     SEALED_ACCESS_LOG,
     SPLITS,
+    WS_HEAVY,
     WS_WIDE,
     Registry,
     registry_rules,
@@ -1797,13 +1798,13 @@ def bar_dead_worlds(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow]
                     ) -> dict[str, tuple[int, str]]:
     """Region worlds whose per-episode argmax member reached system death in some episode (any
     replicate: a death has no mean), with the first such (episode, member) in registered episode
-    order (D3 step 3, gate-harness "Region worlds whose best baseline dies are replaced").
-    sparse_wide keeps its v2 rule and is never listed."""
+    order (D3 step 3, gate-harness "Region worlds whose best baseline dies are replaced"); from v4
+    the hard family `ws_heavy` too (add-gate-v4 D12). sparse_wide keeps its v2 rule and is never listed."""
     best = episode_argmax(rows, roster)
     dead = {(r.world, r.episode, r.subject) for r in rows if r.dead}
     out: dict[str, tuple[int, str]] = {}
     for e in scope.entries:
-        if e.family not in REGION_FAMILIES:
+        if e.family not in REGION_FAMILIES and e.family != WS_HEAVY:
             continue
         for ep in e.episode_seeds:
             m = best.get((e.id, ep))
@@ -2574,6 +2575,8 @@ def run_screen_v3(
     region_shocked_episodes: int | None = None, reuse_rows: str | None = None,
     shock_profile: str | None = None, wave2_extra: str | None = None,
     run_job_fn: Callable[[Job], dict[str, str]] = run_job, log: Callable[[str], None] = print,
+    mark_jobs: Callable[[list[Job]], list[Job]] | None = None, after_wave: Callable[[], None] | None = None,
+    before_wave: Callable[[Any, Sequence[EpisodeRow]], None] | None = None,
 ) -> tuple[V3Outcome, int]:
     """The two-wave v3 screen (`--member-waves v3`, design D3): run the waves `plan_v3` decides
     from the rows, then `screen_outcome_v3`; write `screening.json` (both waves, exclusions,
@@ -2586,7 +2589,13 @@ def run_screen_v3(
     worlds keep their first n episode seeds, in both splits, in the screened registry) and
     `reuse_rows` (`_reuse_v2_rows`). A dry run may pass `shock_profile="shocks-i-smoke"` (every
     shocked entry in its smoke form) and `worlds_per_family` (per family the first 2n calm and n
-    shocked gate worlds, so the scope keeps the gate's regime ratio). A resume replays `plan_v3` from the rows; rows outside its plan are refused."""
+    shocked gate worlds, so the scope keeps the gate's regime ratio). A resume replays `plan_v3` from the rows; rows outside its plan are refused.
+
+    add-gate-v4 ruling 18 (`eval/screen_v4.py`): optional hooks, every one None by default (the screen is then
+    unchanged): `mark_jobs` marks a wave's jobs (the event record), `after_wave` runs after each wave (its segment),
+    `before_wave(plan, rows)` runs before each wave and may raise to stop the screen (the re-size). The pins stay the
+    screen's own, so a re-derivation (`--mode rederive`) reads the run as any other; the driver pins its own choices
+    in a file of its own."""
     setup = _screen_v3_setup(
         horizon=horizon, registry=registry, roster=roster, q=q, reserves=reserves, sizes=sizes, families=families,
         regimes=regimes, max_worlds=max_worlds, worlds_per_family=worlds_per_family,
@@ -2628,8 +2637,13 @@ def run_screen_v3(
         _write_spec(out, spec)
         if plan.complete:
             break
-        _execute(out, spec, rows, jobs, expected, workers, (horizon, None, None), run_job_fn,
+        if before_wave is not None:
+            before_wave(plan, rows)
+        todo = mark_jobs(jobs) if mark_jobs is not None else jobs
+        _execute(out, spec, rows, todo, expected, workers, (horizon, None, None), run_job_fn,
                  log)
+        if after_wave is not None:
+            after_wave()
         _stop_if_failed(out, spec)
     outcome = screen_outcome_v3(scope, roster, rows, q=q, tag=tag, screened_on=screened_on,
                                 dry_run=dry_run, reserves=reserves, episodes_per_world=epw, extra=extra)
