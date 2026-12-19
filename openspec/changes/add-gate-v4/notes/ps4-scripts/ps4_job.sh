@@ -3,7 +3,7 @@
 # the pre-screen of `ws_heavy` (`eval/prescreen_v4.py`: the timing step, the size, the waves, the dataset, the lock),
 # then its recompute (the selection rebuilt from the rows and the dataset, one episode replayed). Last act: job.exit.
 # The stop: once the driver has written sizes.json, the play is stopped when the worker's life reaches 1.5 x the run's
-# own estimate (`stop_vcpu_h`) less its tail (`tail_s`); PLAY_S caps it inside the guard of 22.5. A stopped run locks
+# own estimate (`stop_vcpu_h`) less its tail (`tail_s`); PLAY_S caps it inside the guard of 27. A stopped run locks
 # nothing: back to the director (its rows and dataset segments stay for a resume on the same directory).
 TYPE=$1 CREATED=$2
 [ "$TYPE" = ccx33 ] || { echo "ps4_job.sh is sized for a ccx33, got $TYPE"; exit 9; }
@@ -12,7 +12,7 @@ W=/srv/research/tokenomics
 C=__RUN_COMMIT__
 O=$RDIR/pre
 V=8
-PLAY_S=8400  # the guard 22.5 = 168.75 min of ccx33 life; the watchdog at 22.3: setup ~7 + 140 + tail 20
+PLAY_S=10500  # the guard 27 = 202.5 min of ccx33 life; the watchdog at 26.8: setup ~7 + 175 + tail 20
 mkdir -p $O; rm -f $RDIR/job.exit
 N=$(nproc)
 stamp(){ echo "$1 $(date -u +%FT%TZ) $(date +%s)" >> $RDIR/stamps; }

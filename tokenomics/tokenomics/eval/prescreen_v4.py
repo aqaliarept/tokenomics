@@ -15,7 +15,7 @@ fill of the orders placed after W (the mean over the 3 episodes, replicate means
 the first neither died nor reached the line.
 
 **Filling** (`prescreen.FamilyCell`): v3's gate counts per split, size and regime (`registry.R9_GATE_COUNTS`), then
-`R9_RESERVES` reserves, from at most 8 x (gates + reserves) candidates per cell in waves of 2 x still needed; a cell
+`RESERVES[size]` reserves (2 a cell), from at most 8 x (gates + reserves) candidates per cell in waves of 2 x still needed; a cell
 that cannot be filled is reported short, never forced; calm >= 2 x shocked per split and size (shocked gates trimmed
 to reserves, R9 ruling 11). **Each kept world records whether its best member is still rising** (its fill of the orders
 placed in cycles 76-100 above that of cycles 31-50 by more than 0.05, `fill_by_placement_v2.sql` over the recorded
@@ -25,7 +25,8 @@ episodes of that member), at 12 producers where events are recorded; at 42 `null
 
 **Timing and size:** the run plays every member on the first `N_TIMING` candidates of each cell (rows kept for the
 read), takes each (size, member)'s mean seconds a play, and prices the read from EXP-0187's keep and first-stage drop
-shares (`PRIOR`, pinned) with a wave overshoot: an estimate over `ALLOWANCE` stops the run (exit 3, `sizes.json`).
+shares (`PRIOR`, pinned) with a wave overshoot: an estimate over `ALLOWANCE` (18: D12's 15, raised by the superviser
+under rebuild ruling 36) stops the run (exit 3, `sizes.json`).
 
 **Lock:** `selection.json` + `selection_lock.json` (sha256), written once; `--mode recompute` rebuilds the selection
 from `episodes.csv` and the dataset and must equal the lock (MATCH 0 / MISMATCH 2); `--mode draft` builds the v4 draft
@@ -66,7 +67,11 @@ N_TIMING = 2  # candidates per cell played with every member first (the timing s
 # EXP-0187 above load 13.6 (r11's two members, one episode): (keep share, first-stage drop share) per (size, regime)
 PRIOR = {(12, CALM): (0.24, 0.64), (12, SHOCKED): (0.21, 0.76), (42, CALM): (0.33, 0.44), (42, SHOCKED): (0.50, 0.42)}
 OVERSHOOT = 1.2  # a last wave of 2 x still needed plays past the fill
-ALLOWANCE, STOP_FACTOR, MARGIN = 15.0, 1.5, 1.2
+# allowance 18: D12's 15, raised by the superviser under rebuild ruling 36 (up to 20% over the room)
+ALLOWANCE, STOP_FACTOR, MARGIN = 18.0, 1.5, 1.2
+# reserves a cell fills after its gates, by size (one constant: D12's reading of v3's counts is the director's;
+# v3 held 2 per family, so 2 a cell at 12 and 4 at 42 with its two families)
+RESERVES = {12: R9_RESERVES, 42: R9_RESERVES}
 SETUP_S, TAIL_S = 420.0, 1200.0
 VCPU = {"ccx23": 4, "ccx33": 8, "ccx43": 16, "ccx53": 32}
 
@@ -117,12 +122,13 @@ def plan(splits: Sequence[str], sizes: Sequence[int], regimes: Sequence[str], sc
             shocked = max(1, R9_GATE_COUNTS[split][size][SHOCKED] // scale)
             counts = {SHOCKED: shocked, CALM: max(2 * shocked, R9_GATE_COUNTS[split][size][CALM] // scale)}
             for regime in regimes:
-                budget = R11.budget_factor * (counts[regime] + R9_RESERVES)
+                budget = R11.budget_factor * (counts[regime] + RESERVES[size])
                 if max_candidates is not None:  # a dry run's cap (the budget then holds those only)
                     budget = min(budget, max_candidates)
                 out.append(FamilyCell(split, WS_HEAVY, size, regime, counts[regime],
                                       draws(split, size, regime, budget), budget_factor=R11.budget_factor,
-                                      base_budget=budget if max_candidates is not None else None))
+                                      base_budget=budget if max_candidates is not None else None,
+                                      reserves=RESERVES[size]))
     return out
 
 
@@ -216,7 +222,7 @@ def size_plan(cells: Sequence[FamilyCell], seconds: Sequence[Mapping[str, str]],
     cpu, rows = 0.0, []
     for c in cells:
         keep, drop = PRIOR[(c.size, c.regime)]
-        n = min(c.budget, (c.target + R9_RESERVES) / keep)
+        n = min(c.budget, (c.target + c.reserves) / keep)
         a, b = mean.get((c.size, first)), mean.get((c.size, second))
         if a is None or b is None:
             return {"run": False, "why": f"no timing seconds for size {c.size}", "seconds": {f"{k[0]}|{k[1]}": v
@@ -315,13 +321,13 @@ def selection_doc(cells: Sequence[FamilyCell], by: Mapping[str, list[EpisodeRow]
                     **c.decisions[d.candidate],  # type: ignore[index]
                     **rising(c, d, by, blocks, pins["events"]["dataset"])}
 
-        gates, reserves = kept[:c.target], kept[c.target:c.target + R9_RESERVES]
+        gates, reserves = kept[:c.target], kept[c.target:c.target + c.reserves]
         out.append({"split": c.split, "family": WS_HEAVY, "size": c.size, "regime": c.regime,
                     "target_gates": c.target, "budget": c.budget, "candidates_used": len(used),
                     "decided": {r: sum(c.decisions[d.candidate]["decision"] == r for d in used)  # type: ignore[index]
                                 for r in (KEEP, LINE, FLOOR_DROP, DEATH)},
                     "gates": [item(d) for d in gates], "reserves": [item(d) for d in reserves],
-                    "short_gates": c.target - len(gates), "short_reserves": R9_RESERVES - len(reserves),
+                    "short_gates": c.target - len(gates), "short_reserves": c.reserves - len(reserves),
                     "trimmed": 0, "short": False})
     short = trim(out)
     return {"format": FORMAT, "pins": dict(pins), "cells": out, "short": short}
@@ -356,7 +362,7 @@ def pins_of(*, horizon: int, dry_run: bool, splits: Sequence[str], sizes: Sequen
             "horizon": horizon, "dry_run": dry_run, "splits": list(splits), "sizes": list(sizes),
             "regimes": list(regimes), "scale": scale, "max_candidates": max_candidates, "pool": V.SELECT_POOL, "load_min": V.SELECT_LOAD_MIN,
             "ranges": {k: [r.lo, r.hi] for k, r in V.SELECT_RANGES.items()}, "excluded": sorted(
-                list(x) for x in V.excluded_draws()), "reserves": R9_RESERVES, "selection_episodes": V.SELECT_EPISODES,
+                list(x) for x in V.excluded_draws()), "reserves": {str(k): v for k, v in RESERVES.items()}, "selection_episodes": V.SELECT_EPISODES,
             "lines": {CALM: 0.93, SHOCKED: 0.88}, "fill_floor": 0.50,
             "rules": {f: ({str(k): list(v) for k, v in V4_HEAVY_RULES[f].items()} if f == "accept_slots"  # type: ignore
                           else V4_HEAVY_RULES[f]) for f in RULE_FIELDS},

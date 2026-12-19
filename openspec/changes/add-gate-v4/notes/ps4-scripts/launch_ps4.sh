@@ -1,5 +1,5 @@
 #!/bin/bash
-# launch_ps4.sh — bash launch_ps4.sh (FOREGROUND only, DIAGNOSTICS 66; one ccx33, guard 22.5 fixed here): add-gate-v4 task 8.2
+# launch_ps4.sh — bash launch_ps4.sh (FOREGROUND only, DIAGNOSTICS 66; one ccx33, guard 27 fixed here): add-gate-v4 task 8.2
 # (EXP-0188), the pre-screen of `ws_heavy`, both splits and sizes (D12, ruling 16) (notes/8.2.md, frozen; its sha256
 # checked below). The
 # tree pinned at HEAD with every LFS object this machine holds; a guard deletes the server by ID at GUARD vCPU-h; the
@@ -8,7 +8,7 @@
 set -eu
 ROOT=/srv/research/tokenomics
 TYPE=ccx33   # notes/8.2.md: the size, the stop in ps4_job.sh and the guard are a ccx33's; no other type
-GUARD=22.5   # 1.5 x the allowance 15 (8.2); lowered to 1.5 x the run's own estimate by lower_stop.sh; never read from the environment
+GUARD=27     # 1.5 x the allowance 18 (8.2: D12's 15, raised by the superviser under ruling 36); lowered to 1.5 x the run's own estimate by lower_stop.sh; never read from the environment
 PREREG_SHA=__FROZEN_SHA__
 echo "$PREREG_SHA  $ROOT/openspec/changes/add-gate-v4/notes/8.2.md" | sha256sum -c --quiet || { echo "notes/8.2.md is not the frozen pre-registration"; exit 9; }
 bash $ROOT/scripts/suite/prelaunch.sh

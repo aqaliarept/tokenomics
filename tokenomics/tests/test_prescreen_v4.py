@@ -73,7 +73,8 @@ def test_the_candidates_and_the_cells() -> None:
     counts = {(c.split, c.size, c.regime): c.target for c in cells}
     assert counts[("development", 12, "calm")] == 8 and counts[("development", 42, "shocked")] == 4
     assert counts[("sealed", 12, "calm")] == 16 and counts[("sealed", 42, "shocked")] == 8
-    assert all(c.budget == 8 * (c.target + R.R9_RESERVES) for c in cells)
+    assert P.RESERVES == {12: 2, 42: 2} and all(c.reserves == 2 for c in cells)
+    assert all(c.budget == 8 * (c.target + c.reserves) for c in cells)
     c = next(c for c in cells if (c.split, c.size, c.regime) == ("development", 42, "shocked"))
     e = P.candidate_entry(c.split, c.size, c.regime, c.candidates[0])
     assert e.family == "ws_heavy" and e.warmup_cycles == 30 and e.accept_slots == (2048, 128, 96)
@@ -127,6 +128,7 @@ def test_the_size_rule() -> None:
             for m, t in ((a, ta), (b, tb))]
     sp = P.size_plan(cells, secs)
     assert sp["run"] and 10 < sp["estimate_vcpu_h"] < 15 and sp["stop_vcpu_h"] == pytest.approx(1.5 * sp["estimate_vcpu_h"], abs=1e-3)
+    assert P.ALLOWANCE == 18.0
     heavy = [x | {"seconds": str(4 * float(x["seconds"]))} for x in secs]
     assert not P.size_plan(cells, heavy)["run"]
     assert not P.size_plan(cells, secs[:2])["run"]  # no seconds at 42: no run

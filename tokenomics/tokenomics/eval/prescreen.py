@@ -334,6 +334,7 @@ class FamilyCell:
     budget_factor: int = BUDGET_FACTOR  # the rule's first-pass factor (r9 4, r10 8)
     extra: int = 0  # a widening: another 4 × (gates + reserves) candidates for a thin cell
     greedy: bool = False  # a widening plays a thin cell's whole remaining budget in one wave (wall time only)
+    reserves: int = R9_RESERVES  # reserves the cell fills after its gates (add-gate-v4 D12: `prescreen_v4.RESERVES`)
 
     def __post_init__(self) -> None:
         self.budget_target = max(self.budget_target, self.target)
@@ -344,7 +345,7 @@ class FamilyCell:
 
     @property
     def budget(self) -> int:
-        base = (self.budget_factor * (self.budget_target + R9_RESERVES) if self.base_budget is None
+        base = (self.budget_factor * (self.budget_target + self.reserves) if self.base_budget is None
                 else self.base_budget)
         return base + self.extra
 
@@ -361,7 +362,7 @@ class FamilyCell:
         return [d for d in self.prefix() if self.decisions[d.candidate]["decision"] == KEEP]  # type: ignore[index]
 
     def filled(self) -> bool:
-        return len(self.kept()) >= self.target + R9_RESERVES
+        return len(self.kept()) >= self.target + self.reserves
 
     def spent(self) -> bool:
         p = self.prefix()
@@ -375,7 +376,7 @@ class FamilyCell:
         within budget, never one already decided. The selection does not depend on the batch size."""
         if self.done():
             return []
-        need = self.target + R9_RESERVES - len(self.kept())
+        need = self.target + self.reserves - len(self.kept())
         start = len(self.prefix())
         todo = [d for d in self.candidates[start:self.budget] if d.candidate not in self.decisions]
         return todo if self.greedy else todo[:max(2 * need, MIN_BATCH)]
@@ -386,7 +387,7 @@ class FamilyCell:
         for d in self.prefix():
             out.append(d)
             n += self.decisions[d.candidate]["decision"] == KEEP  # type: ignore[index]
-            if n >= self.target + R9_RESERVES:
+            if n >= self.target + self.reserves:
                 break
         return out
 
