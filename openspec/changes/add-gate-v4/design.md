@@ -596,8 +596,10 @@ the allowance (named in the record).
     - **Accepted from the superviser's note:** k_c and m_q log-uniform over [1.1375, 8] with the load filter
       (about half of the draws pass), the other levers as in the atlas; the member without the upgrade refusal is
       `k5_rf3x_nocap` (EXP-0161's, checked against its record); accept slots 256 / 96 / 96 at 12 (ADR-0075's
-      rule on a largest list of 75), 1,024 / 128 / 96 kept at 42 with a stop in the timing step if `s6`'s lists
-      pass half their slots; events on every play at both sizes; estimate about 11.1, stop about 16.7.
+      rule on a largest list of 75), **2,048 / 128 / 96 at 42** (amended the same day: short local `s6` plays on
+      four heavy 42-producer worlds reached 390 bids a cycle and were still rising, so 1,024 would risk the
+      half-slot stop after the worker had started), with a stop in the timing step if `s6`'s lists pass half
+      their slots; events on every play at both sizes; estimate about 11.1, stop about 16.7.
 
 15. **`ws_heavy`'s demand: calm worlds keep the sample's patterns, shocked worlds are `drift` under `shocks-i`**
     (2026-12-19; the superviser's question before the freeze).
