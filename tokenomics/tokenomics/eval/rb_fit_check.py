@@ -107,7 +107,7 @@ ALLOWANCE = 3.0  # the director (ruling 85, 25b99bd3): five arms, estimate at mo
 STOP_FACTOR, MARGIN, SETUP_S, TAIL_S = SC.STOP_FACTOR, SC.MARGIN, SC.SETUP_S, SC.TAIL_S
 TYPES = SC.TYPES
 PREREG = Path(__file__).resolve().parents[1] / "train" / "registry" / "rb_prereg_fit_check_v1.json"
-PREREG_SHA256 = ""
+PREREG_SHA256 = "b3a5426ab449f3de28492bd4d0919dcecb6c2ce91cee3dd7c0da12f48c7ae390"
 _key = SC._key
 
 

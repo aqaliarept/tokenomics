@@ -1,0 +1,77 @@
+{
+ "arms": [
+  "own",
+  "start:fit",
+  "fit:inputs",
+  "fit",
+  "msplit",
+  "mid:follow"
+ ],
+ "constants": {
+  "allowance": 3.0,
+  "margin": 1.1,
+  "match_blocks": [
+   [
+    2,
+    5
+   ],
+   [
+    6,
+    15
+   ],
+   [
+    16,
+    30
+   ]
+  ],
+  "price_arm": "start:floor",
+  "route_last": 15,
+  "setup_s": 240.0,
+  "stop_factor": 1.5,
+  "tail_s": 150.0
+ },
+ "dataset": "EXP-0185-rb-fit-check",
+ "deciding": [
+  "start:fit",
+  "fit:inputs",
+  "fit",
+  "mid:follow"
+ ],
+ "driver": "tokenomics.eval.rb_fit_check",
+ "format": "rb-prereg-fit-check-v1",
+ "inputs": {
+  "experiments/EXP-0166-rb-receipts-v-read/artifacts/run/read/rows.jsonl": "c58d8ff5147a1d0f8da5a46b23e78ad2c1ee79e576fccae52b62a88a27555e2e",
+  "experiments/EXP-0166-rb-receipts-v-read/artifacts/run42/read/rows.jsonl": "49284db692c8c7154469e9f23d2502243f725a91e2c8fcb495e0132a7c6f84e8",
+  "experiments/EXP-0176-rb-dagger42c/artifacts/run/read/models/s5_accept.pt": "148593487673329d528a792f6f8eb8ca56999bd64ef00391113f2582f32fba83",
+  "experiments/EXP-0179-rb-dagger42d/artifacts/run/events/manifest.json": "3b752471890699c8aa47e623ede0fd8dead6cedd207b79694053ff6d3e985927",
+  "experiments/EXP-0179-rb-dagger42d/artifacts/run/read/models/s6.pt": "577afd0a2d10754c2f34642c8d676988c5ff2aeeb04526b7d1c03342c3980d37",
+  "experiments/EXP-0179-rb-dagger42d/artifacts/run/read/v12_rows.jsonl": "bfb1518347340bdccc8690c8e14bf3053b848c96614dc1ffcc650d5731f21964",
+  "experiments/EXP-0179-rb-dagger42d/artifacts/run/read/v42_rows.jsonl": "78e6461c00e1ab8218a37816f31f60b06ff206566a0e35b018ef049aef69e274",
+  "experiments/EXP-0184-rb-start-check/artifacts/rows.jsonl": "9e498ac26f18184a787a2813323b42663ca138fbea175412edc30bf5b631e8b9"
+ },
+ "method": "EXP-0185: the fit check (rebuild ruling 85, with its \"Settled before the build\", 25b99bd3). Play only: no fit, no\nsolve. EXP-0184 read `start_neither`: the zero first purchase is not the start's limit. In the start the orders do not\nfit what the receiving supplier can make: at 42 the intermediate tier's stock and the final tier's input orders do not\nmeet (`ws_wide`, cycles 2 to 5 / 6 to 15: 0.40 / 0.54 of what could meet product by product, the labeller 0.97 / 0.95),\nand a whole-order router that raises the meeting share then loses 0.24 to 0.36 of the routed units as orders larger\nthan the supplier's stock. Hypothesis: while stock is thin, a sub-order must reach a supplier that can make it, in a\nsize that supplier can make.\n\n**Worlds and play path:** EXP-0184's (`rb_start_check`): V at 42 (9 world-episodes) and V at 12 (28), horizon 100,\n`s6` with `acc:exp` and `s5`'s accept head on EXP-0179's play path, the decode replaced for the job by\n`rb_level_arms42`'s hooked copy (drift guard), events recorded on every play.\n\n**Arms** (each `s6` with one override):\n- `own`: the neutrality replays of EXP-0184 (`rb_start_check.OWN`), equal to `s6`'s EXP-0179 rows on the whole row;\n- `start:fit`: every ordering agent routes by `fit_routers.ordering_fit_split` in cycles 1 to 15\n  (`System.cycle_counter` <= 15), `s6`'s orderer after. Diagnostic: the bound on what fitting the orders in the start\n  is worth;\n- `fit:inputs`: the producers' ordering agents (`gate_v4_routing.producers_agent`) by `fit_split` for the whole\n  episode, `s6`'s orderer for the consumers' orders;\n- `fit`: every ordering agent by `fit_split` for the whole episode;\n- `msplit`: every ordering agent by the uncapped `rotation_routers.ordering_makeable_split` for the whole episode;\n  **reported only, never deciding** (what the cap is worth);\n- `mid:follow`: the intermediate tier's (`fund_trace.producer_roles` = `intermediate`) level L-hat of input g by\n  `start:seed`'s rule, **3 x (need_g + sum_x 0.7^(n_x - 1) x share_{x,g})**, from that producer's own view by the\n  final tier's functions (`rb_start_check.shares`: need_g = `rb_level_arms42.routed_need`; share_{x,g} =\n  `derived_demand`(x) / `declarers`(x) x `product_input_required`(x, g) for declared x with placed demand; n_x =\n  round(sum(`placed_history`) / `placed_mean`), the weight 0 from n_x = 14); the final tier and the orderer unchanged.\n`fit_split` (`eval/fit_routers.py`): for an order of q units with eligible suppliers able to make m_i now\n(`makeable_qty_now`): sum m_i >= q -> exactly `makeable_split`; 0 < sum m_i < q -> every supplier with m_i > 0 gets\nm_i and the remainder goes whole to the lowest-index supplier with m_i = 0, or, when none has, is added to the\nsupplier with the smallest m_i (ties to the lowest index); all zero -> `makeable_split`'s even split. The whole\nquantity is always routed (`ordering_agent._check_conservation`). A hand-written router never enters a candidate.\n\n**Pre-stated reading** (ruling 85), on units against `s6`'s EXP-0179 rows on the same world-episodes (digests equal),\nthe labeller (EXP-0166 `invest:utilg`) beside:\n- an arm **lifts at 42** by ruling 84's line: (sum arm - sum `s6`) / (sum labeller - sum `s6`) >= 0.5 over the nine\n  and ahead of `s6` on at least 7 of the 9 (`rb_start_check.lift_42` with base `s6`);\n- it **holds at 12** when it is not behind `s6` beyond the 3 SE floor (`rb_dagger.paired`, per world) in either cell\n  in units (label not `short`), in the full-order share and in the worst-served consumer's fill (the paired guards\n  not `worse`);\n- in every case no play of the arm dies and its fill of consumer orders placed after cycle 30 is not below `s6`'s by\n  more than 0.005 (pooled over the nine at 42, per cell at 12);\n- an arm **qualifies** when it lifts at 42 and holds at 12 (the director, 2026-12-19: \"qualifies\" in every label\n  below; an arm that lifts at 42 but fails at 12 is not a remedy, it is named in the tables);\n- **`route_fits`**: `fit:inputs` or `fit` qualifies and `mid:follow` does not qualify; the form is the qualifying fit arm\n  (both: the one with more pooled units at 42);\n- **`stock_follows`**: `mid:follow` qualifies and neither `fit:inputs` nor `fit` does;\n- **`both_lift`**: `mid:follow` and a whole-episode fit arm qualify;\n- **`start_only`**: `start:fit` lifts at 42 and no other deciding arm does;\n- **`fit_neither`**: no deciding arm lifts at 42;\n- **`unnamed`**: any other outcome (e.g. a fit arm lifting at 42 but not holding at 12): back to the director.\nDeciding arms: `start:fit`, `fit:inputs`, `fit`, `mid:follow`.\n\nReported for every arm (never deciding): EXP-0184's tables (fill by placement block, gain over `s6` by block,\n`startup_by_tier.sql` per tier in cycles 1 to 15, stock / full-order / working-capacity ratios to `s6`), and per tier\n(intermediate, final) and block (2 to 5, 6 to 15, 16 to 30) from `stock_order_match.sql` (the director's\n`/srv/research/scratch/pv183/match_v.py`, ported): the met share (matched / colocatable), the holders and receivers a\nproduct, makeable / routed / accepted over the block's consumer demand, and the routed units declined as larger than\nthe supplier's stock; `s6`'s from EXP-0179's dataset by the same queries.\n\n**Validity** (a miss = `invalid`, exit 2): EXP-0184's (one row per planned play, no failure, digests equal to `s6`'s\nand the labeller's rows, `own` equal on the whole row, the dataset and EXP-0179's verify, the shortest play replayed\nexact, the decode copy's guard), plus: every `mid:follow` play changed some intermediate-tier level and no other\ntier's, every n it saw equals min(cycle, 14); every fit / msplit play routed by its router (`start:fit` never after\ncycle 15, `fit:inputs` never a consumer's order); no router or hook on an arm without one.\n\n**Size (DIAGNOSTICS 61 / 70):** each play at EXP-0184's measured seconds of its heaviest arm (`start:floor`) on its\nworld-episode (recorded, on a ccx23, four in parallel; `own` at EXP-0184's `own` seconds); wall = max(CPU-s / vCPU,\nlongest) x 1.1 + setup + finalise and recompute; estimate = wall x vCPU / 3600, stop = 1.5 x estimate, refused above\n`ALLOWANCE` (3.0, the director).\n",
+ "module_sha256": {
+  "fill_by_placement.sql": "8a007fb1911b706008d52cda0e4f7856ef004c1abb925f34406452fd9be79bde",
+  "fit_routers": "cb6d4764c1196aa1781effea9039d94a8221093a99370130fab4ef5f9217c75c",
+  "gate_v4_routing": "ad62cef559284504b1532afb3fec94ccadb4f09dadf7ff54be29a92ca4474640",
+  "rb_level_arms42": "fd36021460d8465754d8e945d34ba2a95269cb962295e17ef50140855d425150",
+  "rb_start_check": "6cefe07f89a758a517a68af0c114f43c5e676b987f65354fe0be2506d0ccffe1",
+  "rotation_routers": "06d03b5998c79c30e69684f4191485dfda0f15212a225fb5334aad961b6ebd05",
+  "startup_by_tier.sql": "54c3a4e31611298ad8437abe97f7020de2cf0603299a53175676b6be9ab1c5c7",
+  "stock_order_match.sql": "99dc43d5c46287cb9ef624b07fab356d7da5ad6616fda27e947232a0deefd365"
+ },
+ "own": [
+  "rb-v-ws_loaded-42-calm-004|1654544087",
+  "rb-v-ws_loaded-12-calm-020|451129306"
+ ],
+ "pins": {
+  "amend1": "76d6e08ac0c74910e04229c39b5bee16ff09d381ab770aa941a828a9b7ebcfc3",
+  "amend2": "8d0e7336765e4df99d005f4373bf46e74aa846ccae5d68e8f5b94e2960564364",
+  "dagger42d": "499ec0107c467a054c04d34edd9760f8d6274f0abee70e4638b6a59e672e8c3c",
+  "level_arms42_decode": "da161538ed7c2494c08df07cb46e8fc56def40c9b9ad18301bb0f3cbbe9e524d",
+  "start_check": "edb29e77aacb318db1d12bacdd7f04de89a2078c2cce9a02a5e717792b9116a9"
+ },
+ "ruling": "rebuild ruling 85 with 'Settled before the build' (25b99bd3)",
+ "source_sha256": "5ddc91ac4664bcf8b254eee755b6dd0ae580cdff0d5b81f0ad8be12b6ebecd5a",
+ "x86": true
+}
