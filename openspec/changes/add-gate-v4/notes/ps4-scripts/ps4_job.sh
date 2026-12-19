@@ -12,7 +12,7 @@ W=/srv/research/tokenomics
 C=__RUN_COMMIT__
 O=$RDIR/pre
 V=8
-PLAY_S=10500  # the guard 27 = 202.5 min of ccx33 life; the watchdog at 26.8: setup ~7 + 175 + tail 20
+PLAY_S=10200  # the guard 27 = 202.5 min of ccx33 life; the watchdog at 26.8 (201 min): setup ~7 + 170 + tail 20 (the review)
 mkdir -p $O; rm -f $RDIR/job.exit
 N=$(nproc)
 stamp(){ echo "$1 $(date -u +%FT%TZ) $(date +%s)" >> $RDIR/stamps; }
