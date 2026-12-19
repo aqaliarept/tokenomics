@@ -3371,4 +3371,10 @@ and `suite.py affected --why <file>` reading "the input set itself changed" with
   check (`eval/rb_fit_check.py`, EXP-0185; arms `start:fit`, `fit:inputs`, `fit`, `msplit`, `mid:follow`, GLOSSARY):
   `route_fits` → the orderer's teacher becomes the rule; `stock_follows` → the intermediate tier's level is taught from
   the rule; `both_lift`, `start_only`, `fit_neither`, `unnamed` → back to the director.
+- **Seen (EXP-0185, 2026-12-19): `fit_neither`.** Every router that fits the orders to the suppliers' stock loses
+  units at 42 (−0.35 to −0.48 of `s6`'s gap to the labeller): it raises the met share (`ws_wide` intermediate tier,
+  cycles 6 to 15: 0.53 → 0.74) but that tier then holds less than half the stock (2.02 → 0.92 of a cycle's demand) and
+  accepts less (0.63 → 0.41), its producers buying by the orders they receive. The intermediate level that follows
+  the orders (`mid:follow`) is level with `s6` at 42 and harms 12 shocked. The labeller holds less stock than `s6`
+  (1.53) and places it where the orders go (met 0.95).
 

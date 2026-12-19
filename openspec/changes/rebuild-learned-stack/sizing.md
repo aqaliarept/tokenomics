@@ -220,6 +220,11 @@
     the unallocated, estimate 2.596, guard 3.89): ccx23 181689275 at ab0cc962, foreground, alive check passed; run 2,114 s,
     rc 0, recompute MATCH; worker life **2.613** → the unallocated (23.24 -> 20.627). Its freeze ledger ran on the VM.
   - **RB-2 billed: 12.985** (step 8.842 of 10.76; reserve 1.530 of 6.0; ruling 84's check 2.613; unallocated 20.627).
+  - **EXP-0185** (the fit check, ruling 85; `rb_prereg_fit_check_v1` b3a5426a; the director's allowance 3.0 from the
+    unallocated, estimate 2.823, guard 4.23): ccx23 181699579 at a0be7d64, foreground, alive check passed; run 1,744 s,
+    rc 0, recompute MATCH; worker life **2.195** → the unallocated (20.627 -> 18.432). Its freeze ledger ran on the VM.
+  - **RB-2 billed: 15.180** (step 8.842 of 10.76; reserve 1.530 of 6.0; rulings 84 / 85's checks 2.613 + 2.195;
+    unallocated 18.432).
 - **Standing rule (the director, 2026-12-09): the ledger worker a pre-registration's freeze triggers is booked to the
   reserve as infrastructure, by default, not to the stage of the run that follows it.** The superviser is told when the
   reserve falls under 1.5.
