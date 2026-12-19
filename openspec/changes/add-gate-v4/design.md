@@ -156,6 +156,41 @@ placed after cycle 30 on the 89 candidates even with the capped selection member
 Allowance from G2 for steps 1 to 3: ledgers to the reserve; the probe at an estimate of at most 12, stop 1.5
 times it. Sealed worlds are not played.
 
+## D11. The hard family of set v4: heavy load on thin capacity (the user, 2026-12-19)
+
+**Decision (the user, by the ask tool: "Угол целиком").** The gate's hard family is the corner EXP-0186 found:
+demand far above the capacity installed at reset (in the probe: load ρ above 9.1 on a capacity scale of 0.5 or
+less), **with the worlds whose capacity is still being built at cycle 100**; those are reported apart
+(`in_band_rising`) and decide with the rest. No new world rule. The family is named `ws_heavy`.
+
+Before any world is selected, one run measures the corner at both sizes (**the corner read**):
+
+1. **Sample:** `ws_heavy` worlds from the world-space sampler restricted to the corner's lever ranges (taken
+   from the probe's 29 corner worlds and stated in the pre-registration), ρ above 9.1 kept, fresh seeds reserved
+   in the newest tier; calm worlds without shocks, shocked worlds under `shocks-i` as in every gate set; one
+   episode, horizon 100. About 96 worlds at 12 and 32 at 42, half calm and half shocked.
+2. **Stacks:** U4, `k5_rf5x` x `random`, **the hand-written member without the upgrade refusal** (EXP-0161's,
+   with `makeable_split` and `mww_keyed`), and the candidate `s6`. The accept slots of the family are set from
+   a timing play (the largest bid list with a margin, as rebuild ruling 47 did) so that no `s6` bid passes
+   them; they become the family's recorded rule value.
+3. **The labeller** (the stage-B planner with level buying) on eight in-band worlds at 12, drawn in a fixed
+   order: its units after W over the best member's, beside `s6`'s. A reference, never a member (D4).
+4. **Reported:** per size and regime the classes after W (`saturated`, `in_band_flat`, `in_band_rising`, `thin`,
+   `low`, dead), the member that sets the baseline on each world, `s6` and the labeller over it, working
+   capacity and held stock against the best member's, the fill by block after W.
+5. **Pre-stated reading:**
+   - **`family_stands`** when at least a third of the sample is in band in each of the four cells: the
+     pre-screen of `ws_heavy` is sized from the keep rates and ordered by the director;
+   - **`family_thin`** otherwise: the lever ranges are narrowed from the table once, or the cell is reported to
+     the user;
+   - **the roster:** a member without the upgrade refusal that sets the baseline on a tenth of the in-band
+     worlds or more joins the roster draft and the pre-screen's selection members (the roster holds the
+     strongest decentralised hand-written stack).
+
+Allowance from G2: estimate at most 20, stop 1.5 times it; events on every 12-producer play, and at 42 on `s6`
+and the two members that most often set the baseline at 12 if the measured cost of recording every play passes
+the allowance (named in the record).
+
 ## Rulings
 
 1. **2.1 read (EXP-0180): the selection stands, no widening now, the preview carries a headroom pre-check**
@@ -540,4 +575,15 @@ times it. Sealed worlds are not played.
       accept slots raised and the labeller on eight worlds, then a selection by the keep rule after W), the
       same without the worlds still rising, or the roadmap's next world content. The probe's seeds move to a
       leaf module with the next code task.
+
+13. **The user's decision on the worlds: the corner whole (D11); the corner read is ordered** (2026-12-19).
+    - **Asked with ruling 12's table** (offered: the corner whole, recommended; the corner without the worlds
+      still rising; the roadmap's next world content). **Answer: "Угол целиком".**
+    - **Rulings.**
+      1. D11 is added: the family `ws_heavy`, the corner read at 12 and 42 with the member without the upgrade
+         refusal, the labeller on eight worlds and the accept slots set from a timing play; tasks 7.1 to 7.3.
+      2. The old hard families (`ws_loaded`, `ws_wide`) are filled after the start and leave the v4 draft's
+         gate; whether they stay as guard worlds (no regression) is decided with the selection.
+      3. `s6` stays the candidate and is not fitted meanwhile. Its lead in the corner is one episode a world on
+         worlds outside its training; the corner read says whether it holds.
 

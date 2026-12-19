@@ -116,3 +116,15 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
 - [x] 6.3 **experiment, local.** The director reads 6.2 from the rows and the events by D10's pre-stated
       reading; `no_room_12` and any choice of families go to the user.
       Done: ruling 12 (`no_room_12`; the room is the corner heavy load on thin capacity; the families go to the user).
+
+## 7. The hard family `ws_heavy` (D11; ruling 13)
+
+- [ ] 7.1 **code, local.** The region sampler of `ws_heavy` (the corner's lever ranges, ρ above 9.1, `shocks-i`
+      on shocked worlds), the seeds in a leaf module reserved in the newest tier (with the probe's, DIAGNOSTICS
+      69), the member without the upgrade refusal as a playable member outside the roster, the family's accept
+      slots from a timing play, the corner read's driver and reading (D11). One review round; a dry run.
+- [ ] 7.2 **experiment, remote:ccx.** The corner read at 12 and 42 with the labeller on eight worlds; priced
+      from a timing step; recompute on the worker.
+- [ ] 7.3 **experiment, local.** The director reads 7.2 from the rows and the events by D11's pre-stated
+      reading; the pre-screen of `ws_heavy` and the roster draft follow from it.
+
