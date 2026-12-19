@@ -113,6 +113,6 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
 - [x] 6.2 **code, local, then experiment, remote:ccx.** D10's probe at 12 producers: the driver (sample, seeds
       reserved in the newest tier, classes, the table by lever, the reading), a dry run, the price to the
       director if the estimate passes 12; then the run, events recorded on every play, recompute on the worker.
-- [ ] 6.3 **experiment, local.** The director reads 6.2 from the rows and the events by D10's pre-stated
+- [x] 6.3 **experiment, local.** The director reads 6.2 from the rows and the events by D10's pre-stated
       reading; `no_room_12` and any choice of families go to the user.
-
+      Done: ruling 12 (`no_room_12`; the room is the corner heavy load on thin capacity; the families go to the user).

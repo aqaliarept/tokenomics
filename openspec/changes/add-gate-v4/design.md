@@ -514,3 +514,30 @@ times it. Sealed worlds are not played.
       3. **The table by lever also gives the deaths** (the best member dead, every member dead), so that a
          lever range where nothing survives is seen as such and not as room.
 
+12. **6.3: EXP-0186 reads `no_room_12` by the pre-stated line, and the room that exists sits in one corner: heavy
+    load on thin capacity; there the candidate is ahead of the hand-written stacks; what the gate's worlds
+    contain goes to the user** (2026-12-19).
+    - **Checked by the director from the rows** (`experiments/EXP-0186-gate-v4-probe/artifacts/rows.jsonl`,
+      1,536 rows, the after-W cells): the classes re-derive on all 256 worlds: 231 `saturated`, 16 `in_band`
+      (9 rising, 7 flat), 7 `thin`, 2 `low`, no death; in band 0.0625 against the line 0.10; no single lever
+      reaches 0.25. `no_room_12` stands as pre-stated. 2.568 vCPU-h; G2 26.704 of 110.
+    - **What the single levers hide.** In the top third of the load (ρ above 9.1) and the bottom third of the
+      capacity scale (0.5 or less) 16 of 29 worlds are not saturated (10 in band, 4 thin, 2 low); in the other
+      eight ninths of the sample 9 of 227. The room after the start is one corner of the world space: demand far
+      above the capacity installed at reset.
+    - **`s6` there** (reported; one episode a world; outside the worlds it was taught on): on the 16 unsaturated
+      corner worlds it fills 0.73 to 1.00 of the orders placed after cycle 30 where the best hand-written member
+      fills 0.42 to 0.95, ahead on 11 of the 14 read (by 1.03 to 1.75 times), with 1.1 to 1.8 times the member's
+      working capacity at the end. On the saturated worlds it sits at a median 0.967 of the best member. The
+      slot flags are small (1 to 18 bids past the slots an episode on 19 worlds).
+    - **Cautions.** Five members stood for the roster; a hand-written member without the upgrade refusal
+      (EXP-0161's) was not played and may be the strongest in this corner, and the roster holds the strongest.
+      Seven of the ten in-band corner worlds are still rising at cycle 100: their capacity is still being built.
+      The labeller was not played, so how much of the room is attainable is not yet measured.
+    - **Ruling.** By D10 the choice of what the gate's worlds contain is the user's, and it is put to him with
+      this table: the corner as the gate's hard family (the director's recommendation: a dense probe of the
+      corner at 12 and 42 with the roster's strongest members, the member without the upgrade refusal, the
+      accept slots raised and the labeller on eight worlds, then a selection by the keep rule after W), the
+      same without the worlds still rising, or the roadmap's next world content. The probe's seeds move to a
+      leaf module with the next code task.
+
