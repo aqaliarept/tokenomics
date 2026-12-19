@@ -103,7 +103,7 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
 
 ## 6. The state after the start (D9, D10; ruling 10)
 
-- [ ] 6.1 **code, local.** D9's measure: `warmup_cycles` in the registry and the parameter file (a mixed set
+- [x] 6.1 **code, local.** D9's measure: `warmup_cycles` in the registry and the parameter file (a mixed set
       refused); the row columns of the orders placed after W on every subject, from the env's statistics; the
       unit clauses, the hindsight baseline, `full_orders`, `worst_fill_ratio`, the screen's saturation check and
       the pre-screen's keep rule read them under the field; the start block in every report (reported only); the
