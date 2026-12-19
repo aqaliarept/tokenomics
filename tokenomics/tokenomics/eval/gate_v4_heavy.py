@@ -16,11 +16,12 @@ play), eight a world:
 - `s6` as subject `rebuilt` (EXP-0179 `s6.pt` + EXP-0176 `s5_accept.pt`).
 
 **The family's accept slots** (D11 step 2; ADR-0075's rule): at 12, 256 / 96 / 96, from EXP-0186's recorded `s6` lists
-(`accept_lists.sql`: the longest bid list 75, reservations 2, pending 0); at 42, the v4 value 1,024 / 128 / 96, kept by
-ruling 14 (short local `s6` plays on the family's 42-producer worlds reached 390 bids, under the half line of 512).
+(`accept_lists.sql`: the longest bid list 75, reservations 2, pending 0); at 42, 2,048 / 128 / 96 (ruling 14 as amended,
+d27a866b): short local `s6` plays on the family's 42-producer worlds reached 390 bids, rising on a shocked `sparse_f14`
+world, so the v4 value 1,024 would leave its half line (512) close.
 Every job of the size carries them. **The timing step checks them first** on its `s6` plays (`accept_lists.sql` over the timing
 episodes): any list longer than half its slots stops the run before the read (exit 3, back to the superviser): bids
-over 128 at 12 / 512 at 42, reservations over 48 / 64, pending over 48 / 48. The counts go to `timing.json`. In the
+over 128 at 12 / 1,024 at 42, reservations over 48 / 64, pending over 48 / 48. The counts go to `timing.json`. In the
 read, a world where any `s6` bid passed the slots (`env.turn_beyond_k`) is flagged and its `s6` cell not read.
 
 **The labeller** (the stage-B planner with level buying, `gate_v4_labeller`'s job path, its world configuration hashed
@@ -37,15 +38,16 @@ orders placed in cycles 76-100 is above that of cycles 31-50 by more than 0.05),
 **The reading** (D11 step 5, pre-stated):
 - **`family_stands`** when at least a third of the worlds are in band in each of the four cells (12 / 42 x calm /
   shocked); else **`family_thin`**, the short cells named;
-- **the roster:** `no_refusal_joins` when a `k5_rf3x_nocap` member sets the baseline on a tenth or more of the in-band
-  worlds (both sizes pooled), else `no_refusal_stays_out`.
+- **the roster:** `no_refusal_joins` when a `k5_rf3x_nocap` member, each counted on its own, sets the baseline on a
+  tenth or more of the in-band worlds (both sizes pooled; the joining members named), else `no_refusal_stays_out`.
 
 Reported, never deciding: per world the member that sets the baseline, `s6` and the labeller over it, `s6`'s working
 capacity at the end and held stock over the best member's, the fill by block after W; per cell the class shares and the
 baseline members.
 
 **Validity** (a miss: `invalid`, exit 2): no member play failed; every world holds its seven member rows; every play of a
-world has equal demand and shock digests; the labeller's world hashes to its gate job's; the dataset verifies and holds
+world has equal demand and shock digests; the labeller's world digest, at play and as recorded, equals the one the
+dataset records on its world's gate member episode; the dataset verifies and holds
 exactly the rows' episodes; every recorded gate row's units equal the event query (`gate_events.unit_problems`).
 
 **Size:** the timing step plays every arm on four worlds per size (per regime the lightest and the heaviest kept), and
@@ -79,7 +81,7 @@ DATASET = "EXP-0187-gate-v4-heavy"
 S6_MODELS, S6_HEAD = P.S6_MODELS, P.S6_HEAD
 UNITS_QUERY = LB.ANALYSES / "fill_by_placement_v2.sql"
 LISTS_QUERY = LB.ANALYSES / "accept_lists.sql"  # named literally (DIAGNOSTICS 69)
-SLOTS = {12: (256, 96, 96), 42: (1024, 128, 96)}  # ruling 14
+SLOTS = {12: (256, 96, 96), 42: (2048, 128, 96)}  # ruling 14 as amended (d27a866b)
 LIST_KINDS = ("bids", "reservations", "pending")
 LINES = P.LINES
 SATURATED, FLOOR, RISE = P.SATURATED, P.FLOOR, P.RISE
@@ -88,7 +90,7 @@ CLASSES, IN_BAND = P.CLASSES, P.IN_BAND
 STAND_SHARE, ROSTER_SHARE = 1 / 3, 0.10
 N_LABELLER = 8
 ALLOWANCE, MARGIN = 20.0, 1.2
-SETUP_S, TAIL_S = 420.0, 900.0
+SETUP_S, TAIL_S = 420.0, 1200.0  # TAIL_S: finalise + recompute, in the estimate and in the job's stop (sizes.json)
 N_LABELLER_TIMING = 2  # the labeller in the timing step: the heaviest calm and the heaviest shocked timing world at 12
 VCPU = P.VCPU
 ROWS, FAILURES, STAGING = LB.ROWS, LB.FAILURES, LB.STAGING
@@ -177,18 +179,39 @@ def labeller_job(point: Any, horizon: int) -> dict:
     return job | {"key": LB.key_of({k: v for k, v in job.items() if k != "arm"})}
 
 
-def gate_digest(job: Mapping[str, Any]) -> str:
-    """The configuration digest of a gate job, built as `gate_cli._run_job` builds it."""
-    from .gate_cli import FUND_COLUMN, PARTIAL_COLUMN, RULE_COLUMNS, job_rules
-    from .registry import with_world_rules
-    from .routing_audit import config_digest
-    from .task_archive import REPRODUCERS
+def recorded_digests(con: Any, out: Path) -> dict[int, str]:
+    """Per recorded episode, the `config_digest` the dataset's `episodes` table holds (the review: the labeller's world is
+    checked against the gate member's recorded world, not a re-built one). The dataset is not finished during the run:
+    the one table is read directly."""
+    ep = out / "events" / "dataset" / "episodes"
+    return {int(e): str(d) for e, d in con.execute(
+        f"SELECT episode_id, config_digest FROM read_parquet('{ep}/*.parquet')").fetchall()}
 
-    g = job["generator"]
-    cfg = REPRODUCERS[g["generator"]](job["world_seed"], **g.get("params", {}))
-    rules = job_rules(job)
-    later = {c: rules[c] for c in RULE_COLUMNS[2:] if rules[c] is not None}
-    return config_digest(with_world_rules(cfg, rules[FUND_COLUMN], rules[PARTIAL_COLUMN], **later))
+
+def member_digest(con: Any, out: Path, dataset: str, point: Any) -> str:
+    """The recorded world digest of the world's first member play (U4's first), which every gate play shares."""
+    from .events import record as erec
+
+    key = jobs_for(point)[1]["key"]
+    return recorded_digests(con, out)[int(erec.episode_id(dataset, key))]
+
+
+def labeller_digest_problems(con: Any, out: Path, dataset: str, rows: Sequence[Mapping[str, Any]],
+                             pts: Sequence[Any]) -> list[str]:
+    """Each labeller episode's recorded world digest against its world's member episode's (finalise and recompute)."""
+    by_id = {p.world_id: p for p in pts}
+    rec = recorded_digests(con, out)
+    from .events import record as erec
+
+    bad = []
+    for r in rows:
+        if r["arm"] != LABELLER or r["world"] not in by_id:
+            continue
+        want = rec.get(int(erec.episode_id(dataset, jobs_for(by_id[r["world"]])[1]["key"])))
+        got = rec.get(int(r["es_episode_id"]))
+        if want is None or got != want:
+            bad.append(f"labeller world differs from the gate member's: {r['world']} {str(got)[:12]} / {str(want)[:12]}")
+    return bad
 
 
 # --- plays (in workers) ---
@@ -381,20 +404,22 @@ def reading(pts: Sequence[Any], rows: Sequence[Mapping], fails: Sequence[Mapping
                 for w in ws:
                     kinds.setdefault(w["levers"]["pattern"], []).append(w)
                 cells[f"{s}:{r}"]["by_pattern"] = {k: {"n": len(v), "in_band": sum(w["class"] in IN_BAND for w in v)
-                                                       / len(v)} for k, v in sorted(kinds.items())}
+                                                       / len(v), "never_deciding": True}
+                                                   for k, v in sorted(kinds.items())}
     short = sorted(k for k, c in cells.items() if c["in_band"] is None or c["in_band"] < STAND_SHARE)
     missing = [f"{s}:{r}" for s in SIZES for r in V.REGIMES if f"{s}:{r}" not in cells]
     family = "family_stands" if not short and not missing else "family_thin"
     band = [w for w in worlds if w["class"] in IN_BAND]
-    nr = sum(w["best_member"] in no_refusal_ids() for w in band)
-    share = nr / len(band) if band else None
-    roster = "no_refusal_joins" if share is not None and share >= ROSTER_SHARE else "no_refusal_stays_out"
+    # D11: a member that sets the baseline on a tenth of the in-band worlds or more (each member on its own)
+    share = {m: (sum(w["best_member"] == m for w in band) / len(band) if band else None) for m in no_refusal_ids()}
+    joins = sorted(m for m, x in share.items() if x is not None and x >= ROSTER_SHARE)
+    roster = "no_refusal_joins" if joins else "no_refusal_stays_out"
     chosen = labeller_worlds(worlds, n_labeller, any_class)
     lab = [w for w in worlds if w["world"] in chosen]
     timing_lab = {w["world"]: w["labeller"] for w in worlds if w["labeller"] is not None and w["world"] not in chosen}
     return doc | {"labeller_worlds": chosen, "labeller_short": len(chosen) < n_labeller,
                   "labeller_timing": timing_lab, "family": family, "cells_short": short + missing, "cells": cells, "roster": roster,
-                  "no_refusal_baseline_share_in_band": share, "in_band_worlds": len(band),
+                  "no_refusal_baseline_share_in_band": share, "no_refusal_joining": joins, "in_band_worlds": len(band),
                   "labeller": {w["world"]: w["labeller"] for w in lab}, "worlds": worlds,
                   "s6_flagged": sorted(w["world"] for w in worlds if w["s6_flagged"]),
                   "s6_failed": sorted(w["world"] for w in worlds if w["s6"]["failed"])}
@@ -440,7 +465,7 @@ def size_plan(pts: Sequence[Any], timing_rows: Sequence[Mapping], lab_n: int, ty
         b = sum((x - mx) * (y - my) for x, y in xs) / sxx if sxx else 0.0
         fit[f"{s}|{arm}"] = (max(0.0, my - b * mx), max(0.0, b))
     cs = [max(1.0, a + b * load_of(p)) for p in pts for k, (a, b) in fit.items() if int(k.split("|")[0]) == p.size]
-    lab = max(lab_s, default=0.0)  # the labeller priced at its longest timing play (the superviser, 7.1)
+    lab = max(lab_s) if lab_s else 0.0  # its longest timing play (the superviser, 7.1); a missing play stops in `run`
     cs += [lab] * lab_n
     wall = max(sum(cs) / w, max(cs)) * MARGIN + SETUP_S + TAIL_S
     est = wall * w / 3600
@@ -450,7 +475,7 @@ def size_plan(pts: Sequence[Any], timing_rows: Sequence[Mapping], lab_n: int, ty
     return {"run": est <= ALLOWANCE, "type": type_, "workers": w, "fit": fit, "worlds": len(pts),
             "cpu_s": round(sum(cs), 1), "cpu_s_by_size": per_size, "labeller_s": lab * lab_n, "labeller_play_s": lab,
             "longest_s": round(max(cs), 1), "wall_s": round(wall, 1), "estimate_vcpu_h": round(est, 3),
-            "stop_vcpu_h": round(1.5 * est, 3), "allowance": ALLOWANCE,
+            "stop_vcpu_h": round(1.5 * est, 3), "allowance": ALLOWANCE, "tail_s": TAIL_S,
             "rule": f"each arm a + b x load per size over the timing worlds; wall = max(CPU-s / {w}, longest) x "
                     f"{MARGIN} + {SETUP_S:g} + {TAIL_S:g} s; an estimate over {ALLOWANCE} stops (exit 3)"}
 
@@ -539,14 +564,15 @@ def run(out: Path, dataset: str, workers: int, source_commit: str, dry_run: bool
     timing = timing_worlds(pts)
     t_jobs = [j for w in timing for j in jobs_for(by_id[w])]
     log(f"[heavy] timing: {len(timing)} worlds, {len(t_jobs)} plays")
+    play_all(t_jobs)
     t_lab = []
-    if 12 in sizes:  # the labeller's seconds from the timing step: the heaviest calm and shocked timing worlds at 12
+    if 12 in sizes and n_labeller:  # the labeller's seconds from the timing step: the heaviest calm and shocked at 12
         for r in V.REGIMES:
             ws = [by_id[w] for w in timing if by_id[w].size == 12 and regime_of(by_id[w]) == r]
             if ws:
                 p = max(ws, key=lambda p: (load_of(p), p.index))
-                t_lab.append((labeller_job(p, horizon), gate_digest(jobs_for(p)[1])))
-    play_all(t_jobs, t_lab[:N_LABELLER_TIMING] if n_labeller else [])
+                t_lab.append((labeller_job(p, horizon), member_digest(con, out, dataset, p)))
+    play_all([], t_lab[:N_LABELLER_TIMING])
     t_keys = {j["key"] for j in t_jobs}
     t_rows = [r for r in LB._rows(out) if r["key"] in t_keys]
     lab_keys = {j["key"] for j, _ in t_lab}
@@ -558,6 +584,8 @@ def run(out: Path, dataset: str, workers: int, source_commit: str, dry_run: bool
     sp = size_plan(pts, t_rows, n_labeller if 12 in sizes else 0, type_, [float(r["seconds"]) for r in lab_rows])
     sp["timing_lists"] = {str(e): d | {"size": size_of[e]} for e, d in sorted(t_lists.items())}
     sp["slot_problems"] = slot_problems(t_lists, size_of)
+    sp["labeller_problems"] = ([f"labeller timing plays: {len(lab_rows)} ended of {len(t_lab)}"]
+                               if len(lab_rows) < len(t_lab) else [])  # the review: never priced at 0
     eid_world = {int(erec.episode_id(dataset, j["key"])): j["world"] for j in t_jobs if j["arm"] == "s6"}
     LB._write_atomic(out / "timing.json", json.dumps({
         "format": "gate-v4-heavy-timing-v1", "worlds": timing,
@@ -566,13 +594,14 @@ def run(out: Path, dataset: str, workers: int, source_commit: str, dry_run: bool
         "slot_lines": {str(s): {k: c // 2 for k, c in zip(LIST_KINDS, SLOTS[s])} for s in sorted(SLOTS)},
         "slot_problems": sp["slot_problems"], "labeller_s": [float(r["seconds"]) for r in lab_rows]},
         indent=2, sort_keys=True) + "\n")
-    if sp["slot_problems"]:
+    if sp["slot_problems"] or sp["labeller_problems"]:
         sp["run"] = False
     if dry_run:
         sp["run"] = True
     LB._write_atomic(out / "sizes.json", json.dumps(sp, indent=2, sort_keys=True) + "\n")
     if not sp["run"]:
-        log(f"[heavy] no run: estimate {sp['estimate_vcpu_h']} (allowance {ALLOWANCE}); slots {sp['slot_problems']}")
+        log(f"[heavy] no run: estimate {sp['estimate_vcpu_h']} (allowance {ALLOWANCE}); slots {sp['slot_problems']}; "
+            f"labeller {sp['labeller_problems']}")
         return 3
     log(f"[heavy] {len(pts)} worlds, estimate {sp['estimate_vcpu_h']} vCPU-h")
     heavy_first = lambda j: (-load_of(by_id[j["world"]]), by_id[j["world"]].index)  # noqa: E731
@@ -584,7 +613,7 @@ def run(out: Path, dataset: str, workers: int, source_commit: str, dry_run: bool
         if len(chosen) < n_labeller:
             log(f"[heavy] {len(chosen)} in-band worlds at 12 for the labeller, fewer than {n_labeller}: it plays on those")
         labs = [labeller_job(by_id[w], horizon) for w in chosen]
-        lab = [(j, gate_digest(jobs_for(by_id[j["world"]])[1])) for j in labs]
+        lab = [(j, member_digest(con, out, dataset, by_id[j["world"]])) for j in labs]
         play_all(sorted((j for p in pts if p.size == 42 for j in jobs_for(p)), key=heavy_first), lab)
     else:
         play_all(sorted((j for p in pts for j in jobs_for(p)), key=heavy_first))
@@ -598,6 +627,21 @@ def unfinished(pts: Sequence[Any], rows: Sequence[Mapping], fails: Sequence[Mapp
         ended.setdefault(r["world"], set()).add(r["arm"])
     arms = {"s6", *member_ids()}
     return [p.world_id for p in pts if not arms <= ended.get(p.world_id, set())]
+
+
+def undefined_doc(pts: Sequence[Any], rows: Sequence[Mapping], fails: Sequence[Mapping],
+                  blocks: Mapping[int, Mapping[int, tuple[float, float]]], dry_run: bool, late: Sequence[str],
+                  n_labeller: int, any_class: bool) -> dict[str, Any]:
+    """The reading after a stop: `undefined`; each size whose worlds all ended is reported, never deciding (the
+    review)."""
+    done = {s: reading([p for p in pts if p.size == s], rows, fails, blocks, dry_run, n_labeller, any_class)
+            for s in sorted({p.size for p in pts}) if not any(w in late for w in
+                                                               (p.world_id for p in pts if p.size == s))}
+    return {"format": "gate-v4-heavy-reading-v1", "status": "undefined", "problems": [], "dry_run": dry_run,
+            "worlds_planned": len(pts), "family": None, "roster": None, "deadline": {"unfinished": list(late)},
+            "finished_sizes": {str(s): {k: d.get(k) for k in ("status", "problems", "cells", "cells_short",
+                                                              "no_refusal_baseline_share_in_band", "labeller")}
+                               | {"never_deciding": True} for s, d in done.items()}}
 
 
 def finalise(out: Path, dataset: str, source_commit: str, con: Any, pts: Sequence[Any], dry_run: bool,
@@ -614,13 +658,12 @@ def finalise(out: Path, dataset: str, source_commit: str, con: Any, pts: Sequenc
         f"episode without a row: {e}" for e in sorted(have - want)]
     grows = [G.row_from_dict(r["row"]) for r in rows if "row" in r]
     bad += ge.unit_problems(out, con, grows, dataset, SIZES)
+    bad += labeller_digest_problems(con, out, dataset, rows, pts)
     blocks = block_rows(con)
     lists = lists_of(con)
     late = unfinished(pts, rows, fails) if deadline else []
     if late:  # a play stopped at the run's stop: no reading, back to the director (the dataset still verified)
-        doc: dict[str, Any] = {"format": "gate-v4-heavy-reading-v1", "status": "undefined", "problems": [],
-                               "dry_run": dry_run, "worlds_planned": len(pts), "family": None, "roster": None,
-                               "deadline": {"unfinished": late}}
+        doc = undefined_doc(pts, rows, fails, blocks, dry_run, late, *_lab_pins(out))
     else:
         doc = reading(pts, rows, fails, blocks, dry_run, *_lab_pins(out))
     doc["dataset_problems"] = bad
@@ -679,15 +722,16 @@ def recompute(out: Path) -> int:
     lists = lists_of(con)
     ubad = ge.unit_problems(out, con, [G.row_from_dict(r["row"]) for r in rows if "row" in r], pins["dataset"],
                             SIZES)
+    ubad += labeller_digest_problems(con, out, pins["dataset"], rows, pts)
     late = (old.get("deadline") or {}).get("unfinished")
-    doc = ({k: old.get(k) for k in ("format", "status", "problems", "dry_run", "worlds_planned", "family", "roster",
-                                    "deadline")} | {"deadline": {"unfinished": unfinished(pts, rows, fails)}}
+    doc = (undefined_doc(pts, rows, fails, saved, bool(pins["dry_run"]), unfinished(pts, rows, fails), *_lab_pins(out))
            if late else reading(pts, rows, fails, saved, bool(pins["dry_run"]), *_lab_pins(out)))
     if old.get("dataset_problems") or ubad or vbad:
         doc["status"] = "invalid"
     s6_eids = {int(r["es_episode_id"]): r["world"] for r in rows if r["arm"] == "s6"}
     doc["s6_lists"] = {s6_eids[e]: d for e, d in sorted(lists.items()) if e in s6_eids}
-    keys = ("status", "family", "cells_short", "cells", "roster", "no_refusal_baseline_share_in_band", "labeller",
+    keys = ("status", "family", "cells_short", "cells", "roster", "no_refusal_baseline_share_in_band",
+            "no_refusal_joining", "labeller", "finished_sizes",
             "labeller_worlds", "labeller_short", "labeller_timing", "worlds", "s6_lists", "deadline")
     diff = [k for k in keys if json.dumps(doc.get(k), sort_keys=True, default=str)
             != json.dumps(old.get(k), sort_keys=True, default=str)]

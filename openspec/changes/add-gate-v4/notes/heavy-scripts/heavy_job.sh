@@ -4,7 +4,8 @@
 # a stop the finalise mode (the dataset, the queries and the reading from the rows played; `undefined` when a world is
 # unfinished), the recompute. Last act: job.exit.
 # The stop: once the driver has written sizes.json, the play is stopped when the worker's life reaches 1.5 x the run's
-# own estimate (`stop_vcpu_h`) less TAIL_S for finalise and recompute; PLAY_S caps it inside the guard of 30.
+# own estimate (`stop_vcpu_h`) less its tail (`tail_s`, the figure the estimate used); PLAY_S caps it inside the
+# guard of 30. The VM's guard and watchdog are lowered to the same stop by lower_stop.sh.
 TYPE=$1 CREATED=$2
 [ "$TYPE" = ccx33 ] || { echo "heavy_job.sh is sized for a ccx33, got $TYPE"; exit 9; }
 RDIR=/srv/research/tokenomics/runs/heavy
@@ -12,7 +13,6 @@ W=/srv/research/tokenomics
 C=__RUN_COMMIT__
 O=$RDIR/heavy
 V=8
-TAIL_S=1200
 PLAY_S=11700  # the guard 30 = 225 min of ccx33 life; the watchdog at 29.8 (223.5 min): setup ~7 + 195 + tail 20
 mkdir -p $O; rm -f $RDIR/job.exit
 N=$(nproc)
@@ -33,8 +33,9 @@ PID=$!
   while [ ! -f $O/sizes.json ] && kill -0 $PID 2>/dev/null; do sleep 10; done
   [ -f $O/sizes.json ] || exit 0
   S=$(python3 -c "import json; print(json.load(open('$O/sizes.json'))['stop_vcpu_h'])")
-  DL=$(python3 -c "print(int($CREATED + $S * 3600 / $V - $TAIL_S))")
-  stamp "STOP_AT $DL stop_vcpu_h=$S"
+  T=$(python3 -c "import json; print(json.load(open('$O/sizes.json'))['tail_s'])")
+  DL=$(python3 -c "print(int($CREATED + $S * 3600 / $V - $T))")
+  stamp "STOP_AT $DL stop_vcpu_h=$S tail_s=$T"
   while kill -0 $PID 2>/dev/null; do
     if [ "$(date +%s)" -ge "$DL" ]; then stamp STOP; kill -TERM $PID; sleep 60; kill -KILL $PID 2>/dev/null; exit 0; fi
     sleep 10

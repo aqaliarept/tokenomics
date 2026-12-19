@@ -27,7 +27,7 @@ for f in experiments/EXP-0180-gate-v4-rejudge/artifacts/worlds_v4_draft.json exp
   head -c 40 "$SP/pin/$f" | grep -q "git-lfs" && { echo "REFUSED: $f is a pointer"; rm -rf "$SP"; exit 3; }; done
 (cd "$SP/pin" && find . -type f -not -path './tokenomics/tokenomics.egg-info/*' | LC_ALL=C sort | xargs -d '\n' sha256sum) > "$SP/manifest"
 D=$ROOT/openspec/changes/rebuild-learned-stack/notes/2.2-scripts
-for f in $D/guard.sh $D/mk_ci.sh $D/setup_worker.sh $D/watchdog.sh $ROOT/openspec/changes/add-gate-v4/notes/heavy-scripts/heavy_job.sh; do
+for f in $D/guard.sh $D/mk_ci.sh $D/setup_worker.sh $D/watchdog.sh $ROOT/openspec/changes/add-gate-v4/notes/heavy-scripts/heavy_job.sh $ROOT/openspec/changes/add-gate-v4/notes/heavy-scripts/lower_stop.sh; do
   sed -e "s/__RUN_COMMIT8__/${C:0:8}/g; s/__RUN_COMMIT__/$C/g" "$f" > "$SP/scripts/$(basename "$f")"; done; chmod 775 $SP/scripts/*.sh
 cd $SP; bash scripts/mk_ci.sh $SP/ci.yaml $NAME
 export HCLOUD_TOKEN="$(cat ~/hcloud.env)"
@@ -47,6 +47,8 @@ rm -rf "$SP/pin"
 ssh -n $SSHO root@$IP "mkdir -p /root/heavy /srv/research/tokenomics/runs/heavy" && scp -q $SSHO scripts/heavy_job.sh root@$IP:/root/heavy/
 ssh -n $SSHO root@$IP "setsid -f bash /root/heavy/heavy_job.sh $TYPE $(cat created) > /var/log/job.log 2>&1 < /dev/null"
 setsid -f bash scripts/watchdog.sh "$ID" "$IP" /srv/research/tokenomics/runs/heavy "$TARGET" job.exit "$(cat created)" $V $(echo "$GUARD - 0.2" | bc) "$SP/watchdog.log" > /dev/null 2>&1 < /dev/null
+# the 7.1 review: once the run's sizes.json is pulled, the guard, the sweep's state file and the watchdog follow its stop
+setsid -f bash scripts/lower_stop.sh "$ID" "$IP" "$(cat created)" $V $GUARD "$SP" /srv/research/tokenomics/runs/heavy "$TARGET" > /dev/null 2>&1 < /dev/null
 trap - EXIT
 echo "launched $NAME server $ID $TYPE $IP created $(date -u -d @$(cat created) +%T)"
 bash $ROOT/scripts/suite/worker/alive_check.sh "$ID" 60

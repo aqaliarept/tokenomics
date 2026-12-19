@@ -110,14 +110,37 @@ def test_the_reading() -> None:
     assert doc["status"] == "valid" and doc["family"] == "family_stands" and not doc["cells_short"]
     assert doc["labeller_short"] and len(doc["labeller_worlds"]) < H.N_LABELLER  # fewer in band at 12: said so
     assert all(w["rho"] > 0 and w["load"] > V.LOAD_MIN for w in doc["worlds"])  # the load and, beside it, rho
-    assert doc["roster"] == "no_refusal_stays_out" and doc["no_refusal_baseline_share_in_band"] == 0.0
+    assert doc["roster"] == "no_refusal_stays_out" and set(doc["no_refusal_baseline_share_in_band"].values()) == {0.0}
     # the 42 shocked cell saturated: thin, the cell named
     sat = [r for p in pts for r in _world(p, full if (p.size, H.regime_of(p)) == (42, "shocked") else band)]
     thin = H.reading(pts, sat, [], {})
     assert thin["family"] == "family_thin" and thin["cells_short"] == ["42:shocked"]
     # the no-refusal member sets the baseline everywhere: it joins
     nr = [r for p in pts for r in _world(p, [60, 50, 40, 30, 20, 80, 10])]
-    assert H.reading(pts, nr, [], {})["roster"] == "no_refusal_joins"
+    joined = H.reading(pts, nr, [], {})
+    assert joined["roster"] == "no_refusal_joins" and joined["no_refusal_joining"] == [H.no_refusal_ids()[0]]
+
+
+def test_the_roster_line_counts_each_member_on_its_own() -> None:
+    """D11: a member that sets the baseline on a tenth of the in-band worlds; 6% + 5% pooled is 11%, yet neither joins."""
+    pts = [p for s in V.HEAVY_SIZES for p in H.points(s)][:100]
+    ms, mw = H.no_refusal_ids()
+    fills = {0: [80, 70, 60, 50, 40, 30, 20], 1: [60, 50, 40, 30, 20, 80, 10], 2: [60, 50, 40, 30, 20, 10, 80]}
+    rows = [r for i, p in enumerate(pts) for r in _world(p, fills[1 if i < 6 else 2 if i < 11 else 0])]
+    doc = H.reading(pts, rows, [], {})
+    assert doc["in_band_worlds"] == 100 and doc["no_refusal_baseline_share_in_band"] == {ms: 0.06, mw: 0.05}
+    assert doc["roster"] == "no_refusal_stays_out" and doc["no_refusal_joining"] == []
+
+
+def test_a_stop_reads_undefined_and_reports_the_finished_sizes() -> None:
+    pts = _pts()
+    rows = [r for p in pts if p.size == 12 for r in _world(p, [80, 70, 60, 50, 40, 30, 20])]
+    late = H.unfinished(pts, rows, [])
+    assert late == [p.world_id for p in pts if p.size == 42]
+    doc = H.undefined_doc(pts, rows, [], {}, False, late, H.N_LABELLER, False)
+    assert doc["status"] == "undefined" and doc["family"] is None and set(doc["finished_sizes"]) == {"12"}
+    assert doc["finished_sizes"]["12"]["never_deciding"] and set(doc["finished_sizes"]["12"]["cells"]) == {
+        "12:calm", "12:shocked"}
 
 
 def test_a_member_failure_is_invalid_and_s6_past_the_slots_is_flagged() -> None:
@@ -136,7 +159,7 @@ def test_the_labeller_order_alternates_the_regimes() -> None:
 
 
 def test_the_slot_check() -> None:
-    lists = {1: {"bids": 128, "reservations": 48, "pending": 48}, 2: {"bids": 513, "reservations": 1, "pending": 0},
+    lists = {1: {"bids": 128, "reservations": 48, "pending": 48}, 2: {"bids": 1025, "reservations": 1, "pending": 0},
              3: {"bids": 129, "reservations": 0, "pending": 0}}
     bad = H.slot_problems(lists, {1: 12, 2: 42, 3: 12})
     assert len(bad) == 2 and "episode 2 at 42: bids" in bad[0] and "episode 3 at 12: bids" in bad[1]
@@ -164,6 +187,20 @@ def test_a_short_pool_stops_and_is_never_widened(monkeypatch: pytest.MonkeyPatch
     assert len(short) == 2 and all("kept of 40 in a pool of 64" in x for x in short)
 
 
+def test_a_failed_labeller_timing_play_stops_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The review: the labeller is priced from its timing plays; a failed one stops before the read (exit 3), never
+    priced at 0."""
+    for f in (S6, HEAD):
+        if f.read_bytes()[:40].startswith(b"version https://git-lfs"):
+            pytest.skip(f"{f.name} is an LFS pointer here")
+    real = H.labeller_job
+    monkeypatch.setattr(H, "labeller_job", lambda p, h: real(p, h) | {"combo": "no-such-combo"})
+    out = tmp_path / "run"
+    assert H.run(out, "t-heavy", 1, "", False, {12: 1, 42: 0}, 12, "ccx33", 1, log=lambda s: None) == 3
+    sizes = json.loads((out / "sizes.json").read_text())
+    assert sizes["run"] is False and sizes["labeller_problems"] == ["labeller timing plays: 0 ended of 2"]
+
+
 def test_a_small_run_and_recompute(tmp_path: Path) -> None:
     for f in (S6, HEAD):
         if f.read_bytes()[:40].startswith(b"version https://git-lfs"):
@@ -177,6 +214,6 @@ def test_a_small_run_and_recompute(tmp_path: Path) -> None:
     assert sizes["slot_problems"] == [] and len(sizes["timing_lists"]) == 2
     timing = json.loads((out / "timing.json").read_text())
     assert timing["slot_lines"]["12"] == {"bids": 128, "reservations": 48, "pending": 48}
-    assert timing["slot_lines"]["42"] == {"bids": 512, "reservations": 64, "pending": 48}  # ruling 14
+    assert timing["slot_lines"]["42"] == {"bids": 1024, "reservations": 64, "pending": 48}  # ruling 14, d27a866b
     assert len(timing["labeller_s"]) == 2 and len(timing["s6_lists"]) == 2
     assert H.main(["--mode", "recompute", "--out-dir", str(out)]) == 0
