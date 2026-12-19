@@ -395,3 +395,29 @@ when a development report passes.
    - **To be committed with the check** (the implementer; events-first rule): the two queries as
      `eval/events/analyses/fill_by_placement.sql` and `startup_by_tier.sql`, named in the check's record and in
      a DIAGNOSTICS entry.
+
+9. **What the gate's worlds measure: the start from empty stock; the question goes to the user** (2026-12-19;
+   after rebuild rulings 84 to 86, EXP-0184 `start_neither` and EXP-0185 `fit_neither`).
+   - **Read from the events** (`fill_by_placement.sql` over EXP-0181 and EXP-0182 on the preview's
+     world-episodes; fill of consumer orders by the cycle they were placed, cycles 1 to 5 / 6 to 15 / 16 to 30 /
+     31 on; the share of the stack's lost units placed in cycles 1 to 30):
+
+     | cell | the labeller | `s6` | the member that most often sets the hindsight baseline |
+     |---|---|---|---|
+     | 12 calm | not played | 0.40 / 0.94 / 1.00 / 1.00 (0.98) | `k5_rf5x_nocap` x `makeable_split`: 0.13 / 0.53 / 0.94 / 1.00 (1.00) |
+     | 12 shocked | 0.49 / 0.96 / 1.00 / 1.00 (0.97) | 0.27 / 0.89 / 0.99 / 0.99 (0.84) | the same: 0.10 / 0.44 / 0.87 / 0.98 (0.89) |
+     | 42 calm | 0.59 / 0.97 / 1.00 / 1.00 (0.99) | 0.17 / 0.71 / 0.97 / 0.99 (0.93) | `k5_rf5x` x `random`: 0.11 / 0.47 / 0.84 / 0.98 (0.91) |
+     | 42 shocked | 0.56 / 0.98 / 1.00 / 1.00 (0.95) | 0.07 / 0.60 / 0.97 / 0.99 (0.91) | the same: 0.09 / 0.43 / 0.82 / 0.99 (0.93) |
+
+     The capped members keep losing after the start (0.88 to 0.90 from cycle 31 on at 12 calm, 0.68 to 0.74
+     shocked); the uncapped ones and `k5_rf5x` x `random` at 42 do not, and they set the baseline.
+   - **What it means.** Under the world rules of new world sets (stock free, no replenish cap, the receipts
+     fund) the hard families are filled from about cycle 31 on by every strong stack. The pre-screen kept them
+     by the capped selection members' fill; the roster's best members lose their units in the start. The gate's
+     unit margins (1.05 calm, 1.10 shocked) are therefore read on how fast a stack fills the chain from empty
+     stock and no receipts. The fund rule adds to it: in cycles 2 and 3 the two buying tiers hold 0.03 of the
+     fund each.
+   - **Ruling.** This is what the gate measures and what the worlds contain: the user's. It is put to him with
+     the table: the start as part of the task; the gate read after a warm-up with the start reported apart;
+     or worlds that begin with stock. Steps 4 and 5 and task 3.8 wait for his answer; nothing is launched.
+

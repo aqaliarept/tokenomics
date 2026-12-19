@@ -3055,3 +3055,29 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       - **Allowance:** five arms, estimate at most 3.0, stop 1.5 times it (four arms priced 2.35 / 3.53 on a
         ccx23).
 
+86. **EXP-0185 read: `fit_neither`; the second start hypothesis is refuted as well; no third play-only start arm
+    is ordered; what the gate's worlds measure goes to the user first** (2026-12-19).
+    - **Read by the director from the rows** (`experiments/EXP-0185-rb-fit-check/`: exit 0, `valid`, 187 plays,
+      no death, both `own` replays equal; 2.195 vCPU-h, RB-2 billed 15.180 of 40): at 42, pooled over the nine,
+      against `s6`'s 197,681: `start:fit` −4,224, `fit:inputs` −5,208, `fit` −5,732, `msplit` −5,897,
+      `mid:follow` −1,009 (gap closed −0.35 to −0.48, and −0.08). Nothing qualifies. Orders that fit the
+      supplier's stock raise the met share at the intermediate tier (0.53 to 0.74 in `ws_wide`, cycles 6 to 15)
+      and halve the stock the tier holds (2.02 to 0.92 of a cycle's demand); its deliveries fall (0.63 to
+      0.41). **Ruling 85's hypothesis is refuted:** making the orders fit, or the stock follow, does not speed
+      the start; the levels and the routing move together, and one changed alone loses.
+    - **Two refuted hypotheses in a row came from the same method:** a difference seen beside the labeller in
+      the events, turned into a one-override arm. The labeller is one plan over every producer; its start is
+      close to what the chain allows (it fills 0.73 of the orders placed in cycles 1 to 5 on V at 42, where
+      three production steps and a two-cycle order lifetime allow about 0.8). `s6` fills 0.25 there and the
+      best recorded hand-written member 0.11. What separates them in the start is agreement between tiers in
+      the first cycles, which no single head's rule supplies. **No third play-only start arm is ordered.**
+    - **What the reads establish about the measure** (the gate's preview worlds, EXP-0181 / EXP-0182 events,
+      `fill_by_placement.sql`; add-gate-v4 ruling 9 has the table): for the labeller, for `s6` and for the
+      member that sets the hindsight baseline, 0.84 to 1.00 of the lost consumer units are orders placed in
+      cycles 1 to 30; from cycle 31 on the three fill 1.00, 0.99 to 1.00 and 0.98 to 1.00. On these worlds a
+      margin of 5 to 10% over the hindsight baseline can be earned only in the start from empty stock.
+    - **Ruling.** The candidate stays `s6`. No fit, no round and no further start arm before the user's answer
+      on what the gate measures (add-gate-v4 ruling 9): the start as part of the task, or the state after it.
+      The superviser's observation stands for the record: the labeller holds less stock than `s6` and places it
+      where the orders go.
+
