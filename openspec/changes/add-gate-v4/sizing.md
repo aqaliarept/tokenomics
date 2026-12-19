@@ -21,6 +21,7 @@ measured estimate; every booking is a worker's billed life.
 | 2026-12-19 | reserve | suite ledger of 7.1 at df982d8a (small worker 181764960, ccx23; 158 files green: the new leaf module `eval/gate_v4_worlds.py` and the seed tier) | 1.204 | — | 27.908 | 6.114 |
 | 2026-12-19 | 7.2 | EXP-0187 corner read of `ws_heavy` at 12 and 42, ccx33 181768270 (run commit df1bacd4; timing estimate 8.274, stop 12.411, lowered from 30 by `lower_stop.sh`) | 4.922 | 4.922 | 32.830 | 6.114 |
 | 2026-12-19 | reserve | suite ledger of 8.1 at 7d464550 (small worker 181778493, ccx23; 159 files green: the leaf module, `prescreen`, `registry`, the seed tier) | 1.192 | — | 34.022 | 7.306 |
+| 2026-12-19 | 8.2 | EXP-0188 pre-screen of `ws_heavy`, ccx33 181781937 (run commit e54212b6; timing estimate 12.608, stop 18.912, lowered from 27 by `lower_stop.sh`) | 7.728 | 7.728 | 41.750 | 7.306 |
 
 ## Planned (from `rebuild-learned-stack/notes/gate-screen-size-82.md`, sections 10 and 10.4)
 

@@ -136,7 +136,7 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
       the staged reading and the rising flag, the v4 draft from a locked `r11` selection with the `sparse_wide`
       guards, the set's accept slots. Additive: v1 to v3 and recorded runs byte-identical. One review round; dry
       runs of the pre-screen at 12.
-- [ ] 8.2 **experiment, remote:ccx.** The pre-screen of `ws_heavy`, both splits and sizes, priced from a timing
+- [x] 8.2 **experiment, remote:ccx.** The pre-screen of `ws_heavy`, both splits and sizes, priced from a timing
       step (allowance: estimate at most 15, stop 1.5 times it; more comes back to the director); events on the
       12-producer plays; the locked selection.
 - [ ] 8.3 **experiment, local.** The director reads 8.2, builds the draft registry from the lock and orders the
