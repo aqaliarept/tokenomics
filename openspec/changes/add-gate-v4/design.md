@@ -489,3 +489,23 @@ times it. Sealed worlds are not played.
       3. The superviser builds D9, prices the probe and runs it (tasks 6.1 to 6.3); the reading and any choice of
          families come back to the director, and the choice of what the gate's worlds contain goes to the user.
 
+11. **6.2's note read: the probe's sample, its two lines and its price are accepted, with three additions**
+    (2026-12-19).
+    - **Accepted as the superviser wrote it:** `eval/world_space.sample_worlds` (ADR-0057's ranges unchanged,
+      atlas name `gate-v4-probe`, no drop by ρ, which is reported as a coordinate); the sample's `shocks` column
+      tells calm (0.93) from shocked (0.88), the shock levers reported; 256 worlds, one episode, six plays a
+      world (U4, `k5_rf5x` x `random`, `s6`), events on every play, seeds reserved as `gate_v4_probe`; estimate
+      about 10, stop 15, a timing step of eight worlds at the lever extremes first on the same worker. If the
+      timing passes the priced factor the sample is cut to 192; under 192 it comes back to the director.
+    - **Added:**
+      1. **`in_band` is split by whether the best member is still rising.** Its fill of the orders placed in
+         cycles 31 to 50, 51 to 75 and 76 to 100 is reported; `in_band_rising` when the last block is above the
+         first by more than 0.05, else `in_band_flat`. A world that is short because its capacity is still
+         growing at cycle 100 is a longer start, and the user is shown the two kinds apart.
+      2. **`s6` is reported, never deciding a class.** The classes rest on the five members. A failure of an
+         `s6` play leaves that world's `s6` cell empty and the probe valid; every `s6` play reports the bids past
+         the accept slots (64 / 48 / 48 at 12), and a world where any pass is flagged, its `s6` cell not read
+         (the sample's consumer multiplier reaches 8).
+      3. **The table by lever also gives the deaths** (the best member dead, every member dead), so that a
+         lever range where nothing survives is seen as such and not as room.
+
