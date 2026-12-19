@@ -2971,3 +2971,69 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         against `s6` as written; `start:seed+route` is also reported against `start:route`.
         Allowance: estimate at most 2.7, stop 1.5 times it.
 
+85. **EXP-0184 read: `start_neither`; the zero first purchase is not the start's limit; in the start the orders do
+    not fit what the receiving supplier can make; one more play-only check, on the routing rule and on where the
+    intermediate tier's stock sits** (2026-12-19).
+    - **Read by the director from the rows and the events** (`experiments/EXP-0184-rb-start-check/`: exit 0,
+      `valid`, 187 plays, no death, both `own` replays equal; 2.613 vCPU-h, RB-2 billed 12.985 of 40): at 42 the
+      seed closes 0.058 (`start:seed`) and 0.110 (`start:floor`) of the 12,199-unit gap over `start:rule`, the
+      start router 0.280 over `s6`; nothing lifts; `start:rule` equals `s6` (the level head plays its rule). At
+      12 the seeds are level and the router harms the start. **Ruling 84's first hypothesis is refuted:** the
+      first purchase is worth a tenth of the gap at most.
+    - **What the events show in the start** (per supplier and product: units makeable from the stock held at
+      the start of the cycle, units routed to it, the smaller of the two summed = "met"; scratch
+      `/srv/research/scratch/pv183/match_v.py`, V; `match.py`, the gate's preview worlds, the same picture):
+      - **at 42 the intermediate tier's stock and the final tier's input orders do not meet.** `ws_wide`, cycles
+        2 to 5 / 6 to 15: of what could meet product by product, 0.40 / 0.54 meets (the labeller 0.97 / 0.95);
+        `ws_loaded` 0.68 / 0.75 (0.96 / 0.97). Each product is held by 6 to 11 of the 14 suppliers and ordered
+        from 4 to 5 (the labeller holds it at 3 and orders from 4 to 5). In cycles 6 to 15 the tier holds more
+        than the labeller's (2.03 of a cycle's demand against 1.53) and delivers half (0.61 against 1.26);
+      - **whole orders by what a supplier can make (`start:route`) raise the meeting share to 0.74 to 0.78 and
+        the tier's deliveries to 0.43 / 0.99, and then fail on size:** 0.24 to 0.36 of the routed units are
+        declined as orders larger than the supplier's stock;
+      - **at 12 stock and orders meet (0.96 to 0.99; four suppliers a tier, each holds each product), and the
+        final tier still accepts less from the same stock:** in cycles 2 to 5 it holds what the labeller's holds
+        (0.41 against 0.40 of a cycle's demand, met 0.40 against 0.40) and accepts 0.29 against 0.40; in cycles 6
+        to 15, 0.96 of 1.08 met against the labeller's 1.19 of 1.19. The labeller's orders are sized by the
+        plan; `s6`'s sub-orders are sized by fixed scores;
+      - the level's teacher differs by tier: the final tier's follows the orders received (ruling 81), the
+        intermediate tier's is the plan's assignment, arbitrary among like producers (rulings 73, 80), and the
+        student holds a little of everything.
+      These are measures beside the labeller and one arm; the cause is not yet shown.
+    - **Hypothesis.** While stock is thin, a sub-order must reach a supplier that can make it and be of a size
+      that supplier can make. `s6`'s orderer splits by scores that do not move with the suppliers' stock; from
+      about cycle 16 every tier holds two to three cycles of demand at nearly every supplier and the misfit
+      costs nothing, which is why the steady state is full and whole-episode swaps (EXP-0177, EXP-0183) read
+      `not_routing`.
+    - **Ruling: one play-only check on V** (as ruling 84: 9 world-episodes at 42, 28 at 12, `s6` with
+      `acc:exp`, events on every play, no fit, no solve), four arms, each `s6` with one override:
+      - **`start:msplit`:** every ordering agent routes by `makeable_split` (each order split in proportion to
+        what each eligible supplier can make now) in cycles 1 to 15, `s6`'s orderer after. Diagnostic: the bound
+        on what fitting the orders in the start is worth;
+      - **`msplit:inputs`:** the producers' ordering agents route by `makeable_split` for the whole episode,
+        `s6`'s orderer for the consumers' orders;
+      - **`msplit`:** every ordering agent for the whole episode;
+      - **`mid:follow`:** the intermediate tier's level by the rule of `start:seed` (3 x (need_g + 0.7^(n - 1) x
+        share_g), from that producer's own view), the final tier and the orderer unchanged: stock follows the
+        orders instead of the orders following stock.
+      A hand-written router never enters a candidate; an arm that lifts names the rule a head is then taught
+      from, as ruling 81 did for the level.
+    - **Pre-stated reading**, on units against `s6`'s recorded rows, the labeller's beside. An arm **lifts at
+      42** by ruling 84's line (at least half of the pooled gap, ahead of `s6` on at least seven of the nine);
+      it **holds at 12** when it is not behind `s6` beyond the 3 SE floor in either cell in units, in the
+      full-order share and in the worst-served consumer's fill; no play dies; the fill of orders placed after
+      cycle 30 is not below `s6`'s by more than 0.005.
+      - **`route_fits`:** `msplit:inputs` or `msplit` lifts at 42 and holds at 12, and `mid:follow` does not
+        lift. The orderer's teacher becomes the rule (for the orders of the arm that lifts; both lift: the one
+        with more pooled units at 42); sized as a fit on the records held and brought to the director;
+      - **`stock_follows`:** `mid:follow` lifts at 42 and holds at 12, and no whole-episode `msplit` arm does.
+        The intermediate tier's level is taught from the rule, as ruling 81's fit;
+      - **`both_lift`:** both kinds; back to the director with the tables;
+      - **`start_only`:** only `start:msplit` lifts: fitting the orders is worth it in the start and costs in
+        the steady state; back to the director (a rule that moves with the stock held);
+      - **`fit_neither`:** nothing lifts at 42; back to the director.
+      Reported for every arm: ruling 84's tables, and per tier and block the met share, the holders and
+      receivers a product and the units declined as larger than the stock (the director's query, committed as
+      `eval/events/analyses/stock_order_match.sql`).
+    - **Budget:** RB-2, estimate at most 2.5, stop 1.5 times it.
+
