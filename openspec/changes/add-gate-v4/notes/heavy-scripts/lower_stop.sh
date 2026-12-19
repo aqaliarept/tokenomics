@@ -1,5 +1,6 @@
 #!/bin/bash
-# lower_stop.sh ID IP CREATED_EPOCH VCPU GUARD SP RDIR TARGET — add-gate-v4 task 7.2 (notes/7.2.md; the 7.1 review):
+# lower_stop.sh ID IP CREATED_EPOCH VCPU GUARD SP RDIR TARGET [SUB] — add-gate-v4 task 7.2 (notes/7.2.md; the 7.1 review;
+# SUB, the run's directory under TARGET, default `heavy`; 8.2 passes `pre`):
 # detached on the research VM, started by launch_heavy.sh after the guard and the watchdog. It lowers the VM-side stops
 # to the run's own stop once the run has written it:
 # - it waits until the watchdog's pull brings TARGET/heavy/sizes.json (or the server is gone);
@@ -9,12 +10,12 @@
 #   after the exit marker sees the marker and pulls and deletes as before.
 # Shared scripts are called, never edited. The token is read inside the started scripts, never printed.
 set -u
-ID=$1 IP=$2 CREATED=$3 V=$4 GUARD=$5 SP=$6 RDIR=$7 TARGET=$8
+ID=$1 IP=$2 CREATED=$3 V=$4 GUARD=$5 SP=$6 RDIR=$7 TARGET=$8 SUB=${9:-heavy}
 ROOT=/srv/research/tokenomics
 LOG=$SP/lower_stop.log
 log(){ echo "$(date -u +%FT%TZ) $*" >> "$LOG"; }
 pid_of(){ ps -eo pid,args | awk -v id="$ID" -v s="$1" '$3 ~ s"$" && $4==id {print $1}' | head -1; }
-SIZES=$TARGET/heavy/sizes.json
+SIZES=$TARGET/$SUB/sizes.json
 log "start: server $ID, guard $GUARD, waiting for $SIZES"
 while [ ! -f "$SIZES" ]; do
   [ -n "$(pid_of guard.sh)" ] || { log "guard gone before sizes.json: nothing to lower"; exit 0; }

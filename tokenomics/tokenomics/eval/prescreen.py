@@ -135,7 +135,13 @@ class KeepRule:
 R9 = KeepRule("r9", ((K5, MS, 1), (K5, MWW, REPLICATES)), (f"{K5}/{MS}", f"{K5}/{MWW}"), BUDGET_FACTOR)
 R10 = KeepRule("r10", ((K5X, MS, 1), (K5X, MWW, 2), ("random", MS, 1)), (f"{K5X}/{MS}", f"{K5X}/{MWW}"), 8,
                staged=True)
-RULES = {r.name: r for r in (R9, R10)}
+# add-gate-v4 D12 / ruling 16: the keep rule of `ws_heavy`'s pre-screen (`eval/prescreen_v4.py`, under W = 30), read in
+# stages as `r10`; both members survivors. Never a rule of the v3 streams: `run` and `widen` refuse it.
+K5X_NOCAP = "entity_planner_buyahead_k5_rf5_ex_nocap"  # `k5_rf5x_nocap` (ADR-0074)
+R11 = KeepRule("r11", ((K5X_NOCAP, MS, 1), (K5X, "random", 2)), (f"{K5X_NOCAP}/{MS}", f"{K5X}/random"), 8,
+               staged=True)
+RULES = {r.name: r for r in (R9, R10, R11)}
+V3_RULES = (R9.name, R10.name)  # the rules of the v3 streams (`run`, `widen`, `--rule`)
 DEFAULT_RULE = R10.name
 
 
@@ -659,8 +665,8 @@ def run(out: Path, *, workers: int, horizon: int = 100, source_commit: str | Non
                          "--dry-run")
     if not dry_run and (not source_commit or len(source_commit) != 40):
         raise ValueError("a real pre-screen needs a 40-hex --source-commit")
-    if rule not in RULES:
-        raise ValueError(f"unknown keep rule {rule!r}; one of {sorted(RULES)}")
+    if rule not in V3_RULES:
+        raise ValueError(f"unknown keep rule {rule!r} for the v3 streams; one of {sorted(V3_RULES)}")
     run_job_fn = run_job_fn or g.run_job
     rosters = selection_rosters(rule)
     source = source_fingerprint(source_commit or None)
@@ -738,7 +744,7 @@ def widen(out: Path, *, workers: int, source_commit: str | None = None,
     if not pins["dry_run"] and (not source_commit or len(source_commit) != 40):
         raise ValueError("a real widening needs a 40-hex --source-commit")
     rule = rule_of(old_doc["pins"])
-    if rule not in RULES:
+    if rule not in V3_RULES:
         raise ValueError(f"the locked selection names keep rule {rule!r}, which today's code does not know; refusing")
     today = json.loads(json.dumps(selection_pins(
         horizon=pins["horizon"], dry_run=pins["dry_run"], splits=pins["splits"], sizes=pins["sizes"],
@@ -1302,7 +1308,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--families")
     ap.add_argument("--regimes", default=",".join(REGIMES))
     ap.add_argument("--scale", type=int, default=1, help="dry run: gate counts divided by this, at least 1")
-    ap.add_argument("--rule", choices=sorted(RULES), default=DEFAULT_RULE,
+    ap.add_argument("--rule", choices=sorted(V3_RULES), default=DEFAULT_RULE,
                     help="run: the keep rule (r10 = R10 ruling 3, the default; r9 = EXP-0149 / EXP-0150 as run)")
     ap.add_argument("--selection", help="draft: a locked selection.json")
     ap.add_argument("--out", help="draft: the registry file to write")

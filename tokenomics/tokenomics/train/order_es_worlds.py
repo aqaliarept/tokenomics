@@ -359,7 +359,9 @@ def post_v29_reserved_seeds() -> dict[str, set[int]]:
     (`eval.gate_v4_worlds.probe_seeds`, atlas `gate-v4-probe`, 256 worlds). `gate_v4_heavy` (add-gate-v4 D11, ruling
     13): every draw of the `ws_heavy` pools at 12 and 42, kept or not, with its world seed and its episode seed
     (`eval.gate_v4_worlds.heavy_seeds`). Both come from the leaf module `eval.gate_v4_worlds`, never from a driver,
-    so a driver's edit does not affect this tier's tests (DIAGNOSTICS 69)."""
+    so a driver's edit does not affect this tier's tests (DIAGNOSTICS 69). `gate_v4_prescreen` (add-gate-v4 D12, ruling
+    16): every draw of `ws_heavy`'s selection streams (both splits and sizes, both regimes), kept or not, with its
+    world seed, its selection episode seeds and its registry episode seeds (`eval.gate_v4_worlds.select_seeds`)."""
     from ..eval.prescreen import RESERVED_SOURCE as PRESCREEN_SOURCE
     from ..eval.registry import REGISTRY_V3, registry_seeds
     from ..eval.prescreen import reserved_seeds as prescreen_seeds
@@ -367,11 +369,11 @@ def post_v29_reserved_seeds() -> dict[str, set[int]]:
     from .m6_fund_confirm import fund_read_seeds
     from .rb_worlds import RESERVED_SOURCE as RB_SOURCE
     from .rb_worlds import TRAIN_EXTENSION_SOURCE, extension_reserved_seeds, valid_reserved_seeds
-    from ..eval.gate_v4_worlds import HEAVY_SOURCE, PROBE_SOURCE, heavy_seeds, probe_seeds
+    from ..eval.gate_v4_worlds import HEAVY_SOURCE, PROBE_SOURCE, SELECT_SOURCE, heavy_seeds, probe_seeds, select_seeds
 
     out = {FUND_SOURCE: fund_read_seeds(), PRESCREEN_SOURCE: prescreen_seeds(), RB_SOURCE: valid_reserved_seeds(),
            TRAIN_EXTENSION_SOURCE: extension_reserved_seeds(), PROBE_SOURCE: probe_seeds(),
-           HEAVY_SOURCE: heavy_seeds()}
+           HEAVY_SOURCE: heavy_seeds(), SELECT_SOURCE: select_seeds()}
     held = set().union(*reserved_seeds().values(), *later_reserved_seeds().values(), *out.values())
     return out | {GATE_V3_SOURCE: registry_seeds(REGISTRY_V3) - held}
 

@@ -92,8 +92,12 @@ WS_LOADED = "ws_loaded"
 WS_WIDE = "ws_wide"
 REGION_FAMILIES = (WS_LOADED, WS_WIDE)
 WORLD_SPACE_GENERATOR = "world_space"
+# add-gate-v4 D12 (ruling 16): the hard family of set v4, heavy load on thin capacity, drawn from its own streams
+# (`gate_v4_worlds.select_pool`) and kept by keep rule `r11`; admitted from registry v4 on, outside the region rules
+# (no tightness band, the calm pattern free), checked by `Registry._check_heavy_entry`.
+WS_HEAVY = "ws_heavy"
 FAMILY_GENERATORS = {DENSE: "dense_family", SPARSE_WIDE: "sparse_wide_family",
-                     WS_LOADED: WORLD_SPACE_GENERATOR, WS_WIDE: WORLD_SPACE_GENERATOR}
+                     WS_LOADED: WORLD_SPACE_GENERATOR, WS_WIDE: WORLD_SPACE_GENERATOR, WS_HEAVY: WORLD_SPACE_GENERATOR}
 # Seed allocation order of the draft generator: every defined family keeps its seed block, so a
 # family's worlds never move when another family is (not) emitted.
 SEED_ORDER = (DENSE, SPARSE_WIDE)
@@ -102,6 +106,7 @@ SEED_ORDER = (DENSE, SPARSE_WIDE)
 # probe found capacity is not binding there (the shortfall is mostly warm-up; DIAGNOSTICS 18).
 GATE_FAMILIES = (SPARSE_WIDE,)
 GATE_FAMILIES_V3 = (SPARSE_WIDE, WS_LOADED, WS_WIDE)  # add-gate-v3 D2 / ADR-0060 §2
+GATE_FAMILIES_V4_HEAVY = (SPARSE_WIDE, WS_HEAVY)  # add-gate-v4 D12: the guards and the one hard family
 # The sizes each gate family is declared at (gate-harness "Scale families"); coverage checks
 # each family at these from v3 on.
 FAMILY_SIZES = {SPARSE_WIDE: GATE_SIZES, WS_LOADED: (12,), WS_WIDE: (42,)}
@@ -127,7 +132,8 @@ REGION_POOL = 128
 RHO_BAND = (0.28, 3.1)
 # add-gate-v3 R9 (the user's "Трудные миры решают"; director's R9 rulings of 2026-12-01): the deciding worlds are
 # hard-family worlds kept by a pre-screen (`eval/prescreen.py`); the v2 `sparse_wide` worlds become guard worlds.
-R9_FAMILY_SIZES = {SPARSE_WIDE: GATE_SIZES, WS_LOADED: (12, 42), WS_WIDE: (42,)}  # ruling 1: ws_wide at 42 only
+R9_FAMILY_SIZES = {SPARSE_WIDE: GATE_SIZES, WS_LOADED: (12, 42), WS_WIDE: (42,),  # ruling 1: ws_wide at 42 only
+                   WS_HEAVY: GATE_SIZES}  # add-gate-v4 D12 (never in `r9_families`: that reads REGION_FAMILIES)
 R9_POOL = 512  # ruling 3: one candidate stream per (split, size, family), n = 512
 R9_RHO_MAX = 3.1  # ruling 2: no lower cut; the upper line stays
 R9_REGIME_INDICES = {CALM: (0, 256), SHOCKED: (256, 512)}  # each regime's half of its stream, in index order
@@ -151,6 +157,10 @@ RULE_FIELDS = ("fund_mechanism", "partial_delivery", "fund_use", "replenish_boun
 V4_RULES: dict[str, object] = {"fund_mechanism": "spend_receipts", "partial_delivery": "by_part", "fund_use": "asked",
                                "replenish_bound": "headroom",
                                "accept_slots": {12: DEFAULT_ACCEPT_SLOTS, 42: (1024, 128, 96)}}
+# add-gate-v4 D12 (ruling 16; ruling 14 as amended): set v4 from `ws_heavy` plays D1's rule values with the family's
+# accept slots on every world of the set (a list that fits is decided the same under any count), read after W = 30.
+V4_HEAVY_RULES: dict[str, object] = dict(V4_RULES, accept_slots={12: (256, 96, 96), 42: (2048, 128, 96)})
+V4_HEAVY_WARMUP = 30
 REGION_WORLD_COUNTS = {
     DEVELOPMENT: {CALM: (4, 3), SHOCKED: (2, 10)},
     SEALED: {CALM: (8, 3), SHOCKED: (4, 10)},
@@ -513,6 +523,8 @@ class Registry:
                 raise ValueError(f"{e.id}: world declares no valid regime ({e.regime!r})")
             if e.status not in STATUSES:
                 raise ValueError(f"{e.id}: unknown status {e.status!r}")
+            if tag < 4 and e.family == WS_HEAVY:
+                raise ValueError(f"{e.id}: the {WS_HEAVY} family exists from registry v4 on (this is v{tag})")
             if tag < 3 and (e.family in REGION_FAMILIES or e.status == EXCLUDED
                             or e.region is not None):
                 raise ValueError(f"{e.id}: region families, `excluded` entries and region "
@@ -525,6 +537,8 @@ class Registry:
                                  "registry from v3 on")
             if e.family in REGION_FAMILIES:
                 self._check_region_entry(e)
+            elif e.family == WS_HEAVY:
+                self._check_heavy_entry(e)
             else:
                 if e.region is not None:
                     raise ValueError(f"{e.id}: a {e.family} entry carries no region record")
@@ -540,7 +554,7 @@ class Registry:
             if key in seen_seed:
                 raise ValueError(f"{e.id} and {seen_seed[key]} are the same world {key}")
             seen_seed[key] = e.id
-            if e.family not in REGION_FAMILIES:
+            if e.family not in REGION_FAMILIES and e.family != WS_HEAVY:
                 self._check_generator(e)
             if not e.episode_seeds:
                 raise ValueError(f"{e.id}: no episode seeds")
@@ -667,12 +681,73 @@ class Registry:
         if not isinstance(rho, (int, float)) or not lo < rho <= hi:
             raise ValueError(f"{e.id}: recorded rho {rho!r} outside ({lo}, {hi}]")
 
+    @staticmethod
+    def _check_heavy_entry(e: WorldEntry) -> None:
+        """A `ws_heavy` entry (add-gate-v4 D12): a `world_space` generator ref with params exactly {producers, levers,
+        shock_window} plus `shock_profile` on shocked worlds; canonical levers inside the family (load k_c x m_q above
+        `SELECT_LOAD_MIN`, capacity scale 0.25 to 0.5, k_c and m_q in their ranges); calm = shocks off with any demand
+        pattern (ruling 15), shocked = `shocks-i` with its drift at the neutral shock levers; a region record naming
+        draw `index` of its split and regime's stream at `SELECT_POOL`, whose levers and seed it replays, never an
+        excluded draw, with the leaf's registry episode seeds. No tightness band (the tightness is recorded)."""
+        from . import gate_v4_worlds as V
+        from .world_space import Levers, check_levers, check_shock_profile
+
+        if e.size not in V.HEAVY_SIZES:
+            raise ValueError(f"{e.id}: a {WS_HEAVY} world has {V.HEAVY_SIZES} producers, not {e.size}")
+        g = e.generator
+        if not isinstance(g, dict) or set(g) != {"generator", "params"} or g.get("generator") != WORLD_SPACE_GENERATOR:
+            raise ValueError(f"{e.id}: a {WS_HEAVY} entry needs a {WORLD_SPACE_GENERATOR!r} generator ref, got {g!r}")
+        params = g["params"]
+        keys = {"producers", "levers", "shock_window"} | ({"shock_profile"} if e.regime == SHOCKED else set())
+        if not isinstance(params, dict) or set(params) != keys:
+            raise ValueError(f"{e.id}: {WS_HEAVY} generator params {sorted(params) if isinstance(params, dict) else params!r}"
+                             f" != {sorted(keys)}")
+        if params["producers"] != e.size or isinstance(params["producers"], bool):
+            raise ValueError(f"{e.id}: generator producers {params['producers']!r} != size {e.size}")
+        levers = check_levers(e.size, Levers.from_dict(params["levers"]))
+        if levers.to_dict() != params["levers"]:
+            raise ValueError(f"{e.id}: levers are not in canonical form (every lever written)")
+        lo = V.SELECT_RANGES["k_c"].lo
+        if not (levers.k_c * levers.m_q > V.SELECT_LOAD_MIN and lo <= levers.k_c <= 8 and lo <= levers.m_q <= 8
+                and 0.25 <= levers.capacity_scale <= 0.5):
+            raise ValueError(f"{e.id}: levers outside {WS_HEAVY} (load {levers.k_c * levers.m_q:.3g}, capacity scale "
+                             f"{levers.capacity_scale:.3g})")
+        if e.regime == CALM:
+            if levers.shocks:
+                raise ValueError(f"{e.id}: a calm {WS_HEAVY} world has shocks off")
+        else:
+            check_shock_profile(params["shock_profile"], levers=levers, shock_window=params["shock_window"])
+        region = e.region
+        if not isinstance(region, dict) or set(region) != {"stream", "index", "pool", "record", "candidate",
+                                                           "selection"}:
+            raise ValueError(f"{e.id}: a {WS_HEAVY} entry carries its draw (stream, index, pool, record, candidate, "
+                             f"selection)")
+        if region["stream"] != V.select_stream(e.split, e.regime) or region["pool"] != V.SELECT_POOL:
+            raise ValueError(f"{e.id}: stream {region['stream']!r} / pool {region['pool']!r} are not the "
+                             f"{e.split} {e.regime} stream's ({V.select_stream(e.split, e.regime)}, {V.SELECT_POOL})")
+        index = region["index"]
+        if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < V.SELECT_POOL:
+            raise ValueError(f"{e.id}: draw index {index!r} outside the pool of {V.SELECT_POOL}")
+        if (e.split, e.size, e.regime, index) in V.excluded_draws():
+            raise ValueError(f"{e.id}: draw {index} is excluded (a shared seed)")
+        point = V.select_pool(e.split, e.size, e.regime)[index]
+        if point.levers.to_dict() != params["levers"] or point.seed != e.world_seed \
+                or list(point.shock_window) != params["shock_window"]:
+            raise ValueError(f"{e.id}: levers, seed or window are not draw {index} of {region['stream']}")
+        if tuple(e.episode_seeds) != V.registry_seeds(point, e.regime):
+            raise ValueError(f"{e.id}: episode seeds are not the draw's registry episode seeds")
+        rec = region["record"]
+        if not isinstance(rec, dict) or (rec.get("atlas"), rec.get("index"), rec.get("seed")) != (
+                point.atlas, index, point.seed):
+            raise ValueError(f"{e.id}: world record does not describe draw {index} of {point.atlas}")
+        check_screened_on(region["selection"], f"{e.id} selection")
+
     def _check_region_seeds(self) -> None:
         """Region world seeds by explicit sets (gate-harness "World registry", "Region worlds are
         fresh draws ..."): disjoint across splits (naming both entries), and no region world or
         episode seed equals a seed of the registries v1 / v2, the atlas-v1 sample or its EXP-0050
         anchors (with their episode seeds), or the first 4,096 `m4-es-train-v1` draws."""
-        region = [e for e in self.entries if e.family in REGION_FAMILIES]
+        region = [e for e in self.entries if e.family in REGION_FAMILIES or e.family == WS_HEAVY]
         if not region:
             return
         by_seed: dict[int, WorldEntry] = {}
@@ -816,7 +891,9 @@ class Registry:
             if len(cfg.producer_configs) != e.size:
                 raise ValueError(f"{e.id}: replays {len(cfg.producer_configs)} producers, "
                                  f"declares size {e.size}")
-            if e.regime == CALM and (cfg.shocks is not None or cfg.demand_drift is not None):
+            if e.regime == CALM and (cfg.shocks is not None or (cfg.demand_drift is not None and e.family != WS_HEAVY)):
+                # add-gate-v4 D12 / ruling 15: a calm `ws_heavy` world takes the sampler's demand pattern, `drift`
+                # included; calm there means no shocks
                 raise ValueError(f"{e.id}: a calm world replays with shocks or demand drift")
             if e.region is not None:
                 from .routing_audit import config_digest
@@ -845,7 +922,8 @@ class Registry:
         size the registry does not declare. v1 / v2 output is unchanged."""
         v3 = self.version_tag >= 3
         if gate_families is None:
-            gate_families = GATE_FAMILIES_V3 if v3 else GATE_FAMILIES
+            gate_families = (GATE_FAMILIES_V4_HEAVY if any(e.family == WS_HEAVY for e in self.entries)
+                             else GATE_FAMILIES_V3 if v3 else GATE_FAMILIES)
         have = {(e.family, e.size) for e in self.played_worlds(DEVELOPMENT)}  # R9: guard worlds cover their family
         present = {e.family for e in self.entries}
         families = sorted(present | set(gate_families))
@@ -1372,6 +1450,63 @@ def draft_worlds_v4(v3: Registry, selection: Mapping | None = None, selection_sh
     return Registry(name="worlds-v4", seed_ranges=v3.seed_ranges, entries=tuple(entries),
                     saturation_ceiling=v3.saturation_ceiling, shock_profiles=v3.shock_profiles,
                     **{f: rules.get(f) for f in RULE_FIELDS})  # type: ignore[arg-type]
+
+
+def heavy_entry(split: str, size: int, regime: str, candidate: int, index: int, world_id: str, status: str,
+                reserve_position: int | None, selection: str, rules: Mapping[str, object] = V4_HEAVY_RULES) -> WorldEntry:
+    """One `ws_heavy` entry (add-gate-v4 D12): draw `index` of its split and regime's stream, its world record under
+    the set's rule values, its registry episode seeds (never the selection seeds)."""
+    from . import gate_v4_worlds as V
+    from .routing_audit import config_digest
+    from .shock_profiles import SHOCKS_I
+    from .world_space import world_record
+
+    point = V.select_pool(split, size, regime)[index]
+    slots = slots_for(rules.get("accept_slots"), size)  # type: ignore[arg-type]
+    kw = {f: rules.get(f) for f in RULE_FIELDS} | {"accept_slots": slots}
+    record = world_record(point) | {f: v for f, v in kw.items()} | {
+        "accept_slots": None if slots is None else list(slots),
+        "config_sha256": config_digest(with_world_rules(point.config(), **kw))}  # type: ignore[arg-type]
+    params: dict = {"producers": size, "levers": point.levers.to_dict(), "shock_window": list(point.shock_window)}
+    if regime == SHOCKED:
+        params["shock_profile"] = SHOCKS_I
+    return WorldEntry(
+        id=world_id, split=split, family=WS_HEAVY, size=size, regime=regime, world_seed=point.seed,
+        episode_seeds=V.registry_seeds(point, regime), generator={"generator": WORLD_SPACE_GENERATOR, "params": params},
+        status=status, reserve_position=reserve_position,
+        region={"stream": point.atlas, "index": index, "pool": V.SELECT_POOL, "record": record,
+                "candidate": candidate, "selection": selection})
+
+
+def draft_worlds_v4_heavy(v3: Registry, selection: Mapping, selection_sha256: str,
+                          rules: Mapping[str, object] = V4_HEAVY_RULES) -> Registry:
+    """Draft registry v4 from `ws_heavy` (add-gate-v4 D12): registry v3's `sparse_wide` guard worlds and their reserves
+    carried under the set's rule values (`v4_entry`), and per (split, size, regime) cell of the locked `r11`
+    selection its gate worlds (ids `…-00`, in draw order) and reserves (`…-r0`, …). `ws_loaded` and `ws_wide` leave
+    the set. A short cell stays short. Read after `V4_HEAVY_WARMUP`."""
+    from . import gate_v4_worlds as V
+
+    if v3.version_tag != 3:
+        raise ValueError(f"the v4 draft carries registry v3's guard worlds; got {v3.name!r}")
+    entries = [v4_entry(e, rules) for e in v3.entries if e.family == SPARSE_WIDE]
+    sel = set()
+    for cell in selection["cells"]:
+        split, size, regime = cell["split"], cell["size"], cell["regime"]
+        prefix = f"{split[:3]}-{WS_HEAVY}-{size}-{regime}"
+        for i, c in enumerate(cell["gates"]):
+            entries.append(heavy_entry(split, size, regime, c["candidate"], c["index"], f"{prefix}-{i:02d}", GATE,
+                                       None, selection_sha256, rules))
+        for j, c in enumerate(cell["reserves"]):
+            entries.append(heavy_entry(split, size, regime, c["candidate"], c["index"], f"{prefix}-r{j}", RESERVE, j,
+                                       selection_sha256, rules))
+        for x in cell["gates"] + cell["reserves"]:
+            sel.update(V.selection_seeds(V.select_pool(split, size, regime)[x["index"]]))
+    clash = sorted(e.id for e in entries for s in e.episode_seeds if s in sel)
+    if clash:
+        raise ValueError(f"registry episode seeds of {clash[:3]} equal pre-screen selection seeds; refusing the draft")
+    return Registry(name="worlds-v4", seed_ranges=v3.seed_ranges, entries=tuple(entries),
+                    saturation_ceiling=v3.saturation_ceiling, shock_profiles=v3.shock_profiles,
+                    warmup_cycles=V4_HEAVY_WARMUP, **{f: rules.get(f) for f in RULE_FIELDS})  # type: ignore[arg-type]
 
 
 ACCEPTANCE_COLUMNS = ("split", "family", "size", "regime", "slot", "choice", "draw_index", "seed",
