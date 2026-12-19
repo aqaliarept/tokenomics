@@ -599,3 +599,15 @@ the allowance (named in the record).
       rule on a largest list of 75), 1,024 / 128 / 96 kept at 42 with a stop in the timing step if `s6`'s lists
       pass half their slots; events on every play at both sizes; estimate about 11.1, stop about 16.7.
 
+15. **`ws_heavy`'s demand: calm worlds keep the sample's patterns, shocked worlds are `drift` under `shocks-i`**
+    (2026-12-19; the superviser's question before the freeze).
+    - **The question.** Read literally, "as in every gate set" fixes the pattern by regime: `cyclic` on calm
+      worlds, `drift` with `shocks-i` on shocked ones (the profile's check requires `drift`). EXP-0186's corner
+      drew all the pattern kinds; on those two it holds five worlds.
+    - **Ruling.** The user chose the corner as probed. **Calm worlds draw the demand pattern from the sampler,
+      every kind, as EXP-0186 did**; they have no shocks, so no profile rule is touched. **Shocked worlds are
+      `drift` under `shocks-i`**, as in every gate set: the resilience read and the twin stay as they are, and
+      no rule for `shocks-i` on other patterns is written now. The read reports the calm cells by pattern kind.
+      If the registry refuses a calm world whose pattern is not `cyclic`, that comes back to the director before
+      any selection; the corner read plays through the probe's path and is not affected.
+
