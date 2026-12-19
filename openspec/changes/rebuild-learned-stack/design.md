@@ -3036,4 +3036,22 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       receivers a product and the units declined as larger than the stock (the director's query, committed as
       `eval/events/analyses/stock_order_match.sql`).
     - **Budget:** RB-2, estimate at most 2.5, stop 1.5 times it.
+    - **Settled before the build (2026-12-19; the superviser's answers).**
+      - **`makeable_split` oversizes every sub-order when the suppliers together can make less than the order**
+        (it always routes the whole quantity in proportion; all zero: an even split). That is the state of the
+        start, so the router as it is does not test "a size the supplier can make". **The arms use a capped
+        form, `fit_split`:** for an order of q units with eligible suppliers able to make m_i now: when the sum
+        of m_i is at least q, exactly `makeable_split`; when it is less, every supplier with m_i > 0 gets m_i
+        and the remainder goes whole to one supplier with m_i = 0, or, when none has, is added to the supplier
+        with the smallest m_i; all zero: `makeable_split`'s even split. It lives beside the routers as a
+        diagnostic (never in `ORDERING_BASELINES` or a roster), with its tests.
+      - **Arms: `start:fit`** (every ordering agent, cycles 1 to 15), **`fit:inputs`** (the producers' ordering
+        agents, the whole episode), **`fit`** (every ordering agent, the whole episode), **`msplit`** (the
+        uncapped `makeable_split`, every ordering agent, the whole episode; says what the cap is worth) and
+        **`mid:follow`**. In the reading `fit:inputs` and `fit` stand where `msplit:inputs` and `msplit` stood,
+        `start:fit` where `start:msplit` stood; `msplit` is reported and decides nothing.
+      - `mid:follow`'s need and share are in the intermediate producer's own view by the final tier's
+        functions.
+      - **Allowance:** five arms, estimate at most 3.0, stop 1.5 times it (four arms priced 2.35 / 3.53 on a
+        ccx23).
 
