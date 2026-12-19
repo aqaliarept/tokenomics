@@ -3377,4 +3377,13 @@ and `suite.py affected --why <file>` reading "the input set itself changed" with
   accepts less (0.63 → 0.41), its producers buying by the orders they receive. The intermediate level that follows
   the orders (`mid:follow`) is level with `s6` at 42 and harms 12 shocked. The labeller holds less stock than `s6`
   (1.53) and places it where the orders go (met 0.95).
+- **Both start hypotheses refuted; what the measure reads (rebuild ruling 86, add-gate-v4 ruling 9, 2026-12-19).**
+  EXP-0184 (the seed / first purchase) and EXP-0185 (orders fitted to stock, or stock following orders) each changed
+  one thing seen beside the labeller and lost or stayed level: the levels and the routing move together, and one
+  changed alone does not speed the start. On the gate's preview worlds (EXP-0181 / EXP-0182 events,
+  `fill_by_placement.sql`), for the labeller, `s6` and the member that sets the hindsight baseline, 0.84 to 1.00 of
+  the lost consumer units are orders placed in cycles 1 to 30; from cycle 31 on the three fill 1.00, 0.99 to 1.00
+  and 0.98 to 1.00. So the gate's unit margins are earned only in the start from empty stock; whether the start is
+  part of the task is the user's question (add-gate-v4 ruling 9). Queries: `fill_by_placement.sql`,
+  `startup_by_tier.sql`, `stock_order_match.sql`. No third play-only start arm is ordered.
 
