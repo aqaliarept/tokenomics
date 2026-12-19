@@ -649,9 +649,10 @@ After the corner read (EXP-0187, ruling 16) the family is fixed and set v4 is bu
       `k5_rf5x_nocap` x `makeable_split` sets it on 18 of them, `k5_rf5x` x `random` on 6.
     - **The candidate and the labeller** (reported): `s6` is ahead of the best member on all 15 in-band worlds at
       12 (median 1.25 times, 1.14 to 1.86) and on 9 of 10 at 42 (median 1.13, 0.97 to 1.46), with about 1.5
-      times the working capacity; 0.995 at the median on saturated worlds. The labeller on eight in-band worlds
-      at 12 reads 1.15 to 2.83 times the best member, and `s6` is within 0.11 of it on each: the room is
-      attainable and the candidate takes nearly all of it.
+      times the working capacity; 0.995 at the median on saturated worlds. The labeller on its eight in-band worlds
+      at 12 reads 1.15 to 1.93 times the best member, and `s6` is within 0.08 of it on each (on the two timing
+      worlds beside them, one `low`: 2.83 against `s6`'s 2.72): the room is attainable and the candidate takes
+      nearly all of it.
     - **Rulings.**
       1. **The one narrowing D11 allows: the load floor rises from 9.1 to 13.6.** Nothing else is narrowed: the
          choice stays drawn, and the keep rule finds the worlds. The third was a proxy for the stream's cost; at
