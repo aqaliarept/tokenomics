@@ -335,3 +335,63 @@ when a development report passes.
      investments per tier, student against labeller) are read with 3.7.
    - **Recorded for the user's question on readiness:** no reward or selection term credits recovery; the
      twin-paired dip was never a training signal; the answer with its pointers is in the issue.
+
+8. **3.7: EXP-0183 reads `not_routing`; the gap to the labeller is the start of the episode at both sizes; the
+   round D ruling 5 pre-stated is not ordered as worded, because the final tier's teacher itself buys nothing in
+   the first cycle; a play-only start check on the rebuild's validation worlds comes first** (2026-12-19; the
+   user lifted the pause of 2026-12-14).
+   - **Checked by the director from the rows** (`experiments/EXP-0183-gate-v4-routing/artifacts/rows.jsonl`
+     against EXP-0181's baseline A per world-episode; scratch `/srv/research/scratch/pv183/verify.py`): 92 rows,
+     23 world-episodes an arm; 12 shocked / 42 calm / 42 shocked: `o:sampled` 0.733 / 0.799 / 0.783,
+     `o:mwwk:inputs` 0.795 / 0.969 / 0.957, `o:mwwk` 0.724 / 0.803 / 0.775, `o:argmax_whole` 0.338 / 0.363 /
+     0.320; `s6` 1.094 / 1.021 / 1.048, the labeller 1.130 / 1.093 / 1.135. Equal to the record. `not_routing`
+     stands: no arm closes any part of the gap.
+   - **Where the gap sits, from the recorded events** (consumer units by the cycle their order was placed, `s6`
+     of EXP-0181 against the labeller of EXP-0182 on the same world-episodes; scratch
+     `/srv/research/scratch/pv183/percycle.py`):
+
+     | cell | share of the gap in orders placed in cycles 1 to 15 | fill of orders placed in cycles 1 to 5 / 6 to 15 / 16 to 30 / 31 on, `s6` | the labeller |
+     |---|---:|---|---|
+     | 12 shocked | 0.66 | 0.27 / 0.89 / 0.99 / 0.99 | 0.49 / 0.96 / 1.00 / 1.00 |
+     | 42 calm | 0.84 | 0.17 / 0.71 / 0.97 / 0.99 | 0.59 / 0.98 / 1.00 / 1.00 |
+     | 42 shocked | 0.87 | 0.06 / 0.60 / 0.98 / 0.99 | 0.56 / 0.98 / 1.00 / 1.00 |
+
+     With the labeller's units in the first 15 cycles and its own after, `s6` would read 0.990 / 0.987 / 0.989 of
+     the labeller (about 1.12 / 1.08 / 1.12 against baseline A; the margins are 1.10 / 1.05 / 1.10). The
+     recorded member `k5_rf5x` x `random` starts slower than `s6` (0.11 / 0.47 / 0.84 at 42 calm). The same
+     holds on the rebuild's validation worlds (EXP-0179's dataset, `v_blocks.py`): orders placed in cycles 1 to
+     15 hold 0.98 / 0.81 of `s6`'s lost units at 12 calm / shocked and 0.89 / 0.79 at 42. One world keeps a
+     steady loss: `ws_wide-42-calm-00`, fill 0.95 from cycle 16 on (ruling 5's raw-tier outbidding).
+   - **What is slow, per tier and cycle** (`/srv/research/scratch/pv183/startup.py`; units over the cycle's
+     consumer demand):
+     - **the final tier places no input order in cycle 1** in every cell; the labeller's buys 0.43 (12) to 0.52
+       (42) of a cycle's demand. `s6`'s final-tier level is taught from the rule `follow:1` (rebuild ruling 81):
+       three cycles of the producer's average of routed units, which is zero at the first producing turn. The
+       label is zero there by construction;
+     - **the fund in cycles 2 and 3, the same for both stacks:** under `spend_receipts` the final and the
+       intermediate tier hold 0.03 of the fund each and the raw tier 0.93, because only the raw tier sold in
+       cycle 1. A tier's budget returns with its first receipts, so a purchase missed in cycle 1 (when each tier
+       held a third) delays the tier's stock, its first accepted consumer orders and its budget together;
+     - **at 42 the intermediate tier's input bids are outbid at the raw tier during the start:** 0.53 to 0.68 of
+       a cycle's demand in cycles 1 to 6 in `ws_loaded` (the labeller 0.13 to 0.28), about 1.0 a cycle through
+       cycle 15 in `ws_wide` (the labeller 0.27 falling to 0); the raw tier then delivers 0.17 to 0.47 of a
+       cycle's demand in cycles 1 to 6 in `ws_wide` against the labeller's 0.46 to 1.18. EXP-0183's
+       `o:mwwk:inputs` fills more of the orders placed in cycles 6 to 15 than `s6` (0.82 against 0.71 at 42
+       calm, 0.75 against 0.60 shocked) and less after (0.89 against 0.99).
+     These are differences seen beside the labeller, not yet a shown cause.
+   - **Ruling.**
+     1. **Round D as ruling 5 worded it is not ordered.** A round driven by `s6` relabels the states `s6`
+        reaches with the present teachers. At the final tier the teacher is the rule, and its value in cycle 1 is
+        zero: no round with it teaches the first purchase. The start needs a change on the teacher's side, and
+        its form is chosen by play before any fit, as rebuild ruling 80 did.
+     2. **The start check is the rebuild's** (rebuild ruling 84; tranche RB-2), on its validation worlds at 12
+        and 42, where `s6` and the labeller have rows. The gate's development worlds are not used to choose the
+        form: the three preview cells are read again once, on the stack the check and its fit produce.
+     3. **Steps 4 and 5 stay as ruling 4 left them:** no screen, no report, no widening.
+     4. **For the user, not blocking** (the emulation and what the gate measures are his): every stack starts
+        from empty stock and no receipts, and the 15 cycles of the start decide the gate's margins: from cycle 16
+        on `s6` fills 0.97 to 0.99 of demand at 42, the labeller 1.00, the best recorded member 0.84 to 0.99. The
+        fund rule of ADR-0076 gives the two buying tiers 0.03 of the fund each in cycles 2 and 3.
+   - **To be committed with the check** (the implementer; events-first rule): the two queries as
+     `eval/events/analyses/fill_by_placement.sql` and `startup_by_tier.sql`, named in the check's record and in
+     a DIAGNOSTICS entry.

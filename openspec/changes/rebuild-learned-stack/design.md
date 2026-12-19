@@ -2894,3 +2894,46 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       revision is written by the director as its own OpenSpec change with its own tranche; the superviser
       re-sizes the hand-written roster with v3's two waves by size and the pre-screen's staged reading, and
       names each trim that is a rule change with its saving and its loss.
+
+84. **The start of the episode: `s6`'s gap to the labeller is the first 15 cycles; a play-only check chooses the
+    form of the remedy before any fit** (2026-12-19; add-gate-v4 ruling 8 has the read and its tables).
+    - **The read, in short.** On the gate's preview cells orders placed in cycles 1 to 15 hold 0.66 (12 shocked)
+      and 0.84 to 0.87 (42) of `s6`'s gap to the labeller; from cycle 16 on `s6` fills 0.97 to 0.99 of demand. On
+      V the same cycles hold 0.79 to 0.98 of `s6`'s lost units. Two things differ from the labeller in the start:
+      the final tier places no input order in cycle 1 (its teacher, the rule `follow:1` of ruling 81, reads an
+      average of routed units that is zero at the first producing turn), and at 42 the intermediate tier's input
+      bids are outbid at the raw tier through the first 6 to 15 cycles. EXP-0183's routing arms lose the steady
+      state, so the orderer is not swapped; whether routing limits the start alone is asked here.
+    - **Ruling: one play-only check on V, no fit and no solve** (`s6` with `acc:exp`; V at 42, nine
+      world-episodes, and V at 12, 28; events recorded on every play), three arms, each `s6` with one override:
+      - **`start:seed`:** at the final tier the rule's average starts at the producer's even share in place of
+        zero. For input g: level = 3 x (need_g + 0.7^(t - 1) x share_g), where need_g is ruling 81's routed need
+        and share_g is the derived demand of the producer's declared products, each divided by its number of
+        declarers, taken through the producer's recipes (both from its market view at the producing turn), and t
+        is the cycle from 1. The seed is the weight the average has not yet filled; it is under 0.06 by cycle 9.
+        Before the freeze the implementer states how t is carried by the producer's own inputs (the 14-cycle
+        derived-demand history has zeros before the start); if it is not, the question comes back;
+      - **`start:route`:** `mww_keyed` for the producers' ordering agents in cycles 1 to 15 only, `s6`'s orderer
+        after and for the consumers' orders throughout. Diagnostic: a hand-written router never enters a
+        candidate;
+      - **`start:seed+route`:** both.
+    - **Pre-stated reading**, on units against `s6`'s recorded rows on the same world-episodes, with the
+      labeller's rows on V beside:
+      - an arm **lifts at 42** when it closes at least half of `s6`'s pooled gap to the labeller and is ahead of
+        `s6` on at least seven of the nine world-episodes; it **lifts at 12** when it is ahead of `s6` beyond the
+        3 SE floor of the paired differences in both cells; in every case no play dies and the fill of orders
+        placed after cycle 30 is not below `s6`'s by more than 0.005;
+      - **`start_seed`:** `start:seed` lifts at both sizes. The final tier's teacher takes the seed; one fit as
+        ruling 81's (the records already held, the final tier's level labels replaced by the seeded rule's value
+        on each record's own state, warm from `s6`, the epoch chosen on held records, no rollout and no solve),
+        then V by ruling 81's lines and add-gate-v4 task 3.8;
+      - **`start_route`:** `start:seed` does not lift at 42 and an arm with the routing does. The start's limit
+        at 42 is the raw tier's auction; it comes back to the director with the per-tier tables (the routing
+        labels of the start, or the level of the intermediate tier there);
+      - **`start_neither`:** no arm lifts at 42; back to the director with the tables.
+      Reported for every arm: fill by block of placement cycles (1 to 5, 6 to 15, 16 to 30, 31 on), per tier the
+      input orders, stock, budget share and outbid input bids in cycles 1 to 15, stock held against `s6`'s, the
+      full-order ratio and the working capacity at the end.
+    - **Budget:** RB-2 (billed 10.372 of 40): this check at an estimate of at most 2.0, stop 1.5 times it; a
+      larger price comes back to the director.
+

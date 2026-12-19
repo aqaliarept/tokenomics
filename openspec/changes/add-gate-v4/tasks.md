@@ -75,7 +75,12 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
       `orderer` / `not_routing`; the spread measures per tier and family from a committed query (the
       director's `/srv/research/scratch/pv182/overload.py`).
       Done: EXP-0183 (run commit 9f0e83af, ccx23, 1.580 vCPU-h): `not_routing`, every arm below `s6` in every cell.
-- [ ] 3.7 **experiment, local.** The director reads 3.6 by ruling 5's pre-stated reading. No run.
+- [x] 3.7 **experiment, local.** The director reads 3.6 by ruling 5's pre-stated reading. No run.
+      Done: ruling 8 (`not_routing` verified from the rows; the gap is the start of the episode; round D not
+      ordered as worded; the start check is rebuild ruling 84).
+- [ ] 3.8 **experiment, remote.** After rebuild ruling 84's check and fit: the three preview cells of EXP-0182's
+      world-episodes (12 shocked, 42 calm, 42 shocked) read once on the stack they produce, recorded, against
+      EXP-0181's baseline A and the labeller. Ordered by the director with that stack's validation read.
 
 ## 4. The development screen (ordered by the director only; not ordered by ruling 4)
 
