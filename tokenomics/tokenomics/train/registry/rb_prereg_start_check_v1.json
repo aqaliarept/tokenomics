@@ -1,0 +1,76 @@
+{
+ "arms": [
+  "own",
+  "start:rule",
+  "start:seed",
+  "start:floor",
+  "start:route",
+  "start:seed+route"
+ ],
+ "constants": {
+  "allowance": 2.7,
+  "blocks": [
+   [
+    1,
+    5
+   ],
+   [
+    6,
+    15
+   ],
+   [
+    16,
+    30
+   ],
+   [
+    31,
+    10000
+   ]
+  ],
+  "form_tie": 0.005,
+  "half": 0.5,
+  "history_cap": 14,
+  "late_after": 30,
+  "late_tol": 0.005,
+  "margin": 1.1,
+  "min_ahead_42": 7,
+  "route_last": 15,
+  "seed_decay": 0.7,
+  "seed_window": 3,
+  "setup_s": 240.0,
+  "stop_factor": 1.5,
+  "tail_s": 150.0
+ },
+ "dataset": "EXP-0184-rb-start-check",
+ "driver": "tokenomics.eval.rb_start_check",
+ "format": "rb-prereg-start-check-v1",
+ "inputs": {
+  "experiments/EXP-0166-rb-receipts-v-read/artifacts/run/read/rows.jsonl": "c58d8ff5147a1d0f8da5a46b23e78ad2c1ee79e576fccae52b62a88a27555e2e",
+  "experiments/EXP-0166-rb-receipts-v-read/artifacts/run42/read/rows.jsonl": "49284db692c8c7154469e9f23d2502243f725a91e2c8fcb495e0132a7c6f84e8",
+  "experiments/EXP-0176-rb-dagger42c/artifacts/run/read/models/s5_accept.pt": "148593487673329d528a792f6f8eb8ca56999bd64ef00391113f2582f32fba83",
+  "experiments/EXP-0179-rb-dagger42d/artifacts/run/events/manifest.json": "3b752471890699c8aa47e623ede0fd8dead6cedd207b79694053ff6d3e985927",
+  "experiments/EXP-0179-rb-dagger42d/artifacts/run/read/models/s6.pt": "577afd0a2d10754c2f34642c8d676988c5ff2aeeb04526b7d1c03342c3980d37",
+  "experiments/EXP-0179-rb-dagger42d/artifacts/run/read/v12_rows.jsonl": "bfb1518347340bdccc8690c8e14bf3053b848c96614dc1ffcc650d5731f21964",
+  "experiments/EXP-0179-rb-dagger42d/artifacts/run/read/v42_rows.jsonl": "78e6461c00e1ab8218a37816f31f60b06ff206566a0e35b018ef049aef69e274"
+ },
+ "method": "EXP-0184: the start check (rebuild ruling 84, with its \"Settled before the build\"; add-gate-v4 ruling 8). Play only:\nno fit, no solve. `s6` (EXP-0179, `acc:exp`, `s5`'s accept head) loses most of its gap to the labeller in the first 15\ncycles: its final tier places no input order in cycle 1 (its level is taught from the rule `follow:1`, whose average of\nrouted units is zero at the first producing turn) and at 42 the intermediate tier's input bids are outbid at the raw\ntier. Does an own-state seed of the final tier's level, or a hand-written router for the producers' orders in the\nstart, close it?\n\n**Worlds:** V at 42 (EXP-0170's nine world-episodes, `rb_transfer42_read.jobs`) and V at 12 (EXP-0166's 28,\n`rb_dagger_level.v12_jobs`), horizon 100, the world rules of new world sets; events recorded on every play.\n\n**Arms** (each `s6` with one override, on EXP-0179's play path `rb_dagger_level_amend.play_labelled`, labels off,\n`rb_dagger_42d.routed_need_heads`; the decode policies replaced for the job by `rb_level_arms42`'s hooked copy, whose\ndrift guard pins `rb_dagger_level_amend.decode_policies`):\n- `own`: `s6` unchanged, the neutrality replay on one world-episode at each size (`OWN`); its row must equal EXP-0179's\n  (`rb_orderer_swap42._own_fields`: units, death, the full-order fields, the head's counts);\n- `start:seed`: at the final tier (`fund_trace.producer_roles`) the level L-hat of input g is replaced by\n  **3 x (need_g + sum_x w_x x share_{x,g})**:\n  - need_g = ruling 81's routed need (`rb_level_arms42.routed_need`: sum over the producer's product rows x of\n    `recent_routed_qty`(x) x `product_input_required`(x, g));\n  - share_{x,g} = `derived_demand`(x) / `declarers`(x) x `product_input_required`(x, g), from the producer's market\n    view (`System.market_view`) at the producing turn, for each declared product x with placed demand\n    (`placed_mean` > 0); a product with no placed demand has no share and no seed;\n  - w_x = 0.7^(n_x - 1) with **n_x = round(sum(`placed_history`(x)) / `placed_mean`(x))**, the cycles played, exact to\n    14 (ADR-0073: the mean is over the cycles played, at most 14); w_x = 0 from n_x = 14 on (0.7^13 < 0.01). No cycle\n    counter is read; `tests/test_rb_start_check.py` checks n_x against the true cycle on played states;\n- `start:floor`: at the final tier L-hat = **3 x max(need_g, sum_x share_{x,g})** (no count);\n- `start:rule`: at the final tier L-hat = **3 x need_g**, ruling 81's rule as EXP-0178 played it (`follow:1`), no\n  seed: the base the seed forms are read against (they replace `s6`'s learned level by the rule for the whole episode,\n  so only the difference to the rule without the seed is the seed's); reported against `s6` as the level head's\n  fidelity in play;\n- `start:route`: `mww_keyed` (`routing_diagnostics.ordering_mww_keyed`, the job's draw key) for the producers' ordering\n  agents (`gate_v4_routing.producers_agent`) in cycles 1 to 15 only (`System.cycle_counter` <= 15), `s6`'s orderer\n  after and for the consumers' orders throughout. Diagnostic: a hand-written router never enters a candidate;\n- `start:seed+route`: `start:seed`'s level and `start:route`'s routing.\n\n**Pre-stated reading** (ruling 84), on units against `s6`'s EXP-0179 rows on the same world-episodes (digests equal),\nthe labeller (EXP-0166's `invest:utilg` rows, the director's pairing, 37 of 37) beside:\n- an arm **lifts at 42** when its pooled units over the nine exceed its **base**'s by at least half of `s6`'s pooled\n  gap to the labeller ((sum arm - sum base) / (sum labeller - sum s6) >= 0.5) and it is ahead of its base (more units)\n  on at least 7 of the 9; it **lifts at 12** when it is `better` than its base by the 3 SE floor of the paired\n  per-world differences (`rb_dagger.paired`) in both cells (V calm, the shocked panel). **The base** of `start:seed`\n  and `start:floor` is `start:rule` on the same world-episodes (rebuild ruling 84, 2fc946b4); of the routing arms\n  `s6` (`start:seed+route` is also reported against `start:route`). In every case, against `s6`: no play of the arm at\n  that size dies and its fill of consumer orders placed after cycle 30 (`fill_by_placement.sql`, pooled over the size's world-episodes at 42, per cell at 12) is not\n  below `s6`'s (EXP-0179's dataset, the same query) by more than 0.005;\n- **`start_seed`**: `start:seed` or `start:floor` lifts at both sizes; when both do, the one with more pooled units on\n  V at 42 is the form, `start:floor` when they are within 0.5% of each other (`form` in the reading);\n- **`start_route`**: neither `start:seed` nor `start:floor` lifts at 42, and `start:route` or `start:seed+route` does;\n- **`start_neither`**: no arm lifts at 42;\n- **`unnamed`**: any other outcome, for example a seed form lifting at 42 but not at 12 with no routing arm lifting\n  at 42, or a seed form lifting at 12 only while a routing arm lifts at 42 (the seed form at 42 decides `start_route`\n  only when it does not lift there): the ruling names no branch; back to the director with the tables.\nReported for every arm (never deciding): fill by placement block (1 to 5, 6 to 15, 16 to 30, 31 on) against `s6`'s;\nthe gain over `s6` in units of consumer orders placed in cycles 1 to 15 and from 16 on (`gain_by_block`; at 42 pooled\nover the nine, at 12 per cell): a seed or floor arm replaces `s6`'s level head by the rule for the whole episode, so a\ngain from 16 on is the rule's edge over the head, not the seed's; per tier in cycles 1 to 15 the input order units, the stock, the budget share and the outbid input-bid units\n(`startup_by_tier.sql`, against `s6`'s on EXP-0179's dataset); the held stock, the full-order ratio and the working\ncapacity at the end against `s6`'s rows; the hook's and the router's counts.\n\n**Validity** (a miss = `invalid`, exit 2): one row per planned play, no failed job; every row's digests equal to\n`s6`'s EXP-0179 row and to the labeller's EXP-0166 row of the same world-episode (each must exist); `own` equal to\n`s6`'s row on every field but the timing and the run's own (`own_fields`: the whole gate row, the capacity record,\nunits, death, the head's counts, the probe, the decode); every seed / floor play changed some final-tier level and no other tier's;\nevery route play routed some producer order by `mww_keyed` and none after cycle 15, no seed-free play changed a level;\nevery row's episode in the dataset, the dataset verifies against its manifest; EXP-0179's dataset verifies against\nits committed manifest; the shortest play replayed exact; the decode copy's drift guard.\n\n**Size (DIAGNOSTICS 61 / 70):** each play at `s6`'s measured seconds on its world-episode (EXP-0179's V rows,\nrecorded), every arm at 1.0 (EXP-0183's whole-order routing arms ran at 0.76 to 0.91 of `s6` at 42); wall =\nmax(CPU-s / vCPU, longest) x 1.1 + setup (`SETUP_S`, with the EXP-0179 dataset's copy) + finalise and recompute\n(`TAIL_S`); estimate = wall x vCPU / 3600, stop = 1.5 x estimate, refused above `ALLOWANCE` (2.7, the director).\n",
+ "module_sha256": {
+  "fill_by_placement.sql": "8a007fb1911b706008d52cda0e4f7856ef004c1abb925f34406452fd9be79bde",
+  "gate_v4_routing": "ad62cef559284504b1532afb3fec94ccadb4f09dadf7ff54be29a92ca4474640",
+  "rb_level_arms42": "fd36021460d8465754d8e945d34ba2a95269cb962295e17ef50140855d425150",
+  "startup_by_tier.sql": "54c3a4e31611298ad8437abe97f7020de2cf0603299a53175676b6be9ab1c5c7"
+ },
+ "own": [
+  "rb-v-ws_loaded-42-calm-004|1654544087",
+  "rb-v-ws_loaded-12-calm-020|451129306"
+ ],
+ "pins": {
+  "amend1": "76d6e08ac0c74910e04229c39b5bee16ff09d381ab770aa941a828a9b7ebcfc3",
+  "amend2": "8d0e7336765e4df99d005f4373bf46e74aa846ccae5d68e8f5b94e2960564364",
+  "dagger42d": "499ec0107c467a054c04d34edd9760f8d6274f0abee70e4638b6a59e672e8c3c",
+  "level_arms42_decode": "da161538ed7c2494c08df07cb46e8fc56def40c9b9ad18301bb0f3cbbe9e524d"
+ },
+ "ruling": "rebuild ruling 84 with 'Settled before the build' (5d4b49a5); add-gate-v4 ruling 8",
+ "source_sha256": "03cc7621f4e96ee923704b79a780afb9d1e27003ae55f653a9c85b020361c40d",
+ "x86": true
+}

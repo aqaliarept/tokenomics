@@ -120,7 +120,7 @@ STOP_FACTOR, MARGIN = 1.5, 1.1
 SETUP_S, TAIL_S = 240.0, 150.0  # create + sync + worker_check + the EXP-0179 dataset (86 MB); finalise + recompute
 TYPES = {"ccx23": 4, "ccx33": 8}
 PREREG = Path(__file__).resolve().parents[1] / "train" / "registry" / "rb_prereg_start_check_v1.json"
-PREREG_SHA256 = ""
+PREREG_SHA256 = "edb29e77aacb318db1d12bacdd7f04de89a2078c2cce9a02a5e717792b9116a9"
 LevelHook = Callable[[Any, str, dict, np.ndarray], np.ndarray]
 
 
