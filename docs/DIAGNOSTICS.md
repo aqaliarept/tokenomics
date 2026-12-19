@@ -3333,3 +3333,27 @@ and `suite.py affected --why <file>` reading "the input set itself changed" with
   same job unrecorded and recorded, rows equal: recording multiplies a hand-written play by **2.0–2.2 at 12 producers
   (+4 s) and 1.74 at 42 (+9.6 s)**. **Check:** a recorded run's size prices plays at recorded seconds (a recorded timing
   play, or play-only seconds × these ratios), never at play-only seconds alone.
+
+## 71. A learned stack loses most of its gap to its teacher in the first cycles of the episode
+
+- **Problem (plain English):** the rebuilt candidate `s6` falls short of the labeller (its teacher) mostly on consumer
+  orders placed in the first 15 cycles: they hold 0.66 of the gap at 12 shocked and 0.84 to 0.87 at 42 on the gate's
+  preview cells (add-gate-v4 ruling 8), 0.79 to 0.98 of `s6`'s lost units on the rebuild's validation worlds (rebuild
+  ruling 84); from cycle 16 on `s6` fills 0.97 to 0.99 of demand. Every stack starts from empty stock and no receipts.
+  Two differences from the labeller in the start: the final tier places no input order in cycle 1 (its level is taught
+  from the rule `follow:1`, whose average of routed units is zero at the first producing turn, so the label is zero
+  there by construction), and at 42 the intermediate tier's input bids are outbid at the raw tier through the first 6
+  to 15 cycles. Under `spend_receipts` a tier that bought nothing in cycle 1 also loses its budget share in cycles 2 and
+  3 (0.03 of the fund each for the final and the intermediate tier).
+- **Check (events first):** `eval/events/analyses/fill_by_placement.sql` (consumer units by the cycle their order was
+  placed, per episode; blocks 1 to 5, 6 to 15, 16 to 30, 31 on) and `eval/events/analyses/startup_by_tier.sql` (per tier
+  and cycle 1 to 40: input order units, stock, budgets and the fund, granted / asked, outbid and accepted input-bid
+  units), ported from the director's scratch `/srv/research/scratch/pv183/percycle.py` and `startup.py` (read there by
+  `blocks.py`, `v_blocks.py`, `su_read.py` and `su_bids.py`). A gap whose share in the start block is large points at
+  the start; compare per tier against the teacher's on the same world-episodes.
+- **Discriminating run:** the start check (rebuild ruling 84, `eval/rb_start_check.py`, EXP-0184): play only, `s6` with
+  one override per arm (`start:seed`, `start:floor`, `start:route`, `start:seed+route`, GLOSSARY).
+- **Outcome branches:** `start_seed` → the final tier's teacher takes the seed (or the floor), one fit as ruling 81's;
+  `start_route` → the start's limit at 42 is the raw tier's auction, back to the director with the per-tier tables;
+  `start_neither` → back to the director with the tables; `unnamed` → back to the director.
+
