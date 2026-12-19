@@ -105,6 +105,52 @@ records why.
 Sealed worlds are not played in this change (sealed at 12: stop 13.2; at 42 about 83). They are sized again
 when a development report passes.
 
+## D9. The gate reads the state after the start (the user, 2026-12-19)
+
+**Decision (the user, by the ask tool: "Режим после разгона").** A gate set may record `warmup_cycles` W. Under
+it every unit measure is read on the consumer orders **placed after cycle W** (cycles count from 1): the unit
+clauses and their margins, the hindsight baseline per world-episode, `full_orders`, `worst_fill_ratio`, the
+saturation check of the screen and the pre-screen's keep rule. Death, the run-down guard (working capacity at
+the end) and resilience are read on the whole episode as before. **The start is reported, never deciding:** per
+subject and cell the fill of the orders placed in cycles 1 to W and its ratio to the best member's.
+
+- **W = 30** for set v4 on the evidence of ruling 9 (the strong stacks reach their later fill within cycles 16
+  to 30). Every report also prints the fill of cycles W − 14 to W beside the fill after W; a strong stack still
+  rising across them is flagged.
+- **Rows.** Every subject's row carries the ordered and delivered units, the orders placed and delivered in
+  full, and the per-consumer fill of the orders placed after W, computed by the env's statistics from the
+  placement cycle; delivered parts count (ADR-0069). Where events are recorded, the run checks the row against
+  the event query (the query is corrected to count parts on orders still open at the horizon).
+- **Where it is recorded.** `warmup_cycles` in the registry (the screen and the pre-screen read it) and in the
+  parameter file (the report reads it); a mixed set is refused. A set without the field decides as before,
+  byte-identical.
+- An ADR records the decision and its reason (ruling 9's table).
+
+## D10. Worlds with room after the start
+
+Under D9 the v4 draft registry's hard families have no room: the best member fills a median 0.999 of the orders
+placed after cycle 30 on the 89 candidates even with the capped selection members (17 below 0.93, none in
+`ws_wide`), and 0.99 to 1.00 on 21 of the 23 preview world-episodes with the uncapped ones. The draft registry
+`dca6058b…` is not screened. Steps 4 and 5 of D8 are replaced:
+
+1. **Code:** D9's measure in the gate, the screen and the pre-screen (additive; v1 to v3 and every recorded
+   report byte-identical).
+2. **The probe at 12 producers** (one run): a sample of the world space (ADR-0057's levers: capacity scale,
+   consumer and quantity multipliers, heterogeneity, shock rate, magnitude and duration, demand pattern kind and
+   parameters) under the rule values of D1, fresh world seeds reserved in the newest tier, one episode a world,
+   horizon 100; played by U4, `k5_rf5x` x `random` and the candidate `s6`. Per world: the fill after W of the
+   best member, deaths, `s6` over the best member. Classes: `saturated` (0.95 or more), `in_band` (0.50 to under
+   0.93 calm / 0.88 shocked, the best member alive), `thin` (between), `dead`. Reported by lever.
+3. **The reading, pre-stated:** `room_found` when at least a tenth of the sample is `in_band`, with the levers
+   named on which the in-band share is 0.25 or more; else `no_room_12`: the worlds as ruled are filled after the
+   start wherever a stack survives, and what the worlds should contain goes to the user with the table.
+4. After `room_found`: the labeller on eight in-band worlds (is the room attainable: its units after W over the
+   best member's), the same probe at 42 on the levers named, then the families and the keep rule of a new
+   selection, **put to the user before any world is drawn for the gate** (what the worlds contain is his).
+
+Allowance from G2 for steps 1 to 3: ledgers to the reserve; the probe at an estimate of at most 12, stop 1.5
+times it. Sealed worlds are not played.
+
 ## Rulings
 
 1. **2.1 read (EXP-0180): the selection stands, no widening now, the preview carries a headroom pre-check**
@@ -420,4 +466,26 @@ when a development report passes.
    - **Ruling.** This is what the gate measures and what the worlds contain: the user's. It is put to him with
      the table: the start as part of the task; the gate read after a warm-up with the start reported apart;
      or worlds that begin with stock. Steps 4 and 5 and task 3.8 wait for his answer; nothing is launched.
+
+10. **The user's decision: the gate reads the state after the start (D9); the v4 draft registry has no room
+    there and is not screened; a probe of the world space comes first (D10)** (2026-12-19).
+    - **Asked with ruling 9's table** (the ask tool; offered: the state after the start with the start reported
+      apart, recommended; the start as part of the task; worlds that begin with stock; both as separate
+      clauses). **Answer: "Режим после разгона".**
+    - **Checked on what is recorded before anything is built:**
+      - EXP-0180's dataset, the 89 hard-family candidates, three capped selection members: the best member's
+        fill of the orders placed after cycle 30 has a median of 0.999; 17 worlds are under 0.93 (twelve
+        `ws_loaded` at 12, five `ws_loaded` at 42), none in `ws_wide`;
+      - EXP-0181 / EXP-0182, the preview's 23 world-episodes with the uncapped members: the best member fills
+        0.99 to 1.00 after cycle 30 on 21 of them (`ws_loaded-12-shocked-01` 0.90, `ws_loaded-42-calm-r0`
+        0.95); `s6` 0.94 to 1.00, under the best member on `ws_wide` at 42 (0.943 on `ws_wide-42-calm-00`, 0.98
+        to 0.99 on the other five): its one loss after the start is the raw-tier outbidding of ruling 5.
+    - **Rulings.**
+      1. D9 and D10 are added; steps 4 and 5 of D8 and tasks 3.8, 4.x, 5.x are superseded (kept in the file,
+         marked). The preview, the labeller read and the routing check stand as records of the whole-episode
+         measure.
+      2. The rebuild's start work is closed (rebuild ruling 86): under D9 the start is reported, not chased.
+         `s6` stays the candidate; its loss on `ws_wide` is read again on worlds that have room.
+      3. The superviser builds D9, prices the probe and runs it (tasks 6.1 to 6.3); the reading and any choice of
+         families come back to the director, and the choice of what the gate's worlds contain goes to the user.
 

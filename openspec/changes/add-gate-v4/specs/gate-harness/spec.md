@@ -72,3 +72,22 @@ candidate was built or selected, and SHALL report each cell with and without tho
 - **WHEN** a development report is written for a candidate whose validation set held five development gate
   worlds
 - **THEN** the report names the five and gives each affected cell's ratios with and without them
+
+### Requirement: Unit measures of a set with a warm-up read the orders placed after it
+A gate set MAY record `warmup_cycles` W. Under it the harness SHALL read every unit measure (the unit clauses,
+the hindsight baseline, `full_orders`, `worst_fill_ratio`, the screen's saturation check and the pre-screen's
+keep rule) on the consumer orders placed after cycle W, and SHALL report the fill of the orders placed in cycles
+1 to W without letting it decide.
+
+#### Scenario: The start does not decide
+- **WHEN** two candidates deliver the same units on the orders placed after cycle W and different units before
+- **THEN** their verdicts and every clause are equal, and the report lists both starts
+
+#### Scenario: A mixed set is refused
+- **WHEN** a report is asked for with a registry recording W = 30 and a parameter file without it
+- **THEN** the harness refuses the run naming the file
+
+#### Scenario: Sets without a warm-up are unchanged
+- **WHEN** a recorded report of set v1, v2 or v3 is recomputed
+- **THEN** the verdict is byte-identical to the recorded one
+

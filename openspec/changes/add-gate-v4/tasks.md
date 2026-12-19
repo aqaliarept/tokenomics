@@ -82,7 +82,7 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
       world-episodes (12 shocked, 42 calm, 42 shocked) read once on the stack they produce, recorded, against
       EXP-0181's baseline A and the labeller. Ordered by the director with that stack's validation read.
 
-## 4. The development screen (ordered by the director only; not ordered by ruling 4)
+## 4. The development screen (superseded by ruling 10: the v4 draft registry has no room after the start)
 
 - [ ] 4.1 **experiment, remote:ccx53.** Pre-register and run the two-wave development screen of roster v4 on
       the v4 draft registry; estimate 47.19, stop 70.78, re-sized from wave 1's measured seconds before wave 2.
@@ -91,7 +91,7 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
 - [ ] 4.2 **experiment, remote:cpx or ccx23.** An unconditional `full` of the suite before the set is frozen,
       then the director's freeze and packaging decision, recorded with reasons. The defaults stay v2.
 
-## 5. The development report
+## 5. The development report (superseded by ruling 10; planned again after D10's selection)
 
 - [ ] 5.1 **experiment, remote:ccx23 or ccx33.** Size, pre-register and run the development report of the
       candidate with the subject `rebuilt` on set v4; recompute MATCH on the worker. Not sealed.
@@ -100,3 +100,19 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
       section.
 - [ ] 5.3 **experiment, local.** The record: the EXP directories, the index rows, a HISTORY paragraph, the
       DIAGNOSTICS entries for any cause found; the director's reading to the user in plain words.
+
+## 6. The state after the start (D9, D10; ruling 10)
+
+- [ ] 6.1 **code, local.** D9's measure: `warmup_cycles` in the registry and the parameter file (a mixed set
+      refused); the row columns of the orders placed after W on every subject, from the env's statistics; the
+      unit clauses, the hindsight baseline, `full_orders`, `worst_fill_ratio`, the screen's saturation check and
+      the pre-screen's keep rule read them under the field; the start block in every report (reported only); the
+      event query corrected for parts on orders open at the horizon and checked against the rows; an ADR; the
+      glossary and CLAUDE.md lines. Verify: targeted tests pass; v1 to v3 files and recorded reports
+      byte-identical (EXP-0157 and EXP-0181 recompute MATCH); a horizon-40 dry run with W = 10.
+- [ ] 6.2 **code, local, then experiment, remote:ccx.** D10's probe at 12 producers: the driver (sample, seeds
+      reserved in the newest tier, classes, the table by lever, the reading), a dry run, the price to the
+      director if the estimate passes 12; then the run, events recorded on every play, recompute on the worker.
+- [ ] 6.3 **experiment, local.** The director reads 6.2 from the rows and the events by D10's pre-stated
+      reading; `no_room_12` and any choice of families go to the user.
+
