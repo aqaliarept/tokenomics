@@ -139,6 +139,20 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
 - [x] 8.2 **experiment, remote:ccx.** The pre-screen of `ws_heavy`, both splits and sizes, priced from a timing
       step (allowance: estimate at most 15, stop 1.5 times it; more comes back to the director); events on the
       12-producer plays; the locked selection.
-- [ ] 8.3 **experiment, local.** The director reads 8.2, builds the draft registry from the lock and orders the
+- [x] 8.3 **experiment, local.** The director reads 8.2, builds the draft registry from the lock and orders the
       screen of roster v4 on the superviser's new price.
+      8.3 done: ruling 17 (the lock re-derived; the draft and the screen ordered).
+
+## 9. The screen and the freeze of set v4 (ruling 17)
+
+- [ ] 9.1 **code, local.** The draft registry v4 from EXP-0188's lock, committed with its hash; the three
+      after-W block cells in the warm-up observer's row (reported; the rising flag at 42); the screen's price in
+      two recording forms, to the director.
+- [ ] 9.2 **experiment, remote:ccx53 or ccx33.** The two-wave screen of roster v4 on the draft (development
+      gate and guard worlds), re-sized from wave 1's seconds before wave 2; the frozen candidate files,
+      `screening.json`, `headroom.csv`, the paired stand-in table.
+- [ ] 9.3 **experiment, remote.** An unconditional `full` of the suite; then the director's freeze and packaging
+      decision, recorded with reasons. The defaults stay v2.
+- [ ] 9.4 **experiment, remote.** The development report of `s6` (subject `rebuilt`) on set v4 and the
+      labeller's reference rows; the director's reading to the user.
 

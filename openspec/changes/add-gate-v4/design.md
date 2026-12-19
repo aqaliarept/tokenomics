@@ -664,3 +664,31 @@ After the corner read (EXP-0187, ruling 16) the family is fixed and set v4 is bu
          floor: a baseline that fills under half is not a measure of a candidate.
       4. `s6` is still not fitted; the development report on the frozen set decides.
 
+17. **8.3: the pre-screen of `ws_heavy` (EXP-0188) stands; the v4 draft is built from its lock; the screen of
+    roster v4 is priced and ordered next** (2026-12-19).
+    - **Checked by the director from the rows** (`experiments/EXP-0188-gate-v4-prescreen/artifacts/episodes.csv`,
+      1,671 plays on 299 candidates; `selection.json`): the keep decision re-derived per candidate under `r11`
+      (the members in order, the fill after W, the staged stop at the line) and taken in draw order gives the
+      lock's 88 worlds in all eight cells, with equal best fills. 72 gates and 16 reserves; no cell short.
+      7.728 vCPU-h; G2 41.750 of 110.
+    - **What the kept worlds are.** Best member's fill after W: medians 0.77 to 0.84 a development cell (0.61 to
+      0.93). At 12, 36 of the 44 kept worlds are still rising (capacity still being built at cycle 100), as the
+      user's choice of the whole corner admits; they are reported apart in every table. Every choice level and
+      six of the seven demand patterns appear among the development gates; ρ runs 2.0 to 16.0, 69 of 88 above
+      the old families' cap. Keep rates 0.22 to 0.53.
+    - **Rulings.**
+      1. **The draft registry v4 is built from the lock and committed**: the 88 `ws_heavy` worlds with v3's
+         `sparse_wide` guard worlds and reserves, W = 30, the set's accept slots (the implementer's check build
+         hashed `2ad8a36a…`; the committed draft's hash is recorded with it). The draft `dca6058b…` of D2 is
+         retired.
+      2. **The screen of roster v4** (D3: H36 and U11, two waves by size, W2 = wave-1 winners, H36 and U4; the
+         argmax after W, D9) is priced by the superviser from EXP-0187's and EXP-0188's seconds in two forms
+         (every 12-producer play recorded; stochastic members recorded on replicate 0 only) and comes to the
+         director with the price before the launch. The rising flag at 42 comes from three block cells in the
+         row (fill of the orders placed in cycles 31 to 50, 51 to 75, 76 to 100), added to the warm-up observer,
+         so that no 42-producer play is recorded for it.
+      3. **The reserve line of G2 is raised from 10 to 16** (7.306 used; the screen's ledgers and the
+         unconditional `full` before the freeze are ahead). G2 stays 110.
+      4. After the screen: the `full` suite, the director's freeze of set v4, the development report of `s6`
+         with the labeller's reference rows (D4). Sealed worlds are not played in this tranche.
+
