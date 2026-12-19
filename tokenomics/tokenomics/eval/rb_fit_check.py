@@ -40,8 +40,9 @@ the labeller (EXP-0166 `invest:utilg`) beside:
   not `worse`);
 - in every case no play of the arm dies and its fill of consumer orders placed after cycle 30 is not below `s6`'s by
   more than 0.005 (pooled over the nine at 42, per cell at 12);
-- an arm **qualifies** when it lifts at 42 and holds at 12;
-- **`route_fits`**: `fit:inputs` or `fit` qualifies and `mid:follow` does not; the form is the qualifying fit arm
+- an arm **qualifies** when it lifts at 42 and holds at 12 (the director, 2026-12-19: "qualifies" in every label
+  below; an arm that lifts at 42 but fails at 12 is not a remedy, it is named in the tables);
+- **`route_fits`**: `fit:inputs` or `fit` qualifies and `mid:follow` does not qualify; the form is the qualifying fit arm
   (both: the one with more pooled units at 42);
 - **`stock_follows`**: `mid:follow` qualifies and neither `fit:inputs` nor `fit` does;
 - **`both_lift`**: `mid:follow` and a whole-episode fit arm qualify;

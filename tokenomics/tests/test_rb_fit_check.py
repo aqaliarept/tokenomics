@@ -107,3 +107,11 @@ def test_the_label() -> None:
 
 def test_msplit_never_decides() -> None:
     assert "msplit" not in M.DECIDING and "msplit" in M.READ
+
+
+def test_own_equals_s6s_exp0179_row(tmp_path: Path) -> None:
+    from tokenomics.eval import rb_start_check as SC
+
+    (j,) = [x for x in M.jobs(None, (12,), None, ("own",))]
+    r = M.play(j, str(tmp_path), str(S6), str(HEAD), "t-fit")
+    assert SC.own_fields(r) == SC.own_fields(SC.s6_rows()[M._key(j)])
