@@ -42,13 +42,17 @@ def test_the_seeds_are_reserved_in_the_newest_tier() -> None:
     assert P.seed_problems() == []
 
 
-def test_the_timing_worlds(points: list) -> None:
+def test_the_timing_worlds_sit_at_the_lever_extremes(points: list) -> None:
     t = P.timing_worlds(points)
     first = {p.world_id: p for p in points[:P.N_CUT]}
-    assert len(t) == P.N_TIMING and set(t) <= set(first)
-    loads = [P.load_of(first[w]) for w in t]
-    assert min(loads) == min(P.load_of(p) for p in first.values())
-    assert max(loads) == max(P.load_of(p) for p in first.values())
+    assert len(t) == P.N_TIMING == len(set(t)) and set(t) <= set(first)
+    chosen = [first[w] for w in t]
+    choices = sorted({p.levers.choice for p in first.values()})
+    assert {p.levers.choice for p in chosen} == {choices[0], choices[-1]}
+    assert sum(p.levers.shocks for p in chosen) == 4  # shocks on in half
+    loads = sorted(P.load_of(p) for p in first.values())
+    assert sum(P.load_of(p) <= loads[len(loads) // 4] for p in chosen) >= 3  # a light half and a heavy half
+    assert sum(P.load_of(p) >= loads[3 * len(loads) // 4] for p in chosen) >= 3
 
 
 def test_the_size_rule_cuts_and_stops(points: list) -> None:
@@ -60,7 +64,11 @@ def test_the_size_rule_cuts_and_stops(points: list) -> None:
     assert not light["over_priced_factor"] and light["plan"]["worlds"] == P.N_WORLDS and light["run"]
     heavy = P.size_plan(points, rows(30.0))
     assert heavy["over_priced_factor"] and heavy["plan"]["worlds"] == P.N_CUT
-    assert P.size_plan(points, rows(300.0))["run"] is False  # over 12 at 192: back to the director
+    assert P.size_plan(points, rows(300.0))["run"] is False  # over 10 at 192: back to the superviser
+    flat = [{"world": w, "arm": a, "seconds": 17.0} for w in P.timing_worlds(points) for a in ("s6", *P.member_ids())]
+    mid = P.size_plan(points, flat)  # 102 s a world (under 3 x 38) but over 10 at 256, under it at 192
+    assert mid["full"]["estimate_vcpu_h"] > 10 >= mid["plan"]["estimate_vcpu_h"] and mid["plan"]["worlds"] == 192
+    assert mid["run"]
 
 
 def _row(world: str, subject: str, aw: int, dead: bool = False) -> dict:
@@ -119,3 +127,39 @@ def test_one_world_run_and_recompute(tmp_path: Path) -> None:
     doc = json.loads((out / "reading.json").read_text())
     assert doc["status"] == "valid" and len(doc["worlds"]) == 1 and doc["worlds"][0]["s6"]["beyond_k"] == 0
     assert P.main(["--mode", "recompute", "--out-dir", str(out)]) == 0
+
+
+def test_a_deadline_reads_the_192_prefix_or_is_undefined(points: list) -> None:
+    pts = points[:P.N_CUT + 1]
+    rows = [r for p in pts[:P.N_CUT] for r in _world(p, [96, 90, 80, 70, 60])]
+    doc = P.reading(pts, rows, [], {}, {p.world_id: 1.0 for p in pts}, deadline=True)
+    assert doc["status"] == "valid" and doc["worlds_planned"] == P.N_CUT
+    assert doc["deadline"] == {"cut": True, "read": P.N_CUT, "unfinished": [pts[-1].world_id]}
+    short = [r for r in rows if r["world"] != pts[5].world_id]
+    und = P.reading(pts, short, [], {}, {p.world_id: 1.0 for p in pts}, deadline=True)
+    assert und["status"] == "undefined" and und["label"] is None and pts[5].world_id in und["deadline"]["unfinished"]
+    fail = [r for r in rows if not (r["world"] == pts[0].world_id and r["arm"] == P.member_ids()[1])]
+    bad = P.reading(pts, fail, [{"world": pts[0].world_id, "arm": P.member_ids()[1]}], {},
+                    {p.world_id: 1.0 for p in pts}, deadline=True)
+    assert bad["status"] == "invalid"  # a member failure inside a played world stays invalid
+
+
+def test_a_resume_closes_a_pending_batch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A row written before its batch was closed (a kill between the row and the segment): the resume merges it."""
+    for f in (S6, HEAD):
+        if f.read_bytes()[:40].startswith(b"version https://git-lfs"):
+            pytest.skip(f"{f.name} is an LFS pointer here")
+    out = tmp_path / "run"
+    (out / "events").mkdir(parents=True)
+    job = P.jobs_for(P.sample(1)[0])[1]  # a member's play
+    from tokenomics.eval import gate_rebuilt as grb
+
+    monkeypatch.setattr(grb, "play", grb.play)  # `_init` rebinds it in this process: restored after the test
+    P._init(12, (str(S6), str(HEAD)))
+    r = P.play((job, str(out), "t-probe"))
+    from tokenomics.eval import gate_v4_labeller as LB
+
+    LB._append(out / LB.ROWS, r)
+    assert P.run(out, "t-probe", 1, "", True, 1, 12, "ccx33", log=lambda s: None) == 0
+    doc = json.loads((out / "reading.json").read_text())
+    assert doc["status"] == "valid" and doc["dataset_problems"] == []

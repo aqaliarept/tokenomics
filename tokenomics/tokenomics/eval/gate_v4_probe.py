@@ -39,15 +39,24 @@ each class, the worlds whose best member died, the worlds where every member die
 demand and shock digests equal across its world's plays; the dataset verifies and holds exactly the rows' episodes;
 every recorded row's units equal the event query (`gate_events.unit_problems`).
 
-**Timing** (ruling 11): the run plays eight timing worlds first (all six arms, among worlds 0 to 191, stratified by load
-k_c x m_q from the lightest to the heaviest), fits each arm's seconds on load and prices the sample
-(`size_plan`). Over the priced factor (3 x EXP-0181's recorded 38 s a world) the sample is cut to 192; an estimate
-over 12 vCPU-h at 192 stops the run (exit 3, `sizes.json`) for the director.
+**Timing** (ruling 11; the review): the run plays eight timing worlds first (all six arms, among worlds 0 to 191, at
+the lever extremes: the corners of (load k_c x m_q, capacity scale, choice), shocks on in half), fits each arm's
+seconds on load (a + b x load) and prices the sample (`size_plan`; wall x 1.2, EXP-0184 ran 1.19 x its raw price).
+Over the priced factor (3 x EXP-0181's recorded 38 s a world), or an estimate over 10 vCPU-h at 256, the sample is
+cut to 192; an estimate over 10 at 192 stops the run (exit 3, `sizes.json`): back to the superviser, who relaunches
+with a guard of 1.5 x the estimate inside the director's 12. The launch's guard is 15 (>= 1.5 x 10).
+
+**Play order and deadline** (the review): worlds 0 to 191 first (heaviest first inside), then 192 to 255, so a cut
+leaves a prefix of the sample. On a deadline the finalise mode reads every planned world when all ended, else the first
+192 when they ended (`deadline.cut`, the unfinished worlds named), else nothing: `undefined`, back to the director (exit
+3). A member failure or a missing row inside a world read stays `invalid`. Dataset segments are closed every 16 rows;
+a resume merges the rows written before their batch closed.
 """
 
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import math
 import platform
@@ -80,10 +89,11 @@ CLASSES = ("dead", "saturated", "thin", "in_band_rising", "in_band_flat", "low")
 IN_BAND = ("in_band_rising", "in_band_flat")
 # pricing (ruling 11): EXP-0181's recorded seconds a world at 12 (four U4 members + k5_rf5x x random ~ 23 s, s6 15.1 s)
 BASE_WORLD_S, PRICED_FACTOR = 38.0, 3.0
-ALLOWANCE, STOP_FACTOR, MARGIN = 12.0, 1.5, 1.1
+ALLOWANCE, STOP_FACTOR, MARGIN = 10.0, 1.5, 1.2  # the superviser: the guard 15 >= 1.5 x the estimate; EXP-0184 1.19x
 SETUP_S, TAIL_S = 420.0, 600.0
 VCPU = {"ccx23": 4, "ccx33": 8, "ccx43": 16}
 N_TIMING = 8
+CLOSE_EVERY = 16  # dataset segments closed every ~16 rows (the review: not one per row)
 ROWS, FAILURES, STAGING = LB.ROWS, LB.FAILURES, LB.STAGING
 
 
@@ -107,9 +117,14 @@ def member_ids() -> tuple[str, ...]:
 
 
 def sample(n: int = N_WORLDS) -> list[Any]:
+    return list(_sample(n))
+
+
+@functools.lru_cache(maxsize=4)
+def _sample(n: int) -> tuple[Any, ...]:
     from .world_space import sample_worlds
 
-    return sample_worlds(ATLAS, SIZE, n)
+    return tuple(sample_worlds(ATLAS, SIZE, n))
 
 
 def episode_of(point: Any) -> int:
@@ -120,7 +135,8 @@ def episode_of(point: Any) -> int:
 
 def probe_seeds(n: int = N_WORLDS) -> set[int]:
     """Every world seed and episode seed of the probe (reserved as `RESERVED_SOURCE`)."""
-    return {int(p.seed) for p in sample(n)} | {episode_of(p) for p in sample(n)}
+    pts = sample(n)
+    return {int(p.seed) for p in pts} | {episode_of(p) for p in pts}
 
 
 def seed_problems(n: int = N_WORLDS) -> list[str]:
@@ -147,10 +163,32 @@ def load_of(point: Any) -> float:
 
 
 def timing_worlds(points: Sequence[Any]) -> list[str]:
-    """Eight worlds among 0 to N_CUT - 1, stratified by load from the lightest to the heaviest."""
-    pool = sorted(points[:N_CUT], key=lambda p: (load_of(p), p.index))
-    idx = sorted({round(i * (len(pool) - 1) / (N_TIMING - 1)) for i in range(N_TIMING)})
-    return [pool[i].world_id for i in idx]
+    """Eight worlds among 0 to N_CUT - 1 at the lever extremes (ruling 11; the review): the corners of (load k_c x m_q,
+    capacity scale, choice), load and capacity scale by their rank in the pool, choice its first and last level, shocks
+    on in half of the corners (the corner's parity); per corner the nearest world not yet taken (rank distance), with
+    the shock wish dropped when no world of the corner has it."""
+    pool = list(points[:N_CUT])
+    if not pool:
+        return []
+    order_l = {p.world_id: i for i, p in enumerate(sorted(pool, key=lambda p: (load_of(p), p.index)))}
+    order_c = {p.world_id: i for i, p in enumerate(sorted(pool, key=lambda p: (p.levers.capacity_scale, p.index)))}
+    top = max(1, len(pool) - 1)
+    choices = sorted({p.levers.choice for p in pool})
+    taken: list[str] = []
+    for a in (0, 1):
+        for b in (0, 1):
+            for k, c in enumerate((choices[0], choices[-1])):
+                shocks = bool((a + b + k) % 2)
+
+                def dist(p: Any) -> float:
+                    return abs(order_l[p.world_id] / top - a) + abs(order_c[p.world_id] / top - b)
+
+                free = [p for p in pool if p.world_id not in taken]
+                cand = [p for p in free if p.levers.choice == c and p.levers.shocks == shocks] or \
+                    [p for p in free if p.levers.choice == c] or free
+                if cand:
+                    taken.append(min(cand, key=lambda p: (dist(p), p.index)).world_id)
+    return taken[:N_TIMING]
 
 
 def jobs_for(point: Any) -> list[dict]:
@@ -193,7 +231,9 @@ def _init(horizon: int, pair: tuple[str, str]) -> None:
 
     def play(job: Mapping[str, Any], env: Any, monitor: Any, p: tuple[str, str]) -> None:
         orig(job, env, monitor, p)
-        _BEYOND["last"] = int(getattr(env, "turn_beyond_k", 0))
+        if not hasattr(env, "turn_beyond_k"):
+            raise RuntimeError("the rebuilt path's env keeps no turn_beyond_k: the accept-slot overflow is unread")
+        _BEYOND["last"] = int(env.turn_beyond_k)
 
     grb.play = play  # type: ignore[assignment]  # this worker's process only
 
@@ -310,6 +350,22 @@ def lever_table(worlds: Sequence[Mapping[str, Any]], rho: Mapping[str, float]) -
         cols[name] = {w["world"]: bin_of(w["levers"][name] if name != "rho" else rho[w["world"]]) for w in worlds}
     for name in CATEGORICAL:
         cols[name] = {w["world"]: str(w["levers"][name]) for w in worlds}
+    params = sorted({k for w in worlds for k in (w["levers"].get("pattern_params") or {})})
+    for name in params:  # D10: the demand pattern's parameters, quartiles over the worlds whose pattern has it
+        vals = sorted(float(w["levers"]["pattern_params"][name]) for w in worlds
+                      if name in (w["levers"].get("pattern_params") or {}))
+        q = [vals[min(len(vals) - 1, int(math.floor(k * len(vals) / 4)))] for k in (1, 2, 3)]
+
+        def pbin(w: Mapping[str, Any], name: str = name, vals: list = vals, q: list = q) -> str:
+            pp = w["levers"].get("pattern_params") or {}
+            if name not in pp:
+                return "n/a"
+            i = sum(float(pp[name]) >= x for x in q)
+            lo = vals[0] if i == 0 else q[i - 1]
+            hi = vals[-1] if i == 3 else q[i]
+            return f"q{i + 1} [{lo:.3g}, {hi:.3g}]"
+
+        cols[f"pattern:{name}"] = {w["world"]: pbin(w) for w in worlds}
     out: dict[str, Any] = {}
     for name, assign in cols.items():
         bins: dict[str, list[Mapping]] = {}
@@ -326,12 +382,40 @@ def lever_table(worlds: Sequence[Mapping[str, Any]], rho: Mapping[str, float]) -
     return out
 
 
+def complete_worlds(points: Sequence[Any], rows: Sequence[Mapping], fails: Sequence[Mapping]) -> list[str]:
+    """Worlds whose five member plays all ended (a row or a failure); `s6` need not have."""
+    ended: dict[str, set[str]] = {}
+    for r in (*rows, *fails):
+        ended.setdefault(r["world"], set()).add(r["arm"])
+    mids = set(member_ids())
+    return [p.world_id for p in points if mids <= ended.get(p.world_id, set())]
+
+
+def read_set(points: Sequence[Any], rows: Sequence[Mapping], fails: Sequence[Mapping]) -> tuple[list[Any], dict]:
+    """The worlds a reading rests on after a deadline (the review): every planned world when all ended; else, the
+    plan's first N_CUT when those ended (the play order makes a cut leave a prefix); else none (`undefined`)."""
+    done = set(complete_worlds(points, rows, fails))
+    unfinished = [p.world_id for p in points if p.world_id not in done]
+    if not unfinished:
+        return list(points), {"cut": False, "unfinished": []}
+    if len(points) > N_CUT and all(p.world_id in done for p in points[:N_CUT]):
+        return list(points[:N_CUT]), {"cut": True, "read": N_CUT, "unfinished": unfinished}
+    return [], {"cut": True, "read": 0, "unfinished": unfinished}
+
+
 def reading(points: Sequence[Any], rows: Sequence[Mapping], fails: Sequence[Mapping],
             blocks: Mapping[int, Mapping[int, tuple[float, float]]], rho: Mapping[str, float],
-            dry_run: bool = False) -> dict[str, Any]:
+            dry_run: bool = False, deadline: bool = False) -> dict[str, Any]:
+    cut: dict[str, Any] = {"cut": False, "unfinished": []}
+    if deadline:
+        points, cut = read_set(points, rows, fails)
+        if not points:
+            return {"format": "gate-v4-probe-reading-v1", "status": "undefined", "problems": [], "dry_run": dry_run,
+                    "label": None, "deadline": cut | {"why": f"fewer than {N_CUT} worlds ended before the deadline: "
+                                                          "back to the director"}, "worlds_planned": 0}
     worlds, problems = world_table(points, rows, fails, blocks)
     doc: dict[str, Any] = {"format": "gate-v4-probe-reading-v1", "status": "invalid" if problems else "valid",
-                           "problems": problems, "dry_run": dry_run, "worlds_planned": len(points)}
+                           "problems": problems, "dry_run": dry_run, "worlds_planned": len(points), "deadline": cut}
     if problems:
         return doc
     n = len(worlds)
@@ -382,12 +466,13 @@ def size_plan(points: Sequence[Any], timing_rows: Sequence[Mapping], type_: str 
                 "stop_vcpu_h": round(STOP_FACTOR * est, 3)}
 
     full = price(N_WORLDS)
-    over = full["per_world_s"] > PRICED_FACTOR * BASE_WORLD_S
+    over = full["per_world_s"] > PRICED_FACTOR * BASE_WORLD_S or full["estimate_vcpu_h"] > ALLOWANCE
     plan = price(N_CUT) if over else full
     return {"run": plan["estimate_vcpu_h"] <= ALLOWANCE, "type": type_, "workers": w, "fit": fit, "full": full,
             "over_priced_factor": over, "plan": plan, "allowance": ALLOWANCE,
             "rule": f"each arm a + b x load over the {N_TIMING} timing worlds; over {PRICED_FACTOR} x "
-                    f"{BASE_WORLD_S} s a world the sample is cut to {N_CUT}; an estimate over {ALLOWANCE} stops"}
+                    f"{BASE_WORLD_S} s a world, or an estimate over {ALLOWANCE} at {N_WORLDS}, the sample is cut to "
+                    f"{N_CUT}; an estimate over {ALLOWANCE} at {N_CUT} stops (exit 3, back to the superviser)"}
 
 
 # --- the run ---
@@ -425,24 +510,33 @@ def run(out: Path, dataset: str, workers: int, source_commit: str, dry_run: bool
     failed_keys = {json.loads(x)["key"] for x in (out / FAILURES).read_text().splitlines()} \
         if (out / FAILURES).exists() else set()
 
+    pending: list[str] = []  # rows written whose episodes wait for the next segment (closed every CLOSE_EVERY)
+
+    def flush() -> None:
+        if pending:
+            LB._close(out, con, list(pending), log)
+            pending.clear()
+
     def finish(r: dict) -> None:
         if "failure" in r:
             LB._append(out / FAILURES, r)
             log(f"[probe] FAILURE {r['key']}: {r['check']} {r['message'][:200]}")
             return
         LB._append(out / ROWS, r)
-        LB._close(out, con, [r["es_episode_id"]], log)
+        pending.append(r["es_episode_id"])
+        if len(pending) >= CLOSE_EVERY:
+            flush()
         log(f"[probe] {r['arm']} {r['world']} units={float(r['row']['units']):g} {r['seconds']:.0f}s")
 
     def play_all(js: Sequence[dict]) -> None:
         have = {r["key"] for r in LB._rows(out)} | failed_keys
         todo = [j for j in js if j["key"] not in have]
-        if not todo:
-            return
-        with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"), initializer=_init,
-                                 initargs=(horizon, pair)) as pool:
-            for f in as_completed([pool.submit(play, (j, str(out), dataset)) for j in todo]):
-                finish(f.result())
+        if todo:
+            with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"), initializer=_init,
+                                     initargs=(horizon, pair)) as pool:
+                for f in as_completed([pool.submit(play, (j, str(out), dataset)) for j in todo]):
+                    finish(f.result())
+        flush()
 
     by_id = {p.world_id: p for p in points}
     timing = [w for w in timing_worlds(points) if w in by_id]
@@ -459,13 +553,16 @@ def run(out: Path, dataset: str, workers: int, source_commit: str, dry_run: bool
         return 3
     keep = points[:min(n, int(sp["plan"]["worlds"]))]
     log(f"[probe] {len(keep)} worlds, estimate {sp['plan']['estimate_vcpu_h']} vCPU-h")
-    js = sorted((j for p in keep for j in jobs_for(p)), key=lambda j: -load_of(by_id[j["world"]]))
+    # the play order (the review): worlds 0 to N_CUT - 1 first, heaviest first inside, then the rest, so a deadline
+    # leaves a prefix and, with the first N_CUT ended, the reading of the N_CUT plan
+    js = sorted((j for p in keep for j in jobs_for(p)),
+                key=lambda j: (by_id[j["world"]].index >= N_CUT, -load_of(by_id[j["world"]]), by_id[j["world"]].index))
     play_all(js)
     return finalise(out, dataset, source_commit, con, keep, dry_run, log)
 
 
 def finalise(out: Path, dataset: str, source_commit: str, con: Any, points: Sequence[Any], dry_run: bool,
-             log: Callable[[str], None] = print) -> int:
+             log: Callable[[str], None] = print, deadline: bool = False) -> int:
     from ..train.order_es_worlds import _rho
     from . import gate as G
     from . import gate_events as ge
@@ -484,7 +581,7 @@ def finalise(out: Path, dataset: str, source_commit: str, con: Any, points: Sequ
     bad += ge.unit_problems(out, con, grows, dataset, (SIZE,))
     blocks = block_rows(con)
     rho = {p.world_id: _rho(p) for p in points}
-    doc = reading(points, rows, fails, blocks, rho, dry_run)
+    doc = reading(points, rows, fails, blocks, rho, dry_run, deadline)
     doc["dataset_problems"] = bad
     if bad:
         doc["status"] = "invalid"
@@ -493,7 +590,7 @@ def finalise(out: Path, dataset: str, source_commit: str, con: Any, points: Sequ
                                                       for k, d in sorted(blocks.items())}, sort_keys=True) + "\n")
     LB._write_atomic(out / "reading.json", json.dumps(doc, indent=2, sort_keys=True, default=str) + "\n")
     log(f"[probe] status {doc['status']}; label {doc.get('label')}; in band {doc.get('in_band_share')}")
-    return 0 if doc["status"] == "valid" else 2
+    return 0 if doc["status"] == "valid" else 3 if doc["status"] == "undefined" else 2
 
 
 def recompute(out: Path) -> int:
@@ -516,15 +613,22 @@ def recompute(out: Path) -> int:
     vbad = ge.verify(out, con)
     store.attach_views(con, out / "events" / "dataset")
     again = block_rows(con)
+    from . import gate as G
+
+    ubad = ge.unit_problems(out, con, [G.row_from_dict(r["row"]) for r in LB._rows(out)], pins["dataset"], (SIZE,))
+    deadline = bool((old.get("deadline") or {}).get("cut"))
     doc = reading(points, rows, [f for f in fails if f["world"] in keep], saved,
-                  {p.world_id: _rho(p) for p in points}, bool(pins["dry_run"]))
-    keys = ("status", "label", "in_band_share", "class_shares", "levers_named", "by_lever", "worlds")
+                  {p.world_id: _rho(p) for p in points}, bool(pins["dry_run"]), deadline)
+    if old.get("dataset_problems") or ubad or vbad:
+        doc["status"] = "invalid"
+    keys = ("status", "label", "in_band_share", "class_shares", "levers_named", "by_lever", "worlds", "deadline")
     diff = [k for k in keys if json.dumps(doc.get(k), sort_keys=True, default=str)
             != json.dumps(old.get(k), sort_keys=True, default=str)]
-    if old.get("dataset_problems") and doc.get("status") == "valid":
-        diff = [d for d in diff if d != "status"]
-    ok = not diff and not vbad and again == saved
-    print("[probe] recompute " + ("MATCH" if ok else f"MISMATCH {diff} verify {vbad[:2]} "
+    ok = not diff and again == saved
+    if ok and doc["status"] == "invalid":
+        print(f"[probe] recompute MATCH (invalid as recorded: {(old.get('dataset_problems') or ubad or vbad)[:2]})")
+        return 2
+    print("[probe] recompute " + ("MATCH" if ok else f"MISMATCH {diff} verify {vbad[:2]} units {ubad[:2]} "
                                   f"blocks {'equal' if again == saved else 'differ'}"))
     return 0 if ok else 2
 
@@ -558,7 +662,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         con = store.connect(memory="2GB")
         LB._close(out, con, [r["es_episode_id"] for r in LB._rows(out) if "es_episode_id" in r], print)
         return finalise(out, pins["dataset"], pins["source_commit"], con, sample(int(pins["n"]))[:n],
-                        bool(pins["dry_run"]))
+                        bool(pins["dry_run"]), deadline=True)
     if not a.dry_run:
         problems = seed_problems()
         if a.worlds != N_WORLDS or a.horizon != HORIZON:
