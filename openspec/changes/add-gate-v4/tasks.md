@@ -119,7 +119,7 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
 
 ## 7. The hard family `ws_heavy` (D11; ruling 13)
 
-- [ ] 7.1 **code, local.** The region sampler of `ws_heavy` (the corner's lever ranges, load above 9.1, `shocks-i`
+- [x] 7.1 **code, local.** The region sampler of `ws_heavy` (the corner's lever ranges, load above 9.1, `shocks-i`
       on shocked worlds), the seeds in a leaf module reserved in the newest tier (with the probe's, DIAGNOSTICS
       69), the member without the upgrade refusal as a playable member outside the roster, the family's accept
       slots from a timing play, the corner read's driver and reading (D11). One review round; a dry run.
