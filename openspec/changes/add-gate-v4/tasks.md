@@ -110,7 +110,7 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
       event query corrected for parts on orders open at the horizon and checked against the rows; an ADR; the
       glossary and CLAUDE.md lines. Verify: targeted tests pass; v1 to v3 files and recorded reports
       byte-identical (EXP-0157 and EXP-0181 recompute MATCH); a horizon-40 dry run with W = 10.
-- [ ] 6.2 **code, local, then experiment, remote:ccx.** D10's probe at 12 producers: the driver (sample, seeds
+- [x] 6.2 **code, local, then experiment, remote:ccx.** D10's probe at 12 producers: the driver (sample, seeds
       reserved in the newest tier, classes, the table by lever, the reading), a dry run, the price to the
       director if the estimate passes 12; then the run, events recorded on every play, recompute on the worker.
 - [ ] 6.3 **experiment, local.** The director reads 6.2 from the rows and the events by D10's pre-stated
