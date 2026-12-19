@@ -9,7 +9,7 @@ set -eu
 ROOT=/srv/research/tokenomics
 TYPE=ccx33   # notes/8.2.md: the size, the stop in ps4_job.sh and the guard are a ccx33's; no other type
 GUARD=27     # 1.5 x the allowance 18 (8.2: D12's 15, raised by the superviser under ruling 36); lowered to 1.5 x the run's own estimate by lower_stop.sh; never read from the environment
-PREREG_SHA=__FROZEN_SHA__
+PREREG_SHA=bc1a60a14e5e31ffad6711ef7058c25d465c8778ea4c9110a5c39bd47a27c8cd
 echo "$PREREG_SHA  $ROOT/openspec/changes/add-gate-v4/notes/8.2.md" | sha256sum -c --quiet || { echo "notes/8.2.md is not the frozen pre-registration"; exit 9; }
 bash $ROOT/scripts/suite/prelaunch.sh
 TARGET=/srv/research/event-data/EXP-0188-gate-v4-prescreen/run; mkdir -p "$TARGET"
