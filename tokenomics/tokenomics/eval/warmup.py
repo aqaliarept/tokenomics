@@ -12,6 +12,7 @@ its totals equal the env's whole-episode statistics (a test holds them equal).""
 
 from __future__ import annotations
 
+import types
 from collections.abc import Mapping
 from typing import Any
 
@@ -45,11 +46,17 @@ class WarmupObserver:
         return obs
 
     def _wrap(self, system: Any) -> None:
+        """Rebind the live system's `complete_cycle` (a bound method, so a deep copy rebinds it to the copy). A deep copy
+        of an observed system stepped on its own (a search's fork, DIAGNOSTICS 22) would count into this observer or
+        drive the live system's step: it is refused instead."""
         self.__init__()  # a reset starts the episode's counts again
         self.consumers = tuple(sorted(str(c) for c in system.consumers))
         orig = system.complete_cycle
 
-        def complete_cycle(*a: Any, **k: Any) -> Any:
+        def complete_cycle(sys_: Any, *a: Any, **k: Any) -> Any:
+            if sys_ is not system:
+                raise RuntimeError("a deep copy of a system the warm-up observer counts was stepped (DIAGNOSTICS 22): "
+                                   "the observer counts the live episode only")
             cycle = int(system.cycle_counter)
             for o in system.orders.values():
                 req = o.consumer_request
@@ -61,7 +68,7 @@ class WarmupObserver:
             self._fold(system, result)
             return result
 
-        system.complete_cycle = complete_cycle
+        system.complete_cycle = types.MethodType(complete_cycle, system)
 
     def _fold(self, system: Any, result: Any) -> None:
         by_part = system.partial_delivery is not None

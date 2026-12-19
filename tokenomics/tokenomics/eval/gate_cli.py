@@ -1463,10 +1463,11 @@ def screen_outcome(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow], 
     if (tag >= 2) != (screened_on is not None):
         raise ValueError(f"screened_on is recorded from tag v2 on, exactly (tag v{tag}, "
                          f"screened_on {screened_on!r})")
+    rows = warmed(rows, scope)  # add-gate-v4 D9 (08b27fba): under W every argmax, pruning, W2 and X / Y read after W
     screened = screen_zero_baselines(scope, roster, rows, splits=(DEVELOPMENT,))
     final = {e.id: e for e in screened.played_worlds(DEVELOPMENT)}
     final_rows = [r for r in rows if r.world in final]
-    bests = episode_bests(warmed(final_rows, scope), roster)  # add-gate-v4 D9: the saturation check after W
+    bests = episode_bests(final_rows, roster)
     guards = {e.family for e in scope.guard_worlds()}  # R9: the headroom check reads gate families only
     hr = tuple(headroom(bests, {w: e.family for w, e in final.items() if e.family not in guards},
                         screened.saturation_ceiling))
@@ -1906,7 +1907,10 @@ class V3Plan:
 
 
 def warmed(rows: Sequence[EpisodeRow], scope: Registry) -> list[EpisodeRow]:
-    """The rows as a set with a warm-up reads them (`gate.after_warmup`), unchanged without one (add-gate-v4 D9)."""
+    """The rows as a set with a warm-up reads them (`gate.after_warmup`), unchanged without one (add-gate-v4 D9): the
+    screen reads them at its entry (`screen_outcome`, `plan_v3`, `screen_outcome_v3`), so the saturation check,
+    never-argmax pruning, the wave-2 winners and X / Y's argmax member are one after-W argmax (08b27fba); X / Y's
+    fill reads after W, its run-down the whole episode (the view leaves run-down cells as played). Idempotent."""
     from .gate import after_warmup
 
     w = scope.warmup_cycles
@@ -1917,7 +1921,7 @@ def _headroom(scope: Registry, wave: WaveState, rows: Sequence[EpisodeRow]
               ) -> tuple[dict[str, WorldEntry], tuple[Headroom, ...]]:
     final = _apply(scope, wave.plan)  # type: ignore[arg-type]
     mine = _rows_by(rows, final, set(wave.roster.member_ids))
-    bests = episode_bests(warmed(mine, scope), wave.roster)  # add-gate-v4 D9: the saturation check after W
+    bests = episode_bests(mine, wave.roster)
     guards = {e.family for e in scope.guard_worlds()}  # R9: the headroom check reads gate families only
     return final, tuple(headroom(bests, {w: e.family for w, e in final.items() if e.family not in guards},
                                  scope.saturation_ceiling))
@@ -1962,6 +1966,7 @@ def plan_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow], *,
     them (`WAVE2_ALWAYS_R10`; a 110-member draft gives ruling 17's set). Headroom stays on gate families; guard
     families are never excluded.
     R9 ruling 18: `extra` (the pinned list of `eval/wave2_extra.py`) joins them; empty = ruling 17's set."""
+    rows = warmed(rows, scope)  # add-gate-v4 D9 (08b27fba): under W every argmax, pruning, W2 and X / Y read after W
     keep1, keep2 = _wave_split(scope)
     if extra and not scope.guard_worlds():
         raise ValueError("an extra wave-2 list belongs to the screen by size (a registry with guard worlds)")
@@ -2182,6 +2187,7 @@ def screen_outcome_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow
     exclusions in both splits), and, unless a size lost every family, the two-wave pruned
     roster and per-family X / Y (D4) over the admitted final worlds. Excluded worlds' rows enter
     no W2 winner set, no pruning evidence and no X / Y; they are reported."""
+    rows = warmed(rows, scope)  # add-gate-v4 D9 (08b27fba): under W every argmax, pruning, W2 and X / Y read after W
     plan = plan_v3(scope, roster, rows, reserves=reserves, episodes_per_world=episodes_per_world, extra=extra)
     if not plan.complete:
         raise ValueError("the two-wave screen's rows are incomplete")
@@ -3008,8 +3014,8 @@ def run_probe(
         _stop_if_failed(sub, spec)
         rows = read_rows(sub / "episodes.csv")
         check_rows(rows, grid, expected, complete=True)
-        hr = headroom(episode_bests(rows, roster), {e.id: e.family for e in worlds},
-                      registry.saturation_ceiling)
+        hr = headroom(episode_bests(warmed(rows, registry), roster), {e.id: e.family for e in worlds},
+                      registry.saturation_ceiling)  # add-gate-v4 D9: after W (reported only)
         _write_table(sub / "headroom.csv", [h.to_dict() for h in hr])
         spec["status"] = "complete"
         spec["result"] = [h.to_dict() for h in hr]

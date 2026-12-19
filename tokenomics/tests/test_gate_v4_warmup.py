@@ -24,6 +24,8 @@ REP12 = REPO / "experiments/EXP-0181-gate-v4-preview/artifacts/rep12"
 REP12_EPISODES = REP12 / "episodes.csv"
 REP12_SPEC = REP12 / "spec.json"
 REP12_VERDICT = REP12 / "verdict.json"
+S6 = REPO / "experiments/EXP-0179-rb-dagger42d/artifacts/run/read/models/s6.pt"
+S6_HEAD = REPO / "experiments/EXP-0176-rb-dagger42c/artifacts/run/read/models/s5_accept.pt"
 
 ONE = Roster(name="t-roster", replicates=1, members=(
     RosterMember("entity_planner_buyahead_k5_rf5_ex", "makeable_split", "joint_stack", False),))
@@ -133,27 +135,39 @@ def _first(reg: R.Registry, family: str = "ws_loaded") -> R.WorldEntry:
     return replace(e, episode_seeds=e.episode_seeds[:1])
 
 
-@pytest.mark.parametrize("which", ["by_part", "all_or_nothing"])
+@pytest.mark.parametrize("which", ["by_part", "all_or_nothing", "shocked", "s6"])
 def test_the_observer_equals_the_env_statistics(which: str, v3: R.Registry, monkeypatch: pytest.MonkeyPatch) -> None:
-    """With W = 0 the counts equal the env's whole-episode statistics, delivered parts counting (v4 rules) and on
-    an all-or-nothing world (registry v2); a job of a set with W carries the cells, start + after = the whole."""
-    if which == "by_part":
-        entry = _first(R.draft_worlds_v4(v3))
-    else:
+    """With W = 0 the counts equal the env's whole-episode statistics, delivered parts counting (v4 rules), on an
+    all-or-nothing world (registry v2), on a shocked v4 world and on `s6`'s rebuilt path (producer turns, its accept
+    head, the joint stack); a job of a set with W carries the cells, start + after = the whole."""
+    pair = None
+    if which == "all_or_nothing":
         entry = _first(R.load_registry(R.DEFAULT_REGISTRY), "sparse_wide")
-    (job,) = g.build_jobs([entry], ONE, None)
+    elif which == "shocked":
+        entry = next(replace(x, episode_seeds=x.episode_seeds[:1]) for x in R.draft_worlds_v4(v3).entries
+                     if x.size == 12 and x.regime == "shocked" and x.status == "gate")
+    else:
+        entry = _first(R.draft_worlds_v4(v3))
+    if which == "s6":
+        for f in (S6, S6_HEAD):
+            if f.read_bytes()[:40].startswith(b"version https://git-lfs"):
+                pytest.skip(f"{f.name} is an LFS pointer here")
+        pair = (str(S6), str(S6_HEAD))
+        (job,) = [j for j in g.build_jobs([entry], ONE, g.REBUILT) if j["subject"] == G.CANDIDATE]
+    else:
+        (job,) = g.build_jobs([entry], ONE, None)
     seen: list[WU.WarmupObserver] = []
     orig = WU.WarmupObserver.attach.__func__  # type: ignore[attr-defined]
     monkeypatch.setattr(WU.WarmupObserver, "attach", classmethod(lambda cls, env: seen.append(orig(cls, env))
                                                                  or seen[-1]))
-    g._worker_init(14, None, None)
+    g._init_worker(14, None, None, pair) if pair else g._worker_init(14, None, None)
     d = g.run_job(job | {G.WARMUP_FIELD: 5})
     assert "check" not in d, d
     row = G.row_from_dict(d)
     c0 = seen[0].cells(0)
     assert c0["aw_ordered_units"] == row.ordered_units and c0["aw_units"] == row.fulfilled_units == row.units
     assert {k: v for k, v in c0["aw_fill_rate"].items()} == dict(row.consumer_fill_rate)
-    if which == "by_part":
+    if which != "all_or_nothing":  # every v4 world is by_part
         assert (c0["aw_orders_placed"], c0["aw_orders_full"], c0["aw_orders_partial"], c0["aw_partial_units"]) == (
             row.orders_placed, row.orders_full, row.orders_partial, row.partial_units)
     else:
@@ -183,3 +197,16 @@ def test_a_recorded_v4_era_report_recomputes_unchanged(tmp_path: Path) -> None:
         if p.is_file():
             (out / p.name).write_bytes(p.read_bytes())
     assert g.main(["--mode", "recompute", "--out-dir", str(out)]) == 0
+
+
+def test_a_deep_copy_of_an_observed_system_is_refused(v3: R.Registry) -> None:
+    import copy
+
+    from tokenomics.eval.joint_stack import joint_stack_env
+
+    env = joint_stack_env(_first(R.draft_worlds_v4(v3)).config(), 4)
+    WU.WarmupObserver.attach(env)
+    env.reset(seed=1)
+    fork = copy.deepcopy(env.system)
+    with pytest.raises(RuntimeError, match="deep copy of a system the warm-up observer counts"):
+        fork.complete_cycle()

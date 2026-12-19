@@ -5,6 +5,8 @@ only")."""
 
 from __future__ import annotations
 
+from statistics import fmean
+
 import json
 from pathlib import Path
 from typing import Callable
@@ -945,6 +947,43 @@ def test_v3_wave2_runs_w2_and_carries_a_non_ep_winner() -> None:
     assert {e.world for e in rec.waves[1].episodes} <= {
         e.id for e in out.registry.gate_worlds(DEVELOPMENT) if e.family == "ws_wide"}
     assert one == {"done": False}
+
+
+def test_v3_under_a_warm_up_the_argmax_is_the_after_w_one() -> None:
+    """add-gate-v4 D9 (08b27fba): one world-episode whose argmax after W (stock_aware: 500 units on the orders placed
+    after cycle 30) is not the whole-episode argmax (it delivers 40 in all): under W pruning and wave 2 follow the
+    after-W argmax, so stock_aware is carried to wave 2 and kept; without W it is not."""
+    from dataclasses import replace as _replace
+
+    target = ("dev-sparse_wide-42-calm-00", _draft_v3().entry("dev-sparse_wide-42-calm-00").episode_seeds[0])
+    base = {EP_RR: 100.0, EP_MS: 106.0, EP_MWW: 90.0, AR: 50.0, SA: 40.0}
+
+    def run(job: dict) -> dict:
+        whole = base[job["subject"]] + job["replicate"]
+        after = 500.0 if (job["subject"], job["world"], job["episode"]) == (SA, *target) else whole - 10.0
+        return _ruled(job, row_to_dict(EpisodeRow(
+            world=job["world"], size=job["size"], regime=job["regime"], episode=job["episode"],
+            subject=job["subject"], replicate=job["replicate"], units=float(whole), dead=False,
+            demand_digest=f"d{job['episode']}", r_start=1.0, r_end=0.9, consumer_fill_rate={"c0": 0.7},
+            ordered_units=1000.0, fulfilled_units=500.0, warmup_cycles=30, aw_ordered_units=1000,
+            aw_units=int(after), aw_orders_placed=10, aw_orders_full=1, aw_orders_partial=0, aw_partial_units=0,
+            aw_fill_rate={"c0": after / 1000}, start_ordered_units=100, start_units=10, pre_ordered_units=50,
+            pre_units=5)))
+
+    warm = _replace(_draft_v3(), warmup_cycles=30)
+    out, _rows = _outcome(run, scope=warm)
+    assert SA in out.plan.w2 and SA in out.roster.member_ids  # the after-W winner carried and kept
+    plain, _ = _outcome(run)
+    assert SA not in plain.plan.w2 and SA not in plain.roster.member_ids  # the whole-episode argmax never picks it
+    p = params_from_dict(json.loads(out.params_json))
+    assert p.warmup_cycles == 30 and params_from_dict(json.loads(plain.params_json)).warmup_cycles is None
+    from tokenomics.eval.gate_cli import warmed
+
+    def best(rs: list[EpisodeRow], scope: Registry) -> str:  # the member X / Y read on the target world-episode
+        on = [x for x in warmed(rs, scope) if (x.world, x.episode) == target]
+        return max(sorted({x.subject for x in on}), key=lambda m: fmean(x.units for x in on if x.subject == m))
+
+    assert best(_rows, warm) == SA and best(_rows, _draft_v3()) == EP_MS
 
 
 def test_v3_bar_death_replaces_region_worlds_in_reserve_order() -> None:

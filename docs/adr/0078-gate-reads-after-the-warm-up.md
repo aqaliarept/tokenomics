@@ -50,8 +50,19 @@ evidence above: the strong stacks reach their later fill within cycles 16 to 30.
   order's placement cycle. With W = 0 its totals equal the env's whole-episode statistics (tested on both delivery
   rules). It lives in the eval layer because frozen pre-registrations hash the env's statistics functions.
 - **How the gate reads them.** One row view (`gate.after_warmup`) replaces the row's units, ordered and delivered units,
-  order counts and per-consumer fill by the after-W cells. The report, the screen's saturation check and the
-  pre-screen's keep rule read that view. A row without the cells, or counted for another W, is refused naming it.
+  order counts and per-consumer fill by the after-W cells, and keeps `r_start`, `r_end`, the working capacity cells,
+  `dead` and the resilience trace as played. The report and the pre-screen's keep rule read that view. A row without
+  the cells, or counted for another W, is refused naming it.
+- **The screen's argmax is the report's** (settled 2026-12-19, design D9). The screen reads the view once at the entry of
+  `screen_outcome`, `plan_v3` and `screen_outcome_v3` (`gate_cli.warmed`), so the member that sets a world-episode's
+  baseline is the argmax of the units after W everywhere the screen uses one:
+  - zero-baseline replacement and bar deaths;
+  - the saturation check;
+  - never-argmax pruning and the wave-2 winners;
+  - the member whose values X / Y monitor: its fill read after W, its run-down on the whole episode.
+
+  The rows are written as played. A screen that pruned by the whole-episode argmax could drop the member that sets the
+  report's baseline.
 - **The start is reported, never deciding** (`verdict.json` `start`). Per cell and subject:
   - the fill of the orders placed in cycles 1 to W, and its ratio to the best member's;
   - the fill of cycles W − 14 to W beside the fill after W;
@@ -63,6 +74,14 @@ evidence above: the strong stacks reach their later fill within cycles 16 to 30.
   EXP-0184 and EXP-0185 hash it and their recomputes re-run it.
 
 ## Consequences
+
+- **Limits named at the time of writing:**
+  - The pre-screen's r9 / r10 keep rules pass no W today (inert: no selection under W has run). D10 step 4's selection
+    code must pass it.
+  - Reference rows played outside `gate_cli._run_job` (the labeller's, `gate_v4_labeller`) carry no after-W cells, so a
+    report of a set with W that merges them raises naming the row. It fails loudly until their driver writes the cells.
+  - The observer refuses a deep copy of an observed system that is stepped (DIAGNOSTICS 22): it counts the live episode
+    only.
 
 - Sets v1 to v3 and every recorded report are unchanged: no field, no cells, the same hashes and verdicts (EXP-0157 and
   EXP-0181 recompute MATCH).
