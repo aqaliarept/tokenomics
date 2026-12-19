@@ -159,14 +159,14 @@ times it. Sealed worlds are not played.
 ## D11. The hard family of set v4: heavy load on thin capacity (the user, 2026-12-19)
 
 **Decision (the user, by the ask tool: "Угол целиком").** The gate's hard family is the corner EXP-0186 found:
-demand far above the capacity installed at reset (in the probe: load ρ above 9.1 on a capacity scale of 0.5 or
+demand far above the capacity installed at reset (in the probe: load, the consumer multiplier times the quantity multiplier, above 9.1 on a capacity scale of 0.5 or
 less), **with the worlds whose capacity is still being built at cycle 100**; those are reported apart
 (`in_band_rising`) and decide with the rest. No new world rule. The family is named `ws_heavy`.
 
 Before any world is selected, one run measures the corner at both sizes (**the corner read**):
 
 1. **Sample:** `ws_heavy` worlds from the world-space sampler restricted to the corner's lever ranges (taken
-   from the probe's 29 corner worlds and stated in the pre-registration), ρ above 9.1 kept, fresh seeds reserved
+   from the probe's 29 corner worlds and stated in the pre-registration), load above 9.1 kept, fresh seeds reserved
    in the newest tier; calm worlds without shocks, shocked worlds under `shocks-i` as in every gate set; one
    episode, horizon 100. About 96 worlds at 12 and 32 at 42, half calm and half shocked.
 2. **Stacks:** U4, `k5_rf5x` x `random`, **the hand-written member without the upgrade refusal** (EXP-0161's,
@@ -556,7 +556,7 @@ the allowance (named in the record).
       1,536 rows, the after-W cells): the classes re-derive on all 256 worlds: 231 `saturated`, 16 `in_band`
       (9 rising, 7 flat), 7 `thin`, 2 `low`, no death; in band 0.0625 against the line 0.10; no single lever
       reaches 0.25. `no_room_12` stands as pre-stated. 2.568 vCPU-h; G2 26.704 of 110.
-    - **What the single levers hide.** In the top third of the load (ρ above 9.1) and the bottom third of the
+    - **What the single levers hide.** In the top third of the load (k_c x m_q above 9.1) and the bottom third of the
       capacity scale (0.5 or less) 16 of 29 worlds are not saturated (10 in band, 4 thin, 2 low); in the other
       eight ninths of the sample 9 of 227. The room after the start is one corner of the world space: demand far
       above the capacity installed at reset.
@@ -586,4 +586,16 @@ the allowance (named in the record).
          gate; whether they stay as guard worlds (no regression) is decided with the selection.
       3. `s6` stays the candidate and is not fitted meanwhile. Its lead in the corner is one episode a world on
          worlds outside its training; the corner read says whether it holds.
+
+14. **A word corrected: the corner is cut on the load, not on the tightness ρ** (2026-12-19; the superviser's
+    finding). D11 and ruling 12 as first written said "ρ above 9.1". The probe's `load` is the consumer
+    multiplier times the quantity multiplier (k_c x m_q); the tightness ρ is a measured coordinate and is above
+    9.1 on 3 of the 256 worlds (0.68 to 23.3 inside the corner). The director's slip; the counts (29 corner
+    worlds, 16 not saturated) were taken on the load and stand. `ws_heavy` is defined on the levers: load above
+    9.1, capacity scale 0.25 to 0.5; ρ is reported per world.
+    - **Accepted from the superviser's note:** k_c and m_q log-uniform over [1.1375, 8] with the load filter
+      (about half of the draws pass), the other levers as in the atlas; the member without the upgrade refusal is
+      `k5_rf3x_nocap` (EXP-0161's, checked against its record); accept slots 256 / 96 / 96 at 12 (ADR-0075's
+      rule on a largest list of 75), 1,024 / 128 / 96 kept at 42 with a stop in the timing step if `s6`'s lists
+      pass half their slots; events on every play at both sizes; estimate about 11.1, stop about 16.7.
 
