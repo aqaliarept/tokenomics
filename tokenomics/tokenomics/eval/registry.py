@@ -740,6 +740,13 @@ class Registry:
         if not isinstance(rec, dict) or (rec.get("atlas"), rec.get("index"), rec.get("seed")) != (
                 point.atlas, index, point.seed):
             raise ValueError(f"{e.id}: world record does not describe draw {index} of {point.atlas}")
+        if not isinstance(rec.get("config_sha256"), str):
+            raise ValueError(f"{e.id}: world record holds no config_sha256")
+        for f in RULE_FIELDS:  # the record hashes under the registry's rule values (as `_check_region_entry`)
+            got_rule = rec.get(f)
+            own = e.accept_slots if f == "accept_slots" else getattr(e, f)
+            if (tuple(got_rule) if f == "accept_slots" and got_rule is not None else got_rule) != own:
+                raise ValueError(f"{e.id}: world record names {f} {got_rule!r}, the registry {own!r}")
         check_screened_on(region["selection"], f"{e.id} selection")
 
     def _check_region_seeds(self) -> None:

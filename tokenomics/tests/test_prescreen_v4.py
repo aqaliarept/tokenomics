@@ -109,9 +109,17 @@ def test_the_staged_decision_reads_after_the_warm_up() -> None:
     assert P.judge_stage(dead, "calm")[0]["decision"] == PS.DEATH
 
 
+def test_the_rising_flag_reads_the_first_best_member_on_a_tie() -> None:
+    a, b = PS.R11.member_ids
+    c = P.plan(("development",), (42,), ("calm",), 8)[0]
+    d = c.candidates[0]
+    c.decisions[d.candidate] = {"fills": {b: 0.8, a: 0.8}, "decision": PS.KEEP}
+    assert P.rising(c, d, {}, {}, "t")["best_member"] == a  # 42: rising None, the member still named
+
+
 def test_the_ratio_trim() -> None:
     def cell(regime: str, n: int, target: int) -> dict:
-        return {"split": "development", "size": 12, "regime": regime, "target_gates": target,
+        return {"split": "development", "size": 12, "regime": regime, "target_gates": target, "target_reserves": 2,
                 "gates": [{"index": i} for i in range(n)], "reserves": [{"index": 99}], "trimmed": 0,
                 "short_gates": target - n, "short": False}
 
@@ -119,6 +127,8 @@ def test_the_ratio_trim() -> None:
     short = P.trim(cells)
     assert len(cells[1]["gates"]) == 1 and cells[1]["trimmed"] == 3 and [x["index"] for x in cells[1]["reserves"]] == [1, 2, 3, 99]
     assert short and cells[0]["short"]
+    assert cells[1]["short_gates"] == 3 and cells[1]["short_reserves"] == 0  # 4 reserves held: none short (the review)
+    assert cells[0]["short_gates"] == 5 and cells[0]["short_reserves"] == 1
 
 
 def test_the_size_rule() -> None:
@@ -127,8 +137,8 @@ def test_the_size_rule() -> None:
     secs = [{"size": str(s), "subject": m, "seconds": str(t)} for s, ta, tb in ((12, 5.0, 4.7), (42, 34.0, 29.0))
             for m, t in ((a, ta), (b, tb))]
     sp = P.size_plan(cells, secs)
-    assert sp["run"] and 10 < sp["estimate_vcpu_h"] < 15 and sp["stop_vcpu_h"] == pytest.approx(1.5 * sp["estimate_vcpu_h"], abs=1e-3)
-    assert P.ALLOWANCE == 18.0
+    assert sp["run"] and 10 < sp["estimate_vcpu_h"] < P.ALLOWANCE and sp["stop_vcpu_h"] == pytest.approx(1.5 * sp["estimate_vcpu_h"], abs=2e-3)
+    assert P.ALLOWANCE == 18.0 and sp["timing_extra_s"] > 0
     heavy = [x | {"seconds": str(4 * float(x["seconds"]))} for x in secs]
     assert not P.size_plan(cells, heavy)["run"]
     assert not P.size_plan(cells, secs[:2])["run"]  # no seconds at 42: no run
@@ -175,6 +185,12 @@ def test_the_registry_refuses_a_bad_ws_heavy_entry() -> None:
         remake(replace(e, generator={"generator": "world_space", "params": e.generator["params"] | {"levers": lv}}))
     with pytest.raises(ValueError, match="registry episode seeds"):
         remake(replace(e, episode_seeds=(1, 2, 3)))
+    rec = dict(e.region["record"]) | {"fund_use": None}
+    with pytest.raises(ValueError, match="world record names fund_use"):
+        remake(replace(e, region=e.region | {"record": rec}))
+    rec = {k: v for k, v in e.region["record"].items() if k != "config_sha256"}
+    with pytest.raises(ValueError, match="no config_sha256"):
+        remake(replace(e, region=e.region | {"record": rec}))
     with pytest.raises(ValueError, match="from registry v4 on"):
         remake(e, name="worlds-v3")
 

@@ -219,7 +219,7 @@ def size_plan(cells: Sequence[FamilyCell], seconds: Sequence[Mapping[str, str]],
     for r in seconds:
         per.setdefault((int(r["size"]), r["subject"]), []).append(float(r["seconds"]))
     mean = {k: statistics.fmean(v) for k, v in per.items()}
-    cpu, rows = 0.0, []
+    cpu, rows, timing_extra = 0.0, [], 0.0
     for c in cells:
         keep, drop = PRIOR[(c.size, c.regime)]
         n = min(c.budget, (c.target + c.reserves) / keep)
@@ -228,7 +228,9 @@ def size_plan(cells: Sequence[FamilyCell], seconds: Sequence[Mapping[str, str]],
             return {"run": False, "why": f"no timing seconds for size {c.size}", "seconds": {f"{k[0]}|{k[1]}": v
                                                                                           for k, v in mean.items()}}
         each = 3 * a + (1 - drop) * 6 * b
-        cpu += n * each * OVERSHOOT
+        extra = min(N_TIMING, len(c.candidates)) * drop * 6 * b  # the timing step plays the second member regardless
+        cpu += n * each * OVERSHOOT + extra
+        timing_extra += extra
         rows.append({"split": c.split, "size": c.size, "regime": c.regime, "target": c.target, "expected": n,
                      "seconds_each": each})
     longest = max((float(r["seconds"]) for r in seconds), default=0.0)
@@ -236,6 +238,7 @@ def size_plan(cells: Sequence[FamilyCell], seconds: Sequence[Mapping[str, str]],
     est = wall * w / 3600
     return {"run": est <= ALLOWANCE, "type": type_, "workers": w, "cpu_s": round(cpu, 1), "wall_s": round(wall, 1),
             "estimate_vcpu_h": round(est, 3), "stop_vcpu_h": round(STOP_FACTOR * est, 3), "tail_s": TAIL_S,
+            "timing_extra_s": round(timing_extra, 1),
             "allowance": ALLOWANCE, "seconds": {f"{k[0]}|{k[1]}": round(v, 3) for k, v in mean.items()},
             "cells": rows, "prior": {f"{k[0]}|{k[1]}": v for k, v in PRIOR.items()}, "overshoot": OVERSHOOT}
 
@@ -269,7 +272,8 @@ def rising(c: FamilyCell, d: Draw, by: Mapping[str, list[EpisodeRow]], blocks: M
     from .events import record
 
     dec = c.decisions[d.candidate]  # type: ignore[index]
-    best = max(dec["fills"], key=lambda m: (dec["fills"][m], m))
+    order = R11.member_ids  # ties to the first member, as `gate.episode_bests` and the probe (the review)
+    best = max(dec["fills"], key=lambda m: (dec["fills"][m], -order.index(m)))
     if c.size not in EVENT_SIZES:
         return {"best_member": best, "rising": None, "blocks": None}
     cid = candidate_id(c.split, c.size, c.regime, d.candidate)  # type: ignore[arg-type]
@@ -298,10 +302,13 @@ def trim(cells: list[dict]) -> list[dict]:
         while shocked is not None and 2 * len(shocked["gates"]) > n_calm:
             shocked["reserves"].insert(0, shocked["gates"].pop())
             shocked["trimmed"] += 1
-            shocked["short_gates"] += 1
         if shocked is not None:  # the trimmed worlds in draw order, ahead of the cell's other reserves (as v3)
             k = shocked["trimmed"]
             shocked["reserves"][:k] = sorted(shocked["reserves"][:k], key=lambda x: x["index"])
+        for c in (calm, shocked):  # the shortfalls as they stand after the trim (the review)
+            if c is not None:
+                c["short_gates"] = c["target_gates"] - len(c["gates"])
+                c["short_reserves"] = max(0, c["target_reserves"] - len(c["reserves"]))
         if calm is not None and 2 * n_calm < calm["target_gates"]:
             short.append({"split": split, "size": size, "regime": CALM, "kept": n_calm, "count": calm["target_gates"]})
             calm["short"] = True
@@ -323,7 +330,8 @@ def selection_doc(cells: Sequence[FamilyCell], by: Mapping[str, list[EpisodeRow]
 
         gates, reserves = kept[:c.target], kept[c.target:c.target + c.reserves]
         out.append({"split": c.split, "family": WS_HEAVY, "size": c.size, "regime": c.regime,
-                    "target_gates": c.target, "budget": c.budget, "candidates_used": len(used),
+                    "target_gates": c.target, "target_reserves": c.reserves, "budget": c.budget,
+                    "candidates_used": len(used),
                     "decided": {r: sum(c.decisions[d.candidate]["decision"] == r for d in used)  # type: ignore[index]
                                 for r in (KEEP, LINE, FLOOR_DROP, DEATH)},
                     "gates": [item(d) for d in gates], "reserves": [item(d) for d in reserves],
