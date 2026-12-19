@@ -131,7 +131,7 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
 
 ## 8. Set v4 from `ws_heavy` (D12; ruling 16)
 
-- [ ] 8.1 **code, local.** The registry admits `ws_heavy` (its sampler and seed source, no tightness band, the
+- [x] 8.1 **code, local.** The registry admits `ws_heavy` (its sampler and seed source, no tightness band, the
       calm pattern free, v3's counts and the two-to-one balance), the pre-screen's keep rule `r11` under W with
       the staged reading and the rising flag, the v4 draft from a locked `r11` selection with the `sparse_wide`
       guards, the set's accept slots. Additive: v1 to v3 and recorded runs byte-identical. One review round; dry
