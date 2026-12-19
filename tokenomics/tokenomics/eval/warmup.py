@@ -17,6 +17,9 @@ from collections.abc import Mapping
 from typing import Any
 
 PRE_BLOCK = 15  # the cycles W - 14 .. W reported beside the fill after W (D9)
+# add-gate-v4 ruling 17: the orders placed in cycles 31-50, 51-75 and 76-100 (the rising flag's blocks, D11), reported
+# beside the fill after W so the flag reads from the row at every size (`gate.BLOCK_COLUMNS`)
+BLOCKS = ((31, 50), (51, 75), (76, 100))
 
 
 class WarmupObserver:
@@ -118,3 +121,12 @@ class WarmupObserver:
             "pre_ordered_units": sum(self._sum(self.ordered, lo_pre, warmup).values()),
             "pre_units": sum(self._sum(self.delivered, lo_pre, warmup).values()),
         }
+
+    def block_cells(self) -> dict[str, int]:
+        """The units ordered and delivered of the orders placed in each block of `BLOCKS` (`gate.BLOCK_COLUMNS`;
+        reported, never deciding)."""
+        out: dict[str, int] = {}
+        for lo, hi in BLOCKS:
+            out[f"b{lo}_{hi}_ordered"] = sum(self._sum(self.ordered, lo, hi).values())
+            out[f"b{lo}_{hi}_units"] = sum(self._sum(self.delivered, lo, hi).values())
+        return out

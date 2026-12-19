@@ -210,3 +210,45 @@ def test_a_deep_copy_of_an_observed_system_is_refused(v3: R.Registry) -> None:
     fork = copy.deepcopy(env.system)
     with pytest.raises(RuntimeError, match="deep copy of a system the warm-up observer counts"):
         fork.complete_cycle()
+
+
+def test_the_block_cells(tmp_path: Path) -> None:
+    """add-gate-v4 ruling 17: a row of a set with W carries the units ordered and delivered of the orders placed in
+    cycles 31-50, 51-75 and 76-100; at horizon 100 with W = 30 they add up to the after-W cells; they equal the event
+    query (`fill_by_placement_v2.sql` through `gate_events.unit_problems`); a row without them reads and writes as
+    before; the rising flag reads from them."""
+    from tokenomics.eval import gate_events as ge
+    from tokenomics.eval import gate_v4_labeller as LB
+    from tokenomics.eval import gate_v4_probe as PR
+    from tokenomics.eval.events import store
+
+    reg = R.load_registry(R.REGISTRY_V4_DRAFT)
+    assert reg.version == R.REGISTRY_V4_DRAFT_VERSION and reg.warmup_cycles == 30
+    entry = next(replace(e, episode_seeds=e.episode_seeds[:1]) for e in reg.entries
+                 if e.family == "ws_heavy" and e.size == 12 and e.regime == "calm" and e.status == "gate")
+    member = next(m for m in ONE.members)
+    (job,) = g.build_jobs([entry], ONE, None)
+    job = job | {"arm": member.producing, "key": LB.key_of(job)}
+    out = tmp_path / "rec"
+    (out / "events").mkdir(parents=True)
+    g._worker_init(100, None, None)
+    r = PR.play((job, str(out), "t-blocks"))
+    assert "row" in r, r
+    row = G.row_from_dict(r["row"])
+    assert G.has_blocks(row) and G.has_after_warmup(row)
+    assert row.b31_50_units + row.b51_75_units + row.b76_100_units == row.aw_units
+    assert row.b31_50_ordered + row.b51_75_ordered + row.b76_100_ordered == row.aw_ordered_units
+    assert G.row_from_dict(G.row_to_dict(row)) == row and list(G.row_to_dict(row))[-6:] == list(G.BLOCK_COLUMNS)
+    con = store.connect(memory="1GB")
+    LB._close(out, con, [r["es_episode_id"]], lambda s: None)
+    ge.finish(out, con, "", "t-blocks")
+    assert ge.unit_problems(out, con, [row], "t-blocks", (12,)) == []
+    bad = replace(row, b51_75_units=row.b51_75_units - 1 if row.b51_75_units else 0, b51_75_ordered=row.b51_75_ordered + 1)
+    assert ge.unit_problems(out, con, [bad], "t-blocks", (12,))
+    fills = G.block_fills(row)
+    assert fills is not None and len(fills) == 3
+    plain = replace(row, **{c: None for c in G.BLOCK_COLUMNS})
+    assert not G.has_blocks(plain) and G.block_fills(plain) is None and G.is_rising([plain]) is None
+    assert not any(c in G.row_to_dict(plain) for c in G.BLOCK_COLUMNS)
+    with pytest.raises(ValueError, match="block cells"):
+        replace(plain, b31_50_ordered=3)

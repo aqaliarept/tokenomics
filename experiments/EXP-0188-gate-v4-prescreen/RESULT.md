@@ -127,6 +127,16 @@ and 0.42 / 0.31 and 0.53 / 0.36 at 42. Close at 12; higher calm and lower shocke
   check, exact replays on the worker and the VM). `segments_json/` and `work/` were then deleted (1.3 GB). The Parquet
   and the manifest are untouched.
 
+## The draft registry v4 (ruling 17, task 9.1)
+
+- **Committed** as `tokenomics/tokenomics/eval/registry/worlds_v4_draft.json` (`registry.REGISTRY_V4_DRAFT`), built
+  by `prescreen_v4 --mode draft` from this lock. Registry version **`2ad8a36a…`**, equal to the check build above; file
+  sha256 `febb5c81…`. A test rebuilds it from `artifacts/selection.json` byte for byte.
+- **Contents:** the 88 `ws_heavy` worlds with v3's `sparse_wide` guard worlds and reserves, W = 30, accept slots
+  256 / 96 / 96 at 12 and 2,048 / 128 / 96 at 42.
+- **It retires D2's draft `dca6058b…`** (`experiments/EXP-0180-gate-v4-rejudge/artifacts/worlds_v4_draft.json`, v3's
+  hard families re-judged). That file stays only as the input of the records that read it (EXP-0181, EXP-0182).
+
 ## Conclusions
 
 - **The selection is locked** (`e697c7e2…`) with every cell full: 72 gate worlds and 16 reserves of `ws_heavy`, kept

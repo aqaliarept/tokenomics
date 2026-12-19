@@ -66,6 +66,7 @@ from typing import Callable, Collection, Mapping, Sequence
 from .baselines import ORDERING_BASELINES, PRODUCING_BASELINES, Policy, producing_policy
 from .gate import (
     AFTER_COLUMNS,
+    BLOCK_COLUMNS,
     WARMUP_FIELD,
     REGIMES,
     CALIBRATION_RULE,
@@ -483,7 +484,7 @@ def _run_job(job: Job) -> dict[str, str]:
     if any(c in job for c in RULE_COLUMNS[2:]):  # add-gate-v4 D5: rows of a set that records the later rule values
         row = replace(row, **working_cells(env.system))
     if warm is not None:  # add-gate-v4 D9: the orders placed after the warm-up, counted by `eval/warmup.py`
-        row = replace(row, **warm.cells(int(job[WARMUP_FIELD])))
+        row = replace(row, **warm.cells(int(job[WARMUP_FIELD])), **warm.block_cells())  # ruling 17: + the blocks
     rules = [c for c in RULE_COLUMNS if c in job]
     if not rules:
         return row_to_dict(row)  # v1 / v2: today's rules, today's row
@@ -506,7 +507,8 @@ def _append_row(path: Path, row: Mapping[str, str]) -> None:
     new = not path.exists() or path.stat().st_size == 0
     with path.open("a", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=CSV_COLUMNS + tuple(c for c in (*ORDER_COLUMNS, *WORKING_COLUMNS,
-                                                                         *AFTER_COLUMNS, *RULE_COLUMNS)
+                                                                         *AFTER_COLUMNS, *BLOCK_COLUMNS,
+                                                                         *RULE_COLUMNS)
                                                               if c in row),
                            lineterminator="\n")
         if new:

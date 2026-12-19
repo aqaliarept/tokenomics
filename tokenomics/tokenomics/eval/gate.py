@@ -508,6 +508,15 @@ class EpisodeRow:
     start_units: int | None = None
     pre_ordered_units: int | None = None
     pre_units: int | None = None
+    # add-gate-v4 ruling 17 (`eval/warmup.py` `BLOCKS`): the units ordered and delivered of the orders placed in cycles
+    # 31-50, 51-75 and 76-100, reported (the rising flag, `block_fills`). All or none, only beside the after-W cells:
+    # written only on rows that carry them (`BLOCK_COLUMNS`), so every earlier file stays byte-identical.
+    b31_50_ordered: int | None = None
+    b31_50_units: int | None = None
+    b51_75_ordered: int | None = None
+    b51_75_units: int | None = None
+    b76_100_ordered: int | None = None
+    b76_100_units: int | None = None
 
     def __post_init__(self) -> None:
         if self.regime not in REGIMES:
@@ -559,6 +568,14 @@ class EpisodeRow:
             ar = self.aw_fill_rate.items() if isinstance(self.aw_fill_rate, Mapping) else self.aw_fill_rate
             object.__setattr__(self, "aw_fill_rate", tuple(sorted(
                 (str(c), _opt_float(v, f"{where} after-warm-up fill rate of {c}")) for c, v in ar)))
+        blocks = [getattr(self, c) for c in BLOCK_COLUMNS]
+        if any(v is not None for v in blocks):
+            if self.warmup_cycles is None or any(
+                    v is None or isinstance(v, bool) or not isinstance(v, int) or v < 0 for v in blocks):
+                raise ValueError(f"{where}: block cells must all be ints >= 0, beside the after-warm-up cells; got "
+                                 f"{blocks!r}")
+            if any(u > o for o, u in zip(blocks[0::2], blocks[1::2])):
+                raise ValueError(f"{where}: more units delivered than ordered in a block cell")
         for name in ("r_start", "r_end", *MONITORED, "ordered_units", "fulfilled_units"):
             object.__setattr__(self, name, _opt_float(getattr(self, name), f"{where} {name}"))
         rates = self.consumer_fill_rate
@@ -615,12 +632,15 @@ WORKING_COLUMNS = ("working_end", "working_projected")
 AFTER_COLUMNS = ("warmup_cycles", "aw_ordered_units", "aw_units", "aw_orders_placed", "aw_orders_full",
                  "aw_orders_partial", "aw_partial_units", "aw_fill_rate", "start_ordered_units", "start_units",
                  "pre_ordered_units", "pre_units")
+# The block cells (add-gate-v4 ruling 17), written after the after-warm-up cells only when a row carries them.
+BLOCK_COLUMNS = ("b31_50_ordered", "b31_50_units", "b51_75_ordered", "b51_75_units", "b76_100_ordered",
+                 "b76_100_units")
 # CSV columns, in file order (the `episodes.csv` header of task 8.1), without the optional order counts, working
-# capacity and after-warm-up cells.
+# capacity, after-warm-up and block cells.
 CSV_COLUMNS = tuple(f.name for f in fields(EpisodeRow)
-                    if f.name not in ORDER_COLUMNS + WORKING_COLUMNS + AFTER_COLUMNS)
+                    if f.name not in ORDER_COLUMNS + WORKING_COLUMNS + AFTER_COLUMNS + BLOCK_COLUMNS)
 _INT_COLUMNS = ("size", "episode", "replicate", "shock_events", *ORDER_COLUMNS, *WORKING_COLUMNS,
-                *(c for c in AFTER_COLUMNS if c != "aw_fill_rate"))
+                *(c for c in AFTER_COLUMNS if c != "aw_fill_rate"), *BLOCK_COLUMNS)
 _STR_COLUMNS = ("world", "regime", "subject", "demand_digest", "shock_digest")
 # Columns added by add-shocks-i-drift 5.2. A CSV written before them (a v1 report such as
 # EXP-0045) lacks all four and reads as rows without shocks; a CSV with only some is refused.
@@ -664,9 +684,37 @@ def has_after_warmup(row: EpisodeRow) -> bool:
     return row.warmup_cycles is not None
 
 
+def has_blocks(row: EpisodeRow) -> bool:
+    return row.b31_50_ordered is not None
+
+
+BLOCK_RISE = 0.05  # D11: still rising when the last block fills more than 0.05 above the first
+
+
+def block_fills(row: EpisodeRow) -> tuple[float | None, float | None, float | None] | None:
+    """The fill of the orders placed in cycles 31-50, 51-75 and 76-100 (None for a block without orders); None on a
+    row without the block cells. Reported, never deciding (add-gate-v4 ruling 17)."""
+    if not has_blocks(row):
+        return None
+    v = [getattr(row, c) for c in BLOCK_COLUMNS]
+    return tuple(u / o if o else None for o, u in zip(v[0::2], v[1::2]))  # type: ignore[return-value]
+
+
+def is_rising(rows: Sequence[EpisodeRow]) -> bool | None:
+    """D11's rising flag over a member's rows (every episode and replicate pooled): the fill of the orders placed in
+    cycles 76-100 above that of cycles 31-50 by more than `BLOCK_RISE`; None without block cells or orders there."""
+    if not rows or not all(has_blocks(r) for r in rows):
+        return None
+    o1, u1 = sum(r.b31_50_ordered for r in rows), sum(r.b31_50_units for r in rows)  # type: ignore[misc]
+    o3, u3 = sum(r.b76_100_ordered for r in rows), sum(r.b76_100_units for r in rows)  # type: ignore[misc]
+    if not o1 or not o3:
+        return None
+    return u3 / o3 > u1 / o1 + BLOCK_RISE
+
+
 def _optional_names(row: EpisodeRow) -> tuple[str, ...]:
     return ((ORDER_COLUMNS if has_order_counts(row) else ()) + (WORKING_COLUMNS if has_working(row) else ())
-            + (AFTER_COLUMNS if has_after_warmup(row) else ()))
+            + (AFTER_COLUMNS if has_after_warmup(row) else ()) + (BLOCK_COLUMNS if has_blocks(row) else ()))
 
 
 def row_to_dict(row: EpisodeRow) -> dict[str, str]:
@@ -696,8 +744,12 @@ def row_from_dict(d: Mapping[str, str]) -> EpisodeRow:
     if present_a and len(present_a) != len(AFTER_COLUMNS):
         raise ValueError(f"episode row holds after-warm-up columns {present_a}, not all of {list(AFTER_COLUMNS)}")
     after = bool(present_a) and any(d[c] != "" for c in AFTER_COLUMNS)
+    present_b = [c for c in BLOCK_COLUMNS if c in d]
+    if present_b and len(present_b) != len(BLOCK_COLUMNS):
+        raise ValueError(f"episode row holds block columns {present_b}, not all of {list(BLOCK_COLUMNS)}")
+    blocked = bool(present_b) and any(d[c] != "" for c in BLOCK_COLUMNS)
     for name in (CSV_COLUMNS + (ORDER_COLUMNS if counted else ()) + (WORKING_COLUMNS if working else ())
-                 + (AFTER_COLUMNS if after else ())):
+                 + (AFTER_COLUMNS if after else ()) + (BLOCK_COLUMNS if blocked else ())):
         if legacy and name in SHOCK_COLUMNS:
             continue
         s = d[name]
@@ -725,7 +777,8 @@ def rows_to_csv(rows: Iterable[EpisodeRow]) -> str:
     buf = io.StringIO()
     names = (CSV_COLUMNS + (ORDER_COLUMNS if any(has_order_counts(r) for r in rows) else ())
              + (WORKING_COLUMNS if any(has_working(r) for r in rows) else ())
-             + (AFTER_COLUMNS if any(has_after_warmup(r) for r in rows) else ()))
+             + (AFTER_COLUMNS if any(has_after_warmup(r) for r in rows) else ())
+             + (BLOCK_COLUMNS if any(has_blocks(r) for r in rows) else ()))
     w = csv.DictWriter(buf, fieldnames=names, lineterminator="\n")
     w.writeheader()
     for r in rows:

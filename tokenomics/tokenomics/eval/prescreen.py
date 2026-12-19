@@ -1268,7 +1268,9 @@ def recompute_rejudge(out: Path, *, reference: Path | None = None, registry: Pat
 
 def write_draft_v4(selection: Path | None, out: Path, *, registry: Path = REGISTRY_V3,
                    allow_dry_run: bool = False) -> str:
-    """The v4 draft (`registry.draft_worlds_v4`) from registry v3 and, when given, a locked v4 re-judging of it."""
+    """The v4 draft (`registry.draft_worlds_v4`) from registry v3 and, when given, a locked v4 re-judging of it. D2's
+    draft (`dca6058b…`), retired by add-gate-v4 ruling 17: set v4 is drafted from `ws_heavy`
+    (`prescreen_v4 --mode draft`, `registry.REGISTRY_V4_DRAFT`)."""
     v3 = load_registry(registry)
     if selection is None:
         reg = draft_worlds_v4(v3)

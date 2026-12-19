@@ -213,14 +213,17 @@ def unit_problems(out: Path, con: Any, rows: Sequence[Any], dataset: str, sizes:
     store.attach_views(con, out / EVENTS_DIR / es.DATASET_DIR)
     q = (Path(__file__).parent / "events" / "analyses" / UNITS_QUERY).read_text()
     by: dict[int, list[tuple[int, float]]] = {}
-    for eid, placed, units in con.execute(f"SELECT episode_id, placed, units FROM ({q})").fetchall():
+    orders: dict[int, list[tuple[int, float]]] = {}
+    for eid, placed, ordered, units in con.execute(f"SELECT episode_id, placed, ordered, units FROM ({q})").fetchall():
         by.setdefault(int(eid), []).append((int(placed), float(units)))
+        orders.setdefault(int(eid), []).append((int(placed), float(ordered)))
     bad = []
     for r in rows:
         if not recorded(r.size, r.subject, sizes, candidate_sizes):
             continue
         key = {"world": r.world, "episode": r.episode, "subject": r.subject, "replicate": r.replicate}
-        got = by.get(record.episode_id(dataset, job_key_text(key)), [])
+        eid = record.episode_id(dataset, job_key_text(key))
+        got = by.get(eid, [])
         where = f"{r.world}/{r.episode} {r.subject} r{r.replicate}"
         if r.fulfilled_units is not None and abs(sum(u for _, u in got) - r.fulfilled_units) > 1e-9:
             bad.append(f"{where}: {sum(u for _, u in got):g} units by the event query, the row {r.fulfilled_units:g}")
@@ -231,4 +234,15 @@ def unit_problems(out: Path, con: Any, rows: Sequence[Any], dataset: str, sizes:
             if abs(after - r.aw_units) > 1e-9 or abs(start - r.start_units) > 1e-9:
                 bad.append(f"{where}: after / before W {after:g} / {start:g} by the event query, the row "
                            f"{r.aw_units} / {r.start_units}")
+        if G.has_blocks(r):  # add-gate-v4 ruling 17: each block's delivered units equal the query's
+            from .warmup import BLOCKS
+
+            for lo, hi in BLOCKS:
+                q_units = sum(u for c, u in got if lo <= c <= hi)
+                q_ordered = sum(o for c, o in orders.get(eid, []) if lo <= c <= hi)
+                if abs(q_units - getattr(r, f"b{lo}_{hi}_units")) > 1e-9 or abs(
+                        q_ordered - getattr(r, f"b{lo}_{hi}_ordered")) > 1e-9:
+                    bad.append(f"{where}: block {lo}-{hi} {q_ordered:g} ordered / {q_units:g} units by the event "
+                               f"query, the row {getattr(r, f'b{lo}_{hi}_ordered')} / "
+                               f"{getattr(r, f'b{lo}_{hi}_units')}")
     return bad

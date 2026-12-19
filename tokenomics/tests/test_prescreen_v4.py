@@ -212,3 +212,20 @@ def test_a_small_run_and_recompute(tmp_path: Path) -> None:
     sizes = json.loads((out / "sizes.json").read_text())
     assert set(sizes["seconds"]) == {f"12|{m}" for m in PS.R11.member_ids}
     assert P.recompute(out) == []
+
+
+SELECTION_0188 = REPO / "experiments/EXP-0188-gate-v4-prescreen/artifacts/selection.json"  # named literally
+LOCK_0188 = REPO / "experiments/EXP-0188-gate-v4-prescreen/artifacts/selection_lock.json"
+
+
+def test_the_committed_v4_draft_is_the_lock_s(tmp_path: Path) -> None:
+    """add-gate-v4 ruling 17: `registry.REGISTRY_V4_DRAFT` is the draft `prescreen_v4 --mode draft` builds from EXP-0188's
+    locked selection, byte for byte, with the recorded version."""
+    for f in (SELECTION_0188, LOCK_0188):
+        if f.read_bytes()[:40].startswith(b"version https://git-lfs"):
+            pytest.skip(f"{f.name} is an LFS pointer here")
+    out = tmp_path / "draft.json"
+    assert P.write_draft(SELECTION_0188, out) == R.REGISTRY_V4_DRAFT_VERSION
+    assert out.read_bytes() == R.REGISTRY_V4_DRAFT.read_bytes()
+    reg = R.load_registry(R.REGISTRY_V4_DRAFT)
+    assert sum(e.family == "ws_heavy" for e in reg.entries) == 88 and reg.coverage_problems() == []

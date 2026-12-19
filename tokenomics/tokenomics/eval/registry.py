@@ -61,6 +61,13 @@ REGISTRY_V2 = Path(__file__).parent / "registry" / "worlds_v2.json"
 # add-gate-v3 9.1: the frozen v3 set (EXP-0157, the director's decision of 2026-12-01), packaged; passed explicitly
 # (`--registry / --roster / --params`), never a default (design D8)
 REGISTRY_V3 = Path(__file__).parent / "registry" / "worlds_v3.json"
+# add-gate-v4 ruling 17 (task 9.1): the draft registry v4 from EXP-0188's locked `r11` selection (`e697c7e2…`): 88
+# `ws_heavy` worlds with v3's `sparse_wide` guard worlds and reserves, W = 30, the set's accept slots; version
+# `2ad8a36a…` (`prescreen_v4 --mode draft`, a pure function of the lock). The screen of roster v4 reads it. It
+# retires D2's draft `dca6058b…` (`experiments/EXP-0180-gate-v4-rejudge/artifacts/worlds_v4_draft.json`, v3's hard
+# families re-judged), which stays only as the input of the records that read it (EXP-0181, EXP-0182).
+REGISTRY_V4_DRAFT = Path(__file__).parent / "registry" / "worlds_v4_draft.json"
+REGISTRY_V4_DRAFT_VERSION = "2ad8a36ae671f0e7d6c6ce3ec397cb72610f355eeb245f5224f8a49bb3d5f11e"
 
 
 def registry_seeds(path: str | Path) -> set[int]:
