@@ -38,7 +38,7 @@ def _content() -> None:
 def dry(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Three arms on one V-12 world-episode at horizon 18 (the router's cut at 15 inside it), recorded."""
     out = tmp_path_factory.mktemp("start") / "run"
-    js = M.jobs(18, (12,), 1, ("start:seed", "start:floor", "start:route"))
+    js = M.jobs(18, (12,), 1, ("start:rule", "start:seed", "start:floor", "start:route"))
     assert M.run(out, js, 1, "", True, str(S6), str(HEAD), Path("/nonexistent"), log=lambda s: None) == 0
     return out
 
@@ -56,7 +56,7 @@ def test_n_x_is_the_cycle_played(dry: Path) -> None:
 
 def test_hooks_and_router_fired_where_they_should(dry: Path) -> None:
     r = _rows(dry)
-    for arm in ("start:seed", "start:floor"):
+    for arm in ("start:rule", "start:seed", "start:floor"):
         assert r[arm]["hook"]["final_changed"] > 0 and r[arm]["route"]["routed"] == 0
     assert r["start:route"]["hook"]["final_calls"] == 0
     assert r["start:route"]["route"]["routed"] > 0 and r["start:route"]["route"]["producers_after"] > 0
@@ -74,10 +74,12 @@ def test_the_queries_agree_with_the_rows(dry: Path) -> None:
         placed = sum(float(x["value"]) for x in q[M.STARTUP_QUERY]
                      if M.arm_of_key(x["job_key"]) == arm and x["measure"] == "consumer_units")
         assert placed == ordered, arm
-    assert set(rows) == {"start:seed", "start:floor", "start:route"}
+    assert set(rows) == {"start:rule", "start:seed", "start:floor", "start:route"}
     assert M.main(["--mode", "recompute", "--out-dir", str(dry)]) == 0
-    gain = json.loads((dry / "reading.json").read_text())["arms"]["start:seed"]["gain_by_block"]
-    assert set(next(iter(gain.values()))) == {"1-15", "16-end"}
+    arms = json.loads((dry / "reading.json").read_text())["arms"]
+    assert set(next(iter(arms["start:seed"]["gain_by_block"].values()))) == {"1-15", "16-end"}
+    assert arms["start:seed"]["base"] == "start:rule" and "gain_by_block_over_base" in arms["start:seed"]
+    assert arms["start:route"]["base"] == "s6" and not arms["start:rule"]["deciding"]
 
 
 def test_own_equals_s6s_exp0179_row(tmp_path: Path) -> None:
@@ -143,13 +145,17 @@ def test_lift_at_42() -> None:
     lab = {k: _r(110) for k in keys}
     fill = {k: {40: (10.0, 10.0)} for k in keys}
     arm = {k: _r(106 if i < 7 else 99) for i, k in enumerate(keys)}  # closes (42 - 2) / 90 = 0.44
-    assert not M.lift_42(arm, s6, lab, fill, fill, keys)["lifts"]
+    assert not M.lift_42(arm, s6, s6, lab, fill, fill, keys)["lifts"]
     arm = {k: _r(107 if i < 7 else 99) for i, k in enumerate(keys)}  # (49 - 2) / 90 = 0.52, 7 ahead
-    assert M.lift_42(arm, s6, lab, fill, fill, keys)["lifts"]
-    late = {k: {40: (10.0, 9.9)} for k in keys}  # late fill 0.99 vs 1.0: below by more than 0.005
-    assert not M.lift_42(arm, s6, lab, late, fill, keys)["lifts"]
+    assert M.lift_42(arm, s6, s6, lab, fill, fill, keys)["lifts"]
+    rule = {k: _r(103) for k in keys}  # against the rule: (47 - 27) / 90 = 0.22, the gap stays s6's
+    r = M.lift_42(arm, rule, s6, lab, fill, fill, keys)
+    assert not r["lifts"] and r["gap"] == 90 and r["closed"] == pytest.approx((47 - 27) / 90)
+    assert not M.lift_42(arm, {k: v for k, v in rule.items() if k != keys[0]}, s6, lab, fill, fill, keys)["lifts"]
+    late = {k: {40: (10.0, 9.9)} for k in keys}  # late fill 0.99 vs s6's 1.0: below by more than 0.005
+    assert not M.lift_42(arm, s6, s6, lab, late, fill, keys)["lifts"]
     arm[keys[0]] = _r(107, dead=True)
-    assert not M.lift_42(arm, s6, lab, fill, fill, keys)["lifts"]
+    assert not M.lift_42(arm, s6, s6, lab, fill, fill, keys)["lifts"]
 
 
 def test_the_label() -> None:

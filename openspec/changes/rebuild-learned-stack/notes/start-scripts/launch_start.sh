@@ -1,14 +1,14 @@
 #!/bin/bash
-# launch_start.sh — bash launch_start.sh (FOREGROUND only, DIAGNOSTICS 66; one ccx23, guard 3.25 fixed here): EXP-0184,
+# launch_start.sh — bash launch_start.sh (FOREGROUND only, DIAGNOSTICS 66; one ccx23, guard 3.9 fixed here): EXP-0184,
 # the start check (rebuild ruling 84; rb_prereg_start_check_v1, checked by the driver): s6 on V at 12 and 42 with
-# start:seed, start:floor, start:route, start:seed+route and two own replays, events recorded; EXP-0179's dataset
+# start:rule, start:seed, start:floor, start:route, start:seed+route and two own replays, events recorded; EXP-0179's dataset
 # (outside git, verified against its committed manifest by the run) copied to the worker; a guard deletes the server
 # by ID at GUARD vCPU-h, the watchdog pulls into $TARGET and deletes it on job.exit; the launch's own 60 s check
 # (alive_check.sh) exits 4 when either died.
 set -eu
 ROOT=/srv/research/tokenomics
 TYPE=ccx23   # the size, PLAY_S in start_job.sh and the guard are a ccx23's; no other type
-GUARD=3.25   # stop = 1.5 x estimate 2.168 (the driver's --mode size); never read from the environment
+GUARD=3.9    # stop = 1.5 x estimate 2.596 (the driver's --mode size); never read from the environment
 bash $ROOT/scripts/suite/prelaunch.sh
 TARGET=/srv/research/event-data/EXP-0184-rb-start-check/run; mkdir -p "$TARGET"
 bash $ROOT/scripts/suite/worker/check_target.sh "$TARGET"  # no git-tracked file in the watchdog target (exit 3)

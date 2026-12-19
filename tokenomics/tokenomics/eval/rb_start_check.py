@@ -24,6 +24,10 @@ drift guard pins `rb_dagger_level_amend.decode_policies`):
     14 (ADR-0073: the mean is over the cycles played, at most 14); w_x = 0 from n_x = 14 on (0.7^13 < 0.01). No cycle
     counter is read; `tests/test_rb_start_check.py` checks n_x against the true cycle on played states;
 - `start:floor`: at the final tier L-hat = **3 x max(need_g, sum_x share_{x,g})** (no count);
+- `start:rule`: at the final tier L-hat = **3 x need_g**, ruling 81's rule as EXP-0178 played it (`follow:1`), no
+  seed: the base the seed forms are read against (they replace `s6`'s learned level by the rule for the whole episode,
+  so only the difference to the rule without the seed is the seed's); reported against `s6` as the level head's
+  fidelity in play;
 - `start:route`: `mww_keyed` (`routing_diagnostics.ordering_mww_keyed`, the job's draw key) for the producers' ordering
   agents (`gate_v4_routing.producers_agent`) in cycles 1 to 15 only (`System.cycle_counter` <= 15), `s6`'s orderer
   after and for the consumers' orders throughout. Diagnostic: a hand-written router never enters a candidate;
@@ -31,11 +35,13 @@ drift guard pins `rb_dagger_level_amend.decode_policies`):
 
 **Pre-stated reading** (ruling 84), on units against `s6`'s EXP-0179 rows on the same world-episodes (digests equal),
 the labeller (EXP-0166's `invest:utilg` rows, the director's pairing, 37 of 37) beside:
-- an arm **lifts at 42** when it closes at least half of `s6`'s pooled gap to the labeller over the nine ((sum arm -
-  sum s6) / (sum labeller - sum s6) >= 0.5) and is ahead of `s6` (more units) on at least 7 of the 9; it **lifts at
-  12** when it is `better` than `s6` by the 3 SE floor of the paired per-world differences (`rb_dagger.paired`) in both
-  cells (V calm, the shocked panel); in every case no play of the arm at that size dies and its fill of consumer orders
-  placed after cycle 30 (`fill_by_placement.sql`, pooled over the size's world-episodes at 42, per cell at 12) is not
+- an arm **lifts at 42** when its pooled units over the nine exceed its **base**'s by at least half of `s6`'s pooled
+  gap to the labeller ((sum arm - sum base) / (sum labeller - sum s6) >= 0.5) and it is ahead of its base (more units)
+  on at least 7 of the 9; it **lifts at 12** when it is `better` than its base by the 3 SE floor of the paired
+  per-world differences (`rb_dagger.paired`) in both cells (V calm, the shocked panel). **The base** of `start:seed`
+  and `start:floor` is `start:rule` on the same world-episodes (rebuild ruling 84, 2fc946b4); of the routing arms
+  `s6` (`start:seed+route` is also reported against `start:route`). In every case, against `s6`: no play of the arm at
+  that size dies and its fill of consumer orders placed after cycle 30 (`fill_by_placement.sql`, pooled over the size's world-episodes at 42, per cell at 12) is not
   below `s6`'s (EXP-0179's dataset, the same query) by more than 0.005;
 - **`start_seed`**: `start:seed` or `start:floor` lifts at both sizes; when both do, the one with more pooled units on
   V at 42 is the form, `start:floor` when they are within 0.5% of each other (`form` in the reading);
@@ -62,7 +68,7 @@ its committed manifest; the shortest play replayed exact; the decode copy's drif
 **Size (DIAGNOSTICS 61 / 70):** each play at `s6`'s measured seconds on its world-episode (EXP-0179's V rows,
 recorded), every arm at 1.0 (EXP-0183's whole-order routing arms ran at 0.76 to 0.91 of `s6` at 42); wall =
 max(CPU-s / vCPU, longest) x 1.1 + setup (`SETUP_S`, with the EXP-0179 dataset's copy) + finalise and recompute
-(`TAIL_S`); estimate = wall x vCPU / 3600, stop = 1.5 x estimate, refused above `ALLOWANCE` (2.5, the director).
+(`TAIL_S`); estimate = wall x vCPU / 3600, stop = 1.5 x estimate, refused above `ALLOWANCE` (2.7, the director).
 """
 
 from __future__ import annotations
@@ -83,9 +89,12 @@ import numpy as np
 DRIVER = "tokenomics.eval.rb_start_check"
 FORMAT = "rb-start-check-v1"
 DATASET = "EXP-0184-rb-start-check"
-ARMS = ("own", "start:seed", "start:floor", "start:route", "start:seed+route")
-DECIDING = ARMS[1:]
-SEEDED = {"start:seed": "seed", "start:floor": "floor", "start:seed+route": "seed"}
+ARMS = ("own", "start:rule", "start:seed", "start:floor", "start:route", "start:seed+route")
+DECIDING = ("start:seed", "start:floor", "start:route", "start:seed+route")
+READ = ("start:rule", *DECIDING)  # `start:rule` reported (the level head's fidelity in play) and the seed forms' base
+SEEDED = {"start:rule": "rule", "start:seed": "seed", "start:floor": "floor", "start:seed+route": "seed"}
+BASE = {"start:seed": "start:rule", "start:floor": "start:rule"}  # the units lines' base (ruling 84, 2fc946b4); else s6
+ALSO = {"start:seed+route": "start:route"}  # reported beside: the lines against this arm too
 ROUTED = ("start:route", "start:seed+route")
 OWN = ("rb-v-ws_loaded-42-calm-004|1654544087", "rb-v-ws_loaded-12-calm-020|451129306")
 EXP0179 = "experiments/EXP-0179-rb-dagger42d/artifacts/run"
@@ -106,7 +115,7 @@ ROUTE_LAST = 15  # cycles 1 to 15
 HALF, MIN_AHEAD_42, LATE_AFTER, LATE_TOL, FORM_TIE = 0.5, 7, 30, 0.005, 0.005
 BLOCKS = ((1, 5), (6, 15), (16, 30), (31, 10_000))
 START_LAST = 15
-ALLOWANCE = 2.5  # the director (ruling 84, settled): estimate at most 2.5
+ALLOWANCE = 2.7  # the director (ruling 84, 2fc946b4): estimate at most 2.7 with start:rule
 STOP_FACTOR, MARGIN = 1.5, 1.1
 SETUP_S, TAIL_S = 240.0, 150.0  # create + sync + worker_check + the EXP-0179 dataset (86 MB); finalise + recompute
 TYPES = {"ccx23": 4, "ccx33": 8}
@@ -165,10 +174,10 @@ def shares(view: Any, market: Any) -> tuple[dict[int, float], dict[int, float], 
 
 
 def start_hook(kind: str) -> LevelHook:
-    """`seed` or `floor` on the final tier's L-hat (module docstring); other tiers pass through."""
+    """`rule`, `seed` or `floor` on the final tier's L-hat (module docstring); other tiers pass through."""
     from . import rb_level_arms42 as M
 
-    if kind not in ("seed", "floor"):
+    if kind not in ("rule", "seed", "floor"):
         raise ValueError(f"unknown start hook {kind}")
     cache: dict = {}
     stats: dict[str, Any] = {"final_calls": 0, "final_changed": 0, "other_calls": 0, "n_seen": []}
@@ -183,7 +192,9 @@ def start_hook(kind: str) -> LevelHook:
         share, seeded, ns = shares(view, env.system.market_view(pid))
         if ns and len(stats["n_seen"]) < 4096:
             stats["n_seen"].append([int(env.system.cycle_counter), sorted(set(ns))])
-        if kind == "seed":
+        if kind == "rule":
+            new = [SEED_WINDOW * need.get(int(g), 0.0) for g in f["inputs"]]
+        elif kind == "seed":
             new = [SEED_WINDOW * (need.get(int(g), 0.0) + seeded.get(int(g), 0.0)) for g in f["inputs"]]
         else:
             new = [SEED_WINDOW * max(need.get(int(g), 0.0), share.get(int(g), 0.0)) for g in f["inputs"]]
@@ -334,27 +345,37 @@ def late_fill(fills: Mapping[str, Mapping[int, tuple[float, float]]], keys: Sequ
     return u / o if o else None
 
 
-def lift_42(arm: Mapping[str, dict], s6: Mapping[str, dict], lab: Mapping[str, dict], fa: Mapping, f6: Mapping,
-            keys: Sequence[str]) -> dict[str, Any]:
-    sa, s6s, sl = (sum(float(d[k]["units"]) for k in keys) for d in (arm, s6, lab))
+def lift_42(arm: Mapping[str, dict], base: Mapping[str, dict], s6: Mapping[str, dict], lab: Mapping[str, dict],
+            fa: Mapping, f6: Mapping, keys: Sequence[str]) -> dict[str, Any]:
+    """The 42 lines: (sum arm - sum base) >= 0.5 x `s6`'s pooled gap to the labeller, ahead of the base on 7 of 9; no
+    death and the late fill against `s6`. Undefined (no lift) when the base lacks a world-episode."""
+    if any(k not in base for k in keys):
+        return {"lifts": False, "undefined": "the base lacks world-episodes",
+                "units": sum(float(arm[k]["units"]) for k in keys)}
+    sa, sb, s6s, sl = (sum(float(d[k]["units"]) for k in keys) for d in (arm, base, s6, lab))
     gap = sl - s6s
-    closed = (sa - s6s) / gap if gap > 0 else None
-    ahead = sum(float(arm[k]["units"]) > float(s6[k]["units"]) for k in keys)
+    closed = (sa - sb) / gap if gap > 0 else None
+    ahead = sum(float(arm[k]["units"]) > float(base[k]["units"]) for k in keys)
     deaths = sorted(k for k in keys if arm[k]["dead"])
     la, l6 = late_fill(fa, keys), late_fill(f6, keys)
     late_ok = la is not None and l6 is not None and la >= l6 - LATE_TOL
     lifts = closed is not None and closed >= HALF and ahead >= MIN_AHEAD_42 and not deaths and late_ok
-    return {"lifts": bool(lifts), "units": sa, "s6": s6s, "labeller": sl, "gap": gap, "closed": closed,
+    return {"lifts": bool(lifts), "units": sa, "base": sb, "s6": s6s, "labeller": sl, "gap": gap, "closed": closed,
             "ahead": ahead, "of": len(keys), "deaths": deaths, "late_fill": la, "s6_late_fill": l6, "late_ok": late_ok}
 
 
-def lift_12(arm: Mapping[str, dict], s6: Mapping[str, dict], fa: Mapping, f6: Mapping) -> dict[str, Any]:
+def lift_12(arm: Mapping[str, dict], base: Mapping[str, dict], s6: Mapping[str, dict], fa: Mapping,
+            f6: Mapping) -> dict[str, Any]:
+    """The 12 lines: `better` than the base by 3 SE (paired per world) in both cells; no death and the late fill
+    against `s6`. Undefined (no lift) when the base lacks a world-episode."""
     from ..train import rb_dagger as dg
     from ..train import rb_dagger_level as L
 
+    if any(k not in base for k in arm):
+        return {"lifts": False, "undefined": "the base lacks world-episodes"}
     cells = {}
     for c, ks in L.cells_of({k: s6[k] for k in arm}).items():
-        p = dg.paired(arm, s6, ks)
+        p = dg.paired(arm, base, ks)
         la, l6 = late_fill(fa, ks), late_fill(f6, ks)
         cells[c] = {"label": p["label"], "paired": p, "late_fill": la, "s6_late_fill": l6,
                     "late_ok": la is not None and l6 is not None and la >= l6 - LATE_TOL,
@@ -504,14 +525,25 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
     arms: dict[str, Any] = {}
     lifts: dict[str, dict[int, bool]] = {}
     units42: dict[str, float] = {}
-    for arm in DECIDING:
-        ar = {_key(r): r for r in ok if r["arm"] == arm}
+    by_arm = {a: {_key(r): r for r in ok if r["arm"] == a} for a in READ}
+
+    def lines(ar: Mapping[str, dict], base: Mapping[str, dict], fx: Mapping) -> tuple[dict, dict]:
         k42 = sorted(k for k, r in ar.items() if _size(r) == 42)
         a12 = {k: r for k, r in ar.items() if _size(r) == 12}
-        r42 = lift_42(ar, s6, lab, fa.get(arm, {}), f6, k42) if k42 else {"lifts": False, "undefined": True}
-        r12 = lift_12(a12, s6, fa.get(arm, {}), f6) if a12 else {"lifts": False, "undefined": True}
-        lifts[arm] = {42: bool(r42["lifts"]), 12: bool(r12["lifts"])}
-        units42[arm] = float(r42.get("units") or 0.0)
+        r42 = lift_42(ar, base, s6, lab, fx, f6, k42) if k42 else {"lifts": False, "undefined": True}
+        r12 = lift_12(a12, base, s6, fx, f6) if a12 else {"lifts": False, "undefined": True}
+        return r42, r12
+
+    for arm in READ:
+        ar = by_arm[arm]
+        k42 = sorted(k for k, r in ar.items() if _size(r) == 42)
+        a12 = {k: r for k, r in ar.items() if _size(r) == 12}
+        base_name = BASE.get(arm, "s6")
+        base = s6 if base_name == "s6" else by_arm[base_name]
+        r42, r12 = lines(ar, base, fa.get(arm, {}))
+        if arm in DECIDING:
+            lifts[arm] = {42: bool(r42["lifts"]), 12: bool(r12["lifts"])}
+            units42[arm] = float(r42.get("units") or 0.0)
         per = {}
         for k, r in sorted(ar.items()):
             ref = s6.get(k)
@@ -531,7 +563,16 @@ def reading(rows: Sequence[Mapping[str, Any]], plan: Sequence[Mapping[str, Any]]
 
         scopes = {"42": k42} | {f"12:{c}": ks for c, ks in L.cells_of({k: s6[k] for k in a12}).items()}
         gain = {sc: gain_by_block(fa.get(arm, {}), f6, ks) for sc, ks in scopes.items() if ks}
-        arms[arm] = {"at_42": r42, "at_12": r12, "per_world_episode": per, "gain_by_block": gain,
+        extra: dict[str, Any] = {}
+        if base_name != "s6":
+            extra["gain_by_block_over_base"] = {sc: gain_by_block(fa.get(arm, {}), fa.get(base_name, {}), ks)
+                                                for sc, ks in scopes.items() if ks}
+            extra["against_s6"] = dict(zip(("at_42", "at_12"), lines(ar, s6, fa.get(arm, {}))))
+        if arm in ALSO:
+            extra[f"against_{ALSO[arm]}"] = dict(zip(("at_42", "at_12"), lines(ar, by_arm[ALSO[arm]],
+                                                                               fa.get(arm, {}))))
+        arms[arm] = extra | {"base": base_name, "deciding": arm in DECIDING, "at_42": r42, "at_12": r12,
+                             "per_world_episode": per, "gain_by_block": gain,
                      "blocks": {str(s): {"arm": blocks(fa.get(arm, {}), ks), "s6": blocks(f6, ks)}
                                 for s, ks in sizes_keys.items() if ks}}
     lab_, form, why = label(lifts, units42)

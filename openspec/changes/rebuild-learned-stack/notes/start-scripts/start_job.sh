@@ -1,6 +1,6 @@
 #!/bin/bash
 # start_job.sh TYPE CREATED_EPOCH — EXP-0184, the start check (rebuild ruling 84; rb_prereg_start_check_v1; events
-# recorded to $O/events) on one ccx23: worker_check, host facts, size (refused above 2.5), run (play deadline PLAY_S;
+# recorded to $O/events) on one ccx23: worker_check, host facts, size (refused above 2.7), run (play deadline PLAY_S;
 # on it the finalise mode writes the dataset, queries and reading from the rows played), recompute (MATCH). EXP-0179's
 # dataset copied to the same absolute path by the launch. Last act: job.exit.
 TYPE=$1 CREATED=$2
@@ -9,7 +9,7 @@ RDIR=/srv/research/tokenomics/runs/start
 W=/srv/research/tokenomics
 C=__RUN_COMMIT__
 O=$RDIR/read
-PLAY_S=2100  # 35 min of play (the size: 26 min with its 1.1 margin) inside the 3.25 stop (48.75 min of ccx23 life; the watchdog at 3.05, 45.75 min: setup ~4 + 35 + finalise and recompute ~2.5 leaves ~4 min)
+PLAY_S=2700  # 45 min of play (the size: 32.4 min with its 1.1 margin) inside the 3.9 stop (58.5 min of ccx23 life; the watchdog at 3.7, 55.5 min: setup ~4 + 45 + finalise and recompute ~2.5 leaves ~4 min)
 mkdir -p $O; rm -f $RDIR/job.exit
 N=$(nproc)
 stamp(){ echo "$1 $(date -u +%FT%TZ) $(date +%s)" >> $RDIR/stamps; }
