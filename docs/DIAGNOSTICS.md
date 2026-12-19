@@ -3311,6 +3311,14 @@ and `suite.py affected --why <file>` reading "the input set itself changed" with
   files equal to a committed allow-list (eleven on 2026-12-09: six queries, `eval/manifests/heldout_v1_base.json`, four
   registry files read by a computed name, left unnamed); a new unnamed file fails the suite, and an entry leaves the list
   only with the commit that names the file, whose message says a one-time re-run is expected. No selector rule changed.
+- **The same shape through a module (2026-12-19, add-gate-v4 6.2 / 7.1):** the selector follows imports, so a
+  module the seed tier imports carries every seed-tier test with it. `order_es_worlds.post_v29_reserved_seeds` imported
+  the probe's driver (`eval/gate_v4_probe.py`) for its seeds, so each edit of the driver re-affected about 157 test
+  files (two small-worker ledgers in one day, 1.130 + 1.207 vCPU-h, the reserve of G2). **Fix:** the seeds of
+  world-space runs live in a leaf module, `eval/gate_v4_worlds.py`, that imports only `world_space`; the seed tier and
+  the drivers (`gate_v4_probe`, `gate_v4_heavy`) import it (a test checks its imports). **Rule:** a reserved-seed
+  source the seed tier imports sits in a leaf module, never in its driver. **Check:** `suite.py affected --why` on a
+  seed-tier test after a driver edit lists the driver: the driver is in the tier's import closure.
 
 ## 70. A recorded run's manifest step runs out of memory on a large Parquet file
 

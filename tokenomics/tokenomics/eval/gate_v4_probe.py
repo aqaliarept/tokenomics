@@ -77,7 +77,7 @@ N_WORLDS, N_CUT = 256, 192
 HORIZON = 100
 WARMUP = 30
 DATASET = "EXP-0186-gate-v4-probe"
-RESERVED_SOURCE = "gate_v4_probe"
+RESERVED_SOURCE = "gate_v4_probe"  # = gate_v4_worlds.PROBE_SOURCE (a test holds them equal)
 S6_MODELS = REPO / "experiments/EXP-0179-rb-dagger42d/artifacts/run/read/models/s6.pt"
 S6_HEAD = REPO / "experiments/EXP-0176-rb-dagger42c/artifacts/run/read/models/s5_accept.pt"
 UNITS_QUERY = LB.ANALYSES / "fill_by_placement_v2.sql"
@@ -117,26 +117,23 @@ def member_ids() -> tuple[str, ...]:
 
 
 def sample(n: int = N_WORLDS) -> list[Any]:
-    return list(_sample(n))
+    from .gate_v4_worlds import probe_points
 
-
-@functools.lru_cache(maxsize=4)
-def _sample(n: int) -> tuple[Any, ...]:
-    from .world_space import sample_worlds
-
-    return tuple(sample_worlds(ATLAS, SIZE, n))
+    return probe_points(n)
 
 
 def episode_of(point: Any) -> int:
-    from .world_space import episode_seeds
+    from .gate_v4_worlds import probe_episode
 
-    return int(episode_seeds(point.world_id, 1, ATLAS)[0])
+    return probe_episode(point)
 
 
 def probe_seeds(n: int = N_WORLDS) -> set[int]:
-    """Every world seed and episode seed of the probe (reserved as `RESERVED_SOURCE`)."""
-    pts = sample(n)
-    return {int(p.seed) for p in pts} | {episode_of(p) for p in pts}
+    """Every world seed and episode seed of the probe (reserved as `RESERVED_SOURCE`; `gate_v4_worlds`, the leaf
+    module the seed tier imports)."""
+    from .gate_v4_worlds import probe_seeds as seeds
+
+    return seeds(n)
 
 
 def seed_problems(n: int = N_WORLDS) -> list[str]:
