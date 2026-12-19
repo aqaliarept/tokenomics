@@ -18,6 +18,7 @@ measured estimate; every booking is a worker's billed life.
 | 2026-12-19 | reserve | suite ledger of 6.1 / 6.2 at d317a705 (small worker 181722382, ccx23; 157 files, 156 green, `test_m6_fund_confirm` fixed at 6c4dcfd0) | 1.130 | — | 22.929 | 3.703 |
 | 2026-12-19 | reserve | suite ledger at 85a47bb9 after 6.2's fixes (small worker 181724983, ccx23; 157 files green: `order_es_worlds` imports the probe driver, so its edit re-affected every seed-tier test) | 1.207 | — | 24.136 | 4.910 |
 | 2026-12-19 | 6.2 | EXP-0186 world-space probe at 12, ccx33 181728273 (run commit f83a3e2c; timing estimate 4.766 at 256, no cut, guard 15) | 2.568 | 2.568 | 26.704 | 4.910 |
+| 2026-12-19 | reserve | suite ledger of 7.1 at df982d8a (small worker 181764960, ccx23; 158 files green: the new leaf module `eval/gate_v4_worlds.py` and the seed tier) | 1.204 | — | 27.908 | 6.114 |
 
 ## Planned (from `rebuild-learned-stack/notes/gate-screen-size-82.md`, sections 10 and 10.4)
 
