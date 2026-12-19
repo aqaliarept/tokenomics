@@ -3356,4 +3356,9 @@ and `suite.py affected --why <file>` reading "the input set itself changed" with
 - **Outcome branches:** `start_seed` → the final tier's teacher takes the seed (or the floor), one fit as ruling 81's;
   `start_route` → the start's limit at 42 is the raw tier's auction, back to the director with the per-tier tables;
   `start_neither` → back to the director with the tables; `unnamed` → back to the director.
+- **Seen (EXP-0184, 2026-12-19): `start_neither`.** The seed closes 0.06 (`start:seed`) and 0.11 (`start:floor`) of
+  `s6`'s gap to the labeller at 42 over the rule without it; `s6` plays the rule faithfully (`start:rule` level with
+  it). The start-up router closes 0.28 at 42 (raw-tier outbidding in cycles 1 to 15 from 0.62 to 0.23 of a cycle's
+  demand) and loses units and guards at 12. The zero first purchase is not the start's limit; the labeller fills 0.73
+  of the demand placed in cycles 1 to 5 at 42 against at most 0.29 for every arm.
 
