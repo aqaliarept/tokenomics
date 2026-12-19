@@ -201,7 +201,8 @@ After the corner read (EXP-0187, ruling 16) the family is fixed and set v4 is bu
 - **The registry admits the family** with its own sampler and seed source; the tightness band (ρ 0.28 to 3.1)
   and "calm means `cyclic`" are rules of the old region families and do not apply to it (ρ and the pattern are
   recorded per world). The balance of two calm gate worlds to one shocked per split and size stays, with v3's
-  counts of gates and reserves per split, size and regime.
+  gate counts (development 8 calm and 4 shocked, sealed 16 and 8, at each size: 72) and **two reserves per
+  split, size and regime** (24; v3's two a family, with one family now).
 - **Keep rule `r11`** (the pre-screen, under W = 30): selection members `k5_rf5x_nocap` x `makeable_split` (one
   replicate) and `k5_rf5x` x `random` (two), on three selection seeds; a candidate is kept when neither dies and
   the best fill after W lies in [0.50, 0.93) calm or [0.50, 0.88) shocked; read in stages as `r10` was. Each
