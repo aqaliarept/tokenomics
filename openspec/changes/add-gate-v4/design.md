@@ -125,6 +125,11 @@ subject and cell the fill of the orders placed in cycles 1 to W and its ratio to
   parameter file (the report reads it); a mixed set is refused. A set without the field decides as before,
   byte-identical.
 - An ADR records the decision and its reason (ruling 9's table).
+- **The screen's argmax is the report's (settled 2026-12-19, the superviser's question).** Under W the member
+  that sets a world-episode's baseline is the argmax of the units after W everywhere the screen uses it: the
+  saturation check, never-argmax pruning, the wave-2 winners and the member whose values X / Y monitor (its
+  fill read after W, its run-down on the whole episode). A screen that pruned by the whole-episode argmax
+  could drop the member that sets the report's baseline.
 
 ## D10. Worlds with room after the start
 
