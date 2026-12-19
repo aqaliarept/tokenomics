@@ -354,7 +354,9 @@ def post_v29_reserved_seeds() -> dict[str, set[int]]:
     other source holds. Its guard worlds reuse registry v1 / v2 seeds (`registry`), and its region worlds' world seeds
     are pre-screen draws (`gate_v3_prescreen`), so the sources stay disjoint while the union holds every frozen
     seed. `rb_train_extension` (rebuild-learned-stack ruling 24): the T-hard extension's candidate pool, every
-    candidate's world and `rb-train` episode seeds, kept or not (`train.rb_worlds.extension_reserved_seeds`)."""
+    candidate's world and `rb-train` episode seeds, kept or not (`train.rb_worlds.extension_reserved_seeds`).
+    `gate_v4_probe` (add-gate-v4 D10, ruling 11): every world seed and episode seed of the world-space probe at 12
+    (`eval.gate_v4_probe.probe_seeds`, atlas `gate-v4-probe`, 256 worlds)."""
     from ..eval.prescreen import RESERVED_SOURCE as PRESCREEN_SOURCE
     from ..eval.registry import REGISTRY_V3, registry_seeds
     from ..eval.prescreen import reserved_seeds as prescreen_seeds
@@ -362,9 +364,11 @@ def post_v29_reserved_seeds() -> dict[str, set[int]]:
     from .m6_fund_confirm import fund_read_seeds
     from .rb_worlds import RESERVED_SOURCE as RB_SOURCE
     from .rb_worlds import TRAIN_EXTENSION_SOURCE, extension_reserved_seeds, valid_reserved_seeds
+    from ..eval.gate_v4_probe import RESERVED_SOURCE as PROBE_SOURCE
+    from ..eval.gate_v4_probe import probe_seeds
 
     out = {FUND_SOURCE: fund_read_seeds(), PRESCREEN_SOURCE: prescreen_seeds(), RB_SOURCE: valid_reserved_seeds(),
-           TRAIN_EXTENSION_SOURCE: extension_reserved_seeds()}
+           TRAIN_EXTENSION_SOURCE: extension_reserved_seeds(), PROBE_SOURCE: probe_seeds()}
     held = set().union(*reserved_seeds().values(), *later_reserved_seeds().values(), *out.values())
     return out | {GATE_V3_SOURCE: registry_seeds(REGISTRY_V3) - held}
 
