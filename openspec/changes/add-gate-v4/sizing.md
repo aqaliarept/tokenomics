@@ -1,6 +1,6 @@
 # Sizing and the tranche G2 ledger (add-gate-v4)
 
-Tranche **G2 = 110 vCPU-h** (design.md D8), with a reserve line of **16** for freeze ledgers (10 until ruling 17, 2026-12-19). Stops = 1.5 × the
+Tranche **G2 = 170 vCPU-h** (110 in design.md D8; raised by ruling 18, 2026-12-19), with a reserve line of **16** for freeze ledgers (10 until ruling 17, 2026-12-19). Stops = 1.5 × the
 measured estimate; every booking is a worker's billed life.
 
 ## Ledger

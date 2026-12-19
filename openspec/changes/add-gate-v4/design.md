@@ -692,3 +692,26 @@ After the corner read (EXP-0187, ruling 16) the family is fixed and set v4 is bu
       4. After the screen: the `full` suite, the director's freeze of set v4, the development report of `s6`
          with the labeller's reference rows (D4). Sealed worlds are not played in this tranche.
 
+18. **The screen of roster v4 is ordered: a ccx53, stochastic members recorded on replicate 0, W2 by D3's rule;
+    tranche G2 is raised to 170** (2026-12-19).
+    - **The superviser's price** (roster v4, 47 members, stochastic at five replicates, two waves by size, on the
+      draft's development gate and guard worlds: 64 + 64 `ws_heavy` and 64 + 64 `sparse_wide` world-episodes;
+      calibrated on EXP-0187 and EXP-0188): a ccx33 37.6 to 42.9 billed in 4.6 to 5.3 hours; a ccx53 44.1 to 51.3
+      in 1.3 to 1.5 hours; recording stochastic members on replicate 0 only saves about 2.
+    - **Rulings.**
+      1. **Launch**, after 9.1's review and ledger.
+      2. **Recording: stochastic members on replicate 0 only**; every deterministic member's 12-producer play
+         is recorded. The members that set the baseline on `ws_heavy` are the deterministic `k5_rf5x_nocap` x
+         `makeable_split` and `k5_rf5x` x `random`, whose replicate 0 is recorded.
+      3. **A ccx53.** It costs 6 to 8 more and returns the frozen files about 3.5 hours sooner; the report and
+         the freeze wait on them (the user's standing preference for the larger machine). If no ccx53 can be
+         created, a ccx33 with the same plan.
+      4. **W2 as D3 has it** (wave-1 winners, H36 and U4); the stop is 1.5 times the measured estimate, lowered
+         after the timing step. **A stop above 40 is the director's to allow, and it is allowed:** the screen
+         freezes the set every later report reads, and a cut roster would leave the hindsight baseline open to
+         question.
+      5. **Tranche G2 is raised from 110 to 170.** The change grew by the user's two decisions of the day (the
+         measure after the start, the family `ws_heavy`): two probes, the corner read and a pre-screen were not
+         in D8's plan (17.8 billed). 41.750 is used; the screen at its stop (about 74), the `full` suite, the
+         development report and the labeller's reference rows fit inside 170. Sealed worlds stay outside.
+
