@@ -6,6 +6,7 @@
 # The stop: once the driver has written sizes.json, the play is stopped when the worker's life reaches 1.5 x the run's
 # own estimate (`stop_vcpu_h`) less its tail (`tail_s`); PLAY_S caps it inside the guard of 82.5. A stopped or re-size
 # stopped run freezes nothing: back to the superviser (the rows and segments stay for a resume on the same directory).
+# No sizes.json within 30 min of the run's start stops the run too (exit 3): the guard of 82.5 is only for minutes.
 TYPE=$1 CREATED=$2
 case $TYPE in ccx53) V=32;; ccx33) V=8;; *) echo "screen4_job.sh runs on a ccx53 or a ccx33, got $TYPE"; exit 9;; esac
 RDIR=/srv/research/tokenomics/runs/screen4
@@ -29,7 +30,13 @@ timeout --kill-after=60 $PLAY_S ../.venv/bin/python -u -m tokenomics.eval.screen
   --type $TYPE --source-commit $C --dataset EXP-0189-gate-v4-screen --out-dir $O > $RDIR/run.log 2>&1 &
 PID=$!
 (
-  while [ ! -f $O/sizes.json ] && kill -0 $PID 2>/dev/null; do sleep 10; done
+  T0=$(date +%s)
+  while [ ! -f $O/sizes.json ] && kill -0 $PID 2>/dev/null; do
+    # the superviser: the guard of 82.5 holds only for a timing step of minutes; no sizes.json within 30 min of the
+    # run's start stops the run (exit 3, back to the superviser)
+    if [ $(( $(date +%s) - T0 )) -ge 1800 ]; then stamp NO_SIZES_30MIN; touch $RDIR/no_sizes; kill -TERM $PID; sleep 60; kill -KILL $PID 2>/dev/null; exit 0; fi
+    sleep 10
+  done
   [ -f $O/sizes.json ] || exit 0
   S=$(python3 -c "import json; print(json.load(open('$O/sizes.json')).get('stop_vcpu_h') or 0)")
   T=$(python3 -c "import json; print(json.load(open('$O/sizes.json')).get('tail_s') or 0)")
@@ -43,6 +50,7 @@ PID=$!
 ) &
 wait $PID
 rc=$?; stamp "RUN_END rc=$rc"
+[ -f $RDIR/no_sizes ] && fin 3 no_sizes_within_30min
 if [ ! -f $O/run_report.json ]; then  # no screen outcome: the line, the re-size, a stop or an error
   case $rc in
     3) fin 3 size_or_resize_no_run;;

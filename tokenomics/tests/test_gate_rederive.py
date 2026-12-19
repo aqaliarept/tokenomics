@@ -244,3 +244,34 @@ def test_the_stand_in_csv_is_compared_when_the_play_record_has_it(screen: dict[s
     (src / "paired_stand_in.csv").write_text((src / "paired_stand_in.csv").read_text() + "x\n")
     code, problems = _rederive(screen, src, tmp_path / "a")
     assert code == CONTRACT_INVALID and "paired_stand_in.csv: bytes differ" in problems
+
+
+def test_the_screen_hooks_at_none_or_as_no_ops_change_no_file(screen: dict[str, Path], tmp_path: Path) -> None:
+    """add-gate-v4 9.2 (the superviser): `run_screen_v3`'s hooks (`mark_jobs`, `after_wave`, `before_wave`) are None
+    by default; a v3 screen played with them as no-ops writes the same files as without them, and its re-derivation
+    the same files as the hookless screen's (EXP-0154's path)."""
+    from tokenomics.eval.gate_cli import run_screen_v3
+
+    seen: list[str] = []
+    out = tmp_path / "screen"
+    _, status = run_screen_v3(
+        out_dir=out, workers=1, registry=load_registry(screen["registry"]), roster=load_roster(screen["roster"]),
+        run_job_fn=_stub, log=lambda s: None, mark_jobs=lambda jobs: (seen.append("mark"), jobs)[1],
+        after_wave=lambda: seen.append("after"), before_wave=lambda plan, rows: seen.append("before"),
+        **ARGS)  # type: ignore[arg-type]
+    assert status == 0 and {"mark", "after", "before"} <= set(seen)
+    a, b = _files(screen["screen"]), _files(out)
+    assert set(a) == set(b)
+    for name in set(a) - {"spec.json", "RESULT.md"}:
+        assert a[name] == b[name], name
+    sa, sb = (json.loads(x["spec.json"]) for x in (a, b))
+    for s in (sa, sb):
+        s.pop("provenance", None)
+        s.pop("started", None)  # the wall-clock start
+    assert sa == sb
+    ra, rb = _rederive(screen, screen["screen"], tmp_path / "ra"), _rederive(screen, out, tmp_path / "rb")
+    assert ra == rb == (0, [])
+    fa, fb = _files(tmp_path / "ra"), _files(tmp_path / "rb")
+    assert set(fa) == set(fb)
+    for name in set(fa) - {"spec.json", "RESULT.md"}:
+        assert fa[name] == fb[name], name

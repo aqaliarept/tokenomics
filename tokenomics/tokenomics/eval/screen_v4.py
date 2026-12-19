@@ -258,7 +258,12 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, dataset: str
             return 2
     secs = seconds_of(tdir, entries)
     counts = play_counts(reg, ros, None, filters)
-    sp = price(counts, secs, type_)
+    timing_cpu = 0.0  # the superviser: the timing step's own cost counts toward the run, inside the stop
+    tj = tdir / g.JOB_SECONDS_FILE
+    if tj.exists():
+        with tj.open(newline="") as fh:
+            timing_cpu = sum(float(r["seconds"]) for r in csv.DictReader(fh))
+    sp = price(counts, secs, type_, done_cpu=timing_cpu) | {"timing_cpu_s": round(timing_cpu, 1)}
     if dry_run:
         sp["run"] = True
     sizes_p = out / "sizes.json"
@@ -285,7 +290,9 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, dataset: str
         if jp.exists():
             with jp.open(newline="") as fh:
                 wave1_cpu = sum(float(r["seconds"]) for r in csv.DictReader(fh))
-        sp2 = resize(play_counts(reg, ros, list(plan.w2), filters), secs, type_, wave1_cpu, sp["stop_vcpu_h"])
+        # the timing step's CPU stays inside the re-sized estimate too (the superviser)
+        sp2 = resize(play_counts(reg, ros, list(plan.w2), filters), secs, type_,
+                     wave1_cpu + float(sp.get("timing_cpu_s", 0.0)), sp["stop_vcpu_h"])
         if dry_run:
             sp2["run"] = True
         _write(p, sp2 | {"w2": list(plan.w2)})
@@ -330,8 +337,9 @@ def dataset_problems(sdir: Path, con: Any, dataset: str, source_commit: str, fin
     bad = ge.verify(sdir, con)
     have = ge.episode_ids(sdir, con)
     want = recorded_ids(rows, dataset)
-    bad += [f"row without an episode: {e}" for e in sorted(want - have)[:20]]
-    bad += [f"episode without a row: {e}" for e in sorted(have - want)[:20]]
+    # `form_b_episodes` (the implementer's rule, notes/9.2.md): the recorded episodes are exactly the rows form (b) marks
+    bad += [f"form_b_episodes: row without an episode: {e}" for e in sorted(want - have)[:20]]
+    bad += [f"form_b_episodes: episode without a row: {e}" for e in sorted(have - want)[:20]]
     bad += ge.unit_problems(sdir, con, [r for r in rows if recorded(_row_key(r))], dataset, (EVENT_SIZE,))
     return bad
 
