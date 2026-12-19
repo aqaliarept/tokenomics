@@ -219,8 +219,9 @@ def entry_rules(e: "WorldEntry") -> dict[str, object]:
 
 def registry_rules(reg: "Registry") -> dict[str, object]:
     """A registry's world rules as `Registry` keyword arguments, for a registry derived from it (a dry-run scope, a
-    screened copy): every recorded value carried, so a derived set plays under its source's rules."""
-    return {f: getattr(reg, f) for f in RULE_FIELDS}
+    screened copy): every recorded value carried, so a derived set plays under its source's rules; its warm-up W too
+    (add-gate-v4 D9: a derived set reads after the same W)."""
+    return {f: getattr(reg, f) for f in RULE_FIELDS} | {"warmup_cycles": reg.warmup_cycles}
 
 
 class RegistryHashMismatch(ValueError):
@@ -264,6 +265,8 @@ class WorldEntry:
     fund_use: str | None = field(default=None, compare=False)
     replenish_bound: str | None = field(default=None, compare=False)
     accept_slots: tuple[int, int, int] | None = field(default=None, compare=False)
+    # add-gate-v4 D9: the registry's warm-up W, stamped and kept like `fund_mechanism` (never in the entry's payload)
+    warmup_cycles: int | None = field(default=None, compare=False)
 
     @property
     def group(self) -> tuple[str, str, int, str]:
@@ -409,13 +412,17 @@ class Registry:
     fund_use: str | None = None
     replenish_bound: str | None = None
     accept_slots: Mapping[int, tuple[int, int, int]] | None = None
+    # add-gate-v4 D9 (ADR-0078): the warm-up W the screen and the pre-screen read every unit measure after (the orders
+    # placed after cycle W); None = the whole episode, as before, and omitted from the payload then (hash unchanged).
+    warmup_cycles: int | None = None
 
     def __post_init__(self) -> None:
         if self.accept_slots is not None:  # a canonical, hashable-in-payload form: sizes as ints, slots as tuples
             object.__setattr__(self, "accept_slots", {int(k): tuple(int(x) for x in v)
                                                       for k, v in sorted(self.accept_slots.items())})
         for rule, label in (("fund_mechanism", "fund mechanism"), ("partial_delivery", "partial-delivery rule"),
-                            ("fund_use", "fund use factor"), ("replenish_bound", "replenish bound")):
+                            ("fund_use", "fund use factor"), ("replenish_bound", "replenish bound"),
+                            ("warmup_cycles", "warm-up")):
             own = getattr(self, rule)
             carried = {getattr(e, rule) for e in self.entries} - {None}
             if carried and carried != {own}:
@@ -428,7 +435,7 @@ class Registry:
         object.__setattr__(self, "entries", tuple(sorted(
             (replace(e, fund_mechanism=self.fund_mechanism, partial_delivery=self.partial_delivery,
                      fund_use=self.fund_use, replenish_bound=self.replenish_bound,
-                     accept_slots=slots_for(self.accept_slots, e.size))
+                     accept_slots=slots_for(self.accept_slots, e.size), warmup_cycles=self.warmup_cycles)
              for e in self.entries),
             key=lambda e: e.id)))
         object.__setattr__(self, "seed_ranges", tuple(sorted(self.seed_ranges)))
@@ -457,6 +464,9 @@ class Registry:
         if self.fund_use is not None and (self.fund_use not in FUND_USES or self.fund_mechanism != "spend_receipts"):
             raise ValueError(f"registry {self.name!r}: fund use factor {self.fund_use!r} needs one of {FUND_USES} "
                              f"under spend_receipts (the fund mechanism is {self.fund_mechanism!r})")
+        if self.warmup_cycles is not None and (isinstance(self.warmup_cycles, bool) or not isinstance(
+                self.warmup_cycles, int) or self.warmup_cycles < 1):
+            raise ValueError(f"registry {self.name!r}: warmup_cycles must be an int >= 1, got {self.warmup_cycles!r}")
         if self.replenish_bound is not None and self.replenish_bound not in REPLENISH_BOUNDS:
             raise ValueError(f"registry {self.name!r}: replenish bound {self.replenish_bound!r} is none of "
                              f"{REPLENISH_BOUNDS}")
@@ -909,7 +919,8 @@ class Registry:
             {} if self.fund_use is None else {"fund_use": self.fund_use}) | (
             {} if self.replenish_bound is None else {"replenish_bound": self.replenish_bound}) | (
             {} if self.accept_slots is None else {"accept_slots": {str(k): list(v)
-                                                                    for k, v in self.accept_slots.items()}})
+                                                                    for k, v in self.accept_slots.items()}}) | (
+            {} if self.warmup_cycles is None else {"warmup_cycles": self.warmup_cycles})
 
     @property
     def version(self) -> str:
@@ -945,6 +956,7 @@ def registry_from_dict(d: dict) -> Registry:
         replenish_bound=d.get("replenish_bound"),
         accept_slots=(None if d.get("accept_slots") is None
                       else {int(k): tuple(v) for k, v in d["accept_slots"].items()}),
+        warmup_cycles=d.get("warmup_cycles"),
     )
     if reg.version != recorded:
         raise RegistryHashMismatch(

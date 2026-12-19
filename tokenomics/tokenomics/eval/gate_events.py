@@ -195,3 +195,40 @@ def replay_problems(out: Path, con: Any, episode_id: int) -> list[str]:
     diff = replay.compare_episode_row(tables["episodes"][0]["row"], row)
     return [] if not bad and not diff else [f"replay of episode {episode_id} differs: {dict(list(bad.items())[:2])} "
                                             f"{diff}"]
+
+
+UNITS_QUERY = "fill_by_placement_v2.sql"  # add-gate-v4 D9: units by placement cycle, open orders' parts counting
+
+
+def unit_problems(out: Path, con: Any, rows: Sequence[Any], dataset: str, sizes: Collection[int],
+                  candidate_sizes: Collection[int] = ()) -> list[str]:
+    """add-gate-v4 D9: every recorded row's delivered units against the event query (`analyses/<UNITS_QUERY>`):
+    the whole episode against `fulfilled_units`, and, on a row of a set with a warm-up W, the orders placed after
+    cycle W against `aw_units` (and those placed in cycles 1 to W against `start_units`). Empty: MATCH."""
+    from ..train import m6_event_slice as es
+    from .events import record, store
+
+    from . import gate as G
+
+    store.attach_views(con, out / EVENTS_DIR / es.DATASET_DIR)
+    q = (Path(__file__).parent / "events" / "analyses" / UNITS_QUERY).read_text()
+    by: dict[int, list[tuple[int, float]]] = {}
+    for eid, placed, units in con.execute(f"SELECT episode_id, placed, units FROM ({q})").fetchall():
+        by.setdefault(int(eid), []).append((int(placed), float(units)))
+    bad = []
+    for r in rows:
+        if not recorded(r.size, r.subject, sizes, candidate_sizes):
+            continue
+        key = {"world": r.world, "episode": r.episode, "subject": r.subject, "replicate": r.replicate}
+        got = by.get(record.episode_id(dataset, job_key_text(key)), [])
+        where = f"{r.world}/{r.episode} {r.subject} r{r.replicate}"
+        if r.fulfilled_units is not None and abs(sum(u for _, u in got) - r.fulfilled_units) > 1e-9:
+            bad.append(f"{where}: {sum(u for _, u in got):g} units by the event query, the row {r.fulfilled_units:g}")
+        if G.has_after_warmup(r):
+            w = int(r.warmup_cycles)
+            after = sum(u for c, u in got if c > w)
+            start = sum(u for c, u in got if c <= w)
+            if abs(after - r.aw_units) > 1e-9 or abs(start - r.start_units) > 1e-9:
+                bad.append(f"{where}: after / before W {after:g} / {start:g} by the event query, the row "
+                           f"{r.aw_units} / {r.start_units}")
+    return bad

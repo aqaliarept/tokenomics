@@ -187,17 +187,18 @@ def member_rows_complete(rows: Sequence[EpisodeRow], rule: str) -> list[str]:
     return out
 
 
-def staged_decision(rows: Sequence[EpisodeRow], regime: str, rule: str) -> tuple[dict | None, int]:
+def staged_decision(rows: Sequence[EpisodeRow], regime: str, rule: str,
+                    warmup: int | None = None) -> tuple[dict | None, int]:
     """Ruling 8: (the decision, or None while undecided; the stage to play next). After each complete member in order,
     a survivor's death or a played fill at or above the line decides; the floor is tested only after the last
     member, by `judge` on every row. A decided record names the members played and whether it stopped early."""
     r = RULES[rule]
     done = member_rows_complete(rows, rule)
     if len(done) == len(r.members):
-        return judge(rows, regime, rule) | {"members_played": list(done), "staged_stop": False}, len(done)
+        return judge(rows, regime, rule, warmup) | {"members_played": list(done), "staged_stop": False}, len(done)
     if done:
         played = [x for x in rows if x.subject in set(done)]
-        d = judge(played, regime, rule)
+        d = judge(played, regime, rule, warmup)
         if d["decision"] in (DEATH, LINE):
             return d | {"members_played": list(done), "staged_stop": True}, len(done)
     return None, len(done)
@@ -271,7 +272,8 @@ def candidate_entry(split: str, family: str, size: int, regime: str, d: Draw,
         generator={"generator": WORLD_SPACE_GENERATOR, "params": params}, status=GATE,
         **({"fund_mechanism": V3_FUND_MECHANISM, "partial_delivery": V3_PARTIAL_DELIVERY} if rules is None
            else {f: rules.get(f) for f in RULE_FIELDS} | {
-               "accept_slots": slots_for(rules.get("accept_slots"), size)}))  # type: ignore[arg-type]
+               "accept_slots": slots_for(rules.get("accept_slots"), size)}
+           | ({} if rules.get("warmup_cycles") is None else {"warmup_cycles": rules["warmup_cycles"]})))  # D9
 
 
 def reserved_seeds() -> set[int]:
@@ -290,9 +292,15 @@ def reserved_seeds() -> set[int]:
     return out
 
 
-def judge(rows: Sequence[EpisodeRow], regime: str, rule: str = R9.name) -> dict:
+def judge(rows: Sequence[EpisodeRow], regime: str, rule: str = R9.name, warmup: int | None = None) -> dict:
     """One candidate's decision from its rows (every member, selection episode and replicate). Only the rule's
-    survivors' deaths disqualify (R10: the random member's does not); the best fill is over every member."""
+    survivors' deaths disqualify (R10: the random member's does not); the best fill is over every member. With a
+    warm-up W (add-gate-v4 D9) the fills read the orders placed after cycle W (`gate.after_warmup`); deaths the
+    whole episode."""
+    if warmup is not None:
+        from .gate import after_warmup
+
+        rows = [after_warmup(r, warmup) for r in rows]
     fills: dict[str, dict[int, list[float]]] = {}
     survivors = set(RULES[rule].survivors)
     dead = False
@@ -934,7 +942,7 @@ def _play_fixed(out: Path, spec: dict, cands: Sequence[tuple[WorldEntry, WorldEn
         decisions: dict[str, dict] = {}
         jobs: list[dict] = []
         for e, c, _ in cands:
-            dec, stage = staged_decision(by_cand.get(c.id, []), c.regime, V4_RULE)
+            dec, stage = staged_decision(by_cand.get(c.id, []), c.regime, V4_RULE, c.warmup_cycles)
             if dec is not None:
                 decisions[e.id] = dec
             else:
@@ -1161,7 +1169,7 @@ def finish_rejudge(out: Path, *, reference: Path | None, source_commit: str, mem
         by.setdefault(r.world, []).append(r)
     decisions = {}
     for e, c, _ in cands:
-        dec, _stage = staged_decision(by.get(c.id, []), c.regime, V4_RULE)
+        dec, _stage = staged_decision(by.get(c.id, []), c.regime, V4_RULE, c.warmup_cycles)
         if dec is None:
             raise ValueError(f"{e.id} is undecided from the rows: resume the re-judging instead")
         decisions[e.id] = dec
@@ -1217,7 +1225,7 @@ def recompute_rejudge(out: Path, *, reference: Path | None = None, registry: Pat
         by.setdefault(r.world, []).append(r)
     decisions = {}
     for e, c, _ in cands:
-        dec, _stage = staged_decision(by.get(c.id, []), c.regime, V4_RULE)
+        dec, _stage = staged_decision(by.get(c.id, []), c.regime, V4_RULE, c.warmup_cycles)
         if dec is None:
             problems.append(f"{e.id}: undecided from the rows")
         else:

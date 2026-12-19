@@ -65,6 +65,8 @@ from typing import Callable, Collection, Mapping, Sequence
 
 from .baselines import ORDERING_BASELINES, PRODUCING_BASELINES, Policy, producing_policy
 from .gate import (
+    AFTER_COLUMNS,
+    WARMUP_FIELD,
     REGIMES,
     CALIBRATION_RULE,
     CANDIDATE,
@@ -269,6 +271,8 @@ def build_jobs(worlds: Sequence[WorldEntry], roster: Roster, subject: str | None
                 v = getattr(e, c)
                 if v is not None:
                     base[c] = slots_text(v) if c == "accept_slots" else v
+            if e.warmup_cycles is not None:  # add-gate-v4 D9: the rows carry the after-warm-up cells
+                base[WARMUP_FIELD] = e.warmup_cycles
             cand: list[Job] = []
             if subject is None:
                 pass
@@ -444,6 +448,11 @@ def _run_job(job: Job) -> dict[str, str]:
 
         prod, order = policies(job, env, _policies)  # add-gate-v4 D3: keyed routers; else `_policies`, unchanged
     monitor = ContractMonitor(env)
+    warm = None
+    if job.get(WARMUP_FIELD) is not None:  # add-gate-v4 D9: a read-only observer, attached before the episode's reset
+        from .warmup import WarmupObserver
+
+        warm = WarmupObserver.attach(env)
     recorded = bool(job.get("es_work"))  # add-gate-v4: the opt-in event record (`eval/gate_events.py`)
     if recorded:
         env.record_events = True
@@ -473,6 +482,8 @@ def _run_job(job: Job) -> dict[str, str]:
     row = with_order_counts(row, env.episode_stats)  # add-gate-v3 14.4: under partial delivery only
     if any(c in job for c in RULE_COLUMNS[2:]):  # add-gate-v4 D5: rows of a set that records the later rule values
         row = replace(row, **working_cells(env.system))
+    if warm is not None:  # add-gate-v4 D9: the orders placed after the warm-up, counted by `eval/warmup.py`
+        row = replace(row, **warm.cells(int(job[WARMUP_FIELD])))
     rules = [c for c in RULE_COLUMNS if c in job]
     if not rules:
         return row_to_dict(row)  # v1 / v2: today's rules, today's row
@@ -494,7 +505,8 @@ def _run_job(job: Job) -> dict[str, str]:
 def _append_row(path: Path, row: Mapping[str, str]) -> None:
     new = not path.exists() or path.stat().st_size == 0
     with path.open("a", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=CSV_COLUMNS + tuple(c for c in (*ORDER_COLUMNS, *WORKING_COLUMNS, *RULE_COLUMNS)
+        w = csv.DictWriter(fh, fieldnames=CSV_COLUMNS + tuple(c for c in (*ORDER_COLUMNS, *WORKING_COLUMNS,
+                                                                         *AFTER_COLUMNS, *RULE_COLUMNS)
                                                               if c in row),
                            lineterminator="\n")
         if new:
@@ -1001,6 +1013,16 @@ def _execute(out: Path, spec: dict, done: Sequence[EpisodeRow], jobs: Sequence[J
 # --- report ---
 
 
+def warmup_problem(registry: Registry, params: SideEffectParams) -> str | None:
+    """add-gate-v4 D9: the registry and the parameter file must record the same warm-up (both none, or the same W);
+    a mixed set is refused naming the file. Checked on every report, dry runs too."""
+    if registry.warmup_cycles == params.warmup_cycles:
+        return None
+    return (f"mixed warm-up: registry {registry.name!r} ({registry.version[:12]}) records warmup_cycles "
+            f"{registry.warmup_cycles!r}, parameters {params.name!r} ({params.version[:12]}) record "
+            f"{params.warmup_cycles!r}")
+
+
 def version_set_problem(registry: Registry, roster: Roster,
                         params: SideEffectParams) -> str | None:
     """Why a real report may not pair these three files (add-shocks-i-drift D8 "Mixed versions",
@@ -1008,6 +1030,9 @@ def version_set_problem(registry: Registry, roster: Roster,
     when the registry, roster and parameters record the same `screened_on`, i.e. come from one
     screen of one draft. v1 files record none and pair only with each other, so a v1 registry
     with a v2+ roster or parameter file is refused too."""
+    warm = warmup_problem(registry, params)
+    if warm is not None:
+        return warm
     files = (("registry", registry.name, registry.version, registry.screened_on),
              ("roster", roster.name, roster.version, roster.screened_on),
              ("parameters", params.name, params.version, params.screened_on))
@@ -1083,6 +1108,9 @@ def run_report(
         from .gate_rebuilt import pair_paths
 
         pair_paths(rebuilt_models, rebuilt_head)  # refuses a missing path before anything
+    warm = warmup_problem(registry, params)  # add-gate-v4 D9: a mixed warm-up is refused, dry runs too
+    if warm is not None:
+        raise ValueError(warm)
     worlds = select_worlds(registry, split, sizes=sizes, families=families, regimes=regimes,
                            max_worlds=max_worlds)
     if event_candidate_sizes and not record_events:
@@ -1207,6 +1235,8 @@ def run_report(
         man = ge.finish(out, events["con"], source["commit"] or "", events["dataset"])
         bad = ge.verify(out, events["con"]) + ge.missing_episodes(out, events["con"], _row_keys(rows),
                                                                    events["dataset"], events["sizes"], events["cand"])
+        if not bad and params.warmup_cycles is not None:  # add-gate-v4 D9: the rows against the event query
+            bad = ge.unit_problems(out, events["con"], rows, events["dataset"], events["sizes"], events["cand"])
         if bad:
             raise ValueError(f"the report's event dataset does not check: {bad[:3]}")
         spec["events"] = {"dataset": events["dataset"], "files": len(man.get("files", [])),
@@ -1436,7 +1466,7 @@ def screen_outcome(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow], 
     screened = screen_zero_baselines(scope, roster, rows, splits=(DEVELOPMENT,))
     final = {e.id: e for e in screened.played_worlds(DEVELOPMENT)}
     final_rows = [r for r in rows if r.world in final]
-    bests = episode_bests(final_rows, roster)
+    bests = episode_bests(warmed(final_rows, scope), roster)  # add-gate-v4 D9: the saturation check after W
     guards = {e.family for e in scope.guard_worlds()}  # R9: the headroom check reads gate families only
     hr = tuple(headroom(bests, {w: e.family for w, e in final.items() if e.family not in guards},
                         screened.saturation_ceiling))
@@ -1875,11 +1905,19 @@ class V3Plan:
         return out
 
 
+def warmed(rows: Sequence[EpisodeRow], scope: Registry) -> list[EpisodeRow]:
+    """The rows as a set with a warm-up reads them (`gate.after_warmup`), unchanged without one (add-gate-v4 D9)."""
+    from .gate import after_warmup
+
+    w = scope.warmup_cycles
+    return list(rows) if w is None else [after_warmup(r, w) for r in rows]
+
+
 def _headroom(scope: Registry, wave: WaveState, rows: Sequence[EpisodeRow]
               ) -> tuple[dict[str, WorldEntry], tuple[Headroom, ...]]:
     final = _apply(scope, wave.plan)  # type: ignore[arg-type]
     mine = _rows_by(rows, final, set(wave.roster.member_ids))
-    bests = episode_bests(mine, wave.roster)
+    bests = episode_bests(warmed(mine, scope), wave.roster)  # add-gate-v4 D9: the saturation check after W
     guards = {e.family for e in scope.guard_worlds()}  # R9: the headroom check reads gate families only
     return final, tuple(headroom(bests, {w: e.family for w, e in final.items() if e.family not in guards},
                                  scope.saturation_ceiling))
@@ -2197,7 +2235,8 @@ def screen_outcome_v3(scope: Registry, roster: Roster, rows: Sequence[EpisodeRow
         evidence={"roster_version": frozen.version, "registry_version": screened.version,
                   "excluded": sorted(f"{f}/{z}" for f, z in plan.excluded)},
         screened_on=screened_on, run_down_margin=PAIRED_GUARD_MARGIN, worst_fill_margin=PAIRED_GUARD_MARGIN,
-        run_down_measure=WORKING_CAPACITY if tag >= 4 else None)  # add-gate-v4 D5: v4 files read working capacity
+        run_down_measure=WORKING_CAPACITY if tag >= 4 else None,  # add-gate-v4 D5: v4 files read working capacity
+        warmup_cycles=scope.warmup_cycles)  # add-gate-v4 D9: the parameter file records the registry's W
     v2 = load_side_effect_params(PARAMS_V2)
     tables["x_members"] = x_members(episode_bests(cal_rows, frozen), {w: e for w, (e, _) in admitted.items()}, cals)
     tables["xy_compare"] = [{"family": c.family, "x_v3": c.calibration.x,

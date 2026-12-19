@@ -103,6 +103,11 @@ PAIRED_FIELDS = ("run_down_margin", "worst_fill_margin")
 # capacity projected `PROJECTION_CYCLES` past the end under restoration alone is reported beside it, never deciding
 # (rebuild ruling 48). A file without the field reads r_end / r_start, as v3 decides.
 RUN_DOWN_MEASURE_FIELD = "run_down_measure"
+# add-gate-v4 D9 (ADR-0078): a set's warm-up W. Under it every unit measure reads the consumer orders placed after cycle
+# W (`after_warmup`); death, the run-down guard and resilience read the whole episode; the start is reported only.
+WARMUP_FIELD = "warmup_cycles"
+WARMUP_CYCLES = 30  # set v4's W (D9, ruling 9's table)
+START_STRONG, START_RISE = 0.95, 0.02  # the start block's flag: a subject filling >= 0.95 after W still rising > 0.02
 WORKING_CAPACITY = "working_capacity"
 RUN_DOWN_MEASURES = (WORKING_CAPACITY,)
 PROJECTION_CYCLES = 20
@@ -177,6 +182,8 @@ class SideEffectParams:
     worst_fill_margin: float | None = None
     # add-gate-v4 D5 (ADR-0077): the run-down guard's statistic (None = r_end / r_start, as v3)
     run_down_measure: str | None = None
+    # add-gate-v4 D9 (ADR-0078): the warm-up W (None = every unit measure on the whole episode, as before)
+    warmup_cycles: int | None = None
 
     @property
     def paired(self) -> bool:
@@ -192,6 +199,12 @@ class SideEffectParams:
                 raise ValueError(f"run_down_measure {self.run_down_measure!r} is none of {RUN_DOWN_MEASURES}")
             if self.run_down_margin is None:
                 raise ValueError("run_down_measure belongs to parameters with the paired guards (add-gate-v4 D5)")
+        if self.warmup_cycles is not None:
+            if self.families is None:
+                raise ValueError("warmup_cycles belongs to per-family (v3+) side-effect parameters (add-gate-v4 D9)")
+            w = self.warmup_cycles
+            if isinstance(w, bool) or not isinstance(w, int) or w < 1:
+                raise ValueError(f"warmup_cycles must be an int >= 1, got {w!r}")
         for m in PAIRED_FIELDS:
             v = getattr(self, m)
             if v is not None:
@@ -313,7 +326,7 @@ def side_effect_params_payload_v3(
     method: str = "", evidence: Mapping[str, object] | None = None, screened_on: str,
     full_orders_margin: float = FULL_ORDERS_MARGIN, no_regression_margin: float = NO_REGRESSION_MARGIN,
     run_down_margin: float | None = None, worst_fill_margin: float | None = None,
-    run_down_measure: str | None = None,
+    run_down_measure: str | None = None, warmup_cycles: int | None = None,
 ) -> dict:
     """The v3+ file payload (no hash, add-gate-v3 D4): `families` = {family: {x, y, evidence}},
     each family's evidence holding its value and distinct-value counts, whether each quantile is
@@ -330,6 +343,7 @@ def side_effect_params_payload_v3(
             **({} if run_down_margin is None else {"run_down_margin": float(run_down_margin),
                                                     "worst_fill_margin": float(worst_fill_margin)}),  # type: ignore[arg-type]
             **({} if run_down_measure is None else {RUN_DOWN_MEASURE_FIELD: str(run_down_measure)}),
+            **({} if warmup_cycles is None else {WARMUP_FIELD: int(warmup_cycles)}),  # add-gate-v4 D9; out when None
             "families": {f: {"x": float(v["x"]), "y": float(v["y"]),  # type: ignore[arg-type]
                              "evidence": dict(v["evidence"])}  # type: ignore[call-overload]
                          for f, v in sorted(families.items())}}
@@ -375,7 +389,8 @@ def params_from_dict(d: Mapping[str, object]) -> SideEffectParams:
     # v2+ parameter files are only ever written by a screen, so they always carry screened_on;
     # v1 files never do (add-shocks-i-drift D10). v3+ files carry X / Y per family (D4).
     want = ((PARAMS_FIELDS_V3 if tag >= FAMILY_PARAMS_VERSION else PARAMS_FIELDS)
-            | ({SCREENED_ON} if tag >= 2 else set()))
+            | ({SCREENED_ON} if tag >= 2 else set())
+            | ({WARMUP_FIELD} if tag >= FAMILY_PARAMS_VERSION and WARMUP_FIELD in d else set()))  # add-gate-v4 D9
     if tag >= FAMILY_PARAMS_VERSION and set(d) == want | set(PAIRED_FIELDS):
         want = want | set(PAIRED_FIELDS)  # add-gate-v3 R11: the paired guards' margins, both or neither
     elif tag >= FAMILY_PARAMS_VERSION and set(d) == want | set(PAIRED_FIELDS) | {RUN_DOWN_MEASURE_FIELD}:
@@ -394,7 +409,8 @@ def params_from_dict(d: Mapping[str, object]) -> SideEffectParams:
                                 no_regression_margin=d["no_regression_margin"],  # type: ignore[arg-type]
                                 run_down_margin=d.get("run_down_margin"),  # type: ignore[arg-type]
                                 worst_fill_margin=d.get("worst_fill_margin"),  # type: ignore[arg-type]
-                                run_down_measure=d.get(RUN_DOWN_MEASURE_FIELD))  # type: ignore[arg-type]
+                                run_down_measure=d.get(RUN_DOWN_MEASURE_FIELD),  # type: ignore[arg-type]
+                                warmup_cycles=d.get(WARMUP_FIELD))  # type: ignore[arg-type]
     return SideEffectParams(x=d["x"], y=d["y"], version=str(recorded),  # type: ignore[arg-type]
                             name=str(d["name"]), screened_on=d.get(SCREENED_ON))  # type: ignore[arg-type]
 
@@ -475,6 +491,23 @@ class EpisodeRow:
     # that records the later world rule values (v4), whose columns are otherwise left out (`WORKING_COLUMNS`).
     working_end: int | None = None
     working_projected: int | None = None
+    # add-gate-v4 D9 (ADR-0078; `eval/warmup.py`): the warm-up W the cells were counted for, then the consumer units
+    # ordered and delivered (delivered parts counting, ADR-0069), the orders placed, delivered in full and partly
+    # delivered, the partly delivered ones' units and the per-consumer fill, all of the orders placed after cycle W;
+    # the units ordered and delivered of the start (cycles 1 to W) and of cycles W - 14 to W. All or none: written
+    # only on rows of a set with a warm-up (`AFTER_COLUMNS`), so every earlier file stays byte-identical.
+    warmup_cycles: int | None = None
+    aw_ordered_units: int | None = None
+    aw_units: int | None = None
+    aw_orders_placed: int | None = None
+    aw_orders_full: int | None = None
+    aw_orders_partial: int | None = None
+    aw_partial_units: int | None = None
+    aw_fill_rate: FillRates | None = None
+    start_ordered_units: int | None = None
+    start_units: int | None = None
+    pre_ordered_units: int | None = None
+    pre_units: int | None = None
 
     def __post_init__(self) -> None:
         if self.regime not in REGIMES:
@@ -515,6 +548,17 @@ class EpisodeRow:
         if any(v is not None for v in working) and any(
                 v is None or isinstance(v, bool) or not isinstance(v, int) or v < 0 for v in working):
             raise ValueError(f"{where}: working capacity cells must both be ints >= 0, got {working!r}")
+        after = [getattr(self, c) for c in AFTER_COLUMNS]
+        if any(v is not None for v in after):
+            ints = [getattr(self, c) for c in AFTER_COLUMNS if c != "aw_fill_rate"]
+            if self.aw_fill_rate is None or any(
+                    v is None or isinstance(v, bool) or not isinstance(v, int) or v < 0 for v in ints):
+                raise ValueError(f"{where}: after-warm-up cells must all be ints >= 0 with a fill rate, got {after!r}")
+            if self.aw_units > self.aw_ordered_units or self.start_units > self.start_ordered_units:  # type: ignore
+                raise ValueError(f"{where}: more units delivered than ordered in the after-warm-up cells")
+            ar = self.aw_fill_rate.items() if isinstance(self.aw_fill_rate, Mapping) else self.aw_fill_rate
+            object.__setattr__(self, "aw_fill_rate", tuple(sorted(
+                (str(c), _opt_float(v, f"{where} after-warm-up fill rate of {c}")) for c, v in ar)))
         for name in ("r_start", "r_end", *MONITORED, "ordered_units", "fulfilled_units"):
             object.__setattr__(self, name, _opt_float(getattr(self, name), f"{where} {name}"))
         rates = self.consumer_fill_rate
@@ -567,10 +611,16 @@ ORDER_STATS = dict(zip(ORDER_COLUMNS, ("consumer_orders_placed", "consumer_order
                                        "consumer_partial_units")))
 # The working capacity cells (add-gate-v4 D5), written after the order counts only when a row carries them.
 WORKING_COLUMNS = ("working_end", "working_projected")
-# CSV columns, in file order (the `episodes.csv` header of task 8.1), without the optional order counts and working
-# capacity cells.
-CSV_COLUMNS = tuple(f.name for f in fields(EpisodeRow) if f.name not in ORDER_COLUMNS + WORKING_COLUMNS)
-_INT_COLUMNS = ("size", "episode", "replicate", "shock_events", *ORDER_COLUMNS, *WORKING_COLUMNS)
+# The after-warm-up cells (add-gate-v4 D9), written after the working capacity cells only when a row carries them.
+AFTER_COLUMNS = ("warmup_cycles", "aw_ordered_units", "aw_units", "aw_orders_placed", "aw_orders_full",
+                 "aw_orders_partial", "aw_partial_units", "aw_fill_rate", "start_ordered_units", "start_units",
+                 "pre_ordered_units", "pre_units")
+# CSV columns, in file order (the `episodes.csv` header of task 8.1), without the optional order counts, working
+# capacity and after-warm-up cells.
+CSV_COLUMNS = tuple(f.name for f in fields(EpisodeRow)
+                    if f.name not in ORDER_COLUMNS + WORKING_COLUMNS + AFTER_COLUMNS)
+_INT_COLUMNS = ("size", "episode", "replicate", "shock_events", *ORDER_COLUMNS, *WORKING_COLUMNS,
+                *(c for c in AFTER_COLUMNS if c != "aw_fill_rate"))
 _STR_COLUMNS = ("world", "regime", "subject", "demand_digest", "shock_digest")
 # Columns added by add-shocks-i-drift 5.2. A CSV written before them (a v1 report such as
 # EXP-0045) lacks all four and reads as rows without shocks; a CSV with only some is refused.
@@ -580,7 +630,7 @@ SHOCK_COLUMNS = ("shock_digest", "shock_events", "shock_schedule", "fulfilled_tr
 def _cell(name: str, v: object) -> str:
     """Exact text of one value: `repr` for floats (shortest round-trip form), "" for None, JSON
     (which also writes floats with repr) for the fill-rate pairs."""
-    if name == "consumer_fill_rate":
+    if name in ("consumer_fill_rate", "aw_fill_rate") and v is not None:
         return json.dumps(dict(v), sort_keys=True)  # type: ignore[call-overload]
     if name == "fulfilled_trace" and v is not None:
         return json.dumps(list(v))  # type: ignore[call-overload]
@@ -610,8 +660,13 @@ def has_working(row: EpisodeRow) -> bool:
     return row.working_end is not None
 
 
+def has_after_warmup(row: EpisodeRow) -> bool:
+    return row.warmup_cycles is not None
+
+
 def _optional_names(row: EpisodeRow) -> tuple[str, ...]:
-    return (ORDER_COLUMNS if has_order_counts(row) else ()) + (WORKING_COLUMNS if has_working(row) else ())
+    return ((ORDER_COLUMNS if has_order_counts(row) else ()) + (WORKING_COLUMNS if has_working(row) else ())
+            + (AFTER_COLUMNS if has_after_warmup(row) else ()))
 
 
 def row_to_dict(row: EpisodeRow) -> dict[str, str]:
@@ -637,7 +692,12 @@ def row_from_dict(d: Mapping[str, str]) -> EpisodeRow:
     if present_w and len(present_w) != len(WORKING_COLUMNS):
         raise ValueError(f"episode row holds working columns {present_w}, not all of {list(WORKING_COLUMNS)}")
     working = bool(present_w) and any(d[c] != "" for c in WORKING_COLUMNS)
-    for name in CSV_COLUMNS + (ORDER_COLUMNS if counted else ()) + (WORKING_COLUMNS if working else ()):
+    present_a = [c for c in AFTER_COLUMNS if c in d]
+    if present_a and len(present_a) != len(AFTER_COLUMNS):
+        raise ValueError(f"episode row holds after-warm-up columns {present_a}, not all of {list(AFTER_COLUMNS)}")
+    after = bool(present_a) and any(d[c] != "" for c in AFTER_COLUMNS)
+    for name in (CSV_COLUMNS + (ORDER_COLUMNS if counted else ()) + (WORKING_COLUMNS if working else ())
+                 + (AFTER_COLUMNS if after else ())):
         if legacy and name in SHOCK_COLUMNS:
             continue
         s = d[name]
@@ -649,7 +709,7 @@ def row_from_dict(d: Mapping[str, str]) -> EpisodeRow:
             if s not in ("true", "false"):
                 raise ValueError(f"dead must be 'true' or 'false', got {s!r}")
             kw[name] = s == "true"
-        elif name == "consumer_fill_rate":
+        elif name in ("consumer_fill_rate", "aw_fill_rate"):
             kw[name] = json.loads(s)
         elif name == "shock_schedule":
             kw[name] = None if s == "" else s
@@ -664,7 +724,8 @@ def rows_to_csv(rows: Iterable[EpisodeRow]) -> str:
     rows = list(rows)
     buf = io.StringIO()
     names = (CSV_COLUMNS + (ORDER_COLUMNS if any(has_order_counts(r) for r in rows) else ())
-             + (WORKING_COLUMNS if any(has_working(r) for r in rows) else ()))
+             + (WORKING_COLUMNS if any(has_working(r) for r in rows) else ())
+             + (AFTER_COLUMNS if any(has_after_warmup(r) for r in rows) else ()))
     w = csv.DictWriter(buf, fieldnames=names, lineterminator="\n")
     w.writeheader()
     for r in rows:
@@ -925,6 +986,8 @@ class GateReport:
     # add-gate-v4 D7 (left out of `to_dict` when None): the overlap worlds present and every cell with and without them;
     # the verdict is decided with them
     overlap: dict[str, object] | None = None
+    # add-gate-v4 D9 (left out of `to_dict` when None): the start, reported only (`start_section`)
+    start: dict[str, object] | None = None
 
     def clause(self, name: str) -> ClauseVerdict:
         for c in self.clauses:
@@ -953,7 +1016,8 @@ class GateReport:
         }) | ({} if self.guards is None else {"guards": [g.to_dict() for g in self.guards]}) | (
             {} if self.xy_monitored is None else {"xy_monitored": [f.to_dict() for f in self.xy_monitored]}) | (
             {} if self.reference is None else {"reference": self.reference}) | (
-            {} if self.overlap is None else {"overlap": self.overlap})
+            {} if self.overlap is None else {"overlap": self.overlap}) | (
+            {} if self.start is None else {"start": self.start})
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), indent=2, sort_keys=True) + "\n"
@@ -1413,6 +1477,10 @@ def compute_report(
     replicate, with per-replicate violations reported as monitored."""
     if not gate_sizes:
         raise ValueError("no gate sizes")
+    start = None
+    if params.warmup_cycles is not None:  # add-gate-v4 D9: the start reported from the rows as played, then the view
+        start = start_section(rows, roster, params.warmup_cycles)
+        rows = [after_warmup(r, params.warmup_cycles) for r in rows]
     judged, _ = split_twins(rows)
     judged, refs = split_references(judged)  # add-gate-v4 D4: listed apart, outside the verdict
     by_world = _check_rows(judged, roster, gate_sizes)
@@ -1598,7 +1666,63 @@ def compute_report(
         xy_monitored=tuple(xy_monitored) if paired else None,
         reference=reference_section(by_world, refs, roster, guard_worlds) if refs else None,
         overlap=overlap_section(worlds, overlap_worlds, gate_sizes) if overlap_worlds else None,
+        start=start,
     )
+
+
+def after_warmup(row: EpisodeRow, warmup: int) -> EpisodeRow:
+    """The row as every unit measure of a set with warm-up `warmup` reads it (add-gate-v4 D9, ADR-0078): units,
+    ordered and delivered units, order counts and per-consumer fill of the orders placed after cycle W; death,
+    run-down (`r_start` / `r_end`, the working capacity cells) and the resilience trace unchanged. A row without the
+    cells, or counted for another W, is refused naming it."""
+    where = f"row {row.world}/{row.episode}/{row.subject}/{row.replicate}"
+    if row.warmup_cycles is None:
+        raise ValueError(f"{where}: the set reads the orders placed after cycle {warmup}; the row has no such cells")
+    if row.warmup_cycles != warmup:
+        raise ValueError(f"{where}: cells counted after cycle {row.warmup_cycles}, the set's warm-up is {warmup}")
+    return replace(row, units=float(row.aw_units), ordered_units=float(row.aw_ordered_units),  # type: ignore
+                   fulfilled_units=float(row.aw_units), consumer_fill_rate=row.aw_fill_rate,  # type: ignore
+                   **({} if row.orders_placed is None else {
+                       "orders_placed": row.aw_orders_placed, "orders_full": row.aw_orders_full,
+                       "orders_partial": row.aw_orders_partial, "partial_units": row.aw_partial_units}))
+
+
+def start_section(rows: Sequence[EpisodeRow], roster: Roster, warmup: int) -> dict[str, object]:
+    """The start, reported and never deciding (add-gate-v4 D9): per (size, regime) cell and subject (the candidate
+    and every member; twins and references left out), pooled over the cell's rows, the fill of the orders placed in
+    cycles 1 to W and its ratio to the best member's, the fill of cycles W - 14 to W beside the fill after W, and
+    `rising` when a subject filling at least `START_STRONG` after W filled more than `START_RISE` less in cycles
+    W - 14 to W."""
+    members = set(roster.member_ids)
+    acc: dict[tuple[int, str, str], list[float]] = {}
+    for r in rows:
+        if is_twin(r.subject) or is_reference(r.subject) or (r.subject != CANDIDATE and r.subject not in members):
+            continue
+        if r.warmup_cycles != warmup:
+            raise ValueError(f"row {r.world}/{r.episode}/{r.subject}: no after-warm-up cells for W = {warmup}")
+        a = acc.setdefault((r.size, r.regime, r.subject), [0.0] * 6)
+        for i, v in enumerate((r.start_units, r.start_ordered_units, r.pre_units, r.pre_ordered_units,
+                               r.aw_units, r.aw_ordered_units)):
+            a[i] += float(v)  # type: ignore[arg-type]
+    cells: dict[str, dict[str, object]] = {}
+
+    def fill(u: float, o: float) -> float | None:
+        return u / o if o else None
+
+    for (size, regime) in sorted({(k[0], k[1]) for k in acc}):
+        subj = {k[2]: v for k, v in acc.items() if (k[0], k[1]) == (size, regime)}
+        fills = {s: (fill(v[0], v[1]), fill(v[2], v[3]), fill(v[4], v[5])) for s, v in subj.items()}
+        member_starts = [f[0] for s, f in fills.items() if s in members and f[0] is not None]
+        best = max(member_starts) if member_starts else None
+        cells[f"{size}:{regime}"] = {"best_member_start_fill": best, "subjects": {
+            s: {"start_fill": f[0], "start_ratio_to_best_member": (f[0] / best) if f[0] is not None and best else None,
+                "pre_fill": f[1], "after_fill": f[2],
+                "rising": bool(f[1] is not None and f[2] is not None and f[2] >= START_STRONG
+                               and f[1] < f[2] - START_RISE)}
+            for s, f in sorted(fills.items())}}
+    return {"warmup_cycles": warmup, "pre_block": [max(1, warmup - 14), warmup], "cells": cells,
+            "rising": sorted(f"{c}|{s}" for c, d in cells.items() for s, v in d["subjects"].items()  # type: ignore
+                             if v["rising"])}
 
 
 def _paired_fields(params: SideEffectParams, group: Sequence[WorldResult], size: int, regime: str, where: str,
