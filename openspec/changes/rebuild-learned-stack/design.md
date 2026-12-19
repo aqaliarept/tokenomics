@@ -2958,4 +2958,16 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         0.984 / 0.976 at 12 calm / shocked (ruling 82's 0.985 / 0.977 averaged per world).
       - **Allowance:** four arms and two neutrality replays, estimate at most 2.5, stop 1.5 times it (the
         superviser's price for three arms was 1.69 / 2.53 on a ccx23).
+      - **The seed is read against the rule without it (the reviewer's finding, before the freeze).** The seed
+        arms replace `s6`'s learned final-tier level by the exact rule for the whole episode, so their gain over
+        `s6` mixes the seed with the difference between the rule and `s6`'s imitation of it; only the seed is
+        carried into a fit. A fifth arm, **`start:rule`** (level = 3 x need_g, ruling 81's rule as EXP-0178
+        played it, no seed), is added, and **the lift lines of `start:seed` and `start:floor` are applied to
+        the arm against `start:rule`** on the same world-episodes: at 42 the pooled difference is at least half
+        of `s6`'s pooled gap to the labeller and the arm is ahead of `start:rule` on at least seven of the nine;
+        at 12 the paired difference is beyond its 3 SE floor in both cells; the death and late-fill clauses as
+        written, against `s6`. `start:rule` against `s6` is reported as the level head's fidelity in play, and
+        each arm's gain is reported by placement block (cycles 1 to 15, 16 on). The routing arms are read
+        against `s6` as written; `start:seed+route` is also reported against `start:route`.
+        Allowance: estimate at most 2.7, stop 1.5 times it.
 
