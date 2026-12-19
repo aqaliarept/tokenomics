@@ -245,6 +245,8 @@ def test_the_block_cells(tmp_path: Path) -> None:
     assert ge.unit_problems(out, con, [row], "t-blocks", (12,)) == []
     bad = replace(row, b51_75_units=row.b51_75_units - 1 if row.b51_75_units else 0, b51_75_ordered=row.b51_75_ordered + 1)
     assert ge.unit_problems(out, con, [bad], "t-blocks", (12,))
+    assert G.block_sum_problem(row, 100) is None and G.block_sum_problem(bad, 99) is None  # only W 30 at 100
+    assert G.block_sum_problem(replace(row, b51_75_units=(row.b51_75_units or 0) + 1), 100)  # the 9.1 review
     fills = G.block_fills(row)
     assert fills is not None and len(fills) == 3
     plain = replace(row, **{c: None for c in G.BLOCK_COLUMNS})

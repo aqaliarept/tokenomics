@@ -19,6 +19,9 @@ replicates 1-4 not. 42 unrecorded in both. Wall = max(CPU / workers, longest) + 
 recorded plays (0.11 s a 12-producer episode, EXP-0181), billed = (wall + setup) x vCPU / 3600, setup 4 min; stop 1.5 x
 the estimate.
 
+This script is reported only (ruling 17's price): it carries no margin and no reserve term. The screen's own size
+rule (`eval/screen_v4.price`) applies the margin 1.2, a measured longest-play ratio and reports the reserves.
+
     python price_screen_v4h.py"""
 
 from __future__ import annotations

@@ -693,11 +693,27 @@ BLOCK_RISE = 0.05  # D11: still rising when the last block fills more than 0.05 
 
 def block_fills(row: EpisodeRow) -> tuple[float | None, float | None, float | None] | None:
     """The fill of the orders placed in cycles 31-50, 51-75 and 76-100 (None for a block without orders); None on a
-    row without the block cells. Reported, never deciding (add-gate-v4 ruling 17)."""
+    row without the block cells. Reported, never deciding (add-gate-v4 ruling 17). The blocks are fixed cycles, not
+    a split of the after-W cells: they cover exactly the orders after W only when W = 30 and the horizon is 100
+    (`block_sum_problem` checks that case)."""
     if not has_blocks(row):
         return None
     v = [getattr(row, c) for c in BLOCK_COLUMNS]
     return tuple(u / o if o else None for o, u in zip(v[0::2], v[1::2]))  # type: ignore[return-value]
+
+
+def block_sum_problem(row: EpisodeRow, horizon: int) -> str | None:
+    """The 9.1 review: when W = 30 and the horizon is 100, the three blocks split the after-W cells exactly, so their
+    ordered and delivered units must sum to `aw_ordered_units` / `aw_units`; None when they do or the case does not
+    apply (no block or after-W cells, another W or horizon)."""
+    if not has_blocks(row) or not has_after_warmup(row) or int(row.warmup_cycles) != 30 or horizon != 100:
+        return None
+    o = row.b31_50_ordered + row.b51_75_ordered + row.b76_100_ordered  # type: ignore[operator]
+    u = row.b31_50_units + row.b51_75_units + row.b76_100_units  # type: ignore[operator]
+    if o != row.aw_ordered_units or u != row.aw_units:
+        return (f"{row.world}/{row.episode} {row.subject} r{row.replicate}: blocks {o} ordered / {u} units, after W "
+                f"{row.aw_ordered_units} / {row.aw_units}")
+    return None
 
 
 def is_rising(rows: Sequence[EpisodeRow]) -> bool | None:

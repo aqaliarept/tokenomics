@@ -32,6 +32,8 @@ def test_the_price_and_the_line() -> None:
     big = {k: v * 2000 for k, v in secs.items()}
     assert not S.price(_counts(), big, "ccx53")["run"]  # over 55: no run
     assert not S.price(_counts(), {}, "ccx53")["run"]  # a member without seconds: no run
+    assert sp["margin"] == S.MARGIN == 1.2 and sp["longest_ratio"] == {"12": 1.8, "42": 2.6}
+    assert sp["longest_s"] == round(25.0 * 2.6, 1)  # the measured ratio at 42 (the 9.1 review)
 
 
 def test_the_resize_before_wave_2() -> None:
@@ -55,6 +57,12 @@ def test_wave_2_counts_w2_only() -> None:
     assert [c for c in part if c[1] == 12] == [c for c in full if c[1] == 12]
     assert sum(c[3] for c in full if c[1] == 12 and c[0] == "ws_heavy") == 64 * sum(
         ros.replicates_for(m) for m in ros.members)  # 64 world-episodes at 12
+    res = S.reserve_counts(reg, ros)  # the reserves' upper term: every development reserve x the whole roster
+    eps = {(e.family, e.size): 0 for e in reg.entries}
+    for e in reg.entries:
+        if e.split == "development" and e.status == "reserve":
+            eps[(e.family, e.size)] += len(e.episode_seeds)
+    assert sum(c[3] for c in res) == sum(eps.values()) * sum(ros.replicates_for(m) for m in ros.members) > 0
 
 
 def test_a_small_dry_run_screen_and_recompute(tmp_path: Path) -> None:

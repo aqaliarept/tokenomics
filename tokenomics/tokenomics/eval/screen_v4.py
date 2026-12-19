@@ -10,8 +10,9 @@ REGISTRY_V4_DRAFT`, unchanged; this driver adds only what runs around it, throug
 or guard, in id order), its first episode, every member at replicate 0, unrecorded. Each (family, size, member)'s
 seconds price the whole screen (`price`): every planned play, a recorded 12-producer play at `REC12` x its seconds,
 the stochastic replicates 1-4 at the measured seconds, W2 at its upper end (the whole roster); wall = max(CPU-s /
-workers, the longest play x 1.6) x `MARGIN` + the serial conversion of the recorded plays + setup + tail; the estimate
-= the worker's billed life. **An estimate over `LINE` (55) stops the run before wave 1** (exit 3, `sizes.json`).
+workers, the longest play x `LONGEST` (measured: 1.8 at 12, 2.6 at 42)) x `MARGIN` (1.2) + the serial conversion of the recorded plays + setup + tail; the estimate
+= the worker's billed life. The on-demand reserves are priced at their upper end beside it (`reserve_counts`,
+`reserves_upper`), not in it. **An estimate over `LINE` (55) stops the run before wave 1** (exit 3, `sizes.json`).
 
 **The event record, form (b)** (ruling 18): every 12-producer play of replicate 0 records (every deterministic member,
 and each stochastic member's replicate 0); replicates 1-4 and the 42-producer plays do not. Each wave's recorded
@@ -20,7 +21,7 @@ manifest, its episodes equal to the rows form (b) marks, and every recorded row'
 equal to `fill_by_placement_v2.sql` (`gate_events.unit_problems`); a miss makes the run `invalid` (exit 2) and the
 frozen files are moved aside (`frozen.invalid/`).
 
-**The re-size before wave 2** (ruling 18): wave 1's measured CPU seconds plus the real W2 at the timing's
+**The re-size before wave 2** (ruling 18): the timing's and wave 1's measured CPU seconds (wave 1's reserves included) plus the real W2 at the timing's
 42-producer seconds give `sizes_wave2.json`; an estimate over `LINE`, or over the stop set after the timing, stops the
 run before wave 2 (exit 3; a resume on the same directory continues from the rows).
 
@@ -46,7 +47,9 @@ LINE, STOP_FACTOR, MARGIN = 55.0, 1.5, 1.2  # ruling 18: an estimate over 55 sto
 SETUP_S, TAIL_S = 240.0, 1200.0  # worker setup; finalise + recompute (the one tail figure, sizes.json `tail_s`)
 REC12 = 2.09  # recorded / unrecorded seconds at 12 producers (add-gate-v4 notes/3.1.md, the gate path)
 CONVERT_S = 49.0 / 444  # serial conversion per recorded 12-producer episode (EXP-0181)
-LONGEST = 1.6  # a slow episode over its member's mean (EXP-0181)
+# a slow episode over its member's mean, measured on `ws_heavy` member plays (the 9.1 review): the largest ratio of
+# EXP-0187 / EXP-0188 was 1.73 at 12 and 2.55 at 42 (EXP-0188's job_seconds.csv), rounded up
+LONGEST = {12: 1.8, 42: 2.6}
 EVENT_SIZE = 12
 VCPU = {"ccx33": 8, "ccx43": 16, "ccx53": 32}
 SCREEN, TIMING = "screen", "timing"
@@ -165,6 +168,27 @@ def play_counts(reg: Any, roster: Any, w2: Sequence[str] | None, filters: Mappin
     return out
 
 
+def reserve_counts(reg: Any, roster: Any, filters: Mapping[str, Any] | None = None) -> list[tuple]:
+    """The on-demand reserve replacements at their upper end (the 9.1 review): every development reserve played by
+    the whole roster, recorded at 12 as wave 1's plays are. Reported beside the estimate (`reserves_upper`), not in
+    it: a reserve plays only for a zero-baseline or bar-dead world, and every `ws_heavy` world r11 kept had both
+    selection members alive with a best fill of at least 0.50 (EXP-0188); the re-size before wave 2 counts wave 1's
+    reserves as measured."""
+    from .registry import DEVELOPMENT, RESERVE
+
+    eps: dict[tuple[str, int], int] = {}
+    for e in reg.entries:
+        if e.split != DEVELOPMENT or e.status != RESERVE or not _kept(e, filters or {}):
+            continue
+        eps[(e.family, e.size)] = eps.get((e.family, e.size), 0) + len(e.episode_seeds)
+    out = []
+    for (fam, size), n in sorted(eps.items()):
+        for m in roster.members:
+            r = roster.replicates_for(m)
+            out.append((fam, size, f"{m.producing}/{m.ordering}", n * r, n if size == EVENT_SIZE else 0))
+    return out
+
+
 def price(counts: Sequence[tuple], secs: Mapping[tuple[str, int, str], float], type_: str,
           done_cpu: float = 0.0, skip_size: int | None = None) -> dict:
     """The estimate (module docstring); `done_cpu` and `skip_size` re-size before wave 2 (wave 1's measured CPU
@@ -180,11 +204,12 @@ def price(counts: Sequence[tuple], secs: Mapping[tuple[str, int, str], float], t
             continue
         cpu += (plays - rec) * s + rec * s * REC12
         conv += rec * CONVERT_S
-        longest = max(longest, s * (REC12 if rec else 1.0) * LONGEST)
+        longest = max(longest, s * (REC12 if rec else 1.0) * LONGEST.get(size, max(LONGEST.values())))
     wall = max(cpu / w, longest) * MARGIN + conv + SETUP_S + TAIL_S
     est = wall * w / 3600
     return {"type": type_, "workers": w, "cpu_s": round(cpu, 1), "conversion_s": round(conv, 1),
-            "longest_s": round(longest, 1), "wall_s": round(wall, 1), "estimate_vcpu_h": round(est, 3),
+            "longest_s": round(longest, 1), "longest_ratio": {str(k): v for k, v in LONGEST.items()},
+            "margin": MARGIN, "wall_s": round(wall, 1), "estimate_vcpu_h": round(est, 3),
             "stop_vcpu_h": round(STOP_FACTOR * est, 3), "tail_s": TAIL_S, "line": LINE,
             "run": est <= LINE and not missing, "missing": missing}
 
@@ -264,6 +289,10 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, dataset: str
         with tj.open(newline="") as fh:
             timing_cpu = sum(float(r["seconds"]) for r in csv.DictReader(fh))
     sp = price(counts, secs, type_, done_cpu=timing_cpu) | {"timing_cpu_s": round(timing_cpu, 1)}
+    rc = reserve_counts(reg, ros, filters)
+    up = price(list(counts) + rc, secs, type_, done_cpu=timing_cpu)
+    sp["reserves_upper"] = {"plays": sum(c[3] for c in rc), "decides": False,
+                            "estimate_with_every_reserve_vcpu_h": up["estimate_vcpu_h"], "missing": up["missing"]}
     if dry_run:
         sp["run"] = True
     sizes_p = out / "sizes.json"

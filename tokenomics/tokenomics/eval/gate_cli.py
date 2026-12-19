@@ -67,6 +67,7 @@ from .baselines import ORDERING_BASELINES, PRODUCING_BASELINES, Policy, producin
 from .gate import (
     AFTER_COLUMNS,
     BLOCK_COLUMNS,
+    block_sum_problem,
     WARMUP_FIELD,
     REGIMES,
     CALIBRATION_RULE,
@@ -486,6 +487,9 @@ def _run_job(job: Job) -> dict[str, str]:
         row = replace(row, **working_cells(env.system))
     if warm is not None:  # add-gate-v4 D9: the orders placed after the warm-up, counted by `eval/warmup.py`
         row = replace(row, **warm.cells(int(job[WARMUP_FIELD])), **warm.block_cells())  # ruling 17: + the blocks
+        bad = block_sum_problem(row, horizon)  # the 9.1 review: at W 30 and horizon 100 the blocks sum to after W
+        if bad is not None:
+            raise AssertionError(f"block cells: {bad}")  # a job error: a contract failure row
     rules = [c for c in RULE_COLUMNS if c in job]
     if not rules:
         return row_to_dict(row)  # v1 / v2: today's rules, today's row
