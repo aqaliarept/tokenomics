@@ -106,6 +106,8 @@ def test_the_reading() -> None:
     rows = [r for p in pts for r in _world(p, band if p.index == pts[0].index or p in pts[1::3] else full)]
     doc = H.reading(pts, rows, [], {})
     assert doc["status"] == "valid" and doc["family"] == "family_stands" and not doc["cells_short"]
+    assert doc["labeller_short"] and len(doc["labeller_worlds"]) < H.N_LABELLER  # fewer in band at 12: said so
+    assert all(w["rho"] > 0 and w["load"] > V.LOAD_MIN for w in doc["worlds"])  # the load and, beside it, rho
     assert doc["roster"] == "no_refusal_stays_out" and doc["no_refusal_baseline_share_in_band"] == 0.0
     # the 42 shocked cell saturated: thin, the cell named
     sat = [r for p in pts for r in _world(p, full if (p.size, H.regime_of(p)) == (42, "shocked") else band)]
@@ -147,9 +149,17 @@ def test_the_size_rule_stops_over_the_allowance() -> None:
         return [{"world": w, "arm": a, "seconds": sec * (1 + V.load_of(next(p for p in pts if p.world_id == w)) / 20)}
                 for w in t for a in ("s6", *H.member_ids())]
 
-    ok = H.size_plan(pts, rows(3.0), 8)
+    ok = H.size_plan(pts, rows(3.0), 8, lab_s=[40.0, 90.0])
     assert ok["run"] and ok["worlds"] == 128 and ok["estimate_vcpu_h"] <= H.ALLOWANCE
+    assert ok["labeller_play_s"] == 90.0 and ok["labeller_s"] == 720.0  # its longest timing play, not a guess
     assert not H.size_plan(pts, rows(60.0), 8)["run"]
+
+
+def test_a_short_pool_stops_and_is_never_widened(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert H.pool_short(V.HEAVY_SIZES, None) == []
+    monkeypatch.setitem(V.TARGET, 42, 40)  # more than a pool of 64 keeps at a pass share of 0.5
+    short = H.pool_short((42,), None)
+    assert len(short) == 2 and all("kept of 40 in a pool of 64" in x for x in short)
 
 
 def test_a_small_run_and_recompute(tmp_path: Path) -> None:
@@ -163,4 +173,8 @@ def test_a_small_run_and_recompute(tmp_path: Path) -> None:
     assert len(doc["labeller"]) == 1 and set(doc["s6_lists"]) == {w["world"] for w in doc["worlds"]}
     sizes = json.loads((out / "sizes.json").read_text())
     assert sizes["slot_problems"] == [] and len(sizes["timing_lists"]) == 2
+    timing = json.loads((out / "timing.json").read_text())
+    assert timing["slot_lines"]["12"] == {"bids": 128, "reservations": 48, "pending": 48}
+    assert timing["slot_lines"]["42"] == {"bids": 1024, "reservations": 64, "pending": 48}
+    assert len(timing["labeller_s"]) == 2 and len(timing["s6_lists"]) == 2
     assert H.main(["--mode", "recompute", "--out-dir", str(out)]) == 0

@@ -11,19 +11,22 @@ in the newest tier (source `gate_v4_heavy`).
 **Plays** (the gate's job runner, `gate_cli.run_job`, rows in the gate's format with the after-W cells; events on every
 play), eight a world:
 - the seven hand-written members: the four of U4, `k5_rf5x` x `random` (replicate 0, its keyed draw), and the member
-  without the upgrade refusal, `k5_rf3x_nocap`, with `makeable_split` and with `mww_keyed`;
+  without the upgrade refusal, `k5_rf3x_nocap` (EXP-0161, rebuild ruling 43: `k5_rf5x_nocap` with rf5's upgrade
+  refusal off), with `makeable_split` and with `mww_keyed`;
 - `s6` as subject `rebuilt` (EXP-0179 `s6.pt` + EXP-0176 `s5_accept.pt`).
 
 **The family's accept slots** (D11 step 2; ADR-0075's rule): at 12, 256 / 96 / 96, from EXP-0186's recorded `s6` lists
 (`accept_lists.sql`: the longest bid list 75, reservations 2, pending 0); at 42, 2,048 / 128 / 96, because short local
 `s6` plays on the family's 42-producer worlds already reached 390 bids, near half of the v4 value of 1,024. Every job of
 the size carries them. **The timing step checks them first** on its `s6` plays (`accept_lists.sql` over the timing
-episodes): any list longer than half its slots stops the run before the read (exit 3, back to the superviser). In the
+episodes): any list longer than half its slots stops the run before the read (exit 3, back to the superviser): bids
+over 128 at 12 / 1,024 at 42, reservations over 48 / 64, pending over 48 / 48. The counts go to `timing.json`. In the
 read, a world where any `s6` bid passed the slots (`env.turn_beyond_k`) is flagged and its `s6` cell not read.
 
 **The labeller** (the stage-B planner with level buying, `gate_v4_labeller`'s job path, its world configuration hashed
 against the gate job's): on the first eight in-band worlds at 12 in a fixed order (calm and shocked alternating, each in
-draw order), played after the 12-producer read. Its units after W come from the event record (`fill_by_placement_v2.sql`
+draw order), played after the 12-producer read; with fewer in band it plays on those, and the record says so
+(`labeller_short`). Its units after W come from the event record (`fill_by_placement_v2.sql`
 over its episode). A reference, never a member (D4); a failure of its play leaves its cell empty.
 
 **Per world** (the seven members decide): the best member = the most units on the orders placed after W (ties to the
@@ -45,9 +48,12 @@ baseline members.
 world has equal demand and shock digests; the labeller's world hashes to its gate job's; the dataset verifies and holds
 exactly the rows' episodes; every recorded gate row's units equal the event query (`gate_events.unit_problems`).
 
-**Size:** the timing step plays every arm on four worlds per size (per regime the lightest and the heaviest kept), fits
-each arm's seconds per size as a + b x load and prices the read: wall = max(CPU-s / workers, the longest play) x 1.2 +
-setup + tail. An estimate over 20 vCPU-h (the allowance on G2), or a list over half its slots, stops the run (exit 3)."""
+**Size:** the timing step plays every arm on four worlds per size (per regime the lightest and the heaviest kept), and
+the labeller on the heaviest calm and shocked timing world at 12 (reported apart unless chosen later); it fits each
+arm's seconds per size as a + b x load, prices the labeller at its longest timing play, and prices the read: wall = max(CPU-s / workers, the longest play) x 1.2 +
+setup + tail. An estimate over 20 vCPU-h (the allowance on G2), a list over half its slots, or a size x regime pool
+short of its target (never widened), stops the run (exit 3). The load k_c x m_q is named so everywhere; the tightness
+rho is reported per world beside it."""
 
 from __future__ import annotations
 
@@ -83,7 +89,7 @@ STAND_SHARE, ROSTER_SHARE = 1 / 3, 0.10
 N_LABELLER = 8
 ALLOWANCE, MARGIN = 20.0, 1.2
 SETUP_S, TAIL_S = 420.0, 900.0
-LAB12_S = 3 * LB.SECONDS_LAB12  # the labeller on a heavy world at 12, priced at 3 x its gate-world seconds (a guess)
+N_LABELLER_TIMING = 2  # the labeller in the timing step: the heaviest calm and the heaviest shocked timing world at 12
 VCPU = P.VCPU
 ROWS, FAILURES, STAGING = LB.ROWS, LB.FAILURES, LB.STAGING
 LABELLER = "labeller"
@@ -263,7 +269,9 @@ def slot_problems(lists: Mapping[int, Mapping[str, int]], sizes_of: Mapping[int,
 
 def world_table(pts: Sequence[Any], rows: Sequence[Mapping[str, Any]], fails: Sequence[Mapping[str, Any]],
                 blocks: Mapping[int, Mapping[int, tuple[float, float]]]) -> tuple[list[dict], list[str]]:
-    """Per world: the members' fills after W, the best member, its class and blocks, `s6`, the labeller."""
+    """Per world: the members' fills after W, the best member, its class and blocks, `s6`, the labeller; the load
+    k_c x m_q and, beside it, the tightness rho (reported)."""
+    from ..train.order_es_worlds import _rho
     from . import gate as G
 
     by: dict[str, dict[str, Mapping]] = {}
@@ -324,7 +332,7 @@ def world_table(pts: Sequence[Any], rows: Sequence[Mapping[str, Any]], fails: Se
         elif (p.world_id, LABELLER) in failed:
             labeller = {"failed": True}
         out.append({"world": p.world_id, "size": p.size, "index": p.index, "regime": reg,
-                    "levers": p.levers.to_dict(), "load": load_of(p), "best_member": best, "best_fill": fill,
+                    "levers": p.levers.to_dict(), "load": load_of(p), "rho": _rho(p), "best_member": best, "best_fill": fill,
                     "best_dead": b.dead, "all_dead": all(x.dead for x in mem.values()), "class": cls, "blocks": bf,
                     "fills": {m: _fill(float(x.aw_units), float(x.aw_ordered_units)) for m, x in mem.items()},
                     "s6": s6, "s6_flagged": bool(s6["beyond_k"]), "labeller": labeller})
@@ -347,7 +355,8 @@ def labeller_worlds(worlds: Sequence[Mapping[str, Any]], n: int = N_LABELLER, an
 
 
 def reading(pts: Sequence[Any], rows: Sequence[Mapping], fails: Sequence[Mapping],
-            blocks: Mapping[int, Mapping[int, tuple[float, float]]], dry_run: bool = False) -> dict[str, Any]:
+            blocks: Mapping[int, Mapping[int, tuple[float, float]]], dry_run: bool = False,
+            n_labeller: int = N_LABELLER, any_class: bool = False) -> dict[str, Any]:
     worlds, problems = world_table(pts, rows, fails, blocks)
     doc: dict[str, Any] = {"format": "gate-v4-heavy-reading-v1", "status": "invalid" if problems else "valid",
                            "problems": problems, "dry_run": dry_run, "worlds_planned": len(pts)}
@@ -374,8 +383,11 @@ def reading(pts: Sequence[Any], rows: Sequence[Mapping], fails: Sequence[Mapping
     nr = sum(w["best_member"] in no_refusal_ids() for w in band)
     share = nr / len(band) if band else None
     roster = "no_refusal_joins" if share is not None and share >= ROSTER_SHARE else "no_refusal_stays_out"
-    lab = [w for w in worlds if w["labeller"] is not None]
-    return doc | {"family": family, "cells_short": short + missing, "cells": cells, "roster": roster,
+    chosen = labeller_worlds(worlds, n_labeller, any_class)
+    lab = [w for w in worlds if w["world"] in chosen]
+    timing_lab = {w["world"]: w["labeller"] for w in worlds if w["labeller"] is not None and w["world"] not in chosen}
+    return doc | {"labeller_worlds": chosen, "labeller_short": len(chosen) < n_labeller,
+                  "labeller_timing": timing_lab, "family": family, "cells_short": short + missing, "cells": cells, "roster": roster,
                   "no_refusal_baseline_share_in_band": share, "in_band_worlds": len(band),
                   "labeller": {w["world"]: w["labeller"] for w in lab}, "worlds": worlds,
                   "s6_flagged": sorted(w["world"] for w in worlds if w["s6_flagged"]),
@@ -405,7 +417,8 @@ def timing_worlds(pts: Sequence[Any]) -> list[str]:
     return out
 
 
-def size_plan(pts: Sequence[Any], timing_rows: Sequence[Mapping], lab_n: int, type_: str = "ccx33") -> dict:
+def size_plan(pts: Sequence[Any], timing_rows: Sequence[Mapping], lab_n: int, type_: str = "ccx33",
+              lab_s: Sequence[float] = ()) -> dict:
     """Each arm's seconds per size fitted on load over the timing worlds (a + b x load), the read priced; an estimate
     over ALLOWANCE stops (module docstring)."""
     w = VCPU[type_]
@@ -421,14 +434,15 @@ def size_plan(pts: Sequence[Any], timing_rows: Sequence[Mapping], lab_n: int, ty
         b = sum((x - mx) * (y - my) for x, y in xs) / sxx if sxx else 0.0
         fit[f"{s}|{arm}"] = (max(0.0, my - b * mx), max(0.0, b))
     cs = [max(1.0, a + b * load_of(p)) for p in pts for k, (a, b) in fit.items() if int(k.split("|")[0]) == p.size]
-    cs += [LAB12_S] * lab_n
+    lab = max(lab_s, default=0.0)  # the labeller priced at its longest timing play (the superviser, 7.1)
+    cs += [lab] * lab_n
     wall = max(sum(cs) / w, max(cs)) * MARGIN + SETUP_S + TAIL_S
     est = wall * w / 3600
     per_size = {s: round(sum(max(1.0, a + b * load_of(p)) for p in pts if p.size == s
                              for k, (a, b) in fit.items() if int(k.split("|")[0]) == s), 1)
                 for s in sorted({p.size for p in pts})}
     return {"run": est <= ALLOWANCE, "type": type_, "workers": w, "fit": fit, "worlds": len(pts),
-            "cpu_s": round(sum(cs), 1), "cpu_s_by_size": per_size, "labeller_s": LAB12_S * lab_n,
+            "cpu_s": round(sum(cs), 1), "cpu_s_by_size": per_size, "labeller_s": lab * lab_n, "labeller_play_s": lab,
             "longest_s": round(max(cs), 1), "wall_s": round(wall, 1), "estimate_vcpu_h": round(est, 3),
             "stop_vcpu_h": round(1.5 * est, 3), "allowance": ALLOWANCE,
             "rule": f"each arm a + b x load per size over the timing worlds; wall = max(CPU-s / {w}, longest) x "
@@ -458,6 +472,10 @@ def run(out: Path, dataset: str, workers: int, source_commit: str, dry_run: bool
     if bad:
         raise ValueError(f"the checkpoint pair is not s6's: {bad}")
     sizes = tuple(s for s in SIZES if targets is None or targets.get(s, 0) > 0)
+    short = pool_short(sizes, targets)
+    if short:  # a pool short of its target stops the run; it is never widened (the superviser, 7.1)
+        log(f"[heavy] no run: {'; '.join(short)}")
+        return 3
     pts = [p for s in sizes for p in points(s, targets)]
     pins = {"format": "gate-v4-heavy-v1", "dataset": dataset, "targets": {str(s): sum(
         1 for p in pts if p.size == s) for s in sizes}, "horizon": horizon, "warmup": WARMUP, "dry_run": dry_run,
@@ -515,16 +533,33 @@ def run(out: Path, dataset: str, workers: int, source_commit: str, dry_run: bool
     timing = timing_worlds(pts)
     t_jobs = [j for w in timing for j in jobs_for(by_id[w])]
     log(f"[heavy] timing: {len(timing)} worlds, {len(t_jobs)} plays")
-    play_all(t_jobs)
+    t_lab = []
+    if 12 in sizes:  # the labeller's seconds from the timing step: the heaviest calm and shocked timing worlds at 12
+        for r in V.REGIMES:
+            ws = [by_id[w] for w in timing if by_id[w].size == 12 and regime_of(by_id[w]) == r]
+            if ws:
+                p = max(ws, key=lambda p: (load_of(p), p.index))
+                t_lab.append((labeller_job(p, horizon), gate_digest(jobs_for(p)[1])))
+    play_all(t_jobs, t_lab[:N_LABELLER_TIMING] if n_labeller else [])
     t_keys = {j["key"] for j in t_jobs}
     t_rows = [r for r in LB._rows(out) if r["key"] in t_keys]
+    lab_keys = {j["key"] for j, _ in t_lab}
+    lab_rows = [r for r in LB._rows(out) if r["key"] in lab_keys]
     size_of = {int(erec.episode_id(dataset, j["key"])): int(j["size"]) for j in t_jobs if j["arm"] == "s6"}
     td = out / "events" / "dataset" / "turn_decision"  # the dataset is not finished yet: the one table the query reads
     con.execute(f"CREATE OR REPLACE VIEW turn_decision AS SELECT * FROM read_parquet('{td}/*.parquet')")
     t_lists = {e: d for e, d in lists_of(con).items() if e in size_of}
-    sp = size_plan(pts, t_rows, n_labeller if 12 in sizes else 0, type_)
+    sp = size_plan(pts, t_rows, n_labeller if 12 in sizes else 0, type_, [float(r["seconds"]) for r in lab_rows])
     sp["timing_lists"] = {str(e): d | {"size": size_of[e]} for e, d in sorted(t_lists.items())}
     sp["slot_problems"] = slot_problems(t_lists, size_of)
+    eid_world = {int(erec.episode_id(dataset, j["key"])): j["world"] for j in t_jobs if j["arm"] == "s6"}
+    LB._write_atomic(out / "timing.json", json.dumps({
+        "format": "gate-v4-heavy-timing-v1", "worlds": timing,
+        "seconds": [{k: r[k] for k in ("world", "arm", "seconds")} for r in (*t_rows, *lab_rows)],
+        "s6_lists": {eid_world[e]: d | {"size": size_of[e]} for e, d in sorted(t_lists.items())},
+        "slot_lines": {str(s): {k: c // 2 for k, c in zip(LIST_KINDS, SLOTS[s])} for s in sorted(SLOTS)},
+        "slot_problems": sp["slot_problems"], "labeller_s": [float(r["seconds"]) for r in lab_rows]},
+        indent=2, sort_keys=True) + "\n")
     if sp["slot_problems"]:
         sp["run"] = False
     if dry_run:
@@ -539,7 +574,10 @@ def run(out: Path, dataset: str, workers: int, source_commit: str, dry_run: bool
         play_all(sorted((j for p in pts if p.size == 12 for j in jobs_for(p)), key=heavy_first))
         # the in-band worlds at 12 (the classes need no blocks; rising / flat does not choose the labeller's worlds)
         w12, _ = world_table([p for p in pts if p.size == 12], LB._rows(out), _fails(out), {})
-        labs = [labeller_job(by_id[w], horizon) for w in labeller_worlds(w12, n_labeller, dry_run and horizon <= WARMUP)]
+        chosen = labeller_worlds(w12, n_labeller, dry_run and horizon <= WARMUP)
+        if len(chosen) < n_labeller:
+            log(f"[heavy] {len(chosen)} in-band worlds at 12 for the labeller, fewer than {n_labeller}: it plays on those")
+        labs = [labeller_job(by_id[w], horizon) for w in chosen]
         lab = [(j, gate_digest(jobs_for(by_id[j["world"]])[1])) for j in labs]
         play_all(sorted((j for p in pts if p.size == 42 for j in jobs_for(p)), key=heavy_first), lab)
     else:
@@ -578,7 +616,7 @@ def finalise(out: Path, dataset: str, source_commit: str, con: Any, pts: Sequenc
                                "dry_run": dry_run, "worlds_planned": len(pts), "family": None, "roster": None,
                                "deadline": {"unfinished": late}}
     else:
-        doc = reading(pts, rows, fails, blocks, dry_run)
+        doc = reading(pts, rows, fails, blocks, dry_run, *_lab_pins(out))
     doc["dataset_problems"] = bad
     if bad:
         doc["status"] = "invalid"
@@ -590,6 +628,24 @@ def finalise(out: Path, dataset: str, source_commit: str, con: Any, pts: Sequenc
     LB._write_atomic(out / "reading.json", json.dumps(doc, indent=2, sort_keys=True, default=str) + "\n")
     log(f"[heavy] status {doc['status']}; family {doc.get('family')}; roster {doc.get('roster')}")
     return 0 if doc["status"] == "valid" else 3 if doc["status"] == "undefined" else 2
+
+
+def _lab_pins(out: Path) -> tuple[int, bool]:
+    """The labeller's count and, on a dry run under W, the any-class choice, from the run's pins."""
+    pins = json.loads((out / "plan.json").read_text())["pins"]
+    return int(pins["labeller"]), bool(pins["dry_run"]) and int(pins["horizon"]) <= WARMUP
+
+
+def pool_short(sizes: Sequence[int], targets: Mapping[int, int] | None) -> list[str]:
+    """Size x regime pools whose kept draws fall short of the target."""
+    out = []
+    for s in sizes:
+        for r in V.REGIMES:
+            t = V.TARGET[s] if targets is None else targets.get(s, 0)
+            got = len(V.heavy_kept(s, r, t))
+            if got < t:
+                out.append(f"{s} {r}: {got} kept of {t} in a pool of {V.POOL[s]}")
+    return out
 
 
 def _plan_points(pins: Mapping[str, Any]) -> list[Any]:
@@ -620,13 +676,13 @@ def recompute(out: Path) -> int:
     late = (old.get("deadline") or {}).get("unfinished")
     doc = ({k: old.get(k) for k in ("format", "status", "problems", "dry_run", "worlds_planned", "family", "roster",
                                     "deadline")} | {"deadline": {"unfinished": unfinished(pts, rows, fails)}}
-           if late else reading(pts, rows, fails, saved, bool(pins["dry_run"])))
+           if late else reading(pts, rows, fails, saved, bool(pins["dry_run"]), *_lab_pins(out)))
     if old.get("dataset_problems") or ubad or vbad:
         doc["status"] = "invalid"
     s6_eids = {int(r["es_episode_id"]): r["world"] for r in rows if r["arm"] == "s6"}
     doc["s6_lists"] = {s6_eids[e]: d for e, d in sorted(lists.items()) if e in s6_eids}
     keys = ("status", "family", "cells_short", "cells", "roster", "no_refusal_baseline_share_in_band", "labeller",
-            "worlds", "s6_lists", "deadline")
+            "labeller_worlds", "labeller_short", "labeller_timing", "worlds", "s6_lists", "deadline")
     diff = [k for k in keys if json.dumps(doc.get(k), sort_keys=True, default=str)
             != json.dumps(old.get(k), sort_keys=True, default=str)]
     ok = not diff and again == saved
