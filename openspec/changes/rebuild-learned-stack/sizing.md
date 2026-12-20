@@ -225,6 +225,11 @@
     rc 0, recompute MATCH; worker life **2.195** → the unallocated (20.627 -> 18.432). Its freeze ledger ran on the VM.
   - **RB-2 billed: 15.180** (step 8.842 of 10.76; reserve 1.530 of 6.0; rulings 84 / 85's checks 2.613 + 2.195;
     unallocated 18.432).
+  - EXP-0192's ledger worker (ruling 87's driver with its review fixes, and the 164 files add-gate-v4's archive moved
+    under; ccx23 181848922 at 1c3894de, 165 files, rc 0, check complete; standing rule): **1.394** → the reserve (1.530
+    -> 2.924 of 6.0, left 3.076). G2 stays closed at 163.037.
+  - **RB-2 billed: 16.574** (step 8.842 of 10.76; reserve 2.924 of 6.0; rulings 84 / 85's checks 2.613 + 2.195;
+    unallocated 18.432).
 - **Standing rule (the director, 2026-12-09): the ledger worker a pre-registration's freeze triggers is booked to the
   reserve as infrastructure, by default, not to the stage of the run that follows it.** The superviser is told when the
   reserve falls under 1.5.
