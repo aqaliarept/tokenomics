@@ -783,3 +783,13 @@ After the corner read (EXP-0187, ruling 16) the family is fixed and set v4 is bu
       constant, a ledger and a re-freeze, for about an hour and a half less; a cut recompute would cost the
       run. G2 at the stop is about 190 of 240.
 
+22. **The labeller's reference rows (9.4c): the line is 25, on a ccx33, and the play may run beside the report**
+    (2026-12-20).
+    - **The price after the review's fix:** the 42-producer plays run in rounds, each priced at the slowest
+      labeller play seen (EXP-0182: 126 to 2,670 s, a spread of 21 times); 11 plays at 42 come to about 20 to 23
+      on a ccx33 in two rounds, about 15 to 16 on a ccx23 in three.
+    - **Ruling.** The line is raised from 15 to 25 and the machine is a ccx33 (an hour sooner for about six
+      more). D4's "after the report" binds the merge, not the play: the rows are played on their own worker as
+      soon as their ledger is green, beside the report's worker if a second one can be created, and merged into
+      the report (`--mode reference`) once it is complete. A price above 25 comes back to the director.
+
