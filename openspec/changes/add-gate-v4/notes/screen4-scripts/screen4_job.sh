@@ -1,19 +1,19 @@
 #!/bin/bash
 # screen4_job.sh TYPE CREATED_EPOCH — add-gate-v4 task 9.2 (notes/9.2.md, frozen): on the ccx53 (or the ccx33 fallback),
-# worker_check, host facts, the screen (`eval/screen_v4.py`: the timing step, the size and the 55 line, the two waves
+# worker_check, host facts, the screen (`eval/screen_v4.py`: the timing step, the size and the line (65), the two waves
 # with the re-size before wave 2, form (b) recording, the dataset checks), then its recompute (the re-derivation, the
 # dataset again, one replay). Last act: job.exit.
 # The stop: once the driver has written sizes.json, the play is stopped when the worker's life reaches 1.5 x the run's
-# own estimate (`stop_vcpu_h`) less its tail (`tail_s`); PLAY_S caps it inside the guard of 82.5. A stopped or re-size
+# own estimate (`stop_vcpu_h`) less its tail (`tail_s`); PLAY_S caps it inside the guard of 97.5. A stopped or re-size
 # stopped run freezes nothing: back to the superviser (the rows and segments stay for a resume on the same directory).
-# No sizes.json within 30 min of the run's start stops the run too (exit 3): the guard of 82.5 is only for minutes.
+# No sizes.json within 30 min of the run's start stops the run too (exit 3): the guard of 97.5 is only for minutes.
 TYPE=$1 CREATED=$2
 case $TYPE in ccx53) V=32;; ccx33) V=8;; *) echo "screen4_job.sh runs on a ccx53 or a ccx33, got $TYPE"; exit 9;; esac
 RDIR=/srv/research/tokenomics/runs/screen4
 W=/srv/research/tokenomics
 C=__RUN_COMMIT__
 O=$RDIR/sc
-PLAY_S=$(python3 -c "print(int(82.5 * 3600 / $V - 420 - 1200 - 300))")  # inside the guard: setup, tail, a margin
+PLAY_S=$(python3 -c "print(int(97.5 * 3600 / $V - 420 - 1200 - 300))")  # inside the guard: setup, tail, a margin
 mkdir -p $O; rm -f $RDIR/job.exit
 N=$(nproc)
 stamp(){ echo "$1 $(date -u +%FT%TZ) $(date +%s)" >> $RDIR/stamps; }
@@ -32,7 +32,7 @@ PID=$!
 (
   T0=$(date +%s)
   while [ ! -f $O/sizes.json ] && kill -0 $PID 2>/dev/null; do
-    # the superviser: the guard of 82.5 holds only for a timing step of minutes; no sizes.json within 30 min of the
+    # the superviser: the guard of 97.5 holds only for a timing step of minutes; no sizes.json within 30 min of the
     # run's start stops the run (exit 3, back to the superviser)
     if [ $(( $(date +%s) - T0 )) -ge 1800 ]; then stamp "NO_SIZES_30MIN timing_plays=$(tail -n +2 $O/timing/job_seconds.csv 2>/dev/null | wc -l)"; touch $RDIR/no_sizes; kill -TERM $PID; sleep 60; kill -KILL $PID 2>/dev/null; exit 0; fi
     sleep 10

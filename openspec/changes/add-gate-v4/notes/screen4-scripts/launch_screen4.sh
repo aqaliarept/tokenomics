@@ -1,5 +1,5 @@
 #!/bin/bash
-# launch_screen4.sh — bash launch_screen4.sh (FOREGROUND only, DIAGNOSTICS 66; a ccx53, else a ccx33; guard 82.5 fixed here): add-gate-v4 task 9.2
+# launch_screen4.sh — bash launch_screen4.sh (FOREGROUND only, DIAGNOSTICS 66; a ccx53, else a ccx33; guard 97.5 fixed here): add-gate-v4 task 9.2
 # (EXP-0189), the two-wave screen of roster v4 on the draft registry v4 (ruling 18) (notes/9.2.md, frozen; its sha256
 # checked below). The
 # tree pinned at HEAD with every LFS object this machine holds; a guard deletes the server by ID at GUARD vCPU-h; the
@@ -7,12 +7,12 @@
 # check (alive_check.sh) exits 4 when either died. Every play records.
 set -eu
 ROOT=/srv/research/tokenomics
-TYPES="ccx53 ccx33"   # ruling 18: a ccx53, else a ccx33 with the same plan (the job script reads the type and its vCPU)
-GUARD=82.5   # 1.5 x the line 55 (ruling 18); lowered to 1.5 x the run's own estimate by lower_stop.sh; never read from the environment
+TYPES="ccx53 ccx33"   # ruling 18 / 19: a ccx53, else a ccx33 with the same plan (the job script reads the type and its vCPU)
+GUARD=97.5   # 1.5 x the line 65 (ruling 19; 82.5 under ruling 18's 55); lowered to 1.5 x the run's own estimate by lower_stop.sh; never read from the environment
 PREREG_SHA=eb83537e1e2f5a353d2ac3671ef817c967a9e423a8efc7f55dcbf4d82afda987
 echo "$PREREG_SHA  $ROOT/openspec/changes/add-gate-v4/notes/9.2.md" | sha256sum -c --quiet || { echo "notes/9.2.md is not the frozen pre-registration"; exit 9; }
 bash $ROOT/scripts/suite/prelaunch.sh
-TARGET=/srv/research/event-data/EXP-0189-gate-v4-screen/run; mkdir -p "$TARGET"
+TARGET=/srv/research/event-data/EXP-0189-gate-v4-screen/attempt-2; mkdir -p "$TARGET"  # attempt 1 stays in run/
 bash $ROOT/scripts/suite/worker/check_target.sh "$TARGET"
 C=$(git -C $ROOT rev-parse HEAD)
 export SP=/srv/research/scratch/screen4-${C:0:8}

@@ -12,8 +12,8 @@ seconds price the whole screen (`price`): every planned play, a recorded 12-prod
 the stochastic replicates 1-4 at the measured seconds, W2 at its upper end (the whole roster); wall = max(CPU-s /
 workers, the longest play x `LONGEST` (measured: 1.8 at 12, 2.6 at 42)) x `MARGIN` (1.2) + the serial conversion of the recorded plays + setup + tail; the estimate
 = the worker's billed life. The on-demand reserves are priced at their upper end beside it (`reserve_counts`,
-`reserves_upper`), not in it; two reserves per 42-producer cell, by W2, are in it (`RESERVES_PRICED`). **An
-estimate over `LINE` (55) stops the run before wave 1** (exit 3, `sizes.json`).
+`reserves_upper`), not in it (`RESERVES_PRICED` empty since ruling 19). **An
+estimate over `LINE` (65 since ruling 19) stops the run before wave 1** (exit 3, `sizes.json`).
 
 **The event record, form (b)** (ruling 18): every 12-producer play of replicate 0 records (every deterministic member,
 and each stochastic member's replicate 0); replicates 1-4 and the 42-producer plays do not. Each wave's recorded
@@ -45,7 +45,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 DRIVER = "tokenomics.eval.screen_v4"
 FORMAT = "gate-v4-screen-run-v1"
-LINE, STOP_FACTOR, MARGIN = 55.0, 1.5, 1.2  # ruling 18: an estimate over 55 stops before wave 1; stop 1.5 x it
+LINE, STOP_FACTOR, MARGIN = 65.0, 1.5, 1.2  # ruling 19 (was 55, ruling 18): over the line, no wave 1 / 2; stop 1.5 x it
 SETUP_S, TAIL_S = 240.0, 1200.0  # worker setup; finalise + recompute (the one tail figure, sizes.json `tail_s`)
 REC12 = 2.09  # recorded / unrecorded seconds at 12 producers (add-gate-v4 notes/3.1.md, the gate path)
 CONVERT_S = 49.0 / 444  # serial conversion per recorded 12-producer episode (EXP-0181)
@@ -170,7 +170,7 @@ def play_counts(reg: Any, roster: Any, w2: Sequence[str] | None, filters: Mappin
     return out
 
 
-RESERVES_PRICED = {42: 2}  # the 9.2 review: two reserves per 42-producer cell, at W2, are in the estimate
+RESERVES_PRICED: dict[int, int] = {}  # ruling 19 after EXP-0189 attempt 1: the 42 reserves reported, not priced
 
 
 def reserve_counts(reg: Any, roster: Any, filters: Mapping[str, Any] | None = None,
@@ -179,7 +179,7 @@ def reserve_counts(reg: Any, roster: Any, filters: Mapping[str, Any] | None = No
     `per_cell` None: every development reserve by the whole roster, the upper end, reported beside the estimate
     (`reserves_upper`). `per_cell` {size: n}: the first n reserves (by `reserve_position`) of each family x regime
     cell of that size, by W2 at 42 (the whole roster while W2 is unknown); these are in the estimate
-    (`RESERVES_PRICED`: two per 42-producer cell, since bar-death replacement plays them). Wave 1's reserves, if any,
+    (`RESERVES_PRICED`; empty since ruling 19: the reserves are reported only). Wave 1's reserves, if any,
     are counted as measured in the re-size before wave 2."""
     from .registry import DEVELOPMENT, RESERVE
 
