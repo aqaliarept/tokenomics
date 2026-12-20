@@ -114,15 +114,15 @@ tier,cap}.sql` and run by `eval/thin_stock.py` (its `RUNS`: world patterns and a
   - `s6`'s stock per composite producer: 4.7–4.8 final, 3.5–3.6 intermediate;
   - `dev-ws_heavy-12-calm-01`: stock at the end 79 / 70 against 168 / 156, inventory limit 225 / 110 against 1,738 /
     1,711.
-- **Different, for the member:**
-  - its final-tier stock in routed units reads 6.14 shocked and 5.07 calm, against ruling 23's 5.0 and 4.3;
-  - its stock per composite producer reads 13 and 15 to 16, against 11 and 11 to 12;
-  - the member's final-tier input orders reach 0.2% unfilled, against 0.5%.
-  - The same holds for every one of the three members tried (`shock_reactive`, `makeable_split`, `even_split`). The
-    scratch runs do not record the arms and world patterns they were run with, so the difference is reported, not
-    resolved. `s6`'s numbers are all equal.
-- **Not re-run:** the intermediate tier's 26% decline of the final tier's input units in the last block of
-  `dev-ws_heavy-12-calm-01`.
+- **The member's numbers, two arms** (ruling 23 as the director scoped it, 2cc9beea):
+  - ruling 23's three member numbers read `entity_planner_buyahead_k4/blend_0.5` on the 12-producer guard worlds,
+    every recorded episode, orders and bids of cycles 31–100, stock at cycles 30, 65 and 99: final-tier stock in
+    routed units 5.0 shocked and 4.3 calm, stock per composite producer 11 and 11 to 12, its final-tier input orders
+    0.5% unfilled;
+  - the ported queries read the member that sets the baseline, `k5_rf5_ex_nocap/shock_reactive` (`thin_stock.MEMBER`):
+    6.14 shocked and 5.07 calm, 13 and 15 to 16, 0.2% unfilled. These stand as the record's, labelled with that arm.
+- **Not re-run:** on `dev-ws_heavy-12-calm-01`, 25.7% (ruling 23's "26%") of all input units ordered in cycles 66–100
+  end declined, both buyer tiers together; it is not a share of the final tier's orders.
 
 ## Validity
 

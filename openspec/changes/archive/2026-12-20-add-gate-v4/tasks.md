@@ -81,6 +81,8 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
 - [ ] 3.8 **experiment, remote.** After rebuild ruling 84's check and fit: the three preview cells of EXP-0182's
       world-episodes (12 shocked, 42 calm, 42 shocked) read once on the stack they produce, recorded, against
       EXP-0181's baseline A and the labeller. Ordered by the director with that stack's validation read.
+      Not run in this change: carried at the archive (2026-12-20) to the stack's validation read, which the
+      director orders; sections 4 and 5 stay superseded by ruling 10.
 
 ## 4. The development screen (superseded by ruling 10: the v4 draft registry has no room after the start)
 
@@ -162,9 +164,11 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
       vCPU-h; EXP-0191 (the labeller's 76 reference rows, ruling 22) merged: 1.14-1.22 x the hindsight baseline,
       s6 at 0.96-0.99 of it, 12.480 vCPU-h. The director's reading: design.md ruling 23 (one cause named from the
       events, a thin stock that follows demand; tested by rebuild ruling 87's play-only check).
-- [ ] 9.5 **code, local.** Ruling 23's housekeeping: the director's six scratch queries
+- [x] 9.5 **code, local.** Ruling 23's housekeeping: the director's six scratch queries
       (`/srv/research/scratch/pv183/r190_{lost,other,rise,match,tier,cap}.py`) ported to
       `tokenomics/tokenomics/eval/events/analyses/` (each named literally in its module, DIAGNOSTICS 69), their
       results on EXP-0190's dataset committed in the EXP directory and equal to ruling 23's numbers; EXP-0190's
       `RESULT.md` names them and the reading; a new DIAGNOSTICS entry (thin, demand-following stock); tasks 9.1
       and 9.3 ticked if done. Then the `gate-harness` spec synced and the change archived.
+      Done: 52f100a9 (queries, `eval/thin_stock.py`, results, DIAGNOSTICS 72), 6dcaf6f1 (ledger); the member's
+      numbers by arm and the 25.7% wording at the archive (ruling 23, 2cc9beea); specs synced by the archive.

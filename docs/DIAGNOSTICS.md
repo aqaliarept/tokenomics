@@ -3409,9 +3409,10 @@ and `suite.py affected --why <file>` reading "the input set itself changed" with
     `rejected:declined`; the member that sets the baseline loses 0.01%.
   - Its fill falls with the rise of the product's demand against its five-cycle mean: 0.919 above 2x, 0.951 at
     1.25 to 2x, 0.984 level (the member 1.000 in each); the same slope on `ws_heavy`.
-  - Its final tier's input stock makes 1.6 times the units routed (the member about 5 to 6); 73% of the declined
+  - Its final tier's input stock makes 1.6 times the units routed (the baseline-setting member
+    `k5_rf5_ex_nocap/shock_reactive` about 5 to 6; `k4/blend_0.5`, ruling 23's arm, 4.3 to 5.0); 73% of the declined
     units meet a whole tier short, 27% stock at another supplier; 6.4% of the final tier's input units are declined
-    by the intermediate tier (the member 0.2%).
+    by the intermediate tier (`shock_reactive` 0.2%, `k4/blend_0.5` 0.5%).
   - Shock recovery is refuted by the twins: the shock-free twin fills the same.
 - **Check.** The queries `eval/events/analyses/thin_stock_{lost,other,rise,match,tier,cap}.sql`, run by
   `python -m tokenomics.eval.thin_stock --dataset D --manifest M --out F` (`eval/thin_stock.py`: the runs, the arms
