@@ -2142,3 +2142,9 @@ after the pilot).
   clause passes at 12 and 42: hard cells 1.236 / 1.243 / 1.199 / 1.364, no gate world below the hindsight baseline,
   shocked guards 0.995 / 0.995 with worst fill 0.988 / 0.971, guard run-down ≥ 0.980, no death. The first of at most
   three sealed reads on set v4.1. Next: the director's promotion of `s7` to champion.
+- **Arc closed: the first learned champion on set v4.1 (rebuild ruling 91, 2026-12-20).** The director promoted `s7`
+  on EXP-0196's `accept`, in force on a green unconditional `full`; the sealed ledger's entry 1 of 3 is closed. The
+  record is `tokenomics/champion_rebuilt.json`. What it is not: it is not learned from reward (every part imitates
+  a planner or a hand-written rule, and its last step came from a director's diagnosis), it sits at 0.96 to 0.99 of
+  the labeller on the development worlds, and it has been read on two families under one set of world rules. What
+  follows the first champion is the user's question; no stack work is ordered before that answer.

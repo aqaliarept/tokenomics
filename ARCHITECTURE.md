@@ -57,7 +57,8 @@ fast models are fitted to reproduce those decisions. The current best pair of
 trained models is the **champion**. An automated loop — nicknamed the **game
 master** — generates thousands of candidate worlds, finds the ones where the
 champion verifiably underperforms the search, retrains on them, and
-re-verifies everything. Replacing the champion is always a human decision.
+re-verifies everything. Replacing the champion is the director's decision on the pre-registered checks, reported to
+the user with its reasons (the user, 2026-12-01; CLAUDE.md "Approvals").
 
 Two facts about the simulation make all of this workable:
 
@@ -318,8 +319,13 @@ block**: the named list of features, entity types, and decoder version it was
 trained against. Loading verifies the schema by name, so a silent feature
 drift refuses to load instead of quietly misreading inputs.
 
-The **champion stack** is one producer checkpoint + one orderer checkpoint.
-As of 2026-07-04: the EXP-0035 producer + the EXP-0012 orderer.
+The **champion stack** was one producer checkpoint + one orderer checkpoint
+(as of 2026-07-04: the EXP-0035 producer + the EXP-0012 orderer; `tokenomics/champion.json`
+stays the M2 flat stack's manifest, read by the M2 exit driver).
+As of 2026-12-20 (rebuild ruling 91) the champion is the rebuilt stack `s7`: `s6` (EXP-0179, learned by imitation)
+with six fitted unit parameters (EXP-0194), accepted on set v4.1's development (EXP-0195) and sealed (EXP-0196)
+splits. Its record is `tokenomics/champion_rebuilt.json` (checkpoints, the set's hashes, both reads, the ruling).
+It is not learned from reward: every part imitates a planner or a hand-written rule.
 
 ## 5. The Reference Bar: How the Search Teacher Acts
 

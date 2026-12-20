@@ -1,0 +1,43 @@
+{
+  "format": "champion-record-v1",
+  "champion_id": "s7",
+  "promoted": "2026-12-20",
+  "decision": "rebuild ruling 91 (openspec/changes/rebuild-learned-stack/design.md, commit 0ceae2cd): the director's decision under the user's delegation of 2026-12-01, reported to the user",
+  "in_force": "on a green unconditional full at the commit that records it",
+  "supersedes_note": "tokenomics/champion.json stays the M2 flat stack's manifest, read by eval/shock_contract.py (the M2 exit driver); it is not this champion",
+  "stack": {
+    "subject": "rebuilt",
+    "models": "experiments/EXP-0194-rb-s7-round/artifacts/fit/s7.pt",
+    "models_sha256": "2dce3ee07d342e859ef84ae5e9abf06c231b57660d0cc025b0d2398ec2cb52d3",
+    "accept_head": "experiments/EXP-0176-rb-dagger42c/artifacts/run/read/models/s5_accept.pt",
+    "accept_head_sha256": "148593487673329d528a792f6f8eb8ca56999bd64ef00391113f2582f32fba83",
+    "base": "s6 (EXP-0179: the level head, the investment toggles, the orderer and the accept head, learned by imitation of the stage-B planner and of the rule follow:1)",
+    "fit": "EXP-0194: six fitted unit parameters on s6's cached outputs, a floor on the level targets at twice the 14-cycle peak of the routed need (g 0.999, k 2.001) and a press on the expansion toggle (threshold 0.786)"
+  },
+  "set": {
+    "name": "v4.1",
+    "registry": "tokenomics/tokenomics/eval/registry/worlds_v4.json",
+    "registry_version": "e245249304682e99f3166cc1e8723d6be8f31fe1f45240357e4ccc9a2bd6fdc6",
+    "roster": "tokenomics/tokenomics/eval/registry/roster_v4.json",
+    "roster_version": "b15b50fdfd501a7130c0459d7ad64747dbe2e930e07ffbb08188f17f43ca1bb4",
+    "params": "tokenomics/tokenomics/eval/registry/side_effect_params_v4_1.json",
+    "params_version": "cebe041ef0381f50a254f9f51f639c45670e9ef4bb5c561b385c8d9c200228f4",
+    "world_rules": "spend_receipts with fund_use = asked, partial delivery, no replenish cap, the set's accept slots; the gate reads the orders placed after cycle 30"
+  },
+  "reads": {
+    "development": {
+      "experiment": "EXP-0195-rb-s7-read",
+      "verdict": "accept",
+      "note": "set v4 by reuse of EXP-0190's member rows; accept under v4.1 too (derived again, add-run-down-tie-reference 2.1)"
+    },
+    "sealed": {
+      "experiment": "EXP-0196-sealed-read-s7",
+      "verdict": "accept",
+      "preregistration": "openspec/changes/add-sealed-read-v4/notes/2.1.md",
+      "preregistration_sha256": "b6573a04e7a1c9169b7c2b7d8ca691517f9951eb5e3d86c0d3af276b537846e0",
+      "run_commit": "a39e5f06b8eaf8c01781a71abaac6f4b7cffea38",
+      "ledger": "experiments/sealed_ledger_v4.json, entry 1 of 3"
+    }
+  },
+  "what_it_is_not": "It is not learned from reward: every part imitates a planner or a hand-written rule, and its last step was found by a director's diagnosis, not by the stack; on the development worlds it is at 0.96 to 0.99 of the labeller, and it has been read on two families (ws_heavy, sparse_wide) under one set of world rules."
+}

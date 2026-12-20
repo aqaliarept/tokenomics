@@ -91,7 +91,7 @@ are frozen and keep their words; section 2 maps them.
 | fund turn, accept turn | The producing agent's two extra decision points (Domain Language, *Producer Turn*). | ход фонда, ход приёма |
 | teacher, student | Imitation roles: the policy whose decisions are recorded, and the network trained to reproduce them. | учитель, ученик |
 | `d2` | `entity_planner` with a depth-2 rollout search over routing (the teacher of EXP-0053). | — |
-| candidate, champion | The stack a training run produces; the incumbent best stack. Promotion is the director's decision since 2026-12-01, reported to the user. | кандидат, чемпион |
+| candidate, champion | The stack a training run produces; the incumbent best stack. Promotion is the director's decision since 2026-12-01, reported to the user. The champion since 2026-12-20 is `s7` (rebuild ruling 91); its **champion record** is `tokenomics/champion_rebuilt.json` (checkpoints, set hashes, reads, ruling). | кандидат, чемпион |
 | checkpoint | A file with a trained model's parameters. | чекпойнт |
 
 ## 4. Measurement
