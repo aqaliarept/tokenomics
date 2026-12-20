@@ -55,3 +55,10 @@ to the user). The sealed read of `s7` runs under set v4.1 and is ordered under `
 - **A tied member with very little capacity** makes the guard loose on that world-episode. That is the decision's
   meaning: such a member is as good a hindsight baseline as any other. The reported table
   (`run_down_by_reference`: the present rule, least, median, most) stays in every read.
+
+## Read of 2.1 (the director, 2026-12-20)
+
+The derived verdicts equal the pre-stated values: `s7` 0.984 / 0.986 / 0.991 / 0.970, verdict `accept` under v4
+and v4.1; the arm the same; `s6` 0.982 / 0.988 / 0.996 / 0.969 (re-derived independently from EXP-0190's rows:
+0.9816 / 0.9882 / 0.9964 / 0.9693), `reject` on the same four clauses. No other clause value moves, and the hard
+cells read 1.000 under both files. 2.2 goes ahead: the unconditional `full`, then the freeze of set v4.1.
