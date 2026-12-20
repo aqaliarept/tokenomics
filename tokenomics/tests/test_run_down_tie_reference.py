@@ -18,7 +18,7 @@ from tokenomics.eval.roster import Roster
 REPO = Path(__file__).resolve().parents[2]
 EXP0190 = REPO / "experiments/EXP-0190-gate-v4-report/artifacts/report"
 EXP0157 = REPO / "experiments/EXP-0157-gate-v3-rederive"
-V41 = REPO / "openspec/changes/add-run-down-tie-reference/candidate/side_effect_params_v4_1.json"
+V41 = REPO / "tokenomics/tokenomics/eval/registry/side_effect_params_v4_1.json"
 
 
 def _pointer(p: Path) -> bool:

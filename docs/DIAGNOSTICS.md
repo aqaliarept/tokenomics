@@ -3437,3 +3437,25 @@ and `suite.py affected --why <file>` reading "the input set itself changed" with
 - **The learned cure (EXP-0194 / EXP-0195, 2026-12-20):** `s7`, the floor and the press learned (g 0.999, k 2.001,
   threshold 0.786), clears set v4's development verdict at 12 and 42 with fidelity to the arm in every cell (shocked
   guards 0.994 / 0.994). The cause is closed for the development split.
+
+## 73. A paired guard is decided by which tied member happens to be the reference
+
+- **Problem (plain English).** A paired guard compares the candidate with the member that sets the hindsight
+  baseline. On many worlds several members tie at that baseline: they deliver the same units. They can still end
+  the episode in very different states. One keeps its capacity near the maximum by restoring every cycle; another
+  delivers the same units and lets capacity run down. Before ADR-0079 the reference was the tied member with the
+  smallest id, so the run-down guard read the candidate against whichever tied member sorted first, not against
+  what the baseline needs. A candidate could fail or pass run-down on a tie-break.
+- **Seen (EXP-0193 / EXP-0195, rebuild ruling 90, 2026-12-20).** The arm `buf:peak` and `s7` read 0.951 / 0.950 on
+  the guard 42 shocked run-down against the paired margin 0.95. On the same rows, read against the tied member with
+  the least working capacity, the cell gives 0.970: the pass margin came from the tie-break, not from the candidate.
+- **Check.** The `run_down_by_reference` table that every development read writes (`eval/buffer_check.py`:
+  per guard cell the run-down ratio against the harness's member, the least, median and most tied capacity, and
+  the tied share; reported, never deciding). A candidate's run-down ratio far from the `least_tied` column, on a
+  cell with a large tied share, means the guard is being decided by the tie-break.
+- **Outcome.** The user's decision (2026-12-20, ADR-0079): among the tied members the run-down guard reads against
+  the one with the least working capacity at the end (`run_down_reference = least_tied`, set v4.1). The verdicts
+  derived again under v4.1 from their rows (add-run-down-tie-reference 2.1): guard run-down 12 calm / 12 shocked /
+  42 calm / 42 shocked rose from 0.957 / 0.959 / 0.971 / 0.950 to 0.984 / 0.986 / 0.991 / 0.970 for `s7` (EXP-0195),
+  the same for the arm (EXP-0193); `s6` (EXP-0190) still rejects, on the same four clauses. `full_orders` and
+  `worst_fill_ratio` keep the harness's member. A file without the field decides as before.

@@ -21,10 +21,14 @@ review round. New terms go into `/srv/research/tokenomics/GLOSSARY.md` in the co
       from their recorded rows (arithmetic, seconds; no play), each into its own directory; `s7`'s four guard
       ratios against the pre-stated ones; the result written into each record's `RESULT.md` and the index.
       - Resources: ≤ 1 core, ≤ 1.5 GB
-- [ ] 2.2 **experiment, remote:small worker.** An unconditional `full`; on green the director freezes set v4.1
+- [x] 2.2 **experiment, remote:small worker.** An unconditional `full`; on green the director freezes set v4.1
       and the parameter file is packaged; DIAGNOSTICS gets an entry (a paired guard decided by a tie-break; the
       check = the `run_down_by_reference` table).
       - Resources: about 1.3 vCPU-h, booked to RB-2's reserve
+      - Done 2026-12-20: the full at 82c98738 (ccx23 181939548; 226 files, 225 green, the one failure a test's pointer
+        guard, fixed at 0268ba6d, ledger complete at 7ecd1a2f); the director froze set v4.1 (b4b3bc2a); the file
+        packaged as `eval/registry/side_effect_params_v4_1.json` (sha256 `752ad5e3…`); DIAGNOSTICS 73. About 1.23
+        vCPU-h booked to RB-2's reserve, the other half to add-sealed-read-v4's S1 reserve line.
 
 ## Workflow follow-up
 

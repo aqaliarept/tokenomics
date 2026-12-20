@@ -14,7 +14,7 @@ from tokenomics.eval import derive_verdict as D
 
 REPO = Path(__file__).resolve().parents[2]
 SRC = REPO / "experiments/EXP-0195-rb-s7-read/artifacts"
-V41 = REPO / "openspec/changes/add-run-down-tie-reference/candidate/side_effect_params_v4_1.json"
+V41 = REPO / "tokenomics/tokenomics/eval/registry/side_effect_params_v4_1.json"
 
 
 def _pointer(p: Path) -> bool:

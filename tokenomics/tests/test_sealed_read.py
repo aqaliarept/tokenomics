@@ -16,7 +16,7 @@ from tokenomics.eval import sealed_read as S
 REPO = Path(__file__).resolve().parents[2]
 S6 = REPO / "experiments/EXP-0179-rb-dagger42d/artifacts/run/read/models/s6.pt"
 HEAD = REPO / "experiments/EXP-0176-rb-dagger42c/artifacts/run/read/models/s5_accept.pt"
-V41 = REPO / "openspec/changes/add-run-down-tie-reference/candidate/side_effect_params_v4_1.json"
+V41 = REPO / "tokenomics/tokenomics/eval/registry/side_effect_params_v4_1.json"
 
 
 def _pointer(p: Path) -> bool:
@@ -92,10 +92,9 @@ def test_the_reading_names_no_world() -> None:
     assert g.id not in json.dumps([cells, failing])
 
 
-def test_a_real_read_without_a_pending_entry_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_real_read_without_a_pending_entry_is_refused(tmp_path: Path) -> None:
     if _pointer(S.S7_PT) or _pointer(S6) or _pointer(S.EXP0195_ROWS) or _pointer(B.EXP0190_EPISODES):
         pytest.skip("checkpoints or reference rows are LFS pointers here")
-    monkeypatch.setattr(S, "PARAMS_V4_1", V41)  # the packaged file stands in before the freeze
     note, man = tmp_path / "note.md", tmp_path / "manifest.json"
     note.write_text("pre-registration\n")
     man.write_text("{}")
