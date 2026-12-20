@@ -26,6 +26,7 @@ measured estimate; every booking is a worker's billed life.
 | 2026-12-20 | 9.2 | EXP-0189 screen of roster v4, ccx53 181799595 (run commit 7264e976): the timing step only (376 plays, 2,487 CPU-s); estimate 75.158 over the 55 line, exit 3 before wave 1 | 4.613 | 4.613 | 47.763 | 8.706 |
 | 2026-12-20 | reserve | suite ledger of ruling 19 at c9dcb9eb (small worker 181801228, ccx23; 1 file green: `test_screen_v4`) | 0.231 | — | 47.994 | 8.937 |
 | 2026-12-20 | 9.2 | EXP-0189 attempt 2, ccx53 181802137 (run commit 6268f19d; timing estimate 60.195, stop 90.293, lowered from 97.5 by `lower_stop.sh`; re-size 52.862): headroom passed | 48.577 | 53.190 | 96.571 | 8.937 |
+| 2026-12-20 | reserve | 9.3's unconditional `full` at f1dc0735 (small worker 181813213, ccx23; 216 of 216 files green, no selection miss) | 1.285 | — | 97.856 | 10.222 |
 
 ## Planned (from `rebuild-learned-stack/notes/gate-screen-size-82.md`, sections 10 and 10.4)
 
