@@ -75,3 +75,29 @@ Set v4.1 is frozen (`add-run-down-tie-reference`, the freeze note). The sealed r
 3). It launches without a further word once the parameter file is packaged, the ledger is complete at the run
 commit, the pre-registration is frozen and the sealed ledger holds its one pending entry. It comes back to the
 director before any sealed world is played if the timing estimate passes 115 or a development check differs.
+
+## The read (the director, 2026-12-20)
+
+EXP-0196, run commit a39e5f06, a ccx53: valid, recompute MATCH, verdict **`accept`** under set v4.1, no failing
+clause. Read at verdict level only (`reading.json`, the exit markers, `checks_passed.json`; the per-world sealed
+rows and the candidate's sealed events were not opened): 32,576 jobs, no problem; the development checks equal
+before any sealed world (36 member plays, 18 of them baseline setters, 6 `s6`, 6 `s7`); 81.475 vCPU-h (estimate
+93.4), tranche S1 at about 84.3 of 170.
+
+| cell | units (line) | worlds below 1 | worst fill (0.95) |
+|---|---:|---:|---:|
+| `ws_heavy` 12 calm | 1.236 (1.05) | 0 | 0.997 |
+| `ws_heavy` 12 shocked | 1.243 (1.10) | 0 | 0.997 |
+| `ws_heavy` 42 calm | 1.199 (1.05) | 0 | 1.000 |
+| `ws_heavy` 42 shocked | 1.364 (1.10) | 0 | 1.000 |
+| guard 12 calm | 1.000 (0.98) | 1 | 0.999 |
+| guard 12 shocked | 0.995 (0.98) | 8 | 0.988 |
+| guard 42 calm | 1.000 (0.98) | 0 | 1.000 |
+| guard 42 shocked | 0.995 (0.98) | 8 | 0.971 |
+
+Run-down 1.000 on the hard cells and 0.980 to 0.990 on the guard cells (line 0.95); orders in full 1.35 to 1.90
+on the hard cells; no death; no hard world below the hindsight baseline. The two clauses the development spread
+marked as likely to fail both held with room (the 42 shocked margin reads 1.364; no losing world among 48).
+
+**Decision: `s7` is promoted to champion** (rebuild ruling 91). The ledger entry is closed with `accept`
+(entry 1 of 3). The promotion takes effect with the commit that records it, on a green unconditional `full`.

@@ -3361,3 +3361,29 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       capacity at the end. Built as the change `add-run-down-tie-reference` (a parameter field, set v4.1 = v4's
       registry and roster with a new parameter file, the three development verdicts derived again from their
       rows, a `full` before the freeze). The sealed read of `s7` is ordered after that freeze, under set v4.1.
+
+91. **`s7` passes the sealed read of set v4.1 and is promoted to champion** (2026-12-20; the director's decision
+    under the user's delegation of 2026-12-01, reported to the user).
+    - **The evidence.** EXP-0196 (add-sealed-read-v4, the read note has the table): verdict `accept`, every
+      clause at 12 and 42 on 48 hard and 48 guard worlds never played before; hard cells 1.236 / 1.243 / 1.199 /
+      1.364 of the hindsight baseline against margins 1.05 / 1.10, no hard world below it, guard cells 0.995 to
+      1.000 against 0.98, run-down and worst fill above 0.95, no death. EXP-0195 on the development split
+      (`accept`, 1.139 / 1.172 / 1.200 / 1.112). The pre-registration was frozen and the development checks
+      were equal before any sealed world; first of at most three sealed reads on the set.
+    - **What the champion is.** `s7` = `s6` (EXP-0179: the level head, the investment toggles, the orderer
+      and the accept head, learned by imitation of the stage-B planner and of the rule `follow:1`) with six
+      fitted unit parameters (EXP-0194): a floor on the level targets at twice the 14-cycle peak of the routed
+      need, and a press on the expansion toggle. Checkpoint `s7.pt` sha256 `2dce3ee0…`, accept head
+      `14859348…`. World rules of set v4: `spend_receipts` with `fund_use = asked`, partial delivery, no
+      replenish cap, the set's accept slots; the gate reads the orders placed after cycle 30.
+    - **What it is not.** It is not learned from reward: every part imitates a planner or a hand-written rule,
+      and its last step was found by a director's diagnosis, not by the stack. On the development worlds it is
+      at 0.96 to 0.99 of the labeller. It has been read on two families (`ws_heavy`, `sparse_wide`) under one
+      set of world rules.
+    - **The promotion's mechanics (the superviser):** a champion record naming the stack, its checkpoints and
+      hashes, the fit, the set's three hashes, both reads and this ruling; the sealed ledger entry closed;
+      ARCHITECTURE.md's sentence that replacing the champion is always a human decision brought in line with
+      CLAUDE.md; an unconditional `full` at that commit, the promotion in force on green; the `gate-harness`
+      spec synced and add-sealed-read-v4 archived.
+    - **Open, for the user:** what follows the first champion (the next world step of the roadmap, or a second
+      iteration on the present worlds). No stack work is ordered before that answer.
