@@ -3129,3 +3129,22 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       step. Line 8 vCPU-h in RB-2 (15.180 of 40 billed); a price above it comes back to the director. The
       pre-registration is the change's note, frozen before the play, with the floors' exact arithmetic settled
       there by the implementer and checked by the reviewer against this ruling.
+    - **Settled on the superviser's questions before the freeze (2026-12-20):**
+      - **the arithmetic as the implementer states it stands:** T_i = max(the head's level output, F_i) and
+        nothing else replaced; need_i(t) = the sum of `bid.inputs[i]` over every bid routed to the producer in
+        cycle t, accepted or declined; window max(1, t − 14) … t − 1, the floor 0 at t = 1; final = a composite
+        producer that declares a consumer product, mid = one that declares none, primal producers never
+        floored; `own` equal to EXP-0190's candidate rows or the run is invalid;
+      - **(a) the 0.8 rule** applies only to a producer the arm floors and only in a decision where a floor
+        binds (some F_i above the head's output); the sum then runs over all of that producer's inputs' T_i.
+        Without a binding floor the arm is `s6` unchanged: pressing the toggle where the head's own targets
+        near the limit would be a second override. `buf_cut_cycles` is counted for `own` too, as the reference;
+      - **(b) `buf:even`'s shelf** is the default: shelf_i = Σ over the products q the producer declares of
+        content(q, i) × S, direct inputs only, S = the largest `bid.quantity` routed to it for any product in
+        the window; T_i = max(the head's, `buf:peak`'s floor, shelf_i). **The premise that every composite
+        producer declares one product is wrong:** in EXP-0190's worlds each declares two at 12 (`p2_0`: 20 and
+        21, inputs 10 and 11) and 2 to 14 at 42 (`world_producers`). That is what the shelf is for: drift moves
+        a consumer from one of a producer's products to the other, and the peak floor of an input not needed
+        in the window is 0;
+      - **one arm added, reported only:** `buf:peak1`, both tiers, 1 × the largest need_i (the dose). It never
+        decides the label; if it clears as well, the refit's labels take the smaller floor.
