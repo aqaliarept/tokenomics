@@ -3134,6 +3134,20 @@
    "server_type": "ccx23",
    "skipped": 0
   },
+  "tokenomics/tests/test_thin_stock.py": {
+   "arch": "x86_64",
+   "commit": "52f100a9d2f6ff8c5ae5f29ee0c76d81b8fc785e",
+   "cpu": "AMD EPYC-Rome Processor",
+   "date": "2026-12-20T07:22:17+00:00",
+   "deselected": 0,
+   "digest": "8dbccf3d75b9f6bf145f7ea28042cd7c0338aa15c896638c98c7d2a502b4eaca",
+   "dirty": false,
+   "env": "python 3.12; arch x86_64; cloudpickle==3.1.3;duckdb==1.5.6;farama-notifications==0.0.6;filelock==4.3.2;fsspec==2026.9.0;gymnasium==1.4.0;iniconfig==2.3.1;jinja2==3.1.6;markupsafe==3.0.4;mpmath==1.3.0;networkx==3.7;numpy==2.5.5;packaging==26.4;pettingzoo==1.28.0;pluggy==1.7.0;pygments==2.21.0;pytest==9.2.0;scipy==1.18.1;setuptools==84.2.1;supersuit==3.11.0;sympy==1.14.0;tinyscaler==1.2.8;torch==2.15.0+cpu;typing-extensions==4.16.0",
+   "passed": 2,
+   "seconds": 0.47,
+   "server_type": "local",
+   "skipped": 0
+  },
   "tokenomics/tests/test_transfer_matrix.py": {
    "arch": "x86_64",
    "commit": "f1dc0735f242f7cc6f2c10e6f8aeb90df5706196",
