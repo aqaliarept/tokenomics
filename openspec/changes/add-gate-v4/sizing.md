@@ -27,6 +27,7 @@ measured estimate; every booking is a worker's billed life.
 | 2026-12-20 | reserve | suite ledger of ruling 19 at c9dcb9eb (small worker 181801228, ccx23; 1 file green: `test_screen_v4`) | 0.231 | — | 47.994 | 8.937 |
 | 2026-12-20 | 9.2 | EXP-0189 attempt 2, ccx53 181802137 (run commit 6268f19d; timing estimate 60.195, stop 90.293, lowered from 97.5 by `lower_stop.sh`; re-size 52.862): headroom passed | 48.577 | 53.190 | 96.571 | 8.937 |
 | 2026-12-20 | reserve | 9.3's unconditional `full` at f1dc0735 (small worker 181813213, ccx23; 216 of 216 files green, no selection miss) | 1.285 | — | 97.856 | 10.222 |
+| 2026-12-20 | reserve | suite ledger of 9.3 / 9.4 at dac694a5 (small worker 181817841, ccx23; 164 of 165 files green, `test_m6_fund_confirm` red: its exact list of the newest tier's sources missed 9.3's `gate_v4_registry`, fixed with the replay nit) | 1.398 | — | 99.254 | 11.620 |
 
 ## Planned (from `rebuild-learned-stack/notes/gate-screen-size-82.md`, sections 10 and 10.4)
 
