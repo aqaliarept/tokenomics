@@ -731,3 +731,41 @@ After the corner read (EXP-0187, ruling 16) the family is fixed and set v4 is bu
       3. G2 at the stop: 47.8 + 93 + the ledger is about 142 of 170; the `full` suite, the report and the
          labeller's rows are re-priced after the screen, and the tranche is the director's to raise again.
 
+20. **9.2 read: the screen of roster v4 (EXP-0189) stands; set v4 is frozen on a green `full`; the development
+    report of `s6` is ordered** (2026-12-20).
+    - **Checked by the director from the rows** (`experiments/EXP-0189-gate-v4-screen/artifacts/screen/
+      episodes.csv`, 17,152 rows, 47 subjects, 48 worlds; scratch `/srv/research/scratch/pv183/screen_check.py`):
+      the hindsight baseline after W re-derived per world-episode gives the headroom medians of the record, 0.883
+      at 12 and 0.861 at 42 on the `ws_heavy` gate worlds (the ceiling is 0.95), and 1.000 on every `sparse_wide`
+      guard world. No replacement, bar death or exclusion; one member pruned; roster v4 has 46 members.
+      Attempt 2 cost 48.577, the step 53.190; G2 96.571 of 170.
+    - **Who sets the baseline on `ws_heavy`:** the uncapped `k5_rf5x_nocap` with `even_split`, `makeable_split`
+      and `even_split_rotating` (49 of 64 world-episodes at 12, 40 of 64 at 42), then `k5_rf5x` with
+      `shock_reactive`, `even_split` and `random`. The full roster's baseline is higher than the corner read's
+      seven members gave (best fill 0.86 to 0.88 against 0.77 to 0.84 in the pre-screen).
+    - **The room the margins ask for, on the gate cells** (the ratio a stack filling every order after W would
+      reach): 1.196 at 12 calm (the least world 1.037), 1.206 at 12 shocked (1.068), 1.242 at 42 calm (1.073),
+      1.145 at 42 shocked (1.108). The margins (1.05 / 1.10) take 26% / 49% / 21% / 69% of it.
+    - **The superviser's two points.**
+      1. The `unattainable` flag on the pooled 42 shocked cell is the attainability table's, which pools gate
+         and guard worlds; the guards are filled (ceiling 1.000). The verdict's unit clauses read the gate worlds
+         only (`gate.py`, the regime group excludes the guard status), where the cell reads 1.145. Not a reason
+         to hold the freeze; the table is to report gate cells apart in the next code that touches it.
+      2. On the gate worlds 0 to 1 of 46 members would pass both paired guards as a stand-in. The guards are
+         read against the member that sets the baseline, which on `ws_heavy` is the one that built the most
+         capacity; a candidate with more working capacity and a better worst-served consumer passes them, and
+         the corner read had `s6` at about 1.5 times the best member's capacity. They stay as ADR-0072 and
+         ADR-0077 set them; the report shows whether they bind.
+    - **The freeze (the director's decision, reported to the user):** on a green unconditional `full`, the
+      screen's candidate files are set v4: `worlds_v4.json` (sha256 `92d38ff1…`, 192 entries: 72 `ws_heavy`
+      gates and 16 reserves, v3's `sparse_wide` guards and reserves), `roster_v4.json` (`eabfcbae…`, 46
+      members), `side_effect_params_v4.json` (`a2cf4a5d…`: paired margins 0.95 / 0.95 on working capacity, Z
+      0.95, G 0.98, W 30), all screened on the draft `2ad8a36a…`. They are packaged beside v3 and never a
+      default. A red `full` comes back to the director first.
+    - **Ordered after the packaging (9.4):** the development report of `s6` (subject `rebuilt`) on set v4,
+      every 12-producer play recorded and the candidate's at 42, a ccx53; then the labeller's reference rows by
+      D4's cut. The superviser prices both from a timing step; a report estimate above 65 or reference rows
+      above 15 come back to the director. **G2 is raised to 240**: the report plays the frozen roster again
+      (the harness has no path that reads a screen's rows into a report, and building one costs more than the
+      plays), about the screen's price.
+
