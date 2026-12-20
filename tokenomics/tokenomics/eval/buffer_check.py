@@ -77,9 +77,11 @@ CLEAR, CLEAR_FILL, PARTIAL, HARD_DROP = 0.98, 0.95, 0.970, 0.02
 NAMED_WORLDS = ("dev-ws_heavy-12-calm-01", "dev-ws_heavy-12-shocked-02")
 LABELLER_EPISODES = 3
 LINE, STOP_FACTOR, MARGIN, SETUP_S, TAIL_S, LONGEST = 8.0, 1.5, 1.2, 240.0, 600.0, 1.8
-VCPU = {"ccx23": 4, "ccx33": 8, "ccx43": 16}
+VCPU = {"ccx23": 4, "ccx33": 8, "ccx43": 16, "ccx53": 32}
 ROWS, FAILURES, CHECKS = "rows.jsonl", "failures.jsonl", "checks.jsonl"
-CHECK_KINDS = ("check_member", "check_s6", "check_reuse")  # the development read's checks (rebuild ruling 88)
+CHECK_KINDS = ("check_member", "check_s6", "check_reuse", "check_s7")  # the reads' checks (rebuild ruling 88)
+MEMBER_KIND, MEMBERS = "member", "members.jsonl"  # a sealed read's member plays (add-sealed-read-v4 D2), unrecorded
+UNRECORDED_KINDS = CHECK_KINDS + (MEMBER_KIND,)
 CLOSE_BATCH = 16  # finished plays merged into one event segment at a time (the parent converts serially)
 SIZE = 12
 LAST_STATS: dict[str, Any] = {}  # the floored play's working, read by `play` in the same worker process
@@ -460,13 +462,14 @@ def play(args: tuple[dict, str, str]) -> dict[str, Any]:
         if job["kind"] == "labeller":
             r = RV.play_reference(job, out, dataset)
             return r | {"arm": "labeller"}
-        if job["kind"] in CHECK_KINDS:  # the read's checks (rebuild ruling 88): played unrecorded, compared after
+        if job["kind"] in UNRECORDED_KINDS:  # checks (ruling 88) and a sealed read's members: unrecorded
             row = g.run_job(job)
             if "check" in row:
                 return {"kind": job["kind"], "key": job["key"], "failure": row.get("error_type"),
                         "check": row["check"], "message": str(row.get("message", ""))[:2000]}
             return {"kind": job["kind"], "key": job["key"], "world": job["world"], "episode": int(job["episode"]),
-                    "size": int(job["size"]), "subject": job["subject"], "replicate": int(job["replicate"]),
+                    "size": int(job["size"]), "regime": job["regime"], "family": job.get("family"),
+                    "subject": job["subject"], "replicate": int(job["replicate"]),
                     "arm": job.get("arm"), "ref_key": job.get("ref_key"), "setter": job.get("setter"),
                     "row": {k: v for k, v in row.items() if not k.startswith("__")},
                     "seconds": round(time.perf_counter() - t0, 3)}
@@ -714,6 +717,9 @@ def _play_all(out: Path, jobs: Sequence[dict], dataset: str, workers: int, horiz
                 LB._append(out / FAILURES, r)
                 log(f"[buffer] FAILURE {r['key']}: {r['check']} {r['message'][:200]}")
                 bad += 1
+                continue
+            if r["kind"] == MEMBER_KIND:
+                LB._append(out / MEMBERS, r)
                 continue
             if r["kind"] in CHECK_KINDS:
                 LB._append(out / CHECKS, r)
@@ -1205,21 +1211,29 @@ def check_problems(checks: Sequence[Mapping[str, Any]], planned: Sequence[str], 
     check must be there. Off horizon 100 (a dry run) the plays are made and the comparisons skipped."""
     have = {c["key"] for c in checks}
     bad = [f"check not played: {k}" for k in sorted(set(planned) - have)[:20]]
-    summary: dict[str, Any] = {"members": 0, "setters": 0, "s6": 0, "reuse": 0, "compared": full}
+    summary: dict[str, Any] = {"members": 0, "setters": 0, "s6": 0, "reuse": 0, "s7": 0, "compared": full}
     ref: dict[tuple[str, int, str, int], dict[str, str]] = {}
     if full:
         with reference.open(newline="") as fh:
             for d in csv.DictReader(fh):
                 ref[(d["world"], int(d["episode"]), d["subject"], int(d["replicate"]))] = d
         old = {r["key"]: r for r in (json.loads(x) for x in EXP0192_ROWS.read_text().splitlines())}
+        s7_ref = {(r["world"], int(r["episode"])): r["row"] for r in (json.loads(x) for x in
+                  (EXP0193_READING.parents[2] / "EXP-0195-rb-s7-read/artifacts/rows.jsonl").read_text().splitlines())
+                  if not r.get("twin")} if any(c["kind"] == "check_s7" for c in checks) else {}
     for c in checks:
         k = c["kind"].split("_")[1]
-        summary[{"member": "members", "s6": "s6", "reuse": "reuse"}[k]] += 1
+        summary[{"member": "members", "s6": "s6", "reuse": "reuse", "s7": "s7"}[k]] += 1
         summary["setters"] += int(bool(c.get("setter")))
         if not full:
             continue
         if c["kind"] == "check_reuse":
             want = old[c["ref_key"]]["row"]
+        elif c["kind"] == "check_s7":  # add-sealed-read-v4 D2: `s7` against EXP-0195's development rows
+            want = s7_ref.get((c["world"], int(c["episode"])))
+            if want is None:
+                bad.append(f"check_s7 {c['world']}/{c['episode']}: no EXP-0195 row")
+                continue
         else:
             want = ref.get((c["world"], int(c["episode"]), c["subject"], int(c["replicate"])))
             if want is None:

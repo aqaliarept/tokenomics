@@ -1,0 +1,9 @@
+{
+  "checkpoints": {
+    "accept_head": "148593487673329d528a792f6f8eb8ca56999bd64ef00391113f2582f32fba83",
+    "s7": "2dce3ee07d342e859ef84ae5e9abf06c231b57660d0cc025b0d2398ec2cb52d3"
+  },
+  "params_version": "cebe041ef0381f50a254f9f51f639c45670e9ef4bb5c561b385c8d9c200228f4",
+  "registry_version": "e245249304682e99f3166cc1e8723d6be8f31fe1f45240357e4ccc9a2bd6fdc6",
+  "roster_version": "b15b50fdfd501a7130c0459d7ad64747dbe2e930e07ffbb08188f17f43ca1bb4"
+}
