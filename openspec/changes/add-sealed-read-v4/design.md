@@ -10,8 +10,8 @@
 ## D2. One full play
 
 The roster's 46 members and `s7` with its twins on the shocked worlds play every sealed world-episode through the
-gate's job runner, in one run; the verdict comes from `gate.compute_report`. Every 12-producer play is recorded
-and the candidate's at 42. Before any sealed job starts, the worker replays a seeded sample of development
+gate's job runner, in one run; the verdict comes from `gate.compute_report`. The candidate's plays and its twins are recorded at both
+sizes (D5); the members' are not. Before any sealed job starts, the worker replays a seeded sample of development
 member world-episodes and of `s7`'s and requires them equal to EXP-0190's and EXP-0195's rows (the reuse checks of
 rebuild ruling 88): a difference stops the run with no sealed world played. The members' sealed rows are kept as
 the reference for later reads by reuse.
@@ -44,10 +44,15 @@ reserve line of 6. The stop is lowered to 1.5 × the timing estimate; an estimat
 director. The dataset is about 7 GB: the launch needs 20 GB free on `/srv/research`, and the watchdog's pull
 leaves the conversion intermediates on the worker.
 
-**Disk (the director, 2026-12-20).** After the allowed clean-up 14 GB are free. The space is made by pruning the
-local LFS store (`git lfs prune --verify-remote`: about 18 GB of objects no current file refers to, each checked
-present on the remote before it is removed, fetchable back with `git lfs pull --include`). The untracked
-EXP-0158 `local/` directories (20.8 GB, imitation records that exist nowhere else) are not deleted.
+**Disk and recording (the director, 2026-12-20, replacing the first note).** The LFS prune is not run: of 1,619
+candidates 11 are on the remote, 851 are held only by T3's local checkpoint refs (the user's tool's snapshots)
+and 757 by no ref, so none of them can be fetched back. EXP-0158's untracked `local/` records are not deleted
+either. Instead **the sealed read records the candidate's plays and its twins only, at both sizes** (about 1.1 GB,
+from EXP-0195's 560 MB on the development split); the members' 12-producer plays are not recorded. The measured
+cost that justifies the smaller subset: about 6 GB of disk the machine does not have, and about 1,400 s of serial
+conversion (about 12 vCPU-h on a ccx53). D4 already forbids diagnosis on sealed events, so the members' sealed
+events would serve no reading; the unit check against the events covers the candidate's rows, and the members'
+rows are covered by the development replay sample and the recompute. The launch needs 6 GB free (14 are).
 
 ## D6. Not in this read
 
