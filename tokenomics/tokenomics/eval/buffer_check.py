@@ -1303,6 +1303,24 @@ def failing_cells(report: Any) -> list[str]:
     return sorted(out)
 
 
+def thin_cells(report: Any, arm_reading: Mapping[str, Any], fid: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Rebuild ruling 89 (420ccf21): per gate and guard cell the break-even fidelity, the cell's margin (a gate cell's
+    units margin, a guard cell's no-regression margin) over the arm's ratio
+    (`s7` clears the margin only at that share of the arm or better), beside `s7`'s ratio over the arm's to three
+    decimals; thinnest first (`ws_heavy` 42 shocked: 1.10 / 1.116 = 0.986). Reported, never deciding."""
+    out = []
+    for kind, cells in (("gate", report.regimes), ("guard", report.guards or ())):
+        for c in cells:
+            k = f"{kind}_{c.size}_{c.regime}"
+            arm = (arm_reading.get("cells") or {}).get(k, {}).get("ratio")
+            if not arm or c.margin is None:
+                continue
+            out.append({"cell": k, "margin": c.margin, "arm_ratio": round(arm, 3),
+                        "break_even": round(c.margin / arm, 3),
+                        "s7_over_arm": round(fid[k]["units"], 3) if k in fid else None})
+    return sorted(out, key=lambda r: -r["break_even"])
+
+
 def fidelity_reading(doc: Mapping[str, Any], arm_reading: Mapping[str, Any], failing: Sequence[str] = (),
                      s7_round: int = 1) -> dict[str, Any]:
     """Rebuild ruling 88 (3c208570, question 7): `s7`'s fidelity to the arm per cell (size, regime, gate or guard; the
@@ -1568,7 +1586,9 @@ def finalise_read(out: Path, dataset: str, source_commit: str, con: Any, log: Ca
             if LB._sha(ref) != pins["fidelity_sha256"]:
                 bad.append("fidelity_ref.json does not hash to its pin")
             else:
-                doc |= fidelity_reading(doc, json.loads(ref.read_text()), failing_cells(report), pins["s7_round"])
+                arm_reading = json.loads(ref.read_text())
+                doc |= fidelity_reading(doc, arm_reading, failing_cells(report), pins["s7_round"])
+                doc["thin_cells"] = thin_cells(report, arm_reading, doc["fidelity"])
                 bad += doc["fidelity_problems"]
             doc["status"], doc["problems"] = ("valid" if not bad else "invalid"), bad[:50]
     _write(out / "reading.json", doc)
@@ -1594,8 +1614,9 @@ def recompute_read(out: Path) -> list[str]:
             problems.append("verdict.json differs")
         new |= {"cells": json.loads(json.dumps(read_cells(report)))} | read_reading(report)
         if pins["arm"] == S7_ARM and pins.get("fidelity_sha256"):
-            new |= fidelity_reading(new, json.loads((out / FIDELITY_REF).read_text()), failing_cells(report),
-                                    pins["s7_round"])
+            arm_reading = json.loads((out / FIDELITY_REF).read_text())
+            new |= fidelity_reading(new, arm_reading, failing_cells(report), pins["s7_round"])
+            new["thin_cells"] = thin_cells(report, arm_reading, new["fidelity"])
     for k, v in new.items():
         if json.loads(json.dumps(v)) != old.get(k):
             problems.append(f"reading.json differs in {k}")

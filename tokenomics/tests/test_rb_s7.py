@@ -232,3 +232,21 @@ def test_the_cached_loss_equals_level_losses(arm_records: tuple) -> None:
         with torch.no_grad():
             got = float(S.loss_cached(net, c))
         assert abs(got - float(lo["gates"] + lo["inputs"])) <= 1e-4 * max(1.0, abs(got))
+
+
+def test_the_thin_cells_of_exp0193() -> None:
+    """Rebuild ruling 89 (420ccf21): the break-even fidelity per cell from EXP-0193's own rows (read as `s7`, every
+    ratio over the arm 1.000): `ws_heavy` 42 shocked first at 1.10 / 1.116 = 0.986, the shocked guards beside it."""
+    import json
+
+    if not B.EXP0193_READING.is_file() or B.EXP0193_READING.read_bytes()[:3] == b"ver":
+        pytest.skip("EXP-0193's files are LFS pointers here")
+    rows = [json.loads(x) for x in (B.EXP0193_READING.parent / "rows.jsonl").read_text().splitlines()]
+    rep = B.read_report(rows, (12, 42))
+    arm = json.loads(B.EXP0193_READING.read_text())
+    fid = B.fidelity_reading({"cells": B.read_cells(rep), "failing_clauses": []}, arm)
+    thin = B.thin_cells(rep, arm, fid["fidelity"])
+    assert thin[0] == {"cell": "gate_42_shocked", "margin": 1.1, "arm_ratio": 1.116, "break_even": 0.986,
+                       "s7_over_arm": 1.0}
+    assert {t["cell"] for t in thin[:3]} == {"gate_42_shocked", "guard_42_shocked", "guard_12_shocked"}
+    assert fid["leads_to"] == "refit_done" and len(thin) == 8
