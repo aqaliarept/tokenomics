@@ -3,7 +3,7 @@
 # worker_check, host facts, the development report of s6 on set v4 (`eval/report_v4.py`: the timing step, the size and
 # the line (65), the report with every 12-producer play and the candidate's at 42 recorded, its dataset checks), then
 # its recompute (gate --mode recompute, both datasets again, one replay); after a recompute MATCH the conversion
-# intermediates (`segments_json/`, `work/`) are deleted on the worker, so only the Parquet is pulled. Last act: job.exit.
+# intermediates (`segments_json/`, `work/`) of the report dataset are deleted on the worker (its watchdog never pulls them). Last act: job.exit.
 # The stop: once the driver has written sizes.json, the play is stopped when the worker's life reaches 1.5 x the run's
 # own estimate (`stop_vcpu_h`) less its tail (`tail_s`); PLAY_S caps it inside the guard of 97.5. A stopped or re-size
 # stopped run reports nothing: back to the superviser (the rows and segments stay for a resume on the same directory).
@@ -55,6 +55,11 @@ PID=$!
 wait $PID
 rc=$?; stamp "RUN_END rc=$rc"
 [ -f $RDIR/no_sizes ] && fin 3 no_sizes_within_30min
+# the 9.4 review: an invalid report (its dataset checks or a contract failure) is never recomputed; its verdict.json, if
+# written, is not a verdict
+if [ -f $O/run_report.json ] && [ "$(python3 -c "import json; print(json.load(open('$O/run_report.json')).get('status'))")" = invalid ]; then
+  fin 2 invalid
+fi
 if [ ! -f $O/run_report.json ]; then  # no report outcome: the line, a stop or an error
   case $rc in
     3) fin 3 size_no_run;;
@@ -65,10 +70,11 @@ if [ ! -f $O/run_report.json ]; then  # no report outcome: the line, a stop or a
 fi
 ../.venv/bin/python -m tokenomics.eval.report_v4 --mode recompute --out-dir $O > $RDIR/recompute.log 2>&1 || fin 10 recompute
 stamp CHECKS_END
-# the intermediates rule's three checks held on the worker (verify, recompute MATCH, one exact replay: `report_v4 --mode
-# recompute` runs all three; a failure exits above with everything kept): only the Parquet and the manifests are pulled
+# the intermediates rule's three checks held on the worker (verify, recompute MATCH, the exact replays: `report_v4 --mode
+# recompute` runs them; a failure exits above with everything kept on the worker): the report dataset's intermediates go
+# (the watchdog never pulls them)
 if [ $rc -eq 0 ]; then
-  for d in $O/report/events $O/timing/events; do rm -rf -- "$d/segments_json" "$d/work"; done
+  rm -rf -- "$O/report/events/segments_json" "$O/report/events/work"  # the timing dataset's stay (about 0.3 GB, the review)
   stamp INTERMEDIATES_DELETED
 fi
 case $rc in 0) fin 0 done;; 2) fin 2 invalid;; *) fin 8 run;; esac

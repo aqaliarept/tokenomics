@@ -179,6 +179,31 @@ def pins_of(*, dataset: str, horizon: int, dry_run: bool, filters: Mapping[str, 
             "margin": MARGIN, "setup_s": SETUP_S, "tail_s": TAIL_S, "source_commit": source_commit}
 
 
+def real_problems(reg: Any, ros: Any, params: Any, source_commit: str, models: str | None,
+                  head: str | None) -> list[str]:
+    """The 9.4 review: what would refuse the real report, checked before the timing step so a bad pin costs nothing:
+    the source commit, the candidate pair against its pins, the frozen roster, the registry's admission, the set."""
+    import hashlib
+
+    from . import gate_cli as g
+    from .gate_rebuilt import checkpoint_problems
+    from .registry import DEVELOPMENT
+
+    bad = []
+    if len(source_commit) != 40 or any(c not in "0123456789abcdef" for c in source_commit):
+        bad.append("no full 40-hex source commit")
+    paths = {"rebuilt_models": models, "rebuilt_head": head}
+    hashes = {k: hashlib.sha256(Path(v).read_bytes()).hexdigest() for k, v in paths.items() if v and Path(v).is_file()}
+    bad += checkpoint_problems(paths, hashes)
+    if not ros.frozen:
+        bad.append(f"roster {ros.version[:12]} is not frozen")
+    bad += reg.admission_problems(DEVELOPMENT)
+    mixed = g.version_set_problem(reg, ros, params)
+    if mixed:
+        bad.append(mixed)
+    return bad
+
+
 def _init(horizon: int, subject: str, models: str | None, head: str | None) -> tuple:
     from . import gate_cli as g
 
@@ -201,8 +226,12 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, dataset: str
         from .gate_rebuilt import pair_paths
 
         pair_paths(models, head)  # refuses a missing path before anything
-    out.mkdir(parents=True, exist_ok=True)
     reg, ros, params, payload = inputs()
+    if not dry_run:
+        bad = real_problems(reg, ros, params, source_commit, models, head)
+        if bad:
+            raise ValueError("not a valid real report (" + "; ".join(bad) + ")")
+    out.mkdir(parents=True, exist_ok=True)
     dataset = dataset or out.name
     pins = pins_of(dataset=dataset, horizon=horizon, dry_run=dry_run, filters=filters, reg=reg, ros=ros,
                    params=params, subject=subject, source_commit=source_commit)
@@ -296,6 +325,7 @@ def recompute(out: Path) -> list[str]:
     from . import gate_cli as g
     from . import gate_events as ge
     from .events import record, store
+    from .gate import CANDIDATE, TWIN
 
     pins = json.loads((out / "plan.json").read_text())["pins"]
     rdir, tdir = out / REPORT, out / TIMING
@@ -314,9 +344,13 @@ def recompute(out: Path) -> list[str]:
         tdir, con_t, g._row_keys(_rows(tdir)), f"{ds}-timing", EVENT_SIZES, CANDIDATE_SIZES)]
     rec = sorted((k for k in keys if ge.recorded(k["size"], k["subject"], EVENT_SIZES, CANDIDATE_SIZES)),
                  key=lambda k: (k["world"], k["episode"], k["subject"], k["replicate"]))
-    if rec and not problems:
-        eid = record.episode_id(ds, ge.job_key_text(rec[0]))
-        problems += [f"replay: {p}" for p in ge.replay_problems(rdir, con, eid)]
+    # one member episode and (the 9.4 review) one candidate episode at 12, each replayed exactly
+    picks = [next((k for k in rec if k["subject"] not in (CANDIDATE, TWIN)), None),
+             next((k for k in rec if k["subject"] == CANDIDATE and int(k["size"]) == 12), None)]
+    for k in picks:
+        if k is not None and not problems:
+            eid = record.episode_id(ds, ge.job_key_text(k))
+            problems += [f"replay {k['subject']}: {p}" for p in ge.replay_problems(rdir, con, eid)]
     return problems
 
 
@@ -364,9 +398,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 filters["episodes_per_world"] = args.episodes_per_world
             if args.max_worlds:
                 filters["max_worlds"] = args.max_worlds
-            code = run(out, workers=args.workers, type_=args.type, source_commit=args.source_commit,
-                       dataset=args.dataset, dry_run=args.dry_run, horizon=args.horizon, filters=filters,
-                       subject=args.subject, models=args.rebuilt_models, head=args.rebuilt_head)
+            try:
+                code = run(out, workers=args.workers, type_=args.type, source_commit=args.source_commit,
+                           dataset=args.dataset, dry_run=args.dry_run, horizon=args.horizon, filters=filters,
+                           subject=args.subject, models=args.rebuilt_models, head=args.rebuilt_head)
+            except ValueError as exc:  # a refusal (a bad pin, a filter on a real run): exit 2, nothing played
+                print(f"[report_v4] refused: {exc}", file=sys.stderr)
+                _exit_marker(out, args.mode, 2, str(exc))
+                return 2
         _exit_marker(out, args.mode, code)
         return code
     except Exception as exc:  # noqa: BLE001 - the marker names the error, then it re-raises

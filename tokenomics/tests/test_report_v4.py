@@ -34,6 +34,32 @@ def test_the_play_counts_on_set_v4() -> None:
     assert len(V.timing_entries(reg)) == 8 and all(len(e.episode_seeds) == 1 for e in V.timing_entries(reg))
 
 
+def test_the_price_counts_exactly_the_reports_job_grid_and_no_reserve() -> None:
+    """The superviser (9.4): a development report plays the set's gate and guard worlds only, never a reserve; the
+    price's play counts equal `run_report`'s job grid."""
+    from tokenomics.eval import gate_cli as g
+    from tokenomics.eval.registry import RESERVE
+
+    reg, ros, _params, _payload = V.inputs()
+    worlds = g.select_worlds(reg, "development")
+    assert worlds and not any(e.status == RESERVE for e in worlds)
+    jobs = g.build_jobs(worlds, ros, g.REBUILT, twin_worlds={e.id for e in worlds if g.twin_params(e) is not None})
+    assert sum(c[3] for c in V.play_counts(reg, ros, g.REBUILT)) == len(jobs) == 16288
+
+
+def test_a_real_run_with_a_bad_pin_refuses_before_the_timing_step(tmp_path: Path) -> None:
+    """The 9.4 review: the source commit, the candidate pair's pins and the set's admission are checked before any
+    play, so a bad pin costs nothing (exit 2, no timing directory)."""
+    out = tmp_path / "rv4"
+    models = tmp_path / "m.pt"
+    models.write_bytes(b"not the pinned pair")
+    code = V.main(["--mode", "run", "--out-dir", str(out), "--source-commit", "abc", "--rebuilt-models", str(models),
+                   "--rebuilt-head", str(models)])
+    assert code == 2 and not (out / V.TIMING).exists()
+    err = json.loads((out / "run.exit").read_text())["error"]
+    assert "40-hex" in err and "rebuilt_models" in err
+
+
 def test_the_price_and_the_line() -> None:
     counts = [("ws_heavy", 12, "a/b", 640, 640), ("ws_heavy", 42, CANDIDATE, 64, 64)]
     secs = {("ws_heavy", 12, "a/b"): 5.0, ("ws_heavy", 42, CANDIDATE): 60.0}
