@@ -715,3 +715,19 @@ After the corner read (EXP-0187, ruling 16) the family is fixed and set v4 is bu
          in D8's plan (17.8 billed). 41.750 is used; the screen at its stop (about 74), the `full` suite, the
          development report and the labeller's reference rows fit inside 170. Sealed worlds stay outside.
 
+19. **EXP-0189 stopped at its line before wave 1 (estimate 75.2 against 55); the screen is relaunched on a ccx53
+    with the 42-producer reserves out of the estimate and the line at 65** (2026-12-20).
+    - **What the timing step measured** (376 plays, nothing frozen or recorded; 4.613 vCPU-h, G2 47.763 of 170):
+      47.05 CPU-hours for the plan, of which `ws_heavy` at 42 is 28.7 (17.2 s a play against 3.07 at 12; the
+      guards 5.2 and 0.98). On a ccx53 the fixed part (setup, the 1,200 s tail, serial conversion) bills 18.7,
+      the two reserves priced per 42-producer cell about 10.9 CPU-hours, and the margin of 1.2 about 10.6.
+      Ruling 18's price had a 60 s tail and no priced reserves.
+    - **Rulings.**
+      1. **A ccx53, the reserves at 42 reported and not priced** (they play only on demand; the stop's 1.5 and
+         the re-size before wave 2, which counts wave 1's measured reserve plays, cover them): estimate 62.1,
+         stop about 93, about two hours. The line before wave 1 and at the re-size is **65**.
+      2. **Not the ccx33** (48.1, about six hours): 14 vCPU-h buy four hours on the step every later step waits
+         on. **Not a smaller plan:** replicates and W2 are the roster's contract and D3's rule.
+      3. G2 at the stop: 47.8 + 93 + the ledger is about 142 of 170; the `full` suite, the report and the
+         labeller's rows are re-priced after the screen, and the tranche is the director's to raise again.
+
