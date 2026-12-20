@@ -15,7 +15,7 @@ RDIR=/srv/research/tokenomics/runs/buf
 W=/srv/research/tokenomics
 C=__RUN_COMMIT__
 O=$RDIR/bf
-PLAY_S=$(python3 -c "print(int(__GUARD__ * 3600 / $V - 420 - 1200 - 300))")  # inside the guard: setup, tail, a margin
+PLAY_S=$(python3 -c "print(int(9 * 3600 / $V - 420 - 1200 - 300))")  # inside the guard: setup, tail, a margin
 mkdir -p $O; rm -f $RDIR/job.exit
 N=$(nproc)
 stamp(){ echo "$1 $(date -u +%FT%TZ) $(date +%s)" >> $RDIR/stamps; }
@@ -33,7 +33,7 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 stamp "RUN_START cap_s=$PLAY_S"
 E=$W/experiments
 timeout --kill-after=60 $PLAY_S ../.venv/bin/python -u -m tokenomics.train.rb_s7_run --mode round --workers $N \
-  --type $TYPE --source-commit $C --dataset EXP-0194-rb-s7-round --line __LINE__ --fit-s __FIT_S__ --out-dir $O \
+  --type $TYPE --source-commit $C --dataset EXP-0194-rb-s7-round --line 6 --fit-s 900 --out-dir $O \
   --rebuilt-models $E/EXP-0179-rb-dagger42d/artifacts/run/read/models/s6.pt \
   --rebuilt-head $E/EXP-0176-rb-dagger42c/artifacts/run/read/models/s5_accept.pt > >(ts > $RDIR/run.log) 2>&1 &
 PID=$!
