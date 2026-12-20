@@ -74,8 +74,10 @@ to it, consumer orders, cycles 31–100; declined share of the routed units):
 | `buf:peak:mid` | 1.67, 0.240 | 1.73, 0.089 | 2.48, 0.144 | 2.13, 0.125 |
 | `buf:peak1` | 1.92, 0.205 | 1.80, 0.073 | 2.55, 0.170 | 2.14, 0.158 |
 
-**The floor's working** (`reading.json` `working`, per episode; driver cells, a stopgap: the decode's intent is not in
-the event record; task 5.5 adds it):
+**The floor's working** (`reading.json` `working`, per episode; driver cells, a stopgap). The event record has the
+driver table `decision_intent` (schema version 2, rebuild ruling 68: a learned student's pre-decode intent), but the
+buffer driver did not attach it, and the floor's working (F_i, T_i beside L̂_i) is not yet in it; task 5.5 adds it
+there:
 - `buf:peak`:
   - final tier: mean L̂ 24.1, F 27.9, T 30.8, the floor binding on 78% of inputs, 26.5 expansions pressed;
   - middle tier: L̂ 24.1, F 41.5, T 43.6, binding on 76%, 40.0 expansions pressed.
