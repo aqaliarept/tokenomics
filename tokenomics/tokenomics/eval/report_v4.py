@@ -347,10 +347,15 @@ def recompute(out: Path) -> list[str]:
     # one member episode and (the 9.4 review) one candidate episode at 12, each replayed exactly
     picks = [next((k for k in rec if k["subject"] not in (CANDIDATE, TWIN)), None),
              next((k for k in rec if k["subject"] == CANDIDATE and int(k["size"]) == 12), None)]
-    for k in picks:
-        if k is not None and not problems:
-            eid = record.episode_id(ds, ge.job_key_text(k))
-            problems += [f"replay {k['subject']}: {p}" for p in ge.replay_problems(rdir, con, eid)]
+    # the 9.4 review: no replay is no MATCH (the intermediates rule's third check), so nothing is deleted after it
+    for what, k in zip(("member", "candidate at 12"), picks):
+        if problems:
+            break
+        if k is None:
+            problems.append(f"replay: no recorded {what} episode to replay")
+            continue
+        eid = record.episode_id(ds, ge.job_key_text(k))
+        problems += [f"replay {k['subject']}: {p}" for p in ge.replay_problems(rdir, con, eid)]
     return problems
 
 
