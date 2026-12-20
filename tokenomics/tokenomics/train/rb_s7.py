@@ -9,10 +9,10 @@ its start parameters so `s7` equals `s6` bit for bit there:
   (`rb_need_tracker`: the window's largest routed need of input i, own state; the record column `peak14`). Start
   g = 0, k = 1, c = 0; the arm's target is exact at g = 1, k = 2, c = 0. In the raw scale of form A (L-hat / m =
   expm1(raw)) a row the unit lifts reads raw' = log1p(L'/m); a row it does not lift keeps raw unchanged.
-- **expansion toggle:** logit_2 += g_t * relu(`TOG_SCALE` * (w * binds * load + b)) (3c208570's form with a fixed
+- **expansion toggle:** logit_2 += g_t * relu(`TOG_SCALE` * (w * binds * load + b)), g_t >= 0 (3c208570's form with a fixed
   scale inside the ramp, an equivalent form: the press must be steep at the line and Adam cannot move w by 10^3), binds = whether some row's k * z + c exceeds its
   L-hat / m, load = sum over the decision's rows of max(L-hat/m, k * z + c) * m over the inventory limit (0 without a
-  limit), both computed from the head's own output (detached). Start g_t = 0, w = 1, b = 0; the rule is
+  limit), both computed from the head's own output (detached). Start g_t = 0, w = 1, b = -1; the rule is
   w * load > 0.8 where a floor binds, i.e. the threshold -b / w (reported) at 0.8.
 
 **The labels (questions 3-4):** what the arm played: level T_i / m = max(L-hat_i, F_i) / m on every producer's input
@@ -37,7 +37,13 @@ from . import rb_dagger_level as L
 from . import rb_dagger_level_amend2 as A2
 from . import rb_need_tracker as T
 
-START = {"floor_g": 0.0, "floor_k": 1.0, "floor_c": 0.0, "tog_g": 0.0, "tog_w": 1.0, "tog_b": 0.0}
+START = {"floor_g": 0.0, "floor_k": 1.0, "floor_c": 0.0, "tog_g": 0.0, "tog_w": 1.0, "tog_b": -1.0}
+# The review of 5.6: both gains are held >= 0 (clamped after every step), so a unit can only lift the level and raise
+# the expansion logit; the press starts with its threshold above the line (-b / w = 1 > 0.8), so its first gradient
+# on g comes from the states whose load passes 1 (nearly all pressed), not from the many states where a floor binds
+# and the label is 0. w is held >= `W_MIN` so the threshold keeps its sign.
+NONNEGATIVE = ("floor_g", "tog_g")
+W_MIN = 1.0e-3
 LABEL = {"floor_g": 1.0, "floor_k": T.PEAK, "floor_c": 0.0}  # the arm's level target, exactly
 TRAINABLE = tuple(START)  # the fit moves these only (ruling 88: every other head frozen)
 EXPANSION = 2  # the expansion toggle's index in the gate logits
@@ -86,6 +92,16 @@ def set_units(net: Any, values: Mapping[str, float]) -> None:
             getattr(net, name).fill_(float(v))
 
 
+def constrain(net: Any) -> None:
+    """The gains >= 0 and w >= `W_MIN` (after every step of a fit)."""
+    import torch
+
+    with torch.no_grad():
+        for name in NONNEGATIVE:
+            getattr(net, name).clamp_(min=0.0)
+        net.tog_w.clamp_(min=W_MIN)
+
+
 def _z(fs: Sequence[Mapping[str, Any]], m: np.ndarray) -> np.ndarray:
     """z per input row: the record's (or the live view's) `peak14` over m; 0 where a view carries none."""
     parts = [np.asarray(f.get("peak14", np.zeros(len(f["inputs"]))), np.float64) for f in fs]
@@ -94,7 +110,9 @@ def _z(fs: Sequence[Mapping[str, Any]], m: np.ndarray) -> np.ndarray:
 
 
 def heads_batch(net: Any, fs: Sequence[Mapping[str, Any]]) -> tuple[Any, Any, np.ndarray, np.ndarray]:
-    """`rb_dagger_42d.heads_batch` (s6's) with the two units on an `s7` net."""
+    """`rb_dagger_42d.heads_batch` (s6's) with the two units on an `s7` net. `net.fitting` (set by `fit_units`) selects
+    the fit's lifted branch: there a row below its floor takes it at any gain, so the gain has a gradient at 0; in a play
+    only a row the unit lifts (d > 0). The gains are held >= 0, so the two coincide wherever g > 0."""
     import torch
 
     gates, raw, p, m = R42.heads_batch(net, fs)
@@ -108,7 +126,7 @@ def heads_batch(net: Any, fs: Sequence[Mapping[str, Any]]) -> tuple[Any, Any, np
     d = net.floor_g * torch.relu(floor - y)
     # a row the unit does not lift keeps raw, bit for bit (so the start plays `s6`); in a fit the rows below their floor
     # take the lifted branch at any gain, so the gain has a gradient at 0
-    lifting = (floor - y > 0) if (torch.is_grad_enabled() and net.floor_g.requires_grad) else (d > 0)
+    lifting = (floor - y > 0) if getattr(net, "fitting", False) else (d > 0)
     raw2 = torch.where(lifting, torch.log1p(y + d), raw)
     seg = torch.from_numpy(np.repeat(np.arange(len(fs)), [len(f["inputs"]) for f in fs]).astype(np.int64))
     with torch.no_grad():
@@ -256,6 +274,7 @@ def fit_units(net: Any, so: Any, train: Mapping[str, list], held: Mapping[str, l
                 tot += float(lo["gates"] + lo["inputs"]) * len(held["producer"][i:i + batch])
             return tot / max(1, len(held["producer"]))
 
+    net.fitting = True
     with s7_heads():
         start = held_loss()
         for ep in range(epochs):
@@ -267,6 +286,7 @@ def fit_units(net: Any, so: Any, train: Mapping[str, list], held: Mapping[str, l
                 opt.zero_grad()
                 loss.backward()
                 opt.step()
+                constrain(net)
             h = held_loss()
             curve.append({"epoch": ep, "held": h, "units": unit_report(net)})
             if h < best:
@@ -275,4 +295,5 @@ def fit_units(net: Any, so: Any, train: Mapping[str, list], held: Mapping[str, l
         set_units(net, {n: float(v) for n, v in best_state.items()})
     for p in params:
         p.requires_grad_(False)
+    net.fitting = False
     return {"start_held": start, "best_held": best, "curve": curve, "units": unit_report(net)}

@@ -976,6 +976,10 @@ READ_KIND = "development read by reuse"
 READ_ARM = "buf:peak"
 S7_ARM = "s7"  # rebuild ruling 88 (3c208570): `s7`'s development read by reuse, its fidelity to the arm per cell
 FIDELITY_UNITS, FIDELITY_FILL = 0.99, 0.01  # s7's cell ratio over the arm's at least 0.99; worst fill within 0.01
+EXP0193_READING = REPO / "experiments/EXP-0193-rb-buffer-read/artifacts/reading.json"  # the arm's cells
+EXP0193_READING_SHA256: str | None = None  # pinned when EXP-0193 lands; a real s7 read needs it
+FIDELITY_REF = "fidelity_ref.json"  # the arm's reading copied into an s7 read's directory (pinned by sha256)
+S7_ROUNDS = (1, 2)  # ruling 88: the first read, and the read after the one further round
 READ_LINE = 12.0  # the superviser's allowance (ruling 88): an estimate above it is no run (exit 3)
 READ_SIZES = (12, 42)
 EXP0192_ART = REPO / "experiments/EXP-0192-rb-buffer-check/artifacts"
@@ -1280,28 +1284,60 @@ def read_reading(report: Any) -> dict[str, Any]:
             "overall": report.overall}
 
 
-def fidelity_reading(doc: Mapping[str, Any], arm_reading: Mapping[str, Any]) -> dict[str, Any]:
+def failing_cells(report: Any) -> list[str]:
+    """The cells (`gate_<size>_<regime>` / `guard_<size>_<regime>`, as `read_cells`) of every failing clause: a
+    clause scoped by size and regime is a guard cell's when its detail names the guard worlds, else the gate cell's;
+    a clause scoped by world is its world's cell."""
+    reg = registry()
+    ent = {e.id: e for e in reg.entries}
+    out = set()
+    for c in report.clauses:
+        if c.passed:
+            continue
+        for f in c.failures:
+            if f.world is not None and f.world in ent:
+                e = ent[f.world]
+                out.add(f"{'guard' if e.status == 'guard' else 'gate'}_{e.size}_{e.regime}")
+            elif f.size is not None and f.regime is not None:
+                out.add(f"{'guard' if str(f.detail).startswith('guard worlds') else 'gate'}_{f.size}_{f.regime}")
+    return sorted(out)
+
+
+def fidelity_reading(doc: Mapping[str, Any], arm_reading: Mapping[str, Any], failing: Sequence[str] = (),
+                     s7_round: int = 1) -> dict[str, Any]:
     """Rebuild ruling 88 (3c208570, question 7): `s7`'s fidelity to the arm per cell (size, regime, gate or guard; the
     gate cells are `ws_heavy`'s, the guard cells `sparse_wide`'s): its cell ratio over the arm's (EXP-0193's
     `reading.json` cells) at least `FIDELITY_UNITS` and its worst fill no more than `FIDELITY_FILL` below the arm's.
-    `leads_to`: a clear verdict ends the refit (fidelity reported); a failing clause with fidelity short in some cell
-    is one further round on `s7`'s own states and the read again; with fidelity held everywhere the target fails there
-    and goes back to the director."""
+    `leads_to` (3c208570, the review of 5.6): a clear verdict ends the refit (fidelity reported); a failing clause
+    whose own cell has fidelity short is one further round on `s7`'s own states and the read again, once (`s7_round`
+    1; the read after it, round 2, never asks for another); with fidelity held in the failing cells the target fails
+    there and goes back to the director. A cell missing from either reading, or without a ratio, is a problem (the
+    read is invalid), never held."""
     cells, ref = doc.get("cells") or {}, arm_reading.get("cells") or {}
-    fid = {}
-    for k, v in cells.items():
-        if not isinstance(v, dict) or k not in ref or v.get("ratio") is None or ref[k].get("ratio") in (None, 0):
+    fid, problems = {}, []
+    for k in sorted(set(cells) | set(ref)):
+        v, w = cells.get(k), ref.get(k)
+        if k == "losing_worlds":
             continue
-        units = v["ratio"] / ref[k]["ratio"]
-        fill = (v.get("worst_fill") or 0.0) - (ref[k].get("worst_fill") or 0.0)
+        if not isinstance(v, dict) or not isinstance(w, dict) or v.get("ratio") is None or not w.get("ratio") \
+                or v.get("worst_fill") is None or w.get("worst_fill") is None:
+            problems.append(f"fidelity: cell {k} undefined in s7's or the arm's reading")
+            continue
+        units = v["ratio"] / w["ratio"]
+        fill = v["worst_fill"] - w["worst_fill"]
         fid[k] = {"units": units, "worst_fill_diff": fill,
                   "held": bool(units >= FIDELITY_UNITS and fill >= -FIDELITY_FILL)}
     short = sorted(k for k, v in fid.items() if not v["held"])
+    bad_cells = [k for k in failing if k not in fid]
+    problems += [f"fidelity: the failing cell {k} has no fidelity" for k in bad_cells]
     if not doc.get("failing_clauses"):
         leads = "refit_done"
+    elif s7_round >= 2:
+        leads = "back_to_director"
     else:
-        leads = "further_round" if short else "back_to_director"
-    return {"fidelity": fid, "fidelity_short": short, "leads_to": leads}
+        leads = "further_round" if any(k in short for k in failing) else "back_to_director"
+    return {"fidelity": fid, "fidelity_short": short, "failing_cells": list(failing), "s7_round": s7_round,
+            "fidelity_problems": problems, "leads_to": leads}
 
 
 def read_timing_jobs(jobs: Sequence[dict]) -> list[dict]:
@@ -1344,7 +1380,7 @@ def read_price(jobs: Sequence[dict], secs: Mapping[tuple[int, str, str], float],
 def run_read(out: Path, *, workers: int, type_: str, source_commit: str, models: str, head: str, dataset: str | None,
              dry_run: bool = False, horizon: int = 100, filters: Mapping[str, Any] | None = None,
              log: Callable[[str], None] = print, arm: str = READ_ARM, s7_models: str | None = None,
-             fidelity: str | None = None) -> int:
+             fidelity: str | None = None, s7_round: int = 1) -> int:
     """EXP-0193 (rebuild ruling 88): the plan, EXP-0192's rows reused, the timing step and the price (the line 12),
     the plays and the checks, then `finalise_read`."""
     import shutil
@@ -1368,8 +1404,15 @@ def run_read(out: Path, *, workers: int, type_: str, source_commit: str, models:
         raise ValueError(f"a read is of {READ_ARM} or {S7_ARM}, not {arm!r}")
     if arm == S7_ARM and (not s7_models or not Path(s7_models).is_file()):
         raise ValueError("an s7 read needs --s7-models (its checkpoint)")
-    if arm == S7_ARM and not dry_run and (not fidelity or not Path(fidelity).is_file()):
-        raise ValueError("a real s7 read needs --fidelity (EXP-0193's reading.json, the arm's cells)")
+    if arm == S7_ARM and s7_round not in S7_ROUNDS:
+        raise ValueError(f"an s7 read is round {S7_ROUNDS}, not {s7_round}")
+    if arm == S7_ARM and not dry_run:  # the arm's cells: EXP-0193's reading.json, pinned
+        if fidelity is not None and Path(fidelity).resolve() != EXP0193_READING.resolve():
+            raise ValueError("a real s7 read reads EXP-0193's reading.json, no other")
+        fidelity = str(EXP0193_READING)
+        if EXP0193_READING_SHA256 is None or not EXP0193_READING.is_file() or \
+                LB._sha(EXP0193_READING) != EXP0193_READING_SHA256:
+            raise ValueError("EXP-0193's reading.json is not pinned or does not hash to its pin")
     reg = registry()
     jobs = read_plan(reg, horizon, filters, arm)
     if arm == S7_ARM:
@@ -1391,13 +1434,15 @@ def run_read(out: Path, *, workers: int, type_: str, source_commit: str, models:
             "sizes": sorted({int(j["size"]) for j in jobs}), "jobs": [j["key"] for j in jobs],
             "reused": sorted(reused_keys), "checks": [c["key"] for c in checks]}
     if arm == S7_ARM:  # the s7 read's own pins (absent from the arm's, so EXP-0193's plan is unchanged)
-        pins |= {"s7_sha256": LB._sha(Path(s7_models)),  # type: ignore[arg-type]
-                 "fidelity_sha256": LB._sha(Path(fidelity)) if fidelity else None, "fidelity": fidelity}
+        pins |= {"s7_sha256": LB._sha(Path(s7_models)), "s7_round": s7_round,  # type: ignore[arg-type]
+                 "fidelity_sha256": LB._sha(Path(fidelity)) if fidelity else None}
     plan_p = out / "plan.json"
     if plan_p.exists() and json.loads(plan_p.read_text())["pins"] != pins:
         raise ValueError(f"{out} holds a read with other pins; refusing to resume")
     if not plan_p.exists():
         _write(plan_p, {"pins": pins, "host": {"machine": platform.machine(), "node": platform.node()}})
+    if arm == S7_ARM and fidelity and not (out / FIDELITY_REF).exists():  # the reference travels with the read
+        (out / FIDELITY_REF).write_bytes(Path(fidelity).read_bytes())
     con = store.connect(memory="2GB")
     done = LB._rows(out)
     if not any(r.get("reused") for r in done):
@@ -1518,8 +1563,14 @@ def finalise_read(out: Path, dataset: str, source_commit: str, con: Any, log: Ca
         report = read_report(rows, pins["sizes"])
         (out / VERDICT_FILE).write_text(verdict_text(report))
         doc |= {"cells": read_cells(report)} | read_reading(report)
-        if pins["arm"] == S7_ARM and pins.get("fidelity"):
-            doc |= fidelity_reading(doc, json.loads(Path(pins["fidelity"]).read_text()))
+        if pins["arm"] == S7_ARM and pins.get("fidelity_sha256"):
+            ref = out / FIDELITY_REF
+            if LB._sha(ref) != pins["fidelity_sha256"]:
+                bad.append("fidelity_ref.json does not hash to its pin")
+            else:
+                doc |= fidelity_reading(doc, json.loads(ref.read_text()), failing_cells(report), pins["s7_round"])
+                bad += doc["fidelity_problems"]
+            doc["status"], doc["problems"] = ("valid" if not bad else "invalid"), bad[:50]
     _write(out / "reading.json", doc)
     if not bad:
         (out / RESILIENCE_FILE).write_text(resilience_text(rows))
@@ -1542,8 +1593,9 @@ def recompute_read(out: Path) -> list[str]:
         if verdict_text(report) != (out / VERDICT_FILE).read_text():
             problems.append("verdict.json differs")
         new |= {"cells": json.loads(json.dumps(read_cells(report)))} | read_reading(report)
-        if pins["arm"] == S7_ARM and pins.get("fidelity"):
-            new |= fidelity_reading(new, json.loads(Path(pins["fidelity"]).read_text()))
+        if pins["arm"] == S7_ARM and pins.get("fidelity_sha256"):
+            new |= fidelity_reading(new, json.loads((out / FIDELITY_REF).read_text()), failing_cells(report),
+                                    pins["s7_round"])
     for k, v in new.items():
         if json.loads(json.dumps(v)) != old.get(k):
             problems.append(f"reading.json differs in {k}")
@@ -1592,7 +1644,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--reuse-checks", type=int, help="read dry runs: reused rows replayed")
     ap.add_argument("--read-arm", default=READ_ARM, choices=(READ_ARM, S7_ARM), help="read: the arm or s7")
     ap.add_argument("--s7-models", help="an s7 read: s7's checkpoint (`train/rb_s7_run.py --mode fit`)")
-    ap.add_argument("--fidelity", help="an s7 read: EXP-0193's reading.json (the arm's cells)")
+    ap.add_argument("--fidelity", help="an s7 dry run: an arm reading.json (a real s7 read reads EXP-0193's, pinned)")
+    ap.add_argument("--s7-round", type=int, default=1, help="an s7 read: 1, or 2 after the one further round")
     args = ap.parse_args(argv)
     out = Path(args.out_dir)
     if args.mode == "digests":  # config_digests.json from EXP-0192's dataset: written to --out-dir, or compared
@@ -1636,7 +1689,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             code = run_read(out, workers=args.workers, type_=args.type, source_commit=args.source_commit,
                             models=args.rebuilt_models, head=args.rebuilt_head, dataset=args.dataset,
                             dry_run=args.dry_run, horizon=args.horizon, filters=filters, arm=args.read_arm,
-                            s7_models=args.s7_models, fidelity=args.fidelity)
+                            s7_models=args.s7_models, fidelity=args.fidelity, s7_round=args.s7_round)
         else:
             code = run(out, workers=args.workers, type_=args.type, source_commit=args.source_commit,
                        models=args.rebuilt_models, head=args.rebuilt_head, dataset=args.dataset, dry_run=args.dry_run,

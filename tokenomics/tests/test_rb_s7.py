@@ -17,7 +17,7 @@ from tokenomics.train import rb_s7 as S  # noqa: E402
 REPO = Path(__file__).resolve().parents[2]
 S6 = REPO / "experiments/EXP-0179-rb-dagger42d/artifacts/run/read/models/s6.pt"
 HEAD = REPO / "experiments/EXP-0176-rb-dagger42c/artifacts/run/read/models/s5_accept.pt"
-STEEP = {"tog_g": 10.0, "tog_w": 1.0, "tog_b": -B.EXPAND_AT}  # slope 10 x TOG_SCALE at the line 0.8  # the press as a steep ramp at 0.8
+STEEP = {"tog_g": 1.0e5, "tog_w": 1.0, "tog_b": -B.EXPAND_AT}  # 1e-6 above the line 0.8 lifts the logit by 100  # the press as a steep ramp at 0.8
 
 
 def _pointer(p: Path) -> bool:
@@ -79,9 +79,9 @@ def test_the_start_equals_s6_bit_for_bit(arm_records: tuple) -> None:
 
 
 def test_the_units_represent_the_arm(arm_records: tuple) -> None:
-    """At g = 1, k = 2, c = 0 the level is the arm's T_i / m; with the steep press the expansion fires where the arm
-    pressed (but within 0.005 of the line), and a state the press raises the arm did not press is one `s6` already
-    fired (label 1)."""
+    """At g = 1, k = 2, c = 0 the level is the arm's T_i / m (rtol 1e-5, atol 1e-4: float32 against the label); with
+    the steep press the expansion fires wherever the arm pressed but within 1e-6 of the line (counted, at most 2), and
+    a state the press raises the arm did not press is one `s6` already fired (label 1)."""
     from tokenomics.train import rb_dagger_42d as R42
 
     recs, fs = arm_records
@@ -100,7 +100,8 @@ def test_the_units_represent_the_arm(arm_records: tuple) -> None:
     pressed = np.array([yy["pressed"] for _, yy in recs])
     assert pressed.sum() > 20
     p = torch.sigmoid(g1[:, S.EXPANSION]).numpy()
-    near = np.array([abs(_load(f, yy) - B.EXPAND_AT) < 0.005 for f, yy in recs])
+    near = np.array([abs(_load(f, yy) - B.EXPAND_AT) < 1e-6 for f, yy in recs])
+    assert int((pressed & near).sum()) <= 2  # the exemption, counted
     assert (p[pressed & ~near] > 0.99).all()
     raised = ((g1[:, S.EXPANSION] - g0[:, S.EXPANSION]).abs() > 0).numpy()
     tog = np.array([yy["toggles"][S.EXPANSION] for _, yy in recs])
@@ -170,15 +171,41 @@ def test_the_training_draws_and_their_reservation() -> None:
 
 
 def test_the_fidelity_reading() -> None:
+    """The review of 5.6: fidelity in the failing clause's own cell; one further round only (round 2 never asks
+    for another); a cell undefined in either reading is a problem, never held."""
     arm = {"cells": {"guard_12_shocked": {"ratio": 1.0, "worst_fill": 0.99}, "gate_12_calm": {"ratio": 1.12,
                                                                                                "worst_fill": 1.0}}}
     good = {"failing_clauses": [], "cells": {"guard_12_shocked": {"ratio": 0.995, "worst_fill": 0.985},
                                              "gate_12_calm": {"ratio": 1.11, "worst_fill": 1.0}}}
     r = B.fidelity_reading(good, arm)
-    assert r["leads_to"] == "refit_done" and r["fidelity_short"] == []
+    assert r["leads_to"] == "refit_done" and r["fidelity_short"] == [] and r["fidelity_problems"] == []
     short = good | {"failing_clauses": ["no_regression"], "cells": good["cells"] | {
         "guard_12_shocked": {"ratio": 0.97, "worst_fill": 0.96}}}
-    r = B.fidelity_reading(short, arm)
-    assert r["leads_to"] == "further_round" and r["fidelity_short"] == ["guard_12_shocked"]
+    assert B.fidelity_reading(short, arm, ["guard_12_shocked"])["leads_to"] == "further_round"
+    assert B.fidelity_reading(short, arm, ["gate_12_calm"])["leads_to"] == "back_to_director"  # not its own cell
+    assert B.fidelity_reading(short, arm, ["guard_12_shocked"], s7_round=2)["leads_to"] == "back_to_director"
     held = good | {"failing_clauses": ["no_regression"]}
-    assert B.fidelity_reading(held, arm)["leads_to"] == "back_to_director"
+    assert B.fidelity_reading(held, arm, ["guard_12_shocked"])["leads_to"] == "back_to_director"
+    missing = good | {"cells": {"gate_12_calm": good["cells"]["gate_12_calm"]}}
+    assert B.fidelity_reading(missing, arm)["fidelity_problems"]
+
+
+def test_the_press_gain_cannot_suppress_expansion(arm_records: tuple) -> None:
+    """The review of 5.6 (blocking): the gains are held >= 0 and the press starts above the line (threshold 1), so a
+    fit on states where a floor binds and the label is 0 leaves g at 0 (it never learns to suppress expansion), and a
+    fit on the arm's states raises g and moves the threshold down toward 0.8."""
+    recs, _fs = arm_records
+    sp, so = _s6()
+    zero = [r for r in recs if r[1]["binds"] and r[1]["toggles"][S.EXPANSION] == 0]
+    assert len(zero) > 20
+    net = S.widen_s7(sp)
+    net.eval()
+    so.eval()
+    S.fit_units(net, so, {"producer": zero}, {"producer": zero}, epochs=2, lr=0.05)
+    u = net.units()
+    assert u["tog_g"] == 0.0 and u["floor_g"] >= 0.0
+    net = S.widen_s7(sp)
+    net.eval()
+    res = S.fit_units(net, so, {"producer": recs}, {"producer": recs}, epochs=3, lr=0.05)
+    u = res["units"]
+    assert u["tog_g"] > 0.0 and u["floor_g"] > 0.0 and B.EXPAND_AT - 0.1 < u["threshold"] < 1.0

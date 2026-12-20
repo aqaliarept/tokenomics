@@ -38,12 +38,15 @@ ROUND_FORMAT = "rb-s7-round-v1"
 FIT_FORMAT = "rb-s7-fit-v1"
 ARM = "buf:peak"
 HELD_EVERY = 8
+TRAIN_SPLIT, TRAIN_STATUS = "training", "training"  # the review of 5.6: never a development or gate world
+ROUTED_QUERY = Path(__file__).resolve().parents[1] / "eval" / "events" / "analyses" / "s7_routed_inputs.sql"  # named
+LABEL_TOL = 1e-3  # the intent rounds its numbers to 4 decimals
 
 
 def entry(d: W.Draw) -> Any:
     """The draw as a world the gate's job runner plays: set v4's generators and rule values, W 30."""
-    from ..eval.registry import (GATE, RULE_FIELDS, V4_HEAVY_RULES, V4_HEAVY_WARMUP, WORLD_SPACE_GENERATOR,
-                                 WorldEntry, slots_for)
+    from ..eval.registry import (RULE_FIELDS, V4_HEAVY_RULES, V4_HEAVY_WARMUP, WORLD_SPACE_GENERATOR, WorldEntry,
+                                 slots_for)
     from ..eval.shock_profiles import SHOCKS_I
 
     if d.family == "ws_heavy":
@@ -56,8 +59,8 @@ def entry(d: W.Draw) -> Any:
         params = {"fanout": 2, "producers": d.size, "regime": d.regime}
         params |= {"schedule_length": 7} if d.regime == "calm" else {"shock_profile": SHOCKS_I}
         gen = {"generator": "sparse_wide_family", "params": params}
-    return WorldEntry(id=d.world_id, split="development", family=d.family, size=d.size, regime=d.regime,
-                      world_seed=d.seed, episode_seeds=(d.episode,), generator=gen, status=GATE,
+    return WorldEntry(id=d.world_id, split=TRAIN_SPLIT, family=d.family, size=d.size, regime=d.regime,
+                      world_seed=d.seed, episode_seeds=(d.episode,), generator=gen, status=TRAIN_STATUS,
                       warmup_cycles=V4_HEAVY_WARMUP,
                       **{f: V4_HEAVY_RULES.get(f) for f in RULE_FIELDS if f != "accept_slots"},  # type: ignore[arg-type]
                       accept_slots=slots_for(V4_HEAVY_RULES["accept_slots"], d.size))  # type: ignore[arg-type]
@@ -71,14 +74,24 @@ def others_reserved() -> set[int]:
 
 
 def draws(filters: Mapping[str, Any] | None = None) -> list[W.Draw]:
+    """Every cell's kept draws; a real round needs each cell full (`COUNTS`), else it is refused."""
     f = filters or {}
     others = others_reserved()
     out = []
     for fam in f.get("families") or W.FAMILIES:
         for size in f.get("sizes") or W.SIZES:
             for regime in f.get("regimes") or W.REGIMES:
-                out += W.kept(fam, int(size), regime, others)[: f.get("per_cell") or None]
+                k = W.kept(fam, int(size), regime, others)
+                if len(k) != W.COUNTS[int(size)]:
+                    raise ValueError(f"{fam} {size} {regime}: {len(k)} kept draws, {W.COUNTS[int(size)]} planned")
+                out += k[: f.get("per_cell") or None]
     return out
+
+
+def clash_table() -> dict[str, list[str]]:
+    """The eligible draws another source holds, left out, per cell (named in `round.json`)."""
+    others = others_reserved()
+    return {f"{fam}|{z}|{r}": W.clashes(fam, z, r, others) for fam in W.FAMILIES for z in W.SIZES for r in W.REGIMES}
 
 
 def round_plan(horizon: int, filters: Mapping[str, Any] | None = None) -> list[dict]:
@@ -195,6 +208,54 @@ def round_problems(out: Path, con: Any) -> list[str]:
             bad.append(f"no records: {r['key']}")
         if not r.get("intent_rows"):
             bad.append(f"no decision_intent rows: {r['key']}")
+    if not bad:
+        bad += record_problems(out, con, rows)
+    return bad
+
+
+def record_problems(out: Path, con: Any, rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """The review of 5.6: every training record against the event record of what was played, per producer-cycle:
+    the level label x m equals `decision_intent`'s target per input, the toggle label its `fired` (with `pressed`),
+    and `peak14` the largest routed need of the 14 cycles before, re-derived from `bid_routed`
+    (`s7_routed_inputs.sql`). A miss makes the round invalid."""
+    from ..train import m6_event_slice as es
+    from . import rb_dagger as dg
+
+    ds = out / "events" / es.DATASET_DIR
+    intent = {(int(e), int(c), str(a)): json.loads(t) for e, c, a, t in con.execute(
+        f"SELECT episode_id, cycle, agent, intent FROM read_parquet('{ds}/decision_intent/*.parquet')").fetchall()}
+    need: dict[tuple[int, str], dict[int, dict[int, int]]] = defaultdict(lambda: defaultdict(lambda: defaultdict(int)))
+    from ..eval.events import store
+
+    store.attach_views(con, ds)
+    for e, prod, c, inputs in con.execute(ROUTED_QUERY.read_text()).fetchall():
+        for i, u in (json.loads(inputs) if inputs else []):  # [[input, units], ...]
+            need[(int(e), str(prod))][int(c)][int(i)] += int(u)
+    bad = []
+    for r in rows:
+        eid = int(r["es_episode_id"])
+        for f, y in dg.load_records(out / "records" / f"{eid}.pkl.gz")["producer"]:
+            pid, c = str(y["pid"]), int(y["cycle"])
+            where = f"{r['key']} {pid} c{c}"
+            it = intent.get((eid, c, pid))
+            if it is None:
+                bad.append(f"{where}: no decision_intent row")
+                continue
+            m = max(1.0, float(round(np.expm1(float(np.asarray(f["global"], np.float64)[0, 9])))))
+            hist = need.get((eid, pid), {})
+            for j, gp in enumerate(f["inputs"]):
+                g = str(int(gp))
+                if abs(float(y["level"][j]) * m - float(it["target"][g])) > LABEL_TOL * max(1.0, abs(it["target"][g])):
+                    bad.append(f"{where}: input {g} label {float(y['level'][j]) * m:.4f}, intent {it['target'][g]}")
+                peak = max((hist.get(t, {}).get(int(gp), 0) for t in range(max(1, c - B.WINDOW), c)), default=0)
+                if float(f["peak14"][j]) != float(peak):
+                    bad.append(f"{where}: input {g} peak14 {float(f['peak14'][j])}, bid_routed {peak}")
+            if [bool(x) for x in np.asarray(y["toggles"]) > 0.5] != list(it["fired"]) or \
+                    bool(y.get("pressed")) != bool(it.get("pressed")):
+                bad.append(f"{where}: toggles {list(y['toggles'])} / pressed {y.get('pressed')}, intent "
+                           f"{it['fired']} / {it.get('pressed')}")
+            if len(bad) > 50:
+                return bad
     return bad
 
 
@@ -205,7 +266,7 @@ def finalise_round(out: Path, dataset: str, source_commit: str, con: Any, log: C
     hashes = {r["es_episode_id"]: LB._sha(out / "records" / f"{r['es_episode_id']}.pkl.gz") for r in rows
               if (out / "records" / f"{r['es_episode_id']}.pkl.gz").is_file()}
     doc = {"format": ROUND_FORMAT, "status": "valid" if not bad else "invalid", "problems": bad[:50],
-           "plays": len(rows), "records": sum(int(r.get("records") or 0) for r in rows),
+           "plays": len(rows), "records": sum(int(r.get("records") or 0) for r in rows), "clashes": clash_table(),
            "records_sha256": hashes, "time": datetime.now(timezone.utc).isoformat()}
     B._write(out / "round.json", doc)
     log(f"[s7] round {doc['status']}: {doc['plays']} plays, {doc['records']} records")
