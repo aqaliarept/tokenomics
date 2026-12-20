@@ -3265,3 +3265,10 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       - **A representability test in 5.6's build:** with the units' parameters set by hand to the label's values
         the level head's output equals the arm's target, and the decoded expansion toggle the arm's press, on
         a sample of recorded states; and at the start parameters `s7` equals `s6` bit for bit.
+      - **Two points settled while EXP-0193 plays (2026-12-20):** the fit trains the six unit parameters only,
+        with the level head's body and every other weight as `s6`'s (the label is exactly representable that
+        way, and nothing else can drift); the body is unfrozen only if the read's fidelity is short after the
+        further round. The toggle decode's accumulator is left as it is: the arm forced the press while the
+        accumulator added `s6`'s own probability, `s7` adds its own, so later presses along a trajectory may
+        differ; the representability test is exact per state, and the per-cell fidelity in the read measures
+        the rest.
