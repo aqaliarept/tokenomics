@@ -157,4 +157,8 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
       decision, recorded with reasons. The defaults stay v2.
 - [ ] 9.4 **experiment, remote.** The development report of `s6` (subject `rebuilt`) on set v4 and the
       labeller's reference rows; the director's reading to the user.
+      Played 2026-12-20: EXP-0190 (attempt 1 stopped at its line; attempt 2 on a ccx43, ruling 21): reject
+      (shocked_margin at 42, no_losing_world, worst_fill_ratio and no_regression on the shocked guards), 49.462
+      vCPU-h; EXP-0191 (the labeller's 76 reference rows, ruling 22) merged: 1.14-1.22 x the hindsight baseline,
+      s6 at 0.96-0.99 of it, 12.480 vCPU-h. Open: the director's reading to the user.
 
