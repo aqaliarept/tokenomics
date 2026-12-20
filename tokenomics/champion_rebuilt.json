@@ -33,7 +33,7 @@
     "sealed": {
       "experiment": "EXP-0196-sealed-read-s7",
       "verdict": "accept",
-      "preregistration": "openspec/changes/add-sealed-read-v4/notes/2.1.md",
+      "preregistration": "openspec/changes/archive/2026-12-20-add-sealed-read-v4/notes/2.1.md",
       "preregistration_sha256": "b6573a04e7a1c9169b7c2b7d8ca691517f9951eb5e3d86c0d3af276b537846e0",
       "run_commit": "a39e5f06b8eaf8c01781a71abaac6f4b7cffea38",
       "ledger": "experiments/sealed_ledger_v4.json, entry 1 of 3"
