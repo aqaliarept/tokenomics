@@ -768,4 +768,8 @@ After the corner read (EXP-0187, ruling 16) the family is fixed and set v4 is bu
       above 15 come back to the director. **G2 is raised to 240**: the report plays the frozen roster again
       (the harness has no path that reads a screen's rows into a report, and building one costs more than the
       plays), about the screen's price.
+    - **In force (2026-12-20):** the unconditional `full` passed, 216 of 216 test files green with no selection
+      miss (1.285 vCPU-h on the reserve); set v4 is packaged at bd3423f2 as `eval/registry/worlds_v4.json`,
+      `roster_v4.json` and `side_effect_params_v4.json`, byte-equal to the screen's candidate files (the
+      director checked the three hashes), never a default.
 
