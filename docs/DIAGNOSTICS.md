@@ -3395,3 +3395,34 @@ and `suite.py affected --why <file>` reading "the input set itself changed" with
   part of the task is the user's question (add-gate-v4 ruling 9). Queries: `fill_by_placement.sql`,
   `startup_by_tier.sql`, `stock_order_match.sql`. No third play-only start arm is ordered.
 
+
+## 72. A thin stock that follows demand loses the orders of a product whose demand rises
+
+- **Problem (plain English).** A stack holds only as much input stock as recent demand took. When the demand for a
+  product rises above what came before, its suppliers do not hold the inputs, the accept turn declines the
+  sub-orders for want of them, and the catch-up orders placed after the rise arrive too late, because an order
+  lives two cycles and a bought input is usable the cycle after delivery. The stack fills level demand and loses the
+  rises. Hand-written members that hold two to three times the stock fill everything where capacity is idle.
+- **Seen (EXP-0190, add-gate-v4 ruling 23, rebuild ruling 87, 2026-12-20).** On set v4 `s6` loses the shocked guard
+  cells (0.959 / 0.953 against 0.98) and three hard worlds.
+  - 83% of its lost consumer units on the shocked guards (94% in the shock-free twins, 91% / 96% at 42) end
+    `rejected:declined`; the member that sets the baseline loses 0.01%.
+  - Its fill falls with the rise of the product's demand against its five-cycle mean: 0.919 above 2x, 0.951 at
+    1.25 to 2x, 0.984 level (the member 1.000 in each); the same slope on `ws_heavy`.
+  - Its final tier's input stock makes 1.6 times the units routed (the member about 5 to 6); 73% of the declined
+    units meet a whole tier short, 27% stock at another supplier; 6.4% of the final tier's input units are declined
+    by the intermediate tier (the member 0.2%).
+  - Shock recovery is refuted by the twins: the shock-free twin fills the same.
+- **Check.** The queries `eval/events/analyses/thin_stock_{lost,other,rise,match,tier,cap}.sql`, run by
+  `python -m tokenomics.eval.thin_stock --dataset D --manifest M --out F` (`eval/thin_stock.py`: the runs, the arms
+  and the world patterns): the reason of the lost units, their fill by the rise of demand, the tier's makeable
+  stock against the routed units and the tier short or misplaced, the input orders' fate by buyer tier, the stock
+  and limits per tier. EXP-0190's results: `experiments/EXP-0190-gate-v4-report/artifacts/thin_stock_results.json`.
+- **Discriminating run: the buffer check** (EXP-0192, rebuild ruling 87): `s6` with only the level target of the
+  named tiers floored (`own`, `buf:peak`, `buf:peak:final`, `buf:peak:mid`, `buf:even`).
+  - `buffer` without `costs_hard_worlds` → the named level heads are refitted with the floor in their labels and the
+    development report is played again.
+  - `buffer` with `costs_hard_worlds` → the floor is to depend on idle capacity, designed by the director from the
+    arms' events before a fit.
+  - `buffer_partial` / `not_buffer` → the arms' events are read (tier short against stock at another supplier)
+    before anything else; no fit.

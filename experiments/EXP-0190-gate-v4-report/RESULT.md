@@ -91,6 +91,39 @@ decision unchanged):
 - The overlap list is empty on v4 (no world seed of `rb_worlds.train_list` among the set's worlds: 108 / 192 / 0,
   pinned in `spec.json`).
 
+## The cause, from the events (add-gate-v4 ruling 23, DIAGNOSTICS 72)
+
+**The director's reading.** One cause behind the four failing clauses: `s6` keeps a thin stock that follows demand,
+and loses the orders of a product whose demand rises. The play-only buffer check (EXP-0192, rebuild ruling 87)
+tests it before any fit.
+
+**The queries.** The director's scratch queries, ported to `eval/events/analyses/thin_stock_{lost,other,rise,match,
+tier,cap}.sql` and run by `eval/thin_stock.py` (its `RUNS`: world patterns and arms). Results:
+`artifacts/thin_stock_results.json` (dataset manifest `bffbca6e…`, each query's sha256).
+
+**Checked against ruling 23:**
+- **Equal:**
+  - the lost units' reason on the shocked guards: `rejected:declined` 83% of `s6`'s lost consumer units, 94% in the
+    twins, 91% / 96% at 42; the member 0.01% lost;
+  - the fill by the rise of demand on the shocked guards: 0.919 / 0.951 / 0.984, the member 1.000;
+  - on `ws_heavy`: calm 0.849 / 0.947 / 0.975, shocked 0.887 / 0.942 / 0.976;
+  - calm guards: 0.995 and 1.000;
+  - `s6`'s final-tier stock in routed units: 1.61 shocked, 1.73 calm;
+  - the declined units: 73% tier short, 27% misplaced;
+  - the final tier's input orders: 6.4% unfilled, 6.2% declined; the intermediate tier's 0.3%;
+  - `s6`'s stock per composite producer: 4.7–4.8 final, 3.5–3.6 intermediate;
+  - `dev-ws_heavy-12-calm-01`: stock at the end 79 / 70 against 168 / 156, inventory limit 225 / 110 against 1,738 /
+    1,711.
+- **Different, for the member:**
+  - its final-tier stock in routed units reads 6.14 shocked and 5.07 calm, against ruling 23's 5.0 and 4.3;
+  - its stock per composite producer reads 13 and 15 to 16, against 11 and 11 to 12;
+  - the member's final-tier input orders reach 0.2% unfilled, against 0.5%.
+  - The same holds for every one of the three members tried (`shock_reactive`, `makeable_split`, `even_split`). The
+    scratch runs do not record the arms and world patterns they were run with, so the difference is reported, not
+    resolved. `s6`'s numbers are all equal.
+- **Not re-run:** the intermediate tier's 26% decline of the final tier's input units in the last block of
+  `dev-ws_heavy-12-calm-01`.
+
 ## Validity
 
 - **Inside the report:**

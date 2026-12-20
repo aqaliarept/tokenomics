@@ -145,7 +145,7 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
 
 ## 9. The screen and the freeze of set v4 (ruling 17)
 
-- [ ] 9.1 **code, local.** The draft registry v4 from EXP-0188's lock, committed with its hash; the three
+- [x] 9.1 **code, local.** The draft registry v4 from EXP-0188's lock, committed with its hash; the three
       after-W block cells in the warm-up observer's row (reported; the rising flag at 42); the screen's price in
       two recording forms, to the director.
 - [x] 9.2 **experiment, remote:ccx53 or ccx33.** The two-wave screen of roster v4 on the draft (development
@@ -153,7 +153,7 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
       `screening.json`, `headroom.csv`, the paired stand-in table.
       Done 2026-12-20: EXP-0189 (attempt 1 stopped at its line; attempt 2 under ruling 19): headroom passed at
       12 and 42, 48.577 + 4.613 vCPU-h.
-- [ ] 9.3 **experiment, remote.** An unconditional `full` of the suite; then the director's freeze and packaging
+- [x] 9.3 **experiment, remote.** An unconditional `full` of the suite; then the director's freeze and packaging
       decision, recorded with reasons. The defaults stay v2.
 - [x] 9.4 **experiment, remote.** The development report of `s6` (subject `rebuilt`) on set v4 and the
       labeller's reference rows; the director's reading to the user.
