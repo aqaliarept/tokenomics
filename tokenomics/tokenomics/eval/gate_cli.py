@@ -644,14 +644,32 @@ def regime_table(report: GateReport) -> list[dict[str, object]]:
     return [{k: _flat(v) for k, v in r.to_dict().items()} for r in report.regimes]
 
 
-def overlap_pin(subject: str, split: str) -> dict[str, list[str]]:
+def overlap_pin(subject: str, split: str, registry: Registry | None = None) -> dict[str, Any]:
     """add-gate-v4 D7: a development report of the rebuilt subject pins the overlap worlds it reports with and without
-    (`gate_rebuilt.OVERLAP_WORLDS`); every other report pins nothing new."""
+    (`gate_rebuilt.OVERLAP_WORLDS`, v3's `ws_loaded` worlds); every other report pins nothing new. On set v4 (a
+    registry of generation 4 or later; 9.4, the superviser's decision) the list is empty, and the pin records the fact
+    it rests on: no world seed of the rebuild's training list (`rb_worlds.train_list`) is a world seed of the set
+    (`overlap_check`, the counts); a shared seed refuses the report."""
     if subject != REBUILT or split != DEVELOPMENT:
         return {}
-    from .gate_rebuilt import OVERLAP_WORLDS
+    if registry is None or registry.version_tag < 4:
+        from .gate_rebuilt import OVERLAP_WORLDS
 
-    return {"overlap_worlds": list(OVERLAP_WORLDS)}
+        return {"overlap_worlds": list(OVERLAP_WORLDS)}
+    return {"overlap_worlds": [], "overlap_check": train_overlap(registry)}
+
+
+def train_overlap(registry: Registry) -> dict[str, int]:
+    """The rebuild's training list against a registry's worlds (9.4): the counts, refusing any shared world seed."""
+    from ..train.rb_worlds import train_list
+
+    train = {e.world_seed for e in train_list()}
+    own = {e.world_seed for e in registry.entries}
+    shared = train & own
+    if shared:
+        raise ValueError(f"{len(shared)} world seed(s) of rb_worlds.train_list are worlds of {registry.name}: the "
+                         "overlap list of a v4 report is empty only when none is")
+    return {"train_worlds": len(train), "registry_worlds": len(own), "shared_world_seeds": 0}
 
 
 # add-gate-v4 D4: reference rows (`reference:<name>`, the stage-B planner) merged into a finished report, apart from
@@ -1134,8 +1152,10 @@ def run_report(
              "; ".join(registry.admission_problems(split))),
             (len(source_commit) != 40 or any(c not in "0123456789abcdef" for c in source_commit),
              "no full 40-hex source commit (--source-commit or --verify-source-commit)"),
+            # add-gate-v4 ruling 20: a real report may record the candidate's plays at a size (`event_candidate_sizes`,
+            # pinned in spec.json's events); it was a preview-only option under ruling 2
             (any(f is not None for f in (sizes, families, regimes, max_worlds,
-                                         episodes_per_world, episode_positions)) or bool(event_candidate_sizes),
+                                         episodes_per_world, episode_positions)),
              "world/episode filters are set"),
             (smoke is not None, smoke or ""),
         ) if bad]
@@ -1174,7 +1194,7 @@ def run_report(
     } | ({"events": {"dataset": dataset or out.name, "sizes": sorted(int(s) for s in event_sizes)}
                      | ({"candidate_sizes": sorted(int(s) for s in event_candidate_sizes)}
                         if event_candidate_sizes else {})}
-         if record_events else {}) | overlap_pin(subject, split)
+         if record_events else {}) | overlap_pin(subject, split, registry)
     expected = expected_keys(grid, roster, candidate_replicates)
     old_spec, done = _prepare_resume(out, pins, grid, expected)
     if split == SEALED:

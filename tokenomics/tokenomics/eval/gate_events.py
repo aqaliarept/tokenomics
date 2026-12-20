@@ -204,7 +204,9 @@ def unit_problems(out: Path, con: Any, rows: Sequence[Any], dataset: str, sizes:
                   candidate_sizes: Collection[int] = ()) -> list[str]:
     """add-gate-v4 D9: every recorded row's delivered units against the event query (`analyses/<UNITS_QUERY>`):
     the whole episode against `fulfilled_units`, and, on a row of a set with a warm-up W, the orders placed after
-    cycle W against `aw_units` (and those placed in cycles 1 to W against `start_units`). Empty: MATCH."""
+    cycle W against `aw_units` (and those placed in cycles 1 to W against `start_units`). Empty: MATCH. A shock-free
+    twin's row is not checked: the query leaves twins out (`arm NOT LIKE 'twin%'`), and a report that records the
+    candidate records its twin too (add-gate-v4 9.4: found by the report's dry run, a twin read 0 units)."""
     from ..train import m6_event_slice as es
     from .events import record, store
 
@@ -219,7 +221,7 @@ def unit_problems(out: Path, con: Any, rows: Sequence[Any], dataset: str, sizes:
         orders.setdefault(int(eid), []).append((int(placed), float(ordered)))
     bad = []
     for r in rows:
-        if not recorded(r.size, r.subject, sizes, candidate_sizes):
+        if not recorded(r.size, r.subject, sizes, candidate_sizes) or r.subject == G.TWIN:
             continue
         key = {"world": r.world, "episode": r.episode, "subject": r.subject, "replicate": r.replicate}
         eid = record.episode_id(dataset, job_key_text(key))

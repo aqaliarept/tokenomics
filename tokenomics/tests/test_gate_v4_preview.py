@@ -68,10 +68,14 @@ def test_a_dry_report_at_positions_records_the_candidate_only(tmp_path: Path) ->
 
 
 def test_a_real_report_refuses_the_preview_options(tmp_path: Path) -> None:
+    """`--episode-positions` stays a dry-run option; the candidate's recording at a size is admitted in a real report
+    since ruling 20 (9.4), so it no longer reads as a filter."""
     kw = _kw(tmp_path / "rep") | dict(sizes=None, families=None, regimes=None, max_worlds=None)
-    for extra in ({"episode_positions": "12:shocked:3-5"}, {"event_candidate_sizes": [42], "record_events": True}):
-        with pytest.raises(ValueError, match="filters are set"):
-            g.run_report(**kw, **extra, source_commit="0" * 40)
+    with pytest.raises(ValueError, match="filters are set"):
+        g.run_report(**kw, episode_positions="12:shocked:3-5", source_commit="0" * 40)
+    with pytest.raises(ValueError, match="source commit") as e:  # refused only for the missing commit, not as a filter
+        g.run_report(**kw, event_candidate_sizes=[42], record_events=True, source_commit="")
+    assert "filters are set" not in str(e.value)
 
 
 def test_candidate_recording_needs_record_events_and_explicit_event_sizes(tmp_path: Path) -> None:
