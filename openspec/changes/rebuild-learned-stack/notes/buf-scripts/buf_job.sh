@@ -41,7 +41,7 @@ PID=$!
   while [ ! -f $O/sizes.json ] && kill -0 $PID 2>/dev/null; do
     # the superviser: the guard of 12 holds only for a timing step of minutes; no sizes.json within 30 min of the
     # run's start stops the run (exit 3, back to the superviser)
-    if [ $(( $(date +%s) - T0 )) -ge 1800 ]; then stamp "NO_SIZES_30MIN timing_plays=$(tail -n +2 $O/timing/job_seconds.csv 2>/dev/null | wc -l)"; touch $RDIR/no_sizes; kill -TERM $PID; sleep 60; kill -KILL $PID 2>/dev/null; exit 0; fi
+    if [ $(( $(date +%s) - T0 )) -ge 1800 ]; then stamp "NO_SIZES_30MIN plays=$(cat $O/rows.jsonl 2>/dev/null | wc -l)"; touch $RDIR/no_sizes; kill -TERM $PID; sleep 60; kill -KILL $PID 2>/dev/null; exit 0; fi
     sleep 10
   done
   [ -f $O/sizes.json ] || exit 0

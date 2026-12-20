@@ -23,7 +23,7 @@ git lfs ls-files -n "$C" > "$SP/lfs_files"; miss=0
 while read -r f; do oid=$(git show "$C:$f" | awk '/^oid sha256:/ {sub("sha256:","",$2); print $2}'); o=$(git rev-parse --git-common-dir)/lfs/objects/${oid:0:2}/${oid:2:2}/$oid
   if [ -n "$oid" ] && [ -f "$o" ]; then cp "$o" "$SP/pin/$f"; else miss=$((miss+1)); fi; done < "$SP/lfs_files"
 echo "LFS objects not on this machine (left as pointers): $miss"
-for f in experiments/EXP-0180-gate-v4-rejudge/artifacts/worlds_v4_draft.json experiments/EXP-0181-gate-v4-preview/artifacts/rep12/episodes.csv experiments/EXP-0181-gate-v4-preview/artifacts/rep42/episodes.csv experiments/EXP-0182-gate-v4-labeller/artifacts/rows.jsonl experiments/EXP-0179-rb-dagger42d/artifacts/run/read/models/s6.pt experiments/EXP-0176-rb-dagger42c/artifacts/run/read/models/s5_accept.pt; do
+for f in experiments/EXP-0180-gate-v4-rejudge/artifacts/worlds_v4_draft.json experiments/EXP-0181-gate-v4-preview/artifacts/rep12/episodes.csv experiments/EXP-0181-gate-v4-preview/artifacts/rep42/episodes.csv experiments/EXP-0182-gate-v4-labeller/artifacts/rows.jsonl experiments/EXP-0190-gate-v4-report/artifacts/report/episodes.csv experiments/EXP-0179-rb-dagger42d/artifacts/run/read/models/s6.pt experiments/EXP-0176-rb-dagger42c/artifacts/run/read/models/s5_accept.pt; do
   head -c 40 "$SP/pin/$f" | grep -q "git-lfs" && { echo "REFUSED: $f is a pointer"; rm -rf "$SP"; exit 3; }; done
 (cd "$SP/pin" && find . -type f -not -path './tokenomics/tokenomics.egg-info/*' | LC_ALL=C sort | xargs -d '\n' sha256sum) > "$SP/manifest"
 D=$ROOT/openspec/changes/rebuild-learned-stack/notes/2.2-scripts

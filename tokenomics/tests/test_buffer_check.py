@@ -172,3 +172,44 @@ def test_a_dry_run_whose_unfloored_copy_equals_own(tmp_path: Path) -> None:
     assert rows["buf:peak"]["buf"]["buf_final_decisions"] > 0
     assert json.loads((out / "reading.json").read_text())["status"] == "valid"
     assert B.recompute(out) == []
+    from tokenomics.eval.events import store
+
+    con = store.connect(memory="1GB")
+    tampered = rows["buf:peak"] | {"row": rows["buf:peak"]["row"] | {
+        "fulfilled_units": str(float(rows["buf:peak"]["row"]["fulfilled_units"]) + 1)}}
+    assert B.unit_problems(out, con, list(rows.values())) == []
+    assert B.unit_problems(out, con, [tampered])  # the arm's own episode id is found and its units checked
+
+
+def test_the_merge_is_priced_and_a_missing_calm_cell_is_not_a_zero() -> None:
+    jobs = [{"key": f"k{i}", "kind": "arm", "family": "sparse_wide", "regime": "shocked", "arm": "own"}
+            for i in range(200)]
+    base = B.price(jobs, {("sparse_wide", "shocked", "own"): 10.0}, "ccx33", 0.0, [])
+    sp = B.price(jobs, {("sparse_wide", "shocked", "own"): 10.0}, "ccx33", 0.0, ["k0", "k1"], close_s=0.5)
+    assert sp["merge_s"] == round(0.5 * 198 * B.MARGIN, 1) and sp["estimate_vcpu_h"] > base["estimate_vcpu_h"]
+
+    def arm(g: float, calm: float | None) -> dict:
+        d = {"guard_shocked": {"ratio": g, "worst_fill": 0.97}, "gate_calm": {"ratio": 1.1, "worst_fill": 1.0},
+             "gate_shocked": {"ratio": 1.1, "worst_fill": 1.0}}
+        return d | ({} if calm is None else {"guard_calm": {"ratio": calm, "worst_fill": 1.0}})
+
+    rest = {a: arm(0.96, 1.0) for a in ("buf:even", "buf:peak:final", "buf:peak:mid")}
+    assert B.reading({"own": arm(0.959, 1.0), "buf:peak": arm(0.985, 0.0)} | rest)["costs_hard_worlds"]
+    assert not B.reading({"own": arm(0.959, 1.0), "buf:peak": arm(0.985, None)} | rest)["costs_hard_worlds"]
+
+
+def test_the_labeller_section_reads_exp0190s_hindsight_baseline() -> None:
+    import csv
+
+    if not B.EXP0190_EPISODES.is_file() or B.EXP0190_EPISODES.read_bytes()[:3] == b"ver":
+        pytest.skip("EXP-0190's episodes.csv is an LFS pointer here")
+    with B.EXP0190_EPISODES.open(newline="") as fh:
+        d = next(x for x in csv.DictReader(fh) if x["subject"] == "candidate"
+                 and x["world"] == "dev-sparse_wide-12-shocked-00")
+    own = {"arm": "own", "world": d["world"], "episode": int(d["episode"]), "row": dict(d)}
+    lab = own | {"arm": "labeller", "row": dict(d) | {"subject": "reference:labeller"}}
+    s = B.labeller_section([own, lab])["reference:labeller"]
+    (w,) = s["worlds"]
+    assert w["status"] == "guard" and w["candidate_over_reference"] == 1.0  # the labeller row is own's, copied
+    assert abs(w["over_baseline"] - w["units"] / w["baseline"]) < 1e-12 and w["baseline"] >= w["units"]
+    assert B.labeller_section([own]) is None

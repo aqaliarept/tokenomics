@@ -57,6 +57,7 @@ DRIVER = "tokenomics.eval.buffer_check"
 FORMAT = "rb-buffer-check-v1"
 REPO = LB.REPO
 EXP0190_EPISODES = REPO / "experiments/EXP-0190-gate-v4-report/artifacts/report/episodes.csv"
+EXP0190_EPISODES_SHA256 = "8acabee34f67bb0f0b3e7eedaea002a0da7f1fa6efa4520d8cf19405fee02000"  # the reference, pinned
 ARMS = ("own", "buf:peak", "buf:peak:final", "buf:peak:mid", "buf:even", "buf:peak1")
 REPORTED_ONLY = ("buf:peak1",)  # ruling 87 as settled (7c401a31): the dose arm, never deciding the label
 FLOORED = {"buf:peak": ("final", "mid"), "buf:peak:final": ("final",), "buf:peak:mid": ("mid",),
@@ -71,6 +72,7 @@ LABELLER_EPISODES = 3
 LINE, STOP_FACTOR, MARGIN, SETUP_S, TAIL_S, LONGEST = 8.0, 1.5, 1.2, 240.0, 600.0, 1.8
 VCPU = {"ccx23": 4, "ccx33": 8, "ccx43": 16}
 ROWS, FAILURES = "rows.jsonl", "failures.jsonl"
+CLOSE_BATCH = 16  # finished plays merged into one event segment at a time (the parent converts serially)
 SIZE = 12
 LAST_STATS: dict[str, Any] = {}  # the floored play's working, read by `play` in the same worker process
 
@@ -442,7 +444,48 @@ def own_problems(rows: Sequence[Mapping[str, Any]], reference: Path = EXP0190_EP
     return bad
 
 
-def arm_report(rows: Sequence[Mapping[str, Any]], arm: str, reference: Path = EXP0190_EPISODES) -> Any:
+def unit_problems(out: Path, con: Any, rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """`gate_events.unit_problems` keyed by each row's own episode id (an arm records under `buffer:<arm>`, the
+    labeller under its job key, so the gate's key would miss them): every recorded row's delivered units against
+    `fill_by_placement_v2.sql`, the whole episode, after and before W, and by block. Empty: MATCH."""
+    from ..train import m6_event_slice as es
+    from . import gate as G
+    from . import gate_events as ge
+    from .events import store
+    from .warmup import BLOCKS
+
+    store.attach_views(con, out / ge.EVENTS_DIR / es.DATASET_DIR)
+    q = (Path(__file__).parent / "events" / "analyses" / ge.UNITS_QUERY).read_text()
+    got: dict[int, list[tuple[int, float, float]]] = defaultdict(list)
+    for eid, placed, ordered, units in con.execute(f"SELECT episode_id, placed, ordered, units FROM ({q})").fetchall():
+        got[int(eid)].append((int(placed), float(ordered), float(units)))
+    bad = []
+    for d in rows:
+        if not d.get("es_episode_id"):
+            continue
+        r, mine = G.row_from_dict(d["row"]), got.get(int(d["es_episode_id"]), [])
+        where = f"{d.get('arm')} {d['world']}/{d['episode']}"
+        if r.fulfilled_units is not None and abs(sum(u for _, _, u in mine) - r.fulfilled_units) > 1e-9:
+            bad.append(f"{where}: {sum(u for _, _, u in mine):g} units by the event query, the row "
+                       f"{r.fulfilled_units:g}")
+        if G.has_after_warmup(r):
+            w = int(r.warmup_cycles)
+            after, start = sum(u for c, _, u in mine if c > w), sum(u for c, _, u in mine if c <= w)
+            if abs(after - r.aw_units) > 1e-9 or abs(start - r.start_units) > 1e-9:
+                bad.append(f"{where}: after / before W {after:g} / {start:g} by the event query, the row "
+                           f"{r.aw_units} / {r.start_units}")
+        if G.has_blocks(r):
+            for lo, hi in BLOCKS:
+                qu = sum(u for c, _, u in mine if lo <= c <= hi)
+                qo = sum(o for c, o, _ in mine if lo <= c <= hi)
+                if abs(qu - getattr(r, f"b{lo}_{hi}_units")) > 1e-9 or abs(qo - getattr(r, f"b{lo}_{hi}_ordered")) > 1e-9:
+                    bad.append(f"{where}: block {lo}-{hi} {qo:g} ordered / {qu:g} units by the event query, the row "
+                               f"{getattr(r, f'b{lo}_{hi}_ordered')} / {getattr(r, f'b{lo}_{hi}_units')}")
+    return bad
+
+
+def arm_report(rows: Sequence[Mapping[str, Any]], arm: str, reference: Path = EXP0190_EPISODES,
+               refs: Sequence[Mapping[str, Any]] = ()) -> Any:
     """`gate.compute_report` on the arm's rows (as the candidate) with EXP-0190's member rows of the same
     world-episodes: the report's own ratios."""
     from . import gate as G
@@ -452,6 +495,7 @@ def arm_report(rows: Sequence[Mapping[str, Any]], arm: str, reference: Path = EX
 
     mine = [G.row_from_dict(r["row"]) for r in rows if r.get("arm") == arm]
     eps = {(x.world, x.episode) for x in mine}
+    mine += [G.row_from_dict(r["row"]) for r in refs]  # reference rows: listed apart, outside the verdict
     members = [x for x in g.read_rows(reference) if (x.world, x.episode) in eps and x.subject != G.CANDIDATE
                and not G.is_twin(x.subject) and not G.is_reference(x.subject)]
     reg = registry()
@@ -469,6 +513,16 @@ def cells(report: Any) -> dict[str, Any]:
         out[f"guard_{c.regime}"] = {"ratio": c.mean_ratio, "worst_fill": c.worst_fill_ratio}
     out["worlds"] = {w.world: w.ratio for w in report.worlds if w.world in NAMED_WORLDS}
     return out
+
+
+def labeller_section(rows: Sequence[Mapping[str, Any]]) -> Any:
+    """The labeller beside the reading (reported only): `gate.reference_section` through the report of `own` (equal
+    to EXP-0190's candidate rows) with the labeller's rows as reference rows, on the world-episodes it played: its
+    units over EXP-0190's hindsight baseline and `own` over it, per world and cell."""
+    refs = [r for r in rows if r.get("arm") == "labeller"]
+    if not refs or not any(r.get("arm") == "own" for r in rows):
+        return None
+    return json.loads(json.dumps(arm_report(rows, "own", refs=refs).reference))
 
 
 def reading(per_arm: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
@@ -493,7 +547,8 @@ def reading(per_arm: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
             mine, own = ratio(a, cell), ratio("own", cell)
             if mine is not None and own is not None and mine < own - HARD_DROP:
                 flag = True
-        if (ratio(a, "guard_calm") or 1.0) < CLEAR:
+        calm = ratio(a, "guard_calm")
+        if calm is not None and calm < CLEAR:
             flag = True
     fin, mid = clears("buf:peak:final"), clears("buf:peak:mid")
     tier = "final" if fin and not mid else "mid" if mid and not fin else (
@@ -518,9 +573,13 @@ def timing_jobs(jobs: Sequence[dict]) -> list[dict]:
 
 
 def price(jobs: Sequence[dict], secs: Mapping[tuple[str, str, str], float], type_: str, done_cpu: float,
-          done_keys: Sequence[str]) -> dict[str, Any]:
+          done_keys: Sequence[str], close_s: float = 0.0) -> dict[str, Any]:
+    """The estimate: the plays over the workers (or the longest), with the margin, plus the parent's serial event
+    merge of every play still to come at the timing step's measured seconds an episode (`close_s`, counted as if it
+    never overlapped the plays), the setup and the tail."""
     w = VCPU[type_]
     cpu, longest, missing = done_cpu, 0.0, []
+    todo = 0
     for j in jobs:
         k = (j.get("family") or "sparse_wide", j["regime"], j.get("arm", "labeller") if j["kind"] == "arm" else "labeller")
         s = secs.get(k)
@@ -530,9 +589,12 @@ def price(jobs: Sequence[dict], secs: Mapping[tuple[str, str, str], float], type
         longest = max(longest, s * LONGEST)
         if j["key"] not in done_keys:
             cpu += s
-    wall = max(cpu / w, longest) * MARGIN + SETUP_S + TAIL_S
+            todo += 1
+    merge = close_s * todo * MARGIN
+    wall = max(cpu / w, longest) * MARGIN + merge + SETUP_S + TAIL_S
     est = wall * w / 3600
     return {"type": type_, "workers": w, "cpu_s": round(cpu, 1), "longest_s": round(longest, 1), "margin": MARGIN,
+            "close_s_per_episode": round(close_s, 4), "merge_s": round(merge, 1),
             "wall_s": round(wall, 1), "estimate_vcpu_h": round(est, 3), "stop_vcpu_h": round(STOP_FACTOR * est, 3),
             "tail_s": TAIL_S, "line": LINE, "run": est <= LINE and not missing, "missing": sorted(set(missing))}
 
@@ -544,8 +606,22 @@ def _write(path: Path, doc: Mapping) -> None:
 
 
 def _play_all(out: Path, jobs: Sequence[dict], dataset: str, workers: int, horizon: int, pair: tuple[str, str],
-              con: Any, log: Callable[[str], None]) -> int:
-    bad = 0
+              con: Any, log: Callable[[str], None]) -> tuple[int, float, int]:
+    """Plays the jobs; the finished ones are merged into event segments `CLOSE_BATCH` at a time (a row is on disk
+    before its episode is merged, so a crash between leaves the staged episode for the resume's first close).
+    Returns the failures, the parent's seconds spent merging and the episodes merged."""
+    bad, close_s, closed = 0, 0.0, 0
+    pending: list[str] = []
+
+    def close() -> None:
+        nonlocal close_s, closed
+        if pending:
+            t0 = time.perf_counter()
+            LB._close(out, con, list(pending), log)
+            close_s += time.perf_counter() - t0
+            closed += len(pending)
+            pending.clear()
+
     with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"), initializer=_init,
                              initargs=(horizon, pair)) as pool:
         futs = [pool.submit(play, (j, str(out), dataset)) for j in jobs]
@@ -557,9 +633,12 @@ def _play_all(out: Path, jobs: Sequence[dict], dataset: str, workers: int, horiz
                 bad += 1
                 continue
             LB._append(out / ROWS, r)
-            LB._close(out, con, [r["es_episode_id"]], log)
+            pending.append(r["es_episode_id"])
+            if len(pending) >= CLOSE_BATCH:
+                close()
             log(f"[buffer] {r['arm']} {r['world']} {r['episode']} {r['seconds']:.0f}s")
-    return bad
+        close()
+    return bad, close_s, closed
 
 
 def _seconds(rows: Sequence[Mapping[str, Any]]) -> dict[tuple[str, str, str], float]:
@@ -588,6 +667,9 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, models: str,
                               {"rebuilt_models": LB._sha(Path(models)), "rebuilt_head": LB._sha(Path(head))})
     if bad:
         raise ValueError(f"the checkpoint pair is not s6's: {bad}")
+    if not dry_run and LB._sha(EXP0190_EPISODES) != EXP0190_EPISODES_SHA256:
+        raise ValueError(f"{EXP0190_EPISODES} does not hash to the pinned EXP-0190 reference "
+                         f"{EXP0190_EPISODES_SHA256[:12]} (an LFS pointer?)")
     reg = registry()
     arms = tuple(filters.get("arms") or ARMS)
     if not dry_run and arms != ARMS:
@@ -612,16 +694,24 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, models: str,
         shutil.rmtree(staged)
     tj = timing_jobs(jobs)
     t_todo = [j for j in tj if j["key"] not in {r["key"] for r in done}]
+    timing_p = out / "timing_close.json"
     if t_todo:
         log(f"[buffer] timing: {len(t_todo)} plays")
-        if _play_all(out, t_todo, dataset, workers, horizon, pair, con, log):
+        failed, close_s, closed = _play_all(out, t_todo, dataset, workers, horizon, pair, con, log)
+        _write(timing_p, {"close_s": round(close_s, 4), "episodes": closed})
+        if failed:
             return 2
     done = LB._rows(out)
     sizes_p = out / "sizes.json"
     if not sizes_p.exists():
         tkeys = [j["key"] for j in tj]
         secs = _seconds([r for r in done if r["key"] in tkeys])
-        sp = price(jobs, secs, type_, sum(float(r["seconds"]) for r in done if r["key"] in tkeys), tkeys)
+        tc = json.loads(timing_p.read_text()) if timing_p.exists() else {}
+        per = tc["close_s"] / tc["episodes"] if tc.get("episodes") else None
+        sp = price(jobs, secs, type_, sum(float(r["seconds"]) for r in done if r["key"] in tkeys), tkeys,
+                   per or 0.0)
+        if per is None and not dry_run:
+            sp["run"], sp["missing"] = False, sorted(set(sp["missing"]) | {"close_s"})
         if dry_run:
             sp["run"] = True
         _write(sizes_p, sp | {"seconds": {"|".join(k): round(v, 3) for k, v in secs.items()}})
@@ -631,7 +721,7 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, models: str,
         return 3
     log(f"[buffer] estimate {sp['estimate_vcpu_h']} vCPU-h, stop {sp['stop_vcpu_h']}")
     rest = [j for j in jobs if j["key"] not in {r["key"] for r in LB._rows(out)}]
-    if _play_all(out, rest, dataset, workers, horizon, pair, con, log):
+    if _play_all(out, rest, dataset, workers, horizon, pair, con, log)[0]:
         return 2
     return finalise(out, dataset, source_commit, con, dry_run, log)
 
@@ -651,6 +741,7 @@ def finalise(out: Path, dataset: str, source_commit: str, con: Any, dry_run: boo
     bad += [f"episode without a row: {e}" for e in sorted(have - want)[:20]]
     bad += [f"unplayed: {k}" for k in sorted(set(planned) - {r["key"] for r in rows})[:20]]
     full = json.loads((out / "plan.json").read_text())["pins"]["horizon"] == 100
+    bad += unit_problems(out, con, rows)
     if full:  # EXP-0190's rows are horizon 100: off it (a dry run) there is no reference to equal or compare with
         bad += own_problems(rows)
     per_arm = {}
@@ -659,6 +750,7 @@ def finalise(out: Path, dataset: str, source_commit: str, con: Any, dry_run: boo
             if any(r.get("arm") == arm for r in rows):
                 per_arm[arm] = cells(arm_report(rows, arm))
     doc = {"format": FORMAT, "status": "valid" if not bad else "invalid", "problems": bad[:50], "arms": per_arm,
+           "labeller": labeller_section(rows) if full and not bad else None,
            "stock": stock_by_arm(out, con, rows), "working": working(rows),
            "time": datetime.now(timezone.utc).isoformat()}
     if full and not bad:
@@ -686,23 +778,26 @@ def recompute(out: Path) -> list[str]:
     problems += [f"episodes differ from the rows: {len(want ^ have)}"] if want != have else []
     problems += [f"unplayed: {k}" for k in sorted(set(pins["jobs"]) - {r["key"] for r in rows})[:20]]
     full = pins["horizon"] == 100
+    problems += unit_problems(out, con, rows)
     if full:
         problems += own_problems(rows)
     old = json.loads((out / "reading.json").read_text())
-    per_arm = {a: cells(arm_report(rows, a)) for a in ARMS if full and any(r.get("arm") == a for r in rows)}
-    new = {"arms": per_arm, "stock": stock_by_arm(out, con, rows), "working": working(rows)}
+    ok = full and not problems
+    per_arm = {a: cells(arm_report(rows, a)) for a in ARMS if ok and any(r.get("arm") == a for r in rows)}
+    new = {"arms": per_arm, "labeller": labeller_section(rows) if ok else None,
+           "stock": stock_by_arm(out, con, rows), "working": working(rows)}
     if full and not problems:
         new |= reading(per_arm)
     for k, v in new.items():
         if json.loads(json.dumps(v)) != old.get(k):
             problems.append(f"reading.json differs in {k}")
-    picks = [next((r for r in rows if r.get("arm") == "own"), None),
-             next((r for r in rows if r.get("arm") in FLOORED and r.get("arm") != "_copy"), None)]
-    for r in picks:
-        if r is not None and not problems:
+    picks = {"own": next((r for r in rows if r.get("arm") == "own"), None),
+             "floored": next((r for r in rows if r.get("arm") in FLOORED and r.get("arm") != "_copy"), None)}
+    for name, r in picks.items():
+        if r is None:
+            problems.append(f"replay: no recorded {name} episode to replay")
+        elif not problems:
             problems += [f"replay {r['arm']}: {p}" for p in ge.replay_problems(out, con, int(r["es_episode_id"]))]
-    if not any(picks):
-        problems.append("replay: no recorded episode to replay")
     return problems
 
 
@@ -780,7 +875,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         if getattr(args, k):
             filters[k] = getattr(args, k)
     if args.mode == "recompute":
-        problems = recompute(out)
+        try:
+            problems = recompute(out)
+        except Exception as exc:  # noqa: BLE001 - the marker is always written, then the error re-raises
+            _exit_marker(out, args.mode, 1, repr(exc))
+            raise
         print("[buffer] recompute " + ("MATCH" if not problems else f"MISMATCH {problems[:5]}"))
         code = 0 if not problems else 2
         _exit_marker(out, args.mode, code)
