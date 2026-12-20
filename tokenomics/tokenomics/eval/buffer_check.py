@@ -678,7 +678,7 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, models: str,
     dataset = dataset or out.name
     out.mkdir(parents=True, exist_ok=True)
     pins = {"format": FORMAT, "driver": DRIVER, "dataset": dataset, "horizon": horizon, "dry_run": dry_run,
-            "filters": filters, "registry_version": reg.version, "arms": list(ARMS), "window": WINDOW, "peak": PEAK,
+            "filters": filters, "registry_version": reg.version, "arms": list(ARMS), "window": WINDOW, "peak": PEAK, "peak_of": dict(PEAK_OF), "close_batch": CLOSE_BATCH,
             "expand_at": EXPAND_AT, "line": LINE, "source_commit": source_commit,
             "reference_sha256": LB._sha(EXP0190_EPISODES), "jobs": [j["key"] for j in jobs]}
     plan_p = out / "plan.json"

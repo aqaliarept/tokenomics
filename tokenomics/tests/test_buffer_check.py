@@ -172,6 +172,17 @@ def test_a_dry_run_whose_unfloored_copy_equals_own(tmp_path: Path) -> None:
     assert rows["buf:peak"]["buf"]["buf_final_decisions"] > 0
     assert json.loads((out / "reading.json").read_text())["status"] == "valid"
     assert B.recompute(out) == []
+    assert json.loads((out / "plan.json").read_text())["pins"]["peak_of"] == {"buf:peak1": 1.0}
+    old = B.PEAK_OF["buf:peak1"]
+    try:  # a changed dose factor is refused on the same --out-dir
+        B.PEAK_OF["buf:peak1"] = 0.5
+        with pytest.raises(ValueError, match="other pins"):
+            B.run(out, workers=1, type_="ccx33", source_commit="", models=str(S6), head=str(HEAD), dataset="bc-test",
+                  dry_run=True, horizon=12, filters={"families": ["sparse_wide"], "regimes": ["shocked"],
+                                                     "max_worlds": 1, "episodes_per_world": 1,
+                                                     "arms": ["own", "_copy", "buf:peak"]}, log=lambda s: None)
+    finally:
+        B.PEAK_OF["buf:peak1"] = old
     from tokenomics.eval.events import store
 
     con = store.connect(memory="1GB")
