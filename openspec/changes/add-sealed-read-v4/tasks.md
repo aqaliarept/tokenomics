@@ -14,7 +14,7 @@ played before task 2.1's launch. New terms go into `/srv/research/tokenomics/GLO
 
 ## 2. The read
 
-- [ ] 2.1 **experiment, remote:ccx53.** After `add-run-down-tie-reference` 2.2's freeze and the director's go:
+- [x] 2.1 **experiment, remote:ccx53.** After `add-run-down-tie-reference` 2.2's freeze and the director's go:
       the sealed read. `/srv/research/tokenomics/experiments/EXP-NNNN-sealed-read-s7/RESULT.md` in plain
       language: the verdict, each clause's cell values and lines. Verify: valid, the development checks equal,
       recompute MATCH, dataset verified, the worker destroyed, the ledger entry closed.

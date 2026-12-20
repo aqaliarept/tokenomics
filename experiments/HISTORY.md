@@ -2137,3 +2137,8 @@ after the pilot).
   1.139 / 1.172 / 1.200 / 1.112, shocked guards 0.994 / 0.994, no death) and holds fidelity to the arm in every cell
   (`refit_done`). Thin: `ws_heavy` 42 shocked at 0.996 of the arm (break-even 0.986), guard 42 shocked run-down 0.950
   against 0.95. Next: the sealed read, the director's to order.
+- **The sealed read of `s7` (EXP-0196; add-sealed-read-v4, set v4.1): `accept`.** One full play on the never-played
+  sealed split (the 46 members and `s7` with its twins, 32,576 jobs; the development checks equal first). Every
+  clause passes at 12 and 42: hard cells 1.236 / 1.243 / 1.199 / 1.364, no gate world below the hindsight baseline,
+  shocked guards 0.995 / 0.995 with worst fill 0.988 / 0.971, guard run-down ≥ 0.980, no death. The first of at most
+  three sealed reads on set v4.1. Next: the director's promotion of `s7` to champion.
