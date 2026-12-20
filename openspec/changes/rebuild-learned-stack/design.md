@@ -3213,3 +3213,21 @@ proposed (CLAUDE.md, "Root cause before next strategy").
     - **Not changed:** the gate, its margins and worlds; `s6` stays the candidate until `s7` reads better;
       nothing here is the user's decision (the floor reads the producer's own state, and it is a label rule,
       not a deployed rule).
+    - **Settled on the superviser's prices (2026-12-20; her message crossed this ruling):**
+      - **the report: (B), the read by reuse** (estimate 6.2, stop 9.3 on a ccx33), as ruled above; (A), every
+        member played again (48.9 to 54.9), is not played on the development split;
+      - **the refit is not a relabelling of EXP-0179's records.** That proposal (label = max(label, F_i) on the
+        old records, 2.2) is cheaper by about four vCPU-h and weaker on three counts: the head has no input
+        that carries the 14-cycle peak, so it could only learn an average multiple of the averaged need, which
+        was not what EXP-0192 played; the records carry no expansion-toggle label for the 0.8 rule; and they
+        come from the old hard families, not from `ws_heavy` and the drifting `sparse_wide` worlds the floor is
+        for. **The fit's records come from a new round driven by the arm** (the superviser's 6.5), with the
+        exact floor, both labels and the new inputs computed in the driver. The query for the exact need in
+        the old rounds' datasets is not needed;
+      - **task 5.5 is dropped as an enrichment.** The record already has `decision_intent` (schema v2, ruling
+        68); the buffer driver attaches it in EXP-0193, and F_i is reproduced from `bid_routed` by a query (2 ×
+        the largest per-cycle need of the 14 cycles before), committed if the arm's events are read. After the
+        refit no play is floored;
+      - **RB-2 is raised from 40 to 60** (the director): the arm's read at 42 before the fit adds one read;
+        expected EXP-0193 6.2, the round 6.5, the fit 2.2, `s7`'s read 6.2, about 21 against 20.9 left, more at
+        the stops.
