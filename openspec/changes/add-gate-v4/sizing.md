@@ -29,6 +29,7 @@ measured estimate; every booking is a worker's billed life.
 | 2026-12-20 | reserve | 9.3's unconditional `full` at f1dc0735 (small worker 181813213, ccx23; 216 of 216 files green, no selection miss) | 1.285 | — | 97.856 | 10.222 |
 | 2026-12-20 | reserve | suite ledger of 9.3 / 9.4 at dac694a5 (small worker 181817841, ccx23; 164 of 165 files green, `test_m6_fund_confirm` red: its exact list of the newest tier's sources missed 9.3's `gate_v4_registry`, fixed with the replay nit) | 1.398 | — | 99.254 | 11.620 |
 | 2026-12-20 | reserve | suite ledger at e023ddfc after the fix (small worker 181820606, ccx23; `test_m6_fund_confirm` and `test_report_v4` green) | 0.464 | — | 99.718 | 12.084 |
+| 2026-12-20 | 9.4 | EXP-0190 s6 report on set v4, ccx53 181821926 (run commit af9808f3): the timing step only (2,089 s CPU of plays + conversion measured); estimate 70.688 over the report line 65, exit 3 before the report | 4.231 | 4.231 | 103.949 | 12.084 |
 
 ## Planned (from `rebuild-learned-stack/notes/gate-screen-size-82.md`, sections 10 and 10.4)
 
