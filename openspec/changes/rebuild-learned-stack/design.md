@@ -3302,3 +3302,57 @@ proposed (CLAUDE.md, "Root cause before next strategy").
     - **Ruling.** Task 5.8 proceeds as ruling 88 orders it: the round driven by the arm, the fit, `s7`'s
       development read by reuse with the fidelity per cell against EXP-0193's rows. No sealed world is played
       before `s7` clears development.
+
+90. **EXP-0195 reads `target_clears`: `s7` is the candidate, the first learned stack to clear set v4's
+    development read; the sealed read is not ordered yet, because one guard on the guard worlds is decided by a
+    tie-break, and what it compares with goes to the user** (2026-12-20).
+    - **Read by the director from the rows** (`experiments/EXP-0195-rb-s7-read/artifacts/rows.jsonl`, 256
+      candidate world-episodes, none missing, no death; every cell re-derived equal; verdict `accept`, no
+      failing clause, the reuse checks equal on 36 member and 6 `s6` plays; 5.353 vCPU-h, RB-2 billed 33.504 of
+      60). `s7` = `s6` with six fitted unit parameters (EXP-0194: gain 0.9993, factor 2.0006, offset 0.0000,
+      press threshold 0.786 against the rule's 1 / 2 / 0 / 0.8):
+
+      | cell | `s7` | arm | `s6` | line |
+      |---|---:|---:|---:|---:|
+      | `ws_heavy` 12 calm | 1.139 | 1.125 | 1.125 | 1.05 |
+      | `ws_heavy` 12 shocked | 1.172 | 1.179 | 1.155 | 1.10 |
+      | `ws_heavy` 42 calm | 1.200 | 1.209 | 1.178 | 1.05 |
+      | `ws_heavy` 42 shocked | 1.112 | 1.116 | 1.098 | 1.10 |
+      | guard 12 shocked, units / worst fill | 0.994 / 0.989 | 0.994 / 0.989 | 0.959 / 0.933 | 0.98 / 0.95 |
+      | guard 42 shocked, units / worst fill | 0.994 / 0.972 | 0.994 / 0.972 | 0.953 / 0.880 | 0.98 / 0.95 |
+      | guard calm, 12 / 42 | 1.000 / 1.000 | 1.000 / 1.000 | 0.998 / 0.998 | 0.98 |
+
+      Lowest hard world 1.034; orders in full 1.29 to 1.39; fidelity to the arm 0.993 to 1.013 in every cell.
+      **`s7` replaces `s6` as the candidate.**
+    - **A guard that passes by a tie-break.** The paired run-down guard reads the candidate's working capacity
+      at the end over that of the member that sets the episode's hindsight baseline, "ties to the smallest
+      member id" (`gate.reference_member`). On the guard worlds 36 to 84% of the 46 members tie at the baseline
+      (they fill everything), and their working capacity at the end differs by up to a third. `s7`'s ratio by
+      which tied member is taken (`/srv/research/scratch/pv183/rd_ties.py`, EXP-0190's member rows):
+
+      | guard cell | tied share | the harness's rule | least capacity | median | most capacity |
+      |---|---:|---:|---:|---:|---:|
+      | 12 calm | 0.84 | 0.957 | 0.984 | 0.954 | 0.925 |
+      | 12 shocked | 0.61 | 0.959 | 0.986 | 0.949 | 0.884 |
+      | 42 calm | 0.77 | 0.971 | 0.991 | 0.956 | 0.929 |
+      | 42 shocked | 0.36 | 0.950 | 0.970 | 0.944 | 0.912 |
+
+      The line is 0.95. `s6` and the arm read the same (0.950 to 0.974): the floor did not cause it. From the
+      events on `dev-sparse_wide-12-calm-05`: the buy-ahead member places 15 upgrade orders in the first cycles
+      of a world that uses a tenth of its capacity, `s7` six; after cycle 30 both hold a level capacity (`s7`
+      about 0.88 of the member's, ten times what the orders take). `s7` is not running down; it does not buy
+      capacity it has no use for.
+    - **What the sealed split would do** (from the development spread over worlds, twice the worlds a cell):
+      the run-down guard under the present tie-break holds in all four guard cells with a probability of
+      about 0.3; the `ws_heavy` 42 shocked margin (1.112 against 1.10, the full-fill ceiling 1.145) with about
+      0.74; the other hard cells with 0.97 or more; two of 24 hard worlds are below 1.05 (1.034, 1.044). A
+      sealed read now would most likely fail on the tie-break.
+    - **Ruling.**
+      - What the run-down guard compares with when members tie at the baseline is a question of what the gate
+        measures: it goes to the user with the table (the present rule; the tied member with the least working
+        capacity; or the candidate taught to hold capacity as the buy-ahead members do).
+      - **The sealed read is not ordered** before that answer. Meanwhile the superviser prices it (a full
+        play, the roster and `s7` on the sealed worlds), and the tie table becomes a reported part of every
+        development read (`run_down_by_reference`, never deciding).
+      - No further fit is ordered for the thin 42 shocked cell: `s7` is at 0.971 of the labeller there, and the
+        labeller is at the ceiling.
