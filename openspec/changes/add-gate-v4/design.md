@@ -773,3 +773,13 @@ After the corner read (EXP-0187, ruling 16) the family is fixed and set v4 is bu
       `roster_v4.json` and `side_effect_params_v4.json`, byte-equal to the screen's candidate files (the
       director checked the three hashes), never a default.
 
+21. **EXP-0190 stopped at the report line before any report play (estimate 70.7 against 65); the report is
+    relaunched on a ccx43** (2026-12-20).
+    - **Measured by the timing step** (4.231 vCPU-h; G2 103.949 of 240): 37.3 CPU-hours for 16,288 plays, 8,352
+      recorded; `ws_heavy` at 42 is 20.7 of them. On a ccx53 the fixed part bills 26 (a reserved tail of 1,800 s,
+      serial conversion, setup) and the margin 7.5.
+    - **Ruling: a ccx43 with no code change** (estimate 57.7, stop 86.6, about 3.6 hours; the line stays 65, the
+      tail as reserved). The ccx53 would need the line raised or the tail cut to an unmeasured 600 s, a
+      constant, a ledger and a re-freeze, for about an hour and a half less; a cut recompute would cost the
+      run. G2 at the stop is about 190 of 240.
+
