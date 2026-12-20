@@ -3231,3 +3231,37 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       - **RB-2 is raised from 40 to 60** (the director): the arm's read at 42 before the fit adds one read;
         expected EXP-0193 6.2, the round 6.5, the fit 2.2, `s7`'s read 6.2, about 21 against 20.9 left, more at
         the stops.
+    - **Settled on the superviser's seven questions on `s7` (2026-12-20):**
+      1. **The level head's new input is the statistic, and it enters through a unit that can represent the
+         label.** Input z_i = peak_i / m (the largest routed need of cycles t − 14 … t − 1; the factor 2 is not
+         baked in), kept by a per-producer tracker of its own routed bids at the accept turn (own state). A
+         `Linear(1, 1)` summed onto the raw output cannot give max(L̂, F): in the head's raw scale it adds, which
+         multiplies the levels, and the trunk does not see the peak, so it could only learn the floor and lose
+         `s6`'s own level where that is the larger (2 to 6% of decisions, 13% of the final tier's target on the
+         hard worlds, the first cycles of an episode). In level units: L / m = L̂ / m + g · relu(k · z_i + c −
+         L̂ / m), with g = 0, k = 1, c = 0 at the start (equal to `s6` bit for bit) and the label reached exactly
+         at g = 1, k = 2, c = 0; mapped into the head's raw scale by the implementer, or an equivalent form.
+         The fit's record reports g, k and c.
+      2. **The toggle's new inputs** `binds` and `load` as proposed, computed from the head's own level output
+         in the forward pass. They enter so that they can only raise the expansion logit (the label keeps every
+         press of `s6`) and can represent a threshold on `load` where `binds`: logit += g · relu(w · binds ·
+         load + b), g = 0 at the start, or an equivalent form; a plain linear column cannot represent the
+         label's "or". The record reports the learned threshold −b / w (the rule's is 0.8).
+      3. **One shared level head, fitted on every producer's records** with the arm's played target as the
+         label, Poisson deviance, the other heads frozen: as proposed.
+      4. **Only the expansion bit is fitted;** restoration and upgrade keep `s6`'s: as proposed.
+      5. **The round** as proposed (the arm drives at β 0; every producer-cycle recorded; stream
+         `rb-train-v2-<family>`; `ws_heavy` and `sparse_wide` drawn with set v4's generators and rule values,
+         unscreened; 24 world-episodes a cell at 12 and 8 at 42). The stream is registered so that later reads
+         and gate draws exclude it, as `m4-es-train-v1` is; it must not land in a tier that
+         `training_reserved_union()` would then exclude from training itself.
+      6. **The further round** as proposed: `s7` drives, labels by the arm's rule on its states with `s6` as a
+         forward pass.
+      7. **Fidelity is read inside `s7`'s development read by reuse, not in a run of its own.** Per cell
+         (family, size, regime) on the same world-episodes: `s7`'s units over the arm's (EXP-0193's rows) at
+         least 0.99, worst fill within 0.01. A clear verdict needs no further round whatever the fidelity
+         (reported). A failing clause with fidelity short in its cell: the further round once, then the read
+         again. A failing clause with fidelity held: the target fails there, back to the director.
+      - **A representability test in 5.6's build:** with the units' parameters set by hand to the label's values
+        the level head's output equals the arm's target, and the decoded expansion toggle the arm's press, on
+        a sample of recorded states; and at the start parameters `s7` equals `s6` bit for bit.
