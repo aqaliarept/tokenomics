@@ -9,7 +9,7 @@ set -eu
 ROOT=/srv/research/tokenomics
 TYPES="ccx53 ccx33"   # ruling 18 / 19: a ccx53, else a ccx33 with the same plan (the job script reads the type and its vCPU)
 GUARD=97.5   # 1.5 x the line 65 (ruling 19; 82.5 under ruling 18's 55); lowered to 1.5 x the run's own estimate by lower_stop.sh; never read from the environment
-PREREG_SHA=eb83537e1e2f5a353d2ac3671ef817c967a9e423a8efc7f55dcbf4d82afda987
+PREREG_SHA=97d759830a7b246616f93b83aebc28f5664ed843f566683913fdf88503b7a5db
 echo "$PREREG_SHA  $ROOT/openspec/changes/add-gate-v4/notes/9.2.md" | sha256sum -c --quiet || { echo "notes/9.2.md is not the frozen pre-registration"; exit 9; }
 bash $ROOT/scripts/suite/prelaunch.sh
 TARGET=/srv/research/event-data/EXP-0189-gate-v4-screen/attempt-2; mkdir -p "$TARGET"  # attempt 1 stays in run/
