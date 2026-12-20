@@ -1696,7 +1696,8 @@ def recompute_read(out: Path) -> list[str]:
         if verdict_text(report) != (out / VERDICT_FILE).read_text():
             problems.append("verdict.json differs")
         new |= {"cells": json.loads(json.dumps(read_cells(report)))} | read_reading(report)
-        new["run_down_by_reference"] = run_down_by_reference(rows)
+        if "run_down_by_reference" in old:  # reported only; EXP-0193 / EXP-0195's readings predate it (ruling 90)
+            new["run_down_by_reference"] = run_down_by_reference(rows)
         if pins["arm"] == S7_ARM and pins.get("fidelity_sha256"):
             arm_reading = json.loads((out / FIDELITY_REF).read_text())
             new |= fidelity_reading(new, arm_reading, failing_cells(report), pins["s7_round"])
