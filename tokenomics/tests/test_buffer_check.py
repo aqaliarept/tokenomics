@@ -66,6 +66,36 @@ def test_the_shelf_of_buf_even() -> None:
     assert shelf >= content * 9 and f.floor(pid, 4, i) == float(shelf)
 
 
+def test_a_two_product_producer_shelves_an_input_not_needed_in_the_window() -> None:
+    """Ruling 87 as settled (7c401a31): composite producers declare several products (at 12 two each); `buf:even`'s
+    shelf gives an input that no bid of the window needed a floor of its content x the largest sub-order, while
+    `buf:peak`'s floor for it stays 0."""
+    peak, even = _floors(False), _floors(True)
+    pid = next(p for p in even.tier if len(even.produces[p]) >= 2
+               and len({i for q in even.produces[p] for i in even.sheets.get(q, {})}) >= 2)
+    q0, q1 = even.produces[pid][:2]
+    i0 = next(iter(even.sheets[q0]))
+    i1 = next(i for i in even.sheets[q1] if i not in even.sheets[q0])
+    bids = [_Bid({i0: even.sheets[q0][i0] * 6}, quantity=6)]  # only q0 ordered: i1 not needed
+    for f in (peak, even):
+        f.record(pid, 8, bids)
+    assert peak.floor(pid, 9, i1) == 0.0
+    shelf = sum(even.sheets.get(q, {}).get(i1, 0) for q in even.produces[pid]) * 6
+    assert shelf > 0 and even.floor(pid, 9, i1) == float(shelf)
+    assert even.floor(pid, 9, i0) == max(B.PEAK * even.sheets[q0][i0] * 6,
+                                         sum(even.sheets.get(q, {}).get(i0, 0) for q in even.produces[pid]) * 6)
+    one = B.Floors(B.registry().entries[0].config(), ("final", "mid"), False, peak=B.PEAK_OF["buf:peak1"])
+    p1 = next(iter(one.tier))
+    one.record(p1, 2, [_Bid({5: 4})])
+    assert one.floor(p1, 3, 5) == 4.0  # `buf:peak1`: 1 x the largest need
+
+
+def test_the_expansion_is_pressed_only_where_a_floor_binds() -> None:
+    assert B.presses(True, 81.0, 100) and not B.presses(True, 80.0, 100)
+    assert not B.presses(False, 500.0, 100)  # no floor binds: `s6` unchanged
+    assert not B.presses(True, 500.0, 0)  # no limit
+
+
 def test_the_reading() -> None:
     def arm(g: float, wf: float = 0.97, calm: float = 1.0, gc: float = 1.12, gs: float = 1.15) -> dict:
         return {"guard_shocked": {"ratio": g, "worst_fill": wf}, "guard_calm": {"ratio": calm, "worst_fill": 1.0},
@@ -122,7 +152,7 @@ def test_the_world_episodes_of_ruling_87() -> None:
     assert by[("sparse_wide", "calm", "guard")] == [3] * 8
     assert sorted(by[("ws_heavy", "calm", "gate")] + by[("ws_heavy", "shocked", "gate")]) == [3] * 12
     jobs = B.plan(B.registry(), 100)
-    assert sum(j["kind"] == "arm" for j in jobs) == 100 * len(B.ARMS)
+    assert sum(j["kind"] == "arm" for j in jobs) == 100 * len(B.ARMS) == 600
     assert sum(j["kind"] == "labeller" for j in jobs) == 4 * B.LABELLER_EPISODES
     assert len({j["key"] for j in jobs}) == len(jobs)
 
@@ -138,6 +168,7 @@ def test_a_dry_run_whose_unfloored_copy_equals_own(tmp_path: Path) -> None:
     assert code == 0
     rows = {r["arm"]: r for r in (json.loads(x) for x in (out / B.ROWS).read_text().splitlines())}
     assert rows["own"]["row"] == rows["_copy"]["row"]
+    assert "buf_final_cut_cycles" in rows["own"]["buf"]  # counted for the reference too
     assert rows["buf:peak"]["buf"]["buf_final_decisions"] > 0
     assert json.loads((out / "reading.json").read_text())["status"] == "valid"
     assert B.recompute(out) == []

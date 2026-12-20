@@ -57,12 +57,14 @@ DRIVER = "tokenomics.eval.buffer_check"
 FORMAT = "rb-buffer-check-v1"
 REPO = LB.REPO
 EXP0190_EPISODES = REPO / "experiments/EXP-0190-gate-v4-report/artifacts/report/episodes.csv"
-ARMS = ("own", "buf:peak", "buf:peak:final", "buf:peak:mid", "buf:even")
+ARMS = ("own", "buf:peak", "buf:peak:final", "buf:peak:mid", "buf:even", "buf:peak1")
+REPORTED_ONLY = ("buf:peak1",)  # ruling 87 as settled (7c401a31): the dose arm, never deciding the label
 FLOORED = {"buf:peak": ("final", "mid"), "buf:peak:final": ("final",), "buf:peak:mid": ("mid",),
-           "buf:even": ("final", "mid"),
+           "buf:even": ("final", "mid"), "buf:peak1": ("final", "mid"),
            "_copy": ()}  # test-only: the copied play with no tier floored, which must equal `own` (never a real arm)
 SHELF = ("buf:even",)
 WINDOW, PEAK, EXPAND_AT = 14, 2.0, 0.8
+PEAK_OF = {"buf:peak1": 1.0}  # the floor's factor per arm (default `PEAK`)
 CLEAR, CLEAR_FILL, PARTIAL, HARD_DROP = 0.98, 0.95, 0.970, 0.02
 NAMED_WORLDS = ("dev-ws_heavy-12-calm-01", "dev-ws_heavy-12-shocked-02")
 LABELLER_EPISODES = 3
@@ -79,7 +81,7 @@ LAST_STATS: dict[str, Any] = {}  # the floored play's working, read by `play` in
 class Floors:
     """need_i per producer and cycle (recorded at the accept turn), the floors F_i at a decision, and the working."""
 
-    def __init__(self, config: Any, tiers: Sequence[str], shelf: bool) -> None:
+    def __init__(self, config: Any, tiers: Sequence[str], shelf: bool, peak: float = PEAK) -> None:
         sheets = {int(s.product): {int(k): int(v) for k, v in s.inputs.items()} for s in config.process_sheets}
         wanted = set()
         for c in config.consumers:
@@ -92,7 +94,7 @@ class Floors:
             if not any(sheets.get(q) for q in prods):
                 continue  # primal: never floored
             self.tier[str(p.id)] = "final" if set(prods) & wanted else "mid"
-        self.sheets, self.named, self.shelf = sheets, tuple(tiers), shelf
+        self.sheets, self.named, self.shelf, self.peak = sheets, tuple(tiers), shelf, float(peak)
         self.need: dict[str, dict[int, dict[int, int]]] = defaultdict(dict)
         self.size: dict[str, dict[int, int]] = defaultdict(dict)
         self.stats: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
@@ -115,11 +117,18 @@ class Floors:
     def floor(self, pid: str, cycle: int, i: int) -> float:
         cycles = self.window(cycle)
         peak = max((self.need[pid].get(c, {}).get(i, 0) for c in cycles), default=0)
-        f = PEAK * peak
+        f = self.peak * peak
         if self.shelf:
             s = max((self.size[pid].get(c, 0) for c in cycles), default=0)
             f = max(f, float(sum(self.sheets.get(q, {}).get(i, 0) for q in self.produces[pid]) * s))
         return float(f)
+
+
+def presses(binds: bool, total_target: float, limit: int) -> bool:
+    """Ruling 87's 0.8 rule as settled (7c401a31): the expansion toggle is pressed only in a decision where a floor
+    binds (some F_i above the head's L-hat_i), when the sum of T_i over all the producer's inputs passes 0.8 of its
+    inventory limit (a limit of 0 means none)."""
+    return bool(binds) and limit > 0 and total_target > EXPAND_AT * limit
 
 
 def floored_policies(decode: Any, floors: Floors, accept_policy: Any) -> Any:
@@ -153,6 +162,7 @@ def floored_policies(decode: Any, floors: Floors, accept_policy: Any) -> Any:
             c = int(env.system.cycle_counter)
             fl = floors.floored(pid)
             tot_t = tot_ask = 0.0
+            binds = False
             st = floors.stats[floors.tier.get(pid, "raw")]
             for gp, lv, pos in zip(f["inputs"], lev, p):
                 if gp in s.input_index:
@@ -163,12 +173,13 @@ def floored_policies(decode: Any, floors: Floors, accept_policy: Any) -> Any:
                         st["sum_f"] += fi
                         st["sum_lhat"] += target
                         st["bound"] += int(fi > target)
+                        binds = binds or fi > target
                         target = max(target, fi)
                         st["sum_t"] += target
                     tot_t += target
                     ask = max(0.0, target - float(pos))
-                    tot_ask += ask
                     frac = ask / mr
+                    tot_ask += min(top, frac) * mr if ask > 0 else 0.0  # the asked units as acted
                     if edge is not None:
                         edge.n += 1
                         edge.edge += int(frac >= top)
@@ -178,7 +189,9 @@ def floored_policies(decode: Any, floors: Floors, accept_policy: Any) -> Any:
             if fl:
                 view = env.system.producer_entity_view(pid).globals
                 st["decisions"] += 1
-                if view.inventory_limit > 0 and tot_t > EXPAND_AT * view.inventory_limit and not fired[2]:
+                st["binding"] += int(binds)
+                # ruling 87 (a) as settled: only where a floor binds; otherwise the arm is `s6` unchanged
+                if presses(binds, tot_t, view.inventory_limit) and not fired[2]:
                     fired[2] = True
                     st["expansions_pressed"] += 1
                 st["cut"] += int(view.inventory_limit > 0 and tot_ask > view.inventory_headroom)
@@ -220,9 +233,12 @@ def arm_play(job: Mapping[str, Any], env: Any, monitor: Any, pair: tuple[str, st
     LAST_STATS.clear()
     arm = str(job.get("arm"))
     if arm == "own":
-        _ORIGINAL_PLAY[0](job, env, monitor, pair)
+        ref = Floors(env.config, (), False)
+        with _observed_cuts(ref):
+            _ORIGINAL_PLAY[0](job, env, monitor, pair)
+        LAST_STATS.update(stats_cells(ref))
         return
-    floors = Floors(env.config, FLOORED[arm], arm in SHELF)
+    floors = Floors(env.config, FLOORED[arm], arm in SHELF, PEAK_OF.get(arm, PEAK))
     models, head = pair
     torch.set_num_threads(1)
     pol = H.StudentAccept(H.load_head(str(head)))
@@ -238,6 +254,49 @@ def arm_play(job: Mapping[str, Any], env: Any, monitor: Any, pair: tuple[str, st
 _ORIGINAL_PLAY: list[Any] = []
 
 
+class _observed_cuts:
+    """For `own` (ruling 87 as settled: `buf_cut_cycles` counted for the reference too): a read-only wrapper on the
+    producing policy `run_episode` is given, counting per composite tier the decisions whose acted asks exceed the
+    producer's inventory headroom; the action is returned unchanged (`own`'s rows are checked equal to EXP-0190's)."""
+
+    def __init__(self, floors: Floors) -> None:
+        self.floors = floors
+
+    def __enter__(self) -> None:
+        from . import runner
+
+        self.orig = runner.run_episode
+        floors = self.floors
+
+        def run_episode(env: Any, prod: Any, *a: Any, **k: Any) -> Any:
+            from ..env.spaces import ACTION_LOGIT_BOUND as B
+            from ..train import rb_dagger_level as L
+
+            def observed(env_: Any, agent: str) -> Any:
+                act = prod(env_, agent)
+                pid = env_._role[agent][1]
+                tier = floors.tier.get(pid)
+                if tier is not None:
+                    s = env_.spec_
+                    top = L.ACT_TOP if s.replenish_bound == "headroom" else 1.0
+                    mr = float(max(1, s.max_replenish[pid]))
+                    asked = sum(min(top, float(act[j]) / B) * mr for j in s.input_index.values() if act[j] > -B)
+                    view = env_.system.producer_entity_view(pid).globals
+                    st = floors.stats[tier]
+                    st["decisions"] += 1
+                    st["cut"] += int(view.inventory_limit > 0 and asked > view.inventory_headroom)
+                return act
+
+            return self.orig(env, observed, *a, **k)
+
+        runner.run_episode = run_episode  # type: ignore[assignment]
+
+    def __exit__(self, *exc: Any) -> None:
+        from . import runner
+
+        runner.run_episode = self.orig  # type: ignore[assignment]
+
+
 def stats_cells(floors: Floors) -> dict[str, float]:
     out: dict[str, float] = {}
     for tier in ("final", "mid"):
@@ -248,6 +307,7 @@ def stats_cells(floors: Floors) -> dict[str, float]:
                 f"buf_{tier}_mean_t": round(s.get("sum_t", 0.0) / n, 4) if n else 0.0,
                 f"buf_{tier}_bound_share": round(s.get("bound", 0.0) / n, 4) if n else 0.0,
                 f"buf_{tier}_decisions": int(s.get("decisions", 0)),
+                f"buf_{tier}_binding_decisions": int(s.get("binding", 0)),
                 f"buf_{tier}_expansions_pressed": int(s.get("expansions_pressed", 0)),
                 f"buf_{tier}_cut_cycles": int(s.get("cut", 0))}
     return out
@@ -427,7 +487,7 @@ def reading(per_arm: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
         label = "buffer_partial" if better >= PARTIAL else "not_buffer"
     flag = False
     for a in ARMS[1:]:
-        if not clears(a):
+        if a in REPORTED_ONLY or not clears(a):
             continue
         for cell in ("gate_calm", "gate_shocked"):
             mine, own = ratio(a, cell), ratio("own", cell)
