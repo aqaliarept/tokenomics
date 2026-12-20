@@ -9,7 +9,7 @@ set -eu
 ROOT=/srv/research/tokenomics
 TYPES="ccx33 ccx23"   # the superviser (9.4c): never a ccx53, the longest 42 play decides the wall; a ccx33, else a ccx23
 GUARD=37.5   # 1.5 x the line 25 (ruling 22; 22.5 under ruling 20's 15); lowered to 1.5 x the run's own estimate by lower_stop.sh; never read from the environment
-PREREG_SHA=__FROZEN_SHA__
+PREREG_SHA=f89bf7396d4e40f57413bb25d83a2f16d4c70023e65a04b4b05af5ee15fe6172
 echo "$PREREG_SHA  $ROOT/openspec/changes/add-gate-v4/notes/9.4c.md" | sha256sum -c --quiet || { echo "notes/9.4c.md is not the frozen pre-registration"; exit 9; }
 bash $ROOT/scripts/suite/prelaunch.sh
 TARGET=/srv/research/event-data/EXP-0191-gate-v4-reference/run; mkdir -p "$TARGET"
