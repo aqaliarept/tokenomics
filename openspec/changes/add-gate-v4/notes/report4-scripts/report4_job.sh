@@ -72,7 +72,21 @@ if [ ! -f $O/run_report.json ]; then  # no report outcome: the line, a stop or a
   esac
 fi
 stamp RECOMPUTE_START
-../.venv/bin/python -u -m tokenomics.eval.report_v4 --mode recompute --out-dir $O > >(ts > $RDIR/recompute.log) 2>&1 || fin 10 recompute
+# ruling 21: the recompute's steps timed apart (the gate recompute, the dataset verify, the episode check, the unit
+# check, each replay), by wrapping the module functions `report_v4 --mode recompute` calls; measurement only, the
+# recompute itself unchanged
+../.venv/bin/python -u -c "
+import sys, time
+from tokenomics.eval import gate_cli as g, gate_events as ge, report_v4 as V
+def timed(mod, name):
+    f = getattr(mod, name)
+    def w(*a, **k):
+        t = time.time(); r = f(*a, **k); print(f'[tail] {name} {time.time() - t:.1f}s', flush=True); return r
+    setattr(mod, name, w)
+for m, n in ((g, 'recompute'), (ge, 'verify'), (ge, 'missing_episodes'), (ge, 'unit_problems'), (ge, 'replay_problems')):
+    timed(m, n)
+sys.exit(V.main(['--mode', 'recompute', '--out-dir', '$O']))
+" > >(ts > $RDIR/recompute.log) 2>&1 || fin 10 recompute
 stamp CHECKS_END
 # the intermediates rule's three checks held on the worker (verify, recompute MATCH, the exact replays: `report_v4 --mode
 # recompute` runs them; a failure exits above with everything kept on the worker): the report dataset's intermediates go
