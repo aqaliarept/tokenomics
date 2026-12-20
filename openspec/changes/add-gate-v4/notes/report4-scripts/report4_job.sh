@@ -65,8 +65,8 @@ if [ ! -f $O/run_report.json ]; then  # no report outcome: the line, a stop or a
 fi
 ../.venv/bin/python -m tokenomics.eval.report_v4 --mode recompute --out-dir $O > $RDIR/recompute.log 2>&1 || fin 10 recompute
 stamp CHECKS_END
-# the intermediates rule's three checks held on the worker (verify, recompute MATCH, one exact replay): only the Parquet
-# and the manifests are pulled
+# the intermediates rule's three checks held on the worker (verify, recompute MATCH, one exact replay: `report_v4 --mode
+# recompute` runs all three; a failure exits above with everything kept): only the Parquet and the manifests are pulled
 if [ $rc -eq 0 ]; then
   for d in $O/report/events $O/timing/events; do rm -rf -- "$d/segments_json" "$d/work"; done
   stamp INTERMEDIATES_DELETED
