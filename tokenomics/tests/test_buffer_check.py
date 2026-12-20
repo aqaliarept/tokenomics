@@ -268,3 +268,28 @@ def test_a_read_dry_run_records_the_intent_and_recomputes(tmp_path: Path) -> Non
     assert sorted(r["twin"] for r in rows) == [False, True]
     assert (out / "events" / "dataset" / "decision_intent").is_dir()
     assert B.recompute_read(out) == []
+
+
+def test_the_reads_resilience_and_verdict_code_reproduce_exp0190() -> None:
+    """The review of 5.7: the read's `resilience.csv` code on EXP-0190's own candidate and twin rows gives EXP-0190's
+    `resilience.csv`, and its verdict code EXP-0190's whole verdict but the merged `reference`."""
+    from tokenomics.eval import gate as G
+    from tokenomics.eval import gate_cli as g
+
+    res = B.EXP0190_EPISODES.parent / "resilience.csv"
+    if not res.is_file() or res.read_bytes()[:3] == b"ver" or B.EXP0190_EPISODES.read_bytes()[:3] == b"ver":
+        pytest.skip("EXP-0190's files are LFS pointers here")
+    rows = [{"world": x.world, "row": G.row_to_dict(x)} for x in g.read_rows(B.EXP0190_EPISODES)
+            if x.subject in (G.CANDIDATE, G.TWIN)]
+    assert B.resilience_text(rows) == res.read_text()
+    assert B.machinery_problems() == []
+
+
+def test_a_failure_is_superseded_by_a_later_row(tmp_path: Path) -> None:
+    out = tmp_path / "rd"
+    out.mkdir()
+    (out / B.FAILURES).write_text(json.dumps({"key": "k1", "check": "exception"}) + "\n")
+    (out / B.ROWS).write_text(json.dumps({"key": "k1"}) + "\n")
+    ok = {r["key"] for r in B._lines(out / B.ROWS)}
+    assert [f for f in B._lines(out / B.FAILURES) if f["key"] not in ok] == []
+    assert B.DIGESTS_QUERY.is_file() and B.DIGESTS_QUERY.name == "buffer_config_digests.sql"

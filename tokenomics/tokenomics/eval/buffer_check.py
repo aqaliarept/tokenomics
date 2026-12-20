@@ -946,7 +946,7 @@ EXP0192_ROWS_SHA256 = "9457fee4d5e1b823fb70d1e40b751da83af2da9bb523ace44df3a5e67
 EXP0192_PLAN = EXP0192_ART / "plan.json"
 EXP0192_PLAN_SHA256 = "8d622865279916712e9728bab317ef5eae149a1ccf1aebbd84056e3a4a40f577"
 EXP0192_DIGESTS = EXP0192_ART / "config_digests.json"  # its episodes' world hashes, from its dataset by a query
-EXP0192_DIGESTS_SHA256 = "f6edfece812cb05fd1d3e6efeb857d7790b4d4065558e9b045ccdc86bd265472"
+EXP0192_DIGESTS_SHA256 = "27e3cf3d0aae9d9ddfb437df1517a9922af7829801ffe39e5319aaa3a789fbf3"
 EXP0190_VERDICT = REPO / "experiments/EXP-0190-gate-v4-report/artifacts/report/verdict.json"
 EXP0190_VERDICT_SHA256 = "609f5c78114d1816c67e3bec4782c94b60c62161b3b12650a57f6b24ba48351a"
 CHECK_SALT = "rb-buffer-read-checks-v1"
@@ -954,7 +954,28 @@ MEMBER_CHECKS = {12: 12, 42: 6}  # world-episodes; each plays its baseline sette
 S6_CHECKS = {12: 4, 42: 2}
 REUSE_CHECKS = 4
 ARM_PINS = ("window", "peak", "peak_of", "expand_at", "horizon", "dry_run", "registry_version")
-VERDICT_FILE, CHECK_FILE = "verdict.json", "checks.json"
+VERDICT_FILE, RESILIENCE_FILE = "verdict.json", "resilience.csv"
+DIGESTS_QUERY = Path(__file__).resolve().parent / "events" / "analyses" / "buffer_config_digests.sql"  # named literally
+
+
+def config_digests(dataset: Path, rows: Path = EXP0192_ROWS, manifest: Path = EXP0192_ART / "manifest.json") -> str:
+    """`config_digests.json` rebuilt from a dataset (EXP-0192's) by `buffer_config_digests.sql`: per reused-arm row's
+    key its episode's world hash; the text the read pins."""
+    from .events import store
+
+    con = store.connect()
+    con.execute("SET threads = 1")
+    con.execute("SET memory_limit = '400MB'")
+    store.attach_views(con, Path(dataset))
+    dig = {int(e): c for e, c in con.execute(DIGESTS_QUERY.read_text()).fetchall()}
+    out = {}
+    for r in (json.loads(x) for x in Path(rows).read_text().splitlines()):
+        if r.get("arm") == READ_ARM:
+            out[r["key"]] = dig[int(r["es_episode_id"])]
+    return json.dumps({"format": "rb-buffer-config-digests-v2", "arm": READ_ARM, "query": DIGESTS_QUERY.name,
+                       "query_sha256": LB._sha(DIGESTS_QUERY), "dataset_manifest_sha256": LB._sha(Path(manifest)),
+                       "rows_sha256": LB._sha(Path(rows)), "digests": dict(sorted(out.items()))},
+                      indent=1, sort_keys=True) + "\n"
 
 
 def _rank(*parts: object) -> str:
@@ -1104,7 +1125,7 @@ def check_jobs(reg: Any, jobs: Sequence[Mapping[str, Any]], reused: Sequence[Map
         n_m = f.get("member_checks", MEMBER_CHECKS.get(size, 0))
         for w, ep in take(size, n_m, "member"):
             if (w, ep) not in setters:
-                continue
+                raise ValueError(f"{w}/{ep}: a sampled world-episode without an EXP-0190 member row")
             best, members = setters[(w, ep)]
             other = sorted((m for m in members if m != best), key=lambda m: _rank("other", w, ep, m))[0]
             ee = replace(entries[w], episode_seeds=(int(ep),))
@@ -1197,13 +1218,10 @@ def machinery_problems(reference: Path = EXP0190_EPISODES) -> list[str]:
         return [f"{EXP0190_VERDICT.name} does not hash to its pin"]
     cand = [{"row": G.row_to_dict(x)} for x in g.read_rows(reference) if x.subject in (G.CANDIDATE, G.TWIN)]
     rep = read_report(cand, READ_SIZES, reference)
-    want = json.loads(EXP0190_VERDICT.read_text())
-    got = json.loads(rep.to_json())
-    bad = []
-    for k in ("overall", "failing_clauses"):
-        if got.get(k) != want.get(k):
-            bad.append(f"EXP-0190's rows through the read's verdict code: {k} {got.get(k)} against {want.get(k)}")
-    return bad
+    want = {k: v for k, v in json.loads(EXP0190_VERDICT.read_text()).items() if k != "reference"}
+    got = {k: v for k, v in json.loads(rep.to_json()).items() if k != "reference"}  # the merge (EXP-0191) added it
+    return [f"EXP-0190's rows through the read's verdict code differ in {k}"
+            for k in sorted(set(want) | set(got)) if want.get(k) != got.get(k)]
 
 
 def read_cells(report: Any) -> dict[str, Any]:
@@ -1367,6 +1385,24 @@ def _lines(path: Path) -> list[dict]:
     return [json.loads(x) for x in text[: text.rfind("\n") + 1].splitlines() if x.strip()]
 
 
+def verdict_text(report: Any) -> str:
+    """`verdict.json`: the report's verdict marked as a development read by reuse (ruling 88)."""
+    return json.dumps(report.to_dict() | {"kind": READ_KIND}, indent=2, sort_keys=True) + "\n"
+
+
+def resilience_text(rows: Sequence[Mapping[str, Any]]) -> str:
+    """`resilience.csv` (reported only, as the report writes it): each candidate row on a shocked world against its
+    twin (`gate.resilience_table`), the worlds' resilience window and tolerance from `gate_cli.job_grid`."""
+    from . import gate as G
+    from . import gate_cli as g
+
+    reg = registry()
+    worlds = sorted({r["world"] for r in rows})
+    entries = [e for e in reg.entries if e.id in worlds]
+    params = g.grid_resilience(g.job_grid(entries, None, twins=True, families=True))
+    return G.resilience_to_csv(G.resilience_table([G.row_from_dict(r["row"]) for r in rows], params))
+
+
 def _read_state(out: Path, con: Any) -> tuple[dict, list[dict], list[dict], list[str], dict[str, Any]]:
     """The read's pins, rows and checks, and its problems from the rows and the dataset (no verdict)."""
     from . import gate_events as ge
@@ -1382,7 +1418,8 @@ def _read_state(out: Path, con: Any) -> tuple[dict, list[dict], list[dict], list
     bad += [f"unplayed: {k}" for k in sorted(set(pins["jobs"]) - {r["key"] for r in rows})[:20]]
     bad += [f"reused row missing: {k}" for k in sorted(set(pins["reused"]) - {r["key"] for r in rows
                                                                               if r.get("reused")})[:20]]
-    fails = _lines(out / FAILURES)
+    ok_keys = {r["key"] for r in rows} | {c["key"] for c in checks}
+    fails = [f for f in _lines(out / FAILURES) if f["key"] not in ok_keys]  # a later success supersedes a failure
     bad += [f"contract failure: {f['key']} {f.get('check')}" for f in fails[:20]]
     bad += unit_problems(out, con, recorded)
     no_intent = [r["key"] for r in recorded if not r.get("intent_rows")]
@@ -1403,9 +1440,11 @@ def finalise_read(out: Path, dataset: str, source_commit: str, con: Any, log: Ca
                            "time": datetime.now(timezone.utc).isoformat()}
     if pins["horizon"] == 100 and not bad:
         report = read_report(rows, pins["sizes"])
-        (out / VERDICT_FILE).write_text(report.to_json())
+        (out / VERDICT_FILE).write_text(verdict_text(report))
         doc |= {"cells": read_cells(report)} | read_reading(report)
     _write(out / "reading.json", doc)
+    if not bad:
+        (out / RESILIENCE_FILE).write_text(resilience_text(rows))
     log(f"[buffer] read {doc['status']}: {doc.get('reading')} {doc.get('failing_clauses')}")
     return 0 if not bad else 2
 
@@ -1422,12 +1461,14 @@ def recompute_read(out: Path) -> list[str]:
     new: dict[str, Any] = {"status": "valid" if not problems else "invalid", "checks": csum}
     if pins["horizon"] == 100 and not problems:
         report = read_report(rows, pins["sizes"])
-        if json.loads(report.to_json()) != json.loads((out / VERDICT_FILE).read_text()):
+        if verdict_text(report) != (out / VERDICT_FILE).read_text():
             problems.append("verdict.json differs")
         new |= {"cells": json.loads(json.dumps(read_cells(report)))} | read_reading(report)
     for k, v in new.items():
         if json.loads(json.dumps(v)) != old.get(k):
             problems.append(f"reading.json differs in {k}")
+    if not problems and resilience_text(rows) != (out / RESILIENCE_FILE).read_text():
+        problems.append("resilience.csv differs")
     recorded = [r for r in rows if not r.get("reused")]
     picks = {f"arm@{z}": next((r for r in recorded if int(r["size"]) == z and not r.get("twin")), None)
              for z in pins["sizes"]}
@@ -1448,7 +1489,9 @@ def _exit_marker(out: Path, mode: str, code: int, error: str = "") -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog=DRIVER, allow_abbrev=False)
-    ap.add_argument("--mode", choices=("run", "read", "recompute"), default="run")
+    ap.add_argument("--mode", choices=("run", "read", "recompute", "digests"), default="run")
+    ap.add_argument("--exp0192-dataset", help="digests: EXP-0192's dataset directory (outside git)")
+    ap.add_argument("--check", action="store_true", help="digests: compare with the committed config_digests.json")
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--type", default="ccx33", choices=sorted(VCPU))
@@ -1469,6 +1512,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--reuse-checks", type=int, help="read dry runs: reused rows replayed")
     args = ap.parse_args(argv)
     out = Path(args.out_dir)
+    if args.mode == "digests":  # config_digests.json from EXP-0192's dataset: written to --out-dir, or compared
+        text = config_digests(Path(args.exp0192_dataset))
+        if args.check:
+            same = text == EXP0192_DIGESTS.read_text()
+            print("[buffer] config_digests " + ("MATCH" if same else "MISMATCH"))
+            return 0 if same else 2
+        out.mkdir(parents=True, exist_ok=True)
+        (out / EXP0192_DIGESTS.name).write_text(text)
+        print(f"[buffer] config_digests -> {out / EXP0192_DIGESTS.name} ({LB._sha(out / EXP0192_DIGESTS.name)[:12]})")
+        return 0
     (out / f"{args.mode}.exit").unlink(missing_ok=True)
     filters: dict[str, Any] = {}
     for k in ("families", "regimes", "arms"):
