@@ -250,3 +250,24 @@ def test_the_thin_cells_of_exp0193() -> None:
                        "s7_over_arm": 1.0}
     assert {t["cell"] for t in thin[:3]} == {"gate_42_shocked", "guard_42_shocked", "guard_12_shocked"}
     assert fid["leads_to"] == "refit_done" and len(thin) == 8
+
+
+def test_run_down_by_reference_on_exp0195() -> None:
+    """Rebuild ruling 90 (2d28724e): the paired run-down guard per guard cell by which tied member sets the reference
+    (reported, never deciding), on EXP-0195's rows; the harness's column equals the verdict's run-down ratio."""
+    import json
+
+    rows_p = REPO / "experiments/EXP-0195-rb-s7-read/artifacts/rows.jsonl"
+    if not rows_p.is_file() or rows_p.read_bytes()[:3] == b"ver" or B.EXP0190_EPISODES.read_bytes()[:3] == b"ver":
+        pytest.skip("EXP-0195's or EXP-0190's rows are LFS pointers here")
+    r = B.run_down_by_reference([json.loads(x) for x in rows_p.read_text().splitlines()])
+    want = {"guard_12_calm": (0.957, 0.984, 0.954, 0.925), "guard_12_shocked": (0.959, 0.986, 0.949, 0.884),
+            "guard_42_calm": (0.971, 0.991, 0.956, 0.929), "guard_42_shocked": (0.950, 0.970, 0.944, 0.912)}
+    for cell, vals in want.items():
+        got = tuple(round(r[cell][k], 3) for k in ("harness", "least", "median", "most"))
+        assert got == vals, (cell, got)
+        assert r[cell]["least_tied"] == r[cell]["least"]  # ADR-0079's rule is the least tied capacity
+        assert 0.0 < r[cell]["tied_share"] <= 1.0
+    v = json.loads((rows_p.parent / "verdict.json").read_text())
+    for c in v["guards"]:
+        assert abs(r[f"guard_{c['size']}_{c['regime']}"]["harness"] - c["run_down_ratio"]) < 1e-6

@@ -1231,7 +1231,8 @@ def check_problems(checks: Sequence[Mapping[str, Any]], planned: Sequence[str], 
     return bad, summary
 
 
-def read_report(rows: Sequence[Mapping[str, Any]], sizes: Sequence[int], reference: Path = EXP0190_EPISODES) -> Any:
+def read_report(rows: Sequence[Mapping[str, Any]], sizes: Sequence[int], reference: Path = EXP0190_EPISODES,
+                params: Path | None = None) -> Any:
     """`gate.compute_report` on the arm's candidate and twin rows (EXP-0192's reused rows among them) with EXP-0190's
     member rows of the same world-episodes, every clause, at the read's sizes."""
     from . import gate as G
@@ -1246,8 +1247,9 @@ def read_report(rows: Sequence[Mapping[str, Any]], sizes: Sequence[int], referen
     reg = registry()
     fam = {e.id: e.family for e in reg.entries}
     guards = {e.id for e in reg.entries if e.status == "guard"}
-    return G.compute_report(members + mine, load_roster(ROSTER_V4), load_side_effect_params(PARAMS_V4), reg.version,
-                            gate_sizes=tuple(sizes), world_family={w: fam[w] for w, _ in eps}, guard_worlds=guards)
+    return G.compute_report(members + mine, load_roster(ROSTER_V4), load_side_effect_params(params or PARAMS_V4),
+                            reg.version, gate_sizes=tuple(sizes), world_family={w: fam[w] for w, _ in eps},
+                            guard_worlds=guards)
 
 
 def machinery_problems(reference: Path = EXP0190_EPISODES) -> list[str]:
@@ -1356,6 +1358,57 @@ def fidelity_reading(doc: Mapping[str, Any], arm_reading: Mapping[str, Any], fai
         leads = "further_round" if any(k in short for k in failing) else "back_to_director"
     return {"fidelity": fid, "fidelity_short": short, "failing_cells": list(failing), "s7_round": s7_round,
             "fidelity_problems": problems, "leads_to": leads}
+
+
+def run_down_by_reference(rows: Sequence[Mapping[str, Any]], reference: Path = EXP0190_EPISODES) -> dict[str, Any]:
+    """Rebuild ruling 90 (2d28724e) and add-run-down-tie-reference D2 / the spec's "alternatives are reported",
+    reported, never deciding: the paired run-down guard per guard cell under each choice of the member that sets
+    the baseline, by the gate's own functions on EXP-0190's member rows after the warm-up: `harness` = against
+    `reference_member` (the smallest id among the tied), `least_tied` = against `run_down_reference_member(...,
+    least_tied)` (ADR-0079's rule), and the `least`, `median` and `most` working capacity at the end among the tied
+    members (`tied_members`, `run_down_statistic`); per world-episode min(1, c / v) (1 when v is 0), world = mean over
+    its episodes, cell = mean over its worlds; also the tied share of the roster."""
+    from . import gate as G
+    from . import gate_cli as g
+    from .roster import ROSTER_V4, load_roster
+
+    roster = load_roster(ROSTER_V4)
+    by: dict[tuple[str, int], list[Any]] = defaultdict(list)
+    for x in g.read_rows(reference):
+        if x.subject == G.CANDIDATE or G.is_twin(x.subject) or G.is_reference(x.subject):
+            continue
+        by[(x.world, int(x.episode))].append(G.after_warmup(x, int(x.warmup_cycles)) if G.has_after_warmup(x)
+                                              else x)
+    ent = {e.id: e for e in registry().entries}
+    per: dict[str, dict[str, dict[str, list[float]]]] = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+    tied_share: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
+
+    def stat(rs: Sequence[Any], mid: str) -> float | None:
+        ok, v = G.run_down_statistic(sorted((r for r in rs if r.subject == mid), key=lambda r: r.replicate),
+                                     G.WORKING_CAPACITY)
+        return v if ok else None
+
+    for r in rows:
+        if r.get("twin") or ent[r["world"]].status != "guard":
+            continue
+        rs = by[(r["world"], int(r["episode"]))]
+        tied = G.tied_members(rs, roster)
+        we = sorted(v for v in (stat(rs, m) for m in tied) if v is not None)
+        refs = {"harness": stat(rs, G.reference_member(rs, roster)),
+                "least_tied": stat(rs, G.run_down_reference_member(rs, roster, G.WORKING_CAPACITY, G.LEAST_TIED)),
+                "least": we[0], "median": statistics.median(we), "most": we[-1]}
+        c = float(r["row"]["working_end"])
+        cell = f"guard_{ent[r['world']].size}_{ent[r['world']].regime}"
+        for name, v in refs.items():
+            per[cell][name][r["world"]].append(G.capped_ratio(c, v) if v else 1.0)
+        tied_share[cell][r["world"]].append(len(tied) / len(roster.member_ids))
+    out = {}
+    for cell in sorted(per):
+        out[cell] = {name: round(statistics.fmean(statistics.fmean(v) for v in ws.values()), 6)
+                     for name, ws in per[cell].items()}
+        out[cell]["tied_share"] = round(statistics.fmean(statistics.fmean(v) for v in tied_share[cell].values()), 4)
+        out[cell]["worlds"] = len(per[cell]["harness"])
+    return out
 
 
 def read_timing_jobs(jobs: Sequence[dict]) -> list[dict]:
@@ -1581,6 +1634,7 @@ def finalise_read(out: Path, dataset: str, source_commit: str, con: Any, log: Ca
         report = read_report(rows, pins["sizes"])
         (out / VERDICT_FILE).write_text(verdict_text(report))
         doc |= {"cells": read_cells(report)} | read_reading(report)
+        doc["run_down_by_reference"] = run_down_by_reference(rows)  # ruling 90: reported, never deciding
         if pins["arm"] == S7_ARM and pins.get("fidelity_sha256"):
             ref = out / FIDELITY_REF
             if LB._sha(ref) != pins["fidelity_sha256"]:
@@ -1613,6 +1667,7 @@ def recompute_read(out: Path) -> list[str]:
         if verdict_text(report) != (out / VERDICT_FILE).read_text():
             problems.append("verdict.json differs")
         new |= {"cells": json.loads(json.dumps(read_cells(report)))} | read_reading(report)
+        new["run_down_by_reference"] = run_down_by_reference(rows)
         if pins["arm"] == S7_ARM and pins.get("fidelity_sha256"):
             arm_reading = json.loads((out / FIDELITY_REF).read_text())
             new |= fidelity_reading(new, arm_reading, failing_cells(report), pins["s7_round"])

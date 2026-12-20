@@ -103,6 +103,15 @@ PAIRED_FIELDS = ("run_down_margin", "worst_fill_margin")
 # capacity projected `PROJECTION_CYCLES` past the end under restoration alone is reported beside it, never deciding
 # (rebuild ruling 48). A file without the field reads r_end / r_start, as v3 decides.
 RUN_DOWN_MEASURE_FIELD = "run_down_measure"
+# add-run-down-tie-reference D2 / D3 (ADR-0079, the user, 2026-12-20): a parameter file with `run_down_reference =
+# least_tied` (with the paired guards and a run-down measure) reads the paired run-down guard against the member with
+# the least run-down statistic among the members tied at the hindsight baseline (ties to the smallest id; a tied
+# member whose statistic is unmeasurable is passed over; none measurable = the present reference), the projection on
+# the same member. `full_orders` and `worst_fill_ratio` keep `reference_member`. A file without the field decides as
+# before, byte-identical.
+RUN_DOWN_REFERENCE_FIELD = "run_down_reference"
+LEAST_TIED = "least_tied"
+RUN_DOWN_REFERENCES = (LEAST_TIED,)
 # add-gate-v4 D9 (ADR-0078): a set's warm-up W. Under it every unit measure reads the consumer orders placed after cycle
 # W (`after_warmup`); death, the run-down guard and resilience read the whole episode; the start is reported only.
 WARMUP_FIELD = "warmup_cycles"
@@ -184,6 +193,8 @@ class SideEffectParams:
     run_down_measure: str | None = None
     # add-gate-v4 D9 (ADR-0078): the warm-up W (None = every unit measure on the whole episode, as before)
     warmup_cycles: int | None = None
+    # add-run-down-tie-reference D3 (ADR-0079): the run-down guard's reference among tied members (None = as before)
+    run_down_reference: str | None = None
 
     @property
     def paired(self) -> bool:
@@ -199,6 +210,12 @@ class SideEffectParams:
                 raise ValueError(f"run_down_measure {self.run_down_measure!r} is none of {RUN_DOWN_MEASURES}")
             if self.run_down_margin is None:
                 raise ValueError("run_down_measure belongs to parameters with the paired guards (add-gate-v4 D5)")
+        if self.run_down_reference is not None:
+            if self.run_down_reference not in RUN_DOWN_REFERENCES:
+                raise ValueError(f"run_down_reference {self.run_down_reference!r} is none of {RUN_DOWN_REFERENCES}")
+            if self.run_down_margin is None or self.run_down_measure is None:
+                raise ValueError("run_down_reference belongs to parameters with the paired guards and a run-down "
+                                 "measure (add-run-down-tie-reference D3)")
         if self.warmup_cycles is not None:
             if self.families is None:
                 raise ValueError("warmup_cycles belongs to per-family (v3+) side-effect parameters (add-gate-v4 D9)")
@@ -327,7 +344,7 @@ def side_effect_params_payload_v3(
     method: str = "", evidence: Mapping[str, object] | None = None, screened_on: str,
     full_orders_margin: float = FULL_ORDERS_MARGIN, no_regression_margin: float = NO_REGRESSION_MARGIN,
     run_down_margin: float | None = None, worst_fill_margin: float | None = None,
-    run_down_measure: str | None = None, warmup_cycles: int | None = None,
+    run_down_measure: str | None = None, warmup_cycles: int | None = None, run_down_reference: str | None = None,
 ) -> dict:
     """The v3+ file payload (no hash, add-gate-v3 D4): `families` = {family: {x, y, evidence}},
     each family's evidence holding its value and distinct-value counts, whether each quantile is
@@ -337,6 +354,10 @@ def side_effect_params_payload_v3(
         raise ValueError("run_down_margin and worst_fill_margin come together (add-gate-v3 R11)")
     if run_down_measure is not None and (run_down_measure not in RUN_DOWN_MEASURES or run_down_margin is None):
         raise ValueError(f"run_down_measure {run_down_measure!r}: one of {RUN_DOWN_MEASURES}, with the paired guards")
+    if run_down_reference is not None and (run_down_reference not in RUN_DOWN_REFERENCES or run_down_margin is None
+                                           or run_down_measure is None):
+        raise ValueError(f"run_down_reference {run_down_reference!r}: one of {RUN_DOWN_REFERENCES}, with the paired "
+                         "guards and a run-down measure")
     return {"name": name, "q": float(q), "rule": rule, "method": method,
             "evidence": dict(evidence or {}), SCREENED_ON: screened_on,
             "full_orders_margin": float(full_orders_margin),
@@ -345,6 +366,7 @@ def side_effect_params_payload_v3(
                                                     "worst_fill_margin": float(worst_fill_margin)}),  # type: ignore[arg-type]
             **({} if run_down_measure is None else {RUN_DOWN_MEASURE_FIELD: str(run_down_measure)}),
             **({} if warmup_cycles is None else {WARMUP_FIELD: int(warmup_cycles)}),  # add-gate-v4 D9; out when None
+            **({} if run_down_reference is None else {RUN_DOWN_REFERENCE_FIELD: str(run_down_reference)}),
             "families": {f: {"x": float(v["x"]), "y": float(v["y"]),  # type: ignore[arg-type]
                              "evidence": dict(v["evidence"])}  # type: ignore[call-overload]
                          for f, v in sorted(families.items())}}
@@ -391,7 +413,9 @@ def params_from_dict(d: Mapping[str, object]) -> SideEffectParams:
     # v1 files never do (add-shocks-i-drift D10). v3+ files carry X / Y per family (D4).
     want = ((PARAMS_FIELDS_V3 if tag >= FAMILY_PARAMS_VERSION else PARAMS_FIELDS)
             | ({SCREENED_ON} if tag >= 2 else set())
-            | ({WARMUP_FIELD} if tag >= FAMILY_PARAMS_VERSION and WARMUP_FIELD in d else set()))  # add-gate-v4 D9
+            | ({WARMUP_FIELD} if tag >= FAMILY_PARAMS_VERSION and WARMUP_FIELD in d else set())  # add-gate-v4 D9
+            | ({RUN_DOWN_REFERENCE_FIELD} if tag >= FAMILY_PARAMS_VERSION and RUN_DOWN_REFERENCE_FIELD in d
+               else set()))  # add-run-down-tie-reference D3 (its own checks: SideEffectParams)
     if tag >= FAMILY_PARAMS_VERSION and set(d) == want | set(PAIRED_FIELDS):
         want = want | set(PAIRED_FIELDS)  # add-gate-v3 R11: the paired guards' margins, both or neither
     elif tag >= FAMILY_PARAMS_VERSION and set(d) == want | set(PAIRED_FIELDS) | {RUN_DOWN_MEASURE_FIELD}:
@@ -411,7 +435,8 @@ def params_from_dict(d: Mapping[str, object]) -> SideEffectParams:
                                 run_down_margin=d.get("run_down_margin"),  # type: ignore[arg-type]
                                 worst_fill_margin=d.get("worst_fill_margin"),  # type: ignore[arg-type]
                                 run_down_measure=d.get(RUN_DOWN_MEASURE_FIELD),  # type: ignore[arg-type]
-                                warmup_cycles=d.get(WARMUP_FIELD))  # type: ignore[arg-type]
+                                warmup_cycles=d.get(WARMUP_FIELD),  # type: ignore[arg-type]
+                                run_down_reference=d.get(RUN_DOWN_REFERENCE_FIELD))  # type: ignore[arg-type]
     return SideEffectParams(x=d["x"], y=d["y"], version=str(recorded),  # type: ignore[arg-type]
                             name=str(d["name"]), screened_on=d.get(SCREENED_ON))  # type: ignore[arg-type]
 
@@ -1355,6 +1380,32 @@ def reference_member(rows: Sequence[EpisodeRow], roster: Roster) -> str:
     return min(mid for mid, v in values.items() if v == best)
 
 
+def tied_members(rows: Sequence[EpisodeRow], roster: Roster) -> list[str]:
+    """The members tied at one world-episode's hindsight baseline: those whose replicate-mean units equal the largest,
+    by `reference_member`'s own value and equality, in id order (add-run-down-tie-reference D2)."""
+    values = {mid: _subject_value(rows, mid) for mid in roster.member_ids}
+    best = max(values.values())
+    return sorted(mid for mid, v in values.items() if v == best)
+
+
+def run_down_reference_member(rows: Sequence[EpisodeRow], roster: Roster, measure: str | None,
+                              rule: str | None) -> str:
+    """The member the paired run-down guard reads against on one world-episode (add-run-down-tie-reference D2):
+    `reference_member` without a rule; under `least_tied` the tied member with the least run-down statistic, ties to
+    the smallest id, a tied member whose statistic is unmeasurable (or undefined) passed over; none measurable, the
+    present reference."""
+    if rule is None:
+        return reference_member(rows, roster)
+    if rule != LEAST_TIED:
+        raise ValueError(f"run_down_reference {rule!r} is none of {RUN_DOWN_REFERENCES}")
+    stats = []
+    for mid in tied_members(rows, roster):
+        ok, v = run_down_statistic(sorted((r for r in rows if r.subject == mid), key=lambda r: r.replicate), measure)
+        if ok and v is not None:
+            stats.append((v, mid))
+    return min(stats)[1] if stats else reference_member(rows, roster)
+
+
 def run_down_statistic(reps: Sequence[EpisodeRow], measure: str | None = None) -> tuple[bool, float | None]:
     """(measurable, value) of one subject's run-down on one world-episode (R11 ruling 1, D6's statistic): the
     replicate mean of r_end / r_start over replicates with r_start > 0. Unmeasurable when some replicate has r_start
@@ -1430,12 +1481,15 @@ def _projection(reps: Sequence[EpisodeRow]) -> float | None:
 
 
 def paired_world(eps: Mapping[int, Sequence[EpisodeRow]], episodes: Sequence[int], roster: Roster,
-                 subject: str = CANDIDATE, measure: str | None = None) -> PairedWorld:
+                 subject: str = CANDIDATE, measure: str | None = None,
+                 rd_reference: str | None = None) -> PairedWorld:
     """`subject`'s paired guards on one world against the member that sets each episode's hindsight baseline (R11
     ruling 1). A subject that is itself the reference on an episode gets ratio 1 there. A measurable run-down with no
     replicate of r_start > 0 has no statistic and counts as ratio 1 (as X's check passes it); an episode where none
     of the subject's consumers ordered is skipped by worst fill. `measure` picks the run-down statistic
-    (`run_down_statistic`); under `working_capacity` the projection past the end is reported beside it."""
+    (`run_down_statistic`); under `working_capacity` the projection past the end is reported beside it.
+    `rd_reference` (add-run-down-tie-reference D2): the run-down guard's reference among tied members
+    (`run_down_reference_member`); the projection on the same member; worst fill keeps `reference_member`."""
     rd_r, wf_r, c_rd, r_rd, c_wf, r_wf = [], [], [], [], [], []
     c_pr, r_pr, pr_r = [], [], []
     unmeasurable, refs = [], []
@@ -1445,10 +1499,13 @@ def paired_world(eps: Mapping[int, Sequence[EpisodeRow]], episodes: Sequence[int
         refs.append((ep, ref))
         mine = sorted((r for r in rows if r.subject == subject), key=lambda r: r.replicate)
         theirs = sorted((r for r in rows if r.subject == ref), key=lambda r: r.replicate)
+        rd_ref = ref if rd_reference is None else run_down_reference_member(rows, roster, measure, rd_reference)
+        theirs_rd = theirs if rd_ref == ref else sorted((r for r in rows if r.subject == rd_ref),
+                                                        key=lambda r: r.replicate)
         ok, c = run_down_statistic(mine, measure)
-        ref_ok, rv = run_down_statistic(theirs, measure)
+        ref_ok, rv = run_down_statistic(theirs_rd, measure)
         if measure == WORKING_CAPACITY:
-            cp, rp = _projection(mine), _projection(theirs)
+            cp, rp = _projection(mine), _projection(theirs_rd)
             if rp is not None:
                 r_pr.append(rp)
             if cp is not None:
@@ -1621,7 +1678,7 @@ def compute_report(
         if paired:  # R11 ruling 2: X / Y no longer decide; ruling 1: the paired guards' unmeasurable run-down does
             xy_fail = [f for f in ep_fail if f.clause != ZERO_DEATH_CLAUSE]
             ep_fail = [f for f in ep_fail if f.clause == ZERO_DEATH_CLAUSE]
-            pw = paired_world(eps, episodes, roster, measure=measure)
+            pw = paired_world(eps, episodes, roster, measure=measure, rd_reference=params.run_down_reference)
             ep_fail += [Failure(RUN_DOWN_RATIO_CLAUSE, unmeasurable_detail(measure), None, params.run_down_margin,
                                 size=size, regime=regime, world=world, episode=ep) for ep in pw.unmeasurable]
         gating = baseline != 0
