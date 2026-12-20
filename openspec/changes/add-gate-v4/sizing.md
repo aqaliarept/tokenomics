@@ -31,6 +31,7 @@ measured estimate; every booking is a worker's billed life.
 | 2026-12-20 | reserve | suite ledger at e023ddfc after the fix (small worker 181820606, ccx23; `test_m6_fund_confirm` and `test_report_v4` green) | 0.464 | — | 99.718 | 12.084 |
 | 2026-12-20 | 9.4 | EXP-0190 s6 report on set v4, ccx53 181821926 (run commit af9808f3): the timing step only (2,089 s CPU of plays + conversion measured); estimate 70.688 over the report line 65, exit 3 before the report | 4.231 | 4.231 | 103.949 | 12.084 |
 | 2026-12-20 | reserve | suite ledger of 9.4c's test file at 54a19bb7 (small worker 181823415, ccx23; `test_reference_v4` green, its merge test included) | 0.441 | — | 104.390 | 12.525 |
+| 2026-12-20 | reserve | suite ledger of 9.4c's review fixes at d087de70 (small worker 181825588, ccx23; `test_reference_v4` 6 green) | 0.508 | — | 104.898 | 13.033 |
 
 ## Planned (from `rebuild-learned-stack/notes/gate-screen-size-82.md`, sections 10 and 10.4)
 
