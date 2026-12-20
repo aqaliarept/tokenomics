@@ -9,7 +9,7 @@ set -eu
 ROOT=/srv/research/tokenomics
 TYPES="ccx23 ccx33"   # the superviser: a ccx23 (the fit is single-process), else a ccx33 (and tell the superviser)
 GUARD=9   # 1.5 x the allowance 6; lowered to 1.5 x the run's own estimate by lower_stop.sh
-PREREG_SHA=__FROZEN_SHA__
+PREREG_SHA=6b14254ef7944befc28c163a169e895e406c62ef49b401d9b7cad249b6cec236
 echo "$PREREG_SHA  $ROOT/openspec/changes/rebuild-learned-stack/notes/5.8.md" | sha256sum -c --quiet || { echo "notes/5.8.md is not the frozen pre-registration"; exit 9; }
 bash $ROOT/scripts/suite/prelaunch.sh
 TARGET=/srv/research/event-data/EXP-0194-rb-s7-round/run; mkdir -p "$TARGET"
