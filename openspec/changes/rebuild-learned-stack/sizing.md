@@ -180,7 +180,8 @@
   cap 0.45 (estimate 0.286, guard 0.429).
   **Check (a) ran** (ccx13 179673553 at a9049404): 136 s, rc 0, recompute MATCH, reading `elsewhere`; worker life
   **0.227** → stage 3 (billed **65.202**, room **3.268**).
-- **Tranche RB-2 (rebuild ruling 77, the director, 2026-12-09): 40 vCPU-h in total, one ledger from here on.** It takes
+- **Tranche RB-2 (rebuild ruling 77, the director, 2026-12-09): 40 vCPU-h in total, one ledger from here on; raised to
+  60 by rebuild ruling 88 (the director, 2026-12-20, ce10bf17: the arm's read at 42 before the fit adds one read).** It takes
   over the first tranche's leftovers inside the 40: stage 3's room **3.268**, stage 5's **8.360** (9 − 0.640) and the
   reserve's **1.750** (13.378 together). Stages 3 and 5 and the first reserve close here; every later run and ledger
   worker books below. Purpose: a stack that holds at 42 without losing 12, then the gate report. Lines (the director):
@@ -235,6 +236,7 @@
     worker life **2.535** → the unallocated (18.432 -> 15.897).
   - **RB-2 billed: 19.109** (step 8.842 of 10.76; reserve 2.924 of 6.0; rulings 84 / 85 / 87's checks 2.613 + 2.195 +
     2.535; unallocated 15.897).
+  - **Raised to 60** (ruling 88, ce10bf17): unallocated 15.897 -> 35.897; RB-2 billed 19.109 of 60.
 - **Standing rule (the director, 2026-12-09): the ledger worker a pre-registration's freeze triggers is booked to the
   reserve as infrastructure, by default, not to the stage of the run that follows it.** The superviser is told when the
   reserve falls under 1.5.

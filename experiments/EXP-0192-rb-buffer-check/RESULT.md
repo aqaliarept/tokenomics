@@ -76,8 +76,9 @@ to it, consumer orders, cycles 31–100; declined share of the routed units):
 
 **The floor's working** (`reading.json` `working`, per episode; driver cells, a stopgap). The event record has the
 driver table `decision_intent` (schema version 2, rebuild ruling 68: a learned student's pre-decode intent), but the
-buffer driver did not attach it, and the floor's working (F_i, T_i beside L̂_i) is not yet in it; task 5.5 adds it
-there:
+buffer driver did not attach it, and the floor's working (F_i, T_i beside L̂_i) is not in it. Rebuild ruling 88
+(ce10bf17) drops task 5.5 as an enrichment: `decision_intent` is attached from EXP-0193 on, and F_i is reproduced from
+`bid_routed` by a query (2 × the largest per-cycle need of the 14 cycles before) when the arm's events are read:
 - `buf:peak`:
   - final tier: mean L̂ 24.1, F 27.9, T 30.8, the floor binding on 78% of inputs, 26.5 expansions pressed;
   - middle tier: L̂ 24.1, F 41.5, T 43.6, binding on 76%, 40.0 expansions pressed.
