@@ -243,6 +243,8 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, s7: str, hea
     from .roster import ROSTER_V4, load_roster
 
     filters = dict(filters or {})
+    if not dry_run and "split" in filters:
+        raise ValueError("--split needs --dry-run: a real read plays the sealed split, no other")
     split = filters.pop("split", None) or ("development" if dry_run else SEALED)
     if dry_run and split == SEALED:
         raise ValueError("a dry run never plays a sealed world (add-sealed-read-v4 D4)")
@@ -278,6 +280,7 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, s7: str, hea
     pins = {"format": FORMAT, "kind": KIND, "driver": DRIVER, "dataset": dataset, "split": split, "horizon": horizon,
             "dry_run": dry_run, "filters": filters, "registry_version": reg.version, "roster_version": roster.version,
             "params_version": prm.version, "params_name": prm.name, "params_path": _rel(params),
+            "params_sha256": LB._sha(Path(params)),
             "s7_sha256": S7_SHA256,
             "prereg_sha256": LB._sha(Path(prereg)) if prereg else None,
             "manifest_sha256": LB._sha(Path(manifest)) if manifest else None, "line": LINE,
@@ -296,7 +299,13 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, s7: str, hea
     staged = out / "events" / LB.STAGING
     if staged.is_dir():
         shutil.rmtree(staged)
-    # 1. the development sample first (D2): a difference stops the run before any sealed world
+    # 1. the gate's sealed access check, logged, before any play (the review of e9680348)
+    if split == SEALED:
+        check_sealed_access(reg, sorted({j["world"] for j in jobs}), preregistration=load_preregistration(manifest),
+                            checkpoints={"s7": s7, "accept_head": head}, roster_version=roster.version,
+                            params_version=prm.version, log_path=out / ACCESS_LOG)
+    # 2. the development sample (D2): a difference stops the run before any sealed world. A failed check play is
+    # appended to the failures for good, so it blocks every resume on this directory too.
     have_c = {c["key"] for c in B._lines(out / B.CHECKS)}
     todo_c = [c for c in checks if c["key"] not in have_c]
     if todo_c:
@@ -311,11 +320,6 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, s7: str, hea
         log(f"[sealed] the development checks differ: {(cbad or fails)[:3]}; no sealed world played")
         return 2
     B._write(out / "checks_passed.json", {"checks": csum, "time": datetime.now(timezone.utc).isoformat()})
-    # 2. the gate's sealed access check, logged, before any sealed job
-    if split == SEALED:
-        check_sealed_access(reg, sorted({j["world"] for j in jobs}), preregistration=load_preregistration(manifest),
-                            checkpoints={"s7": s7, "accept_head": head}, roster_version=roster.version,
-                            params_version=prm.version, log_path=out / ACCESS_LOG)
     # 3. timing, the price, the plays
     done_keys = {r["key"] for r in LB._rows(out)} | {m["key"] for m in B._lines(out / B.MEMBERS)}
     tj = timing_jobs(jobs)
@@ -404,19 +408,78 @@ def finalise(out: Path, dataset: str, source_commit: str, con: Any, log: Callabl
     if pins["horizon"] == 100 and not bad:
         rep = report(pins, rows, members)
         (out / B.VERDICT_FILE).write_text(json.dumps(rep.to_dict() | {"kind": KIND}, indent=2, sort_keys=True) + "\n")
-        doc |= {"cells": B.read_cells(rep)} | read_failing(rep)
+        doc |= {"cells": read_cells(rep)} | read_failing(rep)
         (out / B.RESILIENCE_FILE).write_text(B.resilience_text(rows))
     B._write(out / "reading.json", doc)
     log(f"[sealed] {doc['status']}: {doc.get('overall')} {doc.get('failing')}")
     return 0 if not bad else 2
 
 
+def _cell_of(world: str | None, size: int | None, regime: str | None, detail: str, ent: Mapping[str, Any]) -> str:
+    """A failure's or a world's cell (`gate_<size>_<regime>` / `guard_<size>_<regime>`), as `buffer_check`."""
+    if world is not None and world in ent:
+        e = ent[world]
+        return f"{'guard' if e.status == 'guard' else 'gate'}_{e.size}_{e.regime}"
+    return f"{'guard' if str(detail).startswith('guard worlds') else 'gate'}_{size}_{regime}"
+
+
+def read_cells(rep: Any) -> dict[str, Any]:
+    """D4: per gate and guard cell its units ratio, worst fill and the count of its worlds below 1.0. No world is
+    named: the per-world rows (`verdict.json`, `resilience.csv`, in the gate's format) are for validity only."""
+    ent = {e.id: e for e in B.registry().entries}
+    out = {k: v for k, v in B.read_cells(rep).items() if k != "losing_worlds"}
+    for v in out.values():
+        v["worlds_below_1"] = 0
+    for w in rep.worlds:
+        if w.gating and w.ratio is not None and w.ratio < 1.0:
+            out.setdefault(_cell_of(w.world, None, None, "", ent), {"worlds_below_1": 0})["worlds_below_1"] += 1
+    return out
+
+
 def read_failing(rep: Any) -> dict[str, Any]:
-    """D3: the verdict, and each failing clause with its failures' values and lines (verdict-level numbers)."""
-    failing = {c.clause: [{"value": f.value, "line": f.threshold, "size": f.size, "regime": f.regime,
-                           "world": f.world, "detail": f.detail} for f in c.failures]
-               for c in rep.clauses if not c.passed}
+    """D3 / D4: the verdict, and per failing clause and cell the cell value (a cell-scoped failure's), the line and
+    the count of failing worlds (world- or episode-scoped failures). No world id and no detail."""
+    ent = {e.id: e for e in B.registry().entries}
+    failing: dict[str, dict[str, dict[str, Any]]] = {}
+    for c in rep.clauses:
+        if c.passed:
+            continue
+        per: dict[str, dict[str, Any]] = {}
+        worlds: dict[str, set[str]] = defaultdict(set)
+        for f in c.failures:
+            cell = _cell_of(f.world, f.size, f.regime, f.detail, ent)
+            d = per.setdefault(cell, {"value": None, "line": f.threshold, "failing_worlds": 0})
+            if f.world is None:
+                d["value"] = f.value
+            else:
+                worlds[cell].add(f.world)
+        for cell, ws in worlds.items():
+            per[cell]["failing_worlds"] = len(ws)
+        failing[c.clause] = dict(sorted(per.items()))
     return {"overall": rep.overall, "failing": failing}
+
+
+def set_problems(pins: Mapping[str, Any]) -> list[str]:
+    """The set the run pinned, read again: the registry, roster and parameter versions and the parameter file's
+    hash (the review of e9680348)."""
+    from .gate import load_side_effect_params
+    from .roster import ROSTER_V4, load_roster
+
+    bad = []
+    if B.registry().version != pins["registry_version"]:
+        bad.append(f"registry version differs from the pinned {pins['registry_version'][:12]}")
+    if load_roster(ROSTER_V4).version != pins["roster_version"]:
+        bad.append(f"roster version differs from the pinned {pins['roster_version'][:12]}")
+    pp = Path(pins["params_path"])
+    pp = pp if pp.is_absolute() else REPO / pp
+    if not pp.is_file():
+        return bad + [f"no parameter file at {pp}"]
+    prm = load_side_effect_params(pp)
+    if prm.version != pins["params_version"] or prm.name != pins["params_name"]:
+        bad.append(f"parameter file {pp.name} is not the pinned {pins['params_name']} {pins['params_version'][:12]}")
+    if LB._sha(pp) != pins.get("params_sha256"):
+        bad.append(f"parameter file {pp.name} does not hash to the pinned {str(pins.get('params_sha256'))[:12]}")
+    return bad
 
 
 def recompute(out: Path) -> list[str]:
@@ -427,19 +490,22 @@ def recompute(out: Path) -> list[str]:
 
     con = store.connect(memory="2GB")
     pins, rows, members, problems = _state(out, con)
+    problems += set_problems(pins)
     old = json.loads((out / "reading.json").read_text())
     if pins["horizon"] == 100 and not problems:
         rep = report(pins, rows, members)
         if json.loads(json.dumps(rep.to_dict() | {"kind": KIND})) != json.loads((out / B.VERDICT_FILE).read_text()):
             problems.append("verdict.json differs")
-        for k, v in ({"cells": B.read_cells(rep)} | read_failing(rep)).items():
+        for k, v in ({"cells": read_cells(rep)} | read_failing(rep)).items():
             if json.loads(json.dumps(v)) != old.get(k):
                 problems.append(f"reading.json differs in {k}")
         if B.resilience_text(rows) != (out / B.RESILIENCE_FILE).read_text():
             problems.append("resilience.csv differs")
-    picks = [next((r for r in rows if int(r["size"]) == z and not r.get("twin")), None) for z in pins["sizes"]]
-    picks.append(next((r for r in rows if r.get("twin")), None))
-    for r in picks:
+    picks = {f"candidate at {z}": next((r for r in rows if int(r["size"]) == z and not r.get("twin")), None)
+             for z in pins["sizes"]}
+    picks["twin"] = next((r for r in rows if r.get("twin")), None)
+    problems += [f"no episode to replay: {name}" for name, r in picks.items() if r is None]
+    for r in picks.values():
         if r is not None and not problems:
             problems += [f"replay {r['key']}: {p}" for p in ge.replay_problems(out, con, int(r["es_episode_id"]))]
     return problems

@@ -2,14 +2,10 @@
 # sealed_job.sh TYPE CREATED_EPOCH — add-sealed-read-v4 task 2.1 (notes/2.1.md, frozen), EXP-0196: the sealed read of `s7` on
 # set v4.1 (`eval/sealed_read.py --mode run`: the development checks first, the sealed access check, the timing step,
 # the line 115, every member and `s7` with its twins on the sealed worlds, the candidate recorded; then the recompute).
-# A copy of read7_job.sh: on the
-# ccx33 (or the ccx23 fallback), worker_check, host facts, the development read by reuse of the arm `buf:peak`
-# (`eval/buffer_check.py --mode read`: the timing step, the size and the allowance (12), every development
-# world-episode at 12 and 42 with its twins recorded and `decision_intent` attached, EXP-0192's rows reused, the three
-# checks, the verdict and the reading), then its recompute (the checks again, verdict and reading.json rebuilt, three
-# replays); after a recompute MATCH the conversion intermediates (`segments_json/`, `work/`, `staging/`) are deleted on
-# the worker (its watchdog never pulls them). Last act: job.exit.
-# (A copy of buf-scripts/buf_job.sh with the mode, the dataset and the guard of 18 = 1.5 x the allowance 12.)
+# On the ccx53 (or the ccx43 fallback): worker_check, host facts, the read (`eval/sealed_read.py --mode run`), then its
+# recompute (the checks again, the set's versions, verdict and reading.json rebuilt, three replays); after a recompute
+# MATCH the conversion intermediates (`segments_json/`, `work/`, `staging/`) are deleted on the worker (its watchdog
+# never pulls them). Last act: job.exit. The guard is 164 (tranche S1 170 less its reserve line 6).
 # The stop: once the driver has written sizes.json, the play is stopped when the worker's life reaches 1.5 x the run's
 # own estimate (`stop_vcpu_h`) less its tail (`tail_s`); PLAY_S caps it inside the guard of 164. A stopped run reads
 # nothing: back to the superviser (the rows and segments stay for a resume on the same directory).

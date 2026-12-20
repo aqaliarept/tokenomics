@@ -57,6 +57,41 @@ def test_a_sealed_world_is_refused_under_dry_run(tmp_path: Path) -> None:
               filters={"split": "sealed"}, log=lambda s: None)
 
 
+def test_a_real_read_refuses_split(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="--split needs --dry-run"):
+        S.run(tmp_path / "x", workers=1, type_="ccx53", source_commit="a" * 40, s7=str(S.S7_PT), head=str(HEAD),
+              s6=str(S6), params=str(V41), prereg=None, manifest=None, filters={"split": "development"},
+              log=lambda s: None)
+    assert not (tmp_path / "x").exists()
+
+
+def test_the_check_summary_names_s7_only_where_it_plays() -> None:
+    """The review of e9680348: EXP-0193 / EXP-0195's committed `checks` hold no `s7` key; their recomputes compare."""
+    assert "s7" not in B.check_problems([], [], False)[1]
+    c = {"key": "k", "kind": "check_s7", "world": "w", "episode": 0, "subject": "check:s7", "replicate": 0}
+    assert B.check_problems([c], ["k"], False)[1]["s7"] == 1
+
+
+def test_the_reading_names_no_world() -> None:
+    """D4: cells carry counts of worlds below 1.0, failing clauses their cell value, line and count, no world id."""
+    from types import SimpleNamespace as N
+
+    reg = B.registry()
+    g = next(e for e in reg.entries if e.status == "gate" and e.size == 12 and e.regime == "calm")
+    cell = N(size=12, regime="calm", mean_ratio=1.02, worst_fill_ratio=1.0)
+    rep = N(regimes=[cell], guards=[], overall="reject",
+            worlds=[N(world=g.id, gating=True, ratio=0.97)],
+            clauses=[N(clause="no_losing_world", passed=False,
+                       failures=[N(world=g.id, size=None, regime=None, detail="d", value=0.97, threshold=1.0)]),
+                     N(clause="margin", passed=False,
+                       failures=[N(world=None, size=12, regime="calm", detail="d", value=1.02, threshold=1.05)])])
+    cells, failing = S.read_cells(rep), S.read_failing(rep)
+    assert cells == {"gate_12_calm": {"ratio": 1.02, "worst_fill": 1.0, "worlds_below_1": 1}}
+    assert failing["failing"] == {"no_losing_world": {"gate_12_calm": {"value": None, "line": 1.0, "failing_worlds": 1}},
+                                  "margin": {"gate_12_calm": {"value": 1.02, "line": 1.05, "failing_worlds": 0}}}
+    assert g.id not in json.dumps([cells, failing])
+
+
 def test_a_real_read_without_a_pending_entry_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     if _pointer(S.S7_PT) or _pointer(S6) or _pointer(S.EXP0195_ROWS) or _pointer(B.EXP0190_EPISODES):
         pytest.skip("checkpoints or reference rows are LFS pointers here")

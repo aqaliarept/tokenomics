@@ -1,5 +1,5 @@
 #!/bin/bash
-# launch_sealed.sh — bash launch_sealed.sh (FOREGROUND only, DIAGNOSTICS 66; a ccx33, else a ccx23; guard 18 fixed here):
+# launch_sealed.sh — bash launch_sealed.sh (FOREGROUND only, DIAGNOSTICS 66; a ccx53, else a ccx43; guard 164 fixed here):
 # add-sealed-read-v4 task 2.1 (EXP-0196), the sealed read of `s7` on set v4.1 (notes/2.1.md,
 # frozen; its sha256 checked
 # below). The tree pinned at HEAD with every LFS object this machine holds; a guard deletes the server by ID at GUARD

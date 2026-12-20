@@ -1211,7 +1211,9 @@ def check_problems(checks: Sequence[Mapping[str, Any]], planned: Sequence[str], 
     check must be there. Off horizon 100 (a dry run) the plays are made and the comparisons skipped."""
     have = {c["key"] for c in checks}
     bad = [f"check not played: {k}" for k in sorted(set(planned) - have)[:20]]
-    summary: dict[str, Any] = {"members": 0, "setters": 0, "s6": 0, "reuse": 0, "s7": 0, "compared": full}
+    summary: dict[str, Any] = {"members": 0, "setters": 0, "s6": 0, "reuse": 0, "compared": full}
+    if any(c["kind"] == "check_s7" for c in checks):  # only where it plays: EXP-0193 / EXP-0195's checks hold no `s7`
+        summary["s7"] = 0
     ref: dict[tuple[str, int, str, int], dict[str, str]] = {}
     if full:
         with reference.open(newline="") as fh:
