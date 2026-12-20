@@ -3272,3 +3272,33 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         accumulator added `s6`'s own probability, `s7` adds its own, so later presses along a trajectory may
         differ; the representability test is exact per state, and the per-cell fidelity in the read measures
         the rest.
+
+89. **EXP-0193 reads `target_clears`: the floored arm passes every clause of set v4's development read at 12 and
+    42; the round, the fit and `s7`'s read go ahead** (2026-12-20).
+    - **Read by the director from the rows** (`experiments/EXP-0193-rb-buffer-read/artifacts/rows.jsonl`, 256
+      candidate world-episodes, none missing, no death, against the hindsight baseline re-derived from
+      EXP-0190's `episodes.csv`; every cell equal to the record; valid, the three reuse checks equal on 36
+      member plays, 6 `s6` plays and 4 reused rows; 6.177 vCPU-h, RB-2 billed 25.286 of 60):
+
+      | cell | arm `buf:peak` | `s6` (EXP-0190) | line |
+      |---|---:|---:|---:|
+      | `ws_heavy` 12 calm | 1.125 | 1.125 | 1.05 |
+      | `ws_heavy` 12 shocked | 1.179 | 1.155 | 1.10 |
+      | `ws_heavy` 42 calm | 1.209 | 1.178 | 1.05 |
+      | `ws_heavy` 42 shocked | 1.116 | 1.098 | 1.10 |
+      | guard 12 shocked, units / worst fill | 0.994 / 0.989 | 0.959 / 0.933 | 0.98 / 0.95 |
+      | guard 42 shocked, units / worst fill | 0.994 / 0.972 | 0.953 / 0.880 | 0.98 / 0.95 |
+      | guard calm, 12 / 42 | 1.000 / 1.000 | 0.998 / 0.998 | 0.98 |
+
+      No hard world below 1 (lowest 1.034, `dev-ws_heavy-12-calm-06`); `s6`'s three losing worlds read 1.089,
+      1.069 and 1.038.
+    - **What it is and is not.** It is the first stack to clear set v4's development read, and it confirms
+      ruling 23's cause at both sizes. It is not a candidate: the floor and the expansion rule are hand-written
+      and play inside the stack. The candidate is `s7`, which learns them (six unit parameters over `s6`).
+    - **The thin cell.** `ws_heavy` 42 shocked clears by 0.016 (the labeller reads 1.145 there, and the
+      full-fill ceiling is 1.145). `s7` clears it only at 0.986 of the arm or better, so the fidelity line of
+      0.99 sits just inside the margin there; ruling 88's answer 7 already sends a failing clause with fidelity
+      held back to the director.
+    - **Ruling.** Task 5.8 proceeds as ruling 88 orders it: the round driven by the arm, the fit, `s7`'s
+      development read by reuse with the fidelity per cell against EXP-0193's rows. No sealed world is played
+      before `s7` clears development.
