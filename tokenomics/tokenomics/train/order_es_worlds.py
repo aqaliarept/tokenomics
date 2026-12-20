@@ -365,7 +365,10 @@ def post_v29_reserved_seeds() -> dict[str, set[int]]:
     `gate_v4_registry` (add-gate-v4 9.3, ruling 20): the world and episode seeds of the frozen v4 registry
     (`eval.registry.REGISTRY_V4`) that no other source holds, as `gate_v3_registry` for v3. Its `ws_heavy` worlds
     are selection draws (`gate_v4_prescreen` holds their world and registry episode seeds) and its guards are v3's,
-    so the source may be empty; the union holds every frozen v4 seed either way."""
+    so the source may be empty; the union holds every frozen v4 seed either way. `rb_s7_train` (rebuild ruling 88,
+    3c208570): every pool draw of `s7`'s training streams, kept or not, with its world and episode seed
+    (`train.rb_s7_worlds.reserved_seeds`, a leaf module), so later reads and gate draws exclude them; the round's own
+    draws are checked against every source but this one (`rb_s7_worlds.kept`)."""
     from ..eval.prescreen import RESERVED_SOURCE as PRESCREEN_SOURCE
     from ..eval.registry import REGISTRY_V3, REGISTRY_V4, registry_seeds
     from ..eval.prescreen import reserved_seeds as prescreen_seeds
@@ -374,10 +377,12 @@ def post_v29_reserved_seeds() -> dict[str, set[int]]:
     from .rb_worlds import RESERVED_SOURCE as RB_SOURCE
     from .rb_worlds import TRAIN_EXTENSION_SOURCE, extension_reserved_seeds, valid_reserved_seeds
     from ..eval.gate_v4_worlds import HEAVY_SOURCE, PROBE_SOURCE, SELECT_SOURCE, heavy_seeds, probe_seeds, select_seeds
+    from .rb_s7_worlds import SOURCE as S7_SOURCE
+    from .rb_s7_worlds import reserved_seeds as s7_seeds
 
     out = {FUND_SOURCE: fund_read_seeds(), PRESCREEN_SOURCE: prescreen_seeds(), RB_SOURCE: valid_reserved_seeds(),
            TRAIN_EXTENSION_SOURCE: extension_reserved_seeds(), PROBE_SOURCE: probe_seeds(),
-           HEAVY_SOURCE: heavy_seeds(), SELECT_SOURCE: select_seeds()}
+           HEAVY_SOURCE: heavy_seeds(), SELECT_SOURCE: select_seeds(), S7_SOURCE: s7_seeds()}
     held = set().union(*reserved_seeds().values(), *later_reserved_seeds().values(), *out.values())
     v3 = registry_seeds(REGISTRY_V3) - held
     return out | {GATE_V3_SOURCE: v3, GATE_V4_SOURCE: registry_seeds(REGISTRY_V4) - held - v3}

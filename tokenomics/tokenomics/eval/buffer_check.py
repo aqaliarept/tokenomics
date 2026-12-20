@@ -21,8 +21,9 @@ producers are never floored. When the sum of T_i over a floored producer's input
 limit (limit > 0), the arm sets the expansion toggle on for that decision (the decode's accumulator unchanged; the
 domain refuses as usual when no expansion is available or one runs); a decision whose sum of asks exceeds the
 inventory headroom counts as cut. The floor's working (mean F_i, T_i, the share where the floor bound, expansions
-pressed, cut decisions, per tier) is the driver's own (`buf_*` cells): a stopgap, the decode's intent is not in the
-event record (the enrichment is a task of the change).
+pressed, cut decisions, per tier) is the driver's own (`buf_*` cells), a stopgap: EXP-0192's plays did not attach
+`decision_intent` (the driver table of schema version 2, rebuild ruling 68); from EXP-0193 on every floored decision
+writes its intent there with the floor and the target (`floored_policies(sink=...)`, rebuild ruling 88).
 
 **The reading** (ruling 87, stated before the play; `reading`): the ratios are the report's own, `gate.compute_report`
 on the arm's rows with EXP-0190's member rows of the same world-episodes (units after W over the hindsight baseline).
@@ -83,6 +84,7 @@ CLOSE_BATCH = 16  # finished plays merged into one event segment at a time (the 
 SIZE = 12
 LAST_STATS: dict[str, Any] = {}  # the floored play's working, read by `play` in the same worker process
 LAST_INTENT: list[dict[str, Any]] = []  # the floored play's `decision_intent` rows (rebuild ruling 88), read by `play`
+LAST_RECORDS: list[Any] = []  # the floored play's training records when its job asks for them (`s7`'s round)
 
 
 # --- the floors ---
@@ -141,14 +143,17 @@ def presses(binds: bool, total_target: float, limit: int) -> bool:
     return bool(binds) and limit > 0 and total_target > EXPAND_AT * limit
 
 
-def floored_policies(decode: Any, floors: Floors, accept_policy: Any, sink: list | None = None) -> Any:
+def floored_policies(decode: Any, floors: Floors, accept_policy: Any, sink: list | None = None,
+                     records: list | None = None) -> Any:
     """`rb_dagger_level_amend.decode_policies` (copied; the original's source pinned by a test) with the floor on the
     level target of the floored producers, the 0.8 expansion rule, and the accept turn (`accept_policy`, the student
     accept head `s6` plays with, as `rb_accept12_probe._accept_replaced` gives the original) wrapped to record
     need_i. When `sink` is a list each floored producer's decision appends its `decision_intent` row there (rebuild
     ruling 88: the driver table of schema version 2, ruling 68; the intent's keys as the original's `wanted` /
     `level_hat` / `fired`, plus `floor`, `target`, `binds` and `pressed` for the 0.8 rule); the actions are
-    unchanged."""
+    unchanged. When `records` is a list each floored producer's decision appends its training record there (rebuild
+    ruling 88, `s7`'s round: the features with `peak14`, labels = what the arm played: the level T_i / m on each input
+    row, the toggles as decoded with the 0.8 rule's press)."""
 
     def policies(sp: Any, so: Any, edge: Any = None, clip: Any = None) -> tuple[Any, Any, Any]:
         import torch
@@ -178,6 +183,8 @@ def floored_policies(decode: Any, floors: Floors, accept_policy: Any, sink: list
             binds = False
             st = floors.stats[floors.tier.get(pid, "raw")]
             wanted: dict[str, int] = {}
+            lab_level: list[float] = []
+            lab_mask: list[float] = []
             levels: dict[str, float] = {}
             floor_of: dict[str, float] = {}
             target_of: dict[str, float] = {}
@@ -206,6 +213,12 @@ def floored_policies(decode: Any, floors: Floors, accept_policy: Any, sink: list
                         wanted[g] = int(round(min(top, frac) * mr)) if ask > 0 else 0
                         levels[g], target_of[g] = round(float(lv), 4), round(target, 4)
                         floor_of[g] = round(floors.floor(pid, c, int(gp)), 4)
+                    if records is not None and fl:
+                        lab_level.append(target / float(m[0]) if len(m) else 0.0)
+                        lab_mask.append(1.0)
+                elif records is not None and fl:
+                    lab_level.append(0.0)
+                    lab_mask.append(0.0)
             fired, _prob = decode.bits(pid, c, gates.numpy()[0])
             fired = list(fired)
             pressed = False
@@ -221,6 +234,17 @@ def floored_policies(decode: Any, floors: Floors, accept_policy: Any, sink: list
                 st["cut"] += int(view.inventory_limit > 0 and tot_ask > view.inventory_headroom)
             g_n = s.num_inputs
             act[g_n:g_n + 3] = np.where(np.asarray(fired), B, -B)
+            if records is not None and fl:
+                from ..train import rb_nets as rn
+                from ..train import rb_need_tracker as NT
+
+                peaks = np.asarray([floors.floor(pid, c, int(gp)) / floors.peak if floors.peak else 0.0
+                                    for gp in f["inputs"]], np.float32)
+                records.append((rn.index_arrays(L._strip_copies(f, sp.copies) | {"peak14": peaks}, rn.PRODUCER_EDGES), {
+                    "toggles": np.asarray(fired, np.float32), "level": np.asarray(lab_level, np.float32),
+                    "mask": np.asarray(lab_mask, np.float32), "pid": pid, "cycle": c,
+                    "pressed": bool(pressed), "binds": bool(binds)}))
+                _ = NT  # the tracker's arithmetic is `Floors`' (a test holds them equal)
             if sink is not None and fl:
                 sink.append({"cycle": c, "seq": len(sink), "agent": pid, "role": "producer", "intent": json.dumps(
                     {"wanted": wanted, "level_hat": levels, "floor": floor_of, "target": target_of,
@@ -260,7 +284,13 @@ def arm_play(job: Mapping[str, Any], env: Any, monitor: Any, pair: tuple[str, st
                                                  f"hashes {config_digest(env.config)[:12]}, the gate job's {want[:12]}")
     LAST_STATS.clear()
     LAST_INTENT.clear()
+    LAST_RECORDS.clear()
     arm = str(job.get("arm"))
+    if arm == S7_ARM:  # rebuild ruling 88: `s7` (its checkpoint in the job), its intent in LAST_INTENT
+        from ..train import rb_s7 as S7
+
+        S7.s7_play(job, env, monitor, (str(job["s7_models"]), pair[1]), sink=LAST_INTENT)
+        return
     if arm == "own":
         ref = Floors(env.config, (), False)
         with _observed_cuts(ref):
@@ -273,7 +303,8 @@ def arm_play(job: Mapping[str, Any], env: Any, monitor: Any, pair: tuple[str, st
     pol = H.StudentAccept(H.load_head(str(head)))
     with R42.routed_need_heads(), _accept_replaced(pol), L._Patched():
         sp, so = L.load_level(str(models))
-        prod, order, accept = floored_policies(A.ToggleDecode(DECODE), floors, pol, LAST_INTENT)(
+        prod, order, accept = floored_policies(A.ToggleDecode(DECODE), floors, pol, LAST_INTENT,
+                                               LAST_RECORDS if job.get("records") else None)(
             sp, so, st.EdgeCount(), st.ClipCount())
         run_episode(env, prod, order, seed=int(job["episode"]), action_seed=None, monitor=monitor,
                     fund_policy=default_fund_policy, accept_policy=accept)
@@ -448,6 +479,10 @@ def play(args: tuple[dict, str, str]) -> dict[str, Any]:
             w = store.SegmentWriter(work)
             driver_tables.write(w, eid, {"decision_intent": list(LAST_INTENT)})
             w.close()
+        if "check" not in row and job.get("records"):  # `s7`'s round (ruling 88): the arm's training records
+            from ..train import rb_dagger as dg
+
+            dg.save_records(Path(out) / "records" / f"{eid}.pkl.gz", {"producer": list(LAST_RECORDS), "orderer": []})
     except Exception as exc:  # noqa: BLE001 - every job failure is recorded
         return {"kind": job["kind"], "key": job["key"], "failure": type(exc).__name__, "check": "exception",
                 "message": str(exc)[:2000]}
@@ -458,7 +493,8 @@ def play(args: tuple[dict, str, str]) -> dict[str, Any]:
             "episode": int(job["episode"]), "size": int(job["size"]), "regime": job["regime"],
             "family": job.get("family"), "row": {k: v for k, v in row.items() if not k.startswith("__")},
             "buf": dict(LAST_STATS), "seconds": round(time.perf_counter() - t0, 3), "es_episode_id": str(eid),
-            "twin": bool(job.get("twin")), "intent_rows": len(LAST_INTENT)}
+            "twin": bool(job.get("twin")), "intent_rows": len(LAST_INTENT),
+            "records": len(LAST_RECORDS) if job.get("records") else None}
 
 
 # --- checks and the reading ---
@@ -938,6 +974,8 @@ def working(rows: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, float]]:
 READ_FORMAT = "rb-buffer-read-v1"
 READ_KIND = "development read by reuse"
 READ_ARM = "buf:peak"
+S7_ARM = "s7"  # rebuild ruling 88 (3c208570): `s7`'s development read by reuse, its fidelity to the arm per cell
+FIDELITY_UNITS, FIDELITY_FILL = 0.99, 0.01  # s7's cell ratio over the arm's at least 0.99; worst fill within 0.01
 READ_LINE = 12.0  # the superviser's allowance (ruling 88): an estimate above it is no run (exit 3)
 READ_SIZES = (12, 42)
 EXP0192_ART = REPO / "experiments/EXP-0192-rb-buffer-check/artifacts"
@@ -1003,7 +1041,7 @@ def read_worlds(reg: Any, filters: Mapping[str, Any] | None = None) -> list[tupl
     return out
 
 
-def read_plan(reg: Any, horizon: int, filters: Mapping[str, Any] | None = None) -> list[dict]:
+def read_plan(reg: Any, horizon: int, filters: Mapping[str, Any] | None = None, arm: str = READ_ARM) -> list[dict]:
     """The arm's candidate job of every world-episode and, on a shocked world, its twin (`gate_cli.build_jobs`), each
     with the gate job's world hash (the twin's: the shock-free twin's)."""
     from dataclasses import replace
@@ -1028,7 +1066,7 @@ def read_plan(reg: Any, horizon: int, filters: Mapping[str, Any] | None = None) 
                 if j["subject"] not in (CANDIDATE, TWIN):
                     continue
                 twin = j["subject"] == TWIN
-                job = dict(j) | {"arm": READ_ARM, "kind": "arm", "family": e.family, "twin": twin,
+                job = dict(j) | {"arm": arm, "kind": "arm", "family": e.family, "twin": twin,
                                  "config_digest": config_digest(twin_cfg if twin else cfg),
                                  "world_digest": world_digest(twin_cfg if twin else cfg)}
                 jobs.append(job | {"key": key_of(job)})
@@ -1242,6 +1280,30 @@ def read_reading(report: Any) -> dict[str, Any]:
             "overall": report.overall}
 
 
+def fidelity_reading(doc: Mapping[str, Any], arm_reading: Mapping[str, Any]) -> dict[str, Any]:
+    """Rebuild ruling 88 (3c208570, question 7): `s7`'s fidelity to the arm per cell (size, regime, gate or guard; the
+    gate cells are `ws_heavy`'s, the guard cells `sparse_wide`'s): its cell ratio over the arm's (EXP-0193's
+    `reading.json` cells) at least `FIDELITY_UNITS` and its worst fill no more than `FIDELITY_FILL` below the arm's.
+    `leads_to`: a clear verdict ends the refit (fidelity reported); a failing clause with fidelity short in some cell
+    is one further round on `s7`'s own states and the read again; with fidelity held everywhere the target fails there
+    and goes back to the director."""
+    cells, ref = doc.get("cells") or {}, arm_reading.get("cells") or {}
+    fid = {}
+    for k, v in cells.items():
+        if not isinstance(v, dict) or k not in ref or v.get("ratio") is None or ref[k].get("ratio") in (None, 0):
+            continue
+        units = v["ratio"] / ref[k]["ratio"]
+        fill = (v.get("worst_fill") or 0.0) - (ref[k].get("worst_fill") or 0.0)
+        fid[k] = {"units": units, "worst_fill_diff": fill,
+                  "held": bool(units >= FIDELITY_UNITS and fill >= -FIDELITY_FILL)}
+    short = sorted(k for k, v in fid.items() if not v["held"])
+    if not doc.get("failing_clauses"):
+        leads = "refit_done"
+    else:
+        leads = "further_round" if short else "back_to_director"
+    return {"fidelity": fid, "fidelity_short": short, "leads_to": leads}
+
+
 def read_timing_jobs(jobs: Sequence[dict]) -> list[dict]:
     """The first world-episode of each size x family x regime: its candidate and, on a shocked world, its twin."""
     seen: dict[tuple[int, str, str], tuple[str, int]] = {}
@@ -1281,7 +1343,8 @@ def read_price(jobs: Sequence[dict], secs: Mapping[tuple[int, str, str], float],
 
 def run_read(out: Path, *, workers: int, type_: str, source_commit: str, models: str, head: str, dataset: str | None,
              dry_run: bool = False, horizon: int = 100, filters: Mapping[str, Any] | None = None,
-             log: Callable[[str], None] = print) -> int:
+             log: Callable[[str], None] = print, arm: str = READ_ARM, s7_models: str | None = None,
+             fidelity: str | None = None) -> int:
     """EXP-0193 (rebuild ruling 88): the plan, EXP-0192's rows reused, the timing step and the price (the line 12),
     the plays and the checks, then `finalise_read`."""
     import shutil
@@ -1301,22 +1364,35 @@ def run_read(out: Path, *, workers: int, type_: str, source_commit: str, models:
                               {"rebuilt_models": LB._sha(Path(models)), "rebuilt_head": LB._sha(Path(head))})
     if bad:
         raise ValueError(f"the checkpoint pair is not s6's: {bad}")
+    if arm not in (READ_ARM, S7_ARM):
+        raise ValueError(f"a read is of {READ_ARM} or {S7_ARM}, not {arm!r}")
+    if arm == S7_ARM and (not s7_models or not Path(s7_models).is_file()):
+        raise ValueError("an s7 read needs --s7-models (its checkpoint)")
+    if arm == S7_ARM and not dry_run and (not fidelity or not Path(fidelity).is_file()):
+        raise ValueError("a real s7 read needs --fidelity (EXP-0193's reading.json, the arm's cells)")
     reg = registry()
-    jobs = read_plan(reg, horizon, filters)
-    reused, why = reuse_rows(jobs, horizon, reg)
-    if not dry_run and (why or len(reused) != 100):
+    jobs = read_plan(reg, horizon, filters, arm)
+    if arm == S7_ARM:
+        jobs = [j | {"s7_models": str(s7_models)} for j in jobs]
+        reused, why = [], []
+    else:
+        reused, why = reuse_rows(jobs, horizon, reg)
+    if not dry_run and arm == READ_ARM and (why or len(reused) != 100):
         raise ValueError(f"EXP-0192's rows are not reusable as planned (100): {len(reused)} reused, {why[:3]}")
     checks = check_jobs(reg, jobs, reused, filters)
     reused_keys = {r["key"] for r in reused}
     dataset = dataset or out.name
     out.mkdir(parents=True, exist_ok=True)
     pins = {"format": READ_FORMAT, "kind": READ_KIND, "driver": DRIVER, "dataset": dataset, "horizon": horizon,
-            "dry_run": dry_run, "filters": filters, "registry_version": reg.version, "arm": READ_ARM,
+            "dry_run": dry_run, "filters": filters, "registry_version": reg.version, "arm": arm,
             "window": WINDOW, "peak": PEAK, "peak_of": dict(PEAK_OF), "expand_at": EXPAND_AT,
             "close_batch": CLOSE_BATCH, "line": READ_LINE, "source_commit": source_commit,
             "reference_sha256": LB._sha(EXP0190_EPISODES), "exp0192_rows_sha256": LB._sha(EXP0192_ROWS),
             "sizes": sorted({int(j["size"]) for j in jobs}), "jobs": [j["key"] for j in jobs],
             "reused": sorted(reused_keys), "checks": [c["key"] for c in checks]}
+    if arm == S7_ARM:  # the s7 read's own pins (absent from the arm's, so EXP-0193's plan is unchanged)
+        pins |= {"s7_sha256": LB._sha(Path(s7_models)),  # type: ignore[arg-type]
+                 "fidelity_sha256": LB._sha(Path(fidelity)) if fidelity else None, "fidelity": fidelity}
     plan_p = out / "plan.json"
     if plan_p.exists() and json.loads(plan_p.read_text())["pins"] != pins:
         raise ValueError(f"{out} holds a read with other pins; refusing to resume")
@@ -1442,6 +1518,8 @@ def finalise_read(out: Path, dataset: str, source_commit: str, con: Any, log: Ca
         report = read_report(rows, pins["sizes"])
         (out / VERDICT_FILE).write_text(verdict_text(report))
         doc |= {"cells": read_cells(report)} | read_reading(report)
+        if pins["arm"] == S7_ARM and pins.get("fidelity"):
+            doc |= fidelity_reading(doc, json.loads(Path(pins["fidelity"]).read_text()))
     _write(out / "reading.json", doc)
     if not bad:
         (out / RESILIENCE_FILE).write_text(resilience_text(rows))
@@ -1464,6 +1542,8 @@ def recompute_read(out: Path) -> list[str]:
         if verdict_text(report) != (out / VERDICT_FILE).read_text():
             problems.append("verdict.json differs")
         new |= {"cells": json.loads(json.dumps(read_cells(report)))} | read_reading(report)
+        if pins["arm"] == S7_ARM and pins.get("fidelity"):
+            new |= fidelity_reading(new, json.loads(Path(pins["fidelity"]).read_text()))
     for k, v in new.items():
         if json.loads(json.dumps(v)) != old.get(k):
             problems.append(f"reading.json differs in {k}")
@@ -1510,6 +1590,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--member-checks", type=int, help="read dry runs: member world-episodes per size")
     ap.add_argument("--s6-checks", type=int, help="read dry runs: s6 world-episodes per size")
     ap.add_argument("--reuse-checks", type=int, help="read dry runs: reused rows replayed")
+    ap.add_argument("--read-arm", default=READ_ARM, choices=(READ_ARM, S7_ARM), help="read: the arm or s7")
+    ap.add_argument("--s7-models", help="an s7 read: s7's checkpoint (`train/rb_s7_run.py --mode fit`)")
+    ap.add_argument("--fidelity", help="an s7 read: EXP-0193's reading.json (the arm's cells)")
     args = ap.parse_args(argv)
     out = Path(args.out_dir)
     if args.mode == "digests":  # config_digests.json from EXP-0192's dataset: written to --out-dir, or compared
@@ -1549,10 +1632,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if not args.rebuilt_models or not args.rebuilt_head:
             raise ValueError("a run needs --rebuilt-models and --rebuilt-head")
-        runner = run_read if args.mode == "read" else run
-        code = runner(out, workers=args.workers, type_=args.type, source_commit=args.source_commit,
-                      models=args.rebuilt_models, head=args.rebuilt_head, dataset=args.dataset, dry_run=args.dry_run,
-                      horizon=args.horizon, filters=filters)
+        if args.mode == "read":
+            code = run_read(out, workers=args.workers, type_=args.type, source_commit=args.source_commit,
+                            models=args.rebuilt_models, head=args.rebuilt_head, dataset=args.dataset,
+                            dry_run=args.dry_run, horizon=args.horizon, filters=filters, arm=args.read_arm,
+                            s7_models=args.s7_models, fidelity=args.fidelity)
+        else:
+            code = run(out, workers=args.workers, type_=args.type, source_commit=args.source_commit,
+                       models=args.rebuilt_models, head=args.rebuilt_head, dataset=args.dataset, dry_run=args.dry_run,
+                       horizon=args.horizon, filters=filters)
     except ValueError as exc:
         print(f"[buffer] refused: {exc}", file=sys.stderr)
         _exit_marker(out, args.mode, 2, str(exc))
