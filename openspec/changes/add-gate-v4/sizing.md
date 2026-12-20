@@ -33,6 +33,7 @@ measured estimate; every booking is a worker's billed life.
 | 2026-12-20 | reserve | suite ledger of 9.4c's test file at 54a19bb7 (small worker 181823415, ccx23; `test_reference_v4` green, its merge test included) | 0.441 | — | 104.390 | 12.525 |
 | 2026-12-20 | reserve | suite ledger of 9.4c's review fixes at d087de70 (small worker 181825588, ccx23; `test_reference_v4` 6 green) | 0.508 | — | 104.898 | 13.033 |
 | 2026-12-20 | reserve | suite ledger of ruling 22's line at 13229824 (small worker 181826672, ccx23; `test_reference_v4` 6 green) | 0.428 | — | 105.326 | 13.461 |
+| 2026-12-20 | 9.4c | EXP-0191 the labeller's reference rows on set v4, ccx33 181827732 (run commit 984ee62c; timing estimate 18.372, stop 27.557, lowered from 37.5 by `lower_stop.sh`): 76 rows valid, recompute MATCH | 12.480 | 12.480 | 117.806 | 13.461 |
 
 ## Planned (from `rebuild-learned-stack/notes/gate-screen-size-82.md`, sections 10 and 10.4)
 
