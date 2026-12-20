@@ -15,8 +15,9 @@ rows. `reference.csv` is written in the gate's row format.
 episodes are exactly the rows', and every row's units after W, before W and by block equal `fill_by_placement_v2.sql`.
 
 **The timing step and the line.** One play per size x regime (the first gate world's first episode) prices the rest
-(`price`: every planned play at its cell's measured seconds; wall = max(CPU-s / workers, the longest play x `LONGEST`) x
-`MARGIN` + setup + tail). **An estimate over `LINE` (15, ruling 20) stops the run** (exit 3, `sizes.json`). The timing
+(`price`: the 12-producer plays at their cell's measured seconds over the workers; the 42 plays in rounds of
+max(the slowest timing play at 42 x 2.25, EXP-0182's slowest 2,670 s), since the labeller's 42 plays vary about
+21-fold; plus the timing round's measured wall; x `MARGIN` + setup + tail). **An estimate over `LINE` (15, ruling 20) stops the run** (exit 3, `sizes.json`). The timing
 plays are kept as rows (the same jobs)."""
 
 from __future__ import annotations
@@ -41,7 +42,8 @@ DRIVER = "tokenomics.eval.reference_v4"
 FORMAT = "gate-v4-reference-run-v1"
 LINE, STOP_FACTOR, MARGIN = 15.0, 1.5, 1.2  # ruling 20: over the line, no plays; stop 1.5 x the estimate
 SETUP_S, TAIL_S = 240.0, 600.0
-LONGEST = {12: 1.8, 42: 2.6}  # as `screen_v4` / `report_v4`
+# the 9.4c review: the labeller's 42 plays (EXP-0182's rows.jsonl, 11 plays: 126 to 2,670 s, mean 1,186 s)
+SLOW_42, SLOWEST_42_S = 2.25, 2670.0  # the slowest over the mean; the slowest play
 VCPU = {"ccx23": 4, "ccx33": 8, "ccx43": 16, "ccx53": 32}
 WARMUP = 30
 LABELLER = LB.LABELLER
@@ -111,21 +113,37 @@ def timing_keys(jobs: Sequence[dict]) -> list[str]:
 
 
 def price(jobs: Sequence[dict], secs: Mapping[tuple[int, str], float], type_: str, done_cpu: float = 0.0,
-          done_keys: Sequence[str] = ()) -> dict:
+          done_keys: Sequence[str] = (), timing_wall_s: float = 0.0) -> dict:
+    """The 9.4c review: the labeller's 42-producer plays vary about 21-fold (EXP-0182: 126 to 2,670 s, the slowest
+    2.25 x the mean), so one timing play cannot stand for a 42 play. The 42 part is priced in rounds: the rest of the
+    42 plays in ceil(n / workers) rounds, each as long as max(the slowest timing play at 42 x `SLOW_42`, EXP-0182's
+    slowest `SLOWEST_42_S`); the 12 part at its measured seconds spread over the workers; plus the timing round's own
+    measured wall. wall = (timing wall + 42 rounds + 12 CPU / workers) x `MARGIN` + setup + tail."""
+    import math
+
     w = VCPU[type_]
-    cpu, longest, missing = done_cpu, 0.0, []
+    cpu12, n42, t42, missing = 0.0, 0, 0.0, []
     for j in jobs:
         s = secs.get((int(j["size"]), j["regime"]))
         if s is None:
             missing.append(f"{j['size']}|{j['regime']}")
             continue
-        longest = max(longest, s * LONGEST[int(j["size"])])
-        if j["key"] not in done_keys:
-            cpu += s
-    wall = max(cpu / w, longest) * MARGIN + SETUP_S + TAIL_S
+        if int(j["size"]) == 42:
+            t42 = max(t42, s)
+        if j["key"] in done_keys:
+            continue
+        if int(j["size"]) == 42:
+            n42 += 1
+        else:
+            cpu12 += s
+    round_s = max(t42 * SLOW_42, SLOWEST_42_S) if n42 else 0.0
+    rounds = math.ceil(n42 / w)
+    play = timing_wall_s + rounds * round_s + cpu12 / w
+    wall = play * MARGIN + SETUP_S + TAIL_S
     est = wall * w / 3600
-    return {"type": type_, "workers": w, "cpu_s": round(cpu, 1), "longest_s": round(longest, 1),
-            "longest_ratio": {str(k): v for k, v in LONGEST.items()}, "margin": MARGIN, "wall_s": round(wall, 1),
+    return {"type": type_, "workers": w, "cpu12_s": round(cpu12, 1), "plays42_rest": n42, "rounds42": rounds,
+            "round42_s": round(round_s, 1), "timing_wall_s": round(timing_wall_s, 1), "slow_42": SLOW_42,
+            "slowest_42_s": SLOWEST_42_S, "margin": MARGIN, "wall_s": round(wall, 1), "cpu_s": round(done_cpu + cpu12 + n42 * round_s, 1),
             "estimate_vcpu_h": round(est, 3), "stop_vcpu_h": round(STOP_FACTOR * est, 3), "tail_s": TAIL_S,
             "line": LINE, "run": est <= LINE and not missing, "missing": sorted(set(missing))}
 
@@ -257,8 +275,12 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, dataset: str
     filters = dict(filters or {})
     if not dry_run and (filters or horizon != 100):
         raise ValueError("filters or another horizon need --dry-run")
-    out.mkdir(parents=True, exist_ok=True)
+    if not dry_run and (len(source_commit) != 40 or any(c not in "0123456789abcdef" for c in source_commit)):
+        raise ValueError("a real run needs a full 40-hex --source-commit")  # the 9.4c review, as `run_report`
     reg = registry()
+    if reg.warmup_cycles != WARMUP:  # the 9.4c review: W is the set's, read and checked
+        raise ValueError(f"set v4's warm-up is {reg.warmup_cycles}, the rows count after {WARMUP}")
+    out.mkdir(parents=True, exist_ok=True)
     jobs = plan(reg, horizon, filters)
     dataset = dataset or out.name
     pins = {"format": FORMAT, "driver": DRIVER, "dataset": dataset, "horizon": horizon, "dry_run": dry_run,
@@ -268,7 +290,7 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, dataset: str
     plan_p = out / "plan.json"
     if plan_p.exists() and json.loads(plan_p.read_text())["pins"] != pins:
         raise ValueError(f"{out} holds a reference run with other pins; refusing to resume")
-    if not plan_p.exists():
+    if not plan_p.exists():  # the host's architecture recorded (x86 rows; arm64 changes learned rows)
         _write(plan_p, {"pins": pins, "host": {"machine": platform.machine(), "node": platform.node()}})
     con = store.connect(memory="2GB")
     done = LB._rows(out)
@@ -280,19 +302,24 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, dataset: str
     # the timing step: the first job of each size x regime, kept as rows
     tkeys = timing_keys(jobs)
     t_todo = [j for j in jobs if j["key"] in tkeys and j["key"] not in done_keys]
+    tw_p = out / "timing_wall.json"
     if t_todo:
         log(f"[reference_v4] timing: {len(t_todo)} plays")
+        t0 = time.time()
         if _play_all(out, t_todo, dataset, workers, horizon, con, log):
             return 2
+        if not tw_p.exists():
+            _write(tw_p, {"seconds": round(time.time() - t0, 1)})
+    timing_wall = float(json.loads(tw_p.read_text())["seconds"]) if tw_p.exists() else 0.0
     done = LB._rows(out)
     secs = {(r["size"], r["regime"]): r["seconds"] for r in done if r["key"] in tkeys}
     sizes_p = out / "sizes.json"
     if not sizes_p.exists():
-        sp = price(jobs, secs, type_, done_cpu=sum(secs.values()), done_keys=tkeys)
+        sp = price(jobs, secs, type_, done_cpu=sum(secs.values()), done_keys=tkeys, timing_wall_s=timing_wall)
         # the superviser (9.4c): the timing step prices the other small machine too (the run goes on the created one;
         # over the line there with the other under it, exit 3 and the superviser relaunches on the other)
-        sp["alternatives"] = {t: price(jobs, secs, t, done_cpu=sum(secs.values()), done_keys=tkeys)["estimate_vcpu_h"]
-                              for t in ("ccx23", "ccx33")}
+        sp["alternatives"] = {t: price(jobs, secs, t, done_cpu=sum(secs.values()), done_keys=tkeys,
+                                       timing_wall_s=timing_wall)["estimate_vcpu_h"] for t in ("ccx23", "ccx33")}
         if dry_run:
             sp["run"] = True
         _write(sizes_p, sp | {"seconds": {f"{k[0]}|{k[1]}": v for k, v in secs.items()}})
@@ -343,20 +370,26 @@ def dataset_problems(out: Path, con: Any, dataset: str, rows: Sequence[Mapping[s
 
 
 def recompute(out: Path) -> list[str]:
-    """The dataset verified again with its episode and unit checks, `reference.csv` rebuilt from the rows equal to the
-    written one, one recorded episode replayed exactly. Empty: MATCH."""
+    """The rows against the plan's jobs (none unplayed), the dataset verified again with its episode and unit checks,
+    `reference.csv` rebuilt from the rows equal to the written one, one recorded episode replayed exactly (no rows, or
+    no replay, is no MATCH). Empty: MATCH."""
     from . import gate as G
     from . import gate_events as ge
     from .events import store
 
     pins = json.loads((out / "plan.json").read_text())["pins"]
     rows = LB._rows(out)
+    # the 9.4c review: no row or an unplayed job is a problem, and no replay is no MATCH
+    if not rows:
+        return ["no rows"]
+    unplayed = sorted(set(pins["jobs"]) - {r["key"] for r in rows})
+    problems = [f"unplayed: {k}" for k in unplayed[:20]]
     con = store.connect(memory="2GB")
-    problems = dataset_problems(out, con, pins["dataset"], rows)
+    problems += dataset_problems(out, con, pins["dataset"], rows)
     refs = [G.row_from_dict(r["row"]) for r in sorted(rows, key=lambda r: r["key"])]
-    if G.rows_to_csv(refs) != (out / REFERENCE).read_text():
-        problems.append("reference.csv differs from the rows")
-    if rows and not problems:
+    if not (out / REFERENCE).exists() or G.rows_to_csv(refs) != (out / REFERENCE).read_text():
+        problems.append("reference.csv missing or differs from the rows")
+    if not problems:
         problems += [f"replay: {p}" for p in ge.replay_problems(out, con, int(sorted(rows, key=lambda r: r["key"])[0]
                                                                               ["es_episode_id"]))]
     return problems

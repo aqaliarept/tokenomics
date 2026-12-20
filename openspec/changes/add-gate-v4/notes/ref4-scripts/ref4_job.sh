@@ -3,12 +3,13 @@
 # worker_check, host facts, the labeller's reference rows on set v4 (`eval/reference_v4.py`: the timing step, the size
 # and the line (15), the plays recorded, the dataset checks, reference.csv), then its recompute (the dataset again,
 # reference.csv rebuilt, one replay); after a recompute MATCH the conversion intermediates (`segments_json/`, `work/`)
-# are deleted on the worker, so only the Parquet is pulled. Last act: job.exit.
+# are deleted on the worker (its watchdog never pulls them). Last act: job.exit.
 # The stop: once the driver has written sizes.json, the play is stopped when the worker's life reaches 1.5 x the run's
 # own estimate (`stop_vcpu_h`) less its tail (`tail_s`); PLAY_S caps it inside the guard of 22.5. A stopped or re-size
 # stopped run reports nothing: back to the superviser (the rows and segments stay for a resume on the same directory).
-# No sizes.json within 60 min of the run's start stops the run too (exit 3): the timing step holds one 42-producer
-# labeller play (EXP-0182: 273-1,310 s), so the deadline is 60 min, not the screen's 30.
+# No sizes.json within 90 min of the run's start stops the run too (exit 3): the timing step holds 42-producer labeller
+# plays (EXP-0182: 126 to 2,670 s, the slowest 44.5 min; `ws_heavy` is heavier), so the deadline is 90 min (the 9.4c
+# review), not the screen's 30; the guard of 22.5 still caps the cost.
 TYPE=$1 CREATED=$2
 case $TYPE in ccx33) V=8;; ccx23) V=4;; *) echo "ref4_job.sh runs on a ccx33 or a ccx23, got $TYPE"; exit 9;; esac
 RDIR=/srv/research/tokenomics/runs/ref4
@@ -35,9 +36,9 @@ PID=$!
 (
   T0=$(date +%s)
   while [ ! -f $O/sizes.json ] && kill -0 $PID 2>/dev/null; do
-    # the guard of 22.5 holds only for the timing step; no sizes.json within 60 min of the run's start stops the run
+    # the guard of 22.5 holds only for the timing step; no sizes.json within 90 min of the run's start stops the run
     # (exit 3, back to the superviser)
-    if [ $(( $(date +%s) - T0 )) -ge 3600 ]; then stamp "NO_SIZES_60MIN timing_plays=$(tail -n +2 $O/timing/job_seconds.csv 2>/dev/null | wc -l)"; touch $RDIR/no_sizes; kill -TERM $PID; sleep 60; kill -KILL $PID 2>/dev/null; exit 0; fi
+    if [ $(( $(date +%s) - T0 )) -ge 5400 ]; then stamp "NO_SIZES_90MIN timing_plays=$(cat $O/rows.jsonl 2>/dev/null | wc -l)"; touch $RDIR/no_sizes; kill -TERM $PID; sleep 60; kill -KILL $PID 2>/dev/null; exit 0; fi
     sleep 10
   done
   [ -f $O/sizes.json ] || exit 0
@@ -53,7 +54,12 @@ PID=$!
 ) &
 wait $PID
 rc=$?; stamp "RUN_END rc=$rc"
-[ -f $RDIR/no_sizes ] && fin 3 no_sizes_within_60min
+[ -f $RDIR/no_sizes ] && fin 3 no_sizes_within_90min
+# the 9.4c review: an invalid run (a failed play, a configuration mismatch, a dataset check that misses) is never
+# recomputed
+if [ -f $O/run_report.json ] && [ "$(python3 -c "import json; print(json.load(open('$O/run_report.json')).get('status'))")" = invalid ]; then
+  fin 2 invalid
+fi
 if [ ! -f $O/run_report.json ]; then  # no report outcome: the line, a stop or an error
   case $rc in
     3) fin 3 size_no_run;;
@@ -64,7 +70,7 @@ if [ ! -f $O/run_report.json ]; then  # no report outcome: the line, a stop or a
 fi
 ../.venv/bin/python -m tokenomics.eval.reference_v4 --mode recompute --out-dir $O > $RDIR/recompute.log 2>&1 || fin 10 recompute
 stamp CHECKS_END
-# the intermediates rule's three checks held on the worker (verify, recompute MATCH, one exact replay: `report_v4 --mode
+# the intermediates rule's three checks held on the worker (verify, recompute MATCH, one exact replay: `reference_v4 --mode
 # recompute` runs all three; a failure exits above with everything kept): only the Parquet and the manifests are pulled
 if [ $rc -eq 0 ]; then
   rm -rf -- "$O/events/segments_json" "$O/events/work"

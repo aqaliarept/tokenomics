@@ -27,7 +27,7 @@ for f in experiments/EXP-0180-gate-v4-rejudge/artifacts/worlds_v4_draft.json exp
   head -c 40 "$SP/pin/$f" | grep -q "git-lfs" && { echo "REFUSED: $f is a pointer"; rm -rf "$SP"; exit 3; }; done
 (cd "$SP/pin" && find . -type f -not -path './tokenomics/tokenomics.egg-info/*' | LC_ALL=C sort | xargs -d '\n' sha256sum) > "$SP/manifest"
 D=$ROOT/openspec/changes/rebuild-learned-stack/notes/2.2-scripts
-for f in $D/guard.sh $D/mk_ci.sh $D/setup_worker.sh $D/watchdog.sh $ROOT/openspec/changes/add-gate-v4/notes/ref4-scripts/ref4_job.sh $ROOT/openspec/changes/add-gate-v4/notes/heavy-scripts/lower_stop.sh; do
+for f in $D/guard.sh $D/mk_ci.sh $D/setup_worker.sh $ROOT/openspec/changes/add-gate-v4/notes/ref4-scripts/watchdog.sh $ROOT/openspec/changes/add-gate-v4/notes/ref4-scripts/ref4_job.sh $ROOT/openspec/changes/add-gate-v4/notes/heavy-scripts/lower_stop.sh; do
   sed -e "s/__RUN_COMMIT8__/${C:0:8}/g; s/__RUN_COMMIT__/$C/g" "$f" > "$SP/scripts/$(basename "$f")"; done; chmod 775 $SP/scripts/*.sh
 cd $SP; bash scripts/mk_ci.sh $SP/ci.yaml $NAME
 export HCLOUD_TOKEN="$(cat ~/hcloud.env)"
