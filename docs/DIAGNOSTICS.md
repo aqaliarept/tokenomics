@@ -3427,3 +3427,7 @@ and `suite.py affected --why <file>` reading "the input set itself changed" with
     arms' events before a fit.
   - `buffer_partial` / `not_buffer` → the arms' events are read (tier short against stock at another supplier)
     before anything else; no fit.
+- **Outcome (EXP-0192, 2026-12-20): `buffer`, without `costs_hard_worlds`, tier `both_needed`.** `buf:peak` and
+  `buf:even` lift the shocked guards from 0.959 / 0.933 to 0.995 / 0.989, and the hard worlds rise with them; either
+  tier alone (0.969 / 0.964) or half the dose (0.973) does not clear. The cause is confirmed by intervention; the
+  branch taken: both tiers' level heads refitted with the floor in their labels.

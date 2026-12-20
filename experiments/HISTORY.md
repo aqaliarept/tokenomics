@@ -2118,3 +2118,9 @@ after the pilot).
   final product has one input) and `s5` refitted with one more zero-weight own-state input: `s6` passes the gate
   (+11.6%), holds at 42 (9 of 9 at 0.95 of R, pooled 1.053, full orders 1.044 of R's, no death) and stays ahead of R at
   12. The first learned stack to meet the pre-stated line at 42.
+- **The buffer check (EXP-0192, ruling 87): the thin stock confirmed as the cause on set v4.** EXP-0190 rejected `s6`
+  on set v4 (shocked guards 0.959, worst fill 0.933) and its events named a thin input stock that follows demand
+  (DIAGNOSTICS 72). Flooring `s6`'s level target in play at 2 × the largest input need of the 14 cycles before, on
+  both composite tiers, lifts the shocked guards to 0.995 / 0.989 and the hard worlds too (`dev-ws_heavy-12-calm-01`
+  0.936 → 1.089), with no flag. Either tier alone, or half the dose, does not clear. Next: both tiers' level heads
+  refitted with the floor in their labels, then the development report on set v4 again.

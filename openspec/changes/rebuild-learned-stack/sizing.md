@@ -230,6 +230,11 @@
     -> 2.924 of 6.0, left 3.076). G2 stays closed at 163.037.
   - **RB-2 billed: 16.574** (step 8.842 of 10.76; reserve 2.924 of 6.0; rulings 84 / 85's checks 2.613 + 2.195;
     unallocated 18.432).
+  - **EXP-0192** (the buffer check, ruling 87; `notes/5.3.md` db565c50; line 8 from the unallocated, estimate 4.317,
+    stop 6.476): ccx33 181852367 at 7a070efb, foreground, alive check passed; run 14 min, rc 0, recompute MATCH;
+    worker life **2.535** → the unallocated (18.432 -> 15.897).
+  - **RB-2 billed: 19.109** (step 8.842 of 10.76; reserve 2.924 of 6.0; rulings 84 / 85 / 87's checks 2.613 + 2.195 +
+    2.535; unallocated 15.897).
 - **Standing rule (the director, 2026-12-09): the ledger worker a pre-registration's freeze triggers is booked to the
   reserve as infrastructure, by default, not to the stage of the run that follows it.** The superviser is told when the
   reserve falls under 1.5.
