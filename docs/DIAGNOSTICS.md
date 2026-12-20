@@ -3431,3 +3431,6 @@ and `suite.py affected --why <file>` reading "the input set itself changed" with
   `buf:even` lift the shocked guards from 0.959 / 0.933 to 0.995 / 0.989, and the hard worlds rise with them; either
   tier alone (0.969 / 0.964) or half the dose (0.973) does not clear. The cause is confirmed by intervention; the
   branch taken: both tiers' level heads refitted with the floor in their labels.
+- **The arm at both sizes (EXP-0193, 2026-12-20):** `buf:peak` read by reuse on every development world-episode of set
+  v4 at 12 and 42: `target_clears`, every clause passes (shocked guards 0.994 / 0.994, worst fill 0.989 / 0.972; 42
+  shocked hard 1.116; no losing gate world). Next: the refit `s7` (rebuild ruling 88).

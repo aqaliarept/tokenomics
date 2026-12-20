@@ -237,6 +237,11 @@
   - **RB-2 billed: 19.109** (step 8.842 of 10.76; reserve 2.924 of 6.0; rulings 84 / 85 / 87's checks 2.613 + 2.195 +
     2.535; unallocated 15.897).
   - **Raised to 60** (ruling 88, ce10bf17): unallocated 15.897 -> 35.897; RB-2 billed 19.109 of 60.
+  - **EXP-0193** (the development read by reuse of `buf:peak`, ruling 88; `notes/5.7.md` 0c70bd37; allowance 12 from
+    the unallocated, estimate 7.149, stop 10.724): ccx33 181860153 at 48dffd4e, foreground, alive check passed; run
+    40 min, rc 0, recompute MATCH; worker life **6.177** -> the unallocated (35.897 -> 29.720). Its ledger ran on the VM.
+  - **RB-2 billed: 25.286 of 60** (step 8.842 of 10.76; reserve 2.924 of 6.0; rulings 84 / 85 / 87 / 88's checks
+    2.613 + 2.195 + 2.535 + 6.177; unallocated 29.720).
 - **Standing rule (the director, 2026-12-09): the ledger worker a pre-registration's freeze triggers is booked to the
   reserve as infrastructure, by default, not to the stage of the run that follows it.** The superviser is told when the
   reserve falls under 1.5.

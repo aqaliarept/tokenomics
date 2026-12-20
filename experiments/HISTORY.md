@@ -2124,3 +2124,9 @@ after the pilot).
   both composite tiers, lifts the shocked guards to 0.995 / 0.989 and the hard worlds too (`dev-ws_heavy-12-calm-01`
   0.936 → 1.089), with no flag. Either tier alone, or half the dose, does not clear. Next: both tiers' level heads
   refitted with the floor in their labels, then the development report on set v4 again.
+- **The arm read at 42 (EXP-0193, ruling 88): the floored arm clears set v4's development verdict.** Read by reuse of
+  EXP-0190's member rows (the arm and its twins played, the roster not; three checks held), `buf:peak` passes every
+  clause at 12 and 42: hard cells 1.125 / 1.179 / 1.209 / 1.116, no losing gate world, shocked guards 0.994 / 0.994
+  with worst fill 0.989 / 0.972, no death. Each of `s6`'s four failing clauses in EXP-0190 now passes. Next: the refit
+  `s7` (a learned floor and press fitted to the arm on fresh training worlds) and its read, with fidelity to this arm
+  per cell.

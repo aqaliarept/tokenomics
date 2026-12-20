@@ -70,7 +70,7 @@ stops); 5 needs add-gate-v3 frozen. A failed check stops its group (design.md D8
 
 - [ ] 5.6 [code][local] Ruling 88: the development read by reuse (candidate and twins only, the verdict by `gate.compute_report` against EXP-0190's member rows, the three checks, files marked `development read by reuse`), usable for an arm of `eval/buffer_check.py` and for a stack; the refit of both composite tiers' level heads and the expansion toggle to the arm `buf:peak` (labels, the two own-state inputs, the arm's rollouts on fresh training draws through `training_reserved_union()`, the other heads frozen), stack `s7`; task 5.5's event columns. Verify: its tests pass; dry runs at horizon 12 valid; `s6` byte-identical
   - Resources: ≤ 1 core, ≤ 1.5 GB
-- [ ] 5.7 [experiment][remote:ccx33] EXP-0193, the development read of the arm `buf:peak` at 12 and 42 (ruling 88, order 1). Verify: valid, the three checks hold, recompute MATCH, dataset verified, the worker destroyed
+- [x] 5.7 [experiment][remote:ccx33] EXP-0193, the development read of the arm `buf:peak` at 12 and 42 (ruling 88, order 1). Verify: valid, the three checks hold, recompute MATCH, dataset verified, the worker destroyed
   - Resources: priced from EXP-0190's `job_seconds.csv`; stop 1.5 × the estimate in RB-2
 - [ ] 5.8 [experiment][remote] The fit of `s7` after 5.7 reads `target_clears`; its fidelity against the arm; its development read by reuse. Verify: valid runs, recompute MATCH, the workers destroyed
   - Resources: priced by the superviser; RB-2's remainder, else back to the director
