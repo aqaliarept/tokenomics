@@ -909,6 +909,7 @@ V3_WORLD_FIELDS = ("family", "replicate_violations", "full_order_share", "baseli
                    "full_order_ratio", "status", "episodes_below_x", "consumers_below_y", "run_down_ratio", "worst_fill_ratio", "candidate_run_down",
                    "reference_run_down", "candidate_worst_fill", "reference_worst_fill")
 V4_WORLD_FIELDS = ("candidate_projected", "reference_projected", "projected_ratio")
+RD_REFERENCE_FIELDS = ("run_down_references",)  # add-run-down-tie-reference: out of `to_dict` without the field
 
 
 @dataclass(frozen=True)
@@ -959,10 +960,14 @@ class WorldResult:
     candidate_projected: float | None = None
     reference_projected: float | None = None
     projected_ratio: float | None = None
+    # add-run-down-tie-reference (under `run_down_reference` only; reported, never deciding): per episode the member
+    # the run-down guard read against, "episode:member;..."
+    run_down_references: str | None = None
 
     def to_dict(self) -> dict[str, object]:
         d = {f.name: getattr(self, f.name) for f in fields(self)
-             if not (f.name in V3_WORLD_FIELDS + V4_WORLD_FIELDS and getattr(self, f.name) is None)}
+             if not (f.name in V3_WORLD_FIELDS + V4_WORLD_FIELDS + RD_REFERENCE_FIELDS
+                     and getattr(self, f.name) is None)}
         d["episodes"] = list(self.episodes)
         d["monitored"] = dict(self.monitored)
         return d
@@ -1467,6 +1472,8 @@ class PairedWorld:
     candidate_projected: float | None = None
     reference_projected: float | None = None
     projected_ratio: float | None = None
+    # add-run-down-tie-reference: per episode the run-down guard's reference (= `references` without the field)
+    rd_references: tuple[tuple[int, str], ...] = ()
 
 
 def unmeasurable_detail(measure: str | None) -> str:
@@ -1492,7 +1499,7 @@ def paired_world(eps: Mapping[int, Sequence[EpisodeRow]], episodes: Sequence[int
     (`run_down_reference_member`); the projection on the same member; worst fill keeps `reference_member`."""
     rd_r, wf_r, c_rd, r_rd, c_wf, r_wf = [], [], [], [], [], []
     c_pr, r_pr, pr_r = [], [], []
-    unmeasurable, refs = [], []
+    unmeasurable, refs, rd_refs = [], [], []
     for ep in episodes:
         rows = eps[ep]
         ref = reference_member(rows, roster)
@@ -1500,6 +1507,7 @@ def paired_world(eps: Mapping[int, Sequence[EpisodeRow]], episodes: Sequence[int
         mine = sorted((r for r in rows if r.subject == subject), key=lambda r: r.replicate)
         theirs = sorted((r for r in rows if r.subject == ref), key=lambda r: r.replicate)
         rd_ref = ref if rd_reference is None else run_down_reference_member(rows, roster, measure, rd_reference)
+        rd_refs.append((ep, rd_ref))
         theirs_rd = theirs if rd_ref == ref else sorted((r for r in rows if r.subject == rd_ref),
                                                         key=lambda r: r.replicate)
         ok, c = run_down_statistic(mine, measure)
@@ -1528,7 +1536,7 @@ def paired_world(eps: Mapping[int, Sequence[EpisodeRow]], episodes: Sequence[int
             wf_r.append(capped_ratio(cw, rw))
     m = lambda v: fmean(v) if v else None  # noqa: E731
     return PairedWorld(m(rd_r), m(wf_r), m(c_rd), m(r_rd), m(c_wf), m(r_wf), tuple(unmeasurable), tuple(refs),
-                       m(c_pr), m(r_pr), m(pr_r))
+                       m(c_pr), m(r_pr), m(pr_r), tuple(rd_refs))
 
 
 def paired_stand_in(rows: Sequence[EpisodeRow], roster: Roster,
@@ -1714,7 +1722,9 @@ def compute_report(
                 candidate_run_down=pw.candidate_run_down, reference_run_down=pw.reference_run_down,
                 candidate_worst_fill=pw.candidate_worst_fill, reference_worst_fill=pw.reference_worst_fill,
                 candidate_projected=pw.candidate_projected, reference_projected=pw.reference_projected,
-                projected_ratio=pw.projected_ratio)),
+                projected_ratio=pw.projected_ratio,
+                run_down_references=(";".join(f"{e}:{m}" for e, m in pw.rd_references)
+                                     if params.run_down_reference is not None else None))),
         ))
 
     regimes: list[RegimeResult] = []

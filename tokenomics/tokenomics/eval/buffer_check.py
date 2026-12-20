@@ -1360,6 +1360,26 @@ def fidelity_reading(doc: Mapping[str, Any], arm_reading: Mapping[str, Any], fai
             "fidelity_problems": problems, "leads_to": leads}
 
 
+def episode_references(rs: Sequence[Any], roster: Any) -> tuple[dict[str, float | None], int]:
+    """One world-episode's run-down references (`run_down_by_reference`): the working capacity at the end of the
+    harness's member, of ADR-0079's member, and the least, the median and the most among the tied members that are
+    measurable (None for the three when none is: those episodes are left out of the three columns); and the tied
+    count."""
+    from . import gate as G
+
+    def stat(mid: str) -> float | None:
+        ok, v = G.run_down_statistic(sorted((r for r in rs if r.subject == mid), key=lambda r: r.replicate),
+                                     G.WORKING_CAPACITY)
+        return v if ok else None
+
+    tied = G.tied_members(rs, roster)
+    we = sorted(v for v in (stat(m) for m in tied) if v is not None)
+    return ({"harness": stat(G.reference_member(rs, roster)),
+             "least_tied": stat(G.run_down_reference_member(rs, roster, G.WORKING_CAPACITY, G.LEAST_TIED)),
+             "least": we[0] if we else None, "median": statistics.median(we) if we else None,
+             "most": we[-1] if we else None}, len(tied))
+
+
 def run_down_by_reference(rows: Sequence[Mapping[str, Any]], reference: Path = EXP0190_EPISODES) -> dict[str, Any]:
     """Rebuild ruling 90 (2d28724e) and add-run-down-tie-reference D2 / the spec's "alternatives are reported",
     reported, never deciding: the paired run-down guard per guard cell under each choice of the member that sets
@@ -1383,29 +1403,22 @@ def run_down_by_reference(rows: Sequence[Mapping[str, Any]], reference: Path = E
     per: dict[str, dict[str, dict[str, list[float]]]] = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
     tied_share: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
 
-    def stat(rs: Sequence[Any], mid: str) -> float | None:
-        ok, v = G.run_down_statistic(sorted((r for r in rs if r.subject == mid), key=lambda r: r.replicate),
-                                     G.WORKING_CAPACITY)
-        return v if ok else None
-
     for r in rows:
         if r.get("twin") or ent[r["world"]].status != "guard":
             continue
-        rs = by[(r["world"], int(r["episode"]))]
-        tied = G.tied_members(rs, roster)
-        we = sorted(v for v in (stat(rs, m) for m in tied) if v is not None)
-        refs = {"harness": stat(rs, G.reference_member(rs, roster)),
-                "least_tied": stat(rs, G.run_down_reference_member(rs, roster, G.WORKING_CAPACITY, G.LEAST_TIED)),
-                "least": we[0], "median": statistics.median(we), "most": we[-1]}
+        refs, n_tied = episode_references(by[(r["world"], int(r["episode"]))], roster)
         c = float(r["row"]["working_end"])
         cell = f"guard_{ent[r['world']].size}_{ent[r['world']].regime}"
         for name, v in refs.items():
-            per[cell][name][r["world"]].append(G.capped_ratio(c, v) if v else 1.0)
-        tied_share[cell][r["world"]].append(len(tied) / len(roster.member_ids))
+            if v is None and name in ("least", "median", "most"):
+                continue  # no measurable tied member on this episode: out of the three columns
+            per[cell][name][r["world"]].append(G.capped_ratio(c, v))
+        tied_share[cell][r["world"]].append(n_tied / len(roster.member_ids))
     out = {}
     for cell in sorted(per):
-        out[cell] = {name: round(statistics.fmean(statistics.fmean(v) for v in ws.values()), 6)
-                     for name, ws in per[cell].items()}
+        out[cell] = {name: (round(statistics.fmean(statistics.fmean(v) for v in ws.values()), 6) if ws else None)
+                     for name, ws in ((n, per[cell].get(n, {})) for n in ("harness", "least_tied", "least",
+                                                                           "median", "most"))}
         out[cell]["tied_share"] = round(statistics.fmean(statistics.fmean(v) for v in tied_share[cell].values()), 4)
         out[cell]["worlds"] = len(per[cell]["harness"])
     return out

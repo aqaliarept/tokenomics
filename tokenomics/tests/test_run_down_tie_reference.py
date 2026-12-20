@@ -49,8 +49,8 @@ def _rows(units: dict[str, float], work: dict[str, float | None], cand_work: flo
                 "working_projected": None if w is None else int(w)}
 
     _roster()
-    out = [replace(tpl, subject=_IDS[m], replicate=0, units=u, **cap(work[m])) for m, u in units.items()]
-    return out + [replace(tpl, subject=G.CANDIDATE, replicate=0, units=10.0, **cap(cand_work))]
+    out = [replace(tpl, subject=_IDS[m], replicate=0, units=u, aw_units=int(u), **cap(work[m])) for m, u in units.items()]
+    return out + [replace(tpl, subject=G.CANDIDATE, replicate=0, units=10.0, aw_units=10, **cap(cand_work))]
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -122,3 +122,51 @@ def test_recorded_verdicts_are_byte_identical_without_the_field() -> None:
         pytest.skip("EXP-0157's files are LFS pointers here")
     ok, problems = g.recompute_rederive(EXP0157, log=lambda s: None)
     assert ok, problems
+
+
+def test_a_tie_of_equal_capacity_goes_to_the_smallest_id() -> None:
+    rows = _rows({"pa": 9.0, "pb": 9.0, "pc": 9.0, "pd": 5.0}, {"pa": 300.0, "pb": 200.0, "pc": 200.0, "pd": 10.0},
+                 220.0)
+    assert G.run_down_reference_member(rows, _roster(), G.WORKING_CAPACITY, G.LEAST_TIED) == _IDS["pb"]
+
+
+def test_the_report_moves_only_the_run_down_guard() -> None:
+    """The review of 1.1: `compute_report` on a hand-built tie under v4 and v4.1: only the run-down guard (ratio,
+    reference statistic, projection, its outcome) and the reported `run_down_references` differ; `full_orders`,
+    `worst_fill_ratio` and the units stay."""
+    rows = _rows({"pa": 9.0, "pb": 9.0, "pc": 9.0, "pd": 5.0}, {"pa": 300.0, "pb": 200.0, "pc": 250.0, "pd": 10.0},
+                 180.0)
+    ro, w = _roster(), rows[0].world
+    kw = dict(gate_sizes=(12,), world_family={w: "sparse_wide"}, guard_worlds={w})
+    r4 = G.compute_report(rows, ro, G.load_side_effect_params(G.PARAMS_V4), "reg", **kw)
+    r41 = G.compute_report(rows, ro, G.load_side_effect_params(V41), "reg", **kw)
+    (w4,), (w41,) = r4.worlds, r41.worlds
+    assert w4.run_down_ratio == pytest.approx(180.0 / 300.0) and w41.run_down_ratio == pytest.approx(180.0 / 200.0)
+    assert w4.run_down_references is None and w41.run_down_references == f"{rows[0].episode}:{_IDS['pb']}"
+    moved = {k for k, v in w4.to_dict().items() if w41.to_dict().get(k) != v} | (set(w41.to_dict()) - set(w4.to_dict()))
+    assert moved <= {"run_down_ratio", "reference_run_down", "reference_projected", "projected_ratio",
+                     "run_down_references"}
+    assert w4.worst_fill_ratio == w41.worst_fill_ratio and w4.full_order_ratio == w41.full_order_ratio
+    (g4,), (g41,) = r4.guards, r41.guards
+    assert g4.worst_fill_ratio == g41.worst_fill_ratio and g4.full_orders_ratio == g41.full_orders_ratio
+    assert g4.mean_ratio == g41.mean_ratio
+
+
+def test_the_v4_1_set_is_admitted() -> None:
+    from tokenomics.eval import gate_cli as g
+    from tokenomics.eval.registry import REGISTRY_V4, load_registry
+    from tokenomics.eval.roster import ROSTER_V4, load_roster
+
+    assert g.version_set_problem(load_registry(REGISTRY_V4), load_roster(ROSTER_V4),
+                                 G.load_side_effect_params(V41)) is None
+
+
+def test_an_episode_without_a_measurable_tied_member_is_left_out() -> None:
+    """The review of 1.1 (should-fix 1): `buffer_check.episode_references` returns None for the least, the median and
+    the most when no tied member is measurable, and the table leaves that episode out of those three columns."""
+    from tokenomics.eval import buffer_check as B
+
+    rows = _rows({"pa": 9.0, "pb": 9.0, "pc": 5.0, "pd": 5.0}, {"pa": None, "pb": None, "pc": 1.0, "pd": 1.0}, 1.0)
+    refs, n = B.episode_references(rows, _roster())
+    assert n == 2 and refs["least"] is None and refs["median"] is None and refs["most"] is None
+    assert refs["harness"] is None and refs["least_tied"] is None

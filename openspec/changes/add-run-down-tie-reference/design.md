@@ -25,8 +25,9 @@ the buy-ahead members do.
 ## D3. The parameter and the set
 
 - A parameter file field `run_down_reference`, value `least_tied`; absent = the present rule, every path
-  byte-identical. The screen does not write it; a file with the field and without the paired margins or without
-  `run_down_measure` is refused.
+  byte-identical. The screen does not write it, and its stand-in table (`gate.paired_stand_in`) keeps the present
+  reference: a later screen of a v4.1 draft would report its stand-in table under the old rule. A file with the
+  field and without the paired margins or without `run_down_measure` is refused.
 - **Set v4.1** = `worlds_v4.json` and `roster_v4.json` unchanged, with `side_effect_params_v4_1.json`: the v4
   file's values and `screened_on`, plus the field. `gate_cli.version_set_problem` admits it as it admits v4 (the
   same `screened_on` in the three files). Packaged beside v4, never a default. The v4 parameter file stays, and
