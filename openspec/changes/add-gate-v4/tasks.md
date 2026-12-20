@@ -155,10 +155,16 @@ go into `/srv/research/tokenomics/GLOSSARY.md` in the commit that first uses the
       12 and 42, 48.577 + 4.613 vCPU-h.
 - [ ] 9.3 **experiment, remote.** An unconditional `full` of the suite; then the director's freeze and packaging
       decision, recorded with reasons. The defaults stay v2.
-- [ ] 9.4 **experiment, remote.** The development report of `s6` (subject `rebuilt`) on set v4 and the
+- [x] 9.4 **experiment, remote.** The development report of `s6` (subject `rebuilt`) on set v4 and the
       labeller's reference rows; the director's reading to the user.
       Played 2026-12-20: EXP-0190 (attempt 1 stopped at its line; attempt 2 on a ccx43, ruling 21): reject
       (shocked_margin at 42, no_losing_world, worst_fill_ratio and no_regression on the shocked guards), 49.462
       vCPU-h; EXP-0191 (the labeller's 76 reference rows, ruling 22) merged: 1.14-1.22 x the hindsight baseline,
-      s6 at 0.96-0.99 of it, 12.480 vCPU-h. Open: the director's reading to the user.
-
+      s6 at 0.96-0.99 of it, 12.480 vCPU-h. The director's reading: design.md ruling 23 (one cause named from the
+      events, a thin stock that follows demand; tested by rebuild ruling 87's play-only check).
+- [ ] 9.5 **code, local.** Ruling 23's housekeeping: the director's six scratch queries
+      (`/srv/research/scratch/pv183/r190_{lost,other,rise,match,tier,cap}.py`) ported to
+      `tokenomics/tokenomics/eval/events/analyses/` (each named literally in its module, DIAGNOSTICS 69), their
+      results on EXP-0190's dataset committed in the EXP directory and equal to ruling 23's numbers; EXP-0190's
+      `RESULT.md` names them and the reading; a new DIAGNOSTICS entry (thin, demand-following stock); tasks 9.1
+      and 9.3 ticked if done. Then the `gate-harness` spec synced and the change archived.

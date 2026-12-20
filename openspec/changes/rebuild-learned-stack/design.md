@@ -3081,3 +3081,51 @@ proposed (CLAUDE.md, "Root cause before next strategy").
       The superviser's observation stands for the record: the labeller holds less stock than `s6` and places it
       where the orders go.
 
+
+87. **`s6` is rejected on set v4 by a thin stock that follows demand; a play-only buffer check tests that
+    cause before any fit** (2026-12-20; add-gate-v4 ruling 23 has the report's table and the event trace).
+    - **What the report and its events say** (EXP-0190): `s6` clears three of the four hard cells (1.125 /
+      1.155 / 1.178; 42 shocked 1.098 against 1.10) and loses the shocked guard cells (0.959 and 0.953 against
+      0.98) and three hard worlds. The lost orders are declined by the accept turn for want of inputs (83 to
+      96%), with or without shocks, on products whose demand rose (fill 0.92 where it more than doubled, 0.98
+      where it was level). `s6`'s final tier holds stock for 1.6 cycles of routed units, the baseline's member
+      for 5.0; the final tier's catch-up orders are declined by the intermediate tier (6.4% against 0.5%). On
+      the losing hard worlds `s6` is flat from cycle 31 (0.84 to 0.91) while the members build stock and reach
+      0.98 to 1.00.
+    - **The check (EXP-0192, play only, 12 producers, every play recorded).** `s6` with only the level target
+      of the named tiers floored; every other head, the orderer, the accept turn and the investment toggles as
+      they are. A floor reads the producer's own state only. Per input i of a composite producer, with
+      need_i(t) = the units of i that the sub-orders routed to it in cycle t take:
+      - `own`: `s6` unchanged; its rows must equal EXP-0190's candidate rows on the same world-episodes;
+      - `buf:peak`: both composite tiers, target = max(the head's, 2 × the largest need_i over its last 14
+        cycles);
+      - `buf:peak:final`, `buf:peak:mid`: the same floor on one tier;
+      - `buf:even`: both tiers, target = max(`buf:peak`'s, the units of i that one sub-order of each product
+        it declares takes, at the largest sub-order routed to it for any product in its last 14 cycles): a
+        shelf for a product that was not ordered lately.
+      A floored target is not cut silently by the inventory limit: in a cycle where the floored targets exceed
+      0.8 of the limit the arm presses the expansion toggle, and the rows count the producer-cycles the limit
+      still cut. Beside the arms, reported: the labeller on the shocked guard worlds (first three episodes).
+    - **Worlds** (development split of set v4, 12 producers): the four shocked `sparse_wide` guard worlds, all
+      ten episodes; the eight calm ones, three episodes; the twelve `ws_heavy` gate worlds, three episodes.
+      Ratios are the report's own: units after the warm-up over EXP-0190's hindsight baseline of the same
+      world-episode.
+    - **Reading, stated before the play.**
+      - Guard part, deciding: an arm **clears** when the shocked guard cell reads 0.98 or more and its
+        worst-fill ratio 0.95 or more. `buffer` when `buf:peak` or `buf:even` clears; `buffer_partial` when
+        neither clears and the better reaches 0.970 (half the way from 0.959); else `not_buffer`.
+      - Hard part, a flag: `costs_hard_worlds` when an arm that clears falls more than 0.02 below `own` on
+        the same world-episodes in either `ws_heavy` cell at 12 (the report's cells, over all its episodes:
+        1.125 calm, 1.155 shocked), or the calm guard cell falls below 0.98; the ratios of
+        `dev-ws_heavy-12-calm-01` and `-12-shocked-02` are named.
+      - Tier, reported: which of `buf:peak:final` / `buf:peak:mid` clears alone (`final`, `mid`, `both_needed`).
+    - **What follows.** `buffer` without the flag: the named level heads are refitted with the floor in their
+      labels (label = max(the teacher's, the floor)) and the development report is played again; the superviser
+      sizes the fit and the report, the director orders them. `buffer` with the flag: the floor has to depend
+      on idle capacity, designed by the director from the arms' events before a fit. `buffer_partial` or
+      `not_buffer`: the arms' events are read (tier short against stock at another supplier) before anything
+      else; no fit. No world rule, no gate margin and no measure changes in any branch.
+    - **Size and budget.** About 500 plays at 12 producers on a ccx33; the superviser prices it from a timing
+      step. Line 8 vCPU-h in RB-2 (15.180 of 40 billed); a price above it comes back to the director. The
+      pre-registration is the change's note, frozen before the play, with the floors' exact arithmetic settled
+      there by the implementer and checked by the reviewer against this ruling.

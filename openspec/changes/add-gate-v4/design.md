@@ -793,3 +793,75 @@ After the corner read (EXP-0187, ruling 16) the family is fixed and set v4 is bu
       soon as their ledger is green, beside the report's worker if a second one can be created, and merged into
       the report (`--mode reference`) once it is complete. A price above 25 comes back to the director.
 
+
+23. **EXP-0190 reads REJECT, and the record names one cause for all four failing clauses: `s6` keeps a thin
+    stock that follows demand, and loses the orders of a product whose demand rises; the next step is a
+    play-only check of that cause, under the rebuild** (2026-12-20).
+    - **Read by the director from the rows** (`experiments/EXP-0190-gate-v4-report/artifacts/report/episodes.csv`,
+      every cell re-derived equal to the record; valid, 16,288 rows, recompute MATCH, no candidate death in 256
+      episodes). Units after the warm-up over the hindsight baseline, equal-weight mean of world ratios:
+
+      | cell | `s6` | margin | lowest world | labeller (EXP-0191) |
+      |---|---:|---:|---:|---:|
+      | `ws_heavy` 12 calm | 1.125 | 1.05 | 0.936 | 1.172 |
+      | `ws_heavy` 12 shocked | 1.155 | 1.10 | 1.001 | 1.170 |
+      | `ws_heavy` 42 calm | 1.178 | 1.05 | 0.969 | 1.219 |
+      | `ws_heavy` 42 shocked | 1.098 | 1.10 | 1.023 | 1.145 |
+      | `sparse_wide` 12 calm (guard) | 0.998 | G 0.98 | 0.983 | not played |
+      | `sparse_wide` 12 shocked (guard) | 0.959 | G 0.98 | 0.942 | not played |
+      | `sparse_wide` 42 calm (guard) | 0.998 | G 0.98 | 0.993 | not played |
+      | `sparse_wide` 42 shocked (guard) | 0.953 | G 0.98 | 0.943 | not played |
+
+      Failing: `shocked_margin` (42, by 0.002), `no_losing_world` (`dev-ws_heavy-12-calm-01` 0.936,
+      `dev-ws_heavy-42-calm-01` 0.969, `dev-ws_heavy-12-shocked-02` 0.999), `no_regression` and
+      `worst_fill_ratio` on both shocked guard cells (worst fill 0.933 / 0.880 against 0.95). Orders in full
+      1.28 to 1.36 and run-down 1.000 on the gate cells.
+    - **Not the shocks.** On the shocked guard worlds `s6`'s shock-free twin fills the same after the warm-up
+      (12: 0.964 against 0.959 with shocks; 42: 0.960 against 0.953). What the shocked worlds have and the calm
+      ones lack is demand drift; the twin keeps it. The superviser's candidate cause (shock recovery) is
+      refuted by the twins.
+    - **From the events** (dataset `/srv/research/event-data/EXP-0190-gate-v4-report/run2/rp/report/events/dataset`;
+      the director's scratch `/srv/research/scratch/pv183/r190_{lost,other,rise,match,tier,cap}.py`, orders
+      placed after cycle 30, 12 producers unless named):
+      - **The reason.** On the shocked guard worlds 83% of `s6`'s lost consumer units (94% in the twins; 91%
+        and 96% at 42) end `rejected:declined`: the accept turn's stock-net rule refuses a sub-order whose
+        inputs the supplier does not hold. The member that sets the baseline there declines nothing and loses
+        0.0 to 0.2%.
+      - **Where.** `s6`'s fill by how the product's demand of the cycle stands against its mean over the five
+        cycles before: more than twice 0.919, 1.25 to 2 times 0.951, level or falling 0.984 (the member 0.999
+        in each). The same slope on `ws_heavy`: 0.849 / 0.947 / 0.975 calm, 0.887 / 0.942 / 0.976 shocked. On
+        the calm guard worlds (cyclic demand) 0.995 and 1.000.
+      - **The stock.** The final tier's input stock at the start of a cycle makes 1.6 times the units routed
+        in it for `s6` and 5.0 times for the member (calm guard worlds 1.7 and 4.3). Per composite producer
+        `s6` holds 5 (final) and 3 to 4 (intermediate) units, the member 11 and 11 to 12; neither is near its
+        inventory limit, and both use about a tenth of their capacity. Of the units `s6` declines, 73% meet a
+        whole tier short of that product's inputs, 27% stock held by another supplier.
+      - **The catch-up fails too.** The final tier's input orders: 6.4% unfilled, all declined by the
+        intermediate tier (the member 0.5%); the intermediate tier's own orders from the raw tier 0.3%. An
+        order lives two cycles and a bought input is usable the cycle after delivery, so stock bought after
+        the rise arrives too late.
+      - **The losing gate worlds.** `s6` is ahead from cycle 31 and flat; the members build stock and catch
+        up. `dev-ws_heavy-12-calm-01`, fill by placement block 31–50 / 51–75 / 76–100: `s6` 0.85 / 0.84 / 0.84,
+        the best member 0.82 / 0.88 / 0.98; stock per composite producer at the end 79 and 70 against 168 and
+        156, inventory limit 225 and 110 against 1,738 and 1,711; the intermediate tier declines 26% of the
+        final tier's input units in the last block. `dev-ws_heavy-42-calm-01`: 0.91 / 0.91 / 0.90 against 0.79
+        / 0.98 / 1.00. The two worlds behind the 42 shocked margin (`-00` 1.057, `-03` 1.023) have the same
+        shape.
+    - **Reading.** One cause is named for the four clauses: the level heads hold what recent demand took (the
+      final tier follows three times its averaged routed units; the intermediate tier was taught by a plan that
+      knows its window), and nothing is held against a rise. Where capacity is idle the hand-written members
+      hold two to three times the stock and fill everything; where capacity is thin they reach it late. This is
+      a trace, not yet an ablation, and two traces of this kind were refuted by play (rebuild rulings 84, 85):
+      **the cause is tested by a play-only check before any fit** (rebuild ruling 87, EXP-0192, tranche RB-2).
+    - **The gate holds as frozen.** The guard did what it is for: it caught a stack that beats the hand-written
+      members where the load is heavy and trails them where the load is light and demand drifts. No margin, no
+      world and no measure changes; nothing here is the user's decision. `s6` stays the candidate and is not
+      promoted; no sealed world is played.
+    - **Housekeeping (the superviser, task 9.5):** the six scratch queries are ported to
+      `eval/events/analyses/` (lost units by reason and placement block; fill by demand rise; stock against
+      routed units after the warm-up, an extension of `stock_order_match.sql`'s rule to a cycle range; stock,
+      capacity and inventory limit by tier and cycle; input orders by buyer tier), named in EXP-0190's
+      `RESULT.md` and in a new DIAGNOSTICS entry (a thin, demand-following stock loses the orders of a product
+      whose demand rises; the check = these queries; branches = rebuild ruling 87's reading). Tasks 9.1 to 9.4
+      are ticked. Then the `gate-harness` spec is synced and this change is archived; the check and what
+      follows run under `rebuild-learned-stack`. G2 closes at 163.037 of 240.

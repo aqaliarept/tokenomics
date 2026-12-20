@@ -60,6 +60,11 @@ stops); 5 needs add-gate-v3 frozen. A failed check stops its group (design.md D8
 - [ ] 5.2 [experiment][remote:ccx53] The development report of gate v3 on the stack the director names. `/srv/research/tokenomics/experiments/EXP-NNNN-rb-gate-dev/RESULT.md` in plain language: the verdict per clause and cell. Verify: valid run, recompute MATCH, the worker destroyed
   - Resources: stop 1.5 × the timing estimate inside stage 5's 15 vCPU-h
 
+- [ ] 5.3 [code][local] Ruling 87's buffer check driver: the arms `own`, `buf:peak`, `buf:peak:final`, `buf:peak:mid`, `buf:even` as level-target floors on `s6` (own state only; the expansion toggle under the 0.8 rule), the labeller's reported plays, the reading, recompute, events recorded; the pre-registration note frozen. Verify: its tests pass; a horizon-12 dry run on one guard world and one `ws_heavy` world is valid and `own` equals the unfloored play
+  - Resources: ≤ 1 core, ≤ 1.5 GB
+- [ ] 5.4 [experiment][remote:ccx33] EXP-0192, the buffer check on set v4's development worlds at 12 producers. `/srv/research/tokenomics/experiments/EXP-0192-rb-buffer-check/RESULT.md` in plain language: the label, the flag, the tier. Verify: valid run, `own` equal to EXP-0190's rows, recompute MATCH, dataset verified, the worker destroyed
+  - Resources: line 8 vCPU-h in RB-2, stop 1.5 × the timing estimate
+
 ## Workflow follow-up
 
 - The director checks every reading from the raw rows before the next group starts and reports it to the user.
