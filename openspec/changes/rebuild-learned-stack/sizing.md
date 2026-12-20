@@ -252,6 +252,11 @@
     **1.455** -> the unallocated (29.720 -> 28.265).
   - **RB-2 billed: 28.151 of 60** (step 8.842; reserve 4.334 of 6.0; checks 2.613 + 2.195 + 2.535 + 6.177 + 1.455;
     unallocated 28.265).
+  - **EXP-0195** (`s7`'s read by reuse, ruling 88; `notes/5.8.md` 6b14254e; allowance 12, estimate 6.599, stop 9.898):
+    ccx33 181875100 at 43a69ae5, foreground, alive check passed; plays 35 min, recompute MATCH; worker life **5.353** ->
+    the unallocated (28.265 -> 22.912).
+  - **RB-2 billed: 33.504 of 60** (step 8.842; reserve 4.334 of 6.0; checks 2.613 + 2.195 + 2.535 + 6.177 + 1.455 +
+    5.353; unallocated 22.912).
 - **Standing rule (the director, 2026-12-09): the ledger worker a pre-registration's freeze triggers is booked to the
   reserve as infrastructure, by default, not to the stage of the run that follows it.** The superviser is told when the
   reserve falls under 1.5.

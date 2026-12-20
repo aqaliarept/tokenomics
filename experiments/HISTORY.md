@@ -2130,3 +2130,10 @@ after the pilot).
   with worst fill 0.989 / 0.972, no death. Each of `s6`'s four failing clauses in EXP-0190 now passes. Next: the refit
   `s7` (a learned floor and press fitted to the arm on fresh training worlds) and its read, with fidelity to this arm
   per cell.
+- **The refit `s7` (EXP-0194, EXP-0195; ruling 88): the first learned stack to clear set v4's development verdict.**
+  `s6` with two learned units, a floor on its level target and a press on its expansion toggle, fitted on the floored
+  arm's plays over fresh training worlds (six parameters, every other weight frozen), lands on the arm's rule
+  (g 0.999, k 2.001, threshold 0.786 against 0.8). Read by reuse, it passes every clause at 12 and 42 (hard cells
+  1.139 / 1.172 / 1.200 / 1.112, shocked guards 0.994 / 0.994, no death) and holds fidelity to the arm in every cell
+  (`refit_done`). Thin: `ws_heavy` 42 shocked at 0.996 of the arm (break-even 0.986), guard 42 shocked run-down 0.950
+  against 0.95. Next: the sealed read, the director's to order.

@@ -3434,3 +3434,6 @@ and `suite.py affected --why <file>` reading "the input set itself changed" with
 - **The arm at both sizes (EXP-0193, 2026-12-20):** `buf:peak` read by reuse on every development world-episode of set
   v4 at 12 and 42: `target_clears`, every clause passes (shocked guards 0.994 / 0.994, worst fill 0.989 / 0.972; 42
   shocked hard 1.116; no losing gate world). Next: the refit `s7` (rebuild ruling 88).
+- **The learned cure (EXP-0194 / EXP-0195, 2026-12-20):** `s7`, the floor and the press learned (g 0.999, k 2.001,
+  threshold 0.786), clears set v4's development verdict at 12 and 42 with fidelity to the arm in every cell (shocked
+  guards 0.994 / 0.994). The cause is closed for the development split.
