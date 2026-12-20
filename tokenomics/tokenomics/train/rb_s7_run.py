@@ -116,7 +116,7 @@ def round_plan(horizon: int, filters: Mapping[str, Any] | None = None) -> list[d
 
 def run_round(out: Path, *, workers: int, type_: str, source_commit: str, models: str, head: str, dataset: str,
               line: float, dry_run: bool = False, horizon: int = 100, filters: Mapping[str, Any] | None = None,
-              log: Callable[[str], None] = print) -> int:
+              log: Callable[[str], None] = print, fit_s: float = 0.0) -> int:
     import shutil
 
     from ..eval.events import store
@@ -135,6 +135,7 @@ def run_round(out: Path, *, workers: int, type_: str, source_commit: str, models
     jobs = round_plan(horizon, filters)
     out.mkdir(parents=True, exist_ok=True)
     pins = {"format": ROUND_FORMAT, "driver": DRIVER, "dataset": dataset, "horizon": horizon, "dry_run": dry_run,
+            "fit_s": fit_s,
             "filters": filters, "arm": ARM, "window": B.WINDOW, "peak": B.PEAK, "expand_at": B.EXPAND_AT,
             "atlas": W.ATLAS, "counts": {str(k): v for k, v in W.COUNTS.items()}, "line": line,
             "source_commit": source_commit, "jobs": [j["key"] for j in jobs]}
@@ -172,6 +173,11 @@ def run_round(out: Path, *, workers: int, type_: str, source_commit: str, models
         close = tc["close_s"] / tc["episodes"] if tc.get("episodes") else None
         sp = B.read_price(jobs, secs, type_, sum(float(r["seconds"]) for r in done if r["key"] in tkeys), tkeys,
                           close or 0.0)
+        if fit_s:  # the fit runs on the same worker after the round and its recompute: priced into the stop
+            wall = sp["wall_s"] + fit_s * B.MARGIN
+            est = wall * sp["workers"] / 3600
+            sp |= {"fit_s": fit_s, "wall_s": round(wall, 1), "estimate_vcpu_h": round(est, 3),
+                   "stop_vcpu_h": round(B.STOP_FACTOR * est, 3)}
         sp |= {"line": line, "run": sp["estimate_vcpu_h"] <= line and not sp["missing"]}
         if close is None and not dry_run:
             sp["run"], sp["missing"] = False, sorted(set(sp["missing"]) | {"close_s"})
@@ -337,7 +343,7 @@ def representability(net: Any, recs: Sequence) -> dict[str, Any]:
             else None}
 
 
-def run_fit(round_dir: Path, out: Path, *, models: str, epochs: int, lr: float, log: Callable[[str], None] = print
+def run_fit(round_dir: Path, out: Path, *, models: str, steps: int, lr: float, log: Callable[[str], None] = print
             ) -> int:
     from . import rb_dagger_42d as R42
     from . import rb_s7 as S
@@ -352,12 +358,12 @@ def run_fit(round_dir: Path, out: Path, *, models: str, epochs: int, lr: float, 
     net.eval()
     so.eval()
     rep0 = representability(net, held["producer"])
-    res = S.fit_units(net, so, train, held, epochs=epochs, lr=lr)
+    res = S.fit_units(net, so, train, held, steps=steps, lr=lr)
     rep1 = representability(net, held["producer"])
     out.mkdir(parents=True, exist_ok=True)
     sha = S.save_s7(out / "s7.pt", net, so)
     doc = {"format": FIT_FORMAT, "round": {"dir": str(round_dir), "round_json_sha256": LB._sha(round_dir / "round.json")},
-           "base_sha256": LB._sha(Path(models)), "counts": counts, "epochs": epochs, "lr": lr, "fit": res,
+           "base_sha256": LB._sha(Path(models)), "counts": counts, "steps": steps, "lr": lr, "fit": res,
            "representability": {"start": rep0, "fitted": rep1}, "s7_sha256": sha,
            "time": datetime.now(timezone.utc).isoformat()}
     B._write(out / "fit.json", doc)
@@ -377,7 +383,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--rebuilt-models")
     ap.add_argument("--rebuilt-head")
     ap.add_argument("--line", type=float, default=0.0, help="round: the allowance in vCPU-h (no run above it)")
-    ap.add_argument("--epochs", type=int, default=20)
+    ap.add_argument("--fit-s", type=float, default=0.0, help="round: the fit's priced seconds on the same worker")
+    ap.add_argument("--steps", type=int, default=2000)
     ap.add_argument("--lr", type=float, default=0.05)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--horizon", type=int, default=100)
@@ -402,13 +409,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("[s7] recompute " + ("MATCH" if not problems else f"MISMATCH {problems[:5]}"))
             code = 0 if not problems else 2
         elif args.mode == "fit":
-            code = run_fit(Path(args.round_dir), out, models=args.rebuilt_models, epochs=args.epochs, lr=args.lr)
+            code = run_fit(Path(args.round_dir), out, models=args.rebuilt_models, steps=args.steps, lr=args.lr)
         else:
             if not args.rebuilt_models or not args.rebuilt_head:
                 raise ValueError("a round needs --rebuilt-models and --rebuilt-head")
             code = run_round(out, workers=args.workers, type_=args.type, source_commit=args.source_commit,
                              models=args.rebuilt_models, head=args.rebuilt_head, dataset=args.dataset,
-                             line=args.line, dry_run=args.dry_run, horizon=args.horizon, filters=filters)
+                             line=args.line, dry_run=args.dry_run, horizon=args.horizon, filters=filters,
+                             fit_s=args.fit_s)
     except ValueError as exc:
         print(f"[s7] refused: {exc}", file=sys.stderr)
         B._exit_marker(out, args.mode, 2, str(exc))

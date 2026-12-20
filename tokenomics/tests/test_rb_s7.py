@@ -201,11 +201,34 @@ def test_the_press_gain_cannot_suppress_expansion(arm_records: tuple) -> None:
     net = S.widen_s7(sp)
     net.eval()
     so.eval()
-    S.fit_units(net, so, {"producer": zero}, {"producer": zero}, epochs=2, lr=0.05)
+    S.fit_units(net, so, {"producer": zero}, {"producer": zero}, steps=200, lr=0.05)
     u = net.units()
     assert u["tog_g"] == 0.0 and u["floor_g"] >= 0.0
     net = S.widen_s7(sp)
     net.eval()
-    res = S.fit_units(net, so, {"producer": recs}, {"producer": recs}, epochs=3, lr=0.05)
+    res = S.fit_units(net, so, {"producer": recs}, {"producer": recs}, steps=300, lr=0.05)
     u = res["units"]
     assert u["tog_g"] > 0.0 and u["floor_g"] > 0.0 and B.EXPAND_AT - 0.1 < u["threshold"] < 1.0
+
+
+def test_the_cached_loss_equals_level_losses(arm_records: tuple) -> None:
+    """The fit runs on `s6`'s outputs cached once (`rb_s7.cache` / `loss_cached`): at any unit values its loss equals
+    `rb_dagger_level.level_losses` (gates + inputs) through the heads on the fit's branch."""
+    from tokenomics.train import rb_dagger_level as L
+
+    recs, _fs = arm_records
+    sp, so = _s6()
+    net = S.widen_s7(sp)
+    net.eval()
+    so.eval()
+    c = S.cache(net, recs)
+    for vals in (S.START, S.LABEL | {"tog_g": 3.0, "tog_w": 1.0, "tog_b": -0.8},
+                 {"floor_g": 0.4, "floor_k": 1.7, "floor_c": 0.1, "tog_g": 0.5, "tog_w": 0.9, "tog_b": -0.7}):
+        S.set_units(net, vals)
+        net.fitting = True
+        with S.s7_heads(), torch.no_grad():
+            lo = L.level_losses(net, so, {"producer": recs})
+        net.fitting = False
+        with torch.no_grad():
+            got = float(S.loss_cached(net, c))
+        assert abs(got - float(lo["gates"] + lo["inputs"])) <= 1e-4 * max(1.0, abs(got))

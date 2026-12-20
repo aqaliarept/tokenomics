@@ -110,7 +110,7 @@ def _z(fs: Sequence[Mapping[str, Any]], m: np.ndarray) -> np.ndarray:
 
 
 def heads_batch(net: Any, fs: Sequence[Mapping[str, Any]]) -> tuple[Any, Any, np.ndarray, np.ndarray]:
-    """`rb_dagger_42d.heads_batch` (s6's) with the two units on an `s7` net. `net.fitting` (set by `fit_units`) selects
+    """`rb_dagger_42d.heads_batch` (s6's) with the two units on an `s7` net. `net.fitting` (the fit's branch, as `loss_cached` computes it; set to compare the two) selects
     the fit's lifted branch: there a row below its floor takes it at any gain, so the gain has a gradient at 0; in a play
     only a row the unit lifts (d > 0). The gains are held >= 0, so the two coincide wherever g > 0."""
     import torch
@@ -246,11 +246,62 @@ def unit_report(net: Any) -> dict[str, float]:
     return u | {"threshold": (-u["tog_b"] / u["tog_w"]) if u["tog_w"] else math.nan}
 
 
-def fit_units(net: Any, so: Any, train: Mapping[str, list], held: Mapping[str, list], *, epochs: int = 20,
-              lr: float = 0.05, batch: int = 512, seed: int = 0) -> dict[str, Any]:
-    """The six unit parameters by Adam on `rb_dagger_level.level_losses` (gates BCE + the level deviance) over the
-    round's producer records, every other weight frozen; the held loss per epoch, the epoch with the lowest held
-    loss kept."""
+def cache(net: Any, recs: Sequence, batch: int = 512) -> dict[str, Any]:
+    """`s6`'s frozen outputs on the records, once (every weight but the six units is frozen, so the fit needs them
+    only once): the gate logits and the raw level per input row, z and m per row, each row's decision, the decision's
+    inventory limit, and the labels. `loss_cached` on it equals `rb_dagger_level.level_losses` (gates + inputs) on the
+    records at any unit values (a test)."""
+    import torch
+
+    gates, raws, zs, ms, segs, lims = [], [], [], [], [], []
+    off = 0
+    with torch.no_grad():
+        for i in range(0, len(recs), batch):
+            fs = [f for f, _ in recs[i:i + batch]]
+            g, r, _p, m = R42.heads_batch(net, fs)
+            gates.append(g)
+            raws.append(r)
+            zs.append(torch.from_numpy(_z(fs, m).astype(np.float32)))
+            ms.append(torch.from_numpy(np.asarray(m, np.float64)))
+            segs.append(torch.from_numpy(off + np.repeat(np.arange(len(fs)), [len(f["inputs"]) for f in fs])
+                                         .astype(np.int64)))
+            gl = np.stack([np.asarray(f["global"], np.float64)[0] for f in fs])
+            lims.append(torch.from_numpy(np.round(np.expm1(gl[:, A2.COL_LIMIT]))))
+            off += len(fs)
+    return {"n": len(recs), "gates": torch.cat(gates), "raw": torch.cat(raws), "z": torch.cat(zs),
+            "m": torch.cat(ms), "seg": torch.cat(segs), "lim": torch.cat(lims),
+            "tog": torch.from_numpy(np.stack([y["toggles"] for _, y in recs]).astype(np.float32)),
+            "y": torch.from_numpy(np.concatenate([y["level"] for _, y in recs]).astype(np.float32)),
+            "mask": torch.from_numpy(np.concatenate([y["mask"] for _, y in recs]).astype(np.float32))}
+
+
+def loss_cached(net: Any, c: Mapping[str, Any]) -> Any:
+    """`heads_batch`'s units (the fit's branch) and `level_losses`' two terms on a cache, per decision."""
+    import torch
+
+    n = c["n"]
+    y = net.level_over_m(c["raw"])
+    floor = net.floor_k * c["z"] + net.floor_c
+    d = net.floor_g * torch.relu(floor - y)
+    raw2 = torch.where(floor - y > 0, torch.log1p(y + d), c["raw"])
+    with torch.no_grad():
+        yd, fd = y.detach().double(), floor.detach().double()
+        binds = torch.zeros(n, dtype=torch.float64).index_add_(0, c["seg"], (fd > yd).double()).clamp(max=1.0)
+        tot = torch.zeros(n, dtype=torch.float64).index_add_(0, c["seg"], torch.maximum(yd, fd) * c["m"])
+        load = torch.where(c["lim"] > 0, tot / c["lim"].clamp(min=1.0), torch.zeros_like(tot))
+    press = net.tog_g * torch.relu(TOG_SCALE * (net.tog_w * (binds * load).float() + net.tog_b))
+    gates = torch.cat([c["gates"][:, :EXPANSION], (c["gates"][:, EXPANSION] + press).unsqueeze(1),
+                       c["gates"][:, EXPANSION + 1:]], 1)
+    g = torch.nn.functional.binary_cross_entropy_with_logits(gates, c["tog"], reduction="sum") / n
+    lev = L.level_deviance(net, raw2, c["y"], c["mask"]) / n
+    return g + lev
+
+
+def fit_units(net: Any, so: Any, train: Mapping[str, list], held: Mapping[str, list], *, steps: int = 2000,
+              lr: float = 0.05, every: int = 50, seed: int = 0) -> dict[str, Any]:
+    """The six unit parameters by full-batch Adam on `loss_cached` (`level_losses`' gates BCE + level deviance)
+    over the round's producer records, every other weight frozen (`s6`'s outputs cached once); the held loss every
+    `every` steps, the step with the lowest held loss kept. The gains are clamped >= 0 after every step."""
     import copy
 
     import torch
@@ -259,41 +310,28 @@ def fit_units(net: Any, so: Any, train: Mapping[str, list], held: Mapping[str, l
     for p in net.parameters():
         p.requires_grad_(False)
     params = [getattr(net, n) for n in TRAINABLE]
+    ct, ch = cache(net, list(train["producer"])), cache(net, list(held["producer"]))
     for p in params:
         p.requires_grad_(True)
     opt = torch.optim.Adam(params, lr=lr)
-    prod = list(train["producer"])
-    rng = np.random.default_rng(seed)
     curve, best, best_state = [], math.inf, None
-
-    def held_loss() -> float:
-        with torch.no_grad():
-            tot = 0.0
-            for i in range(0, len(held["producer"]), batch):
-                lo = L.level_losses(net, so, {"producer": held["producer"][i:i + batch]})
-                tot += float(lo["gates"] + lo["inputs"]) * len(held["producer"][i:i + batch])
-            return tot / max(1, len(held["producer"]))
-
-    net.fitting = True
-    with s7_heads():
-        start = held_loss()
-        for ep in range(epochs):
-            order = rng.permutation(len(prod))
-            for i in range(0, len(prod), batch):
-                b = [prod[j] for j in order[i:i + batch]]
-                lo = L.level_losses(net, so, {"producer": b})
-                loss = lo["gates"] + lo["inputs"]
-                opt.zero_grad()
-                loss.backward()
-                opt.step()
-                constrain(net)
-            h = held_loss()
-            curve.append({"epoch": ep, "held": h, "units": unit_report(net)})
+    with torch.no_grad():
+        start = float(loss_cached(net, ch))
+    for step in range(1, steps + 1):
+        loss = loss_cached(net, ct)
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+        constrain(net)
+        if step % every == 0 or step == steps:
+            with torch.no_grad():
+                h = float(loss_cached(net, ch))
+            curve.append({"step": step, "train": float(loss.detach()), "held": h, "units": unit_report(net)})
             if h < best:
                 best, best_state = h, copy.deepcopy({n: getattr(net, n).detach().clone() for n in TRAINABLE})
     if best_state is not None:
         set_units(net, {n: float(v) for n, v in best_state.items()})
     for p in params:
         p.requires_grad_(False)
-    net.fitting = False
-    return {"start_held": start, "best_held": best, "curve": curve, "units": unit_report(net)}
+    return {"start_held": start, "best_held": best, "curve": curve, "units": unit_report(net), "steps": steps,
+            "lr": lr, "train_decisions": ct["n"], "held_decisions": ch["n"]}
