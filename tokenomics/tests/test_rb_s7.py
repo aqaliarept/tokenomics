@@ -239,9 +239,10 @@ def test_the_thin_cells_of_exp0193() -> None:
     ratio over the arm 1.000): `ws_heavy` 42 shocked first at 1.10 / 1.116 = 0.986, the shocked guards beside it."""
     import json
 
-    if not B.EXP0193_READING.is_file() or B.EXP0193_READING.read_bytes()[:3] == b"ver":
-        pytest.skip("EXP-0193's files are LFS pointers here")
-    rows = [json.loads(x) for x in (B.EXP0193_READING.parent / "rows.jsonl").read_text().splitlines()]
+    rows_p = REPO / "experiments/EXP-0193-rb-buffer-read/artifacts/rows.jsonl"  # named whole: the suite stages it
+    if any(not p.is_file() or p.read_bytes()[:3] == b"ver" for p in (B.EXP0193_READING, rows_p, B.EXP0190_EPISODES)):
+        pytest.skip("EXP-0193's or EXP-0190's files are LFS pointers here")
+    rows = [json.loads(x) for x in rows_p.read_text().splitlines()]
     rep = B.read_report(rows, (12, 42))
     arm = json.loads(B.EXP0193_READING.read_text())
     fid = B.fidelity_reading({"cells": B.read_cells(rep), "failing_clauses": []}, arm)
