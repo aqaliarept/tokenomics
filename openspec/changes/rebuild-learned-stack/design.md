@@ -3148,3 +3148,68 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         in the window is 0;
       - **one arm added, reported only:** `buf:peak1`, both tiers, 1 × the largest need_i (the dose). It never
         decides the label; if it clears as well, the refit's labels take the smaller floor.
+
+88. **EXP-0192 reads `buffer`: a floor on both composite tiers' level targets clears the shocked guard cell and
+    costs no hard world; development reads are made by reuse of EXP-0190's member rows from here on; the floored
+    arm is read at 42 before the refit launches** (2026-12-20).
+    - **Read by the director from the rows** (`experiments/EXP-0192-rb-buffer-check/artifacts/rows.jsonl`
+      against the hindsight baseline re-derived from EXP-0190's `episodes.csv`; every cell equal to the record;
+      valid, 612 plays, no death, `own` equal to EXP-0190's candidate rows; 2.535 vCPU-h, RB-2 billed 19.109 of
+      40). Units after the warm-up over the baseline, 12 producers; the guard cells also show the worst-fill
+      ratio:
+
+      | arm | shocked guards | calm guards | hard calm | hard shocked | lowest hard world |
+      |---|---|---:|---:|---:|---:|
+      | `own` | 0.959 / 0.933 | 0.998 | 1.124 | 1.160 | 0.936 |
+      | `buf:peak` | 0.995 / 0.989 | 1.000 | 1.125 | 1.194 | 1.021 |
+      | `buf:even` | 0.995 / 0.989 | 1.000 | 1.133 | 1.186 | 1.009 |
+      | `buf:peak:final` | 0.969 / 0.944 | 0.999 | 1.043 | 1.107 | 0.860 |
+      | `buf:peak:mid` | 0.964 / 0.940 | 0.997 | 1.157 | 1.189 | 1.005 |
+      | `buf:peak1` | 0.973 / 0.953 | 1.000 | 1.144 | 1.172 | 0.985 |
+
+      The labeller on the shocked guards: 0.993 / 0.983. `buffer`, no `costs_hard_worlds`, tier `both_needed`;
+      half the dose is short. Under `buf:peak` no clause of the report fails on the played world-episodes at
+      12 (the hard shocked worlds on three of their ten episodes). **Ruling 23's cause is confirmed by play.**
+    - **What the arm is, from its own cells.** The floor binds in 94 to 98% of the decisions. It raises the
+      target 1.7 times (final) and 2.4 times (intermediate) on the shocked guards, 1.25 and 1.8 times on the
+      calm hard worlds. On the hard worlds `s6`'s asks are cut by the inventory limit in 36% (final) and 39%
+      (intermediate) of producer-cycles with no floor at all; the arm's expansion rule pressed in 19% and 29%
+      of the decisions there (0.1 to 0.3% on the guards) and leaves 22% and 35% cut. **The arm is a floor and
+      an expansion rule together**; the refit carries both.
+    - **`buf:peak` is the target, not `buf:even`:** they are equal on the guards and within 0.01 on the hard
+      cells; the simpler one is taken.
+    - **Development reads by reuse (the director's ruling on the budget question).** The candidate's side of
+      EXP-0190 took 2.7 CPU-hours and its twins 1.8, of 37.3; the rest replayed the roster. From here a
+      development read of a stack plays the candidate and its twins only and computes the verdict by
+      `gate.compute_report` against EXP-0190's member rows (`episodes.csv` pinned by sha256, set v4's three
+      hashes equal), as EXP-0192 did. It is admissible for development decisions under three checks at the
+      read's run commit: a seeded sample of member world-episodes (the baseline setters among them, both sizes)
+      replayed equal to their EXP-0190 rows; `s6` replayed equal on a seeded sample; no contract failure. Its
+      files say `development read by reuse`. A full harness report on the development split is not played
+      again; the sealed read stays a full play, ordered when a stack clears development. **No new tranche:**
+      a read costs about 3 vCPU-h where the report cost 45.
+    - **Ordered, in this order:**
+      1. **EXP-0193, the development read of the arm `buf:peak`** (play only): every development
+         world-episode of set v4 at 12 and 42 with its twins on the shocked worlds (the 12-producer rows of
+         EXP-0192 may be reused by hash where the job is the same). Pre-stated: `target_clears` when the
+         verdict has no failing clause; else the failing clauses are named and the director reads the arm's
+         events at 42 before any fit. Every play recorded.
+      2. **The refit's code, built meanwhile (task 5.6):** both composite tiers' level heads and the expansion
+         toggle are fitted to the arm: level label T_i = max(`s6`'s own level output, F_i), F_i = 2 × the
+         largest need_i over the 14 cycles before (EXP-0192's arithmetic, `PEAK_OF` 2); toggle label = `s6`'s
+         own toggle or the 0.8 rule where a floor binds. This amends ruling 87's "max(the teacher's, the
+         floor)": the label is what was played, and it needs no labeller solve. The heads get the own-state
+         inputs the labels are functions of (per input the largest need of the last 14 cycles; the floored
+         targets over the inventory limit); every other head and the orderer stay frozen as in `s6`. States:
+         the arm's rollouts on fresh training draws of `ws_heavy` and `sparse_wide`, both regimes, both sizes,
+         drawn through `training_reserved_union()` (no gate seed, development or sealed); one further round on
+         the student's own states if the fidelity is short. The level target and the head's output become event
+         columns in the same build (task 5.5), in a module beside the pinned recording files. The stack is
+         named `s7`.
+      3. **The fit launches after EXP-0193 reads `target_clears`** (or after the director's amendment of the
+         target). Then `s7`'s fidelity against the arm on EXP-0192's world-episodes, and its development read
+         by reuse. The superviser prices the fit; a price that does not fit RB-2's remainder comes back to the
+         director.
+    - **Not changed:** the gate, its margins and worlds; `s6` stays the candidate until `s7` reads better;
+      nothing here is the user's decision (the floor reads the producer's own state, and it is a label rule,
+      not a deployed rule).
