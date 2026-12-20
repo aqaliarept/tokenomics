@@ -242,6 +242,11 @@
     40 min, rc 0, recompute MATCH; worker life **6.177** -> the unallocated (35.897 -> 29.720). Its ledger ran on the VM.
   - **RB-2 billed: 25.286 of 60** (step 8.842 of 10.76; reserve 2.924 of 6.0; rulings 84 / 85 / 87 / 88's checks
     2.613 + 2.195 + 2.535 + 6.177; unallocated 29.720).
+  - The ledger worker of the 5.6 + 5.8 tree (`order_es_worlds` changed; ccx23 181867486 at 3f52215b, 166 files, rc 0,
+    check complete; standing rule): **1.410** -> the reserve (2.924 -> 4.334 of 6.0, left 1.666); the three files
+    69683b52 touched ran on the VM.
+  - **RB-2 billed: 26.696 of 60** (step 8.842; reserve 4.334 of 6.0; checks 2.613 + 2.195 + 2.535 + 6.177;
+    unallocated 29.720).
 - **Standing rule (the director, 2026-12-09): the ledger worker a pre-registration's freeze triggers is booked to the
   reserve as infrastructure, by default, not to the stage of the run that follows it.** The superviser is told when the
   reserve falls under 1.5.
