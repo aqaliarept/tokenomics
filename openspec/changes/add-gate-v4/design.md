@@ -865,3 +865,13 @@ After the corner read (EXP-0187, ruling 16) the family is fixed and set v4 is bu
       whose demand rises; the check = these queries; branches = rebuild ruling 87's reading). Tasks 9.1 to 9.4
       are ticked. Then the `gate-harness` spec is synced and this change is archived; the check and what
       follows run under `rebuild-learned-stack`. G2 closes at 163.037 of 240.
+    - **Scope of the member's numbers (2026-12-20, on the superviser's port, 52f100a9).** The three numbers of
+      the hand-written member above (stock for 5.0 / 4.3 cycles of routed units, 11 and 11 to 12 units per
+      composite producer, input orders 0.5% unfilled) are `entity_planner_buyahead_k4/blend_0.5`'s on the
+      12-producer guard worlds (every recorded episode; orders and bids of cycles 31 to 100; stock at cycles 30,
+      65 and 99). That member fills 1.000 there and ties with the one that sets the baseline. The ported queries
+      read the baseline-setting `shock_reactive` member and give 6.14 / 5.07, 13 and 15 to 16, and 0.2%; the
+      record keeps those, labelled with their arm. Every `s6` number is equal. The reading stands: the member
+      holds three to four times `s6`'s stock under either arm. The "26%" of `dev-ws_heavy-12-calm-01` is the
+      share of all input units ordered in cycles 66 to 100 that end declined (25.7%, both buyer tiers together;
+      the declines come from the intermediate tier), not a share of the final tier's orders alone.
