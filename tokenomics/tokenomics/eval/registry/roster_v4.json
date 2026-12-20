@@ -1,0 +1,2967 @@
+{
+  "content_hash": "b15b50fdfd501a7130c0459d7ad64747dbe2e930e07ffbb08188f17f43ca1bb4",
+  "frozen": true,
+  "members": [
+    {
+      "contract": "joint_stack",
+      "ordering": "blend_0.5",
+      "producing": "entity_planner",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split",
+      "producing": "entity_planner",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split_rotating",
+      "producing": "entity_planner",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "makeable_split",
+      "producing": "entity_planner",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "proportional",
+      "producing": "entity_planner",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "shock_reactive",
+      "producing": "entity_planner",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "blend_0.5",
+      "producing": "entity_planner_buyahead_k4",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split",
+      "producing": "entity_planner_buyahead_k4",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split_rotating",
+      "producing": "entity_planner_buyahead_k4",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "makeable_split",
+      "producing": "entity_planner_buyahead_k4",
+      "random": false
+    },
+    {
+      "contract": "legacy",
+      "ordering": "obs_price",
+      "producing": "entity_planner_buyahead_k4",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "proportional",
+      "producing": "entity_planner_buyahead_k4",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "round_robin",
+      "producing": "entity_planner_buyahead_k4",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "shock_reactive",
+      "producing": "entity_planner_buyahead_k4",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "blend_0.5",
+      "producing": "entity_planner_buyahead_k5_rf5",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split",
+      "producing": "entity_planner_buyahead_k5_rf5",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split_rotating",
+      "producing": "entity_planner_buyahead_k5_rf5",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "makeable_split",
+      "producing": "entity_planner_buyahead_k5_rf5",
+      "random": false
+    },
+    {
+      "contract": "legacy",
+      "ordering": "obs_price",
+      "producing": "entity_planner_buyahead_k5_rf5",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "proportional",
+      "producing": "entity_planner_buyahead_k5_rf5",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "round_robin",
+      "producing": "entity_planner_buyahead_k5_rf5",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "shock_reactive",
+      "producing": "entity_planner_buyahead_k5_rf5",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "blend_0.5",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split_rotating",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "makeable_split",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "mww_keyed",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": true
+    },
+    {
+      "contract": "legacy",
+      "ordering": "obs_price",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "proportional",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "random",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": true
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "round_robin",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "shock_reactive",
+      "producing": "entity_planner_buyahead_k5_rf5_ex",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "blend_0.5",
+      "producing": "entity_planner_buyahead_k5_rf5_ex_nocap",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split",
+      "producing": "entity_planner_buyahead_k5_rf5_ex_nocap",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split_rotating",
+      "producing": "entity_planner_buyahead_k5_rf5_ex_nocap",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "makeable_split",
+      "producing": "entity_planner_buyahead_k5_rf5_ex_nocap",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "mww_keyed",
+      "producing": "entity_planner_buyahead_k5_rf5_ex_nocap",
+      "random": true
+    },
+    {
+      "contract": "legacy",
+      "ordering": "obs_price",
+      "producing": "entity_planner_buyahead_k5_rf5_ex_nocap",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "proportional",
+      "producing": "entity_planner_buyahead_k5_rf5_ex_nocap",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "random",
+      "producing": "entity_planner_buyahead_k5_rf5_ex_nocap",
+      "random": true
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "round_robin",
+      "producing": "entity_planner_buyahead_k5_rf5_ex_nocap",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "shock_reactive",
+      "producing": "entity_planner_buyahead_k5_rf5_ex_nocap",
+      "random": false
+    },
+    {
+      "contract": "legacy",
+      "ordering": "even_split",
+      "producing": "obs_stock_aware",
+      "random": false
+    },
+    {
+      "contract": "legacy",
+      "ordering": "even_split_rotating",
+      "producing": "obs_stock_aware",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split",
+      "producing": "stock_aware",
+      "random": false
+    },
+    {
+      "contract": "joint_stack",
+      "ordering": "even_split_rotating",
+      "producing": "stock_aware",
+      "random": false
+    }
+  ],
+  "name": "roster-v4",
+  "pruning": {
+    "dropped": [
+      "random/makeable_weighted_whole"
+    ],
+    "episodes": [
+      {
+        "episode": 573722738,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-00"
+      },
+      {
+        "episode": 853180902,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-00"
+      },
+      {
+        "episode": 1263959127,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-00"
+      },
+      {
+        "episode": 4173060,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-01"
+      },
+      {
+        "episode": 1404012444,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-01"
+      },
+      {
+        "episode": 1548830927,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-01"
+      },
+      {
+        "episode": 156449616,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-02"
+      },
+      {
+        "episode": 1450220932,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-02"
+      },
+      {
+        "episode": 1626927891,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-02"
+      },
+      {
+        "episode": 1142209014,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-03"
+      },
+      {
+        "episode": 1312845591,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-03"
+      },
+      {
+        "episode": 1429071718,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-03"
+      },
+      {
+        "episode": 561383371,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-04"
+      },
+      {
+        "episode": 839488060,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-04"
+      },
+      {
+        "episode": 2062681473,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-04"
+      },
+      {
+        "episode": 341127217,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-05"
+      },
+      {
+        "episode": 825691700,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-05"
+      },
+      {
+        "episode": 998580260,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-05"
+      },
+      {
+        "episode": 807440443,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-06"
+      },
+      {
+        "episode": 934409798,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-06"
+      },
+      {
+        "episode": 1583800300,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-06"
+      },
+      {
+        "episode": 302957182,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-07"
+      },
+      {
+        "episode": 684142130,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-07"
+      },
+      {
+        "episode": 1215385322,
+        "size": 12,
+        "world": "dev-sparse_wide-12-calm-07"
+      },
+      {
+        "episode": 403330798,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-00"
+      },
+      {
+        "episode": 403593754,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-00"
+      },
+      {
+        "episode": 411733136,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-00"
+      },
+      {
+        "episode": 469180525,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-00"
+      },
+      {
+        "episode": 780216897,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-00"
+      },
+      {
+        "episode": 1202186258,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-00"
+      },
+      {
+        "episode": 1344356697,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-00"
+      },
+      {
+        "episode": 1523693189,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-00"
+      },
+      {
+        "episode": 1648273883,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-00"
+      },
+      {
+        "episode": 1678546418,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-00"
+      },
+      {
+        "episode": 144403646,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-01"
+      },
+      {
+        "episode": 480920748,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-01"
+      },
+      {
+        "episode": 797901344,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-01"
+      },
+      {
+        "episode": 1113839877,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-01"
+      },
+      {
+        "episode": 1379500898,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-01"
+      },
+      {
+        "episode": 1390414481,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-01"
+      },
+      {
+        "episode": 1552390792,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-01"
+      },
+      {
+        "episode": 1763938669,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-01"
+      },
+      {
+        "episode": 1906499098,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-01"
+      },
+      {
+        "episode": 1962673112,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-01"
+      },
+      {
+        "episode": 137742314,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-02"
+      },
+      {
+        "episode": 280198481,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-02"
+      },
+      {
+        "episode": 952913334,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-02"
+      },
+      {
+        "episode": 1385045357,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-02"
+      },
+      {
+        "episode": 1512164500,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-02"
+      },
+      {
+        "episode": 1546132854,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-02"
+      },
+      {
+        "episode": 1596453724,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-02"
+      },
+      {
+        "episode": 1868313768,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-02"
+      },
+      {
+        "episode": 2019752305,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-02"
+      },
+      {
+        "episode": 2129989729,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-02"
+      },
+      {
+        "episode": 64327752,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-03"
+      },
+      {
+        "episode": 299142319,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-03"
+      },
+      {
+        "episode": 309898481,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-03"
+      },
+      {
+        "episode": 605789734,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-03"
+      },
+      {
+        "episode": 800294722,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-03"
+      },
+      {
+        "episode": 825435124,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-03"
+      },
+      {
+        "episode": 1173714013,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-03"
+      },
+      {
+        "episode": 1744692017,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-03"
+      },
+      {
+        "episode": 1853533776,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-03"
+      },
+      {
+        "episode": 1918321488,
+        "size": 12,
+        "world": "dev-sparse_wide-12-shocked-03"
+      },
+      {
+        "episode": 322824406,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-00"
+      },
+      {
+        "episode": 751396291,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-00"
+      },
+      {
+        "episode": 1541410870,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-00"
+      },
+      {
+        "episode": 1175953608,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-01"
+      },
+      {
+        "episode": 1424002432,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-01"
+      },
+      {
+        "episode": 1459043095,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-01"
+      },
+      {
+        "episode": 1133421014,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-02"
+      },
+      {
+        "episode": 1224126615,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-02"
+      },
+      {
+        "episode": 1637889378,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-02"
+      },
+      {
+        "episode": 970413676,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-03"
+      },
+      {
+        "episode": 1192998338,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-03"
+      },
+      {
+        "episode": 1388048559,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-03"
+      },
+      {
+        "episode": 1065314762,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-04"
+      },
+      {
+        "episode": 1222678955,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-04"
+      },
+      {
+        "episode": 1391668275,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-04"
+      },
+      {
+        "episode": 349448165,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-05"
+      },
+      {
+        "episode": 402527191,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-05"
+      },
+      {
+        "episode": 1596726868,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-05"
+      },
+      {
+        "episode": 409700441,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-06"
+      },
+      {
+        "episode": 1216041113,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-06"
+      },
+      {
+        "episode": 1747216407,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-06"
+      },
+      {
+        "episode": 605562800,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-07"
+      },
+      {
+        "episode": 689617170,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-07"
+      },
+      {
+        "episode": 1552872650,
+        "size": 12,
+        "world": "dev-ws_heavy-12-calm-07"
+      },
+      {
+        "episode": 190787703,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-00"
+      },
+      {
+        "episode": 780261329,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-00"
+      },
+      {
+        "episode": 810881752,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-00"
+      },
+      {
+        "episode": 947272566,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-00"
+      },
+      {
+        "episode": 1038881859,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-00"
+      },
+      {
+        "episode": 1073748300,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-00"
+      },
+      {
+        "episode": 1173861911,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-00"
+      },
+      {
+        "episode": 1486856846,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-00"
+      },
+      {
+        "episode": 1792191339,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-00"
+      },
+      {
+        "episode": 2048446030,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-00"
+      },
+      {
+        "episode": 287788417,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-01"
+      },
+      {
+        "episode": 619767368,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-01"
+      },
+      {
+        "episode": 709934760,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-01"
+      },
+      {
+        "episode": 773707036,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-01"
+      },
+      {
+        "episode": 904097366,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-01"
+      },
+      {
+        "episode": 1030029786,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-01"
+      },
+      {
+        "episode": 1222036148,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-01"
+      },
+      {
+        "episode": 1283511319,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-01"
+      },
+      {
+        "episode": 1474311695,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-01"
+      },
+      {
+        "episode": 1759060278,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-01"
+      },
+      {
+        "episode": 472258248,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-02"
+      },
+      {
+        "episode": 530297953,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-02"
+      },
+      {
+        "episode": 1229234136,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-02"
+      },
+      {
+        "episode": 1385632023,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-02"
+      },
+      {
+        "episode": 1462235694,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-02"
+      },
+      {
+        "episode": 1581906329,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-02"
+      },
+      {
+        "episode": 1781305349,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-02"
+      },
+      {
+        "episode": 1806733255,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-02"
+      },
+      {
+        "episode": 1816306009,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-02"
+      },
+      {
+        "episode": 2009914103,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-02"
+      },
+      {
+        "episode": 321097772,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-03"
+      },
+      {
+        "episode": 504404418,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-03"
+      },
+      {
+        "episode": 698138649,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-03"
+      },
+      {
+        "episode": 757986764,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-03"
+      },
+      {
+        "episode": 1231831052,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-03"
+      },
+      {
+        "episode": 1267267200,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-03"
+      },
+      {
+        "episode": 1695905205,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-03"
+      },
+      {
+        "episode": 1727321183,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-03"
+      },
+      {
+        "episode": 2059404484,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-03"
+      },
+      {
+        "episode": 2091863442,
+        "size": 12,
+        "world": "dev-ws_heavy-12-shocked-03"
+      },
+      {
+        "episode": 106209185,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-00"
+      },
+      {
+        "episode": 983659392,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-00"
+      },
+      {
+        "episode": 2003491298,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-00"
+      },
+      {
+        "episode": 531048667,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-01"
+      },
+      {
+        "episode": 1111343407,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-01"
+      },
+      {
+        "episode": 1631157762,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-01"
+      },
+      {
+        "episode": 366535258,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-02"
+      },
+      {
+        "episode": 1578575598,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-02"
+      },
+      {
+        "episode": 1638545673,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-02"
+      },
+      {
+        "episode": 1113418926,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-03"
+      },
+      {
+        "episode": 1696937165,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-03"
+      },
+      {
+        "episode": 1765041017,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-03"
+      },
+      {
+        "episode": 470157921,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-04"
+      },
+      {
+        "episode": 1242615372,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-04"
+      },
+      {
+        "episode": 1700741941,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-04"
+      },
+      {
+        "episode": 282982125,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-05"
+      },
+      {
+        "episode": 1531763135,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-05"
+      },
+      {
+        "episode": 2018346833,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-05"
+      },
+      {
+        "episode": 96307357,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-06"
+      },
+      {
+        "episode": 204797563,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-06"
+      },
+      {
+        "episode": 912946811,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-06"
+      },
+      {
+        "episode": 118315526,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-07"
+      },
+      {
+        "episode": 353177905,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-07"
+      },
+      {
+        "episode": 837907461,
+        "size": 42,
+        "world": "dev-sparse_wide-42-calm-07"
+      },
+      {
+        "episode": 4145884,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-00"
+      },
+      {
+        "episode": 7743056,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-00"
+      },
+      {
+        "episode": 81752346,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-00"
+      },
+      {
+        "episode": 369292162,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-00"
+      },
+      {
+        "episode": 435219139,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-00"
+      },
+      {
+        "episode": 463618645,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-00"
+      },
+      {
+        "episode": 685085498,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-00"
+      },
+      {
+        "episode": 1060101985,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-00"
+      },
+      {
+        "episode": 1637931849,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-00"
+      },
+      {
+        "episode": 1907655396,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-00"
+      },
+      {
+        "episode": 317210345,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-01"
+      },
+      {
+        "episode": 746805083,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-01"
+      },
+      {
+        "episode": 764460543,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-01"
+      },
+      {
+        "episode": 902957230,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-01"
+      },
+      {
+        "episode": 1226954377,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-01"
+      },
+      {
+        "episode": 1466441995,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-01"
+      },
+      {
+        "episode": 1674663210,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-01"
+      },
+      {
+        "episode": 1776585508,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-01"
+      },
+      {
+        "episode": 1824585025,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-01"
+      },
+      {
+        "episode": 1968127071,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-01"
+      },
+      {
+        "episode": 94719794,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-02"
+      },
+      {
+        "episode": 160778965,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-02"
+      },
+      {
+        "episode": 376871033,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-02"
+      },
+      {
+        "episode": 417658043,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-02"
+      },
+      {
+        "episode": 438669130,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-02"
+      },
+      {
+        "episode": 911855958,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-02"
+      },
+      {
+        "episode": 1164095001,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-02"
+      },
+      {
+        "episode": 1430791609,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-02"
+      },
+      {
+        "episode": 1491523540,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-02"
+      },
+      {
+        "episode": 1547671687,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-02"
+      },
+      {
+        "episode": 567075104,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-03"
+      },
+      {
+        "episode": 845870970,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-03"
+      },
+      {
+        "episode": 869067812,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-03"
+      },
+      {
+        "episode": 872925809,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-03"
+      },
+      {
+        "episode": 1028298466,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-03"
+      },
+      {
+        "episode": 1076392355,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-03"
+      },
+      {
+        "episode": 1446351067,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-03"
+      },
+      {
+        "episode": 1740889567,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-03"
+      },
+      {
+        "episode": 1745165639,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-03"
+      },
+      {
+        "episode": 1925847396,
+        "size": 42,
+        "world": "dev-sparse_wide-42-shocked-03"
+      },
+      {
+        "episode": 296940396,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-00"
+      },
+      {
+        "episode": 1355385331,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-00"
+      },
+      {
+        "episode": 2040214139,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-00"
+      },
+      {
+        "episode": 26817529,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-01"
+      },
+      {
+        "episode": 43083664,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-01"
+      },
+      {
+        "episode": 1748904221,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-01"
+      },
+      {
+        "episode": 365387638,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-02"
+      },
+      {
+        "episode": 787914041,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-02"
+      },
+      {
+        "episode": 1613226961,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-02"
+      },
+      {
+        "episode": 46939444,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-03"
+      },
+      {
+        "episode": 975813794,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-03"
+      },
+      {
+        "episode": 1971094970,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-03"
+      },
+      {
+        "episode": 1225038161,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-04"
+      },
+      {
+        "episode": 1618943976,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-04"
+      },
+      {
+        "episode": 1750336175,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-04"
+      },
+      {
+        "episode": 437358125,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-05"
+      },
+      {
+        "episode": 739883318,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-05"
+      },
+      {
+        "episode": 1246370495,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-05"
+      },
+      {
+        "episode": 356862520,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-06"
+      },
+      {
+        "episode": 1783496333,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-06"
+      },
+      {
+        "episode": 1983554239,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-06"
+      },
+      {
+        "episode": 855134115,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-07"
+      },
+      {
+        "episode": 1532216950,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-07"
+      },
+      {
+        "episode": 2038667009,
+        "size": 42,
+        "world": "dev-ws_heavy-42-calm-07"
+      },
+      {
+        "episode": 357836025,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-00"
+      },
+      {
+        "episode": 439813798,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-00"
+      },
+      {
+        "episode": 533287624,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-00"
+      },
+      {
+        "episode": 663143606,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-00"
+      },
+      {
+        "episode": 918589188,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-00"
+      },
+      {
+        "episode": 951043102,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-00"
+      },
+      {
+        "episode": 1260300419,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-00"
+      },
+      {
+        "episode": 1355605354,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-00"
+      },
+      {
+        "episode": 1626130252,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-00"
+      },
+      {
+        "episode": 2099043495,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-00"
+      },
+      {
+        "episode": 283822304,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-01"
+      },
+      {
+        "episode": 592955305,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-01"
+      },
+      {
+        "episode": 655503007,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-01"
+      },
+      {
+        "episode": 892533161,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-01"
+      },
+      {
+        "episode": 1085935084,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-01"
+      },
+      {
+        "episode": 1145812674,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-01"
+      },
+      {
+        "episode": 1493344676,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-01"
+      },
+      {
+        "episode": 1638592490,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-01"
+      },
+      {
+        "episode": 1671863647,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-01"
+      },
+      {
+        "episode": 1828003522,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-01"
+      },
+      {
+        "episode": 411759891,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-02"
+      },
+      {
+        "episode": 422819487,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-02"
+      },
+      {
+        "episode": 594434273,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-02"
+      },
+      {
+        "episode": 613336643,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-02"
+      },
+      {
+        "episode": 730550794,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-02"
+      },
+      {
+        "episode": 733151249,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-02"
+      },
+      {
+        "episode": 1016515596,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-02"
+      },
+      {
+        "episode": 1833431153,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-02"
+      },
+      {
+        "episode": 1891500439,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-02"
+      },
+      {
+        "episode": 1948687571,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-02"
+      },
+      {
+        "episode": 294462432,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-03"
+      },
+      {
+        "episode": 417200856,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-03"
+      },
+      {
+        "episode": 444956855,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-03"
+      },
+      {
+        "episode": 446657122,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-03"
+      },
+      {
+        "episode": 539286595,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-03"
+      },
+      {
+        "episode": 1069028201,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-03"
+      },
+      {
+        "episode": 1111155644,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-03"
+      },
+      {
+        "episode": 1152370141,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-03"
+      },
+      {
+        "episode": 1647909378,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-03"
+      },
+      {
+        "episode": 1773656641,
+        "size": 42,
+        "world": "dev-ws_heavy-42-shocked-03"
+      }
+    ],
+    "not_carried": [],
+    "parent_version": "80c838b73bb707f1046df68d4d24c4536d8fc29b128bf577c5935b76916c0b6c",
+    "rows_digest": "5fa8af4282777b7da03b9e7e7e51c89fcbc6b459435cdf9d83d8229e5b4e68ba",
+    "rule": "never-argmax-two-wave-v4",
+    "rule_text": "As never-argmax-two-wave-v2 (keep a member iff it is in W2 and is the per-episode argmax on at least one admitted episode of either wave), except that W2 = the members that are the per-episode argmax on at least one admitted wave-1 (12-producer) episode, plus every member of gate v3's frozen roster (H36) and the four uncapped members U4 (add-gate-v4 D3); no member is always in through its producer.",
+    "waves": [
+      {
+        "episodes": [
+          {
+            "episode": 573722738,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-00"
+          },
+          {
+            "episode": 853180902,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-00"
+          },
+          {
+            "episode": 1263959127,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-00"
+          },
+          {
+            "episode": 4173060,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-01"
+          },
+          {
+            "episode": 1404012444,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-01"
+          },
+          {
+            "episode": 1548830927,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-01"
+          },
+          {
+            "episode": 156449616,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-02"
+          },
+          {
+            "episode": 1450220932,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-02"
+          },
+          {
+            "episode": 1626927891,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-02"
+          },
+          {
+            "episode": 1142209014,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-03"
+          },
+          {
+            "episode": 1312845591,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-03"
+          },
+          {
+            "episode": 1429071718,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-03"
+          },
+          {
+            "episode": 561383371,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-04"
+          },
+          {
+            "episode": 839488060,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-04"
+          },
+          {
+            "episode": 2062681473,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-04"
+          },
+          {
+            "episode": 341127217,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-05"
+          },
+          {
+            "episode": 825691700,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-05"
+          },
+          {
+            "episode": 998580260,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-05"
+          },
+          {
+            "episode": 807440443,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-06"
+          },
+          {
+            "episode": 934409798,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-06"
+          },
+          {
+            "episode": 1583800300,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-06"
+          },
+          {
+            "episode": 302957182,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-07"
+          },
+          {
+            "episode": 684142130,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-07"
+          },
+          {
+            "episode": 1215385322,
+            "size": 12,
+            "world": "dev-sparse_wide-12-calm-07"
+          },
+          {
+            "episode": 403330798,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-00"
+          },
+          {
+            "episode": 403593754,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-00"
+          },
+          {
+            "episode": 411733136,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-00"
+          },
+          {
+            "episode": 469180525,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-00"
+          },
+          {
+            "episode": 780216897,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-00"
+          },
+          {
+            "episode": 1202186258,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-00"
+          },
+          {
+            "episode": 1344356697,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-00"
+          },
+          {
+            "episode": 1523693189,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-00"
+          },
+          {
+            "episode": 1648273883,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-00"
+          },
+          {
+            "episode": 1678546418,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-00"
+          },
+          {
+            "episode": 144403646,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-01"
+          },
+          {
+            "episode": 480920748,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-01"
+          },
+          {
+            "episode": 797901344,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-01"
+          },
+          {
+            "episode": 1113839877,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-01"
+          },
+          {
+            "episode": 1379500898,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-01"
+          },
+          {
+            "episode": 1390414481,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-01"
+          },
+          {
+            "episode": 1552390792,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-01"
+          },
+          {
+            "episode": 1763938669,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-01"
+          },
+          {
+            "episode": 1906499098,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-01"
+          },
+          {
+            "episode": 1962673112,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-01"
+          },
+          {
+            "episode": 137742314,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-02"
+          },
+          {
+            "episode": 280198481,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-02"
+          },
+          {
+            "episode": 952913334,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-02"
+          },
+          {
+            "episode": 1385045357,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-02"
+          },
+          {
+            "episode": 1512164500,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-02"
+          },
+          {
+            "episode": 1546132854,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-02"
+          },
+          {
+            "episode": 1596453724,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-02"
+          },
+          {
+            "episode": 1868313768,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-02"
+          },
+          {
+            "episode": 2019752305,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-02"
+          },
+          {
+            "episode": 2129989729,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-02"
+          },
+          {
+            "episode": 64327752,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-03"
+          },
+          {
+            "episode": 299142319,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-03"
+          },
+          {
+            "episode": 309898481,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-03"
+          },
+          {
+            "episode": 605789734,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-03"
+          },
+          {
+            "episode": 800294722,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-03"
+          },
+          {
+            "episode": 825435124,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-03"
+          },
+          {
+            "episode": 1173714013,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-03"
+          },
+          {
+            "episode": 1744692017,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-03"
+          },
+          {
+            "episode": 1853533776,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-03"
+          },
+          {
+            "episode": 1918321488,
+            "size": 12,
+            "world": "dev-sparse_wide-12-shocked-03"
+          },
+          {
+            "episode": 322824406,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-00"
+          },
+          {
+            "episode": 751396291,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-00"
+          },
+          {
+            "episode": 1541410870,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-00"
+          },
+          {
+            "episode": 1175953608,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-01"
+          },
+          {
+            "episode": 1424002432,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-01"
+          },
+          {
+            "episode": 1459043095,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-01"
+          },
+          {
+            "episode": 1133421014,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-02"
+          },
+          {
+            "episode": 1224126615,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-02"
+          },
+          {
+            "episode": 1637889378,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-02"
+          },
+          {
+            "episode": 970413676,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-03"
+          },
+          {
+            "episode": 1192998338,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-03"
+          },
+          {
+            "episode": 1388048559,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-03"
+          },
+          {
+            "episode": 1065314762,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-04"
+          },
+          {
+            "episode": 1222678955,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-04"
+          },
+          {
+            "episode": 1391668275,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-04"
+          },
+          {
+            "episode": 349448165,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-05"
+          },
+          {
+            "episode": 402527191,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-05"
+          },
+          {
+            "episode": 1596726868,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-05"
+          },
+          {
+            "episode": 409700441,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-06"
+          },
+          {
+            "episode": 1216041113,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-06"
+          },
+          {
+            "episode": 1747216407,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-06"
+          },
+          {
+            "episode": 605562800,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-07"
+          },
+          {
+            "episode": 689617170,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-07"
+          },
+          {
+            "episode": 1552872650,
+            "size": 12,
+            "world": "dev-ws_heavy-12-calm-07"
+          },
+          {
+            "episode": 190787703,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-00"
+          },
+          {
+            "episode": 780261329,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-00"
+          },
+          {
+            "episode": 810881752,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-00"
+          },
+          {
+            "episode": 947272566,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-00"
+          },
+          {
+            "episode": 1038881859,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-00"
+          },
+          {
+            "episode": 1073748300,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-00"
+          },
+          {
+            "episode": 1173861911,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-00"
+          },
+          {
+            "episode": 1486856846,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-00"
+          },
+          {
+            "episode": 1792191339,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-00"
+          },
+          {
+            "episode": 2048446030,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-00"
+          },
+          {
+            "episode": 287788417,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-01"
+          },
+          {
+            "episode": 619767368,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-01"
+          },
+          {
+            "episode": 709934760,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-01"
+          },
+          {
+            "episode": 773707036,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-01"
+          },
+          {
+            "episode": 904097366,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-01"
+          },
+          {
+            "episode": 1030029786,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-01"
+          },
+          {
+            "episode": 1222036148,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-01"
+          },
+          {
+            "episode": 1283511319,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-01"
+          },
+          {
+            "episode": 1474311695,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-01"
+          },
+          {
+            "episode": 1759060278,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-01"
+          },
+          {
+            "episode": 472258248,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-02"
+          },
+          {
+            "episode": 530297953,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-02"
+          },
+          {
+            "episode": 1229234136,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-02"
+          },
+          {
+            "episode": 1385632023,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-02"
+          },
+          {
+            "episode": 1462235694,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-02"
+          },
+          {
+            "episode": 1581906329,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-02"
+          },
+          {
+            "episode": 1781305349,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-02"
+          },
+          {
+            "episode": 1806733255,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-02"
+          },
+          {
+            "episode": 1816306009,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-02"
+          },
+          {
+            "episode": 2009914103,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-02"
+          },
+          {
+            "episode": 321097772,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-03"
+          },
+          {
+            "episode": 504404418,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-03"
+          },
+          {
+            "episode": 698138649,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-03"
+          },
+          {
+            "episode": 757986764,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-03"
+          },
+          {
+            "episode": 1231831052,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-03"
+          },
+          {
+            "episode": 1267267200,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-03"
+          },
+          {
+            "episode": 1695905205,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-03"
+          },
+          {
+            "episode": 1727321183,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-03"
+          },
+          {
+            "episode": 2059404484,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-03"
+          },
+          {
+            "episode": 2091863442,
+            "size": 12,
+            "world": "dev-ws_heavy-12-shocked-03"
+          }
+        ],
+        "members": [
+          "entity_planner/blend_0.5",
+          "entity_planner/even_split",
+          "entity_planner/even_split_rotating",
+          "entity_planner/makeable_split",
+          "entity_planner/proportional",
+          "entity_planner/shock_reactive",
+          "entity_planner_buyahead_k4/blend_0.5",
+          "entity_planner_buyahead_k4/even_split",
+          "entity_planner_buyahead_k4/even_split_rotating",
+          "entity_planner_buyahead_k4/makeable_split",
+          "entity_planner_buyahead_k4/obs_price",
+          "entity_planner_buyahead_k4/proportional",
+          "entity_planner_buyahead_k4/round_robin",
+          "entity_planner_buyahead_k4/shock_reactive",
+          "entity_planner_buyahead_k5_rf5/blend_0.5",
+          "entity_planner_buyahead_k5_rf5/even_split",
+          "entity_planner_buyahead_k5_rf5/even_split_rotating",
+          "entity_planner_buyahead_k5_rf5/makeable_split",
+          "entity_planner_buyahead_k5_rf5/obs_price",
+          "entity_planner_buyahead_k5_rf5/proportional",
+          "entity_planner_buyahead_k5_rf5/round_robin",
+          "entity_planner_buyahead_k5_rf5/shock_reactive",
+          "entity_planner_buyahead_k5_rf5_ex/blend_0.5",
+          "entity_planner_buyahead_k5_rf5_ex/even_split",
+          "entity_planner_buyahead_k5_rf5_ex/even_split_rotating",
+          "entity_planner_buyahead_k5_rf5_ex/makeable_split",
+          "entity_planner_buyahead_k5_rf5_ex/mww_keyed",
+          "entity_planner_buyahead_k5_rf5_ex/obs_price",
+          "entity_planner_buyahead_k5_rf5_ex/proportional",
+          "entity_planner_buyahead_k5_rf5_ex/random",
+          "entity_planner_buyahead_k5_rf5_ex/round_robin",
+          "entity_planner_buyahead_k5_rf5_ex/shock_reactive",
+          "entity_planner_buyahead_k5_rf5_ex_nocap/blend_0.5",
+          "entity_planner_buyahead_k5_rf5_ex_nocap/even_split",
+          "entity_planner_buyahead_k5_rf5_ex_nocap/even_split_rotating",
+          "entity_planner_buyahead_k5_rf5_ex_nocap/makeable_split",
+          "entity_planner_buyahead_k5_rf5_ex_nocap/mww_keyed",
+          "entity_planner_buyahead_k5_rf5_ex_nocap/obs_price",
+          "entity_planner_buyahead_k5_rf5_ex_nocap/proportional",
+          "entity_planner_buyahead_k5_rf5_ex_nocap/random",
+          "entity_planner_buyahead_k5_rf5_ex_nocap/round_robin",
+          "entity_planner_buyahead_k5_rf5_ex_nocap/shock_reactive",
+          "obs_stock_aware/even_split",
+          "obs_stock_aware/even_split_rotating",
+          "random/makeable_weighted_whole",
+          "stock_aware/even_split",
+          "stock_aware/even_split_rotating"
+        ],
+        "rows_digest": "ed73a570b5d86f67ee76ef84e7f6809a0f7503e91bf23cf8255ab0f510804417"
+      },
+      {
+        "episodes": [
+          {
+            "episode": 106209185,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-00"
+          },
+          {
+            "episode": 983659392,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-00"
+          },
+          {
+            "episode": 2003491298,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-00"
+          },
+          {
+            "episode": 531048667,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-01"
+          },
+          {
+            "episode": 1111343407,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-01"
+          },
+          {
+            "episode": 1631157762,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-01"
+          },
+          {
+            "episode": 366535258,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-02"
+          },
+          {
+            "episode": 1578575598,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-02"
+          },
+          {
+            "episode": 1638545673,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-02"
+          },
+          {
+            "episode": 1113418926,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-03"
+          },
+          {
+            "episode": 1696937165,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-03"
+          },
+          {
+            "episode": 1765041017,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-03"
+          },
+          {
+            "episode": 470157921,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-04"
+          },
+          {
+            "episode": 1242615372,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-04"
+          },
+          {
+            "episode": 1700741941,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-04"
+          },
+          {
+            "episode": 282982125,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-05"
+          },
+          {
+            "episode": 1531763135,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-05"
+          },
+          {
+            "episode": 2018346833,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-05"
+          },
+          {
+            "episode": 96307357,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-06"
+          },
+          {
+            "episode": 204797563,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-06"
+          },
+          {
+            "episode": 912946811,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-06"
+          },
+          {
+            "episode": 118315526,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-07"
+          },
+          {
+            "episode": 353177905,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-07"
+          },
+          {
+            "episode": 837907461,
+            "size": 42,
+            "world": "dev-sparse_wide-42-calm-07"
+          },
+          {
+            "episode": 4145884,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-00"
+          },
+          {
+            "episode": 7743056,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-00"
+          },
+          {
+            "episode": 81752346,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-00"
+          },
+          {
+            "episode": 369292162,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-00"
+          },
+          {
+            "episode": 435219139,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-00"
+          },
+          {
+            "episode": 463618645,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-00"
+          },
+          {
+            "episode": 685085498,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-00"
+          },
+          {
+            "episode": 1060101985,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-00"
+          },
+          {
+            "episode": 1637931849,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-00"
+          },
+          {
+            "episode": 1907655396,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-00"
+          },
+          {
+            "episode": 317210345,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-01"
+          },
+          {
+            "episode": 746805083,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-01"
+          },
+          {
+            "episode": 764460543,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-01"
+          },
+          {
+            "episode": 902957230,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-01"
+          },
+          {
+            "episode": 1226954377,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-01"
+          },
+          {
+            "episode": 1466441995,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-01"
+          },
+          {
+            "episode": 1674663210,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-01"
+          },
+          {
+            "episode": 1776585508,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-01"
+          },
+          {
+            "episode": 1824585025,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-01"
+          },
+          {
+            "episode": 1968127071,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-01"
+          },
+          {
+            "episode": 94719794,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-02"
+          },
+          {
+            "episode": 160778965,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-02"
+          },
+          {
+            "episode": 376871033,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-02"
+          },
+          {
+            "episode": 417658043,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-02"
+          },
+          {
+            "episode": 438669130,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-02"
+          },
+          {
+            "episode": 911855958,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-02"
+          },
+          {
+            "episode": 1164095001,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-02"
+          },
+          {
+            "episode": 1430791609,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-02"
+          },
+          {
+            "episode": 1491523540,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-02"
+          },
+          {
+            "episode": 1547671687,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-02"
+          },
+          {
+            "episode": 567075104,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-03"
+          },
+          {
+            "episode": 845870970,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-03"
+          },
+          {
+            "episode": 869067812,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-03"
+          },
+          {
+            "episode": 872925809,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-03"
+          },
+          {
+            "episode": 1028298466,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-03"
+          },
+          {
+            "episode": 1076392355,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-03"
+          },
+          {
+            "episode": 1446351067,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-03"
+          },
+          {
+            "episode": 1740889567,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-03"
+          },
+          {
+            "episode": 1745165639,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-03"
+          },
+          {
+            "episode": 1925847396,
+            "size": 42,
+            "world": "dev-sparse_wide-42-shocked-03"
+          },
+          {
+            "episode": 296940396,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-00"
+          },
+          {
+            "episode": 1355385331,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-00"
+          },
+          {
+            "episode": 2040214139,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-00"
+          },
+          {
+            "episode": 26817529,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-01"
+          },
+          {
+            "episode": 43083664,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-01"
+          },
+          {
+            "episode": 1748904221,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-01"
+          },
+          {
+            "episode": 365387638,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-02"
+          },
+          {
+            "episode": 787914041,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-02"
+          },
+          {
+            "episode": 1613226961,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-02"
+          },
+          {
+            "episode": 46939444,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-03"
+          },
+          {
+            "episode": 975813794,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-03"
+          },
+          {
+            "episode": 1971094970,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-03"
+          },
+          {
+            "episode": 1225038161,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-04"
+          },
+          {
+            "episode": 1618943976,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-04"
+          },
+          {
+            "episode": 1750336175,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-04"
+          },
+          {
+            "episode": 437358125,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-05"
+          },
+          {
+            "episode": 739883318,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-05"
+          },
+          {
+            "episode": 1246370495,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-05"
+          },
+          {
+            "episode": 356862520,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-06"
+          },
+          {
+            "episode": 1783496333,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-06"
+          },
+          {
+            "episode": 1983554239,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-06"
+          },
+          {
+            "episode": 855134115,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-07"
+          },
+          {
+            "episode": 1532216950,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-07"
+          },
+          {
+            "episode": 2038667009,
+            "size": 42,
+            "world": "dev-ws_heavy-42-calm-07"
+          },
+          {
+            "episode": 357836025,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-00"
+          },
+          {
+            "episode": 439813798,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-00"
+          },
+          {
+            "episode": 533287624,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-00"
+          },
+          {
+            "episode": 663143606,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-00"
+          },
+          {
+            "episode": 918589188,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-00"
+          },
+          {
+            "episode": 951043102,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-00"
+          },
+          {
+            "episode": 1260300419,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-00"
+          },
+          {
+            "episode": 1355605354,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-00"
+          },
+          {
+            "episode": 1626130252,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-00"
+          },
+          {
+            "episode": 2099043495,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-00"
+          },
+          {
+            "episode": 283822304,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-01"
+          },
+          {
+            "episode": 592955305,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-01"
+          },
+          {
+            "episode": 655503007,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-01"
+          },
+          {
+            "episode": 892533161,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-01"
+          },
+          {
+            "episode": 1085935084,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-01"
+          },
+          {
+            "episode": 1145812674,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-01"
+          },
+          {
+            "episode": 1493344676,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-01"
+          },
+          {
+            "episode": 1638592490,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-01"
+          },
+          {
+            "episode": 1671863647,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-01"
+          },
+          {
+            "episode": 1828003522,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-01"
+          },
+          {
+            "episode": 411759891,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-02"
+          },
+          {
+            "episode": 422819487,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-02"
+          },
+          {
+            "episode": 594434273,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-02"
+          },
+          {
+            "episode": 613336643,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-02"
+          },
+          {
+            "episode": 730550794,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-02"
+          },
+          {
+            "episode": 733151249,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-02"
+          },
+          {
+            "episode": 1016515596,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-02"
+          },
+          {
+            "episode": 1833431153,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-02"
+          },
+          {
+            "episode": 1891500439,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-02"
+          },
+          {
+            "episode": 1948687571,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-02"
+          },
+          {
+            "episode": 294462432,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-03"
+          },
+          {
+            "episode": 417200856,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-03"
+          },
+          {
+            "episode": 444956855,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-03"
+          },
+          {
+            "episode": 446657122,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-03"
+          },
+          {
+            "episode": 539286595,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-03"
+          },
+          {
+            "episode": 1069028201,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-03"
+          },
+          {
+            "episode": 1111155644,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-03"
+          },
+          {
+            "episode": 1152370141,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-03"
+          },
+          {
+            "episode": 1647909378,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-03"
+          },
+          {
+            "episode": 1773656641,
+            "size": 42,
+            "world": "dev-ws_heavy-42-shocked-03"
+          }
+        ],
+        "members": [
+          "entity_planner/blend_0.5",
+          "entity_planner/even_split",
+          "entity_planner/even_split_rotating",
+          "entity_planner/makeable_split",
+          "entity_planner/proportional",
+          "entity_planner/shock_reactive",
+          "entity_planner_buyahead_k4/blend_0.5",
+          "entity_planner_buyahead_k4/even_split",
+          "entity_planner_buyahead_k4/even_split_rotating",
+          "entity_planner_buyahead_k4/makeable_split",
+          "entity_planner_buyahead_k4/obs_price",
+          "entity_planner_buyahead_k4/proportional",
+          "entity_planner_buyahead_k4/round_robin",
+          "entity_planner_buyahead_k4/shock_reactive",
+          "entity_planner_buyahead_k5_rf5/blend_0.5",
+          "entity_planner_buyahead_k5_rf5/even_split",
+          "entity_planner_buyahead_k5_rf5/even_split_rotating",
+          "entity_planner_buyahead_k5_rf5/makeable_split",
+          "entity_planner_buyahead_k5_rf5/obs_price",
+          "entity_planner_buyahead_k5_rf5/proportional",
+          "entity_planner_buyahead_k5_rf5/round_robin",
+          "entity_planner_buyahead_k5_rf5/shock_reactive",
+          "entity_planner_buyahead_k5_rf5_ex/blend_0.5",
+          "entity_planner_buyahead_k5_rf5_ex/even_split",
+          "entity_planner_buyahead_k5_rf5_ex/even_split_rotating",
+          "entity_planner_buyahead_k5_rf5_ex/makeable_split",
+          "entity_planner_buyahead_k5_rf5_ex/mww_keyed",
+          "entity_planner_buyahead_k5_rf5_ex/obs_price",
+          "entity_planner_buyahead_k5_rf5_ex/proportional",
+          "entity_planner_buyahead_k5_rf5_ex/random",
+          "entity_planner_buyahead_k5_rf5_ex/round_robin",
+          "entity_planner_buyahead_k5_rf5_ex/shock_reactive",
+          "entity_planner_buyahead_k5_rf5_ex_nocap/blend_0.5",
+          "entity_planner_buyahead_k5_rf5_ex_nocap/even_split",
+          "entity_planner_buyahead_k5_rf5_ex_nocap/even_split_rotating",
+          "entity_planner_buyahead_k5_rf5_ex_nocap/makeable_split",
+          "entity_planner_buyahead_k5_rf5_ex_nocap/mww_keyed",
+          "entity_planner_buyahead_k5_rf5_ex_nocap/obs_price",
+          "entity_planner_buyahead_k5_rf5_ex_nocap/proportional",
+          "entity_planner_buyahead_k5_rf5_ex_nocap/random",
+          "entity_planner_buyahead_k5_rf5_ex_nocap/round_robin",
+          "entity_planner_buyahead_k5_rf5_ex_nocap/shock_reactive",
+          "obs_stock_aware/even_split",
+          "obs_stock_aware/even_split_rotating",
+          "random/makeable_weighted_whole",
+          "stock_aware/even_split",
+          "stock_aware/even_split_rotating"
+        ],
+        "rows_digest": "b50ce8b87e202c36a55ae51420db3aeac9efe7e161d09e4074f97f99554ce6be"
+      }
+    ]
+  },
+  "replicates": 5,
+  "screened_on": "2ad8a36ae671f0e7d6c6ce3ec397cb72610f355eeb245f5224f8a49bb3d5f11e"
+}

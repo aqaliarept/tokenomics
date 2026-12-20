@@ -287,6 +287,7 @@ class SideEffectParams:
 PARAMS_V1 = Path(__file__).parent / "registry" / "side_effect_params_v1.json"
 PARAMS_V2 = Path(__file__).parent / "registry" / "side_effect_params_v2.json"
 PARAMS_V3 = Path(__file__).parent / "registry" / "side_effect_params_v3.json"  # add-gate-v3 9.1; never a default (D8)
+PARAMS_V4 = Path(__file__).parent / "registry" / "side_effect_params_v4.json"  # add-gate-v4 9.3 (EXP-0189); never a default
 DEFAULT_PARAMS = PARAMS_V2
 
 

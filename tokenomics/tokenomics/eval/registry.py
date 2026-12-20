@@ -68,6 +68,10 @@ REGISTRY_V3 = Path(__file__).parent / "registry" / "worlds_v3.json"
 # families re-judged), which stays only as the input of the records that read it (EXP-0181, EXP-0182).
 REGISTRY_V4_DRAFT = Path(__file__).parent / "registry" / "worlds_v4_draft.json"
 REGISTRY_V4_DRAFT_VERSION = "2ad8a36ae671f0e7d6c6ce3ec397cb72610f355eeb245f5224f8a49bb3d5f11e"
+# add-gate-v4 9.3 (ruling 20): the frozen v4 set, the screen of roster v4's candidate files (EXP-0189 attempt 2,
+# `artifacts/screen/frozen/`), packaged byte for byte; screened on the draft `2ad8a36a…`; passed explicitly
+# (`--registry / --roster / --params`), never a default (design D8)
+REGISTRY_V4 = Path(__file__).parent / "registry" / "worlds_v4.json"
 
 
 def registry_seeds(path: str | Path) -> set[int]:

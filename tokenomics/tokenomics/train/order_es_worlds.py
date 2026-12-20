@@ -361,9 +361,13 @@ def post_v29_reserved_seeds() -> dict[str, set[int]]:
     (`eval.gate_v4_worlds.heavy_seeds`). Both come from the leaf module `eval.gate_v4_worlds`, never from a driver,
     so a driver's edit does not affect this tier's tests (DIAGNOSTICS 69). `gate_v4_prescreen` (add-gate-v4 D12, ruling
     16): every draw of `ws_heavy`'s selection streams (both splits and sizes, both regimes), kept or not, with its
-    world seed, its selection episode seeds and its registry episode seeds (`eval.gate_v4_worlds.select_seeds`)."""
+    world seed, its selection episode seeds and its registry episode seeds (`eval.gate_v4_worlds.select_seeds`).
+    `gate_v4_registry` (add-gate-v4 9.3, ruling 20): the world and episode seeds of the frozen v4 registry
+    (`eval.registry.REGISTRY_V4`) that no other source holds, as `gate_v3_registry` for v3. Its `ws_heavy` worlds
+    are selection draws (`gate_v4_prescreen` holds their world and registry episode seeds) and its guards are v3's,
+    so the source may be empty; the union holds every frozen v4 seed either way."""
     from ..eval.prescreen import RESERVED_SOURCE as PRESCREEN_SOURCE
-    from ..eval.registry import REGISTRY_V3, registry_seeds
+    from ..eval.registry import REGISTRY_V3, REGISTRY_V4, registry_seeds
     from ..eval.prescreen import reserved_seeds as prescreen_seeds
     from .m6_fund_confirm import RESERVED_SOURCE as FUND_SOURCE
     from .m6_fund_confirm import fund_read_seeds
@@ -375,10 +379,12 @@ def post_v29_reserved_seeds() -> dict[str, set[int]]:
            TRAIN_EXTENSION_SOURCE: extension_reserved_seeds(), PROBE_SOURCE: probe_seeds(),
            HEAVY_SOURCE: heavy_seeds(), SELECT_SOURCE: select_seeds()}
     held = set().union(*reserved_seeds().values(), *later_reserved_seeds().values(), *out.values())
-    return out | {GATE_V3_SOURCE: registry_seeds(REGISTRY_V3) - held}
+    v3 = registry_seeds(REGISTRY_V3) - held
+    return out | {GATE_V3_SOURCE: v3, GATE_V4_SOURCE: registry_seeds(REGISTRY_V4) - held - v3}
 
 
 GATE_V3_SOURCE = "gate_v3_registry"  # add-gate-v3 9.1: the frozen v3 registry's world and episode seeds
+GATE_V4_SOURCE = "gate_v4_registry"  # add-gate-v4 9.3: the frozen v4 registry's world and episode seeds
 
 
 def every_reserved_seeds() -> dict[str, set[int]]:

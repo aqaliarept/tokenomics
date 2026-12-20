@@ -1,0 +1,53 @@
+{
+  "content_hash": "4ca094cb427de5b07c1d3a370e175a9129c6afa64a09e2468e822390e825f285",
+  "evidence": {
+    "excluded": [],
+    "registry_version": "e245249304682e99f3166cc1e8723d6be8f31fe1f45240357e4ccc9a2bd6fdc6",
+    "roster_version": "b15b50fdfd501a7130c0459d7ad64747dbe2e930e07ffbb08188f17f43ca1bb4"
+  },
+  "families": {
+    "sparse_wide": {
+      "evidence": {
+        "bests_digest": "90dc65e42fb93f40cc02877f2f9fb5ab519c7a41d8e303e72c695d84a357945b",
+        "episodes": 128,
+        "fill_distinct": 1,
+        "fill_values": 896,
+        "rows_digest": "079f78242c3dd862ce697b98b174656ddc48494da619ea90911f1ed7da5ad042",
+        "run_down_distinct": 96,
+        "run_down_values": 128,
+        "small_sample": true,
+        "x_is_minimum": false,
+        "y_is_minimum": true
+      },
+      "x": 0.7477670750542442,
+      "y": 1.0
+    },
+    "ws_heavy": {
+      "evidence": {
+        "bests_digest": "56054aad4457b0ce52b17f2943dc1d12d1c743cd84414dcf8a3282f1cdc3062d",
+        "episodes": 128,
+        "fill_distinct": 3693,
+        "fill_values": 4554,
+        "rows_digest": "7f4dd7add0fbae2cdcb1084973ee582e3e57c2f7519a5aa5c4abd0c348889ec2",
+        "run_down_distinct": 122,
+        "run_down_values": 128,
+        "small_sample": false,
+        "x_is_minimum": false,
+        "y_is_minimum": false
+      },
+      "x": 0.5672051480428677,
+      "y": 0.587378640776699
+    }
+  },
+  "full_orders_margin": 0.95,
+  "method": "nearest-rank",
+  "name": "side-effect-params-v4",
+  "no_regression_margin": 0.98,
+  "q": 0.05,
+  "rule": "add-gate-v3 D4: X and Y per gate family (sparse_wide pooled over its admitted sizes), each by the D4 rule (`gate.CALIBRATION_RULE`) over that family's admitted final development episodes, with the pruned two-wave roster; excluded family x size episodes enter no family.",
+  "run_down_margin": 0.95,
+  "run_down_measure": "working_capacity",
+  "screened_on": "2ad8a36ae671f0e7d6c6ce3ec397cb72610f355eeb245f5224f8a49bb3d5f11e",
+  "warmup_cycles": 30,
+  "worst_fill_margin": 0.95
+}
