@@ -224,3 +224,47 @@ def test_the_labeller_section_reads_exp0190s_hindsight_baseline() -> None:
     assert w["status"] == "guard" and w["candidate_over_reference"] == 1.0  # the labeller row is own's, copied
     assert abs(w["over_baseline"] - w["units"] / w["baseline"]) < 1e-12 and w["baseline"] >= w["units"]
     assert B.labeller_section([own]) is None
+
+
+def test_the_development_read_plan_reuse_and_checks() -> None:
+    """Rebuild ruling 88 (EXP-0193): every development world-episode at 12 and 42 with its twin on the shocked worlds
+    (416 jobs), EXP-0192's 100 `buf:peak` rows reused only where key, arm pins and world hash are equal, the seeded
+    checks (members with their baseline setters, `s6`, reused rows replayed)."""
+    import collections
+
+    reg = B.registry()
+    jobs = B.read_plan(reg, 100)
+    c = collections.Counter((j["size"], j["twin"]) for j in jobs)
+    assert c == {(12, False): 128, (12, True): 80, (42, False): 128, (42, True): 80}
+    assert len({j["key"] for j in jobs}) == len(jobs)
+    if not B.EXP0192_ROWS.is_file() or B.EXP0192_ROWS.read_bytes()[:3] == b"ver":
+        pytest.skip("EXP-0192's rows are an LFS pointer here")
+    reused, why = B.reuse_rows(jobs, 100, reg)
+    assert len(reused) == 100 and not why and all(r["reused"] == "EXP-0192" and r["arm"] == "buf:peak" for r in reused)
+    assert B.reuse_rows(jobs, 12, reg) == ([], ["EXP-0192's pins differ in ['horizon']"])  # a dry run reuses nothing
+    ch = B.check_jobs(reg, jobs, reused)
+    k = collections.Counter((x["kind"], x["size"]) for x in ch)
+    assert k == {("check_member", 12): 24, ("check_member", 42): 12, ("check_s6", 12): 4, ("check_s6", 42): 2,
+                 ("check_reuse", 12): 4}
+    assert sum(bool(x.get("setter")) for x in ch) == 18  # each sampled world-episode's baseline setter
+    assert {x["family"] for x in ch if x["kind"] == "check_s6" and x["size"] == 42} == {"sparse_wide", "ws_heavy"}
+    assert B.check_jobs(reg, jobs, reused) == ch  # seeded
+
+
+def test_a_read_dry_run_records_the_intent_and_recomputes(tmp_path: Path) -> None:
+    if not S6.is_file() or S6.read_bytes()[:3] == b"ver":
+        pytest.skip("s6's checkpoint is an LFS pointer here")
+    out = tmp_path / "rd"
+    code = B.run_read(out, workers=1, type_="ccx33", source_commit="", models=str(S6), head=str(HEAD),
+                      dataset="rd-test", dry_run=True, horizon=12,
+                      filters={"sizes": [12], "families": ["sparse_wide"], "regimes": ["shocked"], "max_worlds": 1,
+                               "episodes_per_world": 1, "member_checks": 1, "s6_checks": 1, "reuse_checks": 0},
+                      log=lambda s: None)
+    assert code == 0
+    doc = json.loads((out / "reading.json").read_text())
+    assert doc["status"] == "valid" and doc["kind"] == B.READ_KIND and doc["intent_rows"] > 0
+    assert doc["checks"]["members"] == 2 and doc["checks"]["setters"] == 1 and doc["checks"]["s6"] == 1
+    rows = [json.loads(x) for x in (out / B.ROWS).read_text().splitlines()]
+    assert sorted(r["twin"] for r in rows) == [False, True]
+    assert (out / "events" / "dataset" / "decision_intent").is_dir()
+    assert B.recompute_read(out) == []
