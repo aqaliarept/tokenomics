@@ -3356,3 +3356,8 @@ proposed (CLAUDE.md, "Root cause before next strategy").
         development read (`run_down_by_reference`, never deciding).
       - No further fit is ordered for the thin 42 shocked cell: `s7` is at 0.971 of the labeller there, and the
         labeller is at the ceiling.
+    - **The user's answer (2026-12-20, ask tool, "С наименьшей мощностью"):** among the members tied at the
+      hindsight baseline, the run-down guard compares the candidate with the one that has the least working
+      capacity at the end. Built as the change `add-run-down-tie-reference` (a parameter field, set v4.1 = v4's
+      registry and roster with a new parameter file, the three development verdicts derived again from their
+      rows, a `full` before the freeze). The sealed read of `s7` is ordered after that freeze, under set v4.1.
