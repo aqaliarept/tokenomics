@@ -1,5 +1,5 @@
 #!/bin/bash
-# report4_job.sh TYPE CREATED_EPOCH — add-gate-v4 task 9.4 (notes/9.4.md, frozen): on the ccx53 (or the ccx33 fallback),
+# report4_job.sh TYPE CREATED_EPOCH — add-gate-v4 task 9.4 (notes/9.4.md, frozen): on the ccx43 (or the ccx33 fallback; ruling 21),
 # worker_check, host facts, the development report of s6 on set v4 (`eval/report_v4.py`: the timing step, the size and
 # the line (65), the report with every 12-producer play and the candidate's at 42 recorded, its dataset checks), then
 # its recompute (gate --mode recompute, both datasets again, one replay); after a recompute MATCH the conversion
@@ -9,7 +9,7 @@
 # stopped run reports nothing: back to the superviser (the rows and segments stay for a resume on the same directory).
 # No sizes.json within 30 min of the run's start stops the run too (exit 3): the guard of 97.5 is only for minutes.
 TYPE=$1 CREATED=$2
-case $TYPE in ccx53) V=32;; ccx33) V=8;; *) echo "report4_job.sh runs on a ccx53 or a ccx33, got $TYPE"; exit 9;; esac
+case $TYPE in ccx53) V=32;; ccx43) V=16;; ccx33) V=8;; *) echo "report4_job.sh runs on a ccx53, a ccx43 or a ccx33, got $TYPE"; exit 9;; esac
 RDIR=/srv/research/tokenomics/runs/report4
 W=/srv/research/tokenomics
 C=__RUN_COMMIT__
@@ -18,6 +18,9 @@ PLAY_S=$(python3 -c "print(int(97.5 * 3600 / $V - 420 - 1200 - 300))")  # inside
 mkdir -p $O; rm -f $RDIR/job.exit
 N=$(nproc)
 stamp(){ echo "$1 $(date -u +%FT%TZ) $(date +%s)" >> $RDIR/stamps; }
+# ruling 21: the tail is measured from this run (the report's finish: the last play, the serial conversion, the dataset
+# checks; the recompute; the pull in the watchdog's log), so every line of the run and recompute logs carries its time
+ts(){ while IFS= read -r l; do printf '%s %s\n' "$(date -u +%FT%TZ)" "$l"; done; }
 fin(){ python3 -c "import json,os,socket,time; d='$RDIR'; t=os.path.join(d,'job.exit.tmp'); json.dump({'exit_code': $1, 'step': '$2', 'server_type': '$TYPE', 'host': socket.gethostname(), 'time': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}, open(t,'w')); os.replace(t, os.path.join(d,'job.exit'))"; exit 0; }
 cd $W
 python3 -c "import json,platform; m=[l.split(':',1)[1].strip() for l in open('/proc/cpuinfo') if l.lower().startswith('model name')][0]; json.dump({'cpu': m, 'server_type': '$TYPE', 'nproc': $N, 'arch': platform.machine()}, open('$RDIR/host.json','w'))"
@@ -31,7 +34,7 @@ E=$W/experiments
 timeout --kill-after=60 $PLAY_S ../.venv/bin/python -u -m tokenomics.eval.report_v4 --mode run --workers $N \
   --type $TYPE --source-commit $C --dataset EXP-0190-gate-v4-report --out-dir $O \
   --rebuilt-models $E/EXP-0179-rb-dagger42d/artifacts/run/read/models/s6.pt \
-  --rebuilt-head $E/EXP-0176-rb-dagger42c/artifacts/run/read/models/s5_accept.pt > $RDIR/run.log 2>&1 &
+  --rebuilt-head $E/EXP-0176-rb-dagger42c/artifacts/run/read/models/s5_accept.pt > >(ts > $RDIR/run.log) 2>&1 &
 PID=$!
 (
   T0=$(date +%s)
@@ -68,7 +71,8 @@ if [ ! -f $O/run_report.json ]; then  # no report outcome: the line, a stop or a
     *) fin 8 run;;
   esac
 fi
-../.venv/bin/python -m tokenomics.eval.report_v4 --mode recompute --out-dir $O > $RDIR/recompute.log 2>&1 || fin 10 recompute
+stamp RECOMPUTE_START
+../.venv/bin/python -u -m tokenomics.eval.report_v4 --mode recompute --out-dir $O > >(ts > $RDIR/recompute.log) 2>&1 || fin 10 recompute
 stamp CHECKS_END
 # the intermediates rule's three checks held on the worker (verify, recompute MATCH, the exact replays: `report_v4 --mode
 # recompute` runs them; a failure exits above with everything kept on the worker): the report dataset's intermediates go

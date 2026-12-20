@@ -1,5 +1,5 @@
 #!/bin/bash
-# launch_report4.sh — bash launch_report4.sh (FOREGROUND only, DIAGNOSTICS 66; a ccx53, else a ccx33; guard 97.5 fixed here): add-gate-v4 task 9.4
+# launch_report4.sh — bash launch_report4.sh (FOREGROUND only, DIAGNOSTICS 66; a ccx43, else a ccx33 (ruling 21); guard 97.5 fixed here): add-gate-v4 task 9.4
 # (EXP-0190), the development report of s6 on the frozen set v4 (ruling 20) (notes/9.4.md, frozen; its sha256
 # checked below). The
 # tree pinned at HEAD with every LFS object this machine holds; a guard deletes the server by ID at GUARD vCPU-h; the
@@ -7,12 +7,13 @@
 # check (alive_check.sh) exits 4 when either died. Every play records.
 set -eu
 ROOT=/srv/research/tokenomics
-TYPES="ccx53 ccx33"   # ruling 20: a ccx53, else a ccx33 with the same plan (the job script reads the type and its vCPU)
+TYPES="ccx43 ccx33"   # ruling 21 (attempt 2): a ccx43, else a ccx33 with the same plan (the job script reads the type and its vCPU)
 GUARD=97.5   # 1.5 x the line 65 (ruling 20); lowered to 1.5 x the run's own estimate by lower_stop.sh; never read from the environment
-PREREG_SHA=a46bd37c44a5a979ef74ddf926bd7132d8748b3e9f1a5553a561bcf3882a7cd4
+PREREG_SHA=e50e749c1dbb92acd3ff23d73ae2052f0358d114bdd73179dfd40053420d13ff
 echo "$PREREG_SHA  $ROOT/openspec/changes/add-gate-v4/notes/9.4.md" | sha256sum -c --quiet || { echo "notes/9.4.md is not the frozen pre-registration"; exit 9; }
 bash $ROOT/scripts/suite/prelaunch.sh
-TARGET=/srv/research/event-data/EXP-0190-gate-v4-report/run; mkdir -p "$TARGET"
+TARGET=/srv/research/event-data/EXP-0190-gate-v4-report/run2;  # attempt 1 (the timing step only) stays in run/
+ mkdir -p "$TARGET"
 bash $ROOT/scripts/suite/worker/check_target.sh "$TARGET"
 C=$(git -C $ROOT rev-parse HEAD)
 export SP=/srv/research/scratch/report4-${C:0:8}
@@ -35,7 +36,7 @@ cd $SP; bash scripts/mk_ci.sh $SP/ci.yaml $NAME
 export HCLOUD_TOKEN="$(cat ~/hcloud.env)"
 date +%s > created
 TYPE=""; for t in $TYPES; do if hcloud server create --name $NAME --type $t --image ubuntu-24.04 --location hel1 --firewall worker-no-public --ssh-key research-worker --user-data-from-file ci.yaml > create.$t.log 2>&1; then TYPE=$t; break; fi; date +%s > created; done
-[ -n "$TYPE" ] || { rm -f ci.yaml; echo "no ccx53 / ccx33 created (create.*.log)"; exit 9; }
+[ -n "$TYPE" ] || { rm -f ci.yaml; echo "no ccx43 / ccx33 created (create.*.log)"; exit 9; }
 echo "created a $TYPE"
 rm -f ci.yaml
 ID=$(hcloud server describe "$NAME" -o format='{{.ID}}'); V=$(case $TYPE in ccx23) echo 4;; ccx33) echo 8;; ccx43) echo 16;; ccx53) echo 32;; esac)
