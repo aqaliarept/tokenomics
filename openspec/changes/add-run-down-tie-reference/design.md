@@ -62,3 +62,17 @@ The derived verdicts equal the pre-stated values: `s7` 0.984 / 0.986 / 0.991 / 0
 and v4.1; the arm the same; `s6` 0.982 / 0.988 / 0.996 / 0.969 (re-derived independently from EXP-0190's rows:
 0.9816 / 0.9882 / 0.9964 / 0.9693), `reject` on the same four clauses. No other clause value moves, and the hard
 cells read 1.000 under both files. 2.2 goes ahead: the unconditional `full`, then the freeze of set v4.1.
+
+## The freeze of set v4.1 (the director, 2026-12-20)
+
+**Set v4.1 is frozen:** `worlds_v4.json` and `roster_v4.json` as packaged, with
+`side_effect_params_v4_1.json` (name `side-effect-params-v4-1`, content hash `cebe041e…`, file sha256
+`752ad5e3…`): v4's parameter file plus `run_down_reference = least_tied`, the same `screened_on`; no other key
+differs (checked by the director). It is packaged beside v4 and never a default.
+
+The unconditional `full` (task 2.2) ran at 82c98738: 226 files, 225 green, one failed,
+`test_rb_s7::test_the_thin_cells_of_exp0193`. The failure was the test's own (its LFS-pointer skip looked at one
+file and read another, which the worker did not hold); it was not green at that commit, so it is not a selection
+miss. Between 82c98738 and 7ecd1a2f only that test file and the ledger changed, and the file is green at 7ecd1a2f.
+The director takes the `full` as passed for the freeze: every file but one is green at the code that is frozen,
+and the one exercises no gate arithmetic.

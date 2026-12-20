@@ -67,3 +67,11 @@ The labeller's reference rows on sealed worlds; any second candidate; any change
   the stack generalises.
 - **Three reads inflate an accept.** The limit, the ledger and the rule on sealed rows are the control; every
   read is reported to the user with its number in the ledger.
+
+## The go (the director, 2026-12-20)
+
+Set v4.1 is frozen (`add-run-down-tie-reference`, the freeze note). The sealed read of `s7` is ordered: a ccx53
+(fallback a ccx43), estimate 92.8, stop 139.3, tranche S1 = 170; first sealed read on this set (ledger entry 1 of
+3). It launches without a further word once the parameter file is packaged, the ledger is complete at the run
+commit, the pre-registration is frozen and the sealed ledger holds its one pending entry. It comes back to the
+director before any sealed world is played if the timing estimate passes 115 or a development check differs.
