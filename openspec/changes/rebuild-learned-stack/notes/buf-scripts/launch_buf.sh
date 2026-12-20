@@ -9,7 +9,7 @@ set -eu
 ROOT=/srv/research/tokenomics
 TYPES="ccx33 ccx23"   # ruling 87: a ccx33, else a ccx23 with the same plan (the job script reads the type and its vCPU)
 GUARD=12   # 1.5 x the line 8 (ruling 87); lowered to 1.5 x the run's own estimate by lower_stop.sh; never read from the environment
-PREREG_SHA=__FROZEN_SHA__
+PREREG_SHA=db565c502d5938fdc615d2ea563f236f57b88fbb7f6ac4ccf9445a3d007fc5b3
 echo "$PREREG_SHA  $ROOT/openspec/changes/rebuild-learned-stack/notes/5.3.md" | sha256sum -c --quiet || { echo "notes/5.3.md is not the frozen pre-registration"; exit 9; }
 bash $ROOT/scripts/suite/prelaunch.sh
 TARGET=/srv/research/event-data/EXP-0192-rb-buffer-check/run; mkdir -p "$TARGET"
