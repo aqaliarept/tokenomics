@@ -5,7 +5,7 @@ played before task 2.1's launch. New terms go into `/srv/research/tokenomics/GLO
 
 ## 1. Code
 
-- [ ] 1.1 **code, local.** The sealed mode of the read driver (D2: members played in the same run, the
+- [x] 1.1 **code, local.** The sealed mode of the read driver (D2: members played in the same run, the
       development checks before any sealed job), the ledger and its refusals (D4), the refusal of a sealed world
       under `--dry-run`, the pre-registration note (D1 to D5, the hashes), launch scripts (ccx53, fallback ccx43;
       guard, watchdog, lowered stop; the disk check). Tests: a dry run on development worlds valid; a sealed

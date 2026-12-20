@@ -1,0 +1,18 @@
+{
+  "format": "sealed-ledger-v1",
+  "set": "v4.1",
+  "rule": "add-sealed-read-v4 D4: one entry per sealed read on set v4.1, at most three; a read needs exactly one pending entry naming its candidate and its pre-registration; the entry is closed with the verdict after the read, by the director's record",
+  "entries": [
+    {
+      "experiment": "EXP-0196-sealed-read-s7",
+      "candidate": "s7",
+      "candidate_sha256": "2dce3ee07d342e859ef84ae5e9abf06c231b57660d0cc025b0d2398ec2cb52d3",
+      "preregistration": "openspec/changes/add-sealed-read-v4/notes/2.1.md",
+      "preregistration_sha256": "b6573a04e7a1c9169b7c2b7d8ca691517f9951eb5e3d86c0d3af276b537846e0",
+      "run_commit": null,
+      "date": "2026-12-20",
+      "status": "pending",
+      "verdict": null
+    }
+  ]
+}

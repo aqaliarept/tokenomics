@@ -10,7 +10,7 @@ set -eu
 ROOT=/srv/research/tokenomics
 TYPES="ccx53 ccx43"   # add-sealed-read-v4 D5: a ccx53, else a ccx43
 GUARD=164   # tranche S1 (170) less its reserve line (6); lowered to 1.5 x the run's own estimate by lower_stop.sh
-PREREG_SHA=__FROZEN_SHA__
+PREREG_SHA=b6573a04e7a1c9169b7c2b7d8ca691517f9951eb5e3d86c0d3af276b537846e0
 echo "$PREREG_SHA  $ROOT/openspec/changes/add-sealed-read-v4/notes/2.1.md" | sha256sum -c --quiet || { echo "notes/2.1.md is not the frozen pre-registration"; exit 9; }
 bash $ROOT/scripts/suite/prelaunch.sh
 # D5: the disk: the dataset (about 1.1 GB) and the pull need 6 GB free on /srv/research
@@ -44,7 +44,7 @@ cd $SP; bash scripts/mk_ci.sh $SP/ci.yaml $NAME
 export HCLOUD_TOKEN="$(cat ~/hcloud.env)"
 date +%s > created
 TYPE=""; for t in $TYPES; do if hcloud server create --name $NAME --type $t --image ubuntu-24.04 --location hel1 --firewall worker-no-public --ssh-key research-worker --user-data-from-file ci.yaml > create.$t.log 2>&1; then TYPE=$t; break; fi; date +%s > created; done
-[ -n "$TYPE" ] || { rm -f ci.yaml; echo "no ccx33 / ccx23 created (create.*.log)"; exit 9; }
+[ -n "$TYPE" ] || { rm -f ci.yaml; echo "no ccx53 / ccx43 created (create.*.log)"; exit 9; }
 echo "created a $TYPE"
 rm -f ci.yaml
 ID=$(hcloud server describe "$NAME" -o format='{{.ID}}'); V=$(case $TYPE in ccx23) echo 4;; ccx33) echo 8;; ccx43) echo 16;; ccx53) echo 32;; esac)
