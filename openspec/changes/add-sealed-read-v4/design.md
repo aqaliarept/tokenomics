@@ -44,6 +44,11 @@ reserve line of 6. The stop is lowered to 1.5 × the timing estimate; an estimat
 director. The dataset is about 7 GB: the launch needs 20 GB free on `/srv/research`, and the watchdog's pull
 leaves the conversion intermediates on the worker.
 
+**Disk (the director, 2026-12-20).** After the allowed clean-up 14 GB are free. The space is made by pruning the
+local LFS store (`git lfs prune --verify-remote`: about 18 GB of objects no current file refers to, each checked
+present on the remote before it is removed, fetchable back with `git lfs pull --include`). The untracked
+EXP-0158 `local/` directories (20.8 GB, imitation records that exist nowhere else) are not deleted.
+
 ## D6. Not in this read
 
 The labeller's reference rows on sealed worlds; any second candidate; any change of margins or worlds.
