@@ -6,7 +6,7 @@ review round. New terms go into `/srv/research/tokenomics/GLOSSARY.md` in the co
 
 ## 1. Code
 
-- [ ] 1.1 **code, local.** D2 and D3: the paired run-down's reference under `run_down_reference = least_tied`
+- [x] 1.1 **code, local.** D2 and D3: the paired run-down's reference under `run_down_reference = least_tied`
       (the projection on the same member), the parameter field and its admission, `side_effect_params_v4_1.json`
       as a candidate file (not packaged before 2.2), the reported `run_down_by_reference` table in the
       development read, an ADR (the user's decision, D1), GLOSSARY, CLAUDE.md. Tests: every existing verdict and
@@ -17,7 +17,7 @@ review round. New terms go into `/srv/research/tokenomics/GLOSSARY.md` in the co
 
 ## 2. Derivation and freeze
 
-- [ ] 2.1 **experiment, local.** D4: the verdicts of EXP-0190, EXP-0193 and EXP-0195 derived again under v4.1
+- [x] 2.1 **experiment, local.** D4: the verdicts of EXP-0190, EXP-0193 and EXP-0195 derived again under v4.1
       from their recorded rows (arithmetic, seconds; no play), each into its own directory; `s7`'s four guard
       ratios against the pre-stated ones; the result written into each record's `RESULT.md` and the index.
       - Resources: ≤ 1 core, ≤ 1.5 GB

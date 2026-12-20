@@ -109,3 +109,14 @@ play, ordered by the director.
 - **Thin, but passing:** guard 42 shocked run-down 0.950 against 0.95, the arm's own level.
 - **Next (ruling 88):** `s7` is the candidate. The sealed read, a full play on set v4's sealed split, is the
   director's to order.
+
+## Under set v4.1 (add-run-down-tie-reference 2.1, ADR-0079)
+
+The verdict was derived again from the recorded rows under `side_effect_params_v4_1.json` (`run_down_reference =
+least_tied`: the run-down guard reads against the tied member with the least working capacity at the end), with no
+play, by `python -m tokenomics.eval.derive_verdict`. The output is in `artifacts/v4_1/` (`verdict.json`,
+`derived.json`). The recorded verdict rebuilds under its own file first.
+
+- **Verdict:** accept → accept.
+- **Guard run-down,** 12 calm / 12 shocked / 42 calm / 42 shocked: 0.957 / 0.959 / 0.971 / 0.950 under v4, and **0.984 / 0.986 / 0.991 / 0.970** under v4.1. These are the pre-stated values (D4); there is no difference.
+- **Nothing else moves:** every other clause value is unchanged, and the gate cells read 1.000 under both files.

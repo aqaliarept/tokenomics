@@ -119,3 +119,14 @@ its fidelity to this arm checked per cell.
   `reading.json`, pinned).
 - **The reading is the arm's, a play-only policy with a hand-set floor.** It is not a learned stack's, and not an
   acceptance read. The sealed read stays a full play, ordered when a learned stack clears development.
+
+## Under set v4.1 (add-run-down-tie-reference 2.1, ADR-0079)
+
+The verdict was derived again from the recorded rows under `side_effect_params_v4_1.json` (`run_down_reference =
+least_tied`: the run-down guard reads against the tied member with the least working capacity at the end), with no
+play, by `python -m tokenomics.eval.derive_verdict`. The output is in `artifacts/v4_1/` (`verdict.json`,
+`derived.json`). The recorded verdict rebuilds under its own file first.
+
+- **Verdict:** accept → accept.
+- **Guard run-down,** 12 calm / 12 shocked / 42 calm / 42 shocked: 0.957 / 0.959 / 0.971 / 0.951 under v4, and **0.984 / 0.986 / 0.991 / 0.970** under v4.1.
+- **Nothing else moves:** every other clause value is unchanged, and the gate cells read 1.000 under both files.

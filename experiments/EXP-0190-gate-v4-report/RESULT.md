@@ -195,3 +195,14 @@ then 46 + 39 + 2 + 43). A tail of 600 s would leave a margin of about 2.2 times.
 - **The labeller stands 14 to 22% over the hindsight baseline on every hard cell**, and `s6` reaches 96 to 99% of it.
 - **The measured tail is about 270 s beside the conversion,** against the 1,800 s reserved.
 - **To the director:** the reading of the four clauses and what follows.
+
+## Under set v4.1 (add-run-down-tie-reference 2.1, ADR-0079)
+
+The verdict was derived again from the recorded rows under `side_effect_params_v4_1.json` (`run_down_reference =
+least_tied`: the run-down guard reads against the tied member with the least working capacity at the end), with no
+play, by `python -m tokenomics.eval.derive_verdict`. The output is in `artifacts/v4_1/` (`verdict.json`,
+`derived.json`). The recorded verdict rebuilds under its own file first.
+
+- **Verdict:** reject → reject (the same four failing clauses: `shocked_margin`, `no_losing_world`, `worst_fill_ratio`, `no_regression`; the run-down guard was never among them).
+- **Guard run-down,** 12 calm / 12 shocked / 42 calm / 42 shocked: 0.953 / 0.963 / 0.974 / 0.950 under v4, and **0.982 / 0.988 / 0.996 / 0.969** under v4.1.
+- **Nothing else moves:** every other clause value is unchanged, and the gate cells read 1.000 under both files.
