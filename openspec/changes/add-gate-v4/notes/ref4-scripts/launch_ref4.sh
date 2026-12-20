@@ -1,5 +1,5 @@
 #!/bin/bash
-# launch_ref4.sh — bash launch_ref4.sh (FOREGROUND only, DIAGNOSTICS 66; a ccx33, else a ccx23; guard 22.5 fixed here): add-gate-v4 task 9.4c
+# launch_ref4.sh — bash launch_ref4.sh (FOREGROUND only, DIAGNOSTICS 66; a ccx33, else a ccx23 (ruling 22); guard 37.5 fixed here): add-gate-v4 task 9.4c
 # (EXP-0191), the labeller's reference rows on the frozen set v4 (ruling 20) (notes/9.4c.md, frozen; its sha256
 # checked below). The
 # tree pinned at HEAD with every LFS object this machine holds; a guard deletes the server by ID at GUARD vCPU-h; the
@@ -8,7 +8,7 @@
 set -eu
 ROOT=/srv/research/tokenomics
 TYPES="ccx33 ccx23"   # the superviser (9.4c): never a ccx53, the longest 42 play decides the wall; a ccx33, else a ccx23
-GUARD=22.5   # 1.5 x the line 15 (ruling 20); lowered to 1.5 x the run's own estimate by lower_stop.sh; never read from the environment
+GUARD=37.5   # 1.5 x the line 25 (ruling 22; 22.5 under ruling 20's 15); lowered to 1.5 x the run's own estimate by lower_stop.sh; never read from the environment
 PREREG_SHA=__FROZEN_SHA__
 echo "$PREREG_SHA  $ROOT/openspec/changes/add-gate-v4/notes/9.4c.md" | sha256sum -c --quiet || { echo "notes/9.4c.md is not the frozen pre-registration"; exit 9; }
 bash $ROOT/scripts/suite/prelaunch.sh

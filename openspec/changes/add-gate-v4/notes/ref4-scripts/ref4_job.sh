@@ -1,22 +1,22 @@
 #!/bin/bash
 # ref4_job.sh TYPE CREATED_EPOCH — add-gate-v4 task 9.4c (notes/9.4c.md, frozen): on the ccx33 (or the ccx23 fallback),
 # worker_check, host facts, the labeller's reference rows on set v4 (`eval/reference_v4.py`: the timing step, the size
-# and the line (15), the plays recorded, the dataset checks, reference.csv), then its recompute (the dataset again,
+# and the line (25, ruling 22), the plays recorded, the dataset checks, reference.csv), then its recompute (the dataset again,
 # reference.csv rebuilt, one replay); after a recompute MATCH the conversion intermediates (`segments_json/`, `work/`)
 # are deleted on the worker (its watchdog never pulls them). Last act: job.exit.
 # The stop: once the driver has written sizes.json, the play is stopped when the worker's life reaches 1.5 x the run's
-# own estimate (`stop_vcpu_h`) less its tail (`tail_s`); PLAY_S caps it inside the guard of 22.5. A stopped or re-size
+# own estimate (`stop_vcpu_h`) less its tail (`tail_s`); PLAY_S caps it inside the guard of 37.5. A stopped or re-size
 # stopped run reports nothing: back to the superviser (the rows and segments stay for a resume on the same directory).
 # No sizes.json within 90 min of the run's start stops the run too (exit 3): the timing step holds 42-producer labeller
 # plays (EXP-0182: 126 to 2,670 s, the slowest 44.5 min; `ws_heavy` is heavier), so the deadline is 90 min (the 9.4c
-# review), not the screen's 30; the guard of 22.5 still caps the cost.
+# review), not the screen's 30; the guard of 37.5 still caps the cost.
 TYPE=$1 CREATED=$2
 case $TYPE in ccx33) V=8;; ccx23) V=4;; *) echo "ref4_job.sh runs on a ccx33 or a ccx23, got $TYPE"; exit 9;; esac
 RDIR=/srv/research/tokenomics/runs/ref4
 W=/srv/research/tokenomics
 C=__RUN_COMMIT__
 O=$RDIR/rf
-PLAY_S=$(python3 -c "print(int(22.5 * 3600 / $V - 420 - 1200 - 300))")  # inside the guard: setup, tail, a margin
+PLAY_S=$(python3 -c "print(int(37.5 * 3600 / $V - 420 - 1200 - 300))")  # inside the guard: setup, tail, a margin
 mkdir -p $O; rm -f $RDIR/job.exit
 N=$(nproc)
 stamp(){ echo "$1 $(date -u +%FT%TZ) $(date +%s)" >> $RDIR/stamps; }
@@ -36,7 +36,7 @@ PID=$!
 (
   T0=$(date +%s)
   while [ ! -f $O/sizes.json ] && kill -0 $PID 2>/dev/null; do
-    # the guard of 22.5 holds only for the timing step; no sizes.json within 90 min of the run's start stops the run
+    # the guard of 37.5 holds only for the timing step; no sizes.json within 90 min of the run's start stops the run
     # (exit 3, back to the superviser)
     if [ $(( $(date +%s) - T0 )) -ge 5400 ]; then stamp "NO_SIZES_90MIN timing_plays=$(cat $O/rows.jsonl 2>/dev/null | wc -l)"; touch $RDIR/no_sizes; kill -TERM $PID; sleep 60; kill -KILL $PID 2>/dev/null; exit 0; fi
     sleep 10

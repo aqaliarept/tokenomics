@@ -17,7 +17,7 @@ episodes are exactly the rows', and every row's units after W, before W and by b
 **The timing step and the line.** One play per size x regime (the first gate world's first episode) prices the rest
 (`price`: the 12-producer plays at their cell's measured seconds over the workers; the 42 plays in rounds of
 max(the slowest timing play at 42 x 2.25, EXP-0182's slowest 2,670 s), since the labeller's 42 plays vary about
-21-fold; plus the timing round's measured wall; x `MARGIN` + setup + tail). **An estimate over `LINE` (15, ruling 20) stops the run** (exit 3, `sizes.json`). The timing
+21-fold; plus the timing round's measured wall; x `MARGIN` + setup + tail). **An estimate over `LINE` (25, ruling 22; 15 under ruling 20) stops the run** (exit 3, `sizes.json`). The timing
 plays are kept as rows (the same jobs)."""
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ from . import gate_v4_labeller as LB
 
 DRIVER = "tokenomics.eval.reference_v4"
 FORMAT = "gate-v4-reference-run-v1"
-LINE, STOP_FACTOR, MARGIN = 15.0, 1.5, 1.2  # ruling 20: over the line, no plays; stop 1.5 x the estimate
+LINE, STOP_FACTOR, MARGIN = 25.0, 1.5, 1.2  # ruling 22 (was 15, ruling 20): over the line, no plays; stop 1.5 x it
 SETUP_S, TAIL_S = 240.0, 600.0
 # the 9.4c review: the labeller's 42 plays (EXP-0182's rows.jsonl, 11 plays: 126 to 2,670 s, mean 1,186 s)
 SLOW_42, SLOWEST_42_S = 2.25, 2670.0  # the slowest over the mean; the slowest play

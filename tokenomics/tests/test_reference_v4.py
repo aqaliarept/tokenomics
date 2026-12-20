@@ -38,10 +38,14 @@ def test_the_price_and_the_line() -> None:
     assert sp["plays42_rest"] == 11 and sp["rounds42"] == math.ceil(11 / 8) == 2
     assert sp["round42_s"] == 2670.0  # 1,000 x 2.25 = 2,250 < EXP-0182's slowest
     wall = (1000 + 2 * 2670 + 63 * 14 / 8) * R.MARGIN + R.SETUP_S + R.TAIL_S
-    assert abs(sp["estimate_vcpu_h"] - wall * 8 / 3600) < 2e-3 and R.LINE == 15.0 == sp["line"]
+    assert abs(sp["estimate_vcpu_h"] - wall * 8 / 3600) < 2e-3 and R.LINE == 25.0 == sp["line"]  # ruling 22
     slow = R.price(jobs, {(42, "calm"): 2000.0, (12, "calm"): 14.0}, "ccx33", done_keys=["a0"])
     assert slow["round42_s"] == 4500.0  # a slow timing play x 2.25 sets the round
-    assert not R.price(jobs, secs, "ccx53", timing_wall_s=1000.0)["run"]  # 32 vCPU pay for the long rounds: over 15
+    assert not R.price(jobs, secs, "ccx53", timing_wall_s=1000.0)["run"]  # 32 vCPU pay for the long rounds: over 25
+    at = 25.0 * 3600 / 8 - R.SETUP_S - R.TAIL_S  # the wall that bills exactly the line on a ccx33
+    one = [{"key": "k", "size": 12, "regime": "calm"}]
+    assert not R.price(one, {(12, "calm"): 1.0}, "ccx33", timing_wall_s=at / R.MARGIN + 10)["run"]  # just over 25
+    assert R.price(one, {(12, "calm"): 1.0}, "ccx33", timing_wall_s=at / R.MARGIN - 10)["run"]
     assert not R.price(jobs, {}, "ccx33")["run"]
 
 
