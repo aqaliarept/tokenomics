@@ -10,7 +10,7 @@ set -eu
 ROOT=/srv/research/tokenomics
 TYPES="ccx33"   # D2: the map is priced on a ccx33 (line 20)
 GUARD=30   # 1.5 x the line 20 (D2); lowered to 1.5 x the run's own estimate by lower_stop.sh
-PREREG_SHA=__FROZEN_SHA__
+PREREG_SHA=bb41716c629c0c457cec0c0a55d71b1b497d14d6f60c0ed28569d87f5a917543
 echo "$PREREG_SHA  $ROOT/openspec/changes/add-champion-iteration-2/notes/1.2.md" | sha256sum -c --quiet || { echo "notes/1.2.md is not the frozen pre-registration"; exit 9; }
 bash $ROOT/scripts/suite/prelaunch.sh
 # the disk: the dataset (s7 and the labeller, about 0.6 GB) and the pull need 4 GB free on /srv/research
