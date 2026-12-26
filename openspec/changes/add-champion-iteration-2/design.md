@@ -68,6 +68,49 @@ margin was one long labeller play, and a stop there would cost a round trip wort
 - **Recording:** `s7`'s plays and the labeller's; the five members unrecorded (they are a reference, and the disk
   holds 12 GB), named in the record.
 
+**The read of the map (the director, 2026-12-26; EXP-0197, valid, recompute MATCH, 4.424 vCPU-h).** Re-derived
+from `rows.jsonl` and `members.jsonl`, the classes equal to the record:
+
+| sample | worlds | full | near | room | dead | room share |
+|---|---:|---:|---:|---:|---:|---:|
+| world space, 12 | 256 | 208 | 20 | 27 | 1 | 0.105 |
+| `ws_heavy`, 12 | 96 | 75 | 10 | 11 | 0 | 0.115 |
+| `ws_heavy`, 42 | 32 | 29 | 2 | 1 | 0 | 0.031 |
+
+`room_exists` at 12 (both samples, just over the line), `room_thin` at 42. On the `room` worlds at 12 `s7` fills a
+median 0.876; `labeller_ahead` at 0.924 on 16 worlds. 86% of every unit `s7` loses at 12 sits in the 38 `room`
+worlds.
+
+**The `room` worlds are two different things** (the record's median of `s7` over the best member, 1.015, hides it):
+- **25 hard worlds** (median load 19.8): the best of the six hand-written members fills a median 0.64, `s7` 0.88.
+  `s7` is far ahead and there is room above everyone. Thirteen of them have `burst` demand.
+- **13 worlds where a hand-written member beats `s7` by more than 5%, and one world where `s7` dies** (14 of 352;
+  13 of the 256 world-space worlds, 5%). The member, almost always `k5_rf5x_nocap` × `makeable_split`, fills 1.00
+  on ten of them; `s7` fills 0.59 to 0.95. They are light to moderate worlds (median load 4.8) with low capacity
+  (median scale 0.40) and thin choice (`sparse_f2` on 10 of 14), under every demand pattern. The dead world
+  (`ws-champion2-map-12-0229`) has a load of 0.73.
+- **From the events on those worlds** (`/srv/research/scratch/pv183/map_behind.py`, twelve worlds, orders after
+  the warm-up): 14.5% of consumer units are lost, 12.3% declined for want of inputs; **59.8% of the input units
+  ordered are lost, 44.5% as `no_fit`**; the raw tier is asked for 204 to 284 units of capacity a cycle and holds
+  92 to 99, while the final tier is asked for a quarter of what it holds. The composite tiers ask upstream for two
+  to three times what the raw tier can make, in sub-orders that do not fit.
+- **Reading, a trace and not yet an ablation:** where a supplier cannot fill an ask at once, each tier's floor
+  (twice the peak of what was asked of it) is computed on asks that are themselves inflated by the tier below, and
+  the unfilled gap is asked again every cycle. The asks grow up the chain and stop fitting. The member's router
+  sizes every sub-order to what the supplier can make. Whether the floor of `s7` causes this, or `s6` has it too,
+  is not known: the map did not play `s6`.
+
+**What follows.**
+- **A check before anything is built on it (EXP-0198, play only, cheap):** the four arms of the buffer check
+  (`own` = `s6`, `buf:peak`, `buf:peak:final`, `buf:peak:mid`) and `s7` on the fourteen worlds, recorded. Stated
+  before the play: `floor_caused` when `s6` is within 0.05 of the best member on at least ten of the thirteen
+  worlds that `s7` survives; `inherited` when `s6` is more than 0.05 behind on at least ten; else `mixed`. The dead
+  world is read apart (which arm dies, and what runs out).
+- **The gate did not see this region.** Set v4.1's guard worlds are one family at neutral capacity. What the gate's
+  worlds contain, and whether a guard needs a rule for single worlds as well as for a cell's mean (a mean of 0.98
+  passes a sample in which one world in twenty is at 0.6), go to the user with this map.
+- The search's training worlds (D4) include this region beside the hard `room` worlds.
+
 ## D3. The method (the user, 2026-12-26, ask tool: "Поиск по результату")
 
 The stack learns from the result of its own play, without a teacher: a search over a few dozen parameters on top
