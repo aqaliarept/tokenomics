@@ -1,6 +1,6 @@
 #!/bin/bash
 # launch_signal.sh — bash launch_signal.sh (FOREGROUND only, DIAGNOSTICS 66; a ccx33 only, the line is on it; guard
-# 37.5 fixed here): add-champion-iteration-2 task 2.2 (EXP-0198), stage 0, the signal check (notes/2.2.md, frozen; its
+# 37.5 fixed here): add-champion-iteration-2 task 2.2 (EXP-0199), stage 0, the signal check (notes/2.2.md, frozen; its
 # sha256 checked below). The tree pinned at HEAD with every LFS object this machine holds; a guard deletes the server
 # by ID at GUARD vCPU-h; the watchdog (this run's own copy: the intermediates never pulled) pulls the run directory into
 # $TARGET (outside git) and deletes the server on job.exit; lower_stop.sh lowers the guard to the run's own stop
@@ -18,7 +18,7 @@ bash $ROOT/scripts/suite/prelaunch.sh
 FREE=$(df --output=avail -B1G /srv/research | tail -1 | tr -d ' ')
 [ "$FREE" -ge 4 ] || { echo "REFUSED: $FREE GB free on /srv/research, 4 needed"; exit 3; }
 cd $ROOT
-TARGET=/srv/research/event-data/EXP-0198-champion2-signal/run; mkdir -p "$TARGET"
+TARGET=/srv/research/event-data/EXP-0199-champion2-signal/run; mkdir -p "$TARGET"
 bash $ROOT/scripts/suite/worker/check_target.sh "$TARGET"
 C=$(git -C $ROOT rev-parse HEAD)
 export SP=/srv/research/scratch/signal-${C:0:8}
@@ -60,7 +60,7 @@ rsync -a -e "ssh $SSHO" /srv/research/event-data/EXP-0194-rb-s7-round/run/bf/rec
 ssh -n $SSHO root@$IP "setsid -f bash /root/signal/signal_job.sh $TYPE $(cat created) > /var/log/job.log 2>&1 < /dev/null"
 setsid -f bash scripts/watchdog.sh "$ID" "$IP" /srv/research/tokenomics/runs/signal "$TARGET" job.exit "$(cat created)" $V $(echo "$GUARD - 0.2" | bc) "$SP/watchdog.log" > /dev/null 2>&1 < /dev/null
 # the 7.1 review: once the run's sizes.json is pulled, the guard, the sweep's state file and the watchdog follow its stop
-setsid -f bash scripts/lower_stop.sh "$ID" "$IP" "$(cat created)" $V $GUARD "$SP" /srv/research/tokenomics/runs/signal "$TARGET" s > /dev/null 2>&1 < /dev/null
+setsid -f bash scripts/lower_stop.sh "$ID" "$IP" "$(cat created)" $V $GUARD "$SP" /srv/research/tokenomics/runs/signal "$TARGET" bf > /dev/null 2>&1 < /dev/null
 trap - EXIT
 echo "launched $NAME server $ID $TYPE $IP created $(date -u -d @$(cat created) +%T)"
 bash $ROOT/scripts/suite/worker/alive_check.sh "$ID" 60

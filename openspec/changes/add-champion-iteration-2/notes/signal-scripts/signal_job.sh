@@ -1,5 +1,5 @@
 #!/bin/bash
-# signal_job.sh TYPE CREATED_EPOCH — add-champion-iteration-2 task 2.2 (notes/2.2.md, frozen), EXP-0198: stage 0, the
+# signal_job.sh TYPE CREATED_EPOCH — add-champion-iteration-2 task 2.2 (notes/2.2.md, frozen), EXP-0199: stage 0, the
 # signal check (`train/champion2_search.py --mode run`: the base plays, sizes.json against the line 25, the step
 # calibration, the 24 pairs on both halves' batches, the direction, the steps on H; then the recompute). On the ccx33:
 # worker_check, host facts, the run, then its recompute (reading.json rebuilt, the dataset verified, two replays); after a recompute MATCH the conversion intermediates (`segments_json/`, `work/`, `staging/`) are deleted on
@@ -13,7 +13,7 @@ case $TYPE in ccx33) V=8;; *) echo "signal_job.sh runs on a ccx33, got $TYPE"; e
 RDIR=/srv/research/tokenomics/runs/signal
 W=/srv/research/tokenomics
 C=__RUN_COMMIT__
-O=$RDIR/s
+O=$RDIR/bf  # SUB bf: the watchdog's copy excludes bf/events/{segments_json,work,staging}/
 PLAY_S=$(python3 -c "print(int(37.5 * 3600 / $V - 420 - 1200 - 300))")  # inside the guard: setup, tail, a margin
 mkdir -p $O; rm -f $RDIR/job.exit
 N=$(nproc)
@@ -32,14 +32,14 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 stamp "RUN_START cap_s=$PLAY_S"
 E=$W/experiments
 timeout --kill-after=60 $PLAY_S ../.venv/bin/python -u -m tokenomics.train.champion2_search --mode run --workers $N \
-  --type $TYPE --source-commit $C --dataset EXP-0198-champion2-signal --out-dir $O > >(ts > $RDIR/run.log) 2>&1 &
+  --type $TYPE --source-commit $C --dataset EXP-0199-champion2-signal --out-dir $O > >(ts > $RDIR/run.log) 2>&1 &
 PID=$!
 (
   T0=$(date +%s)
   while [ ! -f $O/sizes.json ] && kill -0 $PID 2>/dev/null; do
     # the superviser: the guard of 37.5 holds only for a timing step of minutes; no sizes.json within 30 min of the
     # run's start stops the run (exit 3, back to the superviser)
-    if [ $(( $(date +%s) - T0 )) -ge 1800 ]; then stamp "NO_SIZES_30MIN plays=$(cat $O/rows.jsonl 2>/dev/null | wc -l)"; touch $RDIR/no_sizes; kill -TERM $PID; sleep 60; kill -KILL $PID 2>/dev/null; exit 0; fi
+    if [ $(( $(date +%s) - T0 )) -ge 1800 ]; then stamp "NO_SIZES_30MIN plays=$(cat $O/plays.jsonl 2>/dev/null | wc -l)"; touch $RDIR/no_sizes; kill -TERM $PID; sleep 60; kill -KILL $PID 2>/dev/null; exit 0; fi
     sleep 10
   done
   [ -f $O/sizes.json ] || exit 0

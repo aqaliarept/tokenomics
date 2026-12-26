@@ -130,6 +130,26 @@ def test_the_tiered_path_at_zero_plays_s7(tmp_path: Path) -> None:
     assert hashlib.sha256(json.dumps(forced, sort_keys=True, default=str).encode()).hexdigest() == plain["row_sha256"]
 
 
+def test_the_base_path_collecting_plays_s7(tmp_path: Path) -> None:
+    from tokenomics.eval.champion2_map import HEAD, S6, S7_PT
+
+    if _pointer(S7_PT) or _pointer(S6) or _pointer(HEAD):
+        pytest.skip("checkpoints are LFS pointers here")
+    d = C.worlds({"sizes": [12], "families": ["sparse_wide"], "regimes": ["calm"], "per_cell": 1})[0]
+    C._init(12, (str(S6), str(HEAD)))
+    plain = C.play((C.job_of(d, {}, "base", False, 12, warmup=4), str(tmp_path), "t"))
+    collecting = C.play((C.job_of(d, {}, "base", False, 12, collect=True, warmup=4), str(tmp_path), "t"))
+    assert collecting["row_sha256"] == plain["row_sha256"] and (tmp_path / "live").is_dir()
+
+
+def test_the_step_is_normalised_over_the_kept_parameters() -> None:
+    sigma = {p: (0.0 if i < 6 else 1.0) for i, p in enumerate(C.PARAMS)}
+    u = np.zeros(len(C.PARAMS))
+    u[10] = 1.0
+    th = C.step_theta(sigma, u, 1.0)
+    assert th[C.PARAMS[10]] == pytest.approx(np.sqrt(20)) and C.PARAMS[0] not in th
+
+
 def test_a_dry_run_is_valid_and_recomputes(tmp_path: Path) -> None:
     from tokenomics.eval.champion2_map import HEAD, S6, S7_PT
 
@@ -144,3 +164,7 @@ def test_a_dry_run_is_valid_and_recomputes(tmp_path: Path) -> None:
     assert doc["status"] == "valid" and doc["reading"] in ("signal", "direction_only", "no_signal")
     assert len(doc["signal"]["d"]["A"]) == 2 and set(doc["sigma"]) == set(C.PARAMS)
     assert C.recompute(out) == []
+    steps = json.loads((out / "steps.json").read_text())
+    steps["sigma"][C.PARAMS[0]] += 1.0
+    (out / "steps.json").write_text(json.dumps(steps))
+    assert C.recompute(out, calibrate_again=False)  # the step θs no longer follow σ

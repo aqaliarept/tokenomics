@@ -36,9 +36,10 @@ cell at 12, 1 at 42). 24 antithetic pairs ε_p ~ N(0, I) (seeded) play θ = ±σ
 - d_ph = J(+) - J(-) on half h. **The statistic:** the correlation over the 24 pairs of d_pA with d_pB; **the null:**
   2,000 permutations of the pairs (`NULL_SEED`), its 95th percentile. Reported beside: the cosine of the two per-half
   estimates g_h = Σ_p w(rank d_ph) ε_p.
-- **The direction** from all 48 differences: u = g / |g|, g = Σ_ph w(rank d_ph) ε_p (centred ranks). **The steps:**
-  θ = c √26 σ⊙u, c in `STEPS` (0.5, 1, 2: a step of length c times a typical perturbation's), each on the 64 H worlds; a
-  step gains when its J over H is above 3 SE (SE over worlds).
+- **The direction** from all 48 differences: u = g / |g|, g = Σ_ph w(rank d_ph) ε_p (centred ranks), zero on every
+  dropped parameter. **The steps:** θ = c √k σ⊙u over the k kept parameters, c in `STEPS` (0.5, 1, 2: a step of length
+  c times a typical perturbation's), each on the 64 H worlds; a step gains when its J over H is above 3 SE (SE over
+  worlds). A half missing a play is a problem, never a 0.
 - **The reading:** `signal` (correlation above the null's 95th percentile and a step gains), `direction_only` (the
   correlation holds, no step gains), `no_signal`.
 - **Events:** recorded on a seeded `RECORD_SHARE` of the perturbed plays and on every step play.
@@ -74,9 +75,10 @@ import numpy as np
 DRIVER = "tokenomics.train.champion2_search"
 FORMAT = "champion2-signal-v1"
 REPO = Path(__file__).resolve().parents[3]
-DATASET = "EXP-0198-champion2-signal"
+DATASET = "EXP-0199-champion2-signal"
 RECORDS = Path("/srv/research/event-data/EXP-0194-rb-s7-round/run/bf/records")  # EXP-0194's records (outside git)
 EXP0194_ROWS = REPO / "experiments/EXP-0194-rb-s7-round/artifacts/rows.jsonl"  # episode id -> world of each record file
+EXP0194_ROUND = REPO / "experiments/EXP-0194-rb-s7-round/artifacts/round.json"  # each record file's sha256
 TIERS = ("raw", "mid", "final")
 COMPOSITE = ("final", "mid")
 TOGGLES = ("restore", "upgrade", "expand")
@@ -93,6 +95,7 @@ CAPS = {p: (1.0 if p.split("_")[1] in ("g", "k", "w", "a") else 4.0) for p in PA
 CAL_TARGET, CAL_LOW, CAL_HIGH = 0.02, 0.01, 0.03
 CAL_ITERS = 14
 CAL_S = 900.0  # the calibration's own wall (one process, after the base), in the price
+CLOSE_S = 0.35  # the parent's merge per recorded episode (EXP-0196: 0.353 s)
 CAL_FILES = 16  # EXP-0194 record files the calibration reads (seeded, stratified by family x size)
 SPLIT_SALT, BATCH_SALT, EPS_SEED, NULL_SEED, RECORD_SALT = ("champion2-signal-split", "champion2-signal-batch", 20261226,
                                                             20261227, "champion2-signal-record")
@@ -109,18 +112,20 @@ FAILURES = "failures.jsonl"
 
 # --- the tiers and the wiring ---
 
-_TIER_CACHE: dict[int, dict[str, str]] = {}
+_TIER_CACHE: dict[int, tuple[Any, dict[str, str]]] = {}
 
 
 def tiers_of(config: Any) -> dict[str, str]:
-    """pid -> `raw` / `mid` / `final` (`buffer_check.Floors`' rule, the one `s7`'s floor was taught by)."""
-    k = id(config)
-    if k not in _TIER_CACHE:
+    """pid -> `raw` / `mid` / `final` (`buffer_check.Floors`' rule, the one `s7`'s floor was taught by). The cache
+    entry keeps its configuration, so a reused id never serves another world's tiers."""
+    hit = _TIER_CACHE.get(id(config))
+    if hit is None or hit[0] is not config:
         from ..eval.buffer_check import Floors
 
         fl = Floors(config, (), False)
-        _TIER_CACHE[k] = {str(p.id): fl.tier.get(str(p.id), "raw") for p in config.producer_configs}
-    return _TIER_CACHE[k]
+        hit = (config, {str(p.id): fl.tier.get(str(p.id), "raw") for p in config.producer_configs})
+        _TIER_CACHE[id(config)] = hit
+    return hit[1]
 
 
 def zero(theta: Mapping[str, float] | None) -> bool:
@@ -306,6 +311,21 @@ def worlds(filters: Mapping[str, Any] | None = None) -> list[Any]:
     return R.draws(filters)
 
 
+def _sha(p: Path) -> str:
+    return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
+
+def calibration_files(n_files: int = CAL_FILES) -> list[str]:
+    """The record files the calibration reads (episode ids), as `calibration_states` picks them."""
+    rows = [json.loads(x) for x in EXP0194_ROWS.read_text().splitlines()]
+    cells: dict[tuple, list[dict]] = defaultdict(list)
+    for r in rows:
+        cells[(r["family"], int(r["size"]))].append(r)
+    per = max(1, n_files // max(1, len(cells)))
+    return [str(r["es_episode_id"]) for k in sorted(cells)
+            for r in sorted(cells[k], key=lambda r: _h("champion2-cal", r["world"]))[:per]]
+
+
 def _h(salt: str, wid: str) -> str:
     return hashlib.sha256(f"{salt}|{wid}".encode()).hexdigest()
 
@@ -391,8 +411,8 @@ def play(args: tuple[dict, str, str]) -> dict[str, Any]:
     job, out, dataset = args
     t0 = time.perf_counter()
     sink: list | None = [] if job.get("collect") else None
-    base = {"key": job["key"], "world": job["world"], "size": int(job["size"]), "tag": job["tag"],
-            "theta": job["theta"]}
+    base = {"key": job["key"], "world": job["world"], "size": int(job["size"]), "episode": int(job["episode"]),
+            "tag": job["tag"], "arm": job["tag"], "theta": job["theta"]}
     try:
         with applied(job["theta"], sink):
             if job.get("record"):
@@ -422,7 +442,8 @@ def play(args: tuple[dict, str, str]) -> dict[str, Any]:
                             gate_logits=np.stack([r[4] for r in gat]) if gat else np.zeros((0, 3)))
     return base | {"summary": summary(row), "row_sha256": hashlib.sha256(json.dumps(row, sort_keys=True, default=str)
                                                                          .encode()).hexdigest(),
-                   "es_episode_id": eid, "seconds": round(time.perf_counter() - t0, 3)}
+                   "es_episode_id": eid, "seconds": round(time.perf_counter() - t0, 3)} | \
+        ({"row": row} if eid is not None else {})
 
 
 def _lines(p: Path) -> list[dict]:
@@ -478,6 +499,7 @@ def calibration_states(n_files: int = CAL_FILES) -> list[tuple[list, list]]:
     from . import rb_s7_run as R
 
     rows = [json.loads(x) for x in EXP0194_ROWS.read_text().splitlines()]
+    shas = json.loads(EXP0194_ROUND.read_text())["records_sha256"]
     by_world = {d.world_id: d for d in R.draws()}
     cells: dict[tuple, list[dict]] = defaultdict(list)
     for r in rows:
@@ -489,7 +511,10 @@ def calibration_states(n_files: int = CAL_FILES) -> list[tuple[list, list]]:
     out = []
     for r in picks:
         tiers = tiers_of(R.entry(by_world[r["world"]]).config())
-        recs = dg.load_records(RECORDS / f"{r['es_episode_id']}.pkl.gz")["producer"]
+        path = RECORDS / f"{r['es_episode_id']}.pkl.gz"
+        if _sha(path) != shas[str(r["es_episode_id"])]:
+            raise ValueError(f"{path} does not hash to EXP-0194's round.json records_sha256")
+        recs = dg.load_records(path)["producer"]
         out.append(([f | {"c2_tier": tiers.get(str(y["pid"]), "raw")} for f, y in recs], [y for _, y in recs]))
     return out
 
@@ -514,6 +539,7 @@ def actions(net: Any, states: Sequence[tuple[list, list]], cache: Sequence[Seque
     decision's tier."""
     import torch
 
+    from . import rb_dagger_level as L
     from . import rb_dagger_level_amend as A
 
     out = []
@@ -524,9 +550,9 @@ def actions(net: Any, states: Sequence[tuple[list, list]], cache: Sequence[Seque
         with torch.no_grad():
             for fs, gates, raw, p, m in chunks:
                 g2, r2 = transform(net, fs, gates, raw, p, m, theta)
-                if r2.shape[0]:
+                if r2.shape[0]:  # the asks as the decode caps them (`ACT_TOP` x m under the headroom bound)
                     lev = net.level_over_m(r2).double().numpy() * m
-                    asks.append(np.round(np.maximum(0.0, lev - p)))
+                    asks.append(np.round(np.minimum(np.maximum(0.0, lev - p), L.ACT_TOP * m)))
                     rt += list(np.repeat([str(f.get("c2_tier", "raw")) for f in fs], [len(f["inputs"]) for f in fs]))
                 for f, y, lg in zip(fs, ys[i:i + len(fs)], g2.numpy()):
                     b, _p = dec.bits(str(y["pid"]), int(y["cycle"]), lg)
@@ -636,7 +662,7 @@ def calibrate(states: Sequence[tuple[list, list]], accept_x: Mapping[str, np.nda
                 else:
                     hi = mid
             r = rate(p, hi)
-            out[p] = {"sigma": hi, "rate": r, "dropped": False, "capped": r < CAL_TARGET}
+            out[p] = {"sigma": hi, "rate": r, "dropped": False, "capped": r < CAL_TARGET, "high": r > CAL_HIGH}
     return out
 
 
@@ -667,10 +693,16 @@ def half_j(plays: Mapping[tuple[str, str], Mapping[str, Any]], base: Mapping[str
 
 
 def signal_reading(plays: Mapping[tuple[str, str], Mapping[str, Any]], base: Mapping[str, Mapping[str, Any]],
-                   batches: Mapping[str, Sequence[str]], eps: np.ndarray) -> dict[str, Any]:
-    """The pairs' differences per half, the correlation and its null, the per-half cosine, the direction."""
-    d = {h: np.asarray([(half_j(plays, base, batches[h], f"p{p}+") or 0.0) -
-                        (half_j(plays, base, batches[h], f"p{p}-") or 0.0) for p in range(len(eps))]) for h in "AB"}
+                   batches: Mapping[str, Sequence[str]], eps: np.ndarray,
+                   sigma: Mapping[str, float] | None = None) -> dict[str, Any]:
+    """The pairs' differences per half, the correlation and its null, the per-half cosine, the direction (zero on a
+    dropped parameter). A half missing a play is a problem, never a 0."""
+    missing = [f"{h} p{p}{sg}" for h in "AB" for p in range(len(eps)) for sg in "+-"
+               if half_j(plays, base, batches[h], f"p{p}{sg}") is None]
+    if missing:
+        return {"problems": [f"half-J missing: {m}" for m in missing][:50]}
+    d = {h: np.asarray([half_j(plays, base, batches[h], f"p{p}+") - half_j(plays, base, batches[h], f"p{p}-")
+                        for p in range(len(eps))]) for h in "AB"}
     corr = _corr(d["A"], d["B"])
     rng = np.random.default_rng(NULL_SEED)
     null = np.asarray([_corr(d["A"], d["B"][rng.permutation(len(eps))]) for _ in range(N_NULL)])
@@ -678,13 +710,20 @@ def signal_reading(plays: Mapping[tuple[str, str], Mapping[str, Any]], base: Map
     gh = {h: _centred_ranks(d[h]) @ eps for h in "AB"}
     w = _centred_ranks(np.concatenate([d["A"], d["B"]]))
     g = w @ np.concatenate([eps, eps])
+    if sigma is not None:
+        g = np.where(kept(sigma), g, 0.0)
     u = g / np.linalg.norm(g) if np.linalg.norm(g) else g
     return {"d": {h: d[h].tolist() for h in d}, "corr": corr, "null_q95": q95, "corr_holds": corr > q95,
             "cosine_halves": _cos(gh["A"], gh["B"]), "direction": u.tolist()}
 
 
+def kept(sigma: Mapping[str, float]) -> np.ndarray:
+    return np.asarray([float(sigma.get(p, 0.0)) != 0.0 for p in PARAMS])
+
+
 def step_theta(sigma: Mapping[str, float], u: Sequence[float], c: float) -> dict[str, float]:
-    return theta_of(sigma, np.asarray(u) * c * math.sqrt(len(PARAMS)))
+    """θ = c √k σ⊙u over the k kept parameters (u unit on them): a step 1 has a typical perturbation's norm."""
+    return theta_of(sigma, np.asarray(u) * c * math.sqrt(int(kept(sigma).sum())))
 
 
 def step_reading(plays: Mapping[tuple[str, str], Mapping[str, Any]], base: Mapping[str, Mapping[str, Any]],
@@ -757,9 +796,13 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, dataset: str
         secs = {k: float(v["seconds"]) for k, v in base.items()}
         cpu = 2 * pairs * sum(secs[x] for x in (*batches["A"], *batches["B"])) + len(STEPS) * sum(secs[x] for x in held)
         longest = max(secs.values())
-        wall = (time.time() - t0) + CAL_S + max(cpu / w, longest) * MARGIN + SETUP_S + TAIL_S
+        n_rec = sum(record_pick(job_of(by[x], {}, f"p{p}{sg}", False, horizon)["key"]) for p in range(pairs)
+                    for sg in "+-" for x in (*batches["A"], *batches["B"])) + len(STEPS) * len(held)
+        merge = n_rec * CLOSE_S  # the recorded plays' serial merge in the parent
+        wall = (time.time() - t0) + CAL_S + max(cpu / w, longest) * MARGIN + merge + SETUP_S + TAIL_S
         est = wall * w / 3600
         sz = {"type": type_, "workers": w, "cpu_s": round(cpu, 1), "longest_s": round(longest, 1),
+              "recorded_plays": n_rec, "merge_s": round(merge, 1),
               "base_wall_s": round(time.time() - t0, 1), "wall_s": round(wall, 1), "estimate_vcpu_h": round(est, 3),
               "stop_vcpu_h": round(STOP_FACTOR * est, 3), "tail_s": TAIL_S, "line": LINE,
               "run": est <= LINE or dry_run}
@@ -783,7 +826,9 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, dataset: str
         cal = calibrate(calibration_states(cal_files), accept_x, live=live, iters=cal_iters)
         _write(steps_p, {"calibration": cal, "sigma": {p: v["sigma"] for p, v in cal.items()},
                          "dropped": sorted(p for p, v in cal.items() if v["dropped"]),
-                         "accept_rows": {t: int(len(v)) for t, v in accept_x.items()}})
+                         "high": sorted(p for p, v in cal.items() if v.get("high")),
+                         "accept_rows": {t: int(len(v)) for t, v in accept_x.items()},
+                         "inputs": calibration_inputs(out, cal_files)})
     sigma = json.loads(steps_p.read_text())["sigma"]
     # 3. the pairs on both halves' batches
     jobs = []
@@ -798,11 +843,37 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, dataset: str
         return finalise(out, dataset, source_commit, con, log)
     # 4. the direction and the steps on H
     plays = {(r["world"], r["tag"]): r for r in _lines(out / ROWS)}
-    sig = signal_reading(plays, base, batches, eps)
+    sig = signal_reading(plays, base, batches, eps, sigma)
+    if "problems" in sig:
+        return finalise(out, dataset, source_commit, con, log)
     step_jobs = [job_of(by[w], step_theta(sigma, sig["direction"], c), f"step{c}", True, horizon, warmup=warmup)
                  for c in STEPS for w in held]
     play_all(out, step_jobs, dataset, workers, horizon, con, log)
     return finalise(out, dataset, source_commit, con, log)
+
+
+def calibration_inputs(out: Path, cal_files: int) -> dict[str, Any]:
+    """The calibration's inputs by sha256: EXP-0194's record files it reads and the base plays' live logs."""
+    return {"records": {e: _sha(RECORDS / f"{e}.pkl.gz") for e in calibration_files(cal_files)},
+            "live": {p.name: _sha(p) for p in sorted((out / "live").glob("*.npz"))} if (out / "live").is_dir() else {}}
+
+
+def planned_keys(pins: Mapping[str, Any]) -> dict[str, list[str]]:
+    """Every play the plan names, by tag, rebuilt from the pins (the base, the pairs, the steps)."""
+    draws = {d.world_id: d for d in worlds({k: v for k, v in pins["filters"].items()
+                                            if k in ("per_cell", "sizes", "families", "regimes")})}
+    h, wu = int(pins["horizon"]), pins.get("warmup")
+    out: dict[str, list[str]] = defaultdict(list)
+    for w in sorted(set(pins["batches"]["A"]) | set(pins["batches"]["B"]) | set(pins["held"])):
+        out["base"].append(job_of(draws[w], {}, "base", False, h, warmup=wu)["key"])
+    for p in range(int(pins["pairs"])):
+        for sg in "+-":
+            for w in (*pins["batches"]["A"], *pins["batches"]["B"]):
+                out["pairs"].append(job_of(draws[w], {}, f"p{p}{sg}", False, h, warmup=wu)["key"])
+    for c in STEPS:
+        for w in pins["held"]:
+            out["steps"].append(job_of(draws[w], {}, f"step{c}", True, h, warmup=wu)["key"])
+    return out
 
 
 def _read(out: Path) -> dict[str, Any]:
@@ -816,16 +887,25 @@ def _read(out: Path) -> dict[str, Any]:
                            "problems": [f"play failed: {x['key']} {x.get('check')}" for x in fails][:50]}
     if fails or not (out / "steps.json").exists():
         return doc
+    steps = json.loads((out / "steps.json").read_text())
     eps = epsilons(int(pins["pairs"]))
-    sig = signal_reading(plays, base, pins["batches"], eps)
+    sig = signal_reading(plays, base, pins["batches"], eps, steps["sigma"])
+    if "problems" in sig:
+        return doc | {"status": "invalid", "problems": sig["problems"]}
     st = step_reading(plays, base, pins["held"])
-    missing = [f"{w}|{t}" for w in pins["held"] for t in (f"step{c}" for c in STEPS) if (w, t) not in plays]
+    have = {r["key"] for r in rows}
+    planned = planned_keys(pins)
+    problems = [f"planned play missing: {k}" for ks in planned.values() for k in ks if k not in have][:50]
+    for c in STEPS:  # each step play's θ = the step the direction and σ give
+        want = step_theta(steps["sigma"], sig["direction"], c)
+        problems += [f"step{c} {w}: θ differs from step_theta" for w in pins["held"]
+                     if (w, f"step{c}") in plays and json.dumps(plays[(w, f"step{c}")]["theta"], sort_keys=True)
+                     != json.dumps(want, sort_keys=True)][:10]
     gains = any(v["gains"] for v in st.values())
     label = "signal" if sig["corr_holds"] and gains else "direction_only" if sig["corr_holds"] else "no_signal"
-    steps = json.loads((out / "steps.json").read_text())
-    return doc | {"status": "invalid" if missing else "valid", "problems": [f"step play missing: {m}"
-                                                                           for m in missing][:50],
+    return doc | {"status": "invalid" if problems else "valid", "problems": problems[:50],
                   "reading": label, "signal": sig, "steps": st, "sigma": steps["sigma"], "dropped": steps["dropped"],
+                  "high": steps.get("high", []), "kept": int(kept(steps["sigma"]).sum()),
                   "base_fill_mean": statistics.fmean(b["summary"]["fill"] or 0.0 for b in base.values()) if base
                   else None}
 
@@ -841,26 +921,50 @@ def finalise(out: Path, dataset: str, source_commit: str, con: Any, log: Callabl
     return 0 if doc["status"] == "valid" else 2
 
 
-READ_KEYS = ("status", "reading", "signal", "steps", "sigma", "dropped", "problems")
+READ_KEYS = ("status", "reading", "signal", "steps", "sigma", "dropped", "high", "kept", "problems")
 
 
-def recompute(out: Path) -> list[str]:
-    """The reading rebuilt equal from the plays and steps.json, the dataset verified, two recorded episodes replayed
-    exactly. Empty: MATCH."""
+def recompute(out: Path, calibrate_again: bool = True) -> list[str]:
+    """The reading rebuilt equal from the plays and steps.json (the step θs, every planned play); the calibration's
+    inputs re-hashed and `calibrate` re-run on them, equal to steps.json; the dataset verified, its episodes exactly the
+    recorded plays', their units equal to the event query; two recorded episodes replayed exactly. Empty: MATCH."""
+    from ..eval import buffer_check as B
     from ..eval import gate_events as ge
     from ..eval.events import store
 
+    pins = json.loads((out / "plan.json").read_text())["pins"]
     old = json.loads((out / "reading.json").read_text())
     doc = _read(out)
     problems = [f"reading.json differs in {k}" for k in READ_KEYS
                 if json.dumps(doc.get(k), sort_keys=True, default=str) != json.dumps(old.get(k), sort_keys=True,
                                                                                     default=str)]
     if doc["status"] != "valid":
-        problems.append(f"the run is {doc['status']}")
+        problems.append(f"the run is {doc['status']}: {doc.get('problems', [])[:2]}")
+    steps = json.loads((out / "steps.json").read_text())
+    if calibration_inputs(out, int(pins["cal_files"])) != steps["inputs"]:
+        problems.append("the calibration's inputs differ from their recorded sha256")
+    elif calibrate_again:
+        acc: dict[str, list] = defaultdict(list)
+        live = []
+        for p in sorted((out / "live").glob("*.npz")):
+            z = dict(np.load(p))
+            live.append(z)
+            for t in COMPOSITE:
+                acc[t].append(z["acc_x"][z["acc_tiers"] == t])
+        ax = {t: np.concatenate(v) if v else np.zeros((0, 4), np.float32) for t, v in acc.items()}
+        cal = calibrate(calibration_states(int(pins["cal_files"])), ax, live=live, iters=int(pins["cal_iters"]))
+        if json.loads(json.dumps(cal)) != steps["calibration"]:
+            problems.append("the calibration re-run differs from steps.json")
+    rows = _lines(out / ROWS)
+    rec = [r for r in rows if r.get("es_episode_id")]
     con = store.connect(memory="2GB")
-    if (out / "events" / "dataset").exists():
+    if rec:
         problems += ge.verify(out, con)
-        rec = [r for r in _lines(out / ROWS) if r.get("es_episode_id")]
+        have = ge.episode_ids(out, con)
+        want = {int(r["es_episode_id"]) for r in rec}
+        problems += [f"recorded play without an episode: {e}" for e in sorted(want - have)[:10]]
+        problems += [f"episode without a recorded play: {e}" for e in sorted(have - want)[:10]]
+        problems += B.unit_problems(out, con, rec)
         for r in rec[:2]:
             if not problems:
                 problems += [f"replay {r['key']}: {p}" for p in ge.replay_problems(out, con, int(r["es_episode_id"]))]
