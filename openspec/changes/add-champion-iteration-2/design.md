@@ -48,13 +48,66 @@ producer-cycles the inventory limit cut.
 
 **Size.** Priced by the superviser from EXP-0186 / EXP-0187 and EXP-0195's seconds; line 15 vCPU-h, a ccx33.
 
-## D3 to D5. The method, the worlds and the reads of the round
+## D3. The method (the user, 2026-12-26, ask tool: "Поиск по результату")
 
-Written after the user's answer on the method and after the map. Fixed already: the development read is by reuse
-(rebuild ruling 88); two sealed reads are left on set v4.1 (`experiments/sealed_ledger_v4.json`), and no sealed row
-of `s7` informs the next stack.
+The stack learns from the result of its own play, without a teacher: a search over a few dozen parameters on top
+of `s7`, keeping the changes that deliver more consumer units without worsening the guards. The alternatives put
+to the user were value targets from a hindsight planner (the fallback if the search stalls) and a stronger teacher
+with the same imitation. Policy gradient from reward was not offered (EXP-0133 to EXP-0138 found no usable signal).
+
+**What is searched (search space v1).** A vector θ; at θ = 0 the stack is `s7` bit for bit (tested). Every other
+weight is frozen. The parts named to the user: stock, expansion and restoration of capacity, acceptance of orders.
+- the stock floor's three numbers, apart for the final and the intermediate tier (6), and the expansion press's
+  three (3): EXP-0194's fitted values are the start;
+- the level head: per composite tier a scale and a shift on its output in its own raw scale (4);
+- the investment toggles: per toggle (restoration, upgrade, expansion) and tier (raw, intermediate, final) a shift
+  of its logit (9);
+- the accept head: per composite tier a shift of the accept logit and of the stock margin it reads (4).
+About 26 numbers. The orderer is not searched in v1 (EXP-0133 and EXP-0183: routing changes alone lose). The exact
+wiring is settled in the pre-registration note; a parameter that cannot change a decision is left out, named.
+
+**The objective.** Worlds are deterministic for a policy, so every candidate θ is compared with θ = 0 on the same
+world-episodes (a paired difference). J(θ) = the equal-weight mean over the batch's worlds of the fill of the
+orders placed after the warm-up under θ minus under `s7`, minus penalties in the gate's own terms, paired against
+`s7`: a death, working capacity at the end under 0.98 of `s7`'s, the worst-served consumer's fill more than 0.01
+under `s7`'s. No new measure is introduced.
+
+**The search.** An evolution strategy with antithetic pairs and rank weights on a fixed batch of training worlds
+per generation; the step size per parameter in that parameter's own unit, calibrated so that a step changes about
+1 to 3% of decisions. The implementer reuses `train/order_es*`'s machinery where it fits.
+
+**Stage 0, the signal check, before any search** (root cause before strategy: an earlier search plateaued). On the
+128 training worlds of EXP-0194 (`rb-s7-*`, both families, both sizes): two independent estimates of the search
+direction, each from 16 antithetic pairs on its own half of the worlds; then a step along their mean on worlds
+neither half used. Stated before the play:
+- `signal` when the two estimates' cosine is above the 95th percentile of the null (directions from shuffled
+  ranks) **and** some step along the mean direction raises J by more than 3 SE over the held worlds;
+- `direction_only` when the cosine holds and no step gains;
+- `no_signal` otherwise.
+`signal`: the search runs. `direction_only` or `no_signal`: the events of the perturbed plays are read by the
+director before anything else, and the user hears the result; the fallback is the hindsight planner's values.
+
+## D4. The worlds of the round
+
+- **Training and validation worlds** come from the region the map (D2) names `room`, with light worlds beside them
+  so that the guard penalties see them (`sparse_wide` with drift); fresh draws through `training_reserved_union()`.
+  Validation worlds are held out of the search and choose the final θ.
+- **Gate worlds.** Set v4.1 stays the gate that a new stack must not lose on. Whether the round also needs gate
+  worlds chosen for room above `s7` is the user's decision, brought with the map.
+
+## D5. The reads and what counts as improvement (stated before the search)
+
+The new stack is `s8` = `s7` with the chosen θ. It is an improvement when all three hold:
+1. on the validation worlds its units after the warm-up exceed `s7`'s by more than 3 SE over worlds (paired), with
+   no penalty term active on average;
+2. set v4.1's development read by reuse reads `accept`, and no cell is more than 0.01 under `s7`'s;
+3. the same read on any gate worlds added under D4.
+Reported beside them: `s8` against the labeller on the labelled subset, and which parameters moved. A sealed read
+(two are left on set v4.1) is the director's order after 1 to 3. If 1 fails after a search with `signal`, the
+round closes as `stalled` and the fallback method goes to the user.
 
 ## Budget
 
 Tranche **I2 = 60 vCPU-h** (the director, 2026-12-26): the map (line 15), the suite ledgers on a reserve line of 6,
-the rest unallocated until D3 to D5 are written.
+the signal check (line 25); the search is priced after the signal check and the map, and the
+tranche is raised then.

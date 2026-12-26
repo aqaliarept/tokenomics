@@ -16,7 +16,17 @@ task. New terms go into `/srv/research/tokenomics/GLOSSARY.md` in the commit tha
 
 ## 2. The round
 
-- [ ] 2.1 D3 to D5 written by the director after the user's answer on the method and after 1.2; tasks added then.
+- [ ] 2.1 **code, local.** D3: search space v1 on `s7` (θ = 0 equal to `s7` bit for bit, a test), the paired
+      objective with its penalties, the antithetic evolution strategy, the step calibration, the signal check's
+      two estimates, null and step read; events recorded on a seeded sample of perturbed plays; the
+      pre-registration note frozen. One review round.
+      - Resources: ≤ 1 core, ≤ 1.5 GB
+- [ ] 2.2 **experiment, remote.** Stage 0, the signal check, on EXP-0194's 128 training worlds:
+      `signal` / `direction_only` / `no_signal`. RESULT.md in plain language. Verify: valid, recompute MATCH, the
+      worker destroyed.
+      - Resources: line 25 vCPU-h in I2, stop 1.5 × the timing estimate
+- [ ] 2.3 **experiment, remote.** After 1.2, 2.2 `signal` and the director's go: the search on D4's worlds, the
+      choice of θ on the validation worlds, `s8`'s development read by reuse (D5). Priced by the superviser.
 
 ## Workflow follow-up
 
