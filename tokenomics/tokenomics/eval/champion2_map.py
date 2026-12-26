@@ -5,7 +5,7 @@ only; not an acceptance read.
 **The sample** (`champion2_worlds`, the leaf module; fresh streams, source `champion2_map` in the newest tier):
 - `space`: the world space at 12 producers, atlas `champion2-map`, 256 worlds (as EXP-0186);
 - `heavy`: the `ws_heavy` region, 96 worlds at 12 and 32 at 42, half calm, half shocked (as EXP-0187).
-One episode a world, horizon 100, set v4's rule values as registry v4 stamps them on a world of the size (fund
+One episode a world, horizon 100, set v4's rule values on both samples (`registry.V4_HEAVY_RULES`: fund
 `spend_receipts` with `fund_use = asked`, partial delivery, the replenish bound, accept slots 256 / 96 / 96 at 12 and
 2,048 / 128 / 96 at 42), W = 30.
 
@@ -26,17 +26,19 @@ world where an `s7` list passed its accept slots (`accept_lists.sql`) is flagged
 **From the events, on the `room` worlds per size** (`s7`'s episodes; each query named literally, DIAGNOSTICS 69):
 lost consumer units by the group of the last failing bid (`thin_stock_lost.sql`, `thin_stock_other.sql`); input orders
 by buyer tier and reason (`thin_stock_tier.sql`, `lost_by_reason.sql`); capacity asked against held by tier
-(`thin_stock_cap.sql`); the producer-cycles whose wanted input asks were cut at placement (`champion2_limit_cuts.sql`).
+(`thin_stock_cap.sql`); the producer-cycles whose wanted input asks were cut at placement, by the inventory limit when
+its headroom explains the cut, else apart (`champion2_limit_cuts.sql`).
 
 **The readings** (pre-stated, `reading.json`):
-- `room_exists` at a size when at least 10% of its sampled worlds are `room` (12: both samples, 352 worlds; 42: 32),
-  else `room_thin`; the share per sample reported;
+- `room_exists` at a size when one of its samples (12: `space` and `heavy`; 42: `heavy`) has at least 10% `room`
+  worlds, else `room_thin` (D2 as settled: decided per sample; a `dead` world counts in the denominator); the pooled
+  share reported;
 - the map by lever: the `room` share per tercile of load k_c x m_q, capacity scale and each heterogeneity spread, and
   per value of choice, pattern and shocks; per sample; reported;
 - `leading_loss` per size: the group of the last failing bid with the largest pooled share of the unfilled consumer
   units of orders placed after W on the `room` worlds, when it leads the next by 0.10 or more; else `none`;
-- the labeller per size: `labeller_ahead` when the pooled ratio of `s7`'s units after W to the labeller's on the subset
-  is under 0.97, else `labeller_level`; `undefined` without a subset (D2 names them `teacher_ahead` / `teacher_level`,
+- the labeller per size: `labeller_ahead` when the equal-weight mean over the subset's worlds of `s7`'s units after W
+  over the labeller's is under 0.97 (the pooled ratio reported), else `labeller_level`; `undefined` without a subset (D2 names them `teacher_ahead` / `teacher_level`,
   glossary labels of rebuild D8.3 with another meaning: renamed, the superviser asked).
 
 **Validity** (a miss: `invalid`, exit 2): no `s7` or member play failed; every world holds its six rows; every play of a
@@ -50,7 +52,7 @@ members and the labeller's subset (drawn on `s7`'s rows) in one pool, the labell
 (`price`): every job at its cell's fit for its arm, a + b x load over the cell's timing plays (`fit`), the labeller at 12 at its timing play
 and at 42 at EXP-0182's recorded mean and longest play (`LABELLER42_S`; the labeller at 42 is not timed); wall = the
 two phases' max(CPU-s / workers, longest play) summed x 1.2 + the serial merge + setup + tail. An estimate over `LINE`
-(15 vCPU-h) stops the run (exit 3, `sizes.json`); the stop is 1.5 x the estimate (`sizes.json` `stop_vcpu_h`).
+(20 vCPU-h) stops the run (exit 3, `sizes.json`); the stop is 1.5 x the estimate (`sizes.json` `stop_vcpu_h`).
 
     python -m tokenomics.eval.champion2_map --mode run|recompute|seeds --out-dir D [...]"""
 
@@ -107,7 +109,7 @@ QUERIES = {  # every query named literally (DIAGNOSTICS 69)
     "cuts": ANALYSES / "champion2_limit_cuts.sql",
 }
 LIST_KINDS = ("bids", "reservations", "pending")
-LINE, STOP_FACTOR, MARGIN = 15.0, 1.5, 1.2
+LINE, STOP_FACTOR, MARGIN = 20.0, 1.5, 1.2  # the line raised from 15 to 20 by the director (D2, 2026-12-26)
 LABELLER42_S = (1185.8, 2670.5)  # EXP-0182's 11 labeller plays at 42: mean and longest seconds (the price only)
 CLOSE_S = 0.35  # the parent's merge per recorded episode (EXP-0196: 0.353 s)
 SETUP_S, TAIL_S = 420.0, 1200.0
@@ -161,23 +163,15 @@ def member_ids() -> tuple[str, ...]:
 
 
 def rules(size: int) -> dict[str, Any]:
-    """Set v4's rule values as registry v4 stamps them on a world of the size (`gate_cli.build_jobs`)."""
-    from .gate_cli import RULE_COLUMNS
-    from .registry import slots_text
+    """Set v4's rule values on both samples (D2 as settled): `registry.V4_HEAVY_RULES` (256 / 96 / 96 at 12, 2,048 /
+    128 / 96 at 42), the values registry v4 stamps on every world and `s7` was judged under (a test holds them equal)."""
+    from .registry import V4_HEAVY_RULES, V4_HEAVY_WARMUP, slots_text
 
-    e = next(x for x in B.registry().entries if x.size == size)
-    out: dict[str, Any] = {}
-    if e.fund_mechanism is not None:
-        out["fund_mechanism"] = e.fund_mechanism
-    if e.partial_delivery is not None:
-        out["partial_delivery"] = e.partial_delivery
-    for c in RULE_COLUMNS[2:]:
-        v = getattr(e, c)
-        if v is not None:
-            out[c] = slots_text(v) if c == "accept_slots" else v
-    if e.warmup_cycles != WARMUP:
-        raise ValueError(f"registry v4 records W = {e.warmup_cycles}, the map reads {WARMUP}")
-    return out | {"warmup_cycles": _W[0]}
+    if V4_HEAVY_WARMUP != WARMUP:
+        raise ValueError(f"set v4 records W = {V4_HEAVY_WARMUP}, the map reads {WARMUP}")
+    out = {k: v for k, v in V4_HEAVY_RULES.items() if k != "accept_slots"}
+    return out | {"accept_slots": slots_text(V4_HEAVY_RULES["accept_slots"][size]),  # type: ignore[index]
+                  "warmup_cycles": _W[0]}
 
 
 def _base(point: Any) -> dict[str, Any]:
@@ -430,15 +424,18 @@ def leading_loss(other_rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 
 def teacher_reading(worlds: Sequence[Mapping[str, Any]], subset: Mapping[int, Sequence[str]],
                     lab: Mapping[str, float | None]) -> dict[str, Any]:
-    """Per size: Σ `s7`'s units after W over Σ the labeller's on the subset; under `TEACHER_LINE`: `labeller_ahead`."""
+    """Per size: the equal-weight mean over the subset's worlds of `s7`'s units after W over the labeller's (the gate's
+    arithmetic, D2 as settled); under `TEACHER_LINE`: `labeller_ahead`. The pooled ratio is reported."""
     by = {w["world"]: w for w in worlds}
     out: dict[str, Any] = {}
     for size, ws in sorted(subset.items()):
         played = [w for w in ws if lab.get(w) is not None]
+        ratios = [by[w]["aw_units"] / float(lab[w]) for w in played if lab[w]]  # type: ignore[arg-type]
+        ratio = statistics.fmean(ratios) if ratios else None
         s, t = sum(by[w]["aw_units"] for w in played), sum(float(lab[w]) for w in played)  # type: ignore[arg-type]
-        ratio = s / t if t else None
         out[str(size)] = {"subset": list(ws), "played": played, "short": len(ws) < LABELLER_N.get(size, 0),
                           "missing": [w for w in ws if lab.get(w) is None], "ratio": ratio,
+                          "pooled_ratio": s / t if t else None,
                           "reading": "undefined" if ratio is None else
                           "labeller_ahead" if ratio < TEACHER_LINE else "labeller_level"}
     return out
@@ -456,8 +453,12 @@ def reading(pts: Sequence[Any], rows: Sequence[Mapping], members_: Sequence[Mapp
     for size in sorted({w["size"] for w in worlds}):
         ws = [w for w in worlds if w["size"] == size]
         share = sum(w["class"] == "room" for w in ws) / len(ws)
-        per[str(size)] = {"worlds": len(ws), "room_share": share,
-                          "reading": "room_exists" if share >= ROOM_SHARE else "room_thin",
+        samples = {s_: [w for w in ws if w["sample"] == s_] for s_ in ("space", "heavy")}
+        by_sample = {s_: sum(w["class"] == "room" for w in x) / len(x) for s_, x in samples.items() if x}
+        per[str(size)] = {"worlds": len(ws), "room_share": share,  # pooled: reported (D2: decided per sample)
+                          "reading": "room_exists" if any(v >= ROOM_SHARE for v in by_sample.values()) else
+                          "room_thin",
+                          "room_samples": sorted(s_ for s_, v in by_sample.items() if v >= ROOM_SHARE),
                           "classes": {c: sum(w["class"] == c for w in ws) for c in CLASSES},
                           "by_sample": {s: {"worlds": len(x), "room_share": sum(w["class"] == "room" for w in x)
                                             / len(x)} for s in ("space", "heavy")

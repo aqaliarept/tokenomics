@@ -40,6 +40,16 @@ def test_the_sample_and_its_reservation() -> None:
 
 
 def test_the_jobs_play_set_v4s_rule_values() -> None:
+    from tokenomics.eval import buffer_check as B
+    from tokenomics.eval import gate_cli as g
+    from tokenomics.eval.roster import Roster, RosterMember
+
+    for size in (12, 42):  # V4_HEAVY_RULES = what registry v4 stamps on its worlds (`gate_cli.build_jobs`)
+        e = next(x for x in B.registry().entries if x.size == size)
+        (j,) = [j for j in g.build_jobs([e], Roster(name="one", replicates=1, members=(
+            RosterMember("entity_planner", "makeable_split", "joint_stack", False),)), "rebuilt",
+                                   episodes_per_world=1) if j["subject"] == g.CANDIDATE]
+        assert {k: j[k] for k in M.rules(size)} == M.rules(size)
     pts = M.points()
     for p in (pts[0], next(q for q in pts if q.size == 42)):
         js = M.jobs_for(p)
@@ -71,10 +81,12 @@ def test_the_readings() -> None:
     assert ll["leading"] == "rejected:declined" and abs(ll["lead"] - 0.4) < 1e-9
     assert M.leading_loss([{"kind": "consumer", "grp": "a", "unfilled": 52}, {"kind": "consumer", "grp": "b",
                                                                               "unfilled": 48}])["leading"] == "none"
-    worlds = [{"world": "a", "aw_units": 96.0}, {"world": "b", "aw_units": 100.0}]
-    t = M.teacher_reading(worlds, {12: ["a", "b"], 42: []}, {"a": 100.0, "b": 100.0})
-    assert t["12"]["reading"] == "labeller_level" and abs(t["12"]["ratio"] - 0.98) < 1e-9
-    assert M.teacher_reading(worlds, {12: ["a"]}, {"a": 100.0})["12"]["reading"] == "labeller_ahead"
+    worlds = [{"world": "a", "aw_units": 90.0}, {"world": "b", "aw_units": 300.0}]
+    t = M.teacher_reading(worlds, {12: ["a", "b"], 42: []}, {"a": 100.0, "b": 300.0})
+    # the equal-weight mean of the per-world ratios decides (0.95), the pooled ratio (390 / 400) is reported
+    assert t["12"]["reading"] == "labeller_ahead" and abs(t["12"]["ratio"] - 0.95) < 1e-9
+    assert abs(t["12"]["pooled_ratio"] - 0.975) < 1e-9
+    assert M.teacher_reading(worlds, {12: ["b"]}, {"b": 300.0})["12"]["reading"] == "labeller_level"
     assert t["42"]["reading"] == "undefined"
 
 
