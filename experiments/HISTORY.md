@@ -2159,3 +2159,8 @@ after the pilot).
   member on 6 of 13 and behind on 7 (`mixed`). On four of them the two-tier floor `s7` learned drags the fill down by
   0.25-0.37 where a floor on one tier alone does not, which fits the director's hypothesis of floors computed on asks
   already inflated by the tier below. The dead world dies under `s6` as well; only the final-tier floor survives it.
+- **The search's signal check (EXP-0199, D3 stage 0): `direction_only`.** In search space v1 (26 numbers on top of
+  `s7`), 24 antithetic pairs give a strongly reproducible direction (correlation 0.851 across two halves of the worlds,
+  null 0.338). Steps along it do not raise the fill above `s7`'s and do raise the guard penalties, so `s7` sits near a
+  local optimum of these numbers. Under D3 the search does not run as planned; the events go to the director, and the
+  fallback (the hindsight planner's value targets) to the user.
