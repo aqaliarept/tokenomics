@@ -2155,3 +2155,7 @@ after the pilot).
   labeller is still about 8% ahead of it (`labeller_ahead`, 0.924), and the units are lost to declined sub-orders and
   outbid bids in about equal parts. At 42 it fills almost everything (`room_thin`, 1 of 32). Next: the gate-world
   question to the user and the search's signal check (D3, stage 0).
+- **The behind-region (EXP-0198): two causes.** On the 14 worlds where `s7` is behind a member, `s6` is near the
+  member on 6 of 13 and behind on 7 (`mixed`). On four of them the two-tier floor `s7` learned drags the fill down by
+  0.25-0.37 where a floor on one tier alone does not, which fits the director's hypothesis of floors computed on asks
+  already inflated by the tier below. The dead world dies under `s6` as well; only the final-tier floor survives it.
