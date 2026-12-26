@@ -107,6 +107,27 @@ neither half used. Stated before the play:
 `signal`: the search runs. `direction_only` or `no_signal`: the events of the perturbed plays are read by the
 director before anything else, and the user hears the result; the fallback is the hindsight planner's values.
 
+**Settled on the implementer's wiring before the freeze (2026-12-26).**
+- **The 26 numbers as proposed:** the floor (g, k, c) per composite tier (6), the press (3), the level head's scale
+  and shift per composite tier (4), the nine toggle logit shifts, the accept head's two shifts per composite tier
+  (4); θ is the difference from `s7`'s values and a parameter at 0 is never applied. Left out: the raw tier's level
+  and accept (no decision there), the orderer.
+- **Step sizes** as proposed (the smallest step that alone changes 2% of the decisions the parameter acts on, by
+  bisection; a parameter under 1% within its cap is dropped and named). A decision counts as changed when its
+  decoded action differs (the asked units, a toggle fired, an accept bit). The accept head's calibration states may
+  come from the timing step's live `s7` plays.
+- **The objective** as proposed with λ = 1. A death is penalised only when `s7` survived the same world-episode.
+- **Stage 0 is changed for power.** With 16 pairs in 26 dimensions two independent estimates agree at a cosine of
+  about 0.37 even under a perfect linear signal, against a null 95th percentile near 0.32. Instead **the same 24
+  antithetic pairs are played on both halves**, each on a fixed batch of 16 worlds of its half (stratified in the
+  sample's proportions; the same number of plays). The statistic is the correlation, across the 24 pairs, of the
+  pair's fitness difference on half A with its difference on half B: do the perturbations that help on one set of
+  worlds help on another? Null: 2,000 permutations of the pairs, the 95th percentile. The cosine of the two
+  per-half estimates is reported. The step direction comes from the 48 evaluations together; steps of 0.5, 1 and 2
+  on the 64 held worlds, a gain being J above 3 SE over those worlds. The split 32 / 32 / 64 and the events sample
+  stand. `signal` = the correlation above the null's 95th percentile and a gaining step; `direction_only` and
+  `no_signal` as before.
+
 ## D4. The worlds of the round
 
 - **Training and validation worlds** come from the region the map (D2) names `room`, with light worlds beside them
