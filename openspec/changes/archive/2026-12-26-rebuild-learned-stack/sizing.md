@@ -257,6 +257,12 @@
     the unallocated (28.265 -> 22.912).
   - **RB-2 billed: 33.504 of 60** (step 8.842; reserve 4.334 of 6.0; checks 2.613 + 2.195 + 2.535 + 6.177 + 1.455 +
     5.353; unallocated 22.912).
+  - **add-run-down-tie-reference 2.2** (the unconditional full for set v4.1's freeze, 2026-12-20): two ccx23 workers,
+    181938426 (stopped for a fix, about 0.43) and 181939548 (2.022); half, **1.226**, to the reserve (4.334 -> 5.560),
+    the other half to add-sealed-read-v4's S1 reserve line.
+  - **RB-2 final (the archive, 2026-12-26): billed 34.730 of 60** (step 8.842; reserve 5.560 of 6.0; checks 2.613 +
+    2.195 + 2.535 + 6.177 + 1.455 + 5.353; unallocated 22.912, released). The goal is reached: `s7` is the champion
+    (rebuild ruling 91, EXP-0196).
 - **Standing rule (the director, 2026-12-09): the ledger worker a pre-registration's freeze triggers is booked to the
   reserve as infrastructure, by default, not to the stage of the run that follows it.** The superviser is told when the
   reserve falls under 1.5.
