@@ -5,11 +5,11 @@ task. New terms go into `/srv/research/tokenomics/GLOSSARY.md` in the commit tha
 
 ## 1. The headroom map of the champion
 
-- [ ] 1.1 **code, local.** The map driver (D2) on the pattern of `eval/gate_v4_probe.py` / `eval/gate_v4_heavy.py`
+- [x] 1.1 **code, local.** The map driver (D2) on the pattern of `eval/gate_v4_probe.py` / `eval/gate_v4_heavy.py`
       with `s7` as the subject: the two samples, the reserved source, the plays, the classes, the event tables,
       the readings, recompute; the pre-registration note frozen. Tests; a horizon-12 dry run valid.
       - Resources: ≤ 1 core, ≤ 1.5 GB
-- [ ] 1.2 **experiment, remote:ccx33.** The map. `/srv/research/tokenomics/experiments/EXP-NNNN-champion2-map/
+- [x] 1.2 **experiment, remote:ccx33.** The map. `/srv/research/tokenomics/experiments/EXP-NNNN-champion2-map/
       RESULT.md` in plain language: where the champion leaves room, how much, what loses the units. Verify: valid,
       recompute MATCH, dataset verified, the worker destroyed.
       - Resources: line 20 vCPU-h in I2, stop 1.5 × the timing estimate

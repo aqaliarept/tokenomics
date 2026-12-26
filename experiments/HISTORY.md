@@ -2148,3 +2148,10 @@ after the pilot).
   a planner or a hand-written rule, and its last step came from a director's diagnosis), it sits at 0.96 to 0.99 of
   the labeller on the development worlds, and it has been read on two families under one set of world rules. What
   follows the first champion is the user's question; no stack work is ordered before that answer.
+- **Arc opened: the second champion iteration, its headroom map (EXP-0197, add-champion-iteration-2 D2, 2026-12-26).**
+  The user chose a second iteration on the present worlds, by a search on the result (D3). The map plays `s7` on fresh
+  worlds under set v4's rules. At 12 it leaves room on about one world in nine (`room_exists`: 0.115 heavy, 0.105 world
+  space, both just over the 0.10 line), concentrated in bursty demand, the thinnest choice and low capacity. There the
+  labeller is still about 8% ahead of it (`labeller_ahead`, 0.924), and the units are lost to declined sub-orders and
+  outbid bids in about equal parts. At 42 it fills almost everything (`room_thin`, 1 of 32). Next: the gate-world
+  question to the user and the search's signal check (D3, stage 0).
