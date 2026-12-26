@@ -12,7 +12,7 @@ task. New terms go into `/srv/research/tokenomics/GLOSSARY.md` in the commit tha
 - [ ] 1.2 **experiment, remote:ccx33.** The map. `/srv/research/tokenomics/experiments/EXP-NNNN-champion2-map/
       RESULT.md` in plain language: where the champion leaves room, how much, what loses the units. Verify: valid,
       recompute MATCH, dataset verified, the worker destroyed.
-      - Resources: line 15 vCPU-h in I2, stop 1.5 × the timing estimate
+      - Resources: line 20 vCPU-h in I2, stop 1.5 × the timing estimate
 
 ## 2. The round
 

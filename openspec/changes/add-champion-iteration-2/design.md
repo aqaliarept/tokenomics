@@ -37,8 +37,8 @@ producer-cycles the inventory limit cut.
   shocks); reported.
 - `leading_loss`: the reason group with the largest pooled share of the lost units on the `room` worlds when it
   leads the next by 0.10 or more, else `none`.
-- The labeller on its subset: `teacher_ahead` when `s7`'s units over the labeller's average under 0.97, else
-  `teacher_level`. It says how much of the room an imitation of the present teacher could still take.
+- The labeller on its subset: `labeller_ahead` when `s7`'s units over the labeller's average under 0.97, else
+  `labeller_level`. It says how much of the room an imitation of the present teacher could still take.
 
 **What follows.**
 - `room_exists`: the iteration's training and gate worlds are drawn from the region the map names; what the gate's
@@ -46,7 +46,9 @@ producer-cycles the inventory limit cut.
 - `room_thin` at both sizes: the present worlds leave too little above the champion to show a second iteration;
   the options (a harder region, the start from empty stock, 120 producers, the next world step) go to the user.
 
-**Size.** Priced by the superviser from EXP-0186 / EXP-0187 and EXP-0195's seconds; line 15 vCPU-h, a ccx33.
+**Size.** Priced by the superviser from EXP-0186 / EXP-0187 and EXP-0195's seconds: 13.7 vCPU-h on a ccx33, the
+labeller's plays at 42 setting the wall. **The line is 20** (raised from 15 by the director, 2026-12-26: the
+margin was one long labeller play, and a stop there would cost a round trip worth more than the six vCPU-h).
 
 **Settled on the implementer's questions before the freeze (2026-12-26).**
 - The labeller's subset, the `leading_loss` rule, the lever tables, the classes and the event tables (a) to (c)
@@ -55,7 +57,7 @@ producer-cycles the inventory limit cut.
   samples has at least 10% `room` worlds (the world-space sample and the `ws_heavy` sample are drawn by different
   rules, and a pooled share would hide a region where room is common). Both shares are reported; a `dead` world
   counts in the denominator and is not `room`.
-- **`teacher_ahead` is decided by the equal-weight mean of the per-world ratios** (the gate's arithmetic); the
+- **`labeller_ahead` is decided by the equal-weight mean of the per-world ratios** (the gate's arithmetic); the
   pooled ratio is reported.
 - **Inventory-limit cuts (a new query, `champion2_limit_cuts.sql`):** a producer-cycle counts as cut by the limit
   only when the headroom explains it (the placed input units at most the headroom of limit minus held minus
@@ -126,6 +128,6 @@ round closes as `stalled` and the fallback method goes to the user.
 
 ## Budget
 
-Tranche **I2 = 60 vCPU-h** (the director, 2026-12-26): the map (line 15), the suite ledgers on a reserve line of 6,
+Tranche **I2 = 60 vCPU-h** (the director, 2026-12-26): the map (line 20), the suite ledgers on a reserve line of 6,
 the signal check (line 25); the search is priced after the signal check and the map, and the
 tranche is raised then.
