@@ -48,6 +48,24 @@ producer-cycles the inventory limit cut.
 
 **Size.** Priced by the superviser from EXP-0186 / EXP-0187 and EXP-0195's seconds; line 15 vCPU-h, a ccx33.
 
+**Settled on the implementer's questions before the freeze (2026-12-26).**
+- The labeller's subset, the `leading_loss` rule, the lever tables, the classes and the event tables (a) to (c)
+  as the implementer proposed.
+- **`room_exists` is decided per sample, not on the pooled worlds:** a size reads `room_exists` when one of its
+  samples has at least 10% `room` worlds (the world-space sample and the `ws_heavy` sample are drawn by different
+  rules, and a pooled share would hide a region where room is common). Both shares are reported; a `dead` world
+  counts in the denominator and is not `room`.
+- **`teacher_ahead` is decided by the equal-weight mean of the per-world ratios** (the gate's arithmetic); the
+  pooled ratio is reported.
+- **Inventory-limit cuts (a new query, `champion2_limit_cuts.sql`):** a producer-cycle counts as cut by the limit
+  only when the headroom explains it (the placed input units at most the headroom of limit minus held minus
+  inbound, and the wanted units of `decision_intent` above it); a cycle where placed is under wanted for another
+  reason is reported apart.
+- **Rules and slots: `V4_HEAVY_RULES` on both samples** (256 / 96 / 96 at 12, 2,048 / 128 / 96 at 42): set v4 plays
+  them on every world and `s7` was judged under them.
+- **Recording:** `s7`'s plays and the labeller's; the five members unrecorded (they are a reference, and the disk
+  holds 12 GB), named in the record.
+
 ## D3. The method (the user, 2026-12-26, ask tool: "Поиск по результату")
 
 The stack learns from the result of its own play, without a teacher: a search over a few dozen parameters on top
