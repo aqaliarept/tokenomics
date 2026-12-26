@@ -170,6 +170,11 @@ director before anything else, and the user hears the result; the fallback is th
   on the 64 held worlds, a gain being J above 3 SE over those worlds. The split 32 / 32 / 64 and the events sample
   stand. `signal` = the correlation above the null's 95th percentile and a gaining step; `direction_only` and
   `no_signal` as before.
+- **Three points settled on the built code (2026-12-26):** the tiers follow `buffer_check.Floors`' rule (final = it
+  declares a consumer product, intermediate = another composite, raw = primal), the rule `s7`'s floor was fitted
+  under; the toggles' step sizes are calibrated on decisions logged live in the base plays (EXP-0194's records
+  hold composite producers only); a step of length c is θ = c · √26 · σ ⊙ u for the unit direction u, so that
+  step 1 has the norm of a typical perturbation.
 
 ## D4. The worlds of the round
 
