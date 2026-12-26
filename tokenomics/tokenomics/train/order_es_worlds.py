@@ -368,7 +368,9 @@ def post_v29_reserved_seeds() -> dict[str, set[int]]:
     so the source may be empty; the union holds every frozen v4 seed either way. `rb_s7_train` (rebuild ruling 88,
     3c208570): every pool draw of `s7`'s training streams, kept or not, with its world and episode seed
     (`train.rb_s7_worlds.reserved_seeds`, a leaf module), so later reads and gate draws exclude them; the round's own
-    draws are checked against every source but this one (`rb_s7_worlds.kept`)."""
+    draws are checked against every source but this one (`rb_s7_worlds.kept`). `champion2_map` (add-champion-iteration-2
+    D2): every world and episode seed of the champion's headroom map (`eval.champion2_worlds.reserved_seeds`, a leaf
+    module)."""
     from ..eval.prescreen import RESERVED_SOURCE as PRESCREEN_SOURCE
     from ..eval.registry import REGISTRY_V3, REGISTRY_V4, registry_seeds
     from ..eval.prescreen import reserved_seeds as prescreen_seeds
@@ -379,10 +381,12 @@ def post_v29_reserved_seeds() -> dict[str, set[int]]:
     from ..eval.gate_v4_worlds import HEAVY_SOURCE, PROBE_SOURCE, SELECT_SOURCE, heavy_seeds, probe_seeds, select_seeds
     from .rb_s7_worlds import SOURCE as S7_SOURCE
     from .rb_s7_worlds import reserved_seeds as s7_seeds
+    from ..eval.champion2_worlds import SOURCE as MAP_SOURCE
+    from ..eval.champion2_worlds import reserved_seeds as map_seeds
 
     out = {FUND_SOURCE: fund_read_seeds(), PRESCREEN_SOURCE: prescreen_seeds(), RB_SOURCE: valid_reserved_seeds(),
            TRAIN_EXTENSION_SOURCE: extension_reserved_seeds(), PROBE_SOURCE: probe_seeds(),
-           HEAVY_SOURCE: heavy_seeds(), SELECT_SOURCE: select_seeds(), S7_SOURCE: s7_seeds()}
+           HEAVY_SOURCE: heavy_seeds(), SELECT_SOURCE: select_seeds(), S7_SOURCE: s7_seeds(), MAP_SOURCE: map_seeds()}
     held = set().union(*reserved_seeds().values(), *later_reserved_seeds().values(), *out.values())
     v3 = registry_seeds(REGISTRY_V3) - held
     return out | {GATE_V3_SOURCE: v3, GATE_V4_SOURCE: registry_seeds(REGISTRY_V4) - held - v3}
