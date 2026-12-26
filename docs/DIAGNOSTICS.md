@@ -3319,6 +3319,17 @@ and `suite.py affected --why <file>` reading "the input set itself changed" with
   the drivers (`gate_v4_probe`, `gate_v4_heavy`) import it (a test checks its imports). **Rule:** a reserved-seed
   source the seed tier imports sits in a leaf module, never in its driver. **Check:** `suite.py affected --why` on a
   seed-tier test after a driver edit lists the driver: the driver is in the tier's import closure.
+- **An archive as a change name (2026-12-26, add-champion-iteration-2; the director's trace):** `scripts/suite/suite.py`
+  `repo_inputs` named a change directory by its bare name, taken as the third path component under
+  `openspec/changes/`, so `archive` itself was a change name. The provenance key `"archive"` of
+  `eval/bounded_rollout_orderer.py:88` (and its input record at `:943`) then made every file under
+  `openspec/changes/archive/` an input of that module, hence of about 170 test files importing it: every archive
+  re-ran them (add-sealed-read-v4's archive cost 1.677 vCPU-h, 2026-12-21; rebuild-learned-stack's re-affected the
+  same 170 files). **Fix (the selector, not the key):**
+  `archive` is a container (`suite.ARCHIVE`), never a change name; an archived change is named by its own bare name one
+  level deeper (`openspec/changes/archive/<date-name>/`). **Rule:** a directory that holds changes is not itself a
+  change. **Check:** `test_an_archive_move_affects_only_the_tests_naming_the_moved_files` (moving a change into
+  `archive/` affects only the tests that name the moved files).
 
 ## 70. A recorded run's manifest step runs out of memory on a large Parquet file
 

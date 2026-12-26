@@ -253,6 +253,9 @@ def _path_chains(tree: ast.AST) -> list[str]:
     return out
 
 
+ARCHIVE = "archive"  # openspec's archive directory under `openspec/changes/`: a container, never a change name
+
+
 def repo_inputs(repo: Repo, path: Path) -> set[str]:
     """Repository files `path` names (D2.4, review fix 5): any string, or `Path(...) / "x" / "y"` chain, equal (after
     `./` / `../` pieces) to a tracked file or directory, or ending in one: the file, or every file under the
@@ -264,7 +267,13 @@ def repo_inputs(repo: Repo, path: Path) -> set[str]:
         return set()
     files, dirs = repo.files(), repo.dirs() - set(NEVER_WHOLE)
     tops = {f.split("/")[1] for f in files if f.startswith("experiments/") and f.count("/") >= 2}
-    tops |= {f.split("/")[2] for f in files if f.startswith("openspec/changes/") and f.count("/") >= 3}
+    # a change directory by its bare name: `openspec/changes/<name>/`, and an archived one one level deeper,
+    # `openspec/changes/archive/<date-name>/` (DIAGNOSTICS 69, follow-up 2026-12-26: `archive` itself is never a change
+    # name, else a bare "archive" string, e.g. the provenance key of `eval/bounded_rollout_orderer.py:88`, made the whole
+    # archive tree an input of every test importing that module, ~170 files re-run by every archive)
+    changes = {f.split("/")[2] for f in files if f.startswith("openspec/changes/") and f.count("/") >= 3} - {ARCHIVE}
+    archived = {f.split("/")[3] for f in files if f.startswith(f"openspec/changes/{ARCHIVE}/") and f.count("/") >= 4}
+    tops |= changes | archived
     out: set[str] = set()
     chains = _path_chains(tree)
     pieces = {x for c in chains for x in c.split("/")}  # a chain's pieces name only what the chain names
@@ -279,7 +288,8 @@ def repo_inputs(repo: Repo, path: Path) -> set[str]:
                 out.update(f for f in files if f.startswith(cand + "/"))
                 break
         if s in tops and s not in pieces:
-            out.update(f for f in files if f.startswith(f"experiments/{s}/") or f.startswith(f"openspec/changes/{s}/"))
+            out.update(f for f in files if f.startswith(f"experiments/{s}/") or f.startswith(f"openspec/changes/{s}/")
+                       or f.startswith(f"openspec/changes/{ARCHIVE}/{s}/"))
     return out
 
 

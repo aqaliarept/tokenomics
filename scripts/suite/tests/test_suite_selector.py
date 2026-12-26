@@ -438,3 +438,31 @@ def test_why_names_a_data_file_whose_owner_changed(tree: Path) -> None:
     assert "test_d" in {Path(t).stem for t in S.not_green(r, now)}
     assert S.why(r, "tokenomics/tests/test_d.py", now) == [
         "data input left (now owned elsewhere): tokenomics/tokenomics/sub/unnamed.sql"]
+
+
+def test_an_archive_move_affects_only_the_tests_naming_the_moved_files(tree: Path) -> None:
+    """DIAGNOSTICS 69, follow-up 2026-12-26: `archive` under `openspec/changes/` is a container, never a change name. A
+    bare "archive" string (the provenance key of `eval/bounded_rollout_orderer.py:88`) made the whole archive tree an
+    input of its module's importers, so every archive re-ran ~170 test files."""
+    extra = {
+        "tokenomics/tokenomics/prov.py": "INPUTS = {'archive': 'sha'}\n",
+        "tokenomics/tests/test_prov.py": "from tokenomics import prov\n",
+        "openspec/changes/live-x/notes/a.md": "a\n",
+        "openspec/changes/archive/2025-01-01-old/notes/b.md": "b\n",
+        "tokenomics/tests/test_note.py": "P = 'openspec/changes/live-x/notes/a.md'\n",
+        "tokenomics/tests/test_old.py": "N = '2025-01-01-old'\n",
+    }
+    for rel, text in extra.items():
+        (tree / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tree / rel).write_text(text)
+    _git(tree, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
+    _git(tree, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "changes")
+    r = repo(tree)
+    assert not any(i.startswith("openspec/") for i in S.repo_inputs(r, tree / "tokenomics/tokenomics/prov.py"))
+    # an archived change is still named by its own bare name
+    assert S.repo_inputs(r, tree / "tokenomics/tests/test_old.py") == {"openspec/changes/archive/2025-01-01-old/notes/b.md"}
+    green_all(tree)
+    (tree / "openspec/changes/archive").mkdir(exist_ok=True)
+    _git(tree, "mv", "openspec/changes/live-x", "openspec/changes/archive/2026-12-26-live-x")
+    _git(tree, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "archive live-x")
+    assert affected(tree) == {"test_note"}
