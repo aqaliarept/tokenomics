@@ -1,7 +1,7 @@
 -- add-champion-iteration-2 D2 (the champion's headroom map, `eval/champion2_map.py`): the producer-cycles whose wanted
 -- input asks were cut at placement. For the episodes in `ep` (a temp table: episode_id, arm, world, episode_seed), per
 -- arm, the producer's tier (raw / intermediate / final, by recipe depth, as `thin_stock_cap.sql`), the window (cycles
--- 1-30 / after 30) and the cause: the producer-cycles with a wanted ask (the student's pre-decode intent,
+-- 1-W / after W, W from a temp table `wcut` (w), the run's warm-up) and the cause: the producer-cycles with a wanted ask (the student's pre-decode intent,
 -- `decision_intent`'s `wanted`), the units wanted, placed (`order_placed`, kind `replenishment`, owner = the producer)
 -- and short (wanted - placed). The cause (D2 as settled, 2026-12-26):
 -- - `limit`: the inventory limit explains the cut: a limit is set, the wanted units exceed the headroom (limit - held -
@@ -39,7 +39,7 @@ pc AS (SELECT w.episode_id, w.cycle, w.producer, w.wanted, coalesce(p.placed, 0)
 cls AS (SELECT *, CASE WHEN placed >= wanted THEN 'full' WHEN no_state THEN 'no_state'
                        WHEN inventory_limit > 0 AND wanted > headroom AND placed <= greatest(headroom, 0) THEN 'limit'
                        ELSE 'other' END AS cause FROM pc)
-SELECT e.arm, t.tier, CASE WHEN c.cycle > 30 THEN 'after_w' ELSE 'warmup' END AS window, c.cause,
+SELECT e.arm, t.tier, CASE WHEN c.cycle > (SELECT w FROM wcut) THEN 'after_w' ELSE 'warmup' END AS window, c.cause,
        count(*) AS producer_cycles, sum(c.wanted) AS wanted, sum(c.placed) AS placed,
        sum(greatest(c.wanted - c.placed, 0)) AS short
 FROM cls c JOIN ep e USING (episode_id) JOIN tier t ON t.episode_id = c.episode_id AND t.producer = c.producer

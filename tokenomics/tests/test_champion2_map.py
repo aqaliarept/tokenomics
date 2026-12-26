@@ -90,6 +90,30 @@ def test_the_readings() -> None:
     assert t["42"]["reading"] == "undefined"
 
 
+def test_the_labeller_at_42_is_priced_from_both_families() -> None:
+    import hashlib
+    import statistics
+
+    stats = []
+    for rel, sha in M.LABELLER42_ROWS.values():
+        p = M.REPO / rel
+        if _pointer(p):
+            pytest.skip("the labeller's recorded rows are LFS pointers here")
+        assert hashlib.sha256(p.read_bytes()).hexdigest() == sha
+        s = [float(r["seconds"]) for r in map(json.loads, p.read_text().splitlines())
+             if r.get("kind") == "labeller" and int(r["size"]) == 42]
+        stats.append((statistics.fmean(s), max(s)))
+    assert M.LABELLER42_S == (round(max(a for a, _ in stats), 1), round(max(b for _, b in stats), 1))
+
+
+def test_labeller_short_beside_the_reading() -> None:
+    worlds = [{"world": "a", "aw_units": 90.0}, {"world": "b", "aw_units": 300.0}]
+    t = M.teacher_reading(worlds, {12: ["a", "b"]}, {"a": 100.0, "b": None}, {12: 2})
+    assert t["12"]["count"] == "labeller_short" and t["12"]["played"] == ["a"] and t["12"]["missing"] == ["b"]
+    t = M.teacher_reading(worlds, {12: ["a", "b"]}, {"a": 100.0, "b": 300.0}, {12: 2})
+    assert t["12"]["count"] == "labeller_complete"
+
+
 def test_a_real_run_refuses_a_filter(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="need --dry-run"):
         M.run(tmp_path / "x", workers=1, type_="ccx33", source_commit="a" * 40, dataset="d", filters={"space": 1},
@@ -114,3 +138,6 @@ def test_a_dry_run_is_valid_and_recomputes(tmp_path: Path) -> None:
     tables = json.loads((out / "tables.json").read_text())
     assert {"cuts12", "other12", "tier12", "cap12", "reason12", "lost12"} <= set(tables)
     assert M.recompute(out) == []
+    sub = json.loads((out / "labeller_subset.json").read_text())
+    (out / "labeller_subset.json").write_text(json.dumps({k: v[:-1] for k, v in sub.items()}))
+    assert any("re-derived" in p for p in M.recompute(out))  # the review: the subset re-derived from s7's rows

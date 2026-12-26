@@ -38,7 +38,8 @@ its headroom explains the cut, else apart (`champion2_limit_cuts.sql`).
 - `leading_loss` per size: the group of the last failing bid with the largest pooled share of the unfilled consumer
   units of orders placed after W on the `room` worlds, when it leads the next by 0.10 or more; else `none`;
 - the labeller per size: `labeller_ahead` when the equal-weight mean over the subset's worlds of `s7`'s units after W
-  over the labeller's is under 0.97 (the pooled ratio reported), else `labeller_level`; `undefined` without a subset (D2 names them `teacher_ahead` / `teacher_level`,
+  over the labeller's is under 0.97 (the pooled ratio reported); beside it `labeller_short` when fewer than the
+  subset's 16 / 8 worlds were played (a short subset or failed plays), else `labeller_complete`, else `labeller_level`; `undefined` without a subset (D2 names them `teacher_ahead` / `teacher_level`,
   glossary labels of rebuild D8.3 with another meaning: renamed, the superviser asked).
 
 **Validity** (a miss: `invalid`, exit 2): no `s7` or member play failed; every world holds its six rows; every play of a
@@ -50,7 +51,8 @@ carries its intent rows. A labeller failure leaves its cell empty and is named.
 size and regime: twelve worlds; the labeller on the heaviest heavy world at 12); then `s7` on every world, heaviest first; then the five
 members and the labeller's subset (drawn on `s7`'s rows) in one pool, the labeller's plays first. The price
 (`price`): every job at its cell's fit for its arm, a + b x load over the cell's timing plays (`fit`), the labeller at 12 at its timing play
-and at 42 at EXP-0182's recorded mean and longest play (`LABELLER42_S`; the labeller at 42 is not timed); wall = the
+and at 42 at the larger of EXP-0182's and EXP-0191's recorded mean and longest play (`LABELLER42_S`; the labeller at
+42 is not timed); the timing round's own wall is added; wall = the
 two phases' max(CPU-s / workers, longest play) summed x 1.2 + the serial merge + setup + tail. An estimate over `LINE`
 (20 vCPU-h) stops the run (exit 3, `sizes.json`); the stop is 1.5 x the estimate (`sizes.json` `stop_vcpu_h`).
 
@@ -110,7 +112,14 @@ QUERIES = {  # every query named literally (DIAGNOSTICS 69)
 }
 LIST_KINDS = ("bids", "reservations", "pending")
 LINE, STOP_FACTOR, MARGIN = 20.0, 1.5, 1.2  # the line raised from 15 to 20 by the director (D2, 2026-12-26)
-LABELLER42_S = (1185.8, 2670.5)  # EXP-0182's 11 labeller plays at 42: mean and longest seconds (the price only)
+# The labeller at 42, priced (never timed): per statistic the larger of its two recorded families (the review of
+# c29f8f65): EXP-0182's 11 plays (mean 1,185.8 s, longest 2,670.5 s) and EXP-0191's 12 on set v4's `ws_heavy` gate
+# worlds at 42, `heavy42`'s family (mean 905.8 s, longest 4,613.1 s); the files pinned, a test re-derives the numbers
+LABELLER42_ROWS = {"EXP-0182": ("experiments/EXP-0182-gate-v4-labeller/artifacts/rows.jsonl",
+                                "765d190d1ac5b221b6047847059a4851bc521623e01e6f6d5c89f765c7ac46cc"),
+                   "EXP-0191": ("experiments/EXP-0191-gate-v4-reference/artifacts/rows.jsonl",
+                                "39119ddbb35891fa0577b764e6202a75685a071ec7a6fe4858b3942df08200d9")}
+LABELLER42_S = (1185.8, 4613.1)  # (mean, longest): the larger of the two families' per statistic
 CLOSE_S = 0.35  # the parent's merge per recorded episode (EXP-0196: 0.353 s)
 SETUP_S, TAIL_S = 420.0, 1200.0
 VCPU = {"ccx23": 4, "ccx33": 8, "ccx43": 16, "ccx53": 32}
@@ -423,7 +432,7 @@ def leading_loss(other_rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 
 
 def teacher_reading(worlds: Sequence[Mapping[str, Any]], subset: Mapping[int, Sequence[str]],
-                    lab: Mapping[str, float | None]) -> dict[str, Any]:
+                    lab: Mapping[str, float | None], limits: Mapping[int, int] = LABELLER_N) -> dict[str, Any]:
     """Per size: the equal-weight mean over the subset's worlds of `s7`'s units after W over the labeller's (the gate's
     arithmetic, D2 as settled); under `TEACHER_LINE`: `labeller_ahead`. The pooled ratio is reported."""
     by = {w["world"]: w for w in worlds}
@@ -433,7 +442,9 @@ def teacher_reading(worlds: Sequence[Mapping[str, Any]], subset: Mapping[int, Se
         ratios = [by[w]["aw_units"] / float(lab[w]) for w in played if lab[w]]  # type: ignore[arg-type]
         ratio = statistics.fmean(ratios) if ratios else None
         s, t = sum(by[w]["aw_units"] for w in played), sum(float(lab[w]) for w in played)  # type: ignore[arg-type]
-        out[str(size)] = {"subset": list(ws), "played": played, "short": len(ws) < LABELLER_N.get(size, 0),
+        want = int(limits.get(size, 0))
+        out[str(size)] = {"subset": list(ws), "played": played, "short": len(played) < want,
+                          "count": "labeller_short" if len(played) < want else "labeller_complete", "wanted": want,
                           "missing": [w for w in ws if lab.get(w) is None], "ratio": ratio,
                           "pooled_ratio": s / t if t else None,
                           "reading": "undefined" if ratio is None else
@@ -443,7 +454,8 @@ def teacher_reading(worlds: Sequence[Mapping[str, Any]], subset: Mapping[int, Se
 
 def reading(pts: Sequence[Any], rows: Sequence[Mapping], members_: Sequence[Mapping], fails: Sequence[Mapping],
             lists: Mapping[int, Mapping[str, int]], tables: Mapping[str, Any], lab: Mapping[str, float | None],
-            subset: Mapping[int, Sequence[str]], dry_run: bool) -> dict[str, Any]:
+            subset: Mapping[int, Sequence[str]], dry_run: bool, limits: Mapping[int, int] = LABELLER_N
+            ) -> dict[str, Any]:
     worlds, problems = world_table(pts, rows, members_, fails, lists)
     doc: dict[str, Any] = {"format": f"{FORMAT}-reading", "status": "invalid" if problems else "valid",
                            "problems": problems[:50], "dry_run": dry_run, "worlds_planned": len(pts)}
@@ -468,7 +480,7 @@ def reading(pts: Sequence[Any], rows: Sequence[Mapping], members_: Sequence[Mapp
                                                                  if w["over_best"] is not None] or [float("nan")]),
                           "slots_flagged": sorted(w["world"] for w in ws if w["slots_passed"])}
     lab_fails = [f["world"] for f in fails if f.get("kind") == LABELLER]
-    return doc | {"sizes": per, "by_lever": lever_table(worlds), "labeller": teacher_reading(worlds, subset, lab),
+    return doc | {"sizes": per, "by_lever": lever_table(worlds), "labeller": teacher_reading(worlds, subset, lab, limits),
                   "labeller_failed": lab_fails, "worlds": worlds}
 
 
@@ -491,6 +503,8 @@ def run_query(con: Any, name: str, eids: Sequence[int], label: str, kind: str = 
                 "WHERE episode_id IN (SELECT unnest(?))", [label, [int(e) for e in eids]])
     con.execute("DROP TABLE IF EXISTS match_kind")
     con.execute("CREATE TEMP TABLE match_kind AS SELECT ? AS kind", [kind])
+    con.execute("DROP TABLE IF EXISTS wcut")
+    con.execute("CREATE TEMP TABLE wcut AS SELECT CAST(? AS INTEGER) AS w", [_W[0]])  # `champion2_limit_cuts.sql`'s W
     if name == "reason":  # `lost_by_reason.sql` reads every episode: filtered on `ep` after
         cur = con.execute(f"SELECT * FROM ({QUERIES[name].read_text().rstrip().rstrip(';')}) q "
                           "WHERE q.episode_id IN (SELECT episode_id FROM ep)")
@@ -569,10 +583,11 @@ def labeller_timing_points(pts: Sequence[Any]) -> list[Any]:
 
 
 def price(pts: Sequence[Any], fits: Mapping[tuple[str, str], tuple[float, float]], lab_secs: Mapping[int, float],
-          subset_n: Mapping[int, int], type_: str, done_keys: set[str]) -> dict[str, Any]:
+          subset_n: Mapping[int, int], type_: str, done_keys: set[str], timing_wall_s: float = 0.0) -> dict[str, Any]:
     """Two phases: `s7` on every world, then the members and the labeller's subset in one pool (the labeller's plays
     first). Each job at its cell's fit for its arm (`fit`), the labeller at 12 at its timing play, at 42 at
-    EXP-0182's recorded mean (CPU) and longest play (`LABELLER42_S`); wall = (each phase's max(CPU-s / workers, its
+    the larger recorded mean (CPU) and longest play (`LABELLER42_S`); wall = the timing round's wall + (each phase's
+    max(CPU-s / workers, its
     longest play)) summed x 1.2 + the serial merge + setup + tail."""
     w = VCPU[type_]
     cpu = {"s7": 0.0, "rest": 0.0}
@@ -602,10 +617,11 @@ def price(pts: Sequence[Any], fits: Mapping[tuple[str, str], tuple[float, float]
         cpu["rest"] += float(mean) * n
         longest["rest"] = max(longest["rest"], float(top))  # type: ignore[arg-type]
     merge = n_s7 * CLOSE_S
-    wall = sum(max(cpu[k] / w, longest[k]) for k in cpu) * MARGIN + merge + SETUP_S + TAIL_S
+    wall = timing_wall_s + sum(max(cpu[k] / w, longest[k]) for k in cpu) * MARGIN + merge + SETUP_S + TAIL_S
     est = wall * w / 3600
     return {"type": type_, "workers": w, "cpu_s": {k: round(v, 1) for k, v in cpu.items()},
             "longest_s": {k: round(v, 1) for k, v in longest.items()}, "merge_s": round(merge, 1),
+            "timing_wall_s": round(timing_wall_s, 1),
             "wall_s": round(wall, 1), "estimate_vcpu_h": round(est, 3), "stop_vcpu_h": round(STOP_FACTOR * est, 3),
             "tail_s": TAIL_S, "line": LINE, "run": est <= LINE and not missing, "missing": sorted(missing)}
 
@@ -674,6 +690,7 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, dataset: str
     tp = timing_points(pts)
     t_jobs = [j for p in tp for j in jobs_for(p)]
     todo = [j for j in t_jobs if j["key"] not in done_keys()]
+    t_start = time.time()
     if todo:
         log(f"[map] timing: {len(tp)} worlds, {len(todo)} plays")
         B._play_all(out, todo, dataset, workers, horizon, pair, con, log)
@@ -692,7 +709,7 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, dataset: str
         fits = fit(pts, played)
         lab_secs = {by_id[r["world"]].size: float(r["wall_seconds"])
                     for r in B._lines(out / LABELLER_ROWS) if r["world"] in by_id}
-        sp = price(pts, fits, lab_secs, lab_n, type_, set())
+        sp = price(pts, fits, lab_secs, lab_n, type_, set(), timing_wall_s=time.time() - t_start)
         if dry_run:
             sp["run"] = True
         B._write(sizes_p, sp | {"fit": {"|".join(k): [round(a, 4), round(b, 4)] for k, (a, b) in sorted(fits.items())},
@@ -709,6 +726,9 @@ def run(out: Path, *, workers: int, type_: str, source_commit: str, dataset: str
                      key=lambda j: (-load_of(by_id[j["world"]]), j["world"]))
     if s7_jobs:
         B._play_all(out, s7_jobs, dataset, workers, horizon, pair, con, log)
+    if any(f.get("kind") == "arm" for f in B._lines(out / FAILURES)):  # the review: as the timing step does
+        log("[map] an s7 play failed: no members or labeller played; finalise")
+        return finalise(out, dataset, source_commit, con, pts, {}, dry_run, log)
     # 3. the members and the labeller's subset, drawn on `s7`'s rows, in one pool
     subset = labeller_subset(s7_table(LB._rows(out)), lab_n)
     wants = recorded_digests(con, out)
@@ -774,7 +794,9 @@ def _read(out: Path, con: Any, pts: Sequence[Any], subset: Mapping[int, Sequence
     tables = event_tables(con, worlds, rows) if not (bad or wbad) else {}
     lab_units = labeller_units(con, lab)
     lab_by = {w: lab_units.get(w) for ws in subset.values() for w in ws}
-    doc = reading(pts, rows, members_, fails, lists, tables, lab_by, subset, dry_run)
+    pins = json.loads((out / "plan.json").read_text())["pins"]
+    limits = {int(k): int(v) for k, v in pins["labeller_n"].items()}
+    doc = reading(pts, rows, members_, fails, lists, tables, lab_by, subset, dry_run, limits)
     doc["dataset_problems"] = bad[:50]
     if bad:
         doc["status"] = "invalid"
@@ -796,9 +818,14 @@ def recompute(out: Path) -> list[str]:
     pts = [by[w] for w in pins["worlds"]]
     con = store.connect(memory="2GB")
     subset = _subset_of(out)
+    limits = {int(k): int(v) for k, v in pins["labeller_n"].items()}
+    s7_failed = any(f.get("kind") == "arm" for f in B._lines(out / FAILURES))
+    again = {} if s7_failed else labeller_subset(s7_table(LB._rows(out)), limits)  # the review: re-derived
+    subset_bad = [] if {int(k): list(v) for k, v in again.items()} == subset else \
+        ["labeller_subset.json differs from the subset re-derived from s7's rows"]
     doc = _read(out, con, pts, subset, bool(pins["dry_run"]))
     old = json.loads((out / "reading.json").read_text())
-    problems = [f"reading.json differs in {k}" for k in READ_KEYS
+    problems = subset_bad + [f"reading.json differs in {k}" for k in READ_KEYS
                 if json.dumps(doc.get(k), sort_keys=True, default=str) != json.dumps(old.get(k), sort_keys=True,
                                                                                     default=str)]
     tabs = doc.pop("_tables")
