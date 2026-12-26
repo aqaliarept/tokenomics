@@ -11,7 +11,7 @@ set -eu
 ROOT=/srv/research/tokenomics
 TYPES="ccx33"   # D3: stage 0 is priced on a ccx33 (line 25)
 GUARD=37.5   # 1.5 x the line 25 (D3); lowered to 1.5 x the run's own estimate by lower_stop.sh
-PREREG_SHA=__FROZEN_SHA__
+PREREG_SHA=3715d92d82e6ba163accdd035d52d303628db20109d8ce811bfa35517203b0f4
 echo "$PREREG_SHA  $ROOT/openspec/changes/add-champion-iteration-2/notes/2.2.md" | sha256sum -c --quiet || { echo "notes/2.2.md is not the frozen pre-registration"; exit 9; }
 bash $ROOT/scripts/suite/prelaunch.sh
 # the disk: the dataset (about 250 recorded plays, about 0.4 GB) and the pull need 4 GB free on /srv/research
